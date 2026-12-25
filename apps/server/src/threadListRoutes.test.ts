@@ -43,6 +43,10 @@ interface Seed {
   readonly lifecycle: "active" | "archived";
   readonly updatedAt: UtcTimestamp;
   readonly completedAt?: UtcTimestamp;
+  readonly autoSettle?: ThreadListRow["autoSettle"];
+  readonly settledBy?: ThreadListRow["settledBy"];
+  readonly markedDoneAt?: UtcTimestamp;
+  readonly completionConfirmed?: boolean;
   readonly snoozeUntil?: UtcTimestamp;
   readonly quietUpdate?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
   readonly settledFrom?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
@@ -152,6 +156,10 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
     ...(seed.pinned === undefined ? {} : { pinned: seed.pinned }),
     ...(seed.toolsOff ? { toolsOff: true as const } : {}),
     ...(seed.completedAt === undefined ? {} : { completedAt: seed.completedAt }),
+    autoSettle: seed.autoSettle,
+    settledBy: seed.settledBy,
+    markedDoneAt: seed.markedDoneAt,
+    completionConfirmed: seed.completionConfirmed,
     ...(seed.snoozeUntil === undefined
       ? {}
       : { snooze: { until: seed.snoozeUntil, at: seed.updatedAt } }),
@@ -342,6 +350,30 @@ describe("thread list", () => {
     ]) {
       expect((await handler(localRequest(bad)))?.status).toBe(400);
     }
+  });
+
+  it("sends Reopen only for unsettled legacy marks and preserves the person's settle settings", async () => {
+    const active = { lifecycle: "active", updatedAt: iso(NOW) } as const;
+    const handler = route([
+      { ...active, mode: "code", id: "ordinary", withPullRequest: true },
+      { ...active, mode: "code", id: "marked", markedDoneAt: iso(NOW) },
+      { ...active, mode: "work", id: "confirmed", completionConfirmed: true, autoSettle: "never" },
+      {
+        ...active,
+        mode: "work",
+        id: "settled",
+        completionConfirmed: true,
+        completedAt: iso(NOW),
+        settledBy: "marked-done",
+      },
+    ]);
+    const page = await read(await handler(deviceRequest(device({ admittedBy: "host-person" }))));
+    const rows = new Map(page.rows.map((row) => [row.threadId, row]));
+    expect(rows.get("marked")).toMatchObject({ legacyDone: true });
+    expect(rows.get("confirmed")).toMatchObject({ legacyDone: true, autoSettle: "never" });
+    expect(rows.get("ordinary")).not.toHaveProperty("legacyDone");
+    expect(rows.get("settled")).not.toHaveProperty("legacyDone");
+    expect(rows.get("settled")?.settledBy).toBe("marked-done");
   });
 
   it("keeps Tools off on the paired phone's current and archived Chat rows", async () => {

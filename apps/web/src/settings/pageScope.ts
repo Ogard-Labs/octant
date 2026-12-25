@@ -14,10 +14,10 @@ const SAYS_ITSELF: ReadonlySet<string> = new Set([
   "computer-use-test",
   "compaction-computer",
   "computer-use-update-check",
-  "coordinators-computer",
   "data-folder",
   "data-folder-previous",
-  "harness-computer",
+  "navigator-computer",
+  "orchestration-computer",
   "paired-host-updates-select",
   "providers-computer",
   "reset-layout",
@@ -37,9 +37,42 @@ const NOT_ALWAYS_DRAWN: ReadonlySet<string> = new Set([
   "video-profile-full-access",
 ]);
 
+/**
+ * Sections of a page whose rows differ from the rest together, by the heading
+ * the page draws over them. The line names the heading once: "Agents, Agents
+ * at once in one thread and 7 more" named one section row by row and counted
+ * most of it.
+ */
+const SECTIONS: ReadonlyArray<{ readonly heading: string; readonly rows: ReadonlyArray<string> }> =
+  [
+    {
+      heading: "Agents",
+      rows: [
+        "subagent-creation-posture",
+        "subagent-concurrency-per-thread",
+        "subagent-concurrency-on-host",
+        "subagent-working-minutes",
+        "subagent-no-limit-full-access",
+        "subagent-provider-wait-minutes",
+      ],
+    },
+    {
+      heading: "Coordinator playbooks",
+      rows: ["playbook-steps", "playbook-count", "playbook-result-bytes"],
+    },
+  ];
+
 const WHERE = { app: "this app", host: "this computer" } as const;
 /** How many rows the line names before it counts the rest. */
 const NAMED = 3;
+
+/** What the line calls the rows that differ: a whole section by its heading, any other by its label. */
+function namesOf(rows: SettingsSectionEntry["settings"]): ReadonlyArray<string> {
+  const ids = new Set<string>(rows.map((row) => row.id));
+  const whole = SECTIONS.filter((section) => section.rows.every((id) => ids.has(id)));
+  const headingOf = (id: string) => whole.find((section) => section.rows.includes(id))?.heading;
+  return [...new Set(rows.map((row) => headingOf(row.id) ?? row.label))];
+}
 
 /**
  * What a page's settings apply to, read from its rows: with several
@@ -59,7 +92,7 @@ export function settingsPageScope(section: SettingsSectionEntry): SettingsPageSc
     (row) => row.partOf === undefined && !NOT_ALWAYS_DRAWN.has(row.id),
   );
   if (differing.length === 0) return { scope: common };
-  const names = differing.map((row) => row.label);
+  const names = namesOf(differing);
   const said = names.length > NAMED ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
   const list =
     said.length === 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`;

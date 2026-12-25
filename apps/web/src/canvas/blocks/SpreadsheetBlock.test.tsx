@@ -271,6 +271,15 @@ describe("SpreadsheetBlock", () => {
       expect(bodyRows[0]?.classList.contains("canvas-spreadsheet__row--band")).toBe(false);
       expect(container.querySelectorAll(".canvas-spreadsheet__bar-fill")).toHaveLength(3);
       expect(cell("B3").querySelector("[data-negative]")).not.toBeNull();
+      // Every value beside a bar keeps the room of the column's longest one
+      // ("100", "300", "-50"), so the bars share one scale.
+      expect(
+        ["B1", "B2", "B3"].map((address) =>
+          cell(address)
+            .querySelector<HTMLElement>(".canvas-spreadsheet__barred")
+            ?.style.getPropertyValue("--canvas-sheet-bar-value"),
+        ),
+      ).toEqual(["3ch", "3ch", "3ch"]);
       expect(cell("A2").getAttribute("aria-invalid")).toBe("true");
       expect(cell("A2").title).toBe("Not in the list: Design, Platform");
       expect(cell("B3").title).toBe("Below 0");

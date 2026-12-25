@@ -1,4 +1,6 @@
 import { decodeProjectHookId } from "@octant/contracts";
+import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
+import { toSummary } from "../projectService";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import {
   decodeSideTaskReportOwed,
@@ -432,6 +434,347 @@ describe("WorkTurnService", () => {
     await fixture.waitForIdle();
     expect(fixture.projection.lookup(ids.request)?.status).toBe("cancelled");
   });
+  it("does not cancel a Work turn that finishes during the window access check", async () => {
+    const release = deferred<void>();
+    const authorize = deferred<void>();
+    const fixture = serviceFixture({
+      turnRuntime: {
+        run: async () => {
+          await release.promise;
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    const thread = await fixture.threads.read();
+    fixture.threads.read.mockImplementationOnce(async () => {
+      await authorize.promise;
+      return thread;
+    });
+    const stopping = fixture.service.cancelFirstTurn(ids.window, {
+      kind: "cancel-work-turn",
+      requestId: ids.request,
+      turnId: ids.turn,
+      threadId: ids.thread,
+    });
+    release.resolve();
+    await fixture.waitForIdle();
+    authorize.resolve();
+    await expect(stopping).resolves.toMatchObject({
+      kind: "turn-already-terminal",
+      status: "completed",
+    });
+    expect(fixture.projection.lookup(ids.request)?.status).toBe("completed");
+  });
+
+  it("keeps Stop terminal when it arrives after acceptance but before launch", async () => {
+    const drain = new HostDrain({ now: Date.now });
+    const start = deferred<void>();
+    const prepared = deferred<void>();
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const settle = vi.fn();
+    const fixture = serviceFixture({
+      runtimeScratch: {
+        forLaunch: async () => {
+          start.resolve();
+          await prepared.promise;
+          return undefined;
+        },
+      },
+      turnRuntime: { run },
+      nativeHarness: {
+        contextFor: () => [],
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: vi.fn(async () => undefined),
+        turnEnded: (scope) => drain.turnEnded(scope),
+      },
+      spendCeiling: { admit: vi.fn().mockReturnValue({ status: "admitted" }), settle },
+    });
+    const accepted = fixture.service.startFirstTurn(ids.window, startCommand());
+    await start.promise;
+    expect(drain.enter(10)).toEqual({ state: "draining", running: 1 });
+    await fixture.service.cancelFirstTurn(ids.window, {
+      kind: "cancel-work-turn",
+      requestId: ids.request,
+      turnId: ids.turn,
+      threadId: ids.thread,
+    });
+    prepared.resolve();
+    await expect(accepted).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { status: "cancelled" },
+    });
+    expect(fixture.projection.lookup(ids.request)?.status).toBe("cancelled");
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    expect(settle).toHaveBeenCalledOnce();
+    expect(drain.status()).toEqual({ state: "drained" });
+  });
+
+  it.each(["dispatch", "stop"])(
+    "shares a detached start with a retry during sandbox preparation until %s",
+    async (outcome) => {
+      const preparing = deferred<void>();
+      const prepared = deferred<void>();
+      const reply = deferred<void>();
+      const run = vi.fn<WorkTurnRuntimePort["run"]>(async (input) => {
+        input.onSendAdmitted?.();
+        await reply.promise;
+        return { kind: "completed", response: "Done" };
+      });
+      const fixture = serviceFixture({
+        runtimeScratch: {
+          forLaunch: async () => {
+            preparing.resolve();
+            await prepared.promise;
+            return undefined;
+          },
+        },
+        turnRuntime: { run },
+      });
+      const start = () =>
+        fixture.service.startFirstTurn(ids.window, startCommand(), { waitForDispatch: true });
+      const first = start();
+      await preparing.promise;
+      const results = Promise.allSettled([first, start()]);
+      try {
+        await expect(
+          fixture.service.startFirstTurn(ids.window, {
+            ...startCommand(),
+            requestId: randomUUID(),
+            turnId: randomUUID(),
+          }),
+        ).rejects.toMatchObject({ failure: { category: "stale" } });
+        if (outcome === "stop") {
+          await fixture.service.cancelFirstTurn(ids.window, {
+            kind: "cancel-work-turn",
+            requestId: ids.request,
+            turnId: ids.turn,
+            threadId: ids.thread,
+          });
+        }
+        prepared.resolve();
+        const expected =
+          outcome === "stop"
+            ? { status: "rejected", reason: { failure: { category: "unavailable" } } }
+            : {
+                status: "fulfilled",
+                value: { kind: "accepted", turn: { requestId: ids.request, status: "running" } },
+              };
+        expect(await results).toMatchObject([expected, expected]);
+        expect(run).toHaveBeenCalledTimes(outcome === "stop" ? 0 : 1);
+        expect(fixture.projection.listForThread(ids.thread)).toHaveLength(1);
+        expect(fixture.service.isTurnActive(ids.thread)).toBe(outcome === "dispatch");
+        expect(fixture.service.isTurnStarting(ids.thread)).toBe(false);
+      } finally {
+        prepared.resolve();
+        reply.resolve();
+        await fixture.waitForIdle();
+      }
+    },
+  );
+
+  it("settles a preparation failure after acceptance and releases the thread and spend", async () => {
+    const settle = vi.fn();
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({
+      turnRuntime: { run },
+      runtimeScratch: {
+        forLaunch: async () => {
+          throw new Error("scratch unavailable");
+        },
+      },
+      spendCeiling: { admit: vi.fn().mockReturnValue({ status: "admitted" }), settle },
+    });
+    await expect(fixture.service.startFirstTurn(ids.window, startCommand())).rejects.toThrow(
+      "scratch unavailable",
+    );
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.projection.lookup(ids.request)?.status).toBe("failed");
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+    expect(fixture.service.isTurnStarting(ids.thread)).toBe(false);
+    expect(settle).toHaveBeenCalledOnce();
+  });
+
+  it.each(["preparation", "runtime"])(
+    "settles a rejected Work %s, closes tools once and admits the next turn",
+    async (phase) => {
+      const fault = new Error("launch failed");
+      const close = vi.fn(async () => undefined);
+      const finish = vi.fn(() => undefined);
+      const run = vi.fn<WorkTurnRuntimePort["run"]>(async (input) => {
+        await input.appManagedTools?.close?.();
+        if (input.command.requestId === ids.request) throw fault;
+        return { kind: "completed", response: "Done" };
+      });
+      const fixture = serviceFixture({
+        turnRuntime: { run },
+        turnFileObserver: { observe: () => ({ finish }) } as never,
+        resolveAppManagedTools: () => ({
+          definitions: [],
+          execute: async () => ({ result: {} }),
+          close,
+        }),
+      });
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        await fixture.service.startFirstTurn(ids.window, startCommand(), {
+          admissionCurrent: (stage) => {
+            if (phase === "preparation" && stage === "preparation") throw fault;
+            return true;
+          },
+        });
+        await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.any(String), fault));
+        expect(fixture.projection.lookup(ids.request)).toMatchObject({
+          status: "failed",
+          failure: { category: "unavailable" },
+        });
+        expect(fixture.service.turnUnderWay(ids.thread)).toBe(false);
+        expect(close).toHaveBeenCalledOnce();
+        expect(run).toHaveBeenCalledTimes(phase === "runtime" ? 1 : 0);
+        expect(finish).toHaveBeenCalledTimes(phase === "runtime" ? 1 : 0);
+        const next = decodeWorkTurnRequestId(randomUUID());
+        await fixture.service.startFirstTurn(ids.window, {
+          ...startCommand(),
+          requestId: next,
+          turnId: randomUUID(),
+        });
+        await fixture.waitForIdle(next);
+        expect(fixture.projection.lookup(next)?.status).toBe("completed");
+      } finally {
+        logged.mockRestore();
+      }
+    },
+  );
+
+  it("replays an accepted image request after a racing retry released the staging slot", async () => {
+    const attachmentId = decodeWorkAttachmentId(randomUUID());
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
+      kind: "completed",
+      response: "Done",
+    }));
+    const fixture = serviceFixture({
+      attachments: await attachmentStore(),
+      supportsAttachments: () => true,
+      turnRuntime: { run },
+    });
+    await fixture.service.stageAttachment(ids.window, {
+      threadId: ids.thread,
+      attachmentId,
+      displayName: "mockup.png",
+      mediaType: "image/png",
+      bytes: new Uint8Array([137, 80, 78]),
+    });
+    const resolving = deferred<void>();
+    const resume = deferred<void>();
+    fixture.workingDirectories.resolve.mockImplementationOnce(async (root) => {
+      resolving.resolve();
+      await resume.promise;
+      return root;
+    });
+    const command = { ...startCommand(), attachmentIds: [attachmentId] };
+    const pending = fixture.service.startFirstTurn(ids.window, command);
+    await resolving.promise;
+    try {
+      await fixture.service.startFirstTurn(ids.window, command);
+      await fixture.waitForIdle();
+    } finally {
+      resume.resolve();
+    }
+    await expect(pending).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { requestId: ids.request, status: "completed" },
+    });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["retry", "running"],
+    ["competing send", "running"],
+    ["retry", "completed"],
+    ["competing send", "completed"],
+  ])("settles a racing %s when the winning Work turn is %s", async (kind, status) => {
+    const gate = deferred<void>();
+    const preparing = deferred<void>();
+    const running = deferred<void>();
+    let first = true;
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => {
+      await running.promise;
+      return { kind: "completed", response: "Done" };
+    });
+    const admit = vi.fn().mockReturnValue({ status: "admitted" });
+    const settle = vi.fn();
+    const fixture = serviceFixture({
+      turnRuntime: { run },
+      spendCeiling: { admit, settle },
+      resolveFileMentionContext: async () => {
+        if (first) {
+          first = false;
+          preparing.resolve();
+          await gate.promise;
+        }
+        return [];
+      },
+    });
+    const command = { ...startCommand(), fileMentionPaths: ["brief.txt"] };
+    const pending = fixture.service.startFirstTurn(
+      ids.window,
+      kind === "retry" ? command : { ...command, requestId: randomUUID(), turnId: randomUUID() },
+    );
+    await preparing.promise;
+    try {
+      await fixture.service.startFirstTurn(ids.window, command);
+      if (status === "completed") {
+        running.resolve();
+        await fixture.waitForIdle();
+        expect(fixture.projection.lookup(ids.request)?.status).toBe("completed");
+      }
+      gate.resolve();
+      if (kind === "retry")
+        await expect(pending).resolves.toMatchObject({
+          kind: "accepted",
+          turn: { requestId: ids.request },
+        });
+      else await expect(pending).rejects.toMatchObject({ failure: { category: "stale" } });
+      expect(fixture.projection.listForThread(ids.thread)).toHaveLength(1);
+      expect(admit).toHaveBeenCalledOnce();
+      expect(settle).toHaveBeenCalledTimes(status === "completed" ? 1 : 0);
+      expect(fixture.service.isTurnActive(ids.thread)).toBe(status === "running");
+      expect(run).toHaveBeenCalledOnce();
+    } finally {
+      gate.resolve();
+      running.resolve();
+      await fixture.waitForIdle();
+    }
+    expect(settle).toHaveBeenCalledOnce();
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+  });
+
+  it("keeps a historical wait in the transcript without holding a later settled turn busy", async () => {
+    const run = vi
+      .fn<WorkTurnRuntimePort["run"]>()
+      .mockResolvedValueOnce({
+        kind: "waiting",
+        failure: { category: "unavailable", message: "Paused" },
+      })
+      .mockResolvedValueOnce({ kind: "completed", response: "Done" });
+    const fixture = serviceFixture({ turnRuntime: { run } });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    await fixture.waitForIdle();
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(true);
+    const next = decodeWorkTurnRequestId(randomUUID());
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: next,
+      turnId: randomUUID(),
+    });
+    await fixture.waitForIdle(next);
+    expect(fixture.projection.lookup(ids.request)?.status).toBe("waiting");
+    expect(fixture.projection.lookup(next)?.status).toBe("completed");
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+  });
+
   it("hands the thread's runtime scratch to its turn", async () => {
     const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
       kind: "completed" as const,
@@ -2568,7 +2911,7 @@ describe("WorkTurnService", () => {
     expect(turnEnded).toHaveBeenCalledWith(expect.objectContaining({ mode: "work" }), summary);
   });
 
-  it("digests the prompt of a thread's first turn and not its follow-ups", async () => {
+  it("records first turns and follow-ups without a benchmark prompt digest", async () => {
     const summary: TurnEndSummary = {
       stopReason: "end-of-turn",
       startedAt: "2026-07-29T12:00:00.000Z",
@@ -2587,7 +2930,6 @@ describe("WorkTurnService", () => {
         turnStarted: vi.fn(),
         turnCompleted: vi.fn(async () => undefined),
         turnEnded,
-        promptDigest: (text) => `digest:${text}`,
       },
     });
     const runTurn = async (n: number, prompt: string) => {
@@ -2606,9 +2948,7 @@ describe("WorkTurnService", () => {
     await runTurn(2, "continue");
 
     await vi.waitFor(() => expect(turnEnded).toHaveBeenCalledTimes(2));
-    expect(turnEnded.mock.calls[0]?.[1]).toMatchObject({
-      promptDigest: "digest:Summarize the brief",
-    });
+    expect(turnEnded.mock.calls[0]?.[1]).toEqual(summary);
     expect(turnEnded.mock.calls[1]?.[1]).toEqual(summary);
   });
 
@@ -7693,6 +8033,184 @@ describe("WorkTurnService", () => {
   });
 
   it.each([
+    "detach",
+    "revoke during startup",
+    "interrupt during startup",
+    "journal failure",
+    "invalid cursor",
+  ] as const)(
+    "keeps a local scripted Work start open through provider admission only: %s",
+    async (scenario) => {
+      const windows = new WindowAuthorityStore();
+      const capability = "A".repeat(43);
+      windows.register({ windowId: ids.window, capability, now: Date.parse(now) });
+      const current = () => windows.currentAuthority(ids.window, Date.parse(now)) !== undefined;
+      const feedback = productFeedbackPersistenceFixture({
+        windowId: ids.window,
+        threadId: ids.thread,
+        mode: "work",
+        current,
+        now,
+      });
+      const claim = vi.spyOn(feedback.service, "deliver");
+      const note = await feedback.create("Keep this note until dispatch");
+      const startup = deferred<void>();
+      const reply = deferred<void>();
+      const sent = vi.fn();
+      const provider = summaryDriver("Plan ready");
+      const cursor = decodeProviderResumeCursor({ driverKind: "pi", value: "ready-session" });
+      const fixture = serviceFixture({
+        threadAccess: "plan",
+        nativeConversation: true,
+        turnRuntime: new WorkTurnRuntime(),
+        prepareProductFeedbackForTurn: (input) =>
+          feedback.port.prepare({ ...input, current: () => input.current() && current() }),
+        resolveDriver: (_id, fallback) => ({
+          ...fallback,
+          acquire: (input) =>
+            Effect.gen(function* () {
+              yield* Effect.promise(() => startup.promise);
+              if (scenario === "interrupt during startup")
+                return yield* Effect.fail({
+                  category: "interrupted" as const,
+                  message: "Session startup interrupted.",
+                });
+              const connection = yield* provider.acquire(input);
+              return {
+                ...connection,
+                start: ({ sessionId }: Parameters<ProviderConnection["start"]>[0]) =>
+                  Effect.succeed({
+                    sessionId,
+                    resumeCursor: scenario === "invalid cursor" ? { ...cursor, value: "" } : cursor,
+                  }),
+                send: (turn: Parameters<ProviderConnection["send"]>[0]) => {
+                  sent(turn.prompt);
+                  return Effect.promise(() => reply.promise).pipe(
+                    Effect.andThen(connection.send(turn)),
+                  );
+                },
+              };
+            }),
+        }),
+      });
+      const route = createWorkTurnRouteHandler({
+        service: fixture.service,
+        windowAuthorityStore: windows,
+        now: () => Date.parse(now),
+      });
+      let startStatus: number | undefined;
+      const session: OpenedLocalControlSession = {
+        kind: "opened",
+        windowId: ids.window,
+        send: async ({ path, method, headers, body }) => {
+          if (path === "/api/projects/bootstrap")
+            return {
+              status: 200,
+              body: {
+                active: [toSummary(workProject())],
+                archived: [],
+                availability: [],
+                memory: [],
+              },
+            };
+          if (path === "/api/shell/bootstrap")
+            return { status: 200, body: { workspaceVersion: 1 } };
+          if (path === "/api/shell/commands") return { status: 200, body: {} };
+          if (path === "/api/work/threads/bootstrap")
+            return { status: 200, body: await fixture.threads.bootstrap() };
+          if (path === `/api/work/threads/${ids.thread}`)
+            return { status: 200, body: { thread: await fixture.threads.read() } };
+          const response = await route(
+            new Request(`http://127.0.0.1${path}`, {
+              method,
+              headers: {
+                ...headers,
+                "content-type": "application/json",
+                "x-octant-window-capability": capability,
+              },
+              ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            }),
+          );
+          if (path === "/api/work/turns" && method === "POST") startStatus = response?.status;
+          return response === undefined
+            ? { status: 404, body: {} }
+            : { status: response.status, body: await response.json() };
+        },
+        close: async () => windows.revoke(ids.window),
+      };
+      try {
+        const started = await callAgentTool(
+          "send_message",
+          { threadId: ids.thread, prompt: "detached plan", wait: false },
+          {
+            openSession: async () => session,
+            signal: new AbortController().signal,
+            pollIntervalMs: 1,
+          },
+        );
+        expect(started).toMatchObject({ isError: false, value: { status: "running" } });
+        expect(current()).toBe(true);
+        expect(fixture.service.isTurnStarting(ids.thread)).toBe(false);
+        expect(fixture.projection.latestForThread(ids.thread)?.status).toBe("accepted");
+        expect(sent).not.toHaveBeenCalled();
+        if (scenario === "revoke during startup") windows.revoke(ids.window);
+        if (scenario === "journal failure")
+          fixture.persistence.journal.append.mockImplementationOnce(() => {
+            throw new Error("Could not record dispatch");
+          });
+        startup.resolve();
+        await started.keepOpenUntil;
+        expect(current()).toBe(false);
+        expect(startStatus).toBe(scenario === "detach" ? 200 : 503);
+        if (scenario !== "detach") {
+          expect(sent).not.toHaveBeenCalled();
+          if (scenario === "journal failure") {
+            expect(claim).toHaveBeenCalledOnce();
+            expect(feedback.service.pendingForTurn(ids.thread)).toMatchObject([
+              { lifecycle: "pending" },
+            ]);
+          } else expect(claim).not.toHaveBeenCalled();
+          expect(fixture.projection.pendingRestartSettlements(now)).toEqual([]);
+          expect(fixture.projection.latestForThread(ids.thread)).toMatchObject({
+            status: "failed",
+            ...(scenario === "interrupt during startup" || scenario === "invalid cursor"
+              ? {}
+              : { resumeCursor: cursor }),
+            failure:
+              scenario === "revoke during startup"
+                ? { cause: "admission-withdrawn" }
+                : scenario === "interrupt during startup"
+                  ? { category: "interrupted" }
+                  : scenario === "invalid cursor"
+                    ? { message: expect.stringContaining("session identity") }
+                    : { message: expect.stringContaining("not sent") },
+          });
+          return;
+        }
+        expect(claim).toHaveBeenCalledWith(
+          expect.objectContaining({ selected: [{ noteId: note.id, version: note.version }] }),
+        );
+        expect(feedback.service.pendingForTurn(ids.thread)).toEqual([]);
+        expect(sent).toHaveBeenCalledExactlyOnceWith("detached plan");
+        expect(fixture.projection.latestForThread(ids.thread)?.status).toBe("running");
+        reply.resolve();
+        await vi.waitFor(() =>
+          expect(fixture.projection.latestForThread(ids.thread)).toMatchObject({
+            status: "completed",
+            response: "Plan ready",
+          }),
+        );
+      } finally {
+        startup.resolve();
+        reply.resolve();
+        const turn = fixture.projection.latestForThread(ids.thread);
+        if (turn !== undefined) await fixture.waitForIdle(turn.requestId);
+        feedback.close();
+      }
+    },
+  );
+
+  it.each([
     "image",
     "text-only",
     "edited",
@@ -8984,6 +9502,80 @@ describe("continuing a Work turn a restart cut off", () => {
     host.projection
       .listForThread(ids.thread)
       .filter((turn) => turn.prompt === RESTART_CONTINUATION_PROMPT);
+
+  it("holds a detached turn through session setup and continues it only after send admission", async () => {
+    const connection = await hostStore();
+    const ready = deferred<void>();
+    const admit = deferred<void>();
+    const reply = deferred<void>();
+    const cursor = decodeProviderResumeCursor({ driverKind: "pi", value: "detached-session" });
+    const before = serviceFixture({
+      nativeConversation: true,
+      resolveStrict: () => true,
+      turnRuntime: {
+        run: async (input) => {
+          input.onSessionReady?.({ sessionId: input.providerSessionId, resumeCursor: cursor });
+          const report = decodeProviderRuntimeEvent({
+            kind: "child-agent-activity",
+            instanceId: ids.provider,
+            sessionId: input.providerSessionId,
+            sequence: 1,
+            correlationId: String(ids.request),
+            occurredAt: now,
+            childAgentId: "existing-child",
+            status: "running",
+            summary: "Reading",
+          });
+          if (report.kind === "child-agent-activity") input.onChildActivity?.(report);
+          ready.resolve();
+          await admit.promise;
+          input.onSendAdmitted?.();
+          await reply.promise;
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    const start = before.service.startFirstTurn(ids.window, startCommand(), {
+      waitForDispatch: true,
+    });
+    const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "completed",
+      response: "Continued",
+    });
+    const fixture = { nativeConversation: true, turnRuntime: { run } };
+    try {
+      await ready.promise;
+      const early = await hostStart([before], connection, { fixture });
+      expect(early.cutOff).toMatchObject([
+        { reachedRuntime: false, settlement: { failure: { cause: "restart-before-provider" } } },
+      ]);
+      expect(early.recovery.held).toMatchObject([{ reason: "cannot-resume" }]);
+      expect(run).not.toHaveBeenCalled();
+      expect(early.releaseQueue).not.toHaveBeenCalled();
+
+      admit.resolve();
+      await start;
+      const late = await hostStart([before], connection, { fixture });
+      expect(late.cutOff).toMatchObject([
+        { reachedRuntime: true, settlement: { failure: { cause: "restart" } } },
+      ]);
+      expect(late.host.projection.lookup(ids.request)).toMatchObject({
+        resumeCursor: cursor,
+        strictKept: expect.arrayContaining(["protected-files"]),
+        childObservations: { children: [{ childAgentId: "existing-child" }] },
+      });
+      expect(late.recovery.continued).toHaveLength(1);
+      expect(run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ resumeCursor: cursor }),
+      );
+    } finally {
+      admit.resolve();
+      reply.resolve();
+      await start;
+      await before.waitForIdle();
+      connection.close();
+    }
+  });
 
   it("continues a cut-off turn exactly once, and a later start continues nothing", async () => {
     const connection = await hostStore();

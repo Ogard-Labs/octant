@@ -80,10 +80,13 @@ export async function openConnectTunnel(
       else resolve(undefined);
     };
     const close = (code?: number): void => {
+      if (stage === "ended") return;
+      // Ended first: closing a socket that is still connecting can say "error"
+      // before it returns, and that comes back here.
+      finish();
       if (socket.readyState === socket.OPEN || socket.readyState === socket.CONNECTING) {
         socket.close(code);
       }
-      finish();
     };
     const fail = (): void => close();
     const flush = (): void => {

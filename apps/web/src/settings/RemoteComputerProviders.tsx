@@ -36,7 +36,6 @@ import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
-import { BenchmarkAdviceContext } from "../usage/benchmarks/BenchmarkAdviceContext";
 import { SecretStoresClientContext } from "./SecretStoresClientContext";
 
 export interface RemoteProviderControllers {
@@ -308,20 +307,18 @@ function RemoteComputerProviderSession(props: {
     afterScan,
   });
   return (
-    <BenchmarkAdviceContext.Provider value={undefined}>
-      <PlanUsageProvider>
-        {props.children({
-          port,
-          code,
-          providerController,
-          discoveryController: discoveryClient === undefined ? undefined : discoveryController,
-          keyHost,
-          externalUrlHost,
-          providerOAuth,
-          providerDeviceSignIn,
-          providerCloudSessionClient,
-        })}
-      </PlanUsageProvider>
-    </BenchmarkAdviceContext.Provider>
+    <PlanUsageProvider>
+      {props.children({
+        port,
+        code,
+        providerController,
+        discoveryController: discoveryClient === undefined ? undefined : discoveryController,
+        keyHost,
+        externalUrlHost,
+        providerOAuth,
+        providerDeviceSignIn,
+        providerCloudSessionClient,
+      })}
+    </PlanUsageProvider>
   );
 }

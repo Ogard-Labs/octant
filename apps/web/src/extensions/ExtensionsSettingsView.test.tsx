@@ -2646,7 +2646,7 @@ describe("local Agent Plugin import", () => {
     expect(screen.getByText(/"program": "\{\{program\}\}"/)).toBeVisible();
     expect(
       screen.getByText(
-        /it runs programs from the checkout and can write the checkout\. it reaches only the hosts the thread's network rules allow, and runs only a configuration you confirm and start yourself\. it never runs in plan, for a paired device, or for an agent\./i,
+        /it runs programs from the checkout and can write the checkout\. it reaches only the hosts the thread's network rules allow, and runs only a configuration you confirm and start yourself\. it never runs with plan access, for a paired device, or for an agent\./i,
       ),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
@@ -2728,7 +2728,7 @@ describe("local Agent Plugin import", () => {
     await reviewLanguageServer("repo-tooling");
     expect(
       screen.getByText(
-        /it runs the repository's own tools\. it starts only after you allow it for a checkout or a project, and then it can write that checkout, run programs, and reach the hosts your project's network rules allow\. it never runs in plan or for a paired device\./i,
+        /it runs the repository's own tools\. it starts only after you allow it for a checkout or a project, and then it can write that checkout, run programs, and reach the hosts your project's network rules allow\. it never runs with plan access or for a paired device\./i,
       ),
     ).toBeVisible();
   });

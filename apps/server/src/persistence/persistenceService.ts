@@ -155,6 +155,7 @@ import {
   readCodeRuntimeWorkAggregateVersion,
   readCodeRuntimeWorks,
   readCodeRuntimeWorksForThreads,
+  readCodeCoordinatorThreads,
   readCodeThreadsWithUnconfirmedRemoteSteps,
   readListedCodeThreads,
   readCodeReviewFinding,
@@ -214,7 +215,6 @@ import type { CanvasProjection } from "../canvas/canvasProjection";
 import type { GithubCloneProjection } from "./githubCloneProjection";
 import type { ImageJobProjection } from "../image/imageJobProjection";
 import type { VideoJobProjection } from "../video/videoJobProjection";
-import type { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
 import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjection";
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
@@ -257,7 +257,6 @@ export interface PersistenceService {
   readonly videoJobProjection: VideoJobProjection;
   /** Workflow runs, read by every host path that asks whether a workflow owns a turn. */
   readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
-  readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
   readonly replicaArtifactProjection: ReplicaArtifactProjection;
@@ -329,6 +328,7 @@ export interface PersistenceService {
     threadIds: ReadonlyArray<string>,
   ) => ReturnType<typeof readChatAndCodeThreadIdsAmong>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
+  readonly readCodeCoordinatorThreads: () => ReadonlyArray<CodeThread>;
   /** The threads a list shows: those not archived. */
   readonly readListedCodeThreads: (scope?: "navigation" | "listed") => ReadonlyArray<CodeThread>;
   /** One page of archived threads, newest first. */
@@ -884,6 +884,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // were refused, or one put an empty store in place of the other's.
     let earlierBackups: Promise<unknown> = Promise.resolve();
     const listed = () => readListedCodeThreads(connection);
+    const coordinators = () => readCodeCoordinatorThreads(connection);
     const navigationHead = connection.prepare(
       "SELECT coalesce(max(global_sequence), 0) AS sequence FROM event_journal",
     );
@@ -919,7 +920,6 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       imageJobProjection: runtime.imageJobProjection,
       videoJobProjection: runtime.videoJobProjection,
       scriptedWorkflowProjection: runtime.scriptedWorkflowProjection,
-      benchmarkProjection: runtime.benchmarkProjection,
       desktopLeaseProjection: runtime.desktopLeaseProjection,
       replicaMembershipProjection: runtime.replicaMembershipProjection,
       replicaArtifactProjection: runtime.replicaArtifactProjection,
@@ -968,9 +968,13 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readChatAndCodeThreadIdsAmong: (threadIds) =>
         readChatAndCodeThreadIdsAmong(connection, threadIds),
       readCodeThreads: () => readCodeThreads(connection),
+      readCodeCoordinatorThreads: () =>
+        navigationPublished()
+          ? keptRowsOf(connection).codeThreads.list("coordinator", connection, coordinators)
+          : coordinators(),
       readListedCodeThreads: (scope) =>
         scope === "navigation" && navigationPublished()
-          ? keptRowsOf(connection).codeThreads.navigation(connection, listed)
+          ? keptRowsOf(connection).codeThreads.list("navigation", connection, listed)
           : listed(),
       readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
       searchCodeTranscript: (query, visibleThreadIds) =>

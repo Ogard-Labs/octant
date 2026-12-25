@@ -591,7 +591,7 @@ async function saveVideo(
     return { status: "refused", error: "That clip is not a finished clip of this thread." };
   }
   if (save.posture() === "refuse")
-    return { status: "refused", error: "Plan mode cannot save files." };
+    return { status: "refused", error: "Plan access cannot save files." };
   const bytes = await port.jobs.readClip(job).catch(() => undefined);
   if (bytes === undefined) return { status: "refused", error: "The clip is unavailable." };
   const aborted = (): boolean => request.signal?.aborted === true;
@@ -602,7 +602,7 @@ async function saveVideo(
   let confirmed = false;
   for (;;) {
     const posture = save.posture();
-    if (posture === "refuse") return { status: "refused", error: "Plan mode cannot save files." };
+    if (posture === "refuse") return { status: "refused", error: "Plan access cannot save files." };
     if (posture === "allow" || confirmed) break;
     // A routine's host scope has no client to answer a save card.
     if (port.unattended === true) {

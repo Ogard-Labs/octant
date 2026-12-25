@@ -39,7 +39,7 @@ const MAX_TOOL_INPUT_BYTES = 16 * 1024;
 export const REPORT_FINISHED_TOOL_DEFINITION: ProviderToolDefinition = {
   name: REPORT_FINISHED_TOOL_NAME,
   description:
-    "Octant runs checks and goal commands. All must pass. Include endToEnd for code changes. For UI, exercise the flow and take a screenshot. Reproduce bugs before fixing when possible. Never marks Done.",
+    "Octant runs checks and goal commands. All must pass. Include endToEnd for code changes. For UI, exercise the flow and take a screenshot. Reproduce bugs before fixing when possible. Leaves the thread open.",
   inputSchema: {
     type: "object",
     properties: {
@@ -249,7 +249,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
       if (livePosture === "plan") {
         return refused(
           "plan-mode-refused",
-          "Plan mode is read-only and cannot run checks or report finished.",
+          "Plan access is read-only and cannot run checks or report finished.",
         );
       }
       if (Buffer.byteLength(inputJson, "utf8") > MAX_TOOL_INPUT_BYTES) {
@@ -364,7 +364,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         if (currentPosture === "plan") {
           const outcome: FinishedCheckExecutionOutcome = {
             status: "approval-denied",
-            reason: "Plan mode is read-only and cannot run checks.",
+            reason: "Plan access is read-only and cannot run checks.",
           };
           outcomesByCommand.set(command, outcome);
           return outcome;
@@ -546,7 +546,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
           claimedCount: projected.claimedCount,
           unavailableCount: projected.unavailableCount,
           diff: projected.receipt.diff,
-          note: "Finished receipt recorded with host proof. Only the person or a met Code delivery target marks a thread Done.",
+          note: "Checks recorded. The thread stays open for review.",
         },
       };
     },

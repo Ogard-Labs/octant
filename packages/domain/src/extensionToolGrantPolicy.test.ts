@@ -457,58 +457,12 @@ describe("lifecycle changes that end a remembered approval", () => {
 });
 
 describe("a tool call a connector app asks for", () => {
-  const thread = { planThread: false, fullAccess: false, strict: false } as const;
-  const asked = (reason: string) => ({ kind: "ask", reason, answerCovers: "call" });
-
-  it("an app's call to a read-only tool never asks", () => {
-    for (const facts of [
-      thread,
-      { ...thread, planThread: true },
-      { ...thread, strict: true },
-      { ...thread, connectorAccess: "ask" as const },
-    ]) {
-      expect(decideConnectorAppToolCall({ ...facts, readOnly: true })).toEqual({ kind: "covered" });
-    }
-  });
-
-  it("an app's call to another tool asks every call below Full access and runs at Full access", () => {
-    expect(decideConnectorAppToolCall({ ...thread, readOnly: false })).toEqual(
-      asked("below-full-access"),
-    );
-    // An allowed connection is not a level: below Full access the app still asks.
-    expect(
-      decideConnectorAppToolCall({ ...thread, readOnly: false, connectorAccess: "allow" }),
-    ).toEqual(asked("below-full-access"));
-    expect(decideConnectorAppToolCall({ ...thread, readOnly: false, fullAccess: true })).toEqual({
-      kind: "covered",
+  it("covers only explicitly read-only tools, even at Full access on an allowed connector", () => {
+    const thread = { fullAccess: true, connectorAccess: "allow" } as const;
+    expect(decideConnectorAppToolCall({ ...thread, readOnly: true })).toEqual({ kind: "covered" });
+    expect(decideConnectorAppToolCall({ ...thread, readOnly: false })).toEqual({
+      kind: "ask",
+      answerCovers: "call",
     });
-  });
-
-  it("in Plan an app's call to another tool asks every call, Full access included", () => {
-    expect(
-      decideConnectorAppToolCall({
-        ...thread,
-        readOnly: false,
-        planThread: true,
-        fullAccess: true,
-      }),
-    ).toEqual(asked("plan"));
-    expect(decideConnectorAppToolCall({ ...thread, readOnly: false, planThread: true })).toEqual(
-      asked("plan"),
-    );
-  });
-
-  it("a connection set to Ask and Strict still ask", () => {
-    expect(
-      decideConnectorAppToolCall({
-        ...thread,
-        readOnly: false,
-        fullAccess: true,
-        connectorAccess: "ask",
-      }),
-    ).toEqual(asked("connector-ask"));
-    expect(
-      decideConnectorAppToolCall({ ...thread, readOnly: false, fullAccess: true, strict: true }),
-    ).toEqual(asked("strict"));
   });
 });

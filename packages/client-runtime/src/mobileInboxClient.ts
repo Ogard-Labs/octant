@@ -161,6 +161,8 @@ export interface MobileInboxRow {
   readonly version?: number;
   /** Put away (completed) at this time; absent while the thread is on the active list. */
   readonly completedAt?: string;
+  /** Older hosts could mark a thread Done without settling it. */
+  readonly legacyDone?: true;
   /** What settled the thread, as the host recorded it; absent for an older settle. */
   readonly settledBy?: ThreadSettledBy;
   /**
@@ -178,7 +180,17 @@ export interface MobileInboxRow {
   readonly coordinatorThreadId?: string;
 }
 
+/** A receipt or a branch's review state alone never closes a thread. */
+export function mobileThreadHasDoneMark(thread: {
+  readonly markedDoneAt?: string | undefined;
+  readonly completionConfirmed?: boolean | undefined;
+}): boolean {
+  return thread.markedDoneAt !== undefined || thread.completionConfirmed === true;
+}
+
 function restFields(thread: {
+  readonly markedDoneAt?: string | undefined;
+  readonly completionConfirmed?: boolean | undefined;
   readonly pinned?: boolean | undefined;
   readonly version: number;
   readonly completedAt?: string | undefined;
@@ -190,12 +202,22 @@ function restFields(thread: {
     | undefined;
 }): Pick<
   MobileInboxRow,
-  "pinned" | "version" | "completedAt" | "settledBy" | "settledFrom" | "autoSettle" | "snooze"
+  | "pinned"
+  | "version"
+  | "completedAt"
+  | "legacyDone"
+  | "settledBy"
+  | "settledFrom"
+  | "autoSettle"
+  | "snooze"
 > {
   return {
     version: thread.version,
     ...(thread.pinned === true ? { pinned: true } : {}),
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+    ...(thread.completedAt === undefined && mobileThreadHasDoneMark(thread)
+      ? { legacyDone: true }
+      : {}),
     ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
     ...(thread.settledFrom === undefined ? {} : { settledFrom: thread.settledFrom }),
     ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
@@ -851,6 +873,7 @@ export function mobileRowsFromThreadList(
       status: row.lifecycle,
       freshness: threadActivityTime(row),
       ...restFields(row),
+      ...(row.legacyDone === true ? { legacyDone: true } : {}),
       ...(row.providerInstanceId === undefined
         ? {}
         : { providerInstanceId: row.providerInstanceId }),
@@ -1627,6 +1650,7 @@ export async function sendMobileChatTurn(input: {
         method: "POST",
         path: "/api/chat/commands",
         body: JSON.stringify(body),
+        headers: ANSWER_AT_ACCEPTANCE,
       }),
   );
   if (!response.ok) {
@@ -1650,15 +1674,24 @@ export async function sendMobileChatTurn(input: {
   }
 }
 
+/**
+ * Asks the host to answer once the message is in rather than once the reply
+ * ends: the phone reads the reply from the thread, and a connection rarely
+ * outlives a long one. A host that predates it ignores the header.
+ */
+const ANSWER_AT_ACCEPTANCE = { prefer: "respond-async" };
+
 async function postChatThreadCommand(input: {
   readonly transport: MobileRemoteTransport;
   readonly body: Record<string, unknown>;
+  readonly headers?: Record<string, string>;
   readonly rejectedMessage: string;
 }): Promise<void> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
     path: "/api/chat/commands",
     body: JSON.stringify(input.body),
+    ...(input.headers === undefined ? {} : { headers: input.headers }),
   });
   if (!response.ok) {
     throw new MobileInboxFailure(
@@ -1708,6 +1741,7 @@ export async function retryMobileChatTurn(input: {
       turnId: input.turnId,
       attemptId: input.attemptId,
     },
+    headers: ANSWER_AT_ACCEPTANCE,
     rejectedMessage: "Could not retry the Chat turn on the host.",
   });
 }

@@ -60,10 +60,10 @@ export function RemoteSetupGuide(props: {
   const chosen = CHOICES.find((choice) => choice.intent === intent);
   const summary =
     intent === "control-host"
-      ? "Files, providers and the journal stay on that computer."
+      ? "Files, providers and thread history stay on that computer."
       : intent === "server-command"
-        ? "The thread and journal stay on this computer; the named SSH command runs on the server."
-        : "Only files and commands run on the server. Inference, approvals and the journal stay on this computer.";
+        ? "The thread and its history stay on this computer; the named SSH command runs on the server."
+        : "Only files and commands run on the server. Inference, approvals and thread history stay on this computer.";
   // One group: the choice and what it keeps where, how it works behind a fold,
   // the read-only checks and the next step as rows, then the two network
   // guides as folds. The steps and their notes stood open as a page of text,

@@ -2,6 +2,13 @@ import { createContext, useEffect, useState } from "react";
 
 export type ThreadFindMode = "chat" | "work" | "code";
 
+export interface ThreadFindMatches {
+  readonly turns: ReadonlyArray<string>;
+  /** Matching inline visuals in those turns, one stop per sandboxed page. */
+  readonly visuals: ReadonlySet<string>;
+}
+const EMPTY: ThreadFindMatches = { turns: [], visuals: new Set() };
+
 /**
  * What a transcript's Find may ask the host: which turns of this thread hold
  * the words, and to bring one into view. Absent where the host cannot, and
@@ -18,7 +25,7 @@ export interface ThreadFindHost {
     threadId: string,
     query: string,
     signal: AbortSignal,
-  ) => Promise<ReadonlyArray<string> | undefined>;
+  ) => Promise<ThreadFindMatches | undefined>;
   /** Shows the run of turns that ends with `turnId` and opens Find on `query` there. */
   readonly reveal: (mode: ThreadFindMode, threadId: string, turnId: string, query: string) => void;
 }
@@ -38,10 +45,10 @@ export function useHostTurnMatches(
   thread: { readonly mode: ThreadFindMode; readonly threadId: string } | undefined,
   query: string,
   enabled: boolean,
-): { readonly turns: ReadonlyArray<string>; readonly pending: boolean } {
+): ThreadFindMatches & { readonly pending: boolean } {
   const [answer, setAnswer] = useState<{
     readonly key: string;
-    readonly turns: ReadonlyArray<string>;
+    readonly matches: ThreadFindMatches;
   }>();
   const mode = thread?.mode;
   const threadId = thread?.threadId;
@@ -56,11 +63,11 @@ export function useHostTurnMatches(
     const abort = new AbortController();
     const timer = setTimeout(() => {
       host.turnsMatching(mode, threadId, query, abort.signal).then(
-        (turns) => {
-          if (!abort.signal.aborted) setAnswer({ key, turns: turns ?? [] });
+        (matches) => {
+          if (!abort.signal.aborted) setAnswer({ key, matches: matches ?? EMPTY });
         },
         () => {
-          if (!abort.signal.aborted) setAnswer({ key, turns: [] });
+          if (!abort.signal.aborted) setAnswer({ key, matches: EMPTY });
         },
       );
     }, QUERY_REST_MS);
@@ -69,8 +76,6 @@ export function useHostTurnMatches(
       abort.abort();
     };
   }, [host, key, mode, query, threadId]);
-  if (key === undefined) return { turns: [], pending: false };
-  return answer?.key === key
-    ? { turns: answer.turns, pending: false }
-    : { turns: [], pending: true };
+  if (key === undefined) return { ...EMPTY, pending: false };
+  return answer?.key === key ? { ...answer.matches, pending: false } : { ...EMPTY, pending: true };
 }

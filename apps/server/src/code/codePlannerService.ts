@@ -394,6 +394,8 @@ export class CodePlannerService {
       readonly modelName?: string;
       readonly needsImages?: true;
       readonly reviewedProviderKind?: string;
+      /** The review flow the start named, by the name Settings holds for it. */
+      readonly flow?: string;
     },
     assignmentId?: string,
   ):
@@ -719,6 +721,8 @@ export class CodePlannerService {
           ...(kept.reviewedProviderKind === undefined
             ? {}
             : { reviewedProviderKind: kept.reviewedProviderKind }),
+          // The worker still runs its flow's stages; only its model changes.
+          ...(kept.flow === undefined ? {} : { flow: kept.flow }),
           providerInstanceId: rechosen.resolved.providerInstanceId,
           modelId: rechosen.resolved.modelId,
           ...(rechosen.resolved.choice === undefined ? {} : { choice: rechosen.resolved.choice }),
@@ -845,9 +849,16 @@ export class CodePlannerService {
   #inheritedMarkFor(proposal: CodePlannerWorkProposal): CodeServiceExecutionContext {
     const plannerThreadId = String(proposal.plannerThreadId);
     // A coordinator's proposal creates its worker: the host records the
-    // lineage, and the mark carries the coordinator-start label.
+    // lineage and the review flow the start named, and the mark carries the
+    // coordinator-start label.
+    const flow = proposal.workerOptions?.flow;
     const lineage =
-      proposal.fromCoordinator === true ? { coordinatorThreadId: proposal.plannerThreadId } : {};
+      proposal.fromCoordinator === true
+        ? {
+            coordinatorThreadId: proposal.plannerThreadId,
+            ...(flow === undefined ? {} : { coordinatorFlow: flow }),
+          }
+        : {};
     if (!this.#isMarkedWithOutsideContent(plannerThreadId)) return lineage;
     const label = proposal.fromCoordinator === true ? "coordinator-start" : "planner-proposal";
     return {

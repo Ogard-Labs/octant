@@ -37,7 +37,7 @@ interface SaveInput {
   readonly change: OfficeChange;
   readonly isCurrent: (() => boolean) | undefined;
   readonly signal: AbortSignal | undefined;
-  readonly saved?: (file: WorkFileIdentity) => void;
+  readonly saved?: (file: Revision) => void;
   readonly restored?: (file: WorkFileIdentity) => void;
 }
 

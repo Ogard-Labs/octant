@@ -84,7 +84,7 @@ export function createConnectorAppRequests(
   > & {
     readonly sessions: Pick<
       AgentPluginMcpSessionManager,
-      "readResourceForApp" | "appPackage" | "appContentSource"
+      "readResourceForApp" | "authorizeAppRequest" | "appContentSource"
     >;
     readonly approvals: Pick<ExtensionToolApprovalService, "request">;
     readonly writeNote: (
@@ -105,6 +105,7 @@ export function createConnectorAppRequests(
     const ask = request.request;
     if (app.packageDigest === undefined) return refused("connector-not-connected");
     const match = {
+      mode: request.mode,
       thread,
       extensionId: app.extensionId,
       componentId: app.componentId,
@@ -116,22 +117,12 @@ export function createConnectorAppRequests(
       if (Buffer.byteLength(ask.text, "utf8") > CONNECTOR_APP_NOTE_MAX_BYTES) {
         return refused("too-large");
       }
-      // As for a message or a save: a package disabled or removed for the
-      // thread since its app was drawn leaves no note for the model.
-      if (deps.sessions.appPackage(match) === undefined) {
-        return refused("connector-not-connected");
-      }
-      const recorded =
-        ask.text.trim() === "" ||
-        markNote(
-          deps,
-          request.threadId,
-          ask.text,
-          await deps.sessions.appContentSource({
-            extensionId: app.extensionId,
-            componentId: app.componentId,
-          }),
-        );
+      const empty = ask.text.trim() === "";
+      const source = empty ? undefined : await deps.sessions.appContentSource(match);
+      const authorization = await deps.sessions.authorizeAppRequest(match, signal);
+      if (authorization !== "approved") return refused(authorization);
+      if (signal?.aborted) return refused("declined");
+      const recorded = empty || markNote(deps, request.threadId, ask.text, source);
       if (!recorded) return refused("failed");
       const kept = deps.writeNote({
         ...request,
@@ -170,26 +161,27 @@ export function createConnectorAppRequests(
       // never asked about a save that cannot reach them.
       return refused("too-large");
     }
-    const owner = deps.sessions.appPackage(match);
-    if (owner === undefined) return refused("connector-not-connected");
-    const approved = await deps.approvals.request({
-      windowId: caller.scopeId,
-      threadId: thread.id,
-      ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-      extensionId: app.extensionId,
-      packageId: owner.packageId,
-      componentId: app.componentId,
-      serverName: app.serverName,
-      providerToolName: app.toolName,
-      mcpToolName: app.toolName,
-      inputJson:
-        ask.kind === "message" ? ask.text : ask.files.map((file) => fileName(file)).join("\n"),
-      answerCovers: "call",
-      askedByApp: true,
-      appAsks: ask.kind === "message" ? "message" : "save-files",
-      ...(signal === undefined ? {} : { signal }),
-    });
-    if (!approved || signal?.aborted === true) return refused("declined");
+    const authorization = await deps.sessions.authorizeAppRequest(match, signal, (owner) =>
+      deps.approvals.request({
+        windowId: caller.scopeId,
+        threadId: thread.id,
+        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+        extensionId: app.extensionId,
+        packageId: owner.packageId,
+        componentId: app.componentId,
+        serverName: app.serverName,
+        providerToolName: app.toolName,
+        mcpToolName: app.toolName,
+        inputJson:
+          ask.kind === "message" ? ask.text : ask.files.map((file) => fileName(file)).join("\n"),
+        answerCovers: "call",
+        askedByApp: true,
+        appAsks: ask.kind === "message" ? "message" : "save-files",
+        signal: owner.signal,
+      }),
+    );
+    if (authorization !== "approved") return refused(authorization);
+    if (signal?.aborted === true) return refused("declined");
     if (ask.kind === "message") {
       const send = deps.sendMessage();
       if (send === undefined) return refused("not-now");

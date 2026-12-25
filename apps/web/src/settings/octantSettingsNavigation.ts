@@ -12,12 +12,12 @@ export const octantSettingsNavigation = {
   sidebar: { id: "sidebar", label: "Sidebar", scope: "app" },
   keybindings: { id: "keybindings", label: "Keybindings", scope: "app" },
   providers: { id: "providers", label: "Providers & Models", scope: "app" },
-  harness: { id: "harness", label: "Model jobs", scope: "app" },
+  navigator: { id: "navigator", label: "Navigator & background tasks", scope: "app" },
   voice: { id: "voice", label: "Voice, images & video", scope: "app" },
   usage: { id: "usage", label: "Usage", scope: "host" },
   code: { id: "code", label: "Threads", scope: "app" },
   "chat-work": { id: "chat-work", label: "Instructions", scope: "app" },
-  coordinators: { id: "coordinators", label: "Agents & coordinators", scope: "app" },
+  orchestration: { id: "orchestration", label: "Orchestration", scope: "app" },
   compaction: { id: "compaction", label: "Compaction", scope: "host" },
   worktrees: { id: "worktrees", label: "Worktrees", scope: "app" },
   editor: { id: "editor", label: "Editor & terminal", scope: "app" },
@@ -56,7 +56,6 @@ const PAGES_TAKEN_IN: Readonly<
   >
 > = {
   appearance: [{ label: "Background" }],
-  harness: [{ label: "Octant Harness" }],
   code: [
     { label: "Code" },
     { label: "Chat" },
@@ -65,6 +64,13 @@ const PAGES_TAKEN_IN: Readonly<
     { label: "Threads & files" },
   ],
   "chat-work": [{ label: "Instructions & replies" }],
+  // Octant Harness held what every provider uses; its settings are here now.
+  orchestration: [
+    { label: "Octant Harness" },
+    { label: "Agents" },
+    { label: "Agents & coordinators" },
+    { label: "Model jobs" },
+  ],
   "remote-access": [{ label: "Remote access" }, { label: "Octant Connect" }, { label: "Sync" }],
   "computer-use": [{ label: "Device tools" }],
   integrations: [

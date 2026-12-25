@@ -81,6 +81,7 @@ function workerRow(
   id: string,
   title: string,
   state: CoordinatorWorkerRow["state"],
+  flow?: string,
 ): CoordinatorWorkerRow {
   return {
     threadId: id,
@@ -88,6 +89,7 @@ function workerRow(
     projectId: PROJECT as never,
     state,
     modelLabel: "Sonnet 5.5",
+    ...(flow === undefined ? {} : { flow }),
     updatedAt: new Date(Date.parse(VISUAL_NOW) - 12 * 60_000).toISOString(),
   };
 }
@@ -101,7 +103,9 @@ function HeaderAndWorkersScene() {
           thread={{ threadId: THREAD, title: "Backlog", coordinator: true, messageWake: true }}
           actions={{ onEditCoordinatorBounds: () => undefined, onSetMessageWake: () => undefined }}
           doneWhenCount={2}
-          onOpenModelRouting={() => undefined}
+          modelRouting={() => {
+            throw new Error("The scene never opens Model routing.");
+          }}
           serverUrl="http://127.0.0.1:1"
           windowCapability="visual-check"
         />
@@ -114,7 +118,7 @@ function HeaderAndWorkersScene() {
           now={Date.parse(VISUAL_NOW)}
           source={{
             rows: [
-              workerRow("w1", "Pick a fix for the build", "needs-you"),
+              workerRow("w1", "Pick a fix for the build", "needs-you", "Security"),
               workerRow("w2", "Sort the failures", "working"),
             ],
             onOpenWorker: () => undefined,

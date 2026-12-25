@@ -407,7 +407,7 @@ describe("ProviderCatalogView", () => {
     ],
     [
       /^Claude Code, /,
-      "Runs its own agent loop. Octant's sandbox confines it in Plan only; elsewhere its own sandbox applies, which Full access turns off",
+      "Runs its own agent loop. Octant's sandbox confines it with Plan access only; elsewhere its own sandbox applies, which Full access turns off",
     ],
     [
       /^Gemini CLI, /,

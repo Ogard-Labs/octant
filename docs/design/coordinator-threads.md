@@ -68,13 +68,15 @@ unanswered request until the person answers it.
   is a field on the thread's own record: each change is journaled as
   `code.thread-updated@1` under the thread's expected version (commands
   `set-code-thread-coordinator`, `set-code-thread-coordinator-bounds`,
-  `set-code-thread-coordinator-done-when`, `set-code-thread-message-wake`, and
+  `set-code-thread-coordinator-done-when`,
+  `set-code-thread-coordinator-choices`, `set-code-thread-message-wake`, and
   `set-code-thread-coordinator-wake`), a stale version is refused, and the Code
-  commands route refuses all five from anything but a local window or a device
+  commands route refuses all six from anything but a local window or a device
   the host's own person paired. A new thread's creation command may not carry
-  the role, lineage, switches, bounds, done-when condition, or workers' level.
+  the role, lineage, switches, bounds, done-when condition, workers' level, or
+  [the coordinator's own choices](#a-coordinators-own-choices).
 - **Several per Project.** A Code Project may have as many coordinators at
-  once as Settings › Agents & coordinators › Coordinators per Project allows
+  once as Settings › Orchestration › Coordinators per Project allows
   (default 4, 1 to 32), for separate lines of work (one for the backlog, one for a
   dependency audit). Each coordinator has its own workers. The host reads the
   setting when a person makes a coordinator or designates a planner; lowering
@@ -96,7 +98,7 @@ unanswered request until the person answers it.
 - **Code and Work.** Both Code Projects and Work Projects support coordinator
   threads while preserving strict mode and Project boundaries
   ([Architecture: modes](../architecture.md#modes-chat-work-and-code)). A Code
-  Project allows multiple coordinators (up to Settings › Agents & coordinators ›
+  Project allows multiple coordinators (up to Settings › Orchestration ›
   Coordinators per Project) with Code worktree/checkout and model-role options.
   A Work Project allows one designated coordinator thread at a time (person-designated
   or cleared on the Project overview). Local Work workers stay inside that
@@ -133,15 +135,14 @@ make changes itself.
   Rationale: the gate was a limit Octant added, and a coordinator that could
   not write handed every small edit to a worker. Under the thread's Strict,
   read as each turn starts, it reads and its workers write: its own file,
-  shell, and Git actions go through the same read-only gate Plan mode
+  shell, and Git actions go through the same read-only gate Plan access
   applies, at every level, Full access included (built). Reading the
   checkout, GitHub reads, Canvas, `ask-user`, Project memory, and the
   coordinator operations below stay offered there, and child runs it
   delegates take the same read-only gate. At every level its guardrail level
   is the ceiling for the workers it starts. It opens no pull request of its
   own (`octant_pull_request` is not offered).
-- **No delivery target and no Done.** A coordinator has no delivery target,
-  never appears as a board card, and is never Done. A person stops it with
+- **Coordinator lifetime.** A coordinator stays off the Board and out of automatic settlement. A person stops it with
   **Stop coordinating**, or puts it away or archives it like any thread.
 - **Its context is built for a long life.** Every coordinator turn carries a
   host-written roster of its workers: each worker's reference, state, and when
@@ -161,13 +162,13 @@ make changes itself.
   setting lists them in the sidebar, on the board, or both, outside the
   coordinator, as a view preference with no authority (maintainer decision,
   2026-11-15; [Workspace: Coordinators](workspace.md#coordinators)). A worker is
-  still an ordinary Code thread on its own worktree, with its own delivery
-  target, review, and Done, and a person can open, stop, or archive it from the
-  panel or from the worker itself. On local host-started turns of a
+  still an ordinary Code thread on its own worktree, with its own branch and
+  review, and a person can open it from the panel and stop, settle, or archive
+  it as any other thread. On local host-started turns of a
   coordinator or worker thread (worker starts, coordinator/worker wakes, child
   and side-task deliveries, plan/worktree/restart continuations, and
   usage-limit resumes — never scheduled or webhook routine runs, peer-member
-  thread actions, automated PR review/auto-merge wakes, or benchmarks), the
+  thread actions or automated PR review/auto-merge wakes), the
   thread may open `octant_request_secret` cards (answered from any local window
   for that Project, Needs you, the coordinator's Worker requests stack, or a
   person-paired Full device) and use signed-in `octant_browser` (`sign-in`,
@@ -177,8 +178,8 @@ make changes itself.
 Rationale: a thread that may start other threads without asking, whose context
 keeps growing and keeps reading what its workers wrote, is the worst place to
 also hold write authority over the checkout. Keeping its own actions read-only
-means every change happens in a worker that has its own worktree, delivery
-target, review, and Done, which the person already knows how to check.
+means every change happens in a worker that has its own worktree, branch and
+review, which the person already knows how to check and settle.
 
 ## Starting workers
 
@@ -204,8 +205,9 @@ checkout choices below apply to local workers.
   up, a raw provider or model id is refused (`policy`); the host chooses
   ([Choosing the worker's model](#choosing-the-workers-model)). With no roles
   set up, the call may name a provider and model as before, and `role` and
-  `model` are refused. The model supplies no Project, path, checkout, or
-  window.
+  `model` are refused. A call for work that changes files may also name
+  `flow`, a [review flow](#a-workers-review-flow) by its name. The model
+  supplies no Project, path, checkout, or window.
 - **What it creates.** An ordinary Code thread in the coordinator's own
   Project, through the ordinary Code creation command, on a new managed worktree
   from the Project's main directory at its committed revision. The worker's
@@ -248,8 +250,9 @@ checkout choices below apply to local workers.
   `code.thread-created@1`, whose thread record carries the coordinator, the
   provider, model, and level, and, when the roles chose the model, how
   (`coordinatorChoice`: the role, where the model sits in its list, the
-  host's reason, and the coordinator's `why`), never the prompt. The prompt
-  lives where any first message lives. No wire command carries the choice; a
+  host's reason, and the coordinator's `why`), and the review flow the start
+  named (`coordinatorFlow`), never the prompt. The prompt lives where any
+  first message lives. No wire command carries the choice or the flow; a
   later model change by anyone but the host's own restart on the next model
   records it as a person's pick.
 - **Refusals.** A refused call returns one closed reason: `unauthorized` (the
@@ -259,7 +262,9 @@ checkout choices below apply to local workers.
   climb to), `limit-reached` (the open-worker
   bound), `rate-limited` (the hourly bound), `provider-unavailable`,
   `model-not-eligible` (the named handle or explicit `why` override model cannot start now), `no-eligible-model`
-  (nothing in the role or the roles it may borrow can), or `unavailable` (the
+  (nothing in the role or the roles it may borrow can), `flow-unknown` or
+  `flow-unavailable` ([A worker's review flow](#a-workers-review-flow)), or
+  `unavailable` (the
   host could not create or journal the worker). When roles are configured, an
   explicit `providerInstanceId` (UUID or unique case-insensitive account
   `displayName`) plus `modelId` is accepted only with `why`, validated against
@@ -326,19 +331,24 @@ its original ID. A missing reply never moves the assignment elsewhere.
 
 Workers take their model from the [model roles](model-endpoints.md#model-roles)
 in Settings, which a Project may choose per role (maintainer decision,
-2026-11-15). One pure policy, `chooseWorkerModel`, decides on the host at
-every `start`; the renderer and the agent decide nothing.
+2026-11-15) and a coordinator may choose per role over both
+([A coordinator's own choices](#a-coordinators-own-choices)). One pure policy,
+`chooseWorkerModel`, decides on the host at every `start`; the renderer and
+the agent decide nothing.
 
 1. **Role.** `role` when named; else one tier above the `retries` worker
    (Quick edit → Builder → Hard problems; Reviewer and Hard problems retry as
    Hard problems), never lower than `size` picks; else `size`: `quick` → Quick
-   edit, `normal` → Builder, `hard` → Hard problems. A `review` goes to
+   edit, `normal` → Builder, `hard` → Hard problems. Where the start names a
+   [review flow](#a-workers-review-flow), the flow's Build role stands in for
+   the role `size` picks, in both places. A `review` goes to
    Reviewer, or to Hard problems with `risk: high`. A retry never goes down: a
    `role`, or a `model` handle listed only in roles below the tier the retry
    starts in (Builder when that role is empty), is refused. An empty role uses
    Builder's list and says so.
-2. **Models.** The role's list as the Project chose it, else as Settings has
-   it: the main model first, then the fallbacks.
+2. **Models.** The role's list as this coordinator chose it, else as the
+   Project chose it, else as Settings has it: the main model first, then the
+   fallbacks.
 3. **Hard rules.** A model is passed over when its provider is turned off,
    signed out or down (its check failed, or its last request failed with an
    availability error within 5 minutes), the model is not offered, the account
@@ -413,7 +423,57 @@ request clears both. A restart forgets them.
   handle from this coordinator's own last 20 workers (started, Done, closed
   without Done). Cost tiers are not shown, since no provider reports one. The
   card holds only host facts, provider-reported model names and names the
-  person chose, so it never marks the coordinator.
+  person chose, so it never marks the coordinator. A role the coordinator
+  chose for itself shows that list, so the card is what a start will walk.
+
+### A worker's review flow
+
+A `start` may name a [review flow](review-flows.md), the stages the person
+wants that kind of change to go through. The flows, their text and who reads
+them are in that design. This section holds what `start` does with a name.
+
+- **The name.** `flow` is a flow's name as Settings has it, matched without
+  regard to case or surrounding spaces. The host records the name as Settings
+  spells it, never the agent's spelling.
+- **It sets the Build role.** The flow's Build role (Quick edit, Builder or
+  Hard problems) stands in for the role `size` picks in
+  [the worker's model choice](#choosing-the-workers-model). It is the person's
+  setting, so it needs no `why`, and nothing else in the choice changes. A
+  `retries` start still begins one tier above the worker it retries, with the
+  Build role as its floor. An explicit `role` or `model` still overrides with
+  its `why`. A role with **Ask before using** still proposes. The host's
+  restart after a failed first request stays in the Build role.
+- **It is recorded.** The host journals the name on the worker
+  (`coordinatorFlow`) in the same `code.thread-created@1` as the model choice.
+  Only the host's own start and a confirmed proposal set it. A wire command
+  that carries it is refused, and a thread with no coordinator never carries
+  one. The worker keeps it after **Stop coordinating**, as it keeps its
+  lineage. A host with no model roles set up records it too, on the
+  coordinator's own model.
+- **A proposal carries it.** A proposed start keeps the name
+  (`workerOptions.flow`), and approving it starts the worker with it. **Use
+  Builder instead** changes the model and keeps the flow. The proposal's card
+  does not show it, because
+  [cards above the composer](../../DESIGN.md#cards-above-the-composer) are a
+  locked family: the coordinator says which flow it chose, and the Workers
+  panel shows it on the worker's row.
+- **`flow-unavailable`.** The start cannot take a flow, and the message says
+  which case: the worker is a [linked worker](#workers-on-linked-computers),
+  because flows are kept on this host; the start is a review (`task` is
+  `review`), which is itself a check and builds nothing; the Project's
+  **Review flows** choice is **Off**
+  ([Review flows: A Project's choice](review-flows.md#a-projects-choice)); or
+  this coordinator's own **Review flows** choice is **Off** ("Review flows are
+  off for this coordinator. Start the worker without flow.").
+  They are checked in that order, before the name is looked up.
+- **`flow-unknown`.** The name matches no flow. The answer lists the flows'
+  names, which is an empty list on a host with none. An empty name answers
+  the same.
+- **Left out,** the worker gets no flow and no block, as before.
+
+One pure function decides whether a start may take a flow
+(`reviewFlowStartUnavailable`), and another decides which thread reads flows
+and as what (`reviewFlowsFramingFor`), so each rule has one place.
 
 ### Running workers
 
@@ -422,9 +482,10 @@ provider's own signal, or a failure while the host's facts hold the account
 at its limit) or failed for availability (refused connection, 5xx,
 overloaded, timeout) carries on with the next model of its role when the
 role's **Continue on the fallback if the model stops** box is on. The box is
-per role, in Settings with a Project's choice for the role first, and on by
-default (absent is on). The person's fallback list is their consent
-(maintainer decision, 2026-11-15).
+per role and read with the role's list: the coordinator's own choice for the
+role first, then the Project's, then Settings'. It is on by default (absent is
+on). The person's fallback list is their consent (maintainer decision,
+2026-11-15).
 
 - **Who moves.** Only a coordinator's worker whose model the roles chose. A
   thread a person started never moves on its own, nor does a coordinator, a
@@ -482,7 +543,7 @@ Not built: an `escalate` reply.
 Coordinators start workers without asking by default. A person who wants to
 restrict that can do it for the whole host or for one Project.
 
-- **Settings › Agents & coordinators** has **Starting workers**, with two values:
+- **Settings › Orchestration › Coordinators** has **Starting workers**, with two values:
   **Start without asking** (the default) and **Propose for approval**.
 - A Code Project's overview has the same choice with a third value, **Use
   Settings**, which is that Project's default. A Project choice wins over
@@ -495,7 +556,7 @@ restrict that can do it for the whole host or for one Project.
   proposal with the title, the prompt as its intent, and the requested provider,
   model, and level, through the planner's proposal path, with its bound of ten
   waiting proposals per Project; the proposal keeps the provider and model the
-  call named or the roles chose (with the choice), and the level it resolved, and approving it cannot start the
+  call named or the roles chose (with the choice), the review flow the call named, and the level it resolved, and approving it cannot start the
   worker above that level (`creation-above-proposed-level`). The coordinator is
   told `proposed`. A person approves or declines it from a card above the
   coordinator's composer or from the Project overview, with the same **Review
@@ -519,7 +580,7 @@ approval flow with one switch.
 
 - **Open workers.** A coordinator may have at most six open workers (neither
   Done, settled, archived, nor deleted) by default. A person sets this from 1 to
-  16 in Settings › Agents & coordinators; an agent cannot.
+  16 in Settings › Orchestration › Coordinators; an agent cannot.
 - **Starts per hour.** At most 60 `start` calls per coordinator in any hour by
   default, admitted or proposed. A person sets the bound per coordinator, from
   1 to 600; an agent cannot (maintainer request, 2026-11-12). It is one of the
@@ -642,8 +703,9 @@ workers itself.
 - **Closed set of conditions.** One coordinator holds at most 16 unique items,
   each from a closed set: a pull request merged (`pull-request-merged`), a pull
   request's required checks green (`pull-request-checks-green`), or an active
-  non-coordinator Code thread in the coordinator's own Project marked or
-  objectively satisfied as Done (`thread-done`). Unknown kinds, duplicate
+  non-coordinator Code thread in the coordinator's own Project settled or
+  carrying a legacy manual mark (`thread-done`). A turn result or Git state
+  cannot satisfy this condition. Unknown kinds, duplicate
   items, empty lists, self-references, and threads from other Projects are
   refused.
 - **Not on GitLab yet.** A pull-request item on a Project hosted on GitLab is
@@ -810,7 +872,7 @@ never starts work the coordinator's agent did not start.
   shows each live run and the Project's playbooks, and the person stops a
   run, answers or withdraws a waiting step, and deletes a playbook there, and
   stopping and deleting each ask first; the
-  three limits sit in Settings › Agents & coordinators. Its routes (`/api/playbooks`)
+  three limits sit in Settings › Orchestration. Its routes (`/api/playbooks`)
   take only a session acting as the person: a local window, which reads only
   the runs of a thread in a Project it holds, or a device the host's person
   paired, which reaches every active coordinator thread as it does the rest of
@@ -946,8 +1008,9 @@ widening that shows the orchestration (maintainer request, 2026-11-11).
 ## Model roles
 
 Workers pick their model from the model roles in Settings, which a Project
-may override per role (maintainer decision, 2026-11-15; see
-[Model endpoints: Model roles](model-endpoints.md#model-roles)): Planner,
+may override per role and a coordinator after it (maintainer decision,
+2026-11-15; see [Model endpoints: Model roles](model-endpoints.md#model-roles)
+and [A coordinator's own choices](#a-coordinators-own-choices)): Planner,
 Scout, Quick edit, Builder, Hard problems, Reviewer, Sees images and Small
 jobs, each a list with a main model and fallbacks, and two choices per role,
 **Ask before using** and **Continue on the fallback if the model stops**.
@@ -957,6 +1020,79 @@ are built ([Choosing the worker's model](#choosing-the-workers-model),
 [Running workers](#running-workers)), and Sees images describes an image for
 a worker whose model cannot read one
 ([Architecture: Sees images](provider-runtimes.md#sees-images)).
+
+## A coordinator's own choices
+
+A coordinator a person made keeps its own choice of models and flows, over the
+Project's and Settings' (maintainer decision, 2026-12-23). The dialog that
+edits them is described in
+[Review flows: A coordinator's own choices](review-flows.md#a-coordinators-own-choices).
+
+- **What it keeps.** One field on its own thread record, `coordinatorChoices`:
+  per model role either nothing, which uses the Project's list, or its own
+  ordered list of models with their reasoning levels and the role's two
+  choices (**Ask before using**, **Continue on the fallback if the model
+  stops**); **Review flows**, the Project's or **Off**; and **Default flow**,
+  Settings' default or one flow by name. A part left out follows the Project,
+  a role is kept only with a model in it, and a record with no part left
+  stores nothing, so a coordinator that returned everything to the Project
+  reads as one that never chose and journals written before the field replay
+  unchanged.
+- **Which models.** Only models Settings lists for the same role, as a Project
+  may. Anything else is refused and names the model and the role ("`<model>`
+  is not in Settings for `<role>`. A coordinator can use only the models
+  Settings lists."). The dialog says it under that role and offers **Add in
+  Settings too**. Every change is checked whole, as a Project's is, so a later
+  change also answers for a model Settings has dropped from the role since. A
+  host with no model roles lists no model, so only the flows choices can be
+  kept there.
+- **Who reads them.** A worker's start, a helper of the coordinator and a
+  helper of its workers read the coordinator's list for a role first, then the
+  Project's, then Settings'
+  ([Model endpoints: Model roles](model-endpoints.md#model-roles)). `modelRole`
+  on `delegate` and the readiness `capabilities` reports take the same order.
+  The same order holds for a worker's restart after a failed first request,
+  its move to a fallback, **Use Builder instead** and the role card. A worker
+  finds its coordinator by the lineage the host recorded. The Project's policy
+  and data rules judge each model whichever list it came from. The harness's
+  own calls in these threads (the advisor, a thread's own model stopping) keep
+  reading the Project's choice and then Settings'.
+- **Flows.** With **Review flows** **Off**, no flows block is sent to the
+  coordinator or to a worker it started, and `flow` on its `start` is refused
+  ([`flow-unavailable`](#a-workers-review-flow)). Its **Default flow** is the
+  flow its block marks as the default; where no flow has that name any more,
+  the block marks Settings' default. A `start` that names no flow still gets
+  none: the default is what the coordinator is told to reach for, and the host
+  applies no flow the agent did not name.
+- **Who may change them.** A person, from a local window on the host or a
+  device the host's own person paired, with
+  `set-code-thread-coordinator-choices` under the thread's expected version.
+  The command carries the choices whole and replaces the stored ones. An agent
+  tool, a routine and any other remote client are refused, as is a stale
+  version, and a change that leaves the choices as they were journals nothing.
+- **Which coordinators.** The Project conversation and a designated planner
+  keep none: the Project's choice per role is already the Project
+  conversation's own, and a planner holds no bounds of its own either. A
+  change there is refused with its reason ("The Project conversation keeps no
+  model routing of its own. It uses the Project's." and "A designated planner
+  keeps no model routing of its own. It uses the Project's."), as it is on a
+  thread that is not a coordinator ("Only a coordinator thread keeps its own
+  model routing."). A coordinator that is designated planner afterwards reads
+  none while the designation lasts, and neither do the workers it starts.
+- **Stop coordinating drops them.** The choices go with the role, in the same
+  `code.thread-updated@1`. Its workers keep their lineage and read the
+  Project's lists and flows from then on, and making the thread a coordinator
+  again starts with none.
+- **The menu.** **Model routing…** in the pane header's **Coordinator** menu
+  opens the dialog for this coordinator and returns focus to the menu's button
+  when it closes; **Edit in Settings** at its foot closes it and opens Model
+  roles. On a designated planner the item opens the same dialog read-only. The
+  Project conversation's pane header carries a **Coordinator** menu with that
+  item alone, which opens it read-only for the Project's own choices. After
+  **Stop coordinating** the menu, the item and an open dialog are gone.
+
+Not built: the choices on a Work Project's coordinator, and changing them from
+a phone or the CLI.
 
 ## Not in this design
 
@@ -986,7 +1122,26 @@ proposing under Start without asking, the choice journaled without the
 prompt, a usage-limited main model starting the fallback with its reason, a
 first request that failed before any work moving the worker, the marks
 expiring after 5 minutes, a reached reading with no reset capped at 5
-minutes, and the role card not marking. For a running worker: a usage limit
+minutes, and the role card not marking. For a review flow on a start: the
+Build role standing in for the role `size` picks with no `why`, a retry
+climbing above the worker it retries and never below the Build role, an
+explicit role still needing `why`, the name journaled on the worker as
+Settings spells it and carried by a proposal whose card is unchanged,
+`flow-unknown` listing the flows, `flow-unavailable` for a linked worker, a
+review and a Project with flows off, a wire command that carries a flow
+refused, and older journals without the field replaying unchanged. For a
+coordinator's own choices: the order a role's list is read in (the
+coordinator's, the Project's, Settings') at a worker's start, for a helper of
+the coordinator and for a helper of its worker; a model Settings does not list
+refused with the role named; the change journaled under the expected version
+and refused when stale; an agent's grant, a routine, the host's own actor and
+a remote client that is not the host's paired person refused; the Project
+conversation, a designated planner and an ordinary thread refused; **Stop
+coordinating** dropping the choices and its workers reading the Project's
+again; **Off** sending no block to the coordinator or its worker and refusing
+`flow`; the block marking the coordinator's default flow, and Settings'
+default where that flow is gone; a creation command that carries the choices
+refused; and journals without the field replaying unchanged. For a running worker: a usage limit
 or outage mid-run moving it to the next model with one host turn under the
 ordinary admission; the box off, a person's model, a person's thread, a
 coordinator and a thread at rest never moved; the end of the list pausing

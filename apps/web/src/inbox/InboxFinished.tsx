@@ -6,7 +6,6 @@ import {
   threadRowShortAge,
   useThreadAgeAt,
 } from "../projects/threadRowShortAge";
-import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
 import {
   boardListsEntry,
   readThreadBoard,
@@ -14,6 +13,7 @@ import {
   type ThreadBoardSource,
 } from "../threadBoard/readThreadBoard";
 import { revealRows } from "../threadBoard/revealRows";
+import { SettleThread, type SettleListed } from "../threadBoard/SettleThread";
 import {
   groupThreadBoardCards,
   threadBoardCardGroup,
@@ -27,25 +27,20 @@ import { OctantButton } from "../ui/base/OctantButton";
 /** Finished threads shown before Show all, so a long list stays below what asks something. */
 const FINISHED_ROWS = 25;
 
-/** The Board's own reads, so the Inbox and the Board list the same finished threads. */
-export interface InboxFinishedSource extends ThreadBoardSource {
-  /** Absent where the window cannot send it. */
-  readonly onMarkDone?: MarkThreadDone | undefined;
-}
-
 export interface InboxFinishedThreads {
   readonly status: "off" | "loading" | "ready" | "failed";
   readonly threads: ReadonlyArray<BoardEntry>;
+  /** Asks the Board's reads again, after a thread was settled here or brought back. */
   readonly reread: () => void;
 }
 
 /**
- * The threads whose turn ended and which nobody has marked Done, as the Board
- * lists them. `revision` is the window's existing change signal; nothing here
+ * The threads whose turn ended and which are not settled, as the Board lists
+ * them. `revision` is the window's existing change signal; nothing here
  * runs on a timer. A read that fails keeps the last list.
  */
 export function useInboxFinishedThreads(
-  source: InboxFinishedSource | undefined,
+  source: ThreadBoardSource | undefined,
   revision: unknown,
 ): InboxFinishedThreads {
   const listedAt = useContext(ListedThreadActivityContext);
@@ -110,7 +105,7 @@ export function InboxFinishedSection(props: {
   readonly now: number;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (signal: ThreadAttentionSignal) => void;
-  readonly onMarkDone?: MarkThreadDone | undefined;
+  readonly settleListed: SettleListed | undefined;
 }) {
   const [all, setAll] = useState(false);
   const { finished } = props;
@@ -140,10 +135,10 @@ export function InboxFinishedSection(props: {
             entry={entry}
             key={entry.threadId}
             now={props.now}
-            onMarkDone={props.onMarkDone}
             onOpenThread={props.onOpenThread}
             projectName={props.projectNames.get(String(entry.projectId))}
             reread={finished.reread}
+            settleListed={props.settleListed}
           />
         ))}
       </ul>
@@ -166,7 +161,7 @@ function FinishedRow(props: {
   readonly now: number;
   readonly projectName: string | undefined;
   readonly onOpenThread: (signal: ThreadAttentionSignal) => void;
-  readonly onMarkDone: MarkThreadDone | undefined;
+  readonly settleListed: SettleListed | undefined;
   readonly reread: () => void;
 }) {
   const { card } = props.entry;
@@ -176,7 +171,6 @@ function FinishedRow(props: {
     useThreadAgeAt(threadId, props.entry.lastMeaningfulActivityAt),
     props.now,
   );
-  const send = props.onMarkDone;
   const open = () =>
     props.onOpenThread({
       threadId,
@@ -199,18 +193,22 @@ function FinishedRow(props: {
       </span>
     </OctantButton>
   );
-  if (send === undefined) return <li className="surface-row inbox-row">{row}</li>;
-  const onMarkDone = async () => {
-    if (await send({ mode, threadId }, props.reread)) props.reread();
-  };
+  if (props.settleListed === undefined) return <li className="surface-row inbox-row">{row}</li>;
   return (
     <li className="surface-row inbox-row inbox-finished__item">
-      <MarkDoneMenu onMarkDone={onMarkDone} onOpenThread={open}>
-        <div className="inbox-finished__row">
-          {row}
-          <MarkDoneButton onMarkDone={onMarkDone} title={card.title} />
-        </div>
-      </MarkDoneMenu>
+      <SettleThread
+        onListChanged={props.reread}
+        onOpenThread={open}
+        onSettle={props.settleListed({ mode, threadId })}
+        title={card.title}
+      >
+        {(settle) => (
+          <div className="inbox-finished__row">
+            {row}
+            {settle}
+          </div>
+        )}
+      </SettleThread>
     </li>
   );
 }

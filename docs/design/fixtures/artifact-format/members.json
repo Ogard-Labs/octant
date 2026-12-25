@@ -1,0 +1,3944 @@
+{
+  "kit": 1,
+  "canvasSchemaVersion": 58,
+  "floors": [
+    {
+      "since": 3,
+      "requirement": "Mockup blocks require Canvas schema version 3 or newer."
+    },
+    {
+      "since": 20,
+      "requirement": "A Canvas owned by its thread requires Canvas schema version 20."
+    },
+    {
+      "since": 4,
+      "requirement": "A thread presentation requires Canvas schema version 4."
+    },
+    {
+      "since": 5,
+      "requirement": "Treemap blocks require Canvas schema version 5."
+    },
+    {
+      "since": 6,
+      "requirement": "Heatmap blocks require Canvas schema version 6."
+    },
+    {
+      "since": 7,
+      "requirement": "Bar-list blocks require Canvas schema version 7."
+    },
+    {
+      "since": 8,
+      "requirement": "Entity-relationship, swimlane, and mind map blocks require Canvas schema version 8."
+    },
+    {
+      "since": 7,
+      "requirement": "A metric sparkline, goodDirection, or caption requires Canvas schema version 7."
+    },
+    {
+      "since": 9,
+      "requirement": "Design blocks require Canvas schema version 9."
+    },
+    {
+      "since": 10,
+      "requirement": "Comparison matrix blocks require Canvas schema version 10."
+    },
+    {
+      "since": 11,
+      "requirement": "Math blocks require Canvas schema version 11."
+    },
+    {
+      "since": 12,
+      "requirement": "A mockup's catalog components, devices, fidelity, variants, callouts, or more than 64 nodes require Canvas schema version 12."
+    },
+    {
+      "since": 13,
+      "requirement": "A table row id requires Canvas schema version 13."
+    },
+    {
+      "since": 14,
+      "requirement": "Funnel, radar, and sankey charts require Canvas schema version 14."
+    },
+    {
+      "since": 15,
+      "requirement": "Dashboard blocks require Canvas schema version 15."
+    },
+    {
+      "since": 16,
+      "requirement": "A design document size or theme requires Canvas schema version 16."
+    },
+    {
+      "since": 17,
+      "requirement": "Design assets require Canvas schema version 17."
+    },
+    {
+      "since": 18,
+      "requirement": "A design that runs script requires Canvas schema version 18."
+    },
+    {
+      "since": 19,
+      "requirement": "Tabs and columns require Canvas schema version 19."
+    },
+    {
+      "since": 19,
+      "requirement": "Diagram edge styles and tones, group tones, and the plan's Gantt view require Canvas schema version 19."
+    },
+    {
+      "since": 21,
+      "requirement": "Frame notes, brand tokens, captured-page assets, and diagram icons, details, and nested groups require Canvas schema version 21."
+    },
+    {
+      "since": 22,
+      "requirement": "A chart title, subtitle, point note, or point emphasis requires Canvas schema version 22."
+    },
+    {
+      "since": 23,
+      "requirement": "Flow blocks require Canvas schema version 23."
+    },
+    {
+      "since": 24,
+      "requirement": "The mockup library requires Canvas schema version 24."
+    },
+    {
+      "since": 25,
+      "requirement": "A deck block requires Canvas schema version 25."
+    },
+    {
+      "since": 26,
+      "requirement": "Flow callouts require Canvas schema version 26."
+    },
+    {
+      "since": 27,
+      "requirement": "A choice block requires Canvas schema version 27."
+    },
+    {
+      "since": 29,
+      "requirement": "A choice block's sections and per-question notes require Canvas schema version 29."
+    },
+    {
+      "since": 28,
+      "requirement": "A Canvas design system requires Canvas schema version 28."
+    },
+    {
+      "since": 30,
+      "requirement": "An image block that draws a generated image requires Canvas schema version 30."
+    },
+    {
+      "since": 31,
+      "requirement": "Video blocks, spreadsheets, spreadsheet-bound charts, editable mockup layout/style/breakpoint fields, stateful flow scenarios, and named directions require Canvas schema version 31."
+    },
+    {
+      "since": 32,
+      "requirement": "Design Studio custom frame sizes and declarative design fonts require Canvas schema version 32."
+    },
+    {
+      "since": 33,
+      "requirement": "A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's kept copy, Browser capture, title, or badge require Canvas schema version 33."
+    },
+    {
+      "since": 34,
+      "requirement": "Map blocks require Canvas schema version 34."
+    },
+    {
+      "since": 35,
+      "requirement": "A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version 35."
+    },
+    {
+      "since": 36,
+      "requirement": "A choice block's candidates require Canvas schema version 36."
+    },
+    {
+      "since": 37,
+      "requirement": "The deck kit requires Canvas schema version 37."
+    },
+    {
+      "since": 38,
+      "requirement": "Running brands and kit libraries require Canvas schema version 38."
+    },
+    {
+      "since": 43,
+      "requirement": "Design components require Canvas schema version 43."
+    },
+    {
+      "since": 44,
+      "requirement": "React in the kit and scripts written as JSX require Canvas schema version 44."
+    },
+    {
+      "since": 45,
+      "requirement": "Whiteboard blocks require Canvas schema version 45."
+    },
+    {
+      "since": 46,
+      "requirement": "A design's motion requires Canvas schema version 46."
+    },
+    {
+      "since": 47,
+      "requirement": "A design that reads the Canvas's tables and sheets requires Canvas schema version 47."
+    },
+    {
+      "since": 48,
+      "requirement": "Waterfall, bullet, and slope charts require Canvas schema version 48."
+    },
+    {
+      "since": 49,
+      "requirement": "A chart's data story requires Canvas schema version 49."
+    },
+    {
+      "since": 50,
+      "requirement": "Named ranges and sheet summaries require Canvas schema version 50."
+    },
+    {
+      "since": 51,
+      "requirement": "A picture on a whiteboard requires Canvas schema version 51."
+    },
+    {
+      "since": 52,
+      "requirement": "A deck slide that shows a design that runs script requires Canvas schema version 52."
+    },
+    {
+      "since": 53,
+      "requirement": "reveal.js in the kit requires Canvas schema version 53."
+    },
+    {
+      "since": 54,
+      "requirement": "A flow transition's motion requires Canvas schema version 54."
+    },
+    {
+      "since": 55,
+      "requirement": "A format on a range of cells requires Canvas schema version 55."
+    },
+    {
+      "since": 56,
+      "requirement": "A metric or table that reads a sheet requires Canvas schema version 56."
+    },
+    {
+      "since": 58,
+      "requirement": "Having the agent suggest its changes requires Canvas schema version 58."
+    }
+  ],
+  "bundle": {
+    "keys": [
+      [
+        "octant",
+        {
+          "keys": [
+            ["format", "'octant.artifact-bundle/1'"],
+            ["canvasId", "string"],
+            ["versionId", "string"],
+            ["sequence", "number"],
+            ["title", "string"],
+            ["mode", "'chat' | 'work' | 'code'"],
+            ["projectId", "string"],
+            ["hostId", "string"],
+            ["createdAt", "string"]
+          ]
+        }
+      ],
+      ["definition", "<definition>"]
+    ]
+  },
+  "definition": {
+    "keys": [
+      ["schemaVersion", "1 to canvasSchemaVersion"],
+      ["title", "string"],
+      [
+        "provenance",
+        {
+          "one of": [
+            {
+              "keys": [
+                ["hostId", "string"],
+                ["projectId", "string | null"],
+                [
+                  "actor",
+                  {
+                    "one of": [
+                      {
+                        "keys": [
+                          ["kind", "'system'"],
+                          ["actorId", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'local-user'"],
+                          ["actorId", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'agent'"],
+                          ["actorId", "string"]
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                ["providerInstanceId", "string"],
+                ["modelId", "string"],
+                ["createdAt", "string"],
+                ["mode", "'chat'"],
+                ["threadId", "string"]
+              ]
+            },
+            {
+              "keys": [
+                ["hostId", "string"],
+                ["projectId", "string"],
+                [
+                  "actor",
+                  {
+                    "one of": [
+                      {
+                        "keys": [
+                          ["kind", "'system'"],
+                          ["actorId", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'local-user'"],
+                          ["actorId", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'agent'"],
+                          ["actorId", "string"]
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                ["providerInstanceId", "string"],
+                ["modelId", "string"],
+                ["createdAt", "string"],
+                ["mode", "'work'"],
+                ["threadId", "string"]
+              ]
+            },
+            {
+              "keys": [
+                ["hostId", "string"],
+                ["projectId", "string"],
+                [
+                  "actor",
+                  {
+                    "one of": [
+                      {
+                        "keys": [
+                          ["kind", "'system'"],
+                          ["actorId", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'local-user'"],
+                          ["actorId", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'agent'"],
+                          ["actorId", "string"]
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                ["providerInstanceId", "string"],
+                ["modelId", "string"],
+                ["createdAt", "string"],
+                ["mode", "'code'"],
+                ["threadId", "string"]
+              ]
+            }
+          ]
+        }
+      ],
+      [
+        "sourceManifest",
+        [
+          {
+            "keys": [
+              ["sourceId", "string"],
+              [
+                "kind",
+                "'attachment' | 'file' | 'artifact' | 'preview' | 'browser' | 'evidence' | 'image' | 'thread'"
+              ],
+              ["hostId", "string"],
+              ["projectId", "string"],
+              ["opaqueRef", "string"],
+              ["displayName", "string"],
+              [
+                "sourceVersion?",
+                {
+                  "keys": [
+                    ["contentSha256", "string"],
+                    ["observedAt", "string"]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ],
+      ["presentation?", "'inline' | 'sidebar'"],
+      [
+        "designSystem?",
+        {
+          "keys": [
+            ["name", "string"],
+            ["source?", "string"],
+            [
+              "brand",
+              {
+                "keys": [["[string]", "string"]]
+              }
+            ],
+            [
+              "fonts?",
+              [
+                {
+                  "keys": [
+                    ["family", "string"],
+                    [
+                      "source",
+                      {
+                        "one of": [
+                          {
+                            "keys": [
+                              ["kind", "'project-file'"],
+                              ["path", "string"],
+                              ["weight?", "string"],
+                              ["style?", "'normal' | 'italic'"]
+                            ]
+                          },
+                          {
+                            "keys": [
+                              ["kind", "'google-font'"],
+                              ["weights?", ["number"]],
+                              ["italic?", "boolean"]
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            ]
+          ]
+        }
+      ],
+      [
+        "document?",
+        {
+          "keys": [
+            ["subtitle?", "string"],
+            ["byline?", "string"],
+            ["date?", "string"],
+            [
+              "status?",
+              {
+                "keys": [
+                  ["label", "string"],
+                  ["tone", "'neutral' | 'info' | 'success' | 'warning' | 'danger'"]
+                ]
+              }
+            ],
+            ["contents?", "true"],
+            [
+              "page?",
+              {
+                "keys": [
+                  ["size", "'a4' | 'letter'"],
+                  ["margins?", "'narrow' | 'normal' | 'wide'"],
+                  ["cover?", "true"],
+                  ["header?", "string"],
+                  ["footer?", "string"],
+                  ["pageNumbers?", "true"]
+                ]
+              }
+            ]
+          ]
+        }
+      ],
+      [
+        "directions?",
+        [
+          {
+            "keys": [
+              ["directionId", "string"],
+              ["name", "string"],
+              ["status", "'active' | 'chosen' | 'discarded'"],
+              [
+                "origin",
+                {
+                  "keys": [
+                    ["versionId", "string"],
+                    ["sequence", "number"],
+                    ["blockId", "string"],
+                    ["screenId?", "string"]
+                  ]
+                }
+              ],
+              ["blockIds", ["string"]],
+              ["rationale?", "string"],
+              ["createdAt", "string"],
+              ["decidedAt?", "string"]
+            ]
+          }
+        ]
+      ],
+      ["agentEdits?", "'suggest'"],
+      ["blocks", ["<block>"]]
+    ]
+  },
+  "blocks": {
+    "heading": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'heading'"],
+        ["level", "number"],
+        ["text", "string"]
+      ]
+    },
+    "rich-text": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'rich-text'"],
+        ["text", "string"]
+      ]
+    },
+    "callout": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'callout'"],
+        ["tone", "'info' | 'success' | 'warning' | 'danger'"],
+        ["title?", "string"],
+        ["text", "string"]
+      ]
+    },
+    "link": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'link'"],
+        ["label", "string"],
+        ["href", "string"]
+      ]
+    },
+    "divider": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'divider'"]
+      ]
+    },
+    "citation": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'citation'"],
+        ["sourceId", "string"],
+        ["label", "string"],
+        ["quote?", "string"]
+      ]
+    },
+    "metric": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'metric'"],
+        ["label", "string"],
+        ["value", "string | number | boolean | null"],
+        ["unit?", "string"],
+        ["delta?", "number"],
+        ["format?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"],
+        ["sparkline?", ["number"]],
+        ["goodDirection?", "'up' | 'down' | 'neutral'"],
+        ["caption?", "string"],
+        ["target?", "number"],
+        [
+          "sourceSheet?",
+          {
+            "keys": [
+              ["blockId", "string"],
+              ["sheetId", "string"],
+              ["range", "string"],
+              ["total?", "'sum' | 'average' | 'count' | 'min' | 'max'"]
+            ]
+          }
+        ]
+      ]
+    },
+    "progress": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'progress'"],
+        ["label", "string"],
+        ["value", "number"],
+        ["detail?", "string"]
+      ]
+    },
+    "status": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'status'"],
+        ["label", "string"],
+        ["value", "string"],
+        ["tone", "'neutral' | 'info' | 'success' | 'warning' | 'danger'"]
+      ]
+    },
+    "key-value": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'key-value'"],
+        [
+          "entries",
+          [
+            {
+              "keys": [
+                ["key", "string"],
+                ["value", "string | number | boolean | null"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "table": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'table'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        [
+          "columns",
+          [
+            {
+              "keys": [
+                ["id", "string"],
+                ["label", "string"],
+                ["type", "'text' | 'number' | 'boolean' | 'date' | 'status'"],
+                ["format?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"],
+                ["display?", "'text' | 'bar' | 'heat' | 'status'"]
+              ]
+            }
+          ]
+        ],
+        [
+          "rows",
+          [
+            {
+              "one of": [
+                ["string | number | boolean | null"],
+                {
+                  "keys": [
+                    ["id", "string"],
+                    ["cells", ["string | number | boolean | null"]]
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        [
+          "sourceSheet?",
+          {
+            "keys": [
+              ["blockId", "string"],
+              ["sheetId", "string"],
+              ["range", "string"]
+            ]
+          }
+        ]
+      ]
+    },
+    "chart": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'chart'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        [
+          "chartType",
+          "'line' | 'bar' | 'area' | 'scatter' | 'distribution' | 'pie' | 'donut' | 'stacked-bar' | 'grouped-bar' | 'bar-line' | 'funnel' | 'radar' | 'sankey' | 'waterfall' | 'bullet' | 'slope'"
+        ],
+        ["title?", "string"],
+        ["subtitle?", "string"],
+        [
+          "series",
+          [
+            {
+              "keys": [
+                ["seriesId", "string"],
+                ["label", "string"],
+                [
+                  "points",
+                  [
+                    {
+                      "keys": [
+                        ["x", "number | string"],
+                        ["y", "number"],
+                        ["note?", "string"],
+                        ["emphasis?", "true"],
+                        ["total?", "true"],
+                        ["target?", "number"],
+                        ["bands?", ["number"]]
+                      ]
+                    }
+                  ]
+                ],
+                ["mark?", "'bar' | 'line'"]
+              ]
+            }
+          ]
+        ],
+        [
+          "links?",
+          [
+            {
+              "keys": [
+                ["source", "string"],
+                ["target", "string"],
+                ["value", "number"]
+              ]
+            }
+          ]
+        ],
+        ["format?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"],
+        [
+          "sourceSheet?",
+          {
+            "keys": [
+              ["blockId", "string"],
+              ["sheetId", "string"],
+              ["categoryRange", "string"],
+              [
+                "series",
+                [
+                  {
+                    "keys": [
+                      ["label", "string"],
+                      ["valueRange", "string"],
+                      ["mark?", "'bar' | 'line'"]
+                    ]
+                  }
+                ]
+              ]
+            ]
+          }
+        ],
+        ["orientation?", "'vertical' | 'horizontal'"],
+        ["scale?", "'linear' | 'log'"],
+        ["unit?", "string"],
+        [
+          "referenceLines?",
+          [
+            {
+              "keys": [
+                ["value", "number"],
+                ["label", "string"],
+                ["tone?", "'neutral' | 'info' | 'success' | 'warning' | 'danger'"],
+                ["flags?", "'above' | 'below'"]
+              ]
+            }
+          ]
+        ],
+        ["valueLabels?", "true"],
+        ["smallMultiples?", "true"],
+        [
+          "story?",
+          [
+            {
+              "keys": [
+                ["stepId", "string"],
+                ["label", "string"],
+                ["text", "string"],
+                ["highlight?", ["string"]],
+                [
+                  "range?",
+                  {
+                    "keys": [
+                      ["from", "number | string"],
+                      ["to", "number | string"]
+                    ]
+                  }
+                ],
+                [
+                  "note?",
+                  {
+                    "keys": [
+                      ["seriesId", "string"],
+                      ["x", "number | string"],
+                      ["text", "string"]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "timeline": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'timeline'"],
+        [
+          "items",
+          [
+            {
+              "keys": [
+                ["itemId", "string"],
+                ["title", "string"],
+                ["startAt", "string"],
+                ["endAt?", "string"],
+                ["status?", "'neutral' | 'info' | 'success' | 'warning' | 'danger'"],
+                ["detail?", "string"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "diagram": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'diagram'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        [
+          "nodes",
+          [
+            {
+              "keys": [
+                ["nodeId", "string"],
+                ["label", "string"],
+                ["role?", "string"],
+                [
+                  "icon?",
+                  "'client' | 'browser' | 'mobile' | 'server' | 'service' | 'database' | 'cache' | 'queue' | 'storage' | 'cdn' | 'gateway' | 'auth' | 'function' | 'external' | 'user' | 'analytics'"
+                ],
+                ["detail?", "string"],
+                ["x?", "number"],
+                ["y?", "number"],
+                ["positioned?", "true"]
+              ]
+            }
+          ]
+        ],
+        [
+          "edges",
+          [
+            {
+              "keys": [
+                ["edgeId", "string"],
+                ["source", "string"],
+                ["target", "string"],
+                ["label?", "string"],
+                ["style?", "'line' | 'arrow' | 'dashed'"],
+                ["tone?", "'neutral' | 'accent' | 'success' | 'warning' | 'danger'"]
+              ]
+            }
+          ]
+        ],
+        [
+          "groups?",
+          [
+            {
+              "keys": [
+                ["groupId", "string"],
+                ["label", "string"],
+                ["nodeIds", ["string"]],
+                ["tone?", "'neutral' | 'accent' | 'success' | 'warning' | 'danger'"],
+                ["parentGroupId?", "string"]
+              ]
+            }
+          ]
+        ],
+        ["flow?", "'down' | 'right'"],
+        ["layout?", "'auto' | 'manual'"]
+      ]
+    },
+    "sequence": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'sequence'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        [
+          "participants",
+          [
+            {
+              "keys": [
+                ["participantId", "string"],
+                ["label", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "messages",
+          [
+            {
+              "keys": [
+                ["messageId", "string"],
+                ["from", "string"],
+                ["to", "string"],
+                ["label", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "activations?",
+          [
+            {
+              "keys": [
+                ["activationId", "string"],
+                ["participantId", "string"],
+                ["startMessageId", "string"],
+                ["endMessageId", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "notes?",
+          [
+            {
+              "keys": [
+                ["noteId", "string"],
+                ["text", "string"],
+                ["participantId?", "string"],
+                ["afterMessageId?", "string"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "state": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'state'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        [
+          "states",
+          [
+            {
+              "keys": [
+                ["stateId", "string"],
+                ["label", "string"],
+                ["role?", "'initial' | 'final'"],
+                ["parentId?", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "transitions",
+          [
+            {
+              "keys": [
+                ["transitionId", "string"],
+                ["source", "string"],
+                ["target", "string"],
+                ["label", "string"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "er": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'er'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        [
+          "entities",
+          [
+            {
+              "keys": [
+                ["entityId", "string"],
+                ["label", "string"],
+                [
+                  "attributes",
+                  [
+                    {
+                      "keys": [
+                        ["attributeId", "string"],
+                        ["name", "string"],
+                        ["type", "string"],
+                        ["key?", "true"]
+                      ]
+                    }
+                  ]
+                ]
+              ]
+            }
+          ]
+        ],
+        [
+          "relationships",
+          [
+            {
+              "keys": [
+                ["relationshipId", "string"],
+                ["source", "string"],
+                ["target", "string"],
+                ["sourceCardinality", "'one' | 'zero-or-one' | 'many' | 'one-or-many'"],
+                ["targetCardinality", "'one' | 'zero-or-one' | 'many' | 'one-or-many'"],
+                ["label?", "string"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "swimlane": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'swimlane'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        [
+          "lanes",
+          [
+            {
+              "keys": [
+                ["laneId", "string"],
+                ["label", "string"],
+                ["kind?", "'actor' | 'team'"]
+              ]
+            }
+          ]
+        ],
+        [
+          "steps",
+          [
+            {
+              "keys": [
+                ["stepId", "string"],
+                ["laneId", "string"],
+                ["label", "string"],
+                ["decision?", "true"]
+              ]
+            }
+          ]
+        ],
+        [
+          "connections",
+          [
+            {
+              "keys": [
+                ["connectionId", "string"],
+                ["source", "string"],
+                ["target", "string"],
+                ["label?", "string"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "mindmap": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'mindmap'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        [
+          "nodes",
+          [
+            {
+              "keys": [
+                ["nodeId", "string"],
+                ["label", "string"],
+                ["parentId?", "string"],
+                ["note?", "string"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "code-excerpt": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'code-excerpt'"],
+        ["language", "string"],
+        ["code", "string"],
+        ["sourceId?", "string"],
+        ["startLine?", "number"],
+        ["endLine?", "number"]
+      ]
+    },
+    "pseudocode": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'pseudocode'"],
+        ["code", "string"]
+      ]
+    },
+    "diff": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'diff'"],
+        ["sourceId?", "string"],
+        [
+          "hunks",
+          [
+            {
+              "keys": [
+                ["header", "string"],
+                [
+                  "lines",
+                  [
+                    {
+                      "keys": [
+                        ["kind", "'add' | 'remove' | 'context'"],
+                        ["text", "string"]
+                      ]
+                    }
+                  ]
+                ]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "source-reference": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'source-reference'"],
+        ["sourceId", "string"],
+        ["label", "string"],
+        ["detail?", "string"]
+      ]
+    },
+    "summary": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'summary'"],
+        [
+          "summaryKind",
+          "'task' | 'thread' | 'subagent' | 'provider' | 'model' | 'usage' | 'test' | 'pull-request'"
+        ],
+        ["title", "string"],
+        [
+          "items",
+          [
+            {
+              "keys": [
+                ["label", "string"],
+                ["value?", "string | number | boolean | null"],
+                ["status?", "'neutral' | 'info' | 'success' | 'warning' | 'danger'"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "artifact-reference": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["sourceId", "string"],
+        ["label", "string"],
+        ["detail?", "string"],
+        ["kind", "'artifact-reference'"]
+      ]
+    },
+    "file-reference": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["sourceId", "string"],
+        ["label", "string"],
+        ["detail?", "string"],
+        ["kind", "'file-reference'"]
+      ]
+    },
+    "preview-reference": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["sourceId", "string"],
+        ["label", "string"],
+        ["detail?", "string"],
+        ["kind", "'preview-reference'"]
+      ]
+    },
+    "browser-reference": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["sourceId", "string"],
+        ["label", "string"],
+        ["detail?", "string"],
+        ["kind", "'browser-reference'"]
+      ]
+    },
+    "evidence-reference": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["sourceId", "string"],
+        ["label", "string"],
+        ["detail?", "string"],
+        ["kind", "'evidence-reference'"]
+      ]
+    },
+    "image": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'image'"],
+        [
+          "figure?",
+          {
+            "keys": [
+              ["caption", "string"],
+              ["numbering?", "'figure' | 'table'"]
+            ]
+          }
+        ],
+        ["sourceId?", "string"],
+        ["generatedImageId?", "string"],
+        [
+          "keptImage?",
+          {
+            "keys": [
+              ["sha256", "string"],
+              ["byteLength", "number"]
+            ]
+          }
+        ],
+        ["browserCaptureId?", "string"],
+        ["alt", "string"],
+        ["title?", "string"],
+        [
+          "badge?",
+          {
+            "keys": [
+              ["label", "string"],
+              ["tone", "'neutral' | 'info' | 'success' | 'warning' | 'danger'"]
+            ]
+          }
+        ],
+        ["caption?", "string"],
+        [
+          "focus?",
+          {
+            "keys": [
+              ["x", "number"],
+              ["y", "number"]
+            ]
+          }
+        ],
+        ["aspect?", "'16:9' | '4:3' | '3:2' | '1:1' | '4:5' | '9:16'"]
+      ]
+    },
+    "video": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'video'"],
+        ["generatedVideoJobId", "string"],
+        ["alt", "string"],
+        ["caption?", "string"],
+        ["posterAt?", "number"]
+      ]
+    },
+    "spreadsheet": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'spreadsheet'"],
+        ["title", "string"],
+        [
+          "sheets",
+          [
+            {
+              "keys": [
+                ["sheetId", "string"],
+                ["name", "string"],
+                [
+                  "columns",
+                  [
+                    {
+                      "keys": [
+                        ["id", "string"],
+                        ["label", "string"],
+                        ["type", "'text' | 'number' | 'boolean' | 'date' | 'currency' | 'percent'"],
+                        ["format?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"],
+                        [
+                          "currencyCode?",
+                          "'USD' | 'EUR' | 'GBP' | 'JPY' | 'CAD' | 'AUD' | 'CHF' | 'SEK' | 'NOK' | 'DKK'"
+                        ],
+                        ["widthPx?", "number"],
+                        [
+                          "validation?",
+                          {
+                            "one of": [
+                              {
+                                "keys": [
+                                  ["kind", "'list'"],
+                                  ["values", ["string"]]
+                                ]
+                              },
+                              {
+                                "keys": [
+                                  ["kind", "'range'"],
+                                  ["minimum?", "number"],
+                                  ["maximum?", "number"]
+                                ]
+                              }
+                            ]
+                          }
+                        ],
+                        ["total?", "'sum' | 'average' | 'count' | 'min' | 'max'"]
+                      ]
+                    }
+                  ]
+                ],
+                [
+                  "rows",
+                  [
+                    {
+                      "keys": [
+                        ["id", "string"],
+                        [
+                          "cells",
+                          [
+                            {
+                              "one of": [
+                                "string | number | boolean | null",
+                                {
+                                  "keys": [
+                                    ["formula", "string"],
+                                    ["cached?", "string | number | boolean | null"],
+                                    [
+                                      "error?",
+                                      "'#REF!' | '#DIV/0!' | '#CYCLE!' | '#VALUE!' | '#NAME?' | '#N/A' | '#NUM!'"
+                                    ]
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      ]
+                    }
+                  ]
+                ],
+                ["frozenRows?", "number"],
+                ["frozenColumns?", "number"],
+                [
+                  "conditionalFormats?",
+                  [
+                    {
+                      "keys": [
+                        ["ruleId", "string"],
+                        ["range", "string"],
+                        [
+                          "predicate",
+                          "'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq' | 'between' | 'contains' | 'is-empty'"
+                        ],
+                        ["value?", "number | string"],
+                        ["upperValue?", "number"],
+                        ["tone", "'accent' | 'success' | 'warning' | 'danger'"],
+                        ["badge?", "string"]
+                      ]
+                    }
+                  ]
+                ],
+                ["banded?", "boolean"],
+                [
+                  "dataBars?",
+                  [
+                    {
+                      "keys": [
+                        ["ruleId", "string"],
+                        ["range", "string"]
+                      ]
+                    }
+                  ]
+                ],
+                [
+                  "summaries?",
+                  [
+                    {
+                      "keys": [
+                        ["summaryId", "string"],
+                        ["title?", "string"],
+                        ["groupBy", ["string"]],
+                        [
+                          "values",
+                          [
+                            {
+                              "keys": [
+                                ["columnId", "string"],
+                                ["total", "'sum' | 'average' | 'count' | 'min' | 'max'"]
+                              ]
+                            }
+                          ]
+                        ]
+                      ]
+                    }
+                  ]
+                ],
+                [
+                  "cellFormats?",
+                  [
+                    {
+                      "keys": [
+                        ["range", "string"],
+                        [
+                          "format",
+                          "'number' | 'compact' | 'percent' | 'bytes' | 'duration' | 'currency'"
+                        ],
+                        [
+                          "currencyCode?",
+                          "'USD' | 'EUR' | 'GBP' | 'JPY' | 'CAD' | 'AUD' | 'CHF' | 'SEK' | 'NOK' | 'DKK'"
+                        ]
+                      ]
+                    }
+                  ]
+                ]
+              ]
+            }
+          ]
+        ],
+        [
+          "names?",
+          [
+            {
+              "keys": [
+                ["name", "string"],
+                ["sheetId", "string"],
+                ["range", "string"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "mockup": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'mockup'"],
+        ["device", "'desktop' | 'tablet' | 'phone' | 'browser' | 'dock-panel' | 'custom'"],
+        [
+          "size?",
+          {
+            "keys": [
+              ["width", "number"],
+              ["height", "number"]
+            ]
+          }
+        ],
+        ["fidelity?", "'wireframe' | 'styled'"],
+        ["title", "string"],
+        [
+          "variants?",
+          [
+            {
+              "keys": [
+                ["variantId", "string"],
+                ["label", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "nodes",
+          [
+            {
+              "keys": [
+                ["nodeId", "string"],
+                [
+                  "component",
+                  "'window' | 'header' | 'sidebar' | 'list' | 'list-row' | 'form-field' | 'button' | 'toggle' | 'tabs' | 'card' | 'image-placeholder' | 'text' | 'stack' | 'row' | 'grid' | 'heading' | 'select' | 'checkbox' | 'table' | 'avatar' | 'badge' | 'icon' | 'nav' | 'modal' | 'toast' | 'search' | 'breadcrumb' | 'pagination' | 'stepper' | 'progress' | 'slider' | 'menu' | 'footer' | 'hero' | 'media' | 'map' | 'chat' | 'chat-message' | 'instance'"
+                ],
+                ["label", "string"],
+                ["parentId?", "string"],
+                ["on?", "boolean"],
+                ["variantId?", "string"],
+                ["value?", "string"],
+                ["tone?", "'neutral' | 'accent' | 'success' | 'warning' | 'danger'"],
+                [
+                  "icon?",
+                  "'search' | 'settings' | 'user' | 'bell' | 'home' | 'plus' | 'close' | 'check' | 'chevron-right' | 'chevron-down' | 'menu' | 'more' | 'mail' | 'lock' | 'calendar' | 'folder' | 'file' | 'trash' | 'edit' | 'star' | 'share' | 'filter' | 'info' | 'warning'"
+                ],
+                ["columns?", ["string"]],
+                ["rows?", [["string"]]],
+                ["gridColumns?", "number"],
+                ["progress?", "number"],
+                ["defId?", "string"],
+                [
+                  "layout?",
+                  {
+                    "keys": [
+                      ["direction?", "'column' | 'row'"],
+                      ["gap?", "number | string"],
+                      [
+                        "padding?",
+                        {
+                          "one of": [
+                            "number | string",
+                            {
+                              "keys": [
+                                ["top", "number | string"],
+                                ["right", "number | string"],
+                                ["bottom", "number | string"],
+                                ["left", "number | string"]
+                              ]
+                            }
+                          ]
+                        }
+                      ],
+                      ["align?", "'start' | 'center' | 'end' | 'stretch'"],
+                      ["justify?", "'start' | 'center' | 'end' | 'between'"],
+                      ["wrap?", "boolean"],
+                      ["width?", "'auto' | 'fill' | number"],
+                      ["height?", "'auto' | 'fill' | number"]
+                    ]
+                  }
+                ],
+                [
+                  "style?",
+                  {
+                    "keys": [
+                      [
+                        "fill?",
+                        "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                      ],
+                      [
+                        "textColor?",
+                        "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                      ],
+                      [
+                        "borderColor?",
+                        "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                      ],
+                      ["radius?", "number | string"],
+                      ["textSize?", "'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl'"],
+                      ["fontWeight?", "'normal' | 'medium' | 'semibold' | 'bold'"],
+                      ["hidden?", "boolean"]
+                    ]
+                  }
+                ],
+                [
+                  "breakpoints?",
+                  {
+                    "keys": [
+                      [
+                        "compact?",
+                        {
+                          "keys": [
+                            [
+                              "layout?",
+                              {
+                                "keys": [
+                                  ["direction?", "'column' | 'row'"],
+                                  ["gap?", "number | string"],
+                                  [
+                                    "padding?",
+                                    {
+                                      "one of": [
+                                        "number | string",
+                                        {
+                                          "keys": [
+                                            ["top", "number | string"],
+                                            ["right", "number | string"],
+                                            ["bottom", "number | string"],
+                                            ["left", "number | string"]
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  ["align?", "'start' | 'center' | 'end' | 'stretch'"],
+                                  ["justify?", "'start' | 'center' | 'end' | 'between'"],
+                                  ["wrap?", "boolean"],
+                                  ["width?", "'auto' | 'fill' | number"],
+                                  ["height?", "'auto' | 'fill' | number"]
+                                ]
+                              }
+                            ],
+                            [
+                              "style?",
+                              {
+                                "keys": [
+                                  [
+                                    "fill?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  [
+                                    "textColor?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  [
+                                    "borderColor?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  ["radius?", "number | string"],
+                                  ["textSize?", "'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl'"],
+                                  ["fontWeight?", "'normal' | 'medium' | 'semibold' | 'bold'"],
+                                  ["hidden?", "boolean"]
+                                ]
+                              }
+                            ],
+                            ["gridColumns?", "number"]
+                          ]
+                        }
+                      ],
+                      [
+                        "medium?",
+                        {
+                          "keys": [
+                            [
+                              "layout?",
+                              {
+                                "keys": [
+                                  ["direction?", "'column' | 'row'"],
+                                  ["gap?", "number | string"],
+                                  [
+                                    "padding?",
+                                    {
+                                      "one of": [
+                                        "number | string",
+                                        {
+                                          "keys": [
+                                            ["top", "number | string"],
+                                            ["right", "number | string"],
+                                            ["bottom", "number | string"],
+                                            ["left", "number | string"]
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  ["align?", "'start' | 'center' | 'end' | 'stretch'"],
+                                  ["justify?", "'start' | 'center' | 'end' | 'between'"],
+                                  ["wrap?", "boolean"],
+                                  ["width?", "'auto' | 'fill' | number"],
+                                  ["height?", "'auto' | 'fill' | number"]
+                                ]
+                              }
+                            ],
+                            [
+                              "style?",
+                              {
+                                "keys": [
+                                  [
+                                    "fill?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  [
+                                    "textColor?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  [
+                                    "borderColor?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  ["radius?", "number | string"],
+                                  ["textSize?", "'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl'"],
+                                  ["fontWeight?", "'normal' | 'medium' | 'semibold' | 'bold'"],
+                                  ["hidden?", "boolean"]
+                                ]
+                              }
+                            ],
+                            ["gridColumns?", "number"]
+                          ]
+                        }
+                      ],
+                      [
+                        "expanded?",
+                        {
+                          "keys": [
+                            [
+                              "layout?",
+                              {
+                                "keys": [
+                                  ["direction?", "'column' | 'row'"],
+                                  ["gap?", "number | string"],
+                                  [
+                                    "padding?",
+                                    {
+                                      "one of": [
+                                        "number | string",
+                                        {
+                                          "keys": [
+                                            ["top", "number | string"],
+                                            ["right", "number | string"],
+                                            ["bottom", "number | string"],
+                                            ["left", "number | string"]
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  ["align?", "'start' | 'center' | 'end' | 'stretch'"],
+                                  ["justify?", "'start' | 'center' | 'end' | 'between'"],
+                                  ["wrap?", "boolean"],
+                                  ["width?", "'auto' | 'fill' | number"],
+                                  ["height?", "'auto' | 'fill' | number"]
+                                ]
+                              }
+                            ],
+                            [
+                              "style?",
+                              {
+                                "keys": [
+                                  [
+                                    "fill?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  [
+                                    "textColor?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  [
+                                    "borderColor?",
+                                    "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                  ],
+                                  ["radius?", "number | string"],
+                                  ["textSize?", "'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl'"],
+                                  ["fontWeight?", "'normal' | 'medium' | 'semibold' | 'bold'"],
+                                  ["hidden?", "boolean"]
+                                ]
+                              }
+                            ],
+                            ["gridColumns?", "number"]
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ],
+                ["state?", "string"],
+                [
+                  "overrides?",
+                  {
+                    "keys": [
+                      [
+                        "[string]",
+                        {
+                          "keys": [
+                            ["label?", "string"],
+                            ["value?", "string"],
+                            ["on?", "boolean"],
+                            ["tone?", "'neutral' | 'accent' | 'success' | 'warning' | 'danger'"],
+                            ["progress?", "number"],
+                            ["hidden?", "boolean"]
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ],
+                [
+                  "validation?",
+                  {
+                    "keys": [
+                      ["required?", "boolean"],
+                      ["minLength?", "number"],
+                      ["maxLength?", "number"],
+                      ["pattern?", "'email' | 'number' | 'currency' | 'url' | 'date'"],
+                      ["errorMessage", "string"]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        [
+          "annotations?",
+          [
+            {
+              "keys": [
+                ["nodeId", "string"],
+                ["note", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "definitions?",
+          [
+            {
+              "keys": [
+                ["defId", "string"],
+                ["label", "string"],
+                ["variants?", ["string"]],
+                [
+                  "slots?",
+                  [
+                    {
+                      "keys": [
+                        ["slotId", "string"],
+                        ["nodeId", "string"],
+                        [
+                          "editableFields",
+                          ["'label' | 'value' | 'on' | 'tone' | 'progress' | 'hidden'"]
+                        ]
+                      ]
+                    }
+                  ]
+                ],
+                [
+                  "nodes",
+                  [
+                    {
+                      "keys": [
+                        ["nodeId", "string"],
+                        [
+                          "component",
+                          "'window' | 'header' | 'sidebar' | 'list' | 'list-row' | 'form-field' | 'button' | 'toggle' | 'tabs' | 'card' | 'image-placeholder' | 'text' | 'stack' | 'row' | 'grid' | 'heading' | 'select' | 'checkbox' | 'table' | 'avatar' | 'badge' | 'icon' | 'nav' | 'modal' | 'toast' | 'search' | 'breadcrumb' | 'pagination' | 'stepper' | 'progress' | 'slider' | 'menu' | 'footer' | 'hero' | 'media' | 'map' | 'chat' | 'chat-message' | 'instance'"
+                        ],
+                        ["label", "string"],
+                        ["parentId?", "string"],
+                        ["on?", "boolean"],
+                        ["variantId?", "string"],
+                        ["value?", "string"],
+                        ["tone?", "'neutral' | 'accent' | 'success' | 'warning' | 'danger'"],
+                        [
+                          "icon?",
+                          "'search' | 'settings' | 'user' | 'bell' | 'home' | 'plus' | 'close' | 'check' | 'chevron-right' | 'chevron-down' | 'menu' | 'more' | 'mail' | 'lock' | 'calendar' | 'folder' | 'file' | 'trash' | 'edit' | 'star' | 'share' | 'filter' | 'info' | 'warning'"
+                        ],
+                        ["columns?", ["string"]],
+                        ["rows?", [["string"]]],
+                        ["gridColumns?", "number"],
+                        ["progress?", "number"],
+                        ["defId?", "string"],
+                        [
+                          "layout?",
+                          {
+                            "keys": [
+                              ["direction?", "'column' | 'row'"],
+                              ["gap?", "number | string"],
+                              [
+                                "padding?",
+                                {
+                                  "one of": [
+                                    "number | string",
+                                    {
+                                      "keys": [
+                                        ["top", "number | string"],
+                                        ["right", "number | string"],
+                                        ["bottom", "number | string"],
+                                        ["left", "number | string"]
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ],
+                              ["align?", "'start' | 'center' | 'end' | 'stretch'"],
+                              ["justify?", "'start' | 'center' | 'end' | 'between'"],
+                              ["wrap?", "boolean"],
+                              ["width?", "'auto' | 'fill' | number"],
+                              ["height?", "'auto' | 'fill' | number"]
+                            ]
+                          }
+                        ],
+                        [
+                          "style?",
+                          {
+                            "keys": [
+                              [
+                                "fill?",
+                                "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                              ],
+                              [
+                                "textColor?",
+                                "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                              ],
+                              [
+                                "borderColor?",
+                                "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                              ],
+                              ["radius?", "number | string"],
+                              ["textSize?", "'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl'"],
+                              ["fontWeight?", "'normal' | 'medium' | 'semibold' | 'bold'"],
+                              ["hidden?", "boolean"]
+                            ]
+                          }
+                        ],
+                        [
+                          "breakpoints?",
+                          {
+                            "keys": [
+                              [
+                                "compact?",
+                                {
+                                  "keys": [
+                                    [
+                                      "layout?",
+                                      {
+                                        "keys": [
+                                          ["direction?", "'column' | 'row'"],
+                                          ["gap?", "number | string"],
+                                          [
+                                            "padding?",
+                                            {
+                                              "one of": [
+                                                "number | string",
+                                                {
+                                                  "keys": [
+                                                    ["top", "number | string"],
+                                                    ["right", "number | string"],
+                                                    ["bottom", "number | string"],
+                                                    ["left", "number | string"]
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ],
+                                          ["align?", "'start' | 'center' | 'end' | 'stretch'"],
+                                          ["justify?", "'start' | 'center' | 'end' | 'between'"],
+                                          ["wrap?", "boolean"],
+                                          ["width?", "'auto' | 'fill' | number"],
+                                          ["height?", "'auto' | 'fill' | number"]
+                                        ]
+                                      }
+                                    ],
+                                    [
+                                      "style?",
+                                      {
+                                        "keys": [
+                                          [
+                                            "fill?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          [
+                                            "textColor?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          [
+                                            "borderColor?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          ["radius?", "number | string"],
+                                          [
+                                            "textSize?",
+                                            "'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl'"
+                                          ],
+                                          [
+                                            "fontWeight?",
+                                            "'normal' | 'medium' | 'semibold' | 'bold'"
+                                          ],
+                                          ["hidden?", "boolean"]
+                                        ]
+                                      }
+                                    ],
+                                    ["gridColumns?", "number"]
+                                  ]
+                                }
+                              ],
+                              [
+                                "medium?",
+                                {
+                                  "keys": [
+                                    [
+                                      "layout?",
+                                      {
+                                        "keys": [
+                                          ["direction?", "'column' | 'row'"],
+                                          ["gap?", "number | string"],
+                                          [
+                                            "padding?",
+                                            {
+                                              "one of": [
+                                                "number | string",
+                                                {
+                                                  "keys": [
+                                                    ["top", "number | string"],
+                                                    ["right", "number | string"],
+                                                    ["bottom", "number | string"],
+                                                    ["left", "number | string"]
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ],
+                                          ["align?", "'start' | 'center' | 'end' | 'stretch'"],
+                                          ["justify?", "'start' | 'center' | 'end' | 'between'"],
+                                          ["wrap?", "boolean"],
+                                          ["width?", "'auto' | 'fill' | number"],
+                                          ["height?", "'auto' | 'fill' | number"]
+                                        ]
+                                      }
+                                    ],
+                                    [
+                                      "style?",
+                                      {
+                                        "keys": [
+                                          [
+                                            "fill?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          [
+                                            "textColor?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          [
+                                            "borderColor?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          ["radius?", "number | string"],
+                                          [
+                                            "textSize?",
+                                            "'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl'"
+                                          ],
+                                          [
+                                            "fontWeight?",
+                                            "'normal' | 'medium' | 'semibold' | 'bold'"
+                                          ],
+                                          ["hidden?", "boolean"]
+                                        ]
+                                      }
+                                    ],
+                                    ["gridColumns?", "number"]
+                                  ]
+                                }
+                              ],
+                              [
+                                "expanded?",
+                                {
+                                  "keys": [
+                                    [
+                                      "layout?",
+                                      {
+                                        "keys": [
+                                          ["direction?", "'column' | 'row'"],
+                                          ["gap?", "number | string"],
+                                          [
+                                            "padding?",
+                                            {
+                                              "one of": [
+                                                "number | string",
+                                                {
+                                                  "keys": [
+                                                    ["top", "number | string"],
+                                                    ["right", "number | string"],
+                                                    ["bottom", "number | string"],
+                                                    ["left", "number | string"]
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ],
+                                          ["align?", "'start' | 'center' | 'end' | 'stretch'"],
+                                          ["justify?", "'start' | 'center' | 'end' | 'between'"],
+                                          ["wrap?", "boolean"],
+                                          ["width?", "'auto' | 'fill' | number"],
+                                          ["height?", "'auto' | 'fill' | number"]
+                                        ]
+                                      }
+                                    ],
+                                    [
+                                      "style?",
+                                      {
+                                        "keys": [
+                                          [
+                                            "fill?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          [
+                                            "textColor?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          [
+                                            "borderColor?",
+                                            "'surface' | 'ground' | 'accent' | 'muted' | 'border' | 'transparent' | string"
+                                          ],
+                                          ["radius?", "number | string"],
+                                          [
+                                            "textSize?",
+                                            "'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl'"
+                                          ],
+                                          [
+                                            "fontWeight?",
+                                            "'normal' | 'medium' | 'semibold' | 'bold'"
+                                          ],
+                                          ["hidden?", "boolean"]
+                                        ]
+                                      }
+                                    ],
+                                    ["gridColumns?", "number"]
+                                  ]
+                                }
+                              ]
+                            ]
+                          }
+                        ],
+                        ["state?", "string"],
+                        [
+                          "overrides?",
+                          {
+                            "keys": [
+                              [
+                                "[string]",
+                                {
+                                  "keys": [
+                                    ["label?", "string"],
+                                    ["value?", "string"],
+                                    ["on?", "boolean"],
+                                    [
+                                      "tone?",
+                                      "'neutral' | 'accent' | 'success' | 'warning' | 'danger'"
+                                    ],
+                                    ["progress?", "number"],
+                                    ["hidden?", "boolean"]
+                                  ]
+                                }
+                              ]
+                            ]
+                          }
+                        ],
+                        [
+                          "validation?",
+                          {
+                            "keys": [
+                              ["required?", "boolean"],
+                              ["minLength?", "number"],
+                              ["maxLength?", "number"],
+                              ["pattern?", "'email' | 'number' | 'currency' | 'url' | 'date'"],
+                              ["errorMessage", "string"]
+                            ]
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                ]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "design": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'design'"],
+        ["title", "string"],
+        ["size", "'phone' | 'tablet' | 'desktop' | 'slide' | 'document'"],
+        ["theme?", "'workspace' | 'none' | 'brand'"],
+        [
+          "brand?",
+          {
+            "keys": [["[string]", "string"]]
+          }
+        ],
+        ["runsScript?", "true"],
+        ["libraries?", ["'three' | 'd3' | 'anime' | 'react' | 'reveal'"]],
+        ["styles?", "string"],
+        [
+          "assets?",
+          [
+            {
+              "keys": [
+                ["assetId", "string"],
+                [
+                  "source",
+                  {
+                    "one of": [
+                      {
+                        "keys": [
+                          ["kind", "'generated-image'"],
+                          ["imageId", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'project-file'"],
+                          ["path", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'browser-capture'"],
+                          ["captureId", "string"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'kept-image'"],
+                          ["sha256", "string"],
+                          ["byteLength", "number"]
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                ["description?", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "fonts?",
+          [
+            {
+              "keys": [
+                ["family", "string"],
+                [
+                  "source",
+                  {
+                    "one of": [
+                      {
+                        "keys": [
+                          ["kind", "'project-file'"],
+                          ["path", "string"],
+                          ["weight?", "string"],
+                          ["style?", "'normal' | 'italic'"]
+                        ]
+                      },
+                      {
+                        "keys": [
+                          ["kind", "'google-font'"],
+                          ["weights?", ["number"]],
+                          ["italic?", "boolean"]
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        [
+          "components?",
+          [
+            {
+              "keys": [
+                ["componentId", "string"],
+                ["name", "string"],
+                ["html", "string"],
+                ["exposes?", ["string"]]
+              ]
+            }
+          ]
+        ],
+        [
+          "motion?",
+          {
+            "keys": [["seconds", "number"]]
+          }
+        ],
+        [
+          "data?",
+          [
+            {
+              "keys": [
+                ["name", "string"],
+                ["blockId", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "frames",
+          [
+            {
+              "keys": [
+                ["frameId", "string"],
+                ["title", "string"],
+                ["html", "string"],
+                [
+                  "customSize?",
+                  {
+                    "keys": [
+                      ["width", "number"],
+                      ["height", "number"]
+                    ]
+                  }
+                ],
+                ["notes?", "string"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "plan": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'plan'"],
+        ["title", "string"],
+        ["view?", "'checklist' | 'kanban' | 'timeline' | 'gantt'"],
+        [
+          "phases",
+          [
+            {
+              "keys": [
+                ["phaseId", "string"],
+                ["title", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "tasks",
+          [
+            {
+              "keys": [
+                ["taskId", "string"],
+                ["phaseId", "string"],
+                ["title", "string"],
+                ["status", "'todo' | 'doing' | 'blocked' | 'done'"],
+                [
+                  "owner?",
+                  {
+                    "keys": [
+                      ["kind", "'person' | 'agent'"],
+                      ["label?", "string"]
+                    ]
+                  }
+                ],
+                ["estimate?", "string"],
+                ["notes?", "string"],
+                ["startAt?", "string"],
+                ["dueAt?", "string"],
+                ["dependsOn?", ["string"]],
+                ["sourceIds?", ["string"]]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "treemap": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'treemap'"],
+        [
+          "nodes",
+          [
+            {
+              "keys": [
+                ["nodeId", "string"],
+                ["parentId?", "string"],
+                ["label", "string"],
+                ["sourceId?", "string"],
+                [
+                  "values?",
+                  {
+                    "keys": [["[string]", "number"]]
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        [
+          "measures",
+          [
+            {
+              "keys": [
+                ["measureId", "string"],
+                ["label", "string"],
+                ["format?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"]
+              ]
+            }
+          ]
+        ],
+        ["sizeBy", "string"],
+        ["colorBy", "string"],
+        ["colorScale?", "'sequential' | 'diverging' | 'categorical'"],
+        ["startNodeId?", "string"]
+      ]
+    },
+    "heatmap": {
+      "one of": [
+        {
+          "keys": [
+            ["blockId", "string"],
+            ["schemaVersion", "1 to canvasSchemaVersion"],
+            ["kind", "'heatmap'"],
+            ["valueLabel?", "string"],
+            ["format?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"],
+            ["scale?", "'sequential' | 'diverging'"],
+            ["layout", "'matrix'"],
+            [
+              "rows",
+              [
+                {
+                  "keys": [
+                    ["rowId", "string"],
+                    ["label", "string"]
+                  ]
+                }
+              ]
+            ],
+            [
+              "columns",
+              [
+                {
+                  "keys": [
+                    ["columnId", "string"],
+                    ["label", "string"]
+                  ]
+                }
+              ]
+            ],
+            [
+              "cells",
+              [
+                {
+                  "keys": [
+                    ["rowId", "string"],
+                    ["columnId", "string"],
+                    ["value", "number"],
+                    ["note?", "string"]
+                  ]
+                }
+              ]
+            ]
+          ]
+        },
+        {
+          "keys": [
+            ["blockId", "string"],
+            ["schemaVersion", "1 to canvasSchemaVersion"],
+            ["kind", "'heatmap'"],
+            ["valueLabel?", "string"],
+            ["format?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"],
+            ["scale?", "'sequential' | 'diverging'"],
+            ["layout", "'calendar'"],
+            [
+              "days",
+              [
+                {
+                  "keys": [
+                    ["date", "string"],
+                    ["value", "number"],
+                    ["note?", "string"]
+                  ]
+                }
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    "bar-list": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'bar-list'"],
+        [
+          "rows",
+          [
+            {
+              "keys": [
+                ["label", "string"],
+                ["value", "number"],
+                ["secondaryValue?", "number"],
+                ["sourceId?", "string"]
+              ]
+            }
+          ]
+        ],
+        ["valueLabel?", "string"],
+        ["secondaryLabel?", "string"],
+        ["format?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"],
+        ["secondaryFormat?", "'number' | 'compact' | 'percent' | 'bytes' | 'duration'"],
+        ["scale?", "'neutral' | 'sequential'"]
+      ]
+    },
+    "comparison-matrix": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'comparison-matrix'"],
+        [
+          "options",
+          [
+            {
+              "keys": [
+                ["optionId", "string"],
+                ["label", "string"],
+                ["detail?", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "criteria",
+          [
+            {
+              "keys": [
+                ["criterionId", "string"],
+                ["label", "string"],
+                ["weight?", "number"],
+                ["prefer?", "'higher' | 'lower'"],
+                ["detail?", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "cells",
+          [
+            {
+              "one of": [
+                {
+                  "keys": [
+                    ["criterionId", "string"],
+                    ["optionId", "string"],
+                    ["note?", "string"],
+                    ["score", "number"]
+                  ]
+                },
+                {
+                  "keys": [
+                    ["criterionId", "string"],
+                    ["optionId", "string"],
+                    ["note?", "string"],
+                    ["text", "string"]
+                  ]
+                },
+                {
+                  "keys": [
+                    ["criterionId", "string"],
+                    ["optionId", "string"],
+                    ["note?", "string"],
+                    ["glyph", "'yes' | 'partial' | 'no'"]
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        [
+          "scoreRange?",
+          {
+            "keys": [
+              ["min", "number"],
+              ["max", "number"]
+            ]
+          }
+        ],
+        ["recommendedOptionId?", "string"],
+        ["recommendation?", "string"]
+      ]
+    },
+    "math": {
+      "one of": [
+        {
+          "keys": [
+            ["blockId", "string"],
+            ["schemaVersion", "1 to canvasSchemaVersion"],
+            ["kind", "'math'"],
+            ["layout", "'display'"],
+            [
+              "figure?",
+              {
+                "keys": [
+                  ["caption", "string"],
+                  ["numbering?", "'figure' | 'table'"]
+                ]
+              }
+            ],
+            ["source", "string"],
+            ["caption?", "string"]
+          ]
+        },
+        {
+          "keys": [
+            ["blockId", "string"],
+            ["schemaVersion", "1 to canvasSchemaVersion"],
+            ["kind", "'math'"],
+            ["layout", "'inline'"],
+            [
+              "runs",
+              [
+                {
+                  "one of": [
+                    {
+                      "keys": [["text", "string"]]
+                    },
+                    {
+                      "keys": [["math", "string"]]
+                    }
+                  ]
+                }
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    "dashboard": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'dashboard'"],
+        ["title", "string"],
+        ["columns?", "number"],
+        [
+          "cells",
+          [
+            {
+              "keys": [
+                ["blockId", "string"],
+                ["span?", "number"]
+              ]
+            }
+          ]
+        ],
+        ["filters?", ["string"]]
+      ]
+    },
+    "action": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'action'"],
+        ["label", "string"],
+        ["description?", "string"],
+        [
+          "command",
+          {
+            "one of": [
+              {
+                "keys": [
+                  ["command", "'canvas.open-source'"],
+                  ["sourceId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["command", "'canvas.filter-data'"],
+                  ["target", "string"],
+                  [
+                    "filters",
+                    [
+                      {
+                        "keys": [
+                          ["column", "string"],
+                          ["operator", "'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'contains'"],
+                          ["value", "string | number | boolean | null"]
+                        ]
+                      }
+                    ]
+                  ]
+                ]
+              },
+              {
+                "keys": [
+                  ["command", "'canvas.attach-selection'"],
+                  [
+                    "selection",
+                    [
+                      {
+                        "one of": [
+                          {
+                            "keys": [["kind", "'canvas'"]]
+                          },
+                          {
+                            "keys": [
+                              ["kind", "'block'"],
+                              ["blockId", "string"]
+                            ]
+                          },
+                          {
+                            "keys": [
+                              ["kind", "'source'"],
+                              ["sourceId", "string"]
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                ]
+              },
+              {
+                "keys": [
+                  ["command", "'canvas.open-thread'"],
+                  ["threadRef", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["command", "'canvas.open-pull-request'"],
+                  ["pullRequestRef", "string"]
+                ]
+              },
+              {
+                "keys": [["command", "'canvas.request-refresh'"]]
+              },
+              {
+                "keys": [
+                  ["command", "'canvas.propose-thread'"],
+                  ["prompt?", "string"]
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    "tabs": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'tabs'"],
+        [
+          "panes",
+          [
+            {
+              "keys": [
+                ["label", "string"],
+                ["blockIds", ["string"]]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "columns": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'columns'"],
+        [
+          "tracks",
+          [
+            {
+              "keys": [["blockIds", ["string"]]]
+            }
+          ]
+        ]
+      ]
+    },
+    "flow": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'flow'"],
+        ["title", "string"],
+        ["layout?", "'auto' | 'manual'"],
+        [
+          "screens",
+          [
+            {
+              "keys": [
+                ["screenId", "string"],
+                ["blockId", "string"],
+                ["variantId?", "string"],
+                ["frameId?", "string"],
+                ["presentation?", "'screen' | 'modal' | 'drawer' | 'sheet' | 'toast'"],
+                ["x?", "number"],
+                ["y?", "number"],
+                ["positioned?", "true"]
+              ]
+            }
+          ]
+        ],
+        [
+          "edges",
+          [
+            {
+              "keys": [
+                ["edgeId", "string"],
+                ["fromScreenId", "string"],
+                ["toScreenId", "string"],
+                ["fromNodeId?", "string"],
+                ["label?", "string"],
+                ["tone?", "'neutral' | 'accent' | 'success' | 'warning' | 'danger'"],
+                ["action?", "'navigate' | 'open-overlay' | 'dismiss-overlay' | 'submit-form'"],
+                ["validateScreen?", "boolean"],
+                [
+                  "asyncOutcome?",
+                  {
+                    "keys": [
+                      ["loadingScreenId?", "string"],
+                      ["delayMs?", "number"],
+                      ["defaultOutcome", "'success' | 'failure'"],
+                      ["failureScreenId?", "string"]
+                    ]
+                  }
+                ],
+                ["transition?", "'fade' | 'push'"]
+              ]
+            }
+          ]
+        ],
+        [
+          "annotations?",
+          [
+            {
+              "keys": [
+                ["nodeId", "string"],
+                ["note", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "scenarios?",
+          [
+            {
+              "keys": [
+                ["scenarioId", "string"],
+                ["name", "string"],
+                ["startScreenId", "string"],
+                [
+                  "initialValues?",
+                  {
+                    "keys": [["[string]", "string | boolean"]]
+                  }
+                ],
+                ["emptyDataNodeIds?", ["string"]],
+                [
+                  "edgeOutcomes?",
+                  {
+                    "keys": [["[string]", ["'success' | 'failure'"]]]
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "deck": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'deck'"],
+        ["title", "string"],
+        [
+          "slides",
+          [
+            {
+              "keys": [
+                ["slideId", "string"],
+                ["blockId", "string"],
+                ["frameId?", "string"],
+                ["variantId?", "string"],
+                ["notes?", "string"],
+                ["title?", "string"],
+                ["takeaway?", "string"],
+                ["layout?", "'headline' | 'split' | 'full-bleed' | 'big-number'"],
+                [
+                  "builds?",
+                  [
+                    {
+                      "keys": [
+                        ["anchor", "string"],
+                        ["entrance?", "'appear' | 'fade' | 'rise' | 'scale' | 'wipe'"]
+                      ]
+                    }
+                  ]
+                ]
+              ]
+            }
+          ]
+        ],
+        ["transition?", "'none' | 'fade' | 'push'"],
+        ["header?", "string"],
+        ["footer?", "string"]
+      ]
+    },
+    "choice": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'choice'"],
+        ["prompt", "string"],
+        [
+          "questions",
+          [
+            {
+              "keys": [
+                ["id", "string"],
+                ["header?", "string"],
+                ["prompt", "string"],
+                ["selection", "'single' | 'multiple'"],
+                [
+                  "options",
+                  [
+                    {
+                      "keys": [
+                        ["id", "string"],
+                        ["label", "string"],
+                        ["description?", "string"],
+                        ["recommended?", "boolean"]
+                      ]
+                    }
+                  ]
+                ],
+                ["minSelections?", "number"],
+                ["maxSelections?", "number"],
+                ["allowCustom?", "boolean"],
+                ["allowNote?", "boolean"]
+              ]
+            }
+          ]
+        ],
+        [
+          "sections?",
+          [
+            {
+              "keys": [
+                ["id", "string"],
+                ["title", "string"],
+                ["intro?", "string"],
+                ["questionIds", ["string"]]
+              ]
+            }
+          ]
+        ],
+        [
+          "candidates?",
+          [
+            {
+              "keys": [
+                ["questionId", "string"],
+                ["optionId", "string"],
+                ["canvasId", "string"],
+                ["keep", "'look' | 'template'"]
+              ]
+            }
+          ]
+        ]
+      ]
+    },
+    "map": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'map'"],
+        ["title?", "string"],
+        ["subtitle?", "string"],
+        [
+          "center?",
+          {
+            "keys": [
+              ["lat", "number"],
+              ["lng", "number"]
+            ]
+          }
+        ],
+        ["zoom?", "number"],
+        [
+          "markers",
+          [
+            {
+              "keys": [
+                ["markerId", "string"],
+                ["label", "string"],
+                ["lat", "number"],
+                ["lng", "number"],
+                ["order?", "number"],
+                ["note?", "string"],
+                ["tone?", "'neutral' | 'info' | 'success' | 'warning' | 'danger'"],
+                ["category?", "string"]
+              ]
+            }
+          ]
+        ],
+        [
+          "routes?",
+          [
+            {
+              "keys": [
+                ["routeId", "string"],
+                ["label?", "string"],
+                [
+                  "points?",
+                  [
+                    {
+                      "keys": [
+                        ["lat", "number"],
+                        ["lng", "number"]
+                      ]
+                    }
+                  ]
+                ],
+                ["markerIds?", ["string"]],
+                ["style?", "'solid' | 'dashed'"],
+                ["tone?", "'neutral' | 'info' | 'success' | 'warning' | 'danger'"],
+                ["distanceLabel?", "string"],
+                ["durationLabel?", "string"]
+              ]
+            }
+          ]
+        ],
+        ["height?", "number"]
+      ]
+    },
+    "whiteboard": {
+      "keys": [
+        ["blockId", "string"],
+        ["schemaVersion", "1 to canvasSchemaVersion"],
+        ["kind", "'whiteboard'"],
+        ["title?", "string"],
+        [
+          "items",
+          [
+            {
+              "one of": [
+                {
+                  "keys": [
+                    ["itemId", "string"],
+                    ["type", "'note'"],
+                    ["text", "string"],
+                    ["x", "number"],
+                    ["y", "number"],
+                    ["width?", "number"],
+                    ["height?", "number"],
+                    ["tone?", "'neutral' | 'accent' | 'success' | 'danger'"]
+                  ]
+                },
+                {
+                  "keys": [
+                    ["itemId", "string"],
+                    ["type", "'text'"],
+                    ["text", "string"],
+                    ["x", "number"],
+                    ["y", "number"],
+                    ["width?", "number"],
+                    ["size?", "'body' | 'title'"]
+                  ]
+                },
+                {
+                  "keys": [
+                    ["itemId", "string"],
+                    ["type", "'shape'"],
+                    ["shape", "'rectangle' | 'ellipse' | 'diamond'"],
+                    ["label?", "string"],
+                    ["x", "number"],
+                    ["y", "number"],
+                    ["width", "number"],
+                    ["height", "number"],
+                    ["tone?", "'neutral' | 'accent' | 'success' | 'danger'"]
+                  ]
+                },
+                {
+                  "keys": [
+                    ["itemId", "string"],
+                    ["type", "'image'"],
+                    ["imageBlockId", "string"],
+                    ["x", "number"],
+                    ["y", "number"],
+                    ["width", "number"],
+                    ["height", "number"]
+                  ]
+                }
+              ]
+            }
+          ]
+        ],
+        [
+          "connectors?",
+          [
+            {
+              "keys": [
+                ["connectorId", "string"],
+                ["from", "string"],
+                ["to", "string"],
+                ["label?", "string"],
+                ["style?", "'line' | 'arrow' | 'dashed'"]
+              ]
+            }
+          ]
+        ],
+        [
+          "sections?",
+          [
+            {
+              "keys": [
+                ["sectionId", "string"],
+                ["label", "string"],
+                ["x", "number"],
+                ["y", "number"],
+                ["width", "number"],
+                ["height", "number"],
+                ["tone?", "'neutral' | 'accent' | 'success' | 'danger'"]
+              ]
+            }
+          ]
+        ]
+      ]
+    }
+  },
+  "commentChanges": {
+    "comment": {
+      "keys": [
+        ["kind", "'comment'"],
+        ["commentId", "string"],
+        [
+          "anchor",
+          {
+            "one of": [
+              {
+                "keys": [
+                  ["kind", "'block'"],
+                  ["blockId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'node'"],
+                  ["blockId", "string"],
+                  ["nodeId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'edge'"],
+                  ["blockId", "string"],
+                  ["edgeId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'row'"],
+                  ["blockId", "string"],
+                  ["rowId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'region'"],
+                  ["blockId", "string"],
+                  ["regionId", "string"],
+                  ["x", "number"],
+                  ["y", "number"],
+                  ["width", "number"],
+                  ["height", "number"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'stroke'"],
+                  ["blockId", "string"],
+                  ["strokeId", "string"],
+                  [
+                    "points",
+                    [
+                      {
+                        "keys": [
+                          ["x", "number"],
+                          ["y", "number"]
+                        ]
+                      }
+                    ]
+                  ]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'frame'"],
+                  ["blockId", "string"],
+                  ["frameId", "string"],
+                  ["elementId?", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'parts'"],
+                  ["blockId", "string"],
+                  [
+                    "parts",
+                    [
+                      {
+                        "one of": [
+                          {
+                            "keys": [
+                              ["kind", "'block'"],
+                              ["blockId", "string"]
+                            ]
+                          },
+                          {
+                            "keys": [
+                              ["kind", "'node'"],
+                              ["blockId", "string"],
+                              ["nodeId", "string"]
+                            ]
+                          },
+                          {
+                            "keys": [
+                              ["kind", "'edge'"],
+                              ["blockId", "string"],
+                              ["edgeId", "string"]
+                            ]
+                          },
+                          {
+                            "keys": [
+                              ["kind", "'row'"],
+                              ["blockId", "string"],
+                              ["rowId", "string"]
+                            ]
+                          },
+                          {
+                            "keys": [
+                              ["kind", "'frame'"],
+                              ["blockId", "string"],
+                              ["frameId", "string"],
+                              ["elementId?", "string"]
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                ]
+              }
+            ]
+          }
+        ],
+        [
+          "author",
+          {
+            "one of": [
+              {
+                "keys": [
+                  ["kind", "'system'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'local-user'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'agent'"],
+                  ["actorId", "string"]
+                ]
+              }
+            ]
+          }
+        ],
+        ["body", "string"],
+        ["createdAt", "string"]
+      ]
+    },
+    "reply": {
+      "keys": [
+        ["kind", "'reply'"],
+        ["commentId", "string"],
+        ["replyId", "string"],
+        [
+          "author",
+          {
+            "one of": [
+              {
+                "keys": [
+                  ["kind", "'system'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'local-user'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'agent'"],
+                  ["actorId", "string"]
+                ]
+              }
+            ]
+          }
+        ],
+        ["body", "string"],
+        ["createdAt", "string"]
+      ]
+    },
+    "resolve": {
+      "keys": [
+        ["kind", "'resolve'"],
+        ["commentId", "string"],
+        [
+          "resolvedBy",
+          {
+            "one of": [
+              {
+                "keys": [
+                  ["kind", "'system'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'local-user'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'agent'"],
+                  ["actorId", "string"]
+                ]
+              }
+            ]
+          }
+        ],
+        ["resolvedAt", "string"]
+      ]
+    },
+    "tombstone": {
+      "keys": [
+        ["kind", "'tombstone'"],
+        ["commentId", "string"],
+        [
+          "deletedBy",
+          {
+            "one of": [
+              {
+                "keys": [
+                  ["kind", "'system'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'local-user'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'agent'"],
+                  ["actorId", "string"]
+                ]
+              }
+            ]
+          }
+        ],
+        ["deletedAt", "string"]
+      ]
+    }
+  },
+  "choiceAnswerChanges": {
+    "set": {
+      "keys": [
+        ["kind", "'set'"],
+        [
+          "answer",
+          {
+            "keys": [
+              ["blockId", "string"],
+              ["questionId", "string"],
+              ["questionFingerprint", "string"],
+              ["selectedOptionIds", ["string"]],
+              ["customAnswer?", "string"],
+              ["note?", "string"],
+              ["acceptedRecommendation?", "boolean"],
+              [
+                "reviewContext?",
+                {
+                  "keys": [
+                    ["versionId", "string"],
+                    ["sequence", "number"],
+                    [
+                      "viewport?",
+                      {
+                        "keys": [
+                          ["width", "number"],
+                          ["height", "number"],
+                          ["label?", "string"]
+                        ]
+                      }
+                    ],
+                    ["directionId?", "string"],
+                    [
+                      "prototypeState?",
+                      {
+                        "keys": [
+                          ["flowBlockId", "string"],
+                          ["scenarioId?", "string"],
+                          ["screenId", "string"],
+                          ["overlayId?", "string"]
+                        ]
+                      }
+                    ]
+                  ]
+                }
+              ],
+              ["selectedLabels?", ["string"]],
+              [
+                "keeps?",
+                [
+                  {
+                    "keys": [
+                      ["optionId", "string"],
+                      ["label", "string"],
+                      ["canvasId", "string"],
+                      ["versionId", "string"],
+                      ["keep", "'look' | 'template'"]
+                    ]
+                  }
+                ]
+              ],
+              [
+                "author",
+                {
+                  "one of": [
+                    {
+                      "keys": [
+                        ["kind", "'system'"],
+                        ["actorId", "string"]
+                      ]
+                    },
+                    {
+                      "keys": [
+                        ["kind", "'local-user'"],
+                        ["actorId", "string"]
+                      ]
+                    },
+                    {
+                      "keys": [
+                        ["kind", "'agent'"],
+                        ["actorId", "string"]
+                      ]
+                    }
+                  ]
+                }
+              ],
+              ["answeredAt", "string"]
+            ]
+          }
+        ]
+      ]
+    },
+    "clear": {
+      "keys": [
+        ["kind", "'clear'"],
+        ["blockId", "string"],
+        ["questionId", "string"],
+        [
+          "clearedBy",
+          {
+            "one of": [
+              {
+                "keys": [
+                  ["kind", "'system'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'local-user'"],
+                  ["actorId", "string"]
+                ]
+              },
+              {
+                "keys": [
+                  ["kind", "'agent'"],
+                  ["actorId", "string"]
+                ]
+              }
+            ]
+          }
+        ],
+        ["clearedAt", "string"]
+      ]
+    }
+  },
+  "entries": {
+    "artifact-version": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'artifact-version'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        [
+          "artifact",
+          {
+            "keys": [
+              ["canvasId", "string"],
+              ["hostId", "string"],
+              ["projectName", "string"]
+            ]
+          }
+        ],
+        [
+          "parents",
+          [
+            {
+              "keys": [["versionId", "string"]]
+            }
+          ]
+        ],
+        ["contentHash", "string"],
+        ["bundle", "<bundle>"]
+      ]
+    },
+    "artifact-tombstone": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'artifact-tombstone'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        [
+          "artifact",
+          {
+            "keys": [
+              ["canvasId", "string"],
+              ["hostId", "string"],
+              ["projectName", "string"]
+            ]
+          }
+        ],
+        [
+          "parents",
+          [
+            {
+              "keys": [["versionId", "string"]]
+            }
+          ]
+        ],
+        ["contentHash", "string"],
+        ["bundle", "<bundle>"]
+      ]
+    },
+    "canvas-comment": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'canvas-comment'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        [
+          "artifact",
+          {
+            "keys": [
+              ["canvasId", "string"],
+              ["hostId", "string"],
+              ["projectName", "string"]
+            ]
+          }
+        ],
+        [
+          "after",
+          [
+            {
+              "keys": [
+                ["instanceId", "string"],
+                ["sequence", "number"]
+              ]
+            }
+          ]
+        ],
+        ["contentHash", "string"],
+        ["change", "<commentChange>"]
+      ]
+    },
+    "canvas-choice-answer": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'canvas-choice-answer'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        [
+          "artifact",
+          {
+            "keys": [
+              ["canvasId", "string"],
+              ["hostId", "string"],
+              ["projectName", "string"]
+            ]
+          }
+        ],
+        [
+          "after",
+          [
+            {
+              "keys": [
+                ["instanceId", "string"],
+                ["sequence", "number"]
+              ]
+            }
+          ]
+        ],
+        ["contentHash", "string"],
+        ["change", "<choiceAnswerChange>"]
+      ]
+    },
+    "replica-founded": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'replica-founded'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ]
+      ]
+    },
+    "join-request": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'join-request'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        ["requestedAt", "number"]
+      ]
+    },
+    "join-approved": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'join-approved'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        ["subject", "string"],
+        ["subjectKey", "string"],
+        ["subjectName", "string"]
+      ]
+    },
+    "join-accepted": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'join-accepted'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        ["approver", "string"],
+        ["approvalSequence", "number"],
+        ["approvalHash", "string"],
+        ["founder", "string"]
+      ]
+    },
+    "revocation": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'revocation'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        ["subject", "string"],
+        ["cut", "number"],
+        [
+          "kept?",
+          {
+            "keys": [
+              ["version", "1"],
+              [
+                "runs",
+                [
+                  {
+                    "keys": [
+                      ["from", "number"],
+                      ["to", "number"]
+                    ]
+                  }
+                ]
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    "replica-left": {
+      "keys": [
+        ["format", "'octant.replica-entry/2'"],
+        ["kind", "'replica-left'"],
+        [
+          "origin",
+          {
+            "keys": [
+              ["instanceId", "string"],
+              ["displayName", "string"],
+              ["sequence", "number"],
+              ["publicKey", "string"]
+            ]
+          }
+        ],
+        ["founder", "string"]
+      ]
+    }
+  },
+  "artifactKinds": {
+    "counts": {
+      "heading": null,
+      "rich-text": "document",
+      "callout": "document",
+      "link": null,
+      "divider": null,
+      "citation": null,
+      "metric": "chart",
+      "progress": "chart",
+      "status": null,
+      "key-value": "table",
+      "table": "table",
+      "chart": "chart",
+      "timeline": "chart",
+      "diagram": "diagram",
+      "sequence": "diagram",
+      "state": "diagram",
+      "er": "diagram",
+      "swimlane": "diagram",
+      "mindmap": "diagram",
+      "code-excerpt": "code",
+      "pseudocode": "code",
+      "diff": "code",
+      "source-reference": null,
+      "summary": "document",
+      "artifact-reference": null,
+      "file-reference": null,
+      "preview-reference": null,
+      "browser-reference": null,
+      "evidence-reference": null,
+      "image": "image",
+      "video": "video",
+      "spreadsheet": "spreadsheet",
+      "mockup": "design",
+      "design": "design",
+      "plan": "plan",
+      "treemap": "chart",
+      "heatmap": "chart",
+      "bar-list": "chart",
+      "comparison-matrix": "table",
+      "math": "document",
+      "dashboard": "dashboard",
+      "action": null,
+      "tabs": null,
+      "columns": null,
+      "flow": "prototype",
+      "deck": "deck",
+      "choice": "document",
+      "map": "diagram",
+      "whiteboard": "diagram"
+    },
+    "design": [
+      {
+        "carries": "motion",
+        "counts": "video"
+      },
+      {
+        "carries": "runsScript: true",
+        "counts": "prototype"
+      },
+      {
+        "carries": "neither",
+        "counts": "design"
+      }
+    ],
+    "examples": [
+      {
+        "blocks": [],
+        "kind": "document"
+      },
+      {
+        "blocks": ["heading", "link", "divider"],
+        "kind": "document"
+      },
+      {
+        "blocks": ["chart"],
+        "kind": "chart"
+      },
+      {
+        "blocks": ["heading", "chart", "status"],
+        "kind": "chart"
+      },
+      {
+        "blocks": ["chart", "table"],
+        "kind": "mixed"
+      },
+      {
+        "blocks": ["chart", "chart", "table"],
+        "kind": "chart"
+      },
+      {
+        "blocks": ["chart", "chart", "chart", "table", "table"],
+        "kind": "mixed"
+      },
+      {
+        "blocks": ["metric", "timeline", "table"],
+        "kind": "chart"
+      },
+      {
+        "blocks": ["rich-text", "callout", "diagram"],
+        "kind": "document"
+      },
+      {
+        "blocks": ["chart", "table", "diagram"],
+        "kind": "mixed"
+      },
+      {
+        "blocks": ["chart", "chart", "chart", "chart", "table", "table", "diagram", "diagram"],
+        "kind": "chart"
+      }
+    ]
+  }
+}

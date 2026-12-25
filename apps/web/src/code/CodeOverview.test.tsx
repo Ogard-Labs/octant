@@ -401,7 +401,7 @@ describe("CodeOverview", () => {
     expect(screen.getByText("This thread could not be read.")).toBeVisible();
   });
 
-  it("renders only authoritative thread, checkout, policy, and delivery facts", () => {
+  it("shows the thread, checkout, policy and Git facts without a delivery target", () => {
     const onOpenReview = vi.fn();
     const onOpenSurface = vi.fn();
     render(
@@ -589,7 +589,8 @@ describe("CodeOverview", () => {
       screen.getByRole("button", { name: "Controller foundation" }).closest("article"),
     ).toHaveTextContent("Ask first");
     expect(screen.getByText("/opaque/worktree")).toBeVisible();
-    expect(screen.getByText("Opened pull request · Not finished")).toBeVisible();
+    expect(screen.queryByText("Delivery")).toBeNull();
+    expect(screen.queryByText(/Opened pull request ·/)).toBeNull();
     expect(screen.getByText("Reviewing the checkout")).toBeVisible();
     expect(screen.getByRole("region", { name: "Project quick start" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Start a new thread" })).toBeVisible();
@@ -1187,6 +1188,39 @@ describe("CoordinatorProposalCards", () => {
     expect(within(builderCard).queryByRole("button", { name: "Use Builder instead" })).toBeNull();
   });
 
+  it("draws the same card for a proposal that carries a review flow as for one that carries none", async () => {
+    const workerOptions = {
+      executionPolicy: "approval-gated",
+      providerInstanceId: "60000000-0000-4000-8000-000000000001",
+      modelId: "opus",
+      modelName: "Opus 5.5",
+      choice: { role: "deep", rank: "main" },
+    };
+    const drawn = async (options: object) => {
+      const rendered = render(
+        <CoordinatorProposalCards
+          controller={coordinatorController([proposal("01", { workerOptions: options })])}
+          coordinatorThreadId={ids.thread as never}
+          onOpenThread={vi.fn()}
+          projectId={ids.project as never}
+        />,
+      );
+      const card = await screen.findByRole("group", { name: "Proposed worker: Worker 01" });
+      await waitFor(() =>
+        expect(within(card).getByRole("button", { name: "Decline" })).toBeEnabled(),
+      );
+      // Generated ids differ between two renders; nothing else may.
+      const markup = card.outerHTML.replace(/(id|aria-[a-z]+|for)="[^"]*"/g, "$1");
+      rendered.unmount();
+      return markup;
+    };
+    const plain = await drawn(workerOptions);
+    const withFlow = await drawn({ ...workerOptions, flow: "Security" });
+    expect(withFlow).toBe(plain);
+    expect(withFlow).not.toContain("Security");
+    expect(withFlow).toContain("Hard problems · Opus 5.5");
+  });
+
   it("opens the ordinary creation review with the proposed worker's intent fixed", async () => {
     const onCreateThread = vi.fn();
     render(
@@ -1369,7 +1403,7 @@ function controller(): CodeController {
     rememberListedThreads: vi.fn(),
     readUnlistedThread: vi.fn(async () => undefined),
     completeThread: vi.fn(async () => ({ status: "ok" }) as const),
-    markThreadDone: vi.fn(async () => ({ status: "ok" }) as const),
+    restoreThreadDoneMark: vi.fn(async () => ({ status: "ok" }) as const),
     unlinkPullRequest: vi.fn(),
     reopenThread: vi.fn(async () => ({ status: "ok" }) as const),
     loadPendingChecks: vi.fn(async () => []),
@@ -1388,6 +1422,7 @@ function controller(): CodeController {
     setThreadPin: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinator: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorBounds: vi.fn(async () => ({ status: "ok" as const })),
+    setThreadCoordinatorChoices: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorDoneWhen: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorWake: vi.fn(async () => ({ status: "ok" as const })),
     setThreadMessageWake: vi.fn(async () => ({ status: "ok" as const })),

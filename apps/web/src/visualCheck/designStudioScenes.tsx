@@ -743,6 +743,22 @@ const LANDING_MEASURED = '[data-studio-frame="landing"] [data-measured="true"]';
 /** Both frames measured, and the selected button's link handle drawn from its box. */
 const PROTOTYPE_MEASURED = `body:has([data-studio-frame="pricing"] [data-measured="true"]):has(${LANDING_MEASURED} [data-testid="design-studio-connect-handle"])`;
 
+/**
+ * Zooms the board out until the open frame leaves room beside it: the phone
+ * and tablet widths stand to its right, past the pane's edge at the fitted
+ * zoom. It reads the zoom rather than counting presses, because the check
+ * settles a scene twice.
+ */
+async function roomBesideTheFrame(): Promise<void> {
+  await drawn(LANDING_MEASURED)();
+  const zoom = () =>
+    Number.parseInt(document.querySelector(".canvas-board__zoom")?.textContent ?? "", 10);
+  while (zoom() > 25) {
+    document.querySelector<HTMLElement>('[aria-label="Zoom out"]')?.click();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
 export const DESIGN_STUDIO_RENDERERS = [
   {
     id: DESIGN_STUDIO_AGENT_MENU_SCENE,
@@ -758,7 +774,7 @@ export const DESIGN_STUDIO_RENDERERS = [
   {
     id: DESIGN_STUDIO_RESPONSIVE_SCENE,
     render: () => <StudioScene />,
-    settled: drawn(LANDING_MEASURED),
+    settled: roomBesideTheFrame,
   },
   {
     id: DESIGN_STUDIO_EXPANDED_SCENE,

@@ -25,6 +25,11 @@ export interface CheckoutFetchTarget {
   readonly autoPull: boolean;
 }
 
+/** Check access and resolve the pull queue only for a remote with a fetch slot. */
+type CheckoutFetchCandidate = Pick<CheckoutFetchTarget, "projectId" | "checkoutRoot" | "remote"> & {
+  readonly prepare: () => Pick<CheckoutFetchTarget, "git" | "autoPull" | "checkoutId">;
+};
+
 /** What the Project's own folder showed just after a fetch, for the auto-pull rule. */
 export interface CheckoutFetchFolder {
   readonly branch: string | undefined;
@@ -39,9 +44,7 @@ export interface CheckoutFetchFolder {
 }
 
 export interface CodeCheckoutFetchCadenceOptions {
-  readonly targets: () =>
-    | ReadonlyArray<CheckoutFetchTarget>
-    | Promise<ReadonlyArray<CheckoutFetchTarget>>;
+  readonly targets: () => ReadonlyArray<CheckoutFetchCandidate>;
   /** The person's interval in seconds; undefined is the default, 0 is off. */
   readonly intervalSeconds: () => number | undefined;
   readonly fetch: (
@@ -137,15 +140,15 @@ export class CodeCheckoutFetchCadence {
     if (this.#inFlight.size >= MAX_CONCURRENT_BACKGROUND_FETCHES) return;
     const intervalSeconds = this.#options.intervalSeconds();
     if (backgroundFetchIntervalMs(intervalSeconds) === undefined) return;
-    let targets: ReadonlyArray<CheckoutFetchTarget>;
+    let targets: ReadonlyArray<CheckoutFetchCandidate>;
     try {
-      targets = await this.#options.targets();
+      targets = this.#options.targets();
     } catch {
       return;
     }
     const nowMs = this.#clock();
     const seen = new Set<string>();
-    const due: Array<{ readonly key: string; readonly target: CheckoutFetchTarget }> = [];
+    const due: Array<{ readonly key: string; readonly target: CheckoutFetchCandidate }> = [];
     for (const target of targets) {
       const key = `${target.checkoutRoot}\0${target.remote}`;
       if (seen.has(key)) continue;
@@ -166,11 +169,19 @@ export class CodeCheckoutFetchCadence {
     due.sort((a, b) => lastStarted(a.key) - lastStarted(b.key));
     for (const { key, target } of due) {
       if (this.#inFlight.size >= MAX_CONCURRENT_BACKGROUND_FETCHES) break;
-      const running = this.#fetch(key, target).finally(() => this.#inFlight.delete(key));
+      const { prepare, ...remote } = target;
+      let ready: CheckoutFetchTarget;
+      try {
+        ready = { ...remote, ...prepare() };
+      } catch {
+        // Without the current Strict decision this remote must wait.
+        continue;
+      }
+      const running = this.#fetch(key, ready).finally(() => this.#inFlight.delete(key));
       this.#inFlight.set(key, running);
     }
-    // A Project closed or removed since the last pass keeps no state.
-    for (const key of this.#states.keys()) {
+    // Include remotes that disappeared before their first fetch could start.
+    for (const key of this.#projectOf.keys()) {
       if (!seen.has(key) && !this.#inFlight.has(key)) {
         this.#states.delete(key);
         this.#projectOf.delete(key);

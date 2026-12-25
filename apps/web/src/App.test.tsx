@@ -42,7 +42,7 @@ import type { ContextClient } from "@octant/client-runtime/context-client";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   decodeChatCommandResult,
   decodeChatEventFrame,
@@ -85,6 +85,7 @@ import {
   bootstrap,
   canvasFetchPassthrough,
   chatShellBootstrap,
+  openMoreDestination,
   chats,
   client,
   codeDraftShellBootstrap,
@@ -325,13 +326,6 @@ async function mixedProjects(): Promise<ProjectBootstrap> {
 }
 
 /** Tests that need the side panel show it as a person does, from the thread's header. */
-/** The Board place, a row in the sidebar's list or a face on the rail beside it. */
-async function boardButton(): Promise<HTMLElement> {
-  const [board] = await screen.findAllByRole("button", { name: "Board" });
-  if (board === undefined) throw new Error("No Board place is offered.");
-  return board;
-}
-
 async function showRightUtilityDock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   const toggle = await waitFor(() => paneHeaderButton(/^(Show|Hide) side panel$/));
   if (toggle.getAttribute("aria-expanded") === "true") return;
@@ -539,7 +533,7 @@ function codeHomeShellBootstrap(): ShellBootstrap {
 function navigatorAssistantClient(opened: { count: number }): NavigatorAssistantClient {
   const snapshot = {
     status: "ready",
-    settingsTarget: { section: "harness", setting: "default-model" },
+    settingsTarget: { section: "navigator", setting: "default-model" },
     threadId: null,
     transcript: [],
     defaultProvider: {
@@ -1592,7 +1586,7 @@ describe("App", () => {
     const initialCode = await codeApi.bootstrap();
     const checkout = initialCode.checkouts[0];
     if (checkout === undefined) throw new Error("Missing checkout fixture");
-    let codeSettings = initialCode.settings;
+    let codeSettings = { ...initialCode.settings, requireGitRepository: false };
     const execute = vi.fn<CodeClient["execute"]>(async (command) => {
       if (command.kind === "update-code-settings") {
         codeSettings = {
@@ -1636,7 +1630,7 @@ describe("App", () => {
       <App
         codeClient={codeClient}
         contextClient={contextClient()}
-        hostClient={hostClient() as never}
+        hostClient={firstRunComputer()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({
@@ -1653,11 +1647,9 @@ describe("App", () => {
     );
 
     const onboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
-    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
-    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
+    await user.click(await within(onboarding).findByRole("button", { name: "Change Model" }));
     await user.click(await screen.findByRole("option", { name: /Model A/ }));
-    await user.click(within(onboarding).getByRole("button", { name: "Back" }));
-    await user.click(within(onboarding).getByRole("button", { name: "Back" }));
+    await user.click(within(onboarding).getByRole("button", { name: /^Providers / }));
     await user.click(within(onboarding).getByRole("button", { name: "Set up a provider" }));
     const account = await screen.findByRole("dialog", { name: "Add provider" });
     await user.click(within(account).getByRole("button", { name: "Cancel" }));
@@ -1671,11 +1663,16 @@ describe("App", () => {
     await leaveSettings(user);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());
 
-    // Back from provider settings, setup goes on at the Project step.
     const returnedOnboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
-    expect(within(returnedOnboarding).getByText("Step 2 of 5")).toBeVisible();
-    await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
-    await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
+    expect(within(returnedOnboarding).getByText("No Project")).toBeVisible();
+    await user.click(within(returnedOnboarding).getByRole("button", { name: "Change Project" }));
+    const folderPicker = within(returnedOnboarding).queryByRole("combobox", {
+      name: "First thread folder",
+    });
+    if (folderPicker) await user.click(folderPicker);
+    await user.click(
+      await screen.findByRole(folderPicker ? "option" : "radio", { name: "Octant" }),
+    );
     await user.click(within(returnedOnboarding).getByRole("button", { name: "Continue" }));
     await user.click(await screen.findByText("Check capabilities"));
     await user.click(screen.getByRole("button", { name: "Check now" }));
@@ -1709,6 +1706,93 @@ describe("App", () => {
         }),
       ),
     );
+  });
+
+  function firstRunComputer(platform: "darwin" | "win32" = "darwin") {
+    return {
+      list: vi.fn(async () => [
+        {
+          hostId: LOCAL_HOST_ID,
+          displayName: "This computer",
+          health: "healthy" as const,
+          capabilities: ["chat", "work", "code"],
+          platform,
+        },
+      ]),
+    };
+  }
+
+  async function firstRunWithoutFolder(
+    options: {
+      readonly gitRequired?: boolean;
+      readonly platform?: "darwin" | "win32";
+      readonly hostUnread?: boolean;
+      readonly projectsUnread?: boolean;
+    } = {},
+  ) {
+    const codeApi = codes();
+    const initialCode = await codeApi.bootstrap();
+    const settings = {
+      ...initialCode.settings,
+      requireGitRepository: options.gitRequired === true,
+    };
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...initialCode, settings });
+    vi.mocked(codeApi.execute).mockImplementation(async (command) => {
+      if (command.kind !== "update-code-settings") throw new Error(`Unexpected ${command.kind}`);
+      return { kind: "settings-updated", settings };
+    });
+    const computer = firstRunComputer(options.platform);
+    if (options.hostUnread) computer.list.mockRejectedValue(new Error("Host unavailable"));
+    const projectApi = projects({ ...projectBootstrap(), active: [], availability: [] });
+    if (options.projectsUnread)
+      vi.mocked(projectApi.bootstrap).mockRejectedValue(new Error("Projects unavailable"));
+    const createScratchProject = vi.fn();
+    const initialShell = bootstrap();
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={computer}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={{ ...projectApi, createScratchProject }}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client({
+          ...initialShell,
+          settings: { ...initialShell.settings, firstRunOnboarding: "pending" },
+        })}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Welcome to Octant" });
+    await waitFor(() => expect(computer.list).toHaveBeenCalled());
+    await act(() => vi.dynamicImportSettled());
+    return { setup: within(dialog), createScratchProject, codeApi };
+  }
+
+  it("opens a No Project draft from first run without creating a folder or sending a turn", async () => {
+    const { setup, createScratchProject, codeApi } = await firstRunWithoutFolder();
+    await userEvent.click(await setup.findByRole("button", { name: "Start a thread" }));
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole("button", { name: "Project: No Project" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
+    expect(screen.queryByRole("dialog", { name: "Welcome to Octant" })).toBeNull();
+    expect(createScratchProject).not.toHaveBeenCalled();
+    expect(codeApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "create-code-thread" }),
+    );
+  });
+
+  it.each([
+    { reason: "Git is required", options: { gitRequired: true } },
+    { reason: "the host runs Windows", options: { platform: "win32" } },
+    { reason: "the host could not be read", options: { hostUnread: true } },
+    { reason: "the Project list could not be read", options: { projectsUnread: true } },
+  ] as const)("still asks for a folder in first run when $reason", async ({ options }) => {
+    const { setup } = await firstRunWithoutFolder(options);
+    expect(await setup.findByRole("heading", { name: "Needs a Project" })).toBeVisible();
+    expect(setup.getByRole("button", { name: "Choose a folder…" })).toBeVisible();
+    expect(setup.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });
 
   it("keeps Chat's model choice when switching from a Code draft with its own default", async () => {
@@ -1868,8 +1952,7 @@ describe("App", () => {
     );
 
     const onboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
-    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
-    await user.click(within(onboarding).getByRole("button", { name: "Continue" }));
+    await user.click(await within(onboarding).findByRole("button", { name: "Change Model" }));
     expect(await screen.findByRole("option", { name: /Code default model/ })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -2165,6 +2248,40 @@ describe("App", () => {
     expect(within(picker).queryByRole("option", { name: /Strategy Docs|Planning/ })).toBeNull();
     await user.click(within(picker).getByText("Octant"));
     expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+  });
+
+  it("offers a server Project directly in New thread and opens its bound draft", async () => {
+    const user = userEvent.setup();
+    serverProjectsStub.projects = [
+      {
+        projectId: decodeProjectId("00000000-0000-4000-8000-0000000008a1"),
+        name: "Build box",
+        location: "devbox:/srv/app",
+        serverName: "devbox",
+        folder: "/srv/app",
+      },
+    ];
+    try {
+      render(
+        <App
+          codeClient={codes()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+      await user.click(await findComposeButton("New thread"));
+      const picker = await screen.findByRole("dialog", { name: "Start a thread in" });
+      const row = within(picker).getByRole("option", { name: /Build box/ });
+      expect(row).toHaveTextContent("devbox · app");
+      await user.click(row);
+      expect(await screen.findByRole("button", { name: "Project: Build box" })).toBeVisible();
+    } finally {
+      serverProjectsStub.projects = [];
+    }
   });
 
   it("applies the coordinator filter to server Projects as well", async () => {
@@ -3402,6 +3519,25 @@ describe("App", () => {
     expect(places()).toEqual(onThread);
   });
 
+  it("shows the Inbox count under New thread when a suggestion is the only wait", async () => {
+    stubInboxRequests([otherThreadSuggestion]);
+    render(
+      <App
+        chatClient={chats()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    await backFromLaunchHome();
+    expect(await screen.findByRole("button", { name: "Inbox, 1 waiting" })).toBeVisible();
+    await waitFor(() =>
+      expect(document.querySelector(".new-thread-foot")).toHaveTextContent("1 thread needs you"),
+    );
+  });
+
   it("opens Decisions in the active thread's side panel and keeps Inbox independent", async () => {
     const local = {
       ...otherThreadSuggestion,
@@ -3427,6 +3563,7 @@ describe("App", () => {
     const pane = await screen.findByRole("region", {
       name: "Workspace pane: Controller foundation",
     });
+    expect(await screen.findByRole("button", { name: "Inbox, 2 waiting" })).toBeVisible();
     // The thread's own header counts what waits on it; the rail has no place for it.
     const waiting = await within(pane).findByRole("button", { name: "Decisions, 1 waiting" });
     expect(
@@ -4559,6 +4696,7 @@ describe("App", () => {
       })),
     };
     const workTurnClient = {
+      putAttachment: vi.fn(),
       startFirstTurn: vi.fn(
         async ({ requestId, turnId }: import("@octant/contracts").StartWorkThreadTurnCommand) => ({
           kind: "accepted",
@@ -4641,10 +4779,16 @@ describe("App", () => {
 
     const prompt = await screen.findByRole("textbox", { name: "Start a new thread" });
     await user.type(prompt, "Draft brief");
+    await user.upload(
+      screen.getByLabelText("Choose attachment file"),
+      new File(["Project brief"], "brief.txt", { type: "text/plain" }),
+    );
+    expect(await screen.findByText("brief.txt")).toBeVisible();
     const start = screen.getByRole("button", { name: "Start thread" });
     expect(start).toBeEnabled();
     await user.click(start);
 
+    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
     expect(workThreadClient.execute).toHaveBeenCalledWith({
       kind: "create-work-thread",
       threadId: expect.any(String),
@@ -4656,7 +4800,11 @@ describe("App", () => {
       bindingRevisionId: "30000000-0000-4000-8000-000000000001",
       workingDirectory: ".",
     });
+    expect(workTurnClient.putAttachment).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: workThreadId, displayName: "brief.txt" }),
+    );
     expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith({
+      attachmentIds: [workTurnClient.putAttachment.mock.calls[0]?.[0].attachmentId],
       kind: "start-work-thread-turn",
       requestId: expect.any(String),
       threadId: workThreadId,
@@ -5259,6 +5407,47 @@ describe("App", () => {
 
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Right sidebar" })).toBeNull();
+  });
+
+  it("resumes the focused pane's context after Settings uncovers it", async () => {
+    const user = userEvent.setup();
+    const contextApi = contextClient();
+    render(
+      <App
+        chatClient={chats()}
+        contextClient={contextApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(splitChatShellBootstrap())}
+      />,
+    );
+    const subject = { aggregateType: "chat-thread", aggregateId: String(createdChatThreadId) };
+    await waitFor(() =>
+      expect(contextApi.inspect).toHaveBeenCalledWith({ subject }, expect.any(AbortSignal)),
+    );
+    await openSettingsFromSidebar(user);
+    await screen.findByRole("region", { name: "Settings" });
+    vi.mocked(contextApi.inspect).mockClear();
+    // Returning to the window leaves the thread behind Settings.
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      fireEvent(document, new Event("visibilitychange"));
+      visibility.mockReturnValue("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      expect(contextApi.inspect).not.toHaveBeenCalled();
+    } finally {
+      visibility.mockRestore();
+    }
+    await leaveSettings(user);
+    await waitFor(() =>
+      expect(contextApi.inspect).toHaveBeenCalledWith(
+        { subject, afterSequence: contextFixture().sequence },
+        expect.any(AbortSignal),
+      ),
+    );
   });
 
   it("closes the previous pane's context popover and retargets usage when the active pane changes", async () => {
@@ -7573,6 +7762,9 @@ describe("App", () => {
 
   it("counts the open thread's question while a page covers the thread", async () => {
     const user = userEvent.setup();
+    // A window nobody looks at counts the thread on its screen too.
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    onTestFinished(() => focus.mockRestore());
     const codeApi = codes();
     const listed = await codeApi.navigation();
     vi.mocked(codeApi.navigation).mockResolvedValue({
@@ -7600,7 +7792,7 @@ describe("App", () => {
     // On screen the thread asks for itself.
     expect(await screen.findByRole("button", { name: "Inbox" })).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "To-dos" }));
+    await openMoreDestination(user, "To-dos");
 
     expect(await screen.findByRole("button", { name: "Inbox, 1 waiting" })).toBeVisible();
   });
@@ -8055,18 +8247,19 @@ describe("App", () => {
       />,
     );
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
-    const row = await sidebar.findByRole("button", { name: /Older chat/ });
-    await user.click(row);
+    // Read again at each use: the list is drawn anew as the window's first reads land.
+    const row = () => sidebar.getByRole("button", { name: /Older chat/ });
+    await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
     await screen.findByRole("region", { name: "Workspace pane: Older chat" });
-    expect(row).toHaveAttribute("aria-current", "page");
+    expect(row()).toHaveAttribute("aria-current", "page");
     const settings = () => screen.queryByRole("region", { name: "Settings" });
 
     // The thread it covers is still open, and its row no longer looks it.
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(row).toBeVisible();
-    expect(row).not.toHaveAttribute("aria-current");
+    expect(row()).toBeVisible();
+    expect(row()).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("region", { name: "Workspace pane: Older chat" })).toBeNull();
     expect(screen.getByRole("button", { name: /^Account menu/ })).toHaveAttribute(
       "aria-current",
@@ -8082,9 +8275,9 @@ describe("App", () => {
     // A thread's row.
     await openSettingsFromSidebar(user);
     await screen.findByRole("region", { name: "Settings" });
-    await user.click(row);
+    await user.click(row());
     expect(settings()).toBeNull();
-    expect(row).toHaveAttribute("aria-current", "page");
+    expect(row()).toHaveAttribute("aria-current", "page");
 
     // A place, and then Settings over that place.
     await openSettingsFromSidebar(user);
@@ -8128,13 +8321,13 @@ describe("App", () => {
       />,
     );
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
-    const row = await sidebar.findByRole("button", { name: /Older chat/ });
+    await sidebar.findByRole("button", { name: /Older chat/ });
     await openSettingsFromSidebar(user);
     await user.click(await screen.findByRole("button", { name: "Appearance" }));
     await user.click(await screen.findByText("Theme file"));
     const field = await screen.findByRole("textbox", { name: "Theme JSON" });
     await user.type(field, "Half a sentence");
-    await user.click(row);
+    await user.click(sidebar.getByRole("button", { name: /Older chat/ }));
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
 
     await openSettingsFromSidebar(user);
@@ -9522,7 +9715,7 @@ describe("App", () => {
     ).toBe(false);
   });
 
-  it("does not report usable interaction while Chat is ready but the workspace is still loading", async () => {
+  it("does not report usable interaction while Chat navigation is ready but the workspace is still loading", async () => {
     const shell = deferred<ShellBootstrap>();
     const value = workDraftShellBootstrap();
     const chatApi = chats();
@@ -9546,8 +9739,9 @@ describe("App", () => {
       />,
     );
     try {
-      await waitFor(() => expect(chatApi.bootstrap).toHaveBeenCalled());
+      await waitFor(() => expect(chatApi.navigation).toHaveResolvedTimes(1));
       await act(painted);
+      expect(chatApi.bootstrap).not.toHaveBeenCalled();
       expect(screen.getByRole("status")).toHaveTextContent("Loading Octant workspace");
       expect(usable()).toHaveLength(0);
       await act(async () => shell.resolve(value));
@@ -9657,8 +9851,9 @@ describe("App", () => {
     await user.click(within(sidebar).getByRole("button", { name: "More destinations" }));
     expect(await screen.findByRole("menuitem", { name: "Customize sidebar" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Plugins" })).not.toBeInTheDocument();
-    // The Board is a place of its own, a row in the list.
-    expect(within(sidebar).getByRole("button", { name: "Board" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Board" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "To-dos" })).toBeVisible();
+    expect(within(sidebar).queryByRole("button", { name: "Board" })).toBeNull();
     expect(within(sidebar).getByRole("button", { name: "Pull requests" })).toBeVisible();
     await user.click(projectsDestination);
     // The directory loads on demand.
@@ -9680,7 +9875,8 @@ describe("App", () => {
       }),
     ).toBeVisible();
     for (const destination of ["Board", "Pull requests", /^Inbox\b/]) {
-      await user.click(within(sidebar).getByRole("button", { name: destination }));
+      if (destination === "Board") await openMoreDestination(user, destination);
+      else await user.click(within(sidebar).getByRole("button", { name: destination }));
       expect(within(sidebar).queryByRole("region", { name: "Projects sidebar" })).toBeNull();
       expect(document.querySelector(".shell-frame")).not.toHaveClass(
         "shell--projects-sidebar-open",
@@ -10740,7 +10936,7 @@ describe("App", () => {
 
     // The Board is a page about many threads; while it is up the dock steps
     // aside and the page has the pane.
-    await user.click(await boardButton());
+    await openMoreDestination(user, "Board");
     await waitFor(() =>
       expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument(),
     );
@@ -10789,7 +10985,7 @@ describe("App", () => {
     // The Board is a page about many threads and shows none of them, so the
     // panel steps aside the way the dock does instead of keeping a quarter of
     // the viewport for one thread's terminal.
-    await user.click(await boardButton());
+    await openMoreDestination(user, "Board");
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Bottom panel" })).not.toBeInTheDocument(),
     );
@@ -12790,7 +12986,7 @@ describe("App", () => {
       ...noNavigatorProposals,
       snapshot: vi.fn(async () => ({
         status: "unconfigured" as const,
-        settingsTarget: { section: "harness" as const, setting: "default-model" as const },
+        settingsTarget: { section: "navigator" as const, setting: "default-model" as const },
         threadId: null,
         transcript: [],
         defaultProvider: null,
@@ -12845,7 +13041,9 @@ describe("App", () => {
     await user.click(await screen.findByRole("button", { name: "Open Navigator settings" }));
 
     // Zen covers the stage Settings stands in, so the two are never up at once.
-    expect(await screen.findByRole("heading", { level: 1, name: "Model jobs" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Navigator & background tasks" }),
+    ).toBeVisible();
     expect(screen.queryByRole("region", { name: "Zen workspace" })).toBeNull();
     expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
 

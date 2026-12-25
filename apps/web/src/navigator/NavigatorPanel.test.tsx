@@ -147,7 +147,7 @@ describe("NavigatorPanel", () => {
     // A surface that cannot save the choice still names where it is made.
     await user.click(screen.getByRole("button", { name: "Open Navigator settings" }));
     expect(onOpenSettings).toHaveBeenCalledWith({
-      section: "harness",
+      section: "navigator",
       setting: "default-model",
     });
   });
@@ -187,7 +187,7 @@ describe("NavigatorPanel", () => {
             "Navigator has no default model.",
             409,
             "unconfigured",
-            { section: "harness", setting: "default-model" },
+            { section: "navigator", setting: "default-model" },
           ),
         })}
       />,

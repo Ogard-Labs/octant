@@ -29,10 +29,6 @@ import { decodeWindowId, type WindowId } from "@octant/contracts";
  * A thread action another member's agent sends here runs under this scope as
  * well, after the peer grant, its level and its fence are checked, with no
  * card: nobody on this computer can be asked for that member.
- * A benchmark run's Code
- * cells act under it too, so a run revalidates at start instead: the starting
- * window must be able to reach every Code Project its suite names, and a run
- * that asks for more than a Project allows is refused whole.
  */
 export const ROUTINE_HOST_SCOPE_ID: WindowId = decodeWindowId(randomUUID());
 

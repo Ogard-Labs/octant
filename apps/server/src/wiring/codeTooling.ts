@@ -1331,7 +1331,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           if (effective.executionPolicy === "plan") {
             return {
               kind: "checkout-submodules-failed",
-              message: "Plan mode is read-only. Switch out of Plan mode to initialize submodules.",
+              message:
+                "Plan access is read-only. Change the access level to initialize submodules.",
             };
           }
           const outcome = await initializeWorktreeSubmodules(resolved.rootPath, signal);

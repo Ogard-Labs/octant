@@ -565,7 +565,7 @@ the model at another size.
   the endpoint lists or the profile configures, and only a Foundry profile's
   configured deployments, because its catalogue lists base models that are not
   deployments. The model picker marks an unverified model "Chat only" with a "Verify
-  tools" action (in Chat, on the selected model), and Settings → Model jobs says the same for a slot's chosen model. The host also runs the
+  tools" action (in Chat, on the selected model), and Settings → Orchestration says the same for a slot's chosen model. The host also runs the
   verification by itself the first time a model is used, because it is a
   capability probe, not a grant; the manual action stays (maintainer request,
   2026-11-12). `verifyModelToolsOnFirstUse` on the provider service is that
@@ -603,8 +603,24 @@ the model at another size.
   the approval shows it whole, and is fixed when approval is asked; a check
   changed while the approval was open runs nothing — and records the observed
   outcome with `record-thread-goal-check` as `test` evidence, met only on a
-  zero exit. When the last criterion is met the goal completes on that
-  evidence; a model saying it is done completes nothing. A goal loop
+  zero exit. For an open Code goal a later file change on that thread makes
+  earlier automated passes unmet again. The last result stays visible and a
+  person's confirmation stands. The host uses the same journal signals as
+  [finished receipts](thread-lifecycle.md), including successful editing tools,
+  completed editor saves and file restores. A turn's final changed-files
+  summary can cover edits made before its checks, so it spares passes carrying
+  that turn's ID. A direct edit counts even in the same turn. A pass cannot
+  cover changes recorded while its command ran.
+  The lead reruns each unmet check through ordinary `goal-check` admission
+  and approval. Reading or replaying the goal runs nothing. Replay compares
+  each pass's original journal position with later edits. A confirmation or
+  revision that carries the same evidence forward cannot renew it. Older evidence
+  without a turn ID still loads and completed goals stay complete.
+  The last passing check completes a Code goal only if every criterion
+  still holds. A model saying it is done completes nothing. This rule
+  applies with Strict off under the [hard lines](../architecture.md#hard-lines)
+  because a stale check cannot prove the current files. A window may confirm
+  a criterion without a command but cannot report a command's result. A goal loop
   treats a goal with criteria as complete only when all are met, and a round
   whose own checks completed the goal takes no further spend. Every surface
   reads the same goal from the journal-backed goal routes and lists each
@@ -657,11 +673,13 @@ the model at another size.
   slot through `admitAgentRunControlRequest`, the one path that starts a
   subagent. The built-in slots include `quick` and `deep` beside the earlier
   seven, and a slot may carry two person-set flags, `askBeforeUsing` (absent
-  means off) and `continueOnFallback` (absent means on). The harness resolver
-  reads neither; a coordinator worker's start reads `askBeforeUsing` (an
-  ask-first role turns the start into a proposal), and a running coordinator
-  worker reads `continueOnFallback` (it carries on with the role's next model
-  when its own stops). A Project override is per role: a slot it lists replaces Settings'
+  means off) and `continueOnFallback` (absent means on). The resolver honors
+  both: it does not route into an ask-first role without the person's yes
+  (`approval-required`), and with `continueOnFallback` off it stops at the
+  role's main model (`fallback-disabled`). A coordinator worker's start reads
+  `askBeforeUsing` (an ask-first role turns the start into a proposal), and a
+  running coordinator worker reads `continueOnFallback` (it carries on with the
+  role's next model when its own stops). A Project override is per role: a slot it lists replaces Settings'
   for that role and an unlisted role uses Settings, still only with models
   Settings lists for that role (`not-a-subset`). A local window or a device
   acting as the host's person at Full access can read and change host roles
@@ -670,9 +688,27 @@ the model at another size.
   overrides and the Sees images check stay on that host's own windows.
   A slot's candidates may name a
   model of any enabled provider, since coordinator workers run as ordinary Code
-  threads; the harness resolver skips a candidate its own runtime cannot run
-  (not a harness endpoint) with the rejection reason `not-harness-runnable`,
-  journaled with the route decision, and never runs it in the harness. Suggested
+  threads and a helper runs on its own provider's runtime. The router routes
+  two kinds of call. For a model call the harness makes itself (the Advisor's
+  review and second opinion, and a harness thread carrying on with Builder once
+  its own model stopped) it skips a candidate its own runtime cannot run (not
+  a harness endpoint) with the rejection reason `not-harness-runnable`,
+  journaled with the route decision, and never runs it in the harness. For a
+  helper started with no named model, the delegation tells the router that the
+  candidate runs on its own provider's runtime (`ownRuntime` on `resolve`) and
+  judges each candidate as a named target is judged, so a model of any enabled
+  provider may run the helper and that reason never applies
+  ([Model endpoints: Model roles](model-endpoints.md#model-roles)). Cooldowns,
+  the slot's breaker and the two flags apply to both. Where model roles do not
+  route a thread's helper (a thread a person started, under the default of
+  **Agents in threads you start** or under the thread's own choice of its
+  model), the delegation asks for the thread's own
+  model alone (`parentOnly` on `resolve`): no role is walked and no role's
+  breaker or flags are read, the model is judged the same way with its own
+  cooldown, and the decision is `inherited-parent` or a refusal with its
+  reason. One model the person picked for a thread's agents is started as a
+  named target is and never reaches the router. Sees images and
+  Repository lessons use the pure resolver with their own facts. Suggested
   roles are the pure `suggestModelRoles` in `@octant/domain`, previewed and saved
   only by a person through the same versioned command. The lead is the exception: it runs on the model its thread chose,
   and the `default` slot decides only where it continues once that model has
@@ -1002,7 +1038,17 @@ the model at another size.
   it, and the host authorizes each call against the window that opened the
   thread.
 - **Scripted callers and other agents.** `octant agent --prompt … --detach`
-  starts a Work or Code turn and returns once the host lists it, and
+  starts a Work or Code turn and waits for the host to list it. For Work,
+  the CLI and local MCP client keep their window open until the final
+  provider send check passes or the turn stops earlier. The host lists the
+  turn as `accepted` through session setup and the final check. A restart
+  during that time leaves the message for the caller to send again. The host
+  validates the session cursor and journals `running` immediately before
+  sending. Selected feedback notes are marked delivered in that same
+  transaction. A failed write leaves the notes pending and prevents the
+  send. Ordinary restart recovery applies once the transaction commits.
+  Neither client needs the provider's reply to detach. If the command
+  loses confirmation, check the thread status before resending.
   `octant agent status <thread>` reads where a thread got to: its newest
   turn, whether it is running, the questions open on it, and what waits on
   the person in Octant (the `/api/pending-requests` rows for that thread). A
@@ -1025,8 +1071,8 @@ the model at another size.
   as incomplete, never as nothing waiting. `agentStart.ts` holds the start, wait,
   read, and answer steps both share, over the thread ports above. Each tool
   call opens its own window authority with the bridge secret, as a CLI
-  command does, and revokes it when the call ends; a Chat send keeps its
-  window until the send answers. A turn keeps running on the host after the
+  command does, and revokes it once both the call and any send it started
+  have returned. A turn keeps running on the host after the
   window that started it is revoked. The caller is another agent, not the
   person, so the server keeps three rules of its own: it never answers an
   approval or any other request listed for the person (only a harness

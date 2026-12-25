@@ -1,5 +1,5 @@
 import { ContextClientFailure, type ContextClient } from "@octant/client-runtime/context-client";
-import { decodeContextCompactionId } from "@octant/contracts/context";
+import { decodeContextCompactionId, decodeContextSubjectRef } from "@octant/contracts/context";
 import type { ContextCompactionState } from "@octant/contracts/context-rpc";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -83,6 +83,85 @@ describe("useSessionCompaction", () => {
     expect(result.current.settledId).toBe(compactionId);
     expect(onSettled).toHaveBeenCalledOnce();
     expect(readCompaction).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps watching running compaction behind a covering page", async () => {
+    vi.useFakeTimers();
+    try {
+      const onSettled = vi.fn();
+      const readCompaction = vi
+        .fn<ContextClient["readCompaction"]>()
+        .mockResolvedValueOnce(running)
+        .mockResolvedValue(failed);
+      const client = fakeClient({ readCompaction });
+      const { result, rerender } = renderHook(
+        (paused) => useSessionCompaction({ client, subject, onSettled, paused, pollMs: 50 }),
+        { initialProps: false },
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      rerender(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(result.current.settledId).toBe(compactionId);
+      expect(onSettled).toHaveBeenCalledOnce();
+      expect(readCompaction).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a late refusal from changing the next thread or aborting its read", async () => {
+    const other = decodeContextSubjectRef({
+      ...subject,
+      aggregateId: "10000000-0000-4000-8000-000000000002",
+    });
+    const first = Promise.withResolvers<Awaited<ReturnType<ContextClient["execute"]>>>();
+    const second = Promise.withResolvers<Awaited<ReturnType<ContextClient["execute"]>>>();
+    const execute = vi
+      .fn<ContextClient["execute"]>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const readCompaction = vi.fn<ContextClient["readCompaction"]>(async (target) =>
+      compactionStateFixture(target),
+    );
+    const client = fakeClient({ execute, readCompaction });
+    const { result, rerender } = renderHook(
+      (target) => useSessionCompaction({ client, subject: target, newCompactionId }),
+      { initialProps: subject },
+    );
+    await waitFor(() => expect(result.current.state?.subject).toEqual(subject));
+    let earlier: Promise<string> | undefined;
+    act(() => {
+      earlier = result.current.compactFirst();
+    });
+    rerender(other);
+    await waitFor(() => expect(result.current.state?.subject).toEqual(other));
+    let later: Promise<string> | undefined;
+    act(() => {
+      later = result.current.compactFirst();
+    });
+    expect(execute).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      first.reject(new ContextClientFailure("compaction-refused", "Refused.", "turn-running"));
+      expect(await earlier).toBe("turn-running");
+    });
+    expect(readCompaction).toHaveBeenCalledTimes(2);
+    expect(readCompaction.mock.calls[1]?.[1]?.aborted).toBe(false);
+    expect(result.current.refusal).toBeUndefined();
+    expect(result.current.starting).toBe(true);
+    await act(async () => {
+      second.resolve({
+        kind: "compaction-started",
+        compactionId: decodeContextCompactionId(compactionId),
+        executor,
+      });
+      expect(await later).toBe("started");
+    });
+    expect(result.current.starting).toBe(false);
+    expect(readCompaction).toHaveBeenLastCalledWith(other, expect.any(AbortSignal));
   });
 
   it("does not announce a result that was already there when the thread opened", async () => {

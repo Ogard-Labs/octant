@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { decodeThreadGoal, decodeThreadGoalCommand, decodeThreadGoalStatus } from "./goal";
+import {
+  decodeThreadGoal,
+  decodeThreadGoalCommand,
+  decodeThreadGoalEvidenceRef,
+  decodeThreadGoalStatus,
+} from "./goal";
 
 const occurredAt = "2026-08-01T00:00:00.000Z";
 const ids = {
@@ -9,6 +14,18 @@ const ids = {
 } as const;
 
 describe("thread goal contracts", () => {
+  it("reads earlier evidence unchanged and validates the optional checking turn", () => {
+    const evidence = {
+      kind: "test",
+      referenceId: "test",
+      summary: "Passed",
+      observedAt: occurredAt,
+    };
+    expect(decodeThreadGoalEvidenceRef(evidence)).toEqual(evidence);
+    const checked = { ...evidence, turnId: "00000000-0000-4000-8000-000000000209" };
+    expect(decodeThreadGoalEvidenceRef(checked)).toEqual(checked);
+    expect(() => decodeThreadGoalEvidenceRef({ ...evidence, turnId: "unknown" })).toThrow();
+  });
   it("decodes active/paused/budget-limited/complete statuses", () => {
     for (const status of ["active", "paused", "budget-limited", "complete"] as const) {
       expect(decodeThreadGoalStatus(status)).toBe(status);

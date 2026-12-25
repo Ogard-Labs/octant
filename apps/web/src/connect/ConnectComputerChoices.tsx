@@ -31,10 +31,14 @@ export function ConnectComputerChoices(props: {
   return (
     <>
       <SettingRow
-        description={REACH[status.remoteAccess]}
+        description={
+          status.reachable || status.remoteAccess !== "on"
+            ? REACH[status.remoteAccess]
+            : DIRECT_ONLY
+        }
         focused={focused("connect-reach")}
         label="Reach this computer through Connect"
-        more="This computer calls out to Octant Connect, so nothing on it is opened to the internet. Connect carries the connection encrypted and cannot read it. Your apps connect directly whenever they can. A paired browser cannot connect this way."
+        more="This computer calls out to Octant Connect, so nothing on it is opened to the internet. Your apps connect directly over your network, Tailscale or a VPN whenever they can, and Connect carries the connection only when they cannot, encrypted so that it cannot read it. With this off, Connect only lets your devices find this computer. A paired browser cannot connect this way."
         scope="host"
         settingId="connect-reach"
       >
@@ -122,6 +126,9 @@ const REACH: Readonly<Record<ConnectHostStatus["remoteAccess"], string>> = {
   paused: "Remote access is paused, so nothing can connect until you resume it.",
   off: "Remote access is off, so nothing can connect. Turn it on under Remote listener.",
 };
+
+const DIRECT_ONLY =
+  "Connect only lets your devices find it. They connect over your network, Tailscale or a VPN.";
 
 /** One of the two profiles as it would look, on the button that keeps it. */
 function ProfileChoice(props: {

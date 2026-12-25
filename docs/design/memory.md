@@ -95,7 +95,7 @@ authoritative.
   is archived, or the raising window goes away (built). The
   pending-requests read (Needs you) lists it to that window as a waiting ask,
   answerable from the list when the row holds the whole change (maintainer
-  decision, 2026-11-13). Plan mode refuses every write before asking; a turn
+  decision, 2026-11-13). Plan access refuses every write before asking; a turn
   the host starts with no person behind it (a routine's run, a resumed turn) is
   refused a write that needs a card, because no card can reach the person. A
   host-person-paired Full device's turn is offered the card on that device
@@ -488,8 +488,7 @@ default and can be shared among the person's own computers.
     block and `octant_past_threads` under the thread's own participation rules
     (memory on, Project not kept out, thread not Leave no trace). A device known
     only through a hub's roster or paired below Full (and any subagent it spawns), a peer-delegated
-    Work turn (and any subagent it spawns), and a turn with no scope (such as a
-    benchmark runner's Chat turn) get neither.
+    Work turn (and any subagent it spawns), and a turn with no scope get neither.
   - A routine's run or another turn the host starts as itself (a delivered child
     result, a turn resumed after a usage limit, a goal round): gets the block
     and `octant_past_threads` under the thread's own participation rules, so a

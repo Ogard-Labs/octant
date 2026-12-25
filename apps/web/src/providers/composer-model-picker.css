@@ -213,14 +213,6 @@
   -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 12px), transparent);
 }
 
-.composer-model-picker__benchmark-hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-menu-inset);
-}
-
 /* The Chat-only note and its action sit on a line under the model, spanning
    the name and star columns, so the disabled row keeps its dimmed look. */
 .composer-model-picker__verify {
@@ -285,14 +277,13 @@
 .composer-model-picker__menu:is(
   .composer-model-picker__menu--single,
   .composer-model-picker__menu--single-with-note
-):not(:has(> .composer-model-picker__benchmark-hint)) {
+) {
   height: auto;
   max-height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
 }
 
 /* Search, list insets and a 32px target with a 2px gap per model. At
-   normal sizes three models take 174px, or 224px with the effort strip.
-   Benchmark advice keeps the full frame. */
+   normal sizes three models take 174px, or 224px with the effort strip. */
 .composer-model-picker__menu--rows-2 {
   --picker-rows: 2;
 }
@@ -308,7 +299,7 @@
 .composer-model-picker__menu--rows-6 {
   --picker-rows: 6;
 }
-.composer-model-picker__menu--short:not(:has(> .composer-model-picker__benchmark-hint)) {
+.composer-model-picker__menu--short {
   max-height: calc(
     72px + var(--picker-rows) * max(34px, 1.6em) + var(--picker-footer, 0px) +
       var(--picker-note, 0px)
@@ -323,8 +314,28 @@
   --picker-note: max(56px, 3.75em);
 }
 
-.composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {
+/* The list while it chooses the agents' model: Back and the list's title take
+   a row of their own over the search. */
+.composer-model-picker__menu--agents-list {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+.composer-model-picker__agents-head {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  padding: var(--oct-menu-inset) var(--oct-menu-inset) 0;
+}
+
+.composer-model-picker__agents-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--octant-text-primary);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .composer-model-picker__menu > * {

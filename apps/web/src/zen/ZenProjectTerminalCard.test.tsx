@@ -12,11 +12,13 @@ import { ZenProjectTerminalCard } from "./ZenProjectTerminalCard";
 const projectId = "00000000-0000-4000-8000-000000000091" as never;
 const terminalId = "00000000-0000-4000-8000-000000000092" as never;
 
-function running(text?: string): ProjectTerminalResult {
+function running(text?: string, afterCharacters = 0): ProjectTerminalResult {
   return {
     kind: "project-terminal",
     terminal: { projectId, terminalId, state: "running", posture: "approval-gated" },
-    ...(text === undefined ? {} : { output: { text, replace: false, characters: text.length } }),
+    ...(text === undefined
+      ? {}
+      : { output: { text, replace: false, characters: afterCharacters + text.length } }),
   };
 }
 
@@ -79,6 +81,7 @@ function answeringRuntime() {
       }
     }
   };
+  const appendOutput = vi.fn((chunk: string) => draw(chunk, true));
   const loadRuntime = async (): Promise<XtermAdapterRuntime> => ({
     mount: (_element, value) => {
       options = value;
@@ -87,7 +90,7 @@ function answeringRuntime() {
       drawn = "";
       draw(value.output, value.outputIsOpening === true);
       return {
-        appendOutput: (chunk) => draw(chunk, true),
+        appendOutput,
         replaceOutput: (next, opening) => {
           drawn = "";
           draw(next, opening === true);
@@ -109,6 +112,7 @@ function answeringRuntime() {
     },
   });
   return {
+    appendOutput,
     loadRuntime,
     get drawn() {
       return drawn;
@@ -159,6 +163,46 @@ describe("ZenProjectTerminalCard", () => {
     await waitFor(() => expect(writesOf(shell)).toContain(CURSOR_ANSWER), { timeout: 5000 });
     // The question in the past output went unanswered; the live one, once.
     expect(writesOf(shell)).toEqual([CURSOR_ANSWER]);
+    expect(runtime.appendOutput).toHaveBeenCalledExactlyOnceWith(CURSOR_QUESTION, "live");
+  });
+
+  it("preserves a split copy through idle polls but drops it across an empty reconnect", async () => {
+    const prefix = "\u001b]52;c;YQ==";
+    const suffix = "\u0007";
+    const reads = [prefix, "", suffix, prefix, new Error("offline"), "", suffix];
+    const runtime = answeringRuntime();
+    const shell = client((command) => {
+      if (command.kind !== "read-output") return running();
+      const chunk = runtime.mounts === 0 ? "" : (reads.shift() ?? "");
+      if (chunk instanceof Error) throw chunk;
+      return running(chunk, command.afterCharacters);
+    });
+
+    vi.useFakeTimers();
+    const view = render(
+      <ZenProjectTerminalCard
+        client={shell}
+        live
+        loadRuntime={runtime.loadRuntime}
+        projectId={projectId}
+        terminalId={terminalId}
+      />,
+    );
+    try {
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      await act(async () => vi.advanceTimersByTimeAsync(4_000));
+      expect(runtime.appendOutput.mock.calls).toEqual([
+        [prefix, "live"],
+        [suffix, "live"],
+        [prefix, "live"],
+        ["", "history"],
+        [suffix, "live"],
+      ]);
+      expect(runtime.drawn).toBe((prefix + suffix).repeat(2));
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 
   it("answers the start-up question of a shell it was told it started", async () => {

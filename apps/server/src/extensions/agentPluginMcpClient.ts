@@ -1,10 +1,9 @@
 import type { Readable, Writable } from "node:stream";
 import type { AgentPluginsMcpLaunchSpec } from "@octant/plugin-host/agent-plugins";
-import { googleWorkspaceServiceForResource } from "@octant/domain";
 import type { GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
 import { readBoundedResponseBody } from "./boundedResponseBody";
 import { bearerResourceMetadata } from "./mcpAuthenticationChallenge";
-import { GOOGLE_MCP_PROTOCOL, GOOGLE_MCP_REQUEST_METADATA } from "./googleMcpForm";
+import { googleMcpPost, usesGoogleMcp, validateGoogleMcpReply } from "./googleMcpProtocol";
 
 export class McpHttpStatusError extends Error {
   constructor(
@@ -216,14 +215,12 @@ async function connectStreamableHttp(
     onTransportClosed,
   );
   try {
-    const google = googleWorkspaceServiceForResource(launch.url) !== undefined;
-    if (google) {
-      transport.setProtocolVersion(GOOGLE_MCP_PROTOCOL);
-      await transport.request("server/discover", {}, signal);
-    }
+    const google = transport.google;
+    if (google) await transport.request("server/discover", {}, signal);
     const tools = google
-      ? await listMcpTools(transport, signal, GOOGLE_MCP_REQUEST_METADATA)
+      ? await listMcpTools(transport, signal)
       : await initializeAndListTools(transport, signal);
+    const listedNames = google ? tools.map((tool) => tool.name) : undefined;
     return {
       transport: "streamable-http",
       name: launch.name,
@@ -232,13 +229,18 @@ async function connectStreamableHttp(
       readAppPage: (uri, readSignal) => readMcpAppPage(transport, tools, uri, readSignal),
       readResource: (uri, maxMessageBytes, readSignal) =>
         transport.request("resources/read", { uri }, readSignal, maxMessageBytes),
-      callTool: (name, args, callSignal, continuation) =>
-        transport.request(
+      callTool: async (name, args, callSignal, continuation) => {
+        if (
+          listedNames !== undefined &&
+          listedNames.filter((listed) => listed === name).length !== 1
+        ) {
+          throw new Error("Google MCP tool must be listed exactly once by this session.");
+        }
+        return transport.request(
           "tools/call",
           {
             name,
             arguments: args ?? {},
-            ...(google ? { _meta: GOOGLE_MCP_REQUEST_METADATA } : {}),
             ...(google && continuation !== undefined
               ? {
                   requestState: continuation.requestState,
@@ -252,7 +254,8 @@ async function connectStreamableHttp(
               : {}),
           },
           callSignal,
-        ),
+        );
+      },
       close: async () => transport.close(),
     };
   } catch (error) {
@@ -286,10 +289,9 @@ async function initializeAndListTools(
   return listMcpTools(transport, signal);
 }
 
-export async function listMcpTools(
-  transport: Pick<JsonRpcTransport, "request">,
+async function listMcpTools(
+  transport: JsonRpcTransport,
   signal: AbortSignal | undefined,
-  metadata?: Readonly<Record<string, unknown>>,
 ): Promise<McpToolDefinition[]> {
   const tools: Array<ListedMcpTool> = [];
   const seenCursors = new Set<string>();
@@ -297,17 +299,18 @@ export async function listMcpTools(
   for (let page = 0; page < MAX_MCP_TOOL_PAGES; page += 1) {
     const listed = (await transport.request(
       "tools/list",
-      {
-        ...(cursor === undefined ? {} : { cursor }),
-        ...(metadata === undefined ? {} : { _meta: metadata }),
-      },
+      cursor === undefined ? {} : { cursor },
       signal,
     )) as {
       tools?: Array<ListedMcpTool>;
       nextCursor?: unknown;
     };
-    if (Array.isArray(listed.tools)) tools.push(...listed.tools);
-    if (tools.length > MAX_MCP_TOOLS) throw new Error("MCP tool catalogue exceeds the limit.");
+    if (Array.isArray(listed.tools)) {
+      if (tools.length + listed.tools.length > MAX_MCP_TOOLS) {
+        throw new Error("MCP tool catalogue exceeds the limit.");
+      }
+      tools.push(...listed.tools);
+    }
     if (listed.nextCursor === undefined || listed.nextCursor === null) break;
     if (typeof listed.nextCursor !== "string" || listed.nextCursor.length === 0) {
       throw new Error("MCP tool catalogue cursor is invalid.");
@@ -651,6 +654,7 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
 }
 
 class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
+  readonly google: boolean;
   readonly #url: string;
   readonly #headers: Readonly<Record<string, string>>;
   readonly #fetch: typeof globalThis.fetch;
@@ -668,8 +672,9 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
     cleanupTimeoutMs = 1_000,
     onTransportClosed?: () => void,
   ) {
+    this.google = usesGoogleMcp(url, headers);
     this.#url = url;
-    this.#headers = headers;
+    this.#headers = { ...headers };
     this.#fetch = fetchImpl;
     this.#cleanupTimeoutMs = cleanupTimeoutMs;
     this.#onTransportClosed = onTransportClosed;
@@ -696,12 +701,13 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
     signal?: AbortSignal,
     maxBytes = MAX_STDIO_MCP_MESSAGE_BYTES,
   ): Promise<unknown> {
+    if (signal?.aborted) throw new DOMException("MCP request was interrupted.", "AbortError");
     const id = this.#nextId++;
     let response: Response;
     try {
       response = await this.#post({ jsonrpc: "2.0", id, method, params }, signal);
     } catch (error) {
-      if (signal?.aborted === true) this.#cancel(id, method);
+      if (signal?.aborted) this.#cancel(id, method);
       throw error;
     }
     let payload: { readonly result?: unknown; readonly error?: unknown };
@@ -718,10 +724,11 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
               ),
             ),
           );
+      if (this.google) validateGoogleMcpReply(payload, id, method);
     } catch (error) {
       // Each request has a response of its own, so stopping one leaves the
       // session in step; only a broken or oversized reply retires it.
-      if (signal?.aborted === true) {
+      if (signal?.aborted) {
         this.#cancel(id, method);
         throw new DOMException("MCP request was interrupted.", "AbortError");
       }
@@ -747,8 +754,17 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
     ).catch(() => undefined);
   }
 
-  async #post(message: Readonly<Record<string, unknown>>, signal?: AbortSignal): Promise<Response> {
+  async #post(
+    message: {
+      readonly jsonrpc: "2.0";
+      readonly id?: number;
+      readonly method: string;
+      readonly params: unknown;
+    },
+    signal?: AbortSignal,
+  ): Promise<Response> {
     if (this.#closed) throw new Error("MCP HTTP session is closed.");
+    const google = this.google ? googleMcpPost(message.method, message.params) : undefined;
     let response: Response;
     try {
       response = await this.#fetch(this.#url, {
@@ -757,8 +773,11 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
         headers: this.#requestHeaders({
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
+          ...google?.headers,
         }),
-        body: JSON.stringify(message),
+        body: JSON.stringify(
+          google === undefined ? message : { ...message, params: google.params },
+        ),
         ...(signal === undefined ? {} : { signal }),
       });
     } catch (error) {
@@ -768,7 +787,7 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
     }
     if (this.#closed) throw new Error("MCP HTTP session is closed.");
     const sessionId = response.headers.get("mcp-session-id");
-    if (sessionId) this.#sessionId = sessionId;
+    if (sessionId && !this.google) this.#sessionId = sessionId;
     if (!response.ok) {
       if (response.status === 404) this.#fail();
       throw new McpHttpStatusError(

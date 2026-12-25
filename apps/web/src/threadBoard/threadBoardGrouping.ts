@@ -3,6 +3,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import {
   THREAD_BOARD_GROUP_ORDER,
   THREAD_BOARD_GROUP_STATUSES,
+  THREAD_BOARD_OPEN_GROUP_ORDER,
   compareThreadBoardActivityDescending,
   compareThreadBoardProjectOrder,
   threadBoardGroup,
@@ -47,28 +48,21 @@ export interface GroupThreadBoardCardsOptions {
  * Finished that also said so repeated it as many times as there were threads.
  */
 const GROUP_NOTES: Readonly<Partial<Record<ThreadBoardGroup, string>>> = {
-  finished: "Not marked done yet",
+  finished: "Not settled yet",
   waiting: "On something else",
-  paused: "Not finished",
+  paused: "Ready for another message",
 };
 
 /** The reason in full, for a thread's own details. */
 const STATUS_REASON_LABELS: Record<ThreadBoardReason, string> = {
-  "delivery-satisfied": "Done: what you asked for is finished",
+  "delivery-satisfied": "Previously marked done",
   executing: "An agent is working on it",
   "awaiting-input": "Waiting for a decision or answer",
   "decision-pending": "Asked you to decide how to continue",
   interrupted: "The agent stopped partway through",
   recovering: "Catching up after a restart",
-  "delivery-waiting": "Finished, not marked done yet",
-  "idle-unmet-delivery": "Paused before it was finished",
-};
-
-/** Where the thread's delivery stands, in words: Done is the person's to say. */
-export const THREAD_DELIVERY_WORDS: Readonly<Record<"pending" | "waiting" | "done", string>> = {
-  pending: "not finished",
-  waiting: "not marked done",
-  done: "done",
+  "delivery-waiting": "Finished, not settled yet",
+  "idle-unmet-delivery": "Ready for another message",
 };
 
 export function threadBoardCardGroup(
@@ -115,6 +109,22 @@ export function threadBoardReasonBesideGroup(reason: ThreadBoardReason): string 
   }
 }
 
+/** Whether the Status filter leaves out any of the groups it offers. */
+export function threadBoardGroupsFiltered(groups: ReadonlySet<ThreadBoardGroup>): boolean {
+  return THREAD_BOARD_OPEN_GROUP_ORDER.some((group) => !groups.has(group));
+}
+
+/**
+ * Whether the Status filter keeps a group. A thread with an old Done mark has no
+ * chip of its own: it shows while every group is chosen.
+ */
+export function threadBoardFilterKeeps(
+  groups: ReadonlySet<ThreadBoardGroup>,
+  group: ThreadBoardGroup,
+): boolean {
+  return groups.has(group) || !threadBoardGroupsFiltered(groups);
+}
+
 /**
  * The statuses a query names so the host answers with every thread of the
  * chosen groups, in the group order. Nothing when every group is chosen. One
@@ -123,7 +133,7 @@ export function threadBoardReasonBesideGroup(reason: ThreadBoardReason): string 
 export function threadBoardQueryStatuses(
   groups: ReadonlySet<ThreadBoardGroup>,
 ): ThreadBoardStatus[] | undefined {
-  if (THREAD_BOARD_GROUP_ORDER.every((group) => groups.has(group))) return undefined;
+  if (!threadBoardGroupsFiltered(groups)) return undefined;
   return [
     ...new Set(
       THREAD_BOARD_GROUP_ORDER.filter((group) => groups.has(group)).flatMap(
@@ -185,7 +195,11 @@ function groupByState<TCard extends ThreadBoardGroupableCard>(
   cards: readonly TCard[],
   at: ActivityOf<TCard>,
 ): readonly ThreadBoardColumn<TCard>[] {
-  return THREAD_BOARD_GROUP_ORDER.map((group) => {
+  // An old Done mark is all the last lane can hold, so it stands only with a card in it.
+  const groups = THREAD_BOARD_GROUP_ORDER.filter(
+    (group) => group !== "done" || cards.some((card) => threadBoardCardGroup(card) === group),
+  );
+  return groups.map((group) => {
     const note = threadBoardGroupNote(group);
     return {
       key: `status:${group}`,

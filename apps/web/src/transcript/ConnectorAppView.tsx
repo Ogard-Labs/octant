@@ -1,6 +1,7 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   answerConnectorAppCalls,
+  connectorAppDisplayContext,
   relayConnectorAppCalls,
   type ConnectorAppCall,
   type ConnectorAppToolCall,
@@ -28,7 +29,7 @@ import {
 import { DesktopPrototypeSurface } from "../canvas/blocks/DesktopPrototypeSurface";
 import { getInjectedHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Play, Square } from "../ui/icons";
+import { Maximize2, Minimize2, Play, Square } from "../ui/icons";
 
 /**
  * The turn whose tool calls' apps a surface draws, and the host it reaches
@@ -340,8 +341,24 @@ export default function ConnectorAppView(props: {
   fullScreenNow.current = fullScreen;
   const owner = useRef({});
   const section = useRef<HTMLElement | null>(null);
+  const [displayNotice, setDisplayNotice] = useState<string>();
+  const enterFullScreen = useCallback((fromToolbar: boolean) => {
+    if (approvalWaits()) {
+      if (fromToolbar) setDisplayNotice("Answer the pending request before entering full screen.");
+      return false;
+    }
+    if (fullScreenApp !== undefined && fullScreenApp !== owner.current) {
+      if (fromToolbar) setDisplayNotice("Exit the other app’s full screen first.");
+      return false;
+    }
+    fullScreenApp = owner.current;
+    setDisplayNotice(undefined);
+    setFullScreen(true);
+    return true;
+  }, []);
   const leaveFullScreen = useCallback(() => {
     if (fullScreenApp === owner.current) fullScreenApp = undefined;
+    setDisplayNotice(undefined);
     setFullScreen(false);
   }, []);
   useEffect(() => leaveFullScreen, [leaveFullScreen]);
@@ -392,21 +409,12 @@ export default function ConnectorAppView(props: {
             return "inline";
           }
           if (fullScreenNow.current) return "fullscreen";
-          if (
-            mode !== "fullscreen" ||
-            !clicked.current() ||
-            approvalWaits() ||
-            (fullScreenApp !== undefined && fullScreenApp !== owner.current)
-          ) {
-            return "inline";
-          }
-          fullScreenApp = owner.current;
-          setFullScreen(true);
-          return "fullscreen";
+          if (mode !== "fullscreen" || !clicked.current()) return "inline";
+          return enterFullScreen(false) ? "fullscreen" : "inline";
         },
         save: saveFiles,
       }),
-    [toolCallId, leaveFullScreen],
+    [toolCallId, enterFullScreen, leaveFullScreen],
   );
 
   const stopButton = useRef<HTMLButtonElement | null>(null);
@@ -445,36 +453,56 @@ export default function ConnectorAppView(props: {
       ref={section}
     >
       <div className="connector-app__bar">
-        <p className="connector-app__label">{name} · outside content</p>
-        {fullScreen && state.kind === "running" ? (
-          <OctantButton onClick={leaveFullScreen} size="sm" type="button" variant="ghost">
-            Exit full screen
-          </OctantButton>
-        ) : null}
-        {state.kind === "running" ? (
-          <OctantButton
-            onClick={() => stop()}
-            ref={stopButton}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <Square aria-hidden="true" size={12} />
-            Stop
-          </OctantButton>
-        ) : (
-          <OctantButton
-            disabled={state.kind === "starting"}
-            onClick={() => void start(app)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <Play aria-hidden="true" size={12} />
-            Run
-          </OctantButton>
-        )}
+        <p className="connector-app__label">
+          <span className="connector-app__name">{name}</span>
+          <span className="connector-app__origin"> · outside content</span>
+        </p>
+        <div className="connector-app__actions">
+          {state.kind === "running" ? (
+            <OctantButton
+              onClick={fullScreen ? leaveFullScreen : () => enterFullScreen(true)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {fullScreen ? (
+                <Minimize2 aria-hidden="true" size={16} />
+              ) : (
+                <Maximize2 aria-hidden="true" size={16} />
+              )}
+              {fullScreen ? "Exit full screen" : "Full screen"}
+            </OctantButton>
+          ) : null}
+          {state.kind === "running" ? (
+            <OctantButton
+              onClick={() => stop()}
+              ref={stopButton}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <Square aria-hidden="true" size={16} />
+              Stop
+            </OctantButton>
+          ) : (
+            <OctantButton
+              disabled={state.kind === "starting"}
+              onClick={() => void start(app)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <Play aria-hidden="true" size={16} />
+              Run
+            </OctantButton>
+          )}
+        </div>
       </div>
+      {state.kind === "running" && displayNotice ? (
+        <p className="connector-app__note" role="status">
+          {displayNotice}
+        </p>
+      ) : null}
       {app.strict && state.kind !== "running" ? (
         <p className="connector-app__note">
           Strict is on, so the app waits for Run and its page may name no domain. In a browser a
@@ -625,6 +653,14 @@ function ConnectorAppSurface(props: {
   // The surface's page posts its calls through the prototype host; each
   // answer goes back through the main process to that page alone.
   const surfaceId = useRef<string | undefined>(undefined);
+  const [readySurface, setReadySurface] = useState<string>();
+  useEffect(() => {
+    if (readySurface === undefined) return;
+    const { id, payload } = connectorAppDisplayContext(props.fullScreen);
+    void getInjectedHostBridge()
+      ?.answerCanvasPrototypeAppCall?.(readySurface, id, payload)
+      .catch(() => undefined);
+  }, [readySurface, props.fullScreen]);
   const takeCall = useAppCalls(props.ask, (id, payload) => {
     const target = surfaceId.current;
     if (target === undefined) return;
@@ -634,7 +670,10 @@ function ConnectorAppSurface(props: {
   });
   const onBridge = useCallback(
     (payload: unknown, surface: string) => {
-      surfaceId.current = surface;
+      if (surfaceId.current !== surface) {
+        surfaceId.current = surface;
+        setReadySurface(surface);
+      }
       take(() => readDesignBridgePayload(payload));
       takeCall(payload);
     },
@@ -727,10 +766,15 @@ function ConnectorAppFrame(props: {
     return () => window.removeEventListener("message", onMessage);
   }, [take, takeCall]);
 
+  const shareMode = useCallback(() => {
+    frame.current?.contentWindow?.postMessage(connectorAppDisplayContext(props.fullScreen), "*");
+  }, [props.fullScreen]);
+  useEffect(shareMode, [shareMode]);
   const countLoad = useCallback(() => {
     loads.current += 1;
     if (loads.current > 1) stop("The app opened another page, so it was stopped.");
-  }, [stop]);
+    else if (props.fullScreen) shareMode();
+  }, [stop, props.fullScreen, shareMode]);
 
   // A click in the frame activates this window too, and leaves the frame focused.
   props.clicked.current = () =>

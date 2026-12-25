@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { AggregateId, EventActor, UtcTimestamp } from "@octant/contracts";
 import {
   HostUpdateDrain,
@@ -72,6 +72,8 @@ export type HostUpdatePendingFile = typeof HostUpdatePendingFile.Type;
  */
 export const HostUpdateContextFile = Schema.Struct({
   schemaVersion: Schema.Literal(1),
+  /** New runners must win the atomic handoff before touching the installation. */
+  claimRequired: Schema.optional(Schema.Literal(true)),
   requestId: AggregateId,
   actor: EventActor,
   hostKind: Schema.Literal("headless"),
@@ -200,4 +202,22 @@ export async function readHostUpdateContextFile(
   path: string,
 ): Promise<HostUpdateContextFile | undefined> {
   return readPrivateJson(path, decodeHostUpdateContextFile);
+}
+
+/**
+ * The CLI and a restarted host compete for the same private context. Only
+ * the winning rename can authorize installation or prove it never started.
+ * A claimed file is never a new offer, even if supplied as a CLI argument.
+ */
+export async function claimHostUpdateContextFile(
+  path: string,
+  disposition: "claimed" | "interrupted",
+): Promise<boolean> {
+  if (basename(path) !== "context.json") return false;
+  try {
+    await rename(path, `${path}.${disposition}`);
+    return true;
+  } catch {
+    return false;
+  }
 }

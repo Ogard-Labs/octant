@@ -433,9 +433,9 @@ thread made.
   local Code task needs exact-source one-use permission
   naming that account authority, plus native credential/coverage checks. Private
   describes storage lifetime and never proves that a page is signed out.
-- **Plan mode** admits on every profile only the reads of the page already
+- **Plan access** admits on every profile only the reads of the page already
   open and stopping the thread's own Browser, and refuses every other
-  operation ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode));
+  operation ([Browser for agents: Plan access](browser-agent-tool.md#plan-access));
   a read of a profile page still needs its (origin, profile) approval.
 - **Paired devices.** A person-paired device opens a profile page, switches a
   page to a profile, answers a profile site approval, acts on a profile page,

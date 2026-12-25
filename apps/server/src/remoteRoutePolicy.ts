@@ -56,6 +56,7 @@ import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hub/hubLink";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { FORGE_ACCOUNTS_PATH } from "./forges/forgeAccounts";
 import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
+import { REVIEW_FLOWS_MAX_BODY_BYTES, REVIEW_FLOWS_PATH } from "./reviewFlows/reviewFlowsRoutes";
 import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
 import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCredentialRoutes";
@@ -216,11 +217,6 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   // Your instructions for Octant; the route refuses a change from any
   // principal that does not act as the host's person.
   "/api/octant-instructions/commands",
-  "/api/benchmarks/suites/save",
-  "/api/benchmarks/suites/delete",
-  "/api/benchmarks/runs/start",
-  "/api/benchmarks/runs/cancel",
-  "/api/benchmarks/runs/purge",
   // Making a registered server an Octant computer over SSH; the route
   // refuses any principal that does not act as the host's person.
   "/api/shield/servers/member-install",
@@ -1420,6 +1416,17 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxResponseBytes: 1_048_576,
   },
   {
+    // Review flows, read and changed as the host model roles are: by a device
+    // the host's own person paired at Full. No catalogued action admits any
+    // other device, and the route itself refuses a change from one.
+    kind: "exact" as const,
+    path: REVIEW_FLOWS_PATH,
+    methods: ["GET", "PUT"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: REVIEW_FLOWS_MAX_BODY_BYTES,
+    maxResponseBytes: 1_048_576,
+  },
+  {
     kind: "prefix" as const,
     path: "/api/native-harness/sessions/",
     methods: ["GET", "POST"] as const,
@@ -1666,18 +1673,6 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["GET"] as const,
     maxResponseBytes: 2 * 1_048_576,
   },
-  // Benchmark reads and the stars write. Saving or deleting a suite and starting,
-  // cancelling, or purging a run are forwarded with the person-paired device
-  // routes; the route refuses them for any other device session.
-  ...[
-    "/api/benchmarks/advice",
-    "/api/benchmarks/suites/list",
-    "/api/benchmarks/runs/list",
-    "/api/benchmarks/runs/read",
-    "/api/benchmarks/suites/history",
-    "/api/benchmarks/runs/export",
-    "/api/benchmarks/cells/rate",
-  ].map((path) => ({ kind: "exact" as const, path, methods: ["POST"] as const })),
   ...PERSON_PAIRED_DEVICE_ROUTES.map((path) => ({
     kind: "exact" as const,
     path,

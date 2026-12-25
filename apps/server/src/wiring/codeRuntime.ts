@@ -1,7 +1,16 @@
+import {
+  readCodeThreadsWithIssueHistory,
+  readPullRequestSettleCandidates,
+} from "../persistence/codeProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { snoozeRaisedHand } from "@octant/domain/thread-completion-policy";
 import { selectedThreadRepositories } from "../code/threadRepositorySelections";
+import {
+  documentToolsForTurn,
+  type ResolveDocumentAgentBinding,
+} from "../documents/cloudDocumentAgentTools";
+import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
 import { createThreadRepositoryTools } from "../code/threadRepositoryTools";
 import { inspectMovedCodeTurn } from "../environment/personalCodeMoves";
 import { projectConversationId } from "../code/projectConversationBinding";
@@ -32,12 +41,6 @@ import {
   pullRequestHandoffHasNotice,
   withPullRequestHandoffLine,
 } from "@octant/domain/code-pull-request-switch-policy";
-import {
-  FinishedReportSettle,
-  managedChildWorkPending,
-} from "../finishedReceipts/finishedReportSettle";
-import { threadSettledSince } from "../finishedReceipts/threadSettledSince";
-import { finishedReportStillStands } from "@octant/domain/thread-completion-policy";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
 import {
@@ -60,7 +63,6 @@ import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
-  decodeAgentRunParentThreadId,
   decodeCodeEvidenceContentId,
   decodeCodeFailure,
   decodeCodeOperationId,
@@ -82,7 +84,6 @@ import {
   type MessageSender,
   type WindowId,
 } from "@octant/contracts";
-import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { NativeHarnessEditDiagnosticsPort } from "../harness/nativeHarnessTools";
 import { Effect } from "effect";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
@@ -176,6 +177,7 @@ import {
   boardRuntimeActivityFromWorks,
   type CodeBoardThread,
   CodeThreadBoardService,
+  latestCodeTurnEnded,
   readsAsCoordinator,
   threadListBoardCards,
   threadListBoardEntries,
@@ -231,7 +233,6 @@ import type {
   ThreadMessageQueueScope,
 } from "@octant/contracts";
 import { CoordinatorService } from "../coordinator/coordinatorService";
-import { createCoordinatorThreadDoneEvaluator } from "../coordinator/coordinatorDoneWhenEvidence";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/threadWakeupService";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
@@ -554,9 +555,11 @@ import { ServerRuntimeRecords } from "../serverProjects/serverRuntimeRecords";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
+import { reviewFlowsBlockFor, type ReviewFlowsBlockSources } from "../reviewFlows/reviewFlowsBlock";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
   readonly projectHooks: ProjectHookService;
@@ -592,12 +595,14 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "simulatorInputGrants"
     | "personMemoryAccess"
     | "octantInstructions"
+    | "reviewFlows"
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
     | "windowAuthorityStore"
   > &
   Pick<
     AgentRunsWiring,
+    | "agentRunAdmission"
     | "hostResourceBudget"
     | "agentsManagedToolsFor"
     | "coordinatorWorkersHolder"
@@ -900,7 +905,17 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     workRequestRuntime,
     personMemoryAccess,
     octantInstructions,
+    reviewFlows,
   } = deps;
+  // What a thread's review flows block is built from, each read as a turn
+  // launches. The model roles are read only for the roles' names.
+  const reviewFlowsSources: ReviewFlowsBlockSources = {
+    document: () => reviewFlows.document(),
+    modelRoles: () => deps.nativeHarnessRoutingStore.host().configuration,
+    helperAgents: () => deps.agentRunAdmission.settings.current().creationPosture !== "off",
+    byProject: () => persistence.readCodeSettings()?.settings.reviewFlowsByProject,
+    helperModels: () => deps.nativeHarnessRoutingStore.host(),
+  };
   /**
    * A thread's pull-request repository with its host, from one source; undefined
    * when that host does not resolve, so nothing reaches github.com for a
@@ -1150,6 +1165,78 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       serverCodeToolContributors.push(contributor);
     };
     contributeServerCodeTools(({ thread }) => nativeHarnessComposition.forPlacedCode(thread));
+    if (deps.resolveDocumentAgentBinding) {
+      contributeCodeTools(
+        ({
+          windowId,
+          thread,
+          operationId,
+          readThread,
+          askPerson,
+          routineRun,
+          coordinatorHostTurn,
+        }) => {
+          if (!operationId || routineRun || coordinatorHostTurn || isRoutineHostScope(windowId))
+            return;
+          const owner = deps.windowAuthorityStore.currentAuthority(windowId);
+          if (!owner) return;
+          return documentToolsForTurn(deps.resolveDocumentAgentBinding, {
+            windowId,
+            context: {
+              mode: "code",
+              threadId: thread.id,
+              projectId: thread.projectId,
+              checkoutId: thread.checkoutId,
+            },
+            turnId: operationId,
+            providerInstanceId: thread.providerInstanceId,
+            providerRevision: () => {
+              const provider = persistence.readProviderInstance(thread.providerInstanceId);
+              return provider?.enabled ? String(provider.version) : undefined;
+            },
+            ...(thread.toolConstraints && { toolConstraints: thread.toolConstraints }),
+            turn: {
+              mode: "code",
+              inPlan: () =>
+                thread.executionPolicy === "plan" ||
+                readThread()?.executionPolicy === "plan" ||
+                persistence.readCodeThread(thread.id)?.executionPolicy === "plan",
+              fullAccess: () =>
+                thread.executionPolicy === "full-access" &&
+                readThread()?.executionPolicy === "full-access",
+              strict: () => resolveThreadStrict(String(thread.id)),
+              allowed: () => {
+                const current = readThread();
+                const authority = deps.windowAuthorityStore.currentAuthority(windowId);
+                return (
+                  authority !== undefined &&
+                  authority.generation === owner.generation &&
+                  !deps.isPairedDeviceScope(windowId) &&
+                  !deps.isRestrictedDeviceScope(windowId) &&
+                  canAccessCodeProject(windowId, thread.projectId) &&
+                  !threadMoveHeld(persistence.journal, String(thread.id)) &&
+                  current?.lifecycle === "active" &&
+                  current.id === thread.id &&
+                  current.markedDoneAt === undefined &&
+                  current.completedAt === undefined &&
+                  current.projectId === thread.projectId &&
+                  current.bindingRevisionId === thread.bindingRevisionId &&
+                  current.checkoutId === thread.checkoutId &&
+                  current.providerInstanceId === thread.providerInstanceId &&
+                  current.modelId === thread.modelId &&
+                  JSON.stringify(current.toolConstraints) === JSON.stringify(thread.toolConstraints)
+                );
+              },
+            },
+            running: () => codeOperationRuntime?.operationLive?.(operationId) === true,
+            journal: createCloudDocumentJournal(persistence.journal),
+            record: (mark) => externalContentIngestionStore.record(mark),
+            confirm: async (summary, signal) =>
+              (await askPerson(summary, signal, { personOnly: true })) === "approved",
+          });
+        },
+      );
+    }
     contributeCodeTools(({ windowId, thread, readThread, agentRepositoryRevision, askPerson }) => {
       const attended = () =>
         !isRoutineHostScope(windowId) &&
@@ -1318,7 +1405,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         // calls a paid provider and stores the image.
         refusal: () =>
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan"
-            ? "Plan mode cannot generate images. Leave Plan mode to generate one."
+            ? "Plan access cannot generate images. Change the access level to generate one."
             : undefined,
       };
       const images = createThreadImageAgentTools(codeImagePortInput);
@@ -1348,7 +1435,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             }),
         refusal: () =>
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan"
-            ? "Plan mode cannot make video clips. Leave Plan mode to make one."
+            ? "Plan access cannot make video clips. Change the access level to make one."
             : undefined,
       };
       // Video follows the image rules: the same kept choice per Project, the
@@ -2240,6 +2327,21 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         shield: hostShield,
         octantInstructionBlocks: ({ thread, orchestrates }) =>
           octantInstructions.contextBlocks({ projectId: String(thread.projectId), orchestrates }),
+        reviewFlowsBlock: ({ thread, coordinates }) =>
+          reviewFlowsBlockFor(
+            reviewFlowsSources,
+            {
+              projectId: String(thread.projectId),
+              coordinatorFlow: thread.coordinatorFlow,
+              // An ordinary thread reads flows by its agents' model; a worker
+              // never reads as one.
+              worker: thread.coordinatorThreadId !== undefined,
+              helperModel: thread.helperModel,
+              // A coordinator's own choices, and its worker's coordinator's.
+              coordinatorChoices: coordinatorService.choicesInForce(String(thread.id)),
+            },
+            coordinates,
+          ),
         markTurnTyped: ({ threadId, projectId, turnId }) =>
           personMemoryAccess.markTurnTyped({ mode: "code", threadId, projectId, turnId }),
         personMemoryBlock: ({ thread, windowId, startsFreshSession }) =>
@@ -2932,6 +3034,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         // exactly the resolver the workbench route uses, so a tool call and a
         // click are the same request to the same policy.
         appleToolchain: {
+          ownership: appleToolchainService.ownership,
           resolveAuthority: (_windowId, thread) => ({
             hostId: LOCAL_TOOL_HOST_ID,
             mode: "code" as const,
@@ -2952,7 +3055,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             if (context === undefined) return undefined;
             return await appleToolchainService.discover(request, context);
           },
-          execute: async (windowId, request) => {
+          execute: async (windowId, request, feedback, destination, current) => {
             const startedAt = new Date().toISOString();
             const context = await resolveAppleContext(
               windowId,
@@ -2963,8 +3066,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               },
               { kind: "apple-action-request", request },
             );
-            if (context === undefined) return undefined;
-            const evidence = await appleToolchainService.execute(request, context);
+            if (context === undefined || !current()) return undefined;
+            const evidence = await appleToolchainService.execute(
+              request,
+              destination === "running-only"
+                ? { ...context, requireRunningSimulator: true }
+                : context,
+              feedback,
+            );
             // An agent's shutdown closes a Simulator to every thread, and its
             // input keeps a live grant open, the same as the pane's.
             simulatorInputGrants.settle(String(windowId), request, evidence, context);
@@ -3001,14 +3110,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             });
             return context === undefined ? undefined : appleToolchainService.snapshot(context);
           },
-          requestPaneOpen: async (windowId, scope, simulatorId) => {
+          requestPaneOpen: async (windowId, scope, simulatorId, current) => {
             const context = await resolveAppleContext(windowId, scope, {
               kind: "apple-snapshot-request",
               authority: scope.authority,
               threadId: scope.threadId,
               checkoutId: scope.checkoutId,
             });
-            if (context === undefined) return undefined;
+            if (context === undefined || !current()) return undefined;
             return appleToolchainService.requestPaneOpen(context, simulatorId);
           },
           inputGrantIsOpen: (windowId, threadId, simulatorId) =>
@@ -3019,6 +3128,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             }),
         },
         androidToolchain: {
+          ownership: androidToolchainService.ownership,
           resolveAuthority: (_windowId, thread) => ({
             hostId: LOCAL_TOOL_HOST_ID,
             mode: "code" as const,
@@ -3039,7 +3149,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             if (context === undefined) return undefined;
             return await androidToolchainService.discover(request, context);
           },
-          execute: async (windowId, request) => {
+          execute: async (windowId, request, feedback, current) => {
             const context = await resolveAndroidContext(
               windowId,
               {
@@ -3049,8 +3159,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               },
               { kind: "android-action-request", request },
             );
-            if (context === undefined) return undefined;
-            const evidence = await androidToolchainService.execute(request, context);
+            if (context === undefined || !current()) return undefined;
+            const evidence = await androidToolchainService.execute(request, context, feedback);
             if (!isReplayedAndroidEvidence(evidence)) {
               androidInputGrants.settle(
                 String(windowId),
@@ -3094,14 +3204,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             });
             return context === undefined ? undefined : androidToolchainService.snapshot(context);
           },
-          requestPaneOpen: async (windowId, scope, emulatorId) => {
+          requestPaneOpen: async (windowId, scope, emulatorId, current) => {
             const context = await resolveAndroidContext(windowId, scope, {
               kind: "android-snapshot-request",
               authority: scope.authority,
               threadId: scope.threadId,
               checkoutId: scope.checkoutId,
             });
-            if (context === undefined) return undefined;
+            if (context === undefined || !current()) return undefined;
             return androidToolchainService.requestPaneOpen(context, emulatorId);
           },
           inputGrantIsOpen: (windowId, threadId, emulatorId) =>
@@ -3743,15 +3853,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       readEvidence: (reference) => codeEvidence.read(reference),
     });
-    // The Code Thread Board composes the journal-rebuildable operational
-    // metadata projection with live runtime works. Local Git worktree
-    // observation still degrades to unavailable here when the checkout cannot
-    // be observed; GitHub is never called. Cached PR evidence comes from the
-    // operation journal, labeled with freshness, and cannot independently
-    // satisfy a delivery target when stale.
+    // Reuse journaled Git and PR observations and the checkout identity.
+    // Listing threads must not scan worktrees or contact a forge. The runtime
+    // supplies activity separately, even when no observations exist.
     const metadataFor = (histories?: ReturnType<typeof codeBoardEventStore.summariesForThreads>) =>
       new CodeThreadMetadataService({
-        git: { observe: () => ({ status: "unavailable" }) },
         history: {
           read: (threadId) =>
             histories?.get(String(threadId)) ?? codeBoardEventStore.summaryForThread(threadId),
@@ -3782,7 +3888,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       hostCodeService === undefined
         ? undefined
         : new MergedThreadPutAway({
-            threads: () => persistence.readCodeThreads(),
+            threads: () =>
+              readPullRequestSettleCandidates(
+                persistence.connection,
+                projectPullRequestService.cachedSettleThreadIds(),
+              ),
+            readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
             projectExists: (projectId) => persistence.readProject(projectId) !== undefined,
             metadata: codeThreadMetadataService,
             cachedMerges: (thread) =>
@@ -3841,7 +3952,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         : new LinkedIssueWriteBack({
             writes: linkedIssues.writes,
             linked: (threadId) => linkedIssues.store.list(threadId),
-            threads: () => persistence.readCodeThreads(),
+            threads: () => readCodeThreadsWithIssueHistory(persistence.connection),
             readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
             keepCurrent: (projectId) => {
               const project = persistence.readProject(projectId);
@@ -4026,35 +4137,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       source: deps.pullRequestMergeSource,
       signal: doneWhenSignal,
     });
-    const isCoordinatorDoneWhenThreadDone = createCoordinatorThreadDoneEvaluator({
-      readThread: (threadId) => persistence.readCodeThread(threadId),
-      readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-      projectExists: (projectId) => persistence.readProject(projectId) !== undefined,
-      repositoryHost: (projectId) => projectPullRequestService.resolveRepositoryHost(projectId),
-      resolveCheckoutRoot: async (thread, checkout, signal) => {
-        const resolved = await roots.resolve(
-          ROUTINE_HOST_SCOPE_ID,
-          thread,
-          checkout,
-          checkoutProbePath,
-          signal,
-        );
-        return resolved?.rootPath;
-      },
-      git: gitObservationPort,
-      history: { read: (threadId) => codeBoardEventStore.summaryForThread(threadId) },
-      pullRequestLinks: pullRequestLinkService,
-      ...(pullRequestSwitchForge === undefined
-        ? {}
-        : {
-            observePullRequest: (request, signal) =>
-              pullRequestSwitchForge.observe(request, signal, {
-                failures: false,
-                activity: false,
-              }),
-          }),
-      createSignal: doneWhenSignal,
-    });
     // Coordinator threads and message wakes (docs/design/coordinator-threads.md):
     // a worker is created through the ordinary Code command path and started,
     // like a wake turn, as an agent-initiated host turn under the routine host
@@ -4073,9 +4155,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         return { wakesPerHour: settings.messageWakesPerHour, rounds: settings.messageWakeRounds };
       },
       readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
-      readThreads: () => persistence.readCodeThreads(),
+      readThreads: persistence.readCodeCoordinatorThreads,
       readProject: (projectId) => persistence.readProject(projectId),
       readSettings: () => persistence.readCodeSettings()?.settings,
+      readReviewFlows: () => reviewFlows.document(),
       isDesignatedPlanner: (threadId) =>
         codePlannerService.isPlannerThread(decodeCodeThreadId(threadId)),
       isMarked: (threadId) =>
@@ -4279,7 +4362,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           doneWhenSignal(),
         );
       },
-      isThreadDone: isCoordinatorDoneWhenThreadDone,
       uuid: randomUUID,
       now: () => Date.now(),
       onError: (message, error) => console.error(`[coordinators] ${message}`, error),
@@ -4287,115 +4369,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const unsubscribeCoordinator = persistence.journal.subscribeCommitted((append) =>
       coordinatorService.onCommittedEvents(append.events),
     );
-    // A Code turn that filed a finished report settles its thread once it
-    // completes, under the same rules the merge sweep keeps: never a
-    // coordinator, child work still running or unread, or a pending decision.
-    // Only the in-process service can act as the host.
-    const finishedReportSettle =
-      hostCodeService === undefined
-        ? undefined
-        : new FinishedReportSettle({
-            turnUpdate: (event) => {
-              if (event.eventName !== "code.operation-event-recorded@1") return undefined;
-              const frame = decodeCodeOperationEventFrame(event.payload);
-              // A command that is not a turn can wait for approval under its
-              // own operation id, so only a run starting or completing marks
-              // a new turn.
-              return frame.event.kind === "operation-state" &&
-                (frame.event.state === "running" || frame.event.state === "completed")
-                ? {
-                    threadId: String(frame.threadId),
-                    turnId: String(frame.operationId),
-                    completed: frame.event.state === "completed",
-                  }
-                : undefined;
-            },
-            latestReportTurnId: (threadId) => {
-              const latest = finishedReceipts.latest(threadId);
-              return latest === undefined || latest.stale ? undefined : latest.receipt.turnId;
-            },
-            reportStillStands: (threadId, reportTurnId) => {
-              const latest = latestProviderTurn(
-                persistence.readCodeRuntimeWorks(decodeCodeThreadId(threadId)),
-              );
-              const report = finishedReceipts.latest(threadId);
-              return (
-                report !== undefined &&
-                finishedReportStillStands({
-                  reportTurnId,
-                  latestTurn:
-                    latest === undefined
-                      ? undefined
-                      : {
-                          turnId: String(latest.work.id),
-                          completed: latest.work.state === "completed",
-                        },
-                  settledSinceReport: threadSettledSince(persistence.journal, {
-                    aggregateType: "code-thread",
-                    threadId,
-                    since: report.receipt.recordedAt,
-                  }),
-                })
-              );
-            },
-            enabled: () =>
-              effectiveThreadSettleRules(
-                persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-              ).finishedReport,
-            keepWithOpenPullRequest: () =>
-              effectiveThreadSettleRules(
-                persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-              ).keepOpen,
-            deliversOpenPullRequest: (threadId) => {
-              const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-              return (
-                thread !== undefined &&
-                projectPullRequestService.openPullRequestsForThread(threadId, deliveredBy(thread))
-                  .length > 0
-              );
-            },
-            settle: async (threadId) => {
-              const id = decodeCodeThreadId(threadId);
-              const thread = persistence.readCodeThread(id);
-              if (thread === undefined) return { status: "skipped", reason: "not-found" };
-              if (thread.coordinator === true) return { status: "skipped", reason: "coordinator" };
-              if (codeTurnDecisions.forThread(thread) !== undefined) {
-                return { status: "skipped", reason: "decision-pending" };
-              }
-              const view = await codeThreadMetadataService.project([
-                {
-                  thread,
-                  projectProjectionPresent: persistence.readProject(thread.projectId) !== undefined,
-                },
-              ]);
-              const children = view.threads[0]?.childAgents;
-              if (
-                (children !== undefined &&
-                  (children.active > 0 || children.unacknowledgedResults > 0)) ||
-                // Octant-managed helpers live apart from the provider's own
-                // child events, so they are read from their projection.
-                managedChildWorkPending(
-                  persistence.agentRunProjection.parentSummary(
-                    decodeAgentRunParentThreadId(String(id)),
-                  ),
-                )
-              ) {
-                return { status: "skipped", reason: "child-work" };
-              }
-              return hostCodeService.settleFinishedThread(id);
-            },
-            onError: (message, error) => console.error(`[code-settle] ${message}`, error),
-          });
-    const unsubscribeFinishedReportSettle =
-      finishedReportSettle === undefined
-        ? () => undefined
-        : persistence.journal.subscribeCommitted((append) =>
-            finishedReportSettle.onCommittedEvents(append.events),
-          );
     // The last open suggestion closing lets go of a settle it held; each pass
     // looks again under its own rules, so an id of another mode matches nothing.
     const unsubscribeFollowUpsClosed = threadFollowUpSuggestions.subscribeClosed((threadId) => {
-      finishedReportSettle?.recheck(threadId);
       void mergedThreadPutAway
         ?.recheck(threadId)
         .catch((error: unknown) =>
@@ -4575,13 +4551,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);
     coordinatorWorkersHolder.isCoordinator = (threadId) =>
       coordinatorService.isCoordinator(threadId);
+    coordinatorWorkersHolder.modelRolesInForce = (threadId) =>
+      coordinatorService.choicesInForce(threadId)?.modelRoles;
     continueWorkerOnFallback.current = (threadId, availability, stopped) =>
       coordinatorService.continueOnFallback(String(threadId), availability, stopped);
     coordinatorService.startSweeping();
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         unsubscribeCoordinator();
-        unsubscribeFinishedReportSettle();
         unsubscribeFollowUpsClosed();
         coordinatorDoneWhenAbort.abort();
         coordinatorService.stop();
@@ -4779,6 +4756,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               }),
               decisionPending:
                 thread !== undefined && codeTurnDecisions.forThread(thread, works) !== undefined,
+              ...(latestCodeTurnEnded(works) ? { latestTurnEnded: true as const } : {}),
             };
           },
         },

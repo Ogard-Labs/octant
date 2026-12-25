@@ -45,14 +45,17 @@ const THREADS = [
     branch: "fix/wide-table-export",
     status: "in-progress",
     statusReason: "executing",
-    activityAt: "2026-08-18T08:40:00.000Z",
+    // The start of its turn, as the sidebar beside the page says it.
+    activityAt: "2026-08-18T08:51:00.000Z",
     insertions: 42,
     deletions: 7,
     unread: false,
   },
   {
     id: "10000000-0000-4000-8000-0000000000c3",
-    title: "Move the phone app to the new router",
+    // Not a title the sidebar holds: cut short there, "Move the phone app to
+    // the new SDK" read as this thread, told another way.
+    title: "Name the computer a check ran on",
     branch: "main",
     status: "ready",
     statusReason: "idle-unmet-delivery",
@@ -158,7 +161,7 @@ export const PROJECT_PAGE_CONTROLLER = {
     title: thread.title,
     ...(thread.unread ? { unread: true } : {}),
     ...(thread.statusReason === "awaiting-input"
-      ? { awaitingInput: true, awaitingKind: "user-input" }
+      ? { awaitingInput: true, awaitingKind: "approval" }
       : {}),
   })),
 } as unknown as CodeController;

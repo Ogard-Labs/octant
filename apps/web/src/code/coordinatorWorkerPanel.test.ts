@@ -1,4 +1,6 @@
+import { decodeUtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
+import { listedWorkerStanding } from "../agents/coordinatorWorkers";
 import {
   coordinatorWorkerRows,
   coordinatorWorkerState,
@@ -36,15 +38,35 @@ describe("the Workers panel's rows", () => {
     expect(
       coordinatorWorkerState(worker({ id: "d", pullRequestSummaries: pullRequest("open") })),
     ).toBe("in-review");
-    expect(
-      coordinatorWorkerState(worker({ id: "e", pullRequestSummaries: pullRequest("merged") })),
-    ).toBe("done");
-    expect(coordinatorWorkerState(worker({ id: "f", markedDone: true }))).toBe("done");
   });
 
-  it("files a worker the person put away without delivering it as Settled, never Done", () => {
-    const putAway = worker({ id: "g", completedAt: "2026-11-15T12:00:00.000Z" as never });
-    expect(coordinatorWorkerState(putAway)).toBe("put-away");
+  it.each(["merged", "closed"])(
+    "keeps a worker open after a PR is %s until the host settles it",
+    (state) => {
+      const thread = worker({ id: "e", pullRequestSummaries: pullRequest(state) });
+      expect(coordinatorWorkerState(thread)).toBe("idle");
+      expect(
+        coordinatorWorkerState({
+          ...thread,
+          completedAt: decodeUtcTimestamp("2026-11-15T12:00:00.000Z"),
+        }),
+      ).toBe("settled");
+    },
+  );
+
+  it("shows active work before legacy marks or PR state in both modes", () => {
+    expect(coordinatorWorkerState(worker({ id: "f", executing: true, markedDone: true }))).toBe(
+      "working",
+    );
+    expect(
+      coordinatorWorkerState(
+        worker({ id: "g", executing: true, pullRequestSummaries: pullRequest("open") }),
+      ),
+    ).toBe("working");
+    const listed = { threadId: "w", title: "Worker w", workDone: true } as const;
+    expect(listedWorkerStanding({ ...listed, activity: "working" })).toBe("working");
+    expect(listedWorkerStanding({ ...listed, activity: "attention" })).toBe("needs-you");
+    expect(listedWorkerStanding(listed)).toBe("settled");
   });
 
   it("lists only this coordinator's workers, newest change first, each with where it stands", () => {
@@ -65,7 +87,7 @@ describe("the Workers panel's rows", () => {
     );
     expect(rows.map((row) => row.threadId)).toEqual(["pr", "run", "ask", "old"]);
     expect(rows[0]?.modelLabel).toBe("Sonnet 5.5");
-    expect(rows.map((row) => row.state)).toEqual(["in-review", "working", "needs-you", "done"]);
+    expect(rows.map((row) => row.state)).toEqual(["in-review", "working", "needs-you", "settled"]);
   });
 
   it("says why beside the model when a worker did not start on its role's main model", () => {
@@ -93,5 +115,21 @@ describe("the Workers panel's rows", () => {
       "Sonnet 5.5 · fallback: main at usage limit until 14:00",
       "Sonnet 5.5",
     ]);
+  });
+
+  it("carries the review flow a worker was started with, and none for a worker started without one", () => {
+    const rows = coordinatorWorkerRows(
+      [
+        worker({ id: "flow", coordinatorFlow: "Security", updatedAt: "2" as never }),
+        worker({ id: "plain", updatedAt: "1" as never }),
+      ],
+      "c",
+      () => "Sonnet 5.5",
+    );
+    expect(rows.map((row) => [row.threadId, row.flow])).toEqual([
+      ["flow", "Security"],
+      ["plain", undefined],
+    ]);
+    expect(rows[1]).not.toHaveProperty("flow");
   });
 });

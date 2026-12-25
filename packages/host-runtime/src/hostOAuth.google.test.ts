@@ -1,5 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { CredentialStoreFailure, type CredentialStore } from "./credentialStore";
-import { createHostOAuthRuntime, type HostOAuthDescriptor } from "./hostOAuth";
+import {
+  createHostOAuthRuntime,
+  handleHostOAuthBrokerRoute,
+  type HostOAuthDescriptor,
+} from "./hostOAuth";
 import { describe, expect, it, vi } from "vitest";
 
 const RESOURCE = "https://gmailmcp.googleapis.com/mcp/v1";
@@ -54,9 +59,12 @@ function fixture(options: { readonly scope?: string; readonly refreshToken?: boo
   };
 }
 
-async function begin(runtime: ReturnType<typeof createHostOAuthRuntime>) {
+async function begin(
+  runtime: ReturnType<typeof createHostOAuthRuntime>,
+  selected: HostOAuthDescriptor = descriptor,
+) {
   const result = await runtime.begin({
-    descriptor,
+    descriptor: selected,
     actorId: "66000000-0000-4000-8000-000000000001",
     termsAcknowledgedAt: "2026-11-03T13:00:00.000Z",
   });
@@ -80,6 +88,87 @@ async function finish(
 }
 
 describe("Google native MCP authorization", () => {
+  it("keeps an old generic editor grant unusable until the person disconnects it", async () => {
+    const { runtime, values, tokenFetch } = fixture();
+    const ref = randomUUID();
+    // Before a closed profile exists the generic MCP exchange stores no dialect.
+    const legacy = JSON.stringify({
+      kind: "host-oauth-grant",
+      version: 1,
+      resource: "https://docsmcp.googleapis.com/mcp/v1",
+      clientId: descriptor.clientId,
+      tokenEndpoint: descriptor.tokenEndpoint,
+      scope: "https://www.googleapis.com/auth/drive",
+      accessToken: "fixture-legacy-access",
+      refreshToken: "fixture-legacy-refresh",
+      tokenType: "Bearer",
+      generation: 1,
+    });
+    values.set(ref, legacy);
+    try {
+      const refused = { kind: "sign-in-again", reason: "permission-mismatch" };
+      expect(await runtime.access(ref)).toEqual(refused);
+      expect(await runtime.refresh(ref)).toEqual(refused);
+      expect(tokenFetch).not.toHaveBeenCalled();
+      expect(values.get(ref)).toBe(legacy);
+      expect(await runtime.revoke(ref)).toEqual({ kind: "revoked" });
+      expect(values.has(ref)).toBe(false);
+    } finally {
+      await runtime.close();
+    }
+  });
+
+  it.each([
+    ["docs", "documents"],
+    ["sheets", "spreadsheets"],
+    ["slides", "presentations"],
+  ] as const)(
+    "keeps the selected %s grant bound across refresh and refuses a changed scope",
+    async (product, name) => {
+      const resource = `https://${product}mcp.googleapis.com/mcp/v1`;
+      const scope = `https://www.googleapis.com/auth/${name}`;
+      const { runtime, tokenFetch } = fixture({ scope });
+      try {
+        const pending = await begin(runtime, { ...descriptor, resource, scopes: [scope] });
+        const url = new URL(pending.authorizationUrl);
+        expect(url.searchParams.get("scope")).toBe(scope);
+        expect(url.searchParams.get("resource")).toBe(resource);
+        expect(url.searchParams.get("include_granted_scopes")).toBe("false");
+        const signedIn = await finish(runtime, pending);
+        if (signedIn.kind !== "signed-in") throw new Error("Google consent did not finish");
+        const token = {
+          access_token: "fixture-renewed-access",
+          token_type: "Bearer",
+          expires_in: 30,
+        };
+        tokenFetch.mockResolvedValueOnce(Response.json(token));
+        expect(await runtime.refresh(signedIn.credentialRef)).toEqual({ kind: "refreshed" });
+        const access = await handleHostOAuthBrokerRoute(
+          "/v1/oauth/access",
+          new Request("http://127.0.0.1/v1/oauth/access", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ credentialRef: signedIn.credentialRef }),
+          }),
+          runtime,
+        );
+        expect(await access.json()).toMatchObject({
+          kind: "granted",
+          googleMcp: { resource, clientId: descriptor.clientId, scope },
+        });
+        tokenFetch.mockResolvedValueOnce(Response.json({ ...token, scope: `${scope}.readonly` }));
+        expect(await runtime.refresh(signedIn.credentialRef)).toMatchObject({
+          kind: "sign-in-again",
+        });
+        expect(await runtime.access(signedIn.credentialRef)).toMatchObject({
+          kind: "sign-in-again",
+        });
+      } finally {
+        await runtime.close();
+      }
+    },
+  );
+
   it("reports administrator denial without exchanging a code or storing a grant", async () => {
     const { runtime, tokenFetch, values } = fixture();
     try {
@@ -143,6 +232,9 @@ describe("Google native MCP authorization", () => {
       for (const change of [
         { scopes: [SCOPE, "https://www.googleapis.com/auth/gmail.send"] },
         { tokenEndpoint: "https://attacker.example/token" },
+        { resource: "https://docsmcp.googleapis.com/mcp/v1" },
+        { resource: "https://sheetsmcp.googleapis.com/mcp/v1self" },
+        { resource: "https://slidesmcp.googleapis.com/mcp/v1#fragment" },
       ]) {
         expect(
           await runtime.begin({

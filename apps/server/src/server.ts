@@ -1,4 +1,4 @@
-import { readToolEnabledChatView } from "./chat/chatToolAuthority";
+import { readToolEnabledChatThread, readToolEnabledChatView } from "./chat/chatToolAuthority";
 import { AGENT_OAUTH_ROUTES } from "@octant/contracts/agent-access";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
@@ -36,6 +36,7 @@ import {
 } from "./secretStores/secretStoresJournal";
 import { makeSecretStoreBrokerClient } from "./secretStores/secretStoreBrokerClient";
 import {
+  type NativeHarnessSlotCandidate,
   decodeBrowserThreadId,
   decodeCanvasId,
   decodeProjectId,
@@ -106,12 +107,14 @@ import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatThreadWindow, readChatAttempt } from "./persistence/chatProjection";
+import { hasChatOrCodeThreads } from "./persistence/shellProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { readFullDirectDevices } from "./persistence/remoteAccessProjection";
 import { createContinueOnDesktopRoutes } from "./continueOnDesktopRoutes";
 import { continuationResolver } from "./continuationDesign";
+import { previewHtmlForThread, publishedVisualText } from "./canvas/htmlVisualPreview";
 import { activeProjectOfMode } from "./canvasRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
@@ -122,7 +125,6 @@ import {
   LOCAL_HOST_ID,
   decodeCanvasActor,
   decodeThreadMessageQueueScope,
-  isThreadPendingRequest,
   type DiagnosticLanguageServers,
   type ProviderExecutionPolicy,
   type PublishedSnapshotRunRequest,
@@ -237,6 +239,7 @@ import { wireContinuation } from "./wiring/continuation";
 import { wireZen } from "./wiring/zen";
 import { wireContext } from "./wiring/context";
 import { wireWorkFiles } from "./wiring/workFiles";
+import { wireCloudDocuments } from "./wiring/cloudDocuments";
 import { wireProviderCloudSessions } from "./wiring/providerCloudSessions";
 import { wireCanvas } from "./wiring/canvas";
 import { wireAutomation } from "./wiring/automation";
@@ -259,7 +262,6 @@ import {
   scriptedWorkflowToolOffered,
   type ScriptedWorkflowToolSource,
 } from "./scriptedWorkflows/scriptedWorkflowTools";
-import { wireBenchmarks, type BenchmarkThreadPurgeSlot } from "./wiring/benchmarks";
 import { integrationEventSources } from "./integration/integrationEventSources";
 import { wireThreadNotifications } from "./wiring/notifications";
 import { wireWorkRequests } from "./wiring/workRequests";
@@ -472,6 +474,9 @@ export function startOctantServer(
       personMemoryRoutes,
       octantInstructions,
       octantInstructionsRoutes,
+      reviewFlows,
+      reviewFlowsRoutes,
+      modelRoleNamesSlot,
       protectedFilesRoutes,
       sandboxRestrictionsRoutes,
       todoRoutes,
@@ -619,6 +624,7 @@ export function startOctantServer(
         ]),
       isProjectPolicyTargetAllowed,
       liveTurns,
+      modelRoleNamesSlot,
       nativeHarnessSessions,
       nativeHarnessApprovals,
       nativeHarnessQuestions,
@@ -1094,7 +1100,6 @@ export function startOctantServer(
       beginGoogleCliChange,
       recoverGoogleCliCommands,
       credentialCommandProcess,
-      benchmarkCheckCommands,
       prepareCredentialCommand,
       personMemorySweep,
       decisionReviewModelPort,
@@ -1242,6 +1247,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
@@ -1348,6 +1354,8 @@ export function startOctantServer(
       artifactMirrorRoutes,
       canvasAgentToolPort,
       canvasPreviewRenderer,
+      canvasNetworkProxy,
+      canvasKeptImages,
       canvasChoiceAnswerService,
       canvasCommentService,
       canvasNetworkAccess,
@@ -1622,6 +1630,8 @@ export function startOctantServer(
       browserModelBindings,
       personMemoryAccess,
       octantInstructions,
+      reviewFlows,
+      agentRunAdmission,
       serverAttachmentCleanup,
       serverConnection,
       serverProjectStore,
@@ -1874,6 +1884,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      nativeHarnessRoutingStore,
       agentMentionSearch,
       hostDrain,
       newThreadOfferIds,
@@ -1978,158 +1989,187 @@ export function startOctantServer(
       readThreadTaint: (threadId) =>
         readThreadExternalContentTaintVersion(persistence.connection, threadId),
     };
+    type PreviewLead = Pick<NativeHarnessSlotCandidate, "providerInstanceId" | "modelId">;
     const buildInlineHtmlToolDeps = (input: {
       readonly mode: "code" | "work" | "chat";
       readonly threadId: string;
       readonly projectId: string | null;
       readonly workspaceRoot?: string;
-    }): HtmlVisualToolDeps => ({
-      ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
-      previewHtml: async ({ html, width, appearance }) => {
-        const rendered = await canvasPreviewRenderer.previewStandaloneHtml?.({
-          html,
-          width,
-          appearance,
-        });
-        if (rendered === undefined || rendered.kind !== "rendered") {
-          return {
-            status: "unavailable",
-            message:
-              rendered?.reason === "no-browser"
-                ? "No headless Chromium executable was found on this host to preview HTML."
-                : "HTML preview failed to render.",
-          };
-        }
-        const warnings =
-          rendered.overflowWidth === undefined
-            ? undefined
-            : [
-                `Content overflows horizontally (${rendered.overflowWidth}px > ${width}px); use fluid widths inside the frame.`,
-              ];
-        return {
-          status: "previewed",
-          contentHeight: rendered.height,
-          width,
-          appearance,
-          image: {
-            mimeType: "image/png",
-            data: Buffer.from(rendered.png).toString("base64"),
-          },
-          consoleOutput: rendered.consoleOutput,
-          ...(warnings === undefined ? {} : { warnings }),
-        };
-      },
-      renderInlineHtml: async ({ title, html, height, assets }) => {
-        const imported = importCanvasHtmlPage(html, {
-          title,
-          blockId: "inline-visual",
-          theme: "workspace",
-          ...(assets === undefined || assets.length === 0 ? {} : { assets }),
-        });
-        if (imported.status === "refused") {
-          return { status: "refused", message: imported.message };
-        }
-        const firstFrame = imported.block.frames[0];
-        const roundedHeight = Math.round(height);
-        const block =
-          firstFrame === undefined || roundedHeight < CANVAS_DESIGN_FRAME_MIN_HEIGHT
-            ? imported.block
-            : {
-                ...imported.block,
-                frames: [
-                  {
-                    ...firstFrame,
-                    customSize: {
-                      width: 728,
-                      height: Math.min(CANVAS_DESIGN_FRAME_MAX_HEIGHT, roundedHeight),
-                    },
-                  },
-                  ...imported.block.frames.slice(1),
-                ],
-              };
-        const resolvedWorkspace = await resolveCanvasWorkspace({
-          mode: input.mode,
+      readonly fullAccess?: () => boolean;
+      readonly allowed?: (() => boolean) | undefined;
+      readonly previewLead?: PreviewLead | undefined;
+    }): HtmlVisualToolDeps => {
+      const canReadImages = () =>
+        input.fullAccess?.() === true &&
+        input.allowed?.() !== false &&
+        !resolveThreadStrict(input.threadId) &&
+        input.projectId !== null;
+      const projectId = input.projectId;
+      const lead = input.previewLead;
+      return {
+        ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
+        canReadImages,
+        ...(projectId === null
+          ? {}
+          : { keepImage: (bytes: Uint8Array) => canvasKeptImages.keep(projectId, bytes) }),
+        previewHtml: previewHtmlForThread({
+          renderer: canvasPreviewRenderer,
+          network: canvasNetworkProxy,
           threadId: input.threadId,
-        });
-        if (resolvedWorkspace === undefined) {
-          return {
-            status: "refused",
-            message: "Thread workspace is unavailable for inline HTML.",
-          };
-        }
-        const project =
-          input.projectId === null
-            ? undefined
-            : (() => {
-                const found = persistence.readProject(decodeProjectId(input.projectId));
-                return found === undefined
-                  ? undefined
-                  : { id: String(found.id), type: found.type, lifecycle: found.lifecycle };
-              })();
-        if (
-          input.projectId !== null &&
-          (project === undefined || project.lifecycle !== "active" || project.type !== input.mode)
-        ) {
-          return {
-            status: "refused",
-            message: "The Canvas Project is unavailable.",
-          };
-        }
-        const workspace =
-          input.mode === "chat" && input.projectId !== null
-            ? ({ kind: "chat-virtual", projectId: decodeProjectId(input.projectId) } as const)
-            : resolvedWorkspace;
-        const created = canvasService.create(
-          {
-            schemaVersion: CANVAS_SCHEMA_VERSION,
-            kind: "canvas-create",
-            requestId: randomUUID(),
-            intent: "blank",
-            hostId: LOCAL_HOST_ID,
-            mode: input.mode,
-            workspace,
-            originThreadId: input.threadId,
+          ask:
+            lead === undefined
+              ? undefined
+              : (detail, signal) =>
+                  nativeHarnessApprovals.ask({
+                    threadId: input.threadId,
+                    mode: input.mode,
+                    projectId: projectId === null ? undefined : decodeProjectId(projectId),
+                    lead: {
+                      hostId: LOCAL_HOST_ID,
+                      providerInstanceId: lead.providerInstanceId,
+                      modelId: lead.modelId,
+                    },
+                    toolName: "provider-action",
+                    approvalClass: "visual.preview-assets",
+                    singleUse: true,
+                    summary: "Load these public files once for this visual preview?",
+                    detail,
+                    signal,
+                  }),
+          allowed: () => input.allowed?.() !== false && !resolveThreadStrict(input.threadId),
+        }),
+        renderInlineHtml: async ({ title, html, height, assets, pictures, signal }) => {
+          const imported = importCanvasHtmlPage(html, {
             title,
-            sourceManifest: [],
-            requestedAuthority: {
-              filesystem: false,
-              shell: false,
-              git: false,
-              network: false,
-              tools: false,
-              subagents: false,
-              executionPolicy: "plan",
-              permissionPersistence: "current-session",
-            },
-          },
-          {
+            blockId: "inline-visual",
+            theme: "workspace",
+            ...(assets === undefined || assets.length === 0 ? {} : { assets }),
+          });
+          if (imported.status === "refused") {
+            return { status: "refused", message: imported.message };
+          }
+          if (
+            imported.dropped.some(
+              ({ kind }) => kind === "script-file" || kind === "stylesheet" || kind === "file",
+            )
+          ) {
+            return {
+              status: "refused",
+              message:
+                "The published visual needs self-contained assets. Inline the missing images, scripts or styles and preview it again.",
+            };
+          }
+          const firstFrame = imported.block.frames[0];
+          const roundedHeight = Math.round(height);
+          const block =
+            firstFrame === undefined || roundedHeight < CANVAS_DESIGN_FRAME_MIN_HEIGHT
+              ? imported.block
+              : {
+                  ...imported.block,
+                  frames: [
+                    {
+                      ...firstFrame,
+                      customSize: {
+                        width: 728,
+                        height: Math.min(CANVAS_DESIGN_FRAME_MAX_HEIGHT, roundedHeight),
+                      },
+                    },
+                    ...imported.block.frames.slice(1),
+                  ],
+                };
+          const renderedText = await publishedVisualText(
+            canvasPreviewRenderer,
+            block,
+            pictures,
+            signal,
+          );
+          const resolvedWorkspace = await resolveCanvasWorkspace({
             mode: input.mode,
-            projectId: input.projectId,
-            hostId: String(LOCAL_HOST_ID),
-            workspace,
-            originThreadId: input.threadId,
-          },
-          project,
-          [block],
-          decodeCanvasActor({ kind: "agent", actorId: randomUUID() }),
-          "inline",
-        );
-        if (created.kind !== "accepted") {
-          return { status: "refused", message: created.message };
-        }
-        return {
-          status: "rendered",
-          canvasId: String(created.card.canvasId),
-          versionId: String(created.card.versionId),
-        };
-      },
-    });
-    const buildInlineHtmlHostPort = (input: {
-      readonly mode: "code" | "work" | "chat";
-      readonly threadId: string;
-      readonly projectId: string | null;
-      readonly workspaceRoot?: string;
-    }) => createHtmlVisualHostPort(buildInlineHtmlToolDeps(input));
+            threadId: input.threadId,
+          });
+          if (resolvedWorkspace === undefined) {
+            return {
+              status: "refused",
+              message: "Thread workspace is unavailable for inline HTML.",
+            };
+          }
+          const project =
+            input.projectId === null
+              ? undefined
+              : (() => {
+                  const found = persistence.readProject(decodeProjectId(input.projectId));
+                  return found === undefined
+                    ? undefined
+                    : { id: String(found.id), type: found.type, lifecycle: found.lifecycle };
+                })();
+          if (
+            input.projectId !== null &&
+            (project === undefined || project.lifecycle !== "active" || project.type !== input.mode)
+          ) {
+            return {
+              status: "refused",
+              message: "The Canvas Project is unavailable.",
+            };
+          }
+          const workspace =
+            input.mode === "chat" && input.projectId !== null
+              ? ({ kind: "chat-virtual", projectId: decodeProjectId(input.projectId) } as const)
+              : resolvedWorkspace;
+          if (
+            signal?.aborted ||
+            input.allowed?.() === false ||
+            (assets?.length && !canReadImages())
+          ) {
+            return { status: "refused", message: "The thread can no longer publish this visual." };
+          }
+          const created = canvasService.createInlineVisual(
+            {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "canvas-create",
+              requestId: randomUUID(),
+              intent: "blank",
+              hostId: LOCAL_HOST_ID,
+              mode: input.mode,
+              workspace,
+              originThreadId: input.threadId,
+              title,
+              sourceManifest: [],
+              requestedAuthority: {
+                filesystem: false,
+                shell: false,
+                git: false,
+                network: false,
+                tools: false,
+                subagents: false,
+                executionPolicy: "plan",
+                permissionPersistence: "current-session",
+              },
+            },
+            {
+              mode: input.mode,
+              projectId: input.projectId,
+              hostId: String(LOCAL_HOST_ID),
+              workspace,
+              originThreadId: input.threadId,
+            },
+            project,
+            {
+              block,
+              authoredBy: decodeCanvasActor({ kind: "agent", actorId: randomUUID() }),
+              renderedText,
+            },
+          );
+          if (created.kind !== "accepted") {
+            return { status: "refused", message: created.message };
+          }
+          return {
+            status: "rendered",
+            canvasId: String(created.card.canvasId),
+            versionId: String(created.card.versionId),
+          };
+        },
+      };
+    };
     const {
       canOpenWorkOrCodeThread,
       fileMentionRoutes,
@@ -2159,6 +2199,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadRuntimeScratch,
       workThreadActionsSlot,
@@ -2170,6 +2211,9 @@ export function startOctantServer(
           tools: createHtmlVisualTools({
             ...buildInlineHtmlToolDeps({
               mode: "work",
+              fullAccess: input.fullAccess,
+              allowed: input.allowed,
+              previewLead: input.previewLead,
               threadId: input.threadId,
               projectId: input.projectId,
               ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
@@ -2824,6 +2868,7 @@ export function startOctantServer(
       workArtifactProjection,
       workThreadProjection,
       workThreadService,
+      workTurnService,
       workTurnProjection,
     });
     issueVideoClipTicketSlot = videoRoutes.issueClipTicket;
@@ -2903,49 +2948,8 @@ export function startOctantServer(
       threadSecretFacts,
     });
     shellService.recordUnsavedStoreSettleRules(
-      persistence.readChatThreads().length > 0 ||
-        persistence.readCodeThreads().length > 0 ||
-        workThreadProjection.list().length > 0,
+      () => workThreadProjection.hasThreads() || hasChatOrCodeThreads(persistence.connection),
     );
-    const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
-    const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
-      canAccessCodeProject,
-      awaitsPerson: (threadId) =>
-        codeOperationRuntime?.turnAwaitsPerson?.(threadId) === true ||
-        threadAwaitsHarnessApproval(threadId),
-      // The oldest approval or question the thread's turn waits on: when it was
-      // asked, from the journal, so a restart keeps counting from then, and what
-      // it asks, for a cell that ends blocked.
-      pendingApproval: async (threadId) => {
-        const pending = await codeOperationRuntime?.pendingRequests?.(ROUTINE_HOST_SCOPE_ID);
-        const oldest = (pending ?? [])
-          .filter(isThreadPendingRequest)
-          .filter((request) => String(request.threadId) === threadId)
-          .sort((left, right) =>
-            String(left.requestedAt).localeCompare(String(right.requestedAt)),
-          )[0];
-        return oldest === undefined
-          ? undefined
-          : { since: String(oldest.requestedAt), summary: oldest.text };
-      },
-      codeEvidence,
-      benchmarkCheckCommands,
-      managedWorktreeReceipts,
-      managedWorktreeReclaim,
-      managedWorktreeService,
-      roots,
-      routeCodeService,
-      chatService,
-      personMemory,
-      persistence,
-      projectService,
-      threadPurge: benchmarkThreadPurge,
-      turnMetrics,
-      windowAuthorityStore,
-      ...(options.allowedRendererHttpOrigin === undefined
-        ? {}
-        : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
-    });
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
         chatHiddenThreadIds,
@@ -3135,6 +3139,7 @@ export function startOctantServer(
       }),
       record: (record, actor) => commandJournal.record(record, actor),
       records: readCommandCredentialHistory(persistence.journal),
+      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
     });
     onWindowRevoked((window) => commands.windowRevoked(String(window)));
     yield* Effect.addFinalizer(() => Effect.sync(() => commands.close()));
@@ -3144,11 +3149,12 @@ export function startOctantServer(
       options.allowedRendererHttpOrigin,
       { sessionCurrent: isPairedDeviceSessionCurrent },
     );
-    const credentialRequests = new CredentialRequests(
-      commandBroker?.requestCardRead === undefined
+    const credentialRequests = new CredentialRequests({
+      ...(commandBroker?.requestCardRead === undefined
         ? {}
-        : { resolveLinked: commandBroker.requestCardRead },
-    );
+        : { resolveLinked: commandBroker.requestCardRead }),
+      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+    });
     yield* Effect.addFinalizer(() => Effect.sync(() => credentialRequests.close()));
     yield* Effect.addFinalizer(() => Effect.sync(() => projectMemoryAccess.proposals.close()));
     // Plan reads Project memory and refuses every write to it.
@@ -3160,7 +3166,7 @@ export function startOctantServer(
         projectId: String(thread.projectId),
         writeRefusal: () =>
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan"
-            ? "Plan mode cannot change Project memory. Leave Plan mode to make the change."
+            ? "Plan access cannot change Project memory. Choose another access level first."
             : undefined,
         fullAccess: () =>
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "full-access",
@@ -3177,6 +3183,9 @@ export function startOctantServer(
       readonly threadId: string;
       readonly projectId: string | null;
       readonly workspaceRoot?: string;
+      readonly previewLead: PreviewLead;
+      readonly visualAllowed: () => boolean;
+      readonly imageAccess?: () => boolean;
       readonly readPosture?: () => ProviderExecutionPolicy | undefined;
       /** Whether the turn's thread runs under Strict; absent reads as Strict. */
       readonly readStrict?: () => boolean;
@@ -3408,7 +3417,20 @@ export function startOctantServer(
           contributedThemes: () =>
             effectiveContributedThemes(extensionApiService.snapshot().packages),
         }),
-        html: buildInlineHtmlHostPort(input),
+        html: createHtmlVisualHostPort(
+          buildInlineHtmlToolDeps({
+            ...input,
+            allowed: () =>
+              input.visualAllowed() &&
+              turnScopeCurrent(input.windowId, {
+                registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+                isPairedDeviceScope,
+                isRestrictedDeviceScope,
+              }),
+            fullAccess: () => input.imageAccess?.() === true,
+            previewLead: workflowsHostRun ? undefined : input.previewLead,
+          }),
+        ),
         ...(playbooks === undefined ? {} : { playbooks }),
         ...(workflows === undefined ? {} : { workflows }),
         threadFolders: createThreadFolderHostPort({
@@ -3489,6 +3511,11 @@ export function startOctantServer(
           windowId,
           mode: "code",
           threadId: String(thread.id),
+          previewLead: thread,
+          visualAllowed: () => readThread()?.lifecycle === "active",
+          imageAccess: () =>
+            thread.executionPolicy === "full-access" &&
+            readThread()?.executionPolicy === "full-access",
           ...(operationId === undefined ? {} : { turnId: operationId }),
           projectId: String(thread.projectId),
           ...(folders[0] === undefined ? {} : { workspaceRoot: folders[0] }),
@@ -3529,6 +3556,9 @@ export function startOctantServer(
           windowId,
           mode: "chat",
           threadId: String(thread.id),
+          previewLead: thread,
+          visualAllowed: () =>
+            readToolEnabledChatThread(persistence, thread.id)?.lifecycle === "active",
           projectId: thread.projectId === undefined ? null : String(thread.projectId),
         }),
       { results: "host-answers" },
@@ -4000,6 +4030,19 @@ export function startOctantServer(
         settings: () => persistence.readShellSettings()?.settings.nextMessageSuggestions,
       }),
       providerCloudSessionRoutes: cloudSessions.routes,
+      cloudDocumentRoutes: wireCloudDocuments({
+        options,
+        persistence,
+        roots,
+        codeWorkingDirectoryProbePath,
+        windowAuthorityStore,
+        isPairedDeviceScope,
+        canOpenWorkOrCodeThread,
+        workThreadProjection,
+        workTurnService,
+        codeSessionAuthority,
+        codeOperationRuntime,
+      }),
       credentialRequestRoutes,
       commandCredentialRoutes: commandRoutes,
       threadSecretRoutes,
@@ -4019,7 +4062,6 @@ export function startOctantServer(
       artifactMirrorRoutes,
       automationNotificationRoutes,
       automationRoutes,
-      benchmarkRoutes,
       browserAutomationRoutes,
       canvasRoutes,
       chatRoutes,
@@ -4077,6 +4119,7 @@ export function startOctantServer(
       projectRoutes,
       personMemoryRoutes,
       octantInstructionsRoutes,
+      reviewFlowsRoutes,
       protectedFilesRoutes,
       sandboxRestrictionsRoutes,
       todoRoutes,
@@ -4156,7 +4199,6 @@ export function startOctantServer(
       secretStoresRoutes,
       remoteHost,
       stopBackgroundTimers: stopRemoteBackgroundTimers,
-      threadRetention,
     } = wireRemote({
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),
@@ -4218,6 +4260,7 @@ export function startOctantServer(
       workRequestService,
       chatService,
       browserCaptures,
+      machineChangeFeed,
       canvasService,
       canvasCommentService,
       imageJobService,
@@ -4256,6 +4299,7 @@ export function startOctantServer(
       browserCaptureStore,
       personMemory,
       octantInstructions,
+      reviewFlows,
       canvasRoutes,
       chatAttachmentStore,
       codeAttachments,
@@ -4430,23 +4474,6 @@ export function startOctantServer(
         );
       },
     });
-    benchmarkThreadPurge.purge = async (threadId, mode) => {
-      const outcome = await threadRetention.purge(
-        {
-          scope: {
-            kind: "thread",
-            mode,
-            threadId: decodeThreadRetentionThreadId(threadId),
-          },
-          confirm: true,
-        },
-        "local-window",
-      );
-      if ("reason" in outcome) {
-        return outcome.reason === "unknown-thread" ? "absent" : "failed";
-      }
-      return "purged";
-    };
 
     const agentWorkSources: Omit<DesktopAgentWorkRouteOptions, "desktopBridgeSecret"> = {
       keepAwakePolicy,
@@ -4479,7 +4506,6 @@ export function startOctantServer(
     // runtime alive on its idle lease with nothing left to close it.
     let warmingProviders: Promise<void> = Promise.resolve();
     let stopArtifactSync: () => void = () => undefined;
-    let stopBenchmarkRunner: () => Promise<void> = () => Promise.resolve();
     let stopPlannerStatistics: (() => void) | undefined;
     let stopPublicShareSweep: () => void = () => undefined;
     let codeThreadSweepsStart: ReturnType<typeof setTimeout> | undefined;
@@ -4618,10 +4644,8 @@ export function startOctantServer(
           // The completed-thread timer starts only once the host is serving,
           // so a host that fails to bind never archives anything on its own,
           // and the stop below is registered before the first pass runs. It
-          // and the three beside it read every Code thread row on their first
-          // pass; started at once, those reads ran just after the listener
-          // bound and held the host's first answers (about 60 ms at 6,000
-          // threads), so they start once launch is over.
+          // and the three beside it select candidates after launch so their
+          // first passes leave the host free for the window's first requests.
           codeThreadSweepsStart = setTimeout(() => {
             completedThreadArchiveSweep.start();
             mergedThreadPutAway?.start();
@@ -4635,7 +4659,6 @@ export function startOctantServer(
             connection: persistence.connection,
             busy: () => liveTurns.count() > 0,
           });
-          stopBenchmarkRunner = benchmarkRunner.start();
           personMemorySweep.start();
           // The memory guard reads the last run's state before it overwrites
           // it, so the next-start notice survives a crash.
@@ -4747,12 +4770,6 @@ export function startOctantServer(
           try {
             // Aborts any background fetch or auto-pull still running.
             checkoutFetchCadence.stop();
-          } catch (error) {
-            shutdownFailure ??= error;
-          }
-          // Aborts any check command still running, which ends its process group.
-          try {
-            await stopBenchmarkRunner();
           } catch (error) {
             shutdownFailure ??= error;
           }

@@ -200,7 +200,7 @@ export function startRefusalMessage(
     case "computer-use-off":
       return "Computer use is off in Settings.";
     case "plan-mode":
-      return "A thread in Plan can't start a desktop.";
+      return "A thread with Plan access can't start a desktop.";
     case "thread-not-active":
       return "This thread is archived or completed.";
     case "not-permitted":

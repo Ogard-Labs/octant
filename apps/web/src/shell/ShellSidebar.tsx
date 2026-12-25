@@ -318,8 +318,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     const action = navigationActions[descriptor.id];
     return action === undefined ? [] : [{ ...descriptor, onSelect: action }];
   });
-  // The rail lists places only: the Board is the one place Running, To review
-  // and Done today live.
+  // The rail lists places only: threads by state stand in the list and on the Board.
   const railDestinations = destinationRows.flatMap((id) => {
     const action = navigationActions[id];
     return id === "projects" || action === undefined

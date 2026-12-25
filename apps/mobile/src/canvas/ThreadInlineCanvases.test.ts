@@ -13,7 +13,7 @@ import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
 import { formatMobileCanvasChoiceMessage, reconcileChoiceAnswersState } from "./canvasChoiceState";
 import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
-import { ThreadInlineCanvases } from "./ThreadInlineCanvases";
+import { ThreadCanvasSlot, ThreadInlineCanvases } from "./ThreadInlineCanvases";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -29,7 +29,18 @@ const clientState = vi.hoisted(() => ({
   loadAnswersImpl: undefined as (() => Promise<unknown>) | undefined,
 }));
 
-vi.mock("react-native", () => vi.importActual("react-native-web"));
+vi.mock("react-native", async () => {
+  const native = await vi.importActual<typeof import("react-native")>("react-native-web");
+  return { ...native, Platform: { ...native.Platform, OS: "ios" } };
+});
+vi.mock("./InlineCanvasPage", () => import("./InlineCanvasPage.native"));
+let failPage: (() => void) | undefined;
+vi.mock("react-native-webview", () => ({
+  WebView: (props: { readonly testID: string; readonly onError: () => void }) => {
+    failPage = props.onError;
+    return createElement("div", { "data-testid": props.testID });
+  },
+}));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
@@ -66,6 +77,7 @@ vi.mock("@octant/client-runtime", async () => {
           {
             canvasId: CANVAS_ID,
             title: "Second turn visual",
+            canvasCreatedAt: "2026-12-12T10:12:00.000Z",
             presentation: "inline",
           },
         ],
@@ -157,6 +169,7 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
+    failPage = undefined;
     clientState.calls = 0;
     clientState.signals = [];
     clientState.releaseFirst = undefined;
@@ -210,6 +223,197 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     await act(async () => {
       root.unmount();
     });
+  });
+
+  it("places a visual above its reply and outlines its exact search match", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    clientState.calls = 1;
+    const draw = async (selected?: string) =>
+      act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(
+              ThreadInlineCanvases,
+              {
+                transport,
+                origin: "https://computer.test",
+                mode: "code",
+                threadId: THREAD_ID,
+                projectId: PROJECT_ID,
+                canMutate: true,
+                onOpenCanvases: () => undefined,
+                turns: [
+                  { id: "a", startedAt: "2026-12-12T10:00:00.000Z" },
+                  { id: "b", startedAt: "2026-12-12T10:10:00.000Z" },
+                ],
+                focusTurnId: selected,
+                focusVisualId: selected ? CANVAS_ID : undefined,
+              },
+              createElement(
+                "section",
+                { id: "a" },
+                createElement(ThreadCanvasSlot, { turnId: "a" }),
+                "First reply",
+              ),
+              createElement(
+                "section",
+                { id: "b" },
+                createElement(ThreadCanvasSlot, { turnId: "b" }),
+                "Second reply",
+              ),
+              createElement("aside", null, createElement(ThreadCanvasSlot)),
+            ),
+          }),
+        );
+      });
+    await draw();
+    expect(container.querySelector("#a")?.textContent).toBe("First reply");
+    expect(container.querySelector("#b")?.textContent).toBe("Second turn visualSecond reply");
+    expect(container.querySelector("aside")?.textContent).toBe("");
+    await draw("a");
+    expect(container.querySelector('#a [data-testid="mobile-focused-visual"]')?.textContent).toBe(
+      "Second turn visual",
+    );
+    expect(container.querySelector("#b")?.textContent).toBe("Second reply");
+    expect(clientState.calls).toBe(2);
+    await act(async () => root.unmount());
+  });
+
+  function visualReply() {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    let tickets = 0;
+    const fetchPage = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(
+      async () => new Response("<p>Comparison</p>", { headers: { "content-type": "text/html" } }),
+    );
+    const computer: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: async (input) => {
+        if (input.path !== "/api/canvas/design-run") return fetchPage(input);
+        tickets += 1;
+        const request = JSON.parse(String(input.body)) as { readonly versionId: string };
+        return Response.json({
+          kind: "ready",
+          canvasId: CANVAS_ID,
+          versionId: request.versionId,
+          blockId: "inline-visual",
+          page: `/api/canvas/design-page?ticket=${String(tickets).padStart(43, "T")}`,
+        });
+      },
+    };
+    const draw = async (preference: "light" | "dark", visible = true, versionId = VERSION_ID) => {
+      clientState.canvasVersion = {
+        versionId,
+        canvasId: CANVAS_ID,
+        definition: {
+          title: "Comparison",
+          provenance: { mode: "code", threadId: THREAD_ID },
+          blocks: [
+            {
+              kind: "design",
+              blockId: "inline-visual",
+              size: "document",
+              title: "Comparison",
+              runsScript: true,
+            },
+          ],
+        },
+      };
+      await act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference,
+            children: createElement(ThreadInlineCanvases, {
+              transport: computer,
+              origin: "https://computer.test",
+              mode: "code",
+              threadId: THREAD_ID,
+              projectId: PROJECT_ID,
+              canMutate: false,
+              refreshKey: versionId,
+              onOpenCanvases: () => undefined,
+              children: visible ? createElement(ThreadCanvasSlot) : false,
+            }),
+          }),
+        );
+      });
+    };
+    const find = (part: "frame" | "stop" | "run") =>
+      container.querySelector<HTMLElement>(
+        `[data-testid="mobile-canvas-visual-${part}-inline-visual"]`,
+      );
+    const press = async (part: "stop" | "run") => {
+      const button = find(part);
+      if (!button) throw new Error(`Missing visual ${part} control`);
+      await act(async () => button.click());
+    };
+    return { container, draw, find, press, fetchPage, tickets: () => tickets, root };
+  }
+
+  it("starts a chromeless reply once and keeps it stopped through theme changes and recycled rows until Run", async () => {
+    const visual = visualReply();
+    await visual.draw("light");
+    expect(visual.tickets()).toBe(1);
+    expect(visual.container.textContent).toContain("Running");
+    expect(visual.container.textContent).not.toContain("Comparison");
+    expect(visual.find("stop")?.getAttribute("aria-label")).toBe("Stop Comparison");
+    expect(visual.find("frame")?.contains(visual.find("stop"))).toBe(false);
+    const lateFailure = failPage;
+    await visual.press("stop");
+    expect(visual.find("frame")).toBeNull();
+    expect(visual.find("run")?.textContent).toBe("Run");
+    await visual.draw("dark");
+    await visual.draw("dark", false);
+    await visual.draw("dark");
+    expect(visual.tickets()).toBe(1);
+    await visual.press("run");
+    expect(visual.tickets()).toBe(2);
+    await act(async () => lateFailure?.());
+    expect(visual.find("frame")).not.toBeNull();
+    await visual.press("stop");
+    await visual.draw("dark", true, "00000000-0000-4000-8000-000000000898");
+    expect(visual.tickets()).toBe(3);
+    expect(visual.find("frame")).not.toBeNull();
+    await act(async () => visual.root.unmount());
+  });
+
+  it("cancels a pending visual and ignores a late response after a fresh Run", async () => {
+    const visual = visualReply();
+    const pending = Promise.withResolvers<Response>();
+    visual.fetchPage.mockReturnValueOnce(pending.promise);
+    await visual.draw("light");
+    await visual.press("stop");
+    expect(visual.fetchPage.mock.calls[0]?.[0].signal?.aborted).toBe(true);
+    await visual.press("run");
+    await act(async () => pending.resolve(new Response("", { status: 403 })));
+    expect(visual.find("frame")).not.toBeNull();
+    expect(visual.tickets()).toBe(2);
+    await act(async () => visual.root.unmount());
+  });
+
+  it("shows page and WebView failures outside the visual and retries with a fresh ticket only on request", async () => {
+    const visual = visualReply();
+    visual.fetchPage.mockResolvedValueOnce(new Response("", { status: 403 }));
+    await visual.draw("light");
+    expect(visual.container.textContent).toContain("The computer refused this visual preview.");
+    expect(visual.find("run")?.textContent).toBe("Run again");
+    await visual.draw("dark");
+    expect(visual.tickets()).toBe(1);
+    await visual.press("run");
+    expect(visual.find("frame")).not.toBeNull();
+    const failure = failPage;
+    await act(async () => failure?.());
+    expect(visual.find("frame")).toBeNull();
+    expect(visual.container.textContent).toContain("Could not load this visual");
+    await visual.press("run");
+    await act(async () => failure?.());
+    expect(visual.find("frame")).not.toBeNull();
+    expect(visual.tickets()).toBe(3);
+    await act(async () => visual.root.unmount());
   });
 
   it("enqueues inline choice answers onto the owning thread only on Send and locks choices whose provenance mismatches", async () => {

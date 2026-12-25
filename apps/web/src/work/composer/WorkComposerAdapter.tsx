@@ -70,7 +70,10 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ComposerModelPicker } from "../../providers/ComposerModelPicker";
+import {
+  ComposerModelPicker,
+  type ComposerAgentsChoice,
+} from "../../providers/ComposerModelPicker";
 import { providerFamilyForThread } from "../../providers/providerFamily";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -142,6 +145,8 @@ export interface WorkComposerAdapterProps {
   readonly foot?: ReactNode;
   readonly folderControl?: ReactNode;
   readonly createFromControl?: ReactNode;
+  /** The new thread's choice of its agents' model, for the picker's Agents row. */
+  readonly agentsChoice?: ComposerAgentsChoice | undefined;
   readonly onCancel: () => void;
   readonly creating?: boolean;
   readonly errorMessage?: string;
@@ -825,7 +830,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 <ComposerModelPicker
                   ariaLabel="Provider and model"
                   groups={props.providerGroups}
-                  draftScope={{ mode: "work", projectId: props.projectId }}
+                  projectScope={{ mode: "work", projectId: props.projectId }}
                   menuSide="bottom"
                   disabled={props.creating === true || submitting}
                   modelOptionValues={modelOptionValues}
@@ -836,6 +841,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                     setOptionState({ key: modelKey, values });
                   }}
                   onSelect={props.onSelectProvider}
+                  agentsChoice={props.agentsChoice}
                   {...(props.onOpenSettings === undefined
                     ? {}
                     : { onOpenSettings: props.onOpenSettings })}

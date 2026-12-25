@@ -53,6 +53,7 @@ export interface AddRepositoryToComputerDialogProps {
   /** Selectable local Code Projects, when opened from a paired computer's Code surface. */
   readonly localProjects?: ReadonlyArray<CodeProjectSummary>;
   readonly destinations: ReadonlyArray<BootstrapDestinationTarget>;
+  readonly loadingDestinations?: boolean;
   readonly initialDestinationHostId?: HostId;
   readonly sourceBootstrapClient?: RepositoryBootstrapClient;
   readonly sourceBootstrapPort?: RepositoryBootstrapClientOptions;
@@ -138,26 +139,11 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         : createRepositoryBootstrapClient(props.sourceBootstrapPort)),
     [props.sourceBootstrapClient, props.sourceBootstrapPort],
   );
-  const destinationClientsRef = useRef(
-    new WeakMap<RepositoryBootstrapClientOptions, RepositoryBootstrapClient>(),
-  );
-  const resolveDestinationClient = (
-    target: BootstrapDestinationTarget,
-  ): RepositoryBootstrapClient | undefined => {
-    if (target.bootstrapClient !== undefined) return target.bootstrapClient;
-    if (target.bootstrapPort === undefined) return undefined;
-    let client = destinationClientsRef.current.get(target.bootstrapPort);
-    if (client === undefined) {
-      client = createRepositoryBootstrapClient(target.bootstrapPort);
-      destinationClientsRef.current.set(target.bootstrapPort, client);
-    }
-    return client;
-  };
-
-  const runAbortRef = useRef<AbortController | undefined>(undefined);
   const activeRunTargetRef = useRef<
     | {
         readonly client: RepositoryBootstrapClient;
+        readonly controller: AbortController;
+        readonly ensureCurrent: () => boolean;
         readonly operationId: RepositoryBootstrapOperationId;
       }
     | undefined
@@ -223,9 +209,16 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
     selectedHostId,
   ]);
 
-  // Inspect the selected local Code Project whenever it changes while open.
+  // Inspect a local repository only after a computer admits this window.
+  const hasDestination = eligibleDestinations.length > 0;
   useEffect(() => {
-    if (!props.open || activeProject === undefined || resolvedSourceClient === undefined) return;
+    if (
+      !props.open ||
+      !hasDestination ||
+      activeProject === undefined ||
+      resolvedSourceClient === undefined
+    )
+      return;
     const projectKey = String(activeProject.id);
     if (lastInspectedProjectIdRef.current === projectKey) return;
     lastInspectedProjectIdRef.current = projectKey;
@@ -266,12 +259,17 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         lastInspectedProjectIdRef.current = undefined;
       }
     };
-  }, [props.open, activeProject?.id, resolvedSourceClient]);
+  }, [props.open, hasDestination, activeProject?.id, resolvedSourceClient]);
+
+  // A reconnect can change the session before the next request finishes.
+  useEffect(() => {
+    activeRunTargetRef.current?.ensureCurrent();
+  }, [props.destinations]);
 
   // Clean up any in-flight client abort when unmounting.
   useEffect(
     () => () => {
-      runAbortRef.current?.abort();
+      activeRunTargetRef.current?.controller.abort();
     },
     [],
   );
@@ -318,11 +316,11 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
 
   async function handleCancelRun(): Promise<void> {
     const active = activeRunTargetRef.current;
-    runAbortRef.current?.abort();
-    if (active !== undefined) {
+    if (active?.ensureCurrent()) {
+      active.controller.abort();
       await active.client.cancelClone({ operationId: active.operationId }).catch(() => undefined);
     }
-    activeRunTargetRef.current = undefined;
+    if (activeRunTargetRef.current === active) activeRunTargetRef.current = undefined;
     setPhase({ kind: "idle" });
   }
 
@@ -343,13 +341,28 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
     ) {
       return;
     }
-    const destinationClient = resolveDestinationClient(activeDestination);
-    if (destinationClient === undefined || resolvedRemoteUrl === undefined) return;
-
+    if (resolvedRemoteUrl === undefined) return;
+    const destinationClient = activeDestination.bootstrapClient;
     const controller = new AbortController();
-    runAbortRef.current = controller;
+    const ensureCurrent = () => {
+      if (controller.signal.aborted) return false;
+      if (activeDestination.sessionCurrent()) return true;
+      controller.abort();
+      setPhase({
+        kind: "failed",
+        code: "unavailable",
+        message: "The paired session changed. Check the destination folder before trying again.",
+      });
+      return false;
+    };
+    if (!ensureCurrent()) return;
     const operationId = decodeRepositoryBootstrapOperationId(globalThis.crypto.randomUUID());
-    activeRunTargetRef.current = { client: destinationClient, operationId };
+    activeRunTargetRef.current = {
+      client: destinationClient,
+      operationId,
+      controller,
+      ensureCurrent,
+    };
 
     const targetFolder = destinationPath.trim();
     const projectName = inspectData?.repositoryName ?? activeProject.name;
@@ -378,10 +391,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
 
       let currentOp = started.operation;
       while (currentOp.state === "cloning") {
-        if (controller.signal.aborted) {
-          setPhase({ kind: "idle" });
-          return;
-        }
+        if (!ensureCurrent()) return;
         setPhase({
           kind: "running",
           stage: "cloning",
@@ -391,14 +401,12 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
             `Cloning ${projectName} onto ${activeDestination.displayName}…`,
         });
         await sleepOrAbort(CLONE_POLL_INTERVAL_MS, controller.signal);
-        if (controller.signal.aborted) {
-          setPhase({ kind: "idle" });
-          return;
-        }
+        if (!ensureCurrent()) return;
         const polled = await destinationClient.cloneStatus({ operationId }, controller.signal);
         currentOp = polled.operation;
       }
 
+      if (!ensureCurrent()) return;
       if (currentOp.state === "cancelled") {
         setPhase({ kind: "idle" });
         return;
@@ -428,6 +436,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         receiptId: currentOp.receiptId,
         hostId: LOCAL_HOST_ID,
       });
+      if (!ensureCurrent()) return;
       if (created.kind !== "code-project-created") {
         setPhase({
           kind: "failed",
@@ -451,7 +460,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         let batchBytes = 0;
 
         const flushBatch = async () => {
-          if (batch.length === 0) return;
+          if (batch.length === 0 || !ensureCurrent()) return;
           const sending = batch;
           batch = [];
           batchBytes = 0;
@@ -476,6 +485,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         };
 
         for (let index = 0; index < tickedPaths.length; index += 1) {
+          if (!ensureCurrent()) return;
           const relativePath = tickedPaths[index];
           if (relativePath === undefined) continue;
           setPhase({
@@ -503,6 +513,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
           }
         }
         await flushBatch();
+        if (!ensureCurrent()) return;
 
         if (failedAll.length > 0) {
           setPhase({
@@ -519,10 +530,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
       props.onCompleted?.(completedResult);
       props.onClose();
     } catch (error: unknown) {
-      if (controller.signal.aborted) {
-        setPhase({ kind: "idle" });
-        return;
-      }
+      if (!ensureCurrent()) return;
       if (error instanceof RepositoryBootstrapClientFailure) {
         setPhase({ kind: "failed", code: error.code, message: error.message });
       } else {
@@ -536,8 +544,8 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         });
       }
     } finally {
-      activeRunTargetRef.current = undefined;
-      runAbortRef.current = undefined;
+      if (activeRunTargetRef.current?.controller === controller)
+        activeRunTargetRef.current = undefined;
     }
   }
 
@@ -577,7 +585,11 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         {...(eligibleDestinations.length === 0 ? { onClose: handleCloseRequest } : {})}
       />
 
-      {eligibleDestinations.length === 0 ? (
+      {props.loadingDestinations ? (
+        <div className="repo-bootstrap-dialog__empty" role="status">
+          Checking paired computers…
+        </div>
+      ) : eligibleDestinations.length === 0 ? (
         <OctantAlert tone="warning">
           No eligible paired computer is connected. Pair with a computer as its own person before
           cloning repositories there.

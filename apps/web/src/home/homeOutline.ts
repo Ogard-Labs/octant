@@ -3,6 +3,7 @@ import { homeSectionsOf } from "@octant/domain/home-sections";
 import type { HomeSources } from "../app/homeStart";
 import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequests";
 import type { HomeOutlineProps } from "../surface/SurfaceLoading";
+import { promisedRequests } from "./homeCounts";
 
 const NO_HOME_CHOICES: HomeCardCustomization = { order: [], visibility: [] };
 
@@ -14,20 +15,32 @@ export function homeChoicesOf(sources: Pick<HomeSources, "settings">): HomeCardC
   return sources.settings?.homeCards ?? NO_HOME_CHOICES;
 }
 
+type PairedSources = Pick<
+  HomeSources,
+  "otherComputerAsks" | "pairedWaiting" | "pairedRequestsUnavailable"
+>;
+
 /**
  * How many requests Needs you will list, from the window's own read of them
- * and what the person's other computers hold; undefined while that read has
- * not answered, or was refused.
+ * and what waits on the person's other computers; undefined while that read
+ * has not answered, or was refused, and while none is listed but a computer
+ * could not be asked.
  */
 export function waitingRequestCount(
   shared: SharedPendingRequestRead | undefined,
-  otherComputerAsks: HomeSources["otherComputerAsks"] = [],
+  paired: Partial<PairedSources> = {},
 ): number | undefined {
-  // A window with nothing to read them through has none to list.
-  if (shared === undefined) return otherComputerAsks.length;
-  if (shared.read.status !== "ready" || shared.read.unavailable === true) return undefined;
-  const { asks, requests, workflowQuestions } = shared.read;
-  return requests.length + workflowQuestions.length + asks.length + otherComputerAsks.length;
+  // A request kept from a computer that no longer answers is not listed.
+  let count =
+    (paired.otherComputerAsks ?? []).filter((ask) => !ask.readOnly).length +
+    (paired.pairedWaiting ?? []).length;
+  // A window with nothing to read its own through has none of them to list.
+  if (shared !== undefined) {
+    if (shared.read.status !== "ready" || shared.read.unavailable === true) return undefined;
+    const { asks, requests, workflowQuestions } = shared.read;
+    count += requests.length + workflowQuestions.length + asks.length;
+  }
+  return count === 0 && paired.pairedRequestsUnavailable === true ? undefined : count;
 }
 
 /**
@@ -39,11 +52,11 @@ export function waitingRequestCount(
  * count of threads can say nobody needs an answer while a decision waits.
  */
 export function homeOutline(
-  sources: Pick<HomeSources, "counts" | "otherComputerAsks" | "pendingRequestRead" | "settings">,
+  sources: PairedSources & Pick<HomeSources, "counts" | "pendingRequestRead" | "settings">,
 ): HomeOutlineProps {
   const { counts } = sources;
-  const requests = waitingRequestCount(sources.pendingRequestRead, sources.otherComputerAsks);
-  const waiting = requests ?? counts.needYou;
+  const requests = waitingRequestCount(sources.pendingRequestRead, sources);
+  const waiting = requests ?? promisedRequests(counts);
   const shown = homeSectionsOf(homeChoicesOf(sources)).filter(({ column }) => column === "main");
   return {
     counts,

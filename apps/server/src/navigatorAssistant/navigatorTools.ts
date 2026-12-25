@@ -160,7 +160,7 @@ const HELP = [
   "change-setting takes setting (a key read-settings returned) and value (the whole new value as JSON); the answer says when the value does not fit the setting.",
   `list-projects returns the Projects a thread can start in. start-thread takes project (an id list-projects returned), message (the thread's first message) and optionally title (at most ${String(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)} characters) for one thread, or threads, a list of up to ${String(MAX_NAVIGATOR_START_THREADS)} of those, for several on one card. Once confirmed, each starts in order on the model and access level a new thread in its Project gets; one that cannot start does not stop the others and is not retried. The answer gives each started thread's reference for octant_threads and says why any other did not start.`,
   "open-thread takes reference and shows that thread in the person's window; open-settings takes section and shows that Settings page. Neither asks, since showing changes nothing; use them when the person asks to see something.",
-  "Five Settings pages have a name their section ID does not say: code is Threads, chat-work is Instructions, harness is Model jobs, remote-access is Computers & devices and host is This computer.",
+  "Four Settings pages have a name their section ID does not say: code is Threads, chat-work is Instructions, remote-access is Computers & devices and host is This computer.",
   "Anything else in Settings, such as access levels, limits on agents, providers, grants and updates, is changed by the person in Settings; open the page with open-settings instead of asking.",
 ].join(" ");
 

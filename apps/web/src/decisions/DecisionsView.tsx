@@ -5,6 +5,8 @@ import type {
   ThreadPendingRequest,
   WaitingAsk,
 } from "@octant/contracts/pending-requests";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useState, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import type { DecisionAccess, PairedDecisions } from "./decisionAccess";
@@ -32,6 +34,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { ArrowUpRight, Clock, Ellipsis, X } from "../ui/icons";
+import { StatusMark } from "../ui/StatusMark";
 import "../styles/inbox.css";
 import "./decisions.css";
 
@@ -145,10 +148,44 @@ export function PairedDecisionCards({
   readonly paired: PairedDecisions;
   readonly now: number;
 }) {
+  const { retry } = paired;
   return (
     <section aria-label="Other computers" className="decisions-view__group">
       <h2 className="oct-section-label">Other computers</h2>
-      {paired.asks.map(({ hostId, computer, request, readOnly }) => {
+      {paired.failures?.map(({ hostId, computer }) => (
+        <OctantEmpty
+          key={hostId}
+          state="warning"
+          title={`Couldn't load requests from ${computer}`}
+          {...(retry ? { action: { label: "Try again", onClick: () => retry(hostId) } } : {})}
+        />
+      ))}
+      {paired.waiting?.map(({ hostId, computer, threadId, title, awaitingKind }) => {
+        const state =
+          awaitingKind === undefined
+            ? WORK_GROUP_PRESENTATION["needs-you"]
+            : ASK_PRESENTATION[awaitingKind];
+        return (
+          <OctantCard key={hostId + ":" + threadId} className="inbox-card decisions-view__card">
+            <div className="decisions-view__origin oct-meta">
+              <DecisionThreadLabel title={title} onOpen={() => paired.onOpen(hostId, threadId)} />
+              <span className="decisions-view__context" title={computer}>
+                {computer}
+              </span>
+            </div>
+            <p className="oct-meta inbox-view__reason">
+              <StatusMark state={state} />
+              {state.label}
+            </p>
+          </OctantCard>
+        );
+      })}
+      {paired.asks.map(({ hostId, computer, request, readOnly, unavailable }) => {
+        if (
+          readOnly &&
+          paired.waiting?.some((row) => row.hostId === hostId && row.threadId === request.threadId)
+        )
+          return null;
         const id = "askId" in request ? waitingAskKey(request) : pendingRequestKey(request);
         const until = "deferredUntil" in request ? request.deferredUntil : undefined;
         const openThread = () => paired.onOpen(hostId, request.threadId);
@@ -164,7 +201,7 @@ export function PairedDecisionCards({
               </span>
             </div>
             {readOnly ? (
-              <p className="oct-meta">Not connected</p>
+              <p className="oct-meta">{unavailable ? "Requests unavailable" : "Not connected"}</p>
             ) : (
               <>
                 <p className="oct-row-label">{request.text}</p>

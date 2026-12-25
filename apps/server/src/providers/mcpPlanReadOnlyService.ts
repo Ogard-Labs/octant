@@ -34,7 +34,7 @@ export interface McpPlanReadOnlyServiceDependencies {
 }
 
 /**
- * The MCP servers a person marked "Read-only — allowed in Plan", per server
+ * The MCP servers a person marked "Read-only — allowed with Plan access", per server
  * and per host. A Plan session of Claude Code, Codex or OpenCode starts the
  * provider's own servers this list names and no other; a server's own
  * `readOnlyHint` never adds one. Every mark and unmark is journaled with who
@@ -78,7 +78,10 @@ export class McpPlanReadOnlyService {
   /** `actor` is the paired device that asked; absent, the change is the local person's. */
   change(command: McpPlanReadOnlyCommand, actor?: EventActor): McpPlanReadOnlyResult {
     if (command.expectedVersion !== this.#version) {
-      return refused("stale-version", "The servers allowed in Plan changed since you read them.");
+      return refused(
+        "stale-version",
+        "The servers allowed with Plan access changed since you read them.",
+      );
     }
     const marked = this.#servers.some(
       (server) => server.provider === command.provider && server.serverName === command.serverName,
@@ -113,7 +116,10 @@ export class McpPlanReadOnlyService {
       });
     } catch (error) {
       if (error instanceof ConcurrencyConflict) {
-        return refused("stale-version", "The servers allowed in Plan changed since you read them.");
+        return refused(
+          "stale-version",
+          "The servers allowed with Plan access changed since you read them.",
+        );
       }
       throw error;
     }

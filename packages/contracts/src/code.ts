@@ -28,6 +28,7 @@ import { LinearIssueContextRequest } from "./linearIssueContext";
 import { BindingReceiptId, BindingRevisionId, ProjectFolderPath, ProjectId } from "./projects";
 import {
   CoordinatorBounds,
+  CoordinatorChoices,
   CoordinatorOpenWorkerLimit,
   CoordinatorStartingByProject,
   CoordinatorWorkerListing,
@@ -36,6 +37,7 @@ import {
   CoordinatorWorkerChoice,
   CoordinatorWorkerLevel,
 } from "./coordinator";
+import { ReviewFlowName, ReviewFlowsByProject } from "./reviewFlowNames";
 import { AutoReviewer, ShieldModelChoice } from "./shield";
 import { ThreadWorkingDirectory, ProjectWorkingFolderId } from "./workingDirectory";
 import {
@@ -49,6 +51,7 @@ import {
 } from "./providers";
 import { UsageResumeThreadState } from "./usageResume";
 import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
+import { ThreadHelperModel } from "./threadHelperModel";
 import { BrowserProfileChoice } from "./projectBrowser";
 import { OfferedExtensionIds } from "./extensionIdentity";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
@@ -325,11 +328,9 @@ export const CodeCheckoutIdentity = Schema.Union([
 export type CodeCheckoutIdentity = typeof CodeCheckoutIdentity.Type;
 
 /**
- * The user-confirmed delivery outcome a Code thread is objectively working
- * toward. Ordered from least to most ambitious: an investigation result, a
- * local implementation, an opened pull request, and a merged pull request.
- * The kind is suggested from the creation prompt but only ever set by explicit
- * user confirmation; agents may propose a change but never redefine it.
+ * Historical values remain readable on the wire and in journals. New clients
+ * write the neutral local value for compatibility. Only repository, branch
+ * and remote facts are used to perform Git operations.
  */
 export const CodeDeliveryOutcomeKind = Schema.Literals([
   "investigation-result",
@@ -339,11 +340,7 @@ export const CodeDeliveryOutcomeKind = Schema.Literals([
 ]);
 export type CodeDeliveryOutcomeKind = typeof CodeDeliveryOutcomeKind.Type;
 
-/**
- * A pending, agent-authored proposal to change the confirmed outcome kind. It
- * is advisory only: it never mutates the confirmed outcome and is cleared once
- * the user confirms or rejects it.
- */
+/** Old proposals are inert and retained for replay. */
 export const CodeDeliveryOutcomeProposal = Schema.Struct({
   outcomeKind: CodeDeliveryOutcomeKind,
   rationale: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024))),
@@ -362,18 +359,7 @@ export const CodeDeliveryTarget = Schema.Struct({
 });
 export type CodeDeliveryTarget = typeof CodeDeliveryTarget.Type;
 
-/**
- * Delivery outcome kinds were introduced after Code threads already persisted
- * delivery targets, so historical `code.thread-created@1` / `code.thread-updated@1`
- * events embed a target with no `outcomeKind`. Replaying those journals must
- * never fail. We default the missing kind to `local-implementation` — the
- * neutral outcome the suggestion policy also falls back to — so a pre-outcome
- * thread decodes as targeting the committed work it already carried a branch
- * and remote for, without ever fabricating a PR-level outcome the user never
- * confirmed. This default only applies on replay of pre-outcome events: every
- * new write always stamps an explicitly confirmed `outcomeKind`, and the live
- * `CodeDeliveryTarget` contract keeps the field required.
- */
+/** Pre-outcome journals decode to the same neutral value new clients use. */
 export const CODE_DELIVERY_OUTCOME_REPLAY_DEFAULT =
   "local-implementation" as const satisfies CodeDeliveryOutcomeKind;
 
@@ -493,6 +479,12 @@ export const CodeThread = Schema.Struct({
    */
   usageLimitHandoff: Schema.optional(ThreadUsageLimitHandoff),
   /**
+   * The person's choice of which model this thread's helpers run on; see
+   * {@link ThreadHelperModel}. Absent, the thread follows Settings. Never set
+   * on a coordinator or a worker, and not read while a thread is one.
+   */
+  helperModel: Schema.optional(ThreadHelperModel),
+  /**
    * How this thread delivers documents: absent until the person chooses (it
    * delivers Canvases meanwhile). `native-artifacts` is the person's choice to
    * publish with the provider's own artifact tool instead; see
@@ -534,6 +526,13 @@ export const CodeThread = Schema.Struct({
    */
   coordinatorWorkerLevel: Schema.optional(CoordinatorWorkerLevel),
   /**
+   * What a coordinator a person made keeps for itself: its own models for a
+   * model role, review flows off, and its default flow; see
+   * {@link CoordinatorChoices}. Absent, it follows the Project in all three.
+   * Only a person sets it, and Stop coordinating drops it with the role.
+   */
+  coordinatorChoices: Schema.optional(CoordinatorChoices),
+  /**
    * The coordinator that started this worker thread, recorded by the host at
    * creation and never changed. No wire command can set it.
    */
@@ -544,6 +543,14 @@ export const CodeThread = Schema.Struct({
    * and the host started it on the next model). No wire command can set it.
    */
   coordinatorChoice: Schema.optional(CoordinatorWorkerChoice),
+  /**
+   * The review flow this worker was started with, by the name Settings held
+   * for it then. Recorded by the host at creation and never changed, so the
+   * worker keeps it after Stop coordinating as it keeps its lineage. Absent on
+   * a worker started without one and on every other thread. No wire command
+   * can set it.
+   */
+  coordinatorFlow: Schema.optional(ReviewFlowName),
   /**
    * The person's **Wake when a message arrives** switch: an idle thread with
    * it on starts one host turn to carry an admitted agent message. Absent is
@@ -566,10 +573,8 @@ export const CodeThread = Schema.Struct({
   /** A pin, a rename or a snooze is not activity; see {@link ThreadActivityFields}. */
   ...ThreadActivityFields,
   /**
-   * The person's override: when a person marked this thread Done whatever its
-   * delivery target says. It never touches `deliveryTarget`, so a thread whose
-   * target was objectively satisfied and one a person closed stay apart in
-   * the journal. Absent on every thread nobody marked.
+   * Legacy explicit mark kept until a person reopens the thread. New
+   * clients use Settle and never infer a mark from Git or a finished turn.
    */
   markedDoneAt: Schema.optional(UtcTimestamp),
   /**
@@ -1023,7 +1028,7 @@ export const CodeSettings = Schema.Struct({
    */
   shieldModel: Schema.optional(ShieldModelChoice),
   /**
-   * Settings › Agents & coordinators › Starting workers. Absent is
+   * Settings › Orchestration › Coordinators › Starting workers. Absent is
    * `start-without-asking`; `propose-for-approval` turns a coordinator's
    * `start` into a proposal a person approves.
    */
@@ -1034,12 +1039,17 @@ export const CodeSettings = Schema.Struct({
    */
   coordinatorStartingByProject: Schema.optional(CoordinatorStartingByProject),
   /**
-   * Settings › Agents & coordinators › Show workers. Absent is off for both the
+   * Settings › Orchestration › Coordinators › Show workers. Absent is off for both the
    * sidebar and the board.
    */
   coordinatorWorkerListing: Schema.optional(CoordinatorWorkerListing),
   /** Per-Project overrides of {@link coordinatorWorkerListing}; a Project not listed uses Settings. */
   coordinatorWorkerListingByProject: Schema.optional(CoordinatorWorkerListingByProject),
+  /**
+   * Each Code Project's own Review flows choice, keyed by Project id. Off is
+   * the only stored value; a Project not listed uses Settings.
+   */
+  reviewFlowsByProject: Schema.optional(ReviewFlowsByProject),
   /** How many open workers one coordinator may have; absent is the default. */
   coordinatorOpenWorkerLimit: Schema.optional(CoordinatorOpenWorkerLimit),
   /**
@@ -1211,6 +1221,12 @@ export const CreateManagedCodeThreadCommand = Schema.Struct({
   linearIssueContext: Schema.optional(LinearIssueContextRequest),
   /** A terminal session in the Project's folder the thread starts from. */
   terminalSession: Schema.optional(TerminalSessionImportRequest),
+  /**
+   * The person's choice for this thread's helpers, made on the start screen
+   * beside its model. Only a person may send it, and the host checks it as a
+   * later change.
+   */
+  helperModel: Schema.optional(ThreadHelperModel),
 })
 
   .check(
@@ -1496,6 +1512,8 @@ export const CodeCommand = Schema.Union([
     coordinatorWorkerListing: Schema.optional(CoordinatorWorkerListing),
     /** Absent keeps the stored overrides; a present map replaces them. */
     coordinatorWorkerListingByProject: Schema.optional(CoordinatorWorkerListingByProject),
+    /** Absent keeps the stored choices; a present map replaces them. */
+    reviewFlowsByProject: Schema.optional(ReviewFlowsByProject),
     /** Absent keeps the stored limit. */
     coordinatorOpenWorkerLimit: Schema.optional(CoordinatorOpenWorkerLimit),
     /** Absent keeps the stored choice. */
@@ -1542,6 +1560,17 @@ export const CodeCommand = Schema.Union([
     ...CodeThreadCommandFields,
     bounds: CoordinatorBounds,
   }) /**
+   * A coordinator's own choices: its models for a model role, review flows
+   * off, and its default flow. Only a person at a local window or a device
+   * they paired sends it; no agent does. The choices replace the stored ones,
+   * so a part left out returns to the Project's. Refused on the Project
+   * conversation and on a designated planner, which keep none.
+   */,
+  Schema.Struct({
+    kind: Schema.Literal("set-code-thread-coordinator-choices"),
+    ...CodeThreadCommandFields,
+    choices: CoordinatorChoices,
+  }) /**
    * A coordinator's host-checked "done when" condition; only a person at a
    * local window or person-paired device may set or clear it. Leaving
    * `doneWhen` out clears the condition.
@@ -1566,6 +1595,16 @@ export const CodeCommand = Schema.Union([
     ...CodeThreadCommandFields,
     continueAfterRestart: Schema.Boolean,
   }) /**
+   * The person's choice of which model this thread's helpers run on. Leaving
+   * `helperModel` out returns the thread to Settings. Only a person sends it,
+   * at a window or on a device they paired; no agent does. Refused on a
+   * coordinator and on a worker.
+   */,
+  Schema.Struct({
+    kind: Schema.Literal("set-code-thread-helper-model"),
+    ...CodeThreadCommandFields,
+    helperModel: Schema.optional(ThreadHelperModel),
+  }) /**
    * Put a finished thread away without archiving it. The host refuses while a
    * turn is running or the thread waits on the person, so a thread never
    * disappears with work in flight.
@@ -1585,7 +1624,7 @@ export const CodeCommand = Schema.Union([
     /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
     ...ThreadReopenFields,
   }) /**
-   * A person marks the Code thread Done whatever its delivery target says.
+   * Older clients and Undo can restore a person's original Done mark.
    * Only a person may send it: the host refuses it from a routine or anything
    * else acting as the host, and no provider tool can send it.
    */,
@@ -1752,19 +1791,6 @@ export const CodeCommand = Schema.Union([
     ...CodeThreadCommandFields,
     workingDirectory: ThreadWorkingDirectory,
     workingFolderId: Schema.optional(ProjectWorkingFolderId),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("propose-code-delivery-outcome"),
-    ...CodeThreadCommandFields,
-    outcomeKind: CodeDeliveryOutcomeKind,
-    rationale: Schema.optional(
-      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024)),
-    ),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("confirm-code-delivery-outcome"),
-    ...CodeThreadCommandFields,
-    outcomeKind: CodeDeliveryOutcomeKind,
   }) /**
    * Opts this thread into resuming a usage-limited provider turn when the
    * provider's declared reset arrives. The server reads the limit and reset

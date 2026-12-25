@@ -1531,6 +1531,31 @@ describe("remote route policy", () => {
       expect(remote.inspect(denied).kind).toBe("reject");
   });
 
+  it("forwards review flows reads and changes like the host model roles, outside the restricted device catalogue", () => {
+    const path = "/api/review-flows";
+    const remote = createRemoteRoutePolicy({ origin });
+    const change = { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" };
+    for (const allowed of [request(path), request(path, change)]) {
+      expect(remote.inspect(allowed)).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+        maxBodyBytes: 512 * 1_024,
+        maxResponseBytes: 1_048_576,
+      });
+      // No catalogued action: the product dispatch refuses every session but
+      // a device the host's own person paired.
+      expect(classifyProductAction(allowed)).toBeUndefined();
+    }
+    for (const denied of [
+      request(path, { method: "DELETE" }),
+      request(path, { ...change, method: "POST" }),
+      request(path, { ...change, headers: { "content-type": "text/plain" } }),
+      request(path + "?version=1"),
+      request(path + "/commands", change),
+    ])
+      expect(remote.inspect(denied).kind).toBe("reject");
+  });
+
   it("forwards a thread's network access rules and answers for the product dispatch to judge", () => {
     const routePolicy = createRemoteRoutePolicy({ origin });
     const path = "/api/native-harness/egress/threads/00000000-0000-4000-8000-000000000020";

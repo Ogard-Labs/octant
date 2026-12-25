@@ -763,16 +763,13 @@ describe("CodeThreadMetadataService projection", () => {
     expect(metadata.recovery).toEqual({ kind: "ok" });
     expect(metadata.rebuiltFromJournal).toBe(true);
 
-    // An open PR matching the delivery branch, with no outstanding child work
-    // beyond the active child agent, keeps an opened-pr target waiting on the
-    // child, never falsely done.
-    expect(metadata.deliverySatisfaction).toBe("waiting");
+    expect(metadata.deliverySatisfaction).toBe("pending");
 
     // The whole view round-trips through the strict contract decoder.
     expect(decodeCodeThreadOperationalMetadataView(view)).toEqual(view);
   });
 
-  it("marks an opened-pr target done when its PR is fresh and matches with no child work", async () => {
+  it("keeps a matching fresh PR as evidence without closing the thread", async () => {
     const fixture = serviceFixture({
       github: () =>
         githubObserved({
@@ -791,7 +788,7 @@ describe("CodeThreadMetadataService projection", () => {
 
     const view = await fixture.service.project([input()]);
 
-    expect(view.threads[0]!.deliverySatisfaction).toBe("done");
+    expect(view.threads[0]!.deliverySatisfaction).toBe("pending");
   });
 
   it("excludes archived threads from the projection", async () => {
@@ -824,7 +821,7 @@ describe("CodeThreadMetadataService staleness", () => {
         }),
     });
     const first = await fresh.service.project([input()]);
-    expect(first.threads[0]!.deliverySatisfaction).toBe("done");
+    expect(first.threads[0]!.deliverySatisfaction).toBe("pending");
 
     const offline = serviceFixture({ github: () => ({ status: "unavailable" }) });
     const second = await offline.service.project([input()], first);
@@ -845,10 +842,10 @@ describe("CodeThreadMetadataService staleness", () => {
     expect(metadata.checks.freshness).toBe("stale");
     expect(metadata.reviewState.freshness).toBe("stale");
     // Stale GitHub metadata can never satisfy a PR delivery target.
-    expect(metadata.deliverySatisfaction).toBe("waiting");
+    expect(metadata.deliverySatisfaction).toBe("pending");
   });
 
-  it("treats a PR delivery target with unrefreshable GitHub and no prior PR as waiting", async () => {
+  it("does not infer waiting from unavailable GitHub evidence", async () => {
     const fixture = serviceFixture({ github: () => ({ status: "unavailable" }) });
 
     const view = await fixture.service.project([input()]);
@@ -856,10 +853,10 @@ describe("CodeThreadMetadataService staleness", () => {
 
     expect(metadata.githubFreshness).toBe("stale");
     expect(metadata.linkedPullRequest).toEqual({ kind: "none", freshness: "stale" });
-    expect(metadata.deliverySatisfaction).toBe("waiting");
+    expect(metadata.deliverySatisfaction).toBe("pending");
   });
 
-  it("reports a thread a person marked Done as done though its delivery target is unmet, and as waiting again without the mark", async () => {
+  it("respects only a legacy explicit mark until it is reopened", async () => {
     const fixture = serviceFixture({ github: () => ({ status: "unavailable" }) });
 
     const marked = await fixture.service.project([
@@ -868,7 +865,7 @@ describe("CodeThreadMetadataService staleness", () => {
     const unmarked = await fixture.service.project([input()]);
 
     expect(marked.threads[0]?.deliverySatisfaction).toBe("done");
-    expect(unmarked.threads[0]?.deliverySatisfaction).toBe("waiting");
+    expect(unmarked.threads[0]?.deliverySatisfaction).toBe("pending");
   });
 
   it("throws in the GitHub source are treated as an unrefreshable observation", async () => {
@@ -882,7 +879,7 @@ describe("CodeThreadMetadataService staleness", () => {
     expect(view.threads[0]!.githubFreshness).toBe("stale");
   });
 
-  it("marks the worktree unavailable and a local-implementation target waiting when Git cannot observe", async () => {
+  it("reports unavailable Git without changing thread status", async () => {
     const fixture = serviceFixture({
       git: () => ({ status: "unavailable" }),
     });
@@ -897,7 +894,7 @@ describe("CodeThreadMetadataService staleness", () => {
     expect(metadata.changedFiles).not.toHaveProperty("changedPathCount");
     expect(metadata.changedFiles).not.toHaveProperty("insertions");
     expect(metadata.changedFiles).not.toHaveProperty("deletions");
-    expect(metadata.deliverySatisfaction).toBe("waiting");
+    expect(metadata.deliverySatisfaction).toBe("pending");
   });
 
   it("carries last-known insertion and deletion totals as stale when Git cannot refresh", async () => {
@@ -943,14 +940,14 @@ describe("CodeThreadMetadataService staleness", () => {
     });
   });
 
-  it("keeps a local-implementation target done only with fresh committed, clean work", async () => {
+  it("keeps both clean and dirty checkouts open", async () => {
     const done = serviceFixture({
       git: () => gitObserved({ committedAhead: 1, workingTreeClean: true }),
     });
     const doneView = await done.service.project([
       input({ thread: thread({ outcomeKind: "local-implementation" }) }),
     ]);
-    expect(doneView.threads[0]!.deliverySatisfaction).toBe("done");
+    expect(doneView.threads[0]!.deliverySatisfaction).toBe("pending");
 
     const dirty = serviceFixture({
       git: () => gitObserved({ committedAhead: 1, workingTreeClean: false, changedPathCount: 1 }),
@@ -958,7 +955,7 @@ describe("CodeThreadMetadataService staleness", () => {
     const dirtyView = await dirty.service.project([
       input({ thread: thread({ outcomeKind: "local-implementation" }) }),
     ]);
-    expect(dirtyView.threads[0]!.deliverySatisfaction).toBe("waiting");
+    expect(dirtyView.threads[0]!.deliverySatisfaction).toBe("pending");
   });
 });
 
@@ -1130,15 +1127,17 @@ describe("CodeThreadMetadataService cached GitHub evidence", () => {
 
 describe("CodeThreadMetadataService cached Git observation", () => {
   it("rebuilds stale path and line totals from the same journaled git observation", async () => {
-    const fixture = serviceFixture({
-      git: () => ({ status: "unavailable" }),
-      history: () => ({
-        status: "ok",
-        frames: [frame({ kind: "operation-result", result: journaledGitObserved() }, now)],
-      }),
+    const service = new CodeThreadMetadataService({
+      history: {
+        read: () => ({
+          status: "ok",
+          frames: [frame({ kind: "operation-result", result: journaledGitObserved() }, now)],
+        }),
+      },
     });
 
-    const view = await fixture.service.project([input()]);
+    const view = await service.project([input()]);
+    expect(view.threads[0]!.deliverySatisfaction).toBe("pending");
     expect(view.threads[0]!.changedFiles).toEqual({
       kind: "observed",
       freshness: "stale",
@@ -1196,7 +1195,7 @@ describe("CodeThreadMetadataService investigation-result gating", () => {
     expect(view.threads[0]!.deliverySatisfaction).toBe("pending");
   });
 
-  it("marks an investigation-result target done on a completed provider-turn result", async () => {
+  it("keeps an investigation open after a completed provider turn", async () => {
     const fixture = serviceFixture({
       history: () => ({
         status: "ok",
@@ -1221,10 +1220,10 @@ describe("CodeThreadMetadataService investigation-result gating", () => {
       input({ thread: thread({ outcomeKind: "investigation-result" }) }),
     ]);
 
-    expect(view.threads[0]!.deliverySatisfaction).toBe("done");
+    expect(view.threads[0]!.deliverySatisfaction).toBe("pending");
   });
 
-  it("accepts a completed operation-state only when correlated with a provider turn", async () => {
+  it("keeps a thread open even when a completed operation matches a provider turn", async () => {
     const fixture = serviceFixture({
       history: () => ({
         status: "ok",
@@ -1253,7 +1252,7 @@ describe("CodeThreadMetadataService investigation-result gating", () => {
       input({ thread: thread({ outcomeKind: "investigation-result" }) }),
     ]);
 
-    expect(view.threads[0]!.deliverySatisfaction).toBe("done");
+    expect(view.threads[0]!.deliverySatisfaction).toBe("pending");
   });
 
   it("ignores a completed operation-state uncorrelated with the running provider turn", async () => {
@@ -1417,7 +1416,7 @@ describe("Code thread history summary", () => {
 });
 
 describe("CodeThreadMetadataService child-result acknowledgement gating", () => {
-  it("keeps an opened-pr target waiting while a completed child result is unacknowledged", async () => {
+  it("retains PR evidence while a completed child result is unacknowledged", async () => {
     const fixture = serviceFixture({
       github: () =>
         githubObserved({ pullRequest: matchingPullRequest, checks: "passing", review: "approved" }),
@@ -1444,10 +1443,10 @@ describe("CodeThreadMetadataService child-result acknowledgement gating", () => 
       failed: 0,
       unacknowledgedResults: 1,
     });
-    expect(metadata.deliverySatisfaction).toBe("waiting");
+    expect(metadata.deliverySatisfaction).toBe("pending");
   });
 
-  it("keeps a local-implementation target waiting while a failed child result is unacknowledged", async () => {
+  it("retains checkout evidence while a failed child result is unacknowledged", async () => {
     const fixture = serviceFixture({
       git: () => gitObserved({ committedAhead: 1, workingTreeClean: true }),
       history: () => ({
@@ -1473,7 +1472,7 @@ describe("CodeThreadMetadataService child-result acknowledgement gating", () => 
       failed: 1,
       unacknowledgedResults: 1,
     });
-    expect(metadata.deliverySatisfaction).toBe("waiting");
+    expect(metadata.deliverySatisfaction).toBe("pending");
   });
 });
 

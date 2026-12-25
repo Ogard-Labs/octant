@@ -33,6 +33,7 @@ const BROADEST = [
   "octant_create_video",
   "octant_credential",
   "octant_debug",
+  "octant_document",
   "octant_environment",
   "octant_github",
   "octant_html",
@@ -135,6 +136,19 @@ describe("appToolHostLines", () => {
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("screenshots from a visual review");
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("inline Canvas summary drawn above your reply");
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("reply with only what it does not already say");
+  });
+
+  it("distinguishes interactive replies from reusable artifacts and proof", () => {
+    const lines = appToolHostLines(
+      offered("octant_html", "octant_canvas", "octant_report_finished"),
+    );
+    expect(lines.find((line) => line.tool === "octant_html")?.text).toMatch(
+      /interactive.+preview then render it inline/,
+    );
+    expect(lines.find((line) => line.tool === "octant_canvas")?.text).toContain("artifact");
+    expect(lines.find((line) => line.tool === "octant_report_finished")?.text).toContain(
+      "leaves the thread open",
+    );
   });
 
   it("keeps Project memory to this Project's facts and says nothing of the person's preferences", () => {

@@ -751,7 +751,14 @@ describe("RemoteShellView", () => {
       const settings = await screen.findByRole("region", { name: "Computer settings" });
       expect(within(settings).getByRole("button", { name: "Providers" })).toBeInTheDocument();
       expect(within(settings).queryByRole("button", { name: "Paired devices" })).toBeNull();
-      for (const name of ["Updates", "Sync", "Model jobs", "Threads", "Compaction"])
+      for (const name of [
+        "Updates",
+        "Sync",
+        "Orchestration",
+        "Navigator & background tasks",
+        "Threads",
+        "Compaction",
+      ])
         expect(within(settings).getByRole("button", { name })).toBeInTheDocument();
       expect(within(settings).queryByRole("button", { name: "Extensions" })).toBeNull();
     } finally {
@@ -836,7 +843,7 @@ describe("RemoteShellView", () => {
     }
     render(<PairedShell />);
 
-    await user.click(await screen.findByRole("button", { name: "Revoke this device" }));
+    await user.click(await screen.findByRole("button", { name: "Revoke this device…" }));
     const revokeSelfDialog = await screen.findByRole("dialog", { name: "Revoke this device?" });
     await user.click(within(revokeSelfDialog).getByRole("button", { name: "Revoke device" }));
     expect(await screen.findByText("Pairing entry")).toBeInTheDocument();
@@ -1386,7 +1393,7 @@ describe("RemoteShellView", () => {
     await user.click(opener);
     await user.type(
       await within(code).findByRole("textbox", { name: "First message" }),
-      "Fix the build",
+      "Review this PR, do not merge",
     );
     await user.click(within(code).getByRole("button", { name: "Send" }));
 
@@ -1401,7 +1408,7 @@ describe("RemoteShellView", () => {
           thread: expect.objectContaining({
             projectId: codeProjectId,
             checkoutId: preparedCheckout.id,
-            title: "Fix the build",
+            title: "Review this PR, do not merge",
             executionPolicy: "full-access",
             // The repository the Project is connected to, the remote the host
             // names as the repository's default, and the branch the checkout
@@ -1814,7 +1821,19 @@ describe("RemoteShellView", () => {
       { timeout: 4000 },
     );
 
-    await user.click(await within(settings).findByRole("button", { name: "Model jobs" }));
+    await user.click(await within(settings).findByRole("button", { name: "Orchestration" }));
+    await waitFor(
+      () => {
+        const paths = seen.map((request) => request.path);
+        expect(paths).toContain("/api/native-harness/routing");
+        expect(paths).toContain("/api/agent-run-settings");
+      },
+      { timeout: 4000 },
+    );
+
+    await user.click(
+      await within(settings).findByRole("button", { name: "Navigator & background tasks" }),
+    );
     await waitFor(
       () => {
         const paths = seen.map((request) => request.path);
@@ -1850,7 +1869,8 @@ describe("RemoteShellView", () => {
     const restrictedView = render(<RemoteShellView bridge={restrictedBridge} onReset={vi.fn()} />);
     await screen.findByRole("note", { name: "Only on that computer" });
     expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Model jobs" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Orchestration" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Navigator & background tasks" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Desktop recipes" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Artifacts" })).toBeNull();
     expect(restrictedSeen.map((request) => request.path)).not.toContain(

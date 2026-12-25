@@ -15,7 +15,6 @@ import { computerGroupId, useListFolds } from "../shell/sidebarFolds";
 import { StatusMark } from "../ui/StatusMark";
 import { OctantButton } from "../ui/base/OctantButton";
 
-/** The other computer says that a thread needs the person, not what it asks for. */
 const STATE: Readonly<
   Record<PairedComputerThreadPayload["state"], StatusPresentation | undefined>
 > = {
@@ -23,6 +22,13 @@ const STATE: Readonly<
   "needs-you": { ...ASK_PRESENTATION["user-input"], label: "Needs you" },
   idle: undefined,
 };
+
+/** A thread that needs the person says what it asks for, where its computer names it. */
+function stateOf(payload: PairedComputerThreadPayload): StatusPresentation | undefined {
+  return payload.state === "needs-you" && payload.awaitingKind !== undefined
+    ? ASK_PRESENTATION[payload.awaitingKind]
+    : STATE[payload.state];
+}
 
 /** What a folded computer still says about its threads, the ones that need the person first. */
 const FOLDED_STATES = ["needs-you", "working"] as const;
@@ -97,7 +103,7 @@ export function PairedComputersSidebarGroup(props: {
               id={listId}
             >
               {threads.map((item) => {
-                const state = STATE[item.payload.state];
+                const state = stateOf(item.payload);
                 return (
                   <li key={item.payload.threadId}>
                     <OctantButton

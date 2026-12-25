@@ -357,7 +357,7 @@ export function DataFolderSettings(props: {
               type="button"
               variant="secondary"
             >
-              Move to Trash
+              Move to Trash…
             </OctantButton>
           </div>
         </SettingRow>

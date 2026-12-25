@@ -74,6 +74,8 @@ import type { HomePageContainerProps, HomeThreadStart } from "./HomePageContaine
 import type { HomeSources } from "./homeStart";
 import type { ShellActions } from "./shellActions";
 import { archiveReaderOf } from "./archiveReader";
+import { listedThreadSettle } from "./listedThreadSettle";
+import type { ThreadRestShellActions } from "./threadRestRowActions";
 
 type ProjectController = ReturnType<typeof useProjectController>;
 type ShellController = ReturnType<typeof useShellController>;
@@ -101,7 +103,6 @@ export interface ReaderPagesContainerProps {
     | "createChat"
     | "markChatThreadRead"
     | "markCodeThreadRead"
-    | "markThreadDone"
     | "markWorkThreadRead"
     | "openArchivedThread"
     | "restoreArchivedThread"
@@ -158,7 +159,8 @@ export interface ReaderPagesContainerProps {
     | "loadPendingChecks"
     | "snoozeCodeThread"
     | "tryWorkRestCommand"
-  >;
+  > &
+    ThreadRestShellActions;
   readonly activeProjectId?: ProjectId;
   readonly agentsCenterVisible: boolean;
   readonly allProjects: ProjectController["allProjects"];
@@ -591,9 +593,16 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     pairedRevision,
     selection: props.environmentSelection,
   });
+  // The Board, the Inbox and Active work settle a finished thread as its
+  // sidebar row does, and offer it by what that row says now.
+  const settleListed = useMemo(
+    () => listedThreadSettle(actions, codeNavigationRows, workNavigationRows),
+    [actions, codeNavigationRows, workNavigationRows],
+  );
   const activeWork = useMemo<ActiveWorkViewProps>(
     () => ({
       hosts: activeWorkHosts,
+      settleListed,
       canOpen: canOpenActiveWork,
       onOpen: (host, row) => {
         actions.setAgentsCenterOpen(false);
@@ -608,13 +617,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           row,
         );
       },
-      onMarkDone: actions.markThreadDone,
       onStartThread: () => {
         actions.closeWorkspaceReaders();
         actions.startNewThread();
       },
     }),
-    [actions, activeWorkHosts, onOpenPairedComputerThread],
+    [actions, activeWorkHosts, onOpenPairedComputerThread, settleListed],
   );
   // The Inbox answers the decisions finished turns asked with the same
   // reader and send clients as the Needs you card.
@@ -1078,7 +1086,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           })
         }
         onSelectBoardPullRequest={actions.selectProjectPullRequestIdentity}
-        onMarkThreadDone={actions.markThreadDone}
+        settleListed={settleListed}
         pullRequestBackgroundRefresh={{
           enabledFor: (projectId) =>
             projects.some(

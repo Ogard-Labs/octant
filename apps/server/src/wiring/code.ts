@@ -1,8 +1,13 @@
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
-import { codeProjectHasThreadHistory } from "../persistence/codeProjection";
+import {
+  codeProjectHasThreadHistory,
+  readManagedWorktreeThreads,
+  readSettledCodeThreads,
+} from "../persistence/codeProjection";
 import { hasThreadRecord } from "../code/leftoverCreationSweep";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
+import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { codeThreadTurns } from "../code/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
 import { projectReportsReader } from "../code/projectReports";
@@ -883,6 +888,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "finishedReceipts"
     | "managedWorktreeReceipts"
     | "managedWorktreeSetReceipts"
+    | "nativeHarnessRoutingStore"
     | "threadAwaitsHarnessApproval"
     | "threadFollowUpSuggestions"
     | "threadUnfinishedWork"
@@ -1116,7 +1122,7 @@ export function wireCode(deps: CodeDependencies) {
           hasAutomaticWorktreeCleanup(override.cleanup),
         );
       },
-      threads: () => persistence.readCodeThreads(),
+      threads: () => readManagedWorktreeThreads(persistence.connection),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
       isWorktreeSetThread: async (threadId) =>
@@ -1350,9 +1356,10 @@ export function wireCode(deps: CodeDependencies) {
       intervalSeconds: () =>
         persistence.readCodeSettings()?.settings.worktrees?.backgroundFetchSeconds,
       targets: () => {
-        const threads = persistence
-          .readCodeThreads()
-          .filter((thread) => thread.lifecycle !== "archived");
+        const threadsByProject = Map.groupBy(
+          persistence.readListedCodeThreads("navigation"),
+          (thread) => thread.projectId,
+        );
         return persistence
           .readProjects({ type: "code", lifecycle: "active" })
           .filter(
@@ -1363,9 +1370,7 @@ export function wireCode(deps: CodeDependencies) {
           )
           .flatMap((project) => {
             if (project.type !== "code") return [];
-            const projectThreads = threads.filter(
-              (thread) => String(thread.projectId) === String(project.id),
-            );
+            const projectThreads = threadsByProject.get(project.id) ?? [];
             const remotes = new Set(
               projectThreads.flatMap((thread) =>
                 thread.deliveryTarget.remoteName === undefined
@@ -1374,40 +1379,44 @@ export function wireCode(deps: CodeDependencies) {
               ),
             );
             if (remotes.size === 0) remotes.add("origin");
-            // Confined Git under Strict, read for the Project and each of its
-            // threads, so a Strict thread's repository is never fetched with
-            // the person's own credentials.
-            const strict =
-              resolveProjectStrict(String(project.id)) ||
-              projectThreads.some((thread) => resolveThreadStrict(String(thread.id)));
-            const autoPull =
-              resolveWorktreeSettingsForProject(
-                persistence.readCodeSettings()?.settings.worktrees,
-                project.id,
-              ).autoPullDefaultBranch === true;
-            // The person's Pull of the Project folder queues under the
-            // folder's checkout id, which every thread bound to the folder
-            // shares; with none bound, nothing else queues there.
-            const checkoutId =
-              projectThreads.find(
-                (thread) =>
-                  String(thread.checkoutId) ===
-                  String(
-                    deriveExistingWorktreeCheckoutId({
-                      projectId: thread.projectId,
-                      bindingRevisionId: thread.bindingRevisionId,
-                      repositoryId: thread.repositoryId,
-                      canonicalRoot: project.binding.canonicalRoot,
-                    }),
-                  ),
-              )?.checkoutId ?? project.binding.canonicalRoot;
             return [...remotes].map((remote) => ({
               projectId: project.id,
               checkoutRoot: project.binding.canonicalRoot,
-              checkoutId: String(checkoutId),
               remote,
-              git: strict ? ("confined" as const) : ("host" as const),
-              autoPull,
+              prepare: () => {
+                // Confined Git under Strict, read for the Project and each of its
+                // threads, so a Strict thread's repository is never fetched with
+                // the person's own credentials.
+                const strict =
+                  resolveProjectStrict(String(project.id)) ||
+                  projectThreads.some((thread) => resolveThreadStrict(String(thread.id)));
+                const autoPull =
+                  resolveWorktreeSettingsForProject(
+                    persistence.readCodeSettings()?.settings.worktrees,
+                    project.id,
+                  ).autoPullDefaultBranch === true;
+                // The person's Pull of the Project folder queues under the
+                // folder's checkout id, which every thread bound to the folder
+                // shares; with none bound, nothing else queues there.
+                const checkoutId =
+                  projectThreads.find(
+                    (thread) =>
+                      String(thread.checkoutId) ===
+                      String(
+                        deriveExistingWorktreeCheckoutId({
+                          projectId: thread.projectId,
+                          bindingRevisionId: thread.bindingRevisionId,
+                          repositoryId: thread.repositoryId,
+                          canonicalRoot: project.binding.canonicalRoot,
+                        }),
+                      ),
+                  )?.checkoutId ?? project.binding.canonicalRoot;
+                return {
+                  checkoutId: String(checkoutId),
+                  git: strict ? ("confined" as const) : ("host" as const),
+                  autoPull,
+                };
+              },
             }));
           });
       },
@@ -1668,6 +1677,8 @@ export function wireCode(deps: CodeDependencies) {
           },
           ...projectReportsReader(persistence.connection),
           newThreadOfferIds: deps.newThreadOfferIds,
+          helperModelRolesSetUp: () =>
+            helperModelRolesSetUp(deps.nativeHarnessRoutingStore.host().configuration),
           threadStrict: (threadId) => resolveThreadStrict(String(threadId)),
           checkWorktreeLocation: async (location) => {
             const expanded = expandWorktreeLocation(location, homedir());
@@ -1685,6 +1696,8 @@ export function wireCode(deps: CodeDependencies) {
           coordinatorsPerProject: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .coordinatorsPerProject,
+          // A coordinator may keep only models Settings lists for a role.
+          modelRolesInSettings: () => deps.nativeHarnessRoutingStore.host().configuration,
           liveTurns,
           runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
           runningTerminalCounts: () => codeOperationRuntime?.runningTerminalCounts?.() ?? new Map(),
@@ -2025,7 +2038,7 @@ export function wireCode(deps: CodeDependencies) {
         codeService instanceof CodeService
           ? {
               mode: "code" as const,
-              threads: () => persistence.readCodeThreads(),
+              threads: () => readSettledCodeThreads(persistence.connection),
               archive: (threadId: string, input: CompletedThreadArchiveInput) =>
                 codeService.archiveCompletedThread(decodeCodeThreadId(threadId), input),
             }

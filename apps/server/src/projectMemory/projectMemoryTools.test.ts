@@ -228,7 +228,7 @@ describe("octant_memory", () => {
 
   it("refuses a write in Plan mode without asking the person, and still lists", async () => {
     await withProject(async ({ access, persistence }) => {
-      const tools = toolsFor(access, { writeRefusal: () => "Plan mode cannot change memory." });
+      const tools = toolsFor(access, { writeRefusal: () => "Plan access cannot change memory." });
       await expect(
         call(tools, { operation: "create", memoryKind: "fact", content: "Not in Plan." }),
       ).resolves.toMatchObject({
@@ -355,7 +355,7 @@ describe("octant_memory", () => {
     await withProject(async ({ access, persistence }) => {
       const tools = toolsFor(access, {
         fullAccess: () => true,
-        writeRefusal: () => "Plan mode cannot change memory.",
+        writeRefusal: () => "Plan access cannot change memory.",
       });
       await expect(
         call(tools, { operation: "create", memoryKind: "fact", content: "Not in Plan." }),

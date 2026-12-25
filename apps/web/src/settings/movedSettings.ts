@@ -15,6 +15,13 @@ const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsDeepLink>
   chat: { section: "code", setting: settingId("chat-default-model") },
   work: { section: "code", setting: settingId("work-default-model") },
   background: { section: "appearance", setting: settingId("app-background") },
+  // Everything on Octant Harness works on every provider, so it left the page
+  // named for the built-in harness (maintainer decision, 2026-12-23), and how
+  // agents and coordinators run is on the page with the roles they use. The
+  // Advisor, the one setting that is the harness's own, sits with the model
+  // endpoints on Providers & Models.
+  harness: { section: "orchestration" },
+  coordinators: { section: "orchestration" },
   "octant-connect": { section: "remote-access", setting: settingId("connect-address") },
   sync: { section: "remote-access", setting: settingId("sync-store") },
   "device-tools": {
@@ -40,6 +47,10 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["appearance.scheme.backdrop", "app-background"],
   // The permission step is part of the guided set-up's own row.
   ["computer-use-permission-actions", "computer-use-setup"],
+  // One selector picks whose settings a page edits; the pages that had these
+  // two are parts of Orchestration.
+  ["coordinators-computer", "orchestration-computer"],
+  ["harness-computer", "orchestration-computer"],
   ["hub-public-funnel", "hub-public-entrance"],
   ["hub-public-standby", "hub-public-entrance"],
   ["provider-claude-code-mode", "claude-code-mode"],
@@ -63,6 +74,7 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
 const PAGE_OF_UNLISTED_SETTINGS: ReadonlyMap<string, SettingsSectionId> = new Map([
   ["chat-searxng-url", "integrations"],
   ["mode-switcher", "sidebar"],
+  ["vision-reviewer", "navigator"],
 ]);
 
 /** The link as today's pages answer it, whichever layout it was written for. */

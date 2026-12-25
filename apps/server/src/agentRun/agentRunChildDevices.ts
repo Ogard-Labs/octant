@@ -21,6 +21,7 @@ import type {
   AndroidToolchainService,
 } from "../android/androidToolchainService";
 import type { AppleExecutionContext, AppleToolchainService } from "../apple/appleToolchainService";
+import type { DeviceOwnership } from "../deviceOwnership";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { childCodeAuthority, type ChildCodeToolInput } from "./agentRunChildCodeTools";
 import { whileChildRuns } from "./agentRunChildTools";
@@ -53,8 +54,14 @@ export class ChildBootedDeviceLedger {
     this.#path = path;
   }
 
+  /** A person taking a device can retire a restart record while the child is still running. */
+  flush(): Promise<void> {
+    return this.#writing;
+  }
+
   /** What an earlier host left, kept on disk until each is removed. */
   async leftOver(): Promise<ReadonlyArray<ChildBootedDevice>> {
+    await this.#writing;
     let left: ReadonlyArray<ChildBootedDevice> = [];
     try {
       const parsed: unknown = JSON.parse(await readFile(this.#path, "utf8"));
@@ -72,7 +79,12 @@ export class ChildBootedDeviceLedger {
   }
 
   remove(device: ChildBootedDevice): Promise<void> {
-    this.#devices = this.#without(device);
+    this.#devices = this.#devices.filter(
+      (entry) =>
+        entry.platform !== device.platform ||
+        entry.deviceId !== device.deviceId ||
+        entry.threadId !== device.threadId,
+    );
     return this.#save();
   }
 
@@ -147,6 +159,7 @@ function strictNow(input: Pick<ChildDeviceToolInput, "strict">): boolean {
 function deviceTool(
   input: ChildDeviceToolInput,
   toolName: typeof APPLE | typeof ANDROID,
+  ownership: DeviceOwnership,
   build: (device: {
     readonly context: (
       approval?: ToolActionApproval,
@@ -170,7 +183,7 @@ function deviceTool(
     readonly stopRecording: (deviceId: string) => Promise<unknown>;
     readonly cancelActive: () => Promise<unknown>;
     /** Whether the device is now seen stopped; until then its record stays for a restart. */
-    readonly stop: (device: ChildBootedDevice) => Promise<boolean>;
+    readonly stop: (device: ChildBootedDevice, current: () => boolean) => Promise<boolean>;
   },
 ): AppManagedToolSet | undefined {
   const { host, threads } = input;
@@ -181,9 +194,10 @@ function deviceTool(
   if (windowId === undefined || child === undefined || authority === undefined) return undefined;
   const platform = toolName === APPLE ? "apple" : "android";
   const only = [toolName];
+  let stopping = false;
   const threadNow = (): CodeThread | undefined => {
-    const current =
-      host.current() && host.window() !== undefined ? threads.read(host)?.thread : undefined;
+    const live = !stopping && host.current() && host.attended() ? threads.read(host) : undefined;
+    const current = live?.parent.checkoutId === child.parent.checkoutId ? live.thread : undefined;
     return current === undefined ? undefined : { ...current, toolConstraints: only };
   };
   // Each answer allows the one action it was asked for, once.
@@ -221,11 +235,16 @@ function deviceTool(
     },
     booted: async (deviceId) => {
       const device = own(deviceId);
+      ownership.childBoot(deviceId, host.runId, () => {
+        devices.delete(deviceId);
+        void input.ledger.remove(device);
+      });
       devices.set(deviceId, device);
       await input.ledger.add(device);
     },
     forget: async (deviceId) => {
       const device = devices.get(deviceId);
+      ownership.forgetChildBoot(deviceId, host.runId);
       recordings.delete(deviceId);
       if (device === undefined) return;
       devices.delete(deviceId);
@@ -242,6 +261,7 @@ function deviceTool(
   const tools = createCodeAppManagedTools({
     windowId,
     thread: { ...child.thread, toolConstraints: only },
+    deviceOwner: child.parent,
     readThread: () => threadNow(),
     uuid: input.uuid,
     executeOperation: unavailable,
@@ -272,15 +292,23 @@ function deviceTool(
     acquire: () => {
       const release = threads.hold(host);
       return async () => {
+        stopping = true;
         try {
           await built.cancelActive();
           for (const deviceId of recordings) await built.stopRecording(deviceId);
           recordings.clear();
           for (const device of devices.values()) {
-            if (await built.stop(device)) await input.ledger.remove(device);
+            if (
+              await ownership.cleanUp(device.deviceId, host.runId, (current) =>
+                built.stop(device, current),
+              )
+            )
+              await input.ledger.remove(device);
           }
           devices.clear();
+          await input.ledger.flush();
         } finally {
+          ownership.releaseChild(child.thread.id);
           release();
         }
       };
@@ -301,6 +329,7 @@ const hostAction = (input: Pick<ChildCodeToolInput, "uuid">, device: ChildBooted
 
 type Apple = Pick<
   AppleToolchainService,
+  | "ownership"
   | "discover"
   | "execute"
   | "cancel"
@@ -334,13 +363,18 @@ const appleHostContext = (
 export async function shutDownChildSimulator(
   apple: Pick<AppleToolchainService, "execute" | "simulatorStateNow">,
   device: ChildBootedDevice,
-  input: { readonly artifactRoot: string; readonly uuid: () => string },
+  input: {
+    readonly artifactRoot: string;
+    readonly uuid: () => string;
+    readonly current: () => boolean;
+  },
 ): Promise<boolean> {
   const context = appleHostContext(device, input.artifactRoot);
   const now = await apple
     .simulatorStateNow(device.deviceId as never, context)
     .catch(() => undefined);
   if (now === "shutdown") return true;
+  if (!input.current()) return false;
   const request: AppleSimulatorRequest = {
     ...hostAction(input, device),
     kind: "shutdown",
@@ -362,7 +396,7 @@ export function childAppleTools(
   },
 ): AppManagedToolSet | undefined {
   const { apple, artifactRoot } = input;
-  const tools = deviceTool(input, APPLE, (device) => {
+  const tools = deviceTool(input, APPLE, apple.ownership, (device) => {
     const contextFor = async (
       scope: {
         readonly authority: ToolActionAuthority;
@@ -390,33 +424,51 @@ export function childAppleTools(
       apple.snapshot(context).simulators.find((simulator) => String(simulator.simulatorId) === id)
         ?.state;
     const port: CodeAppleToolPort = {
+      ownership: apple.ownership,
       resolveAuthority: () => childCodeAuthority(input),
       discover: async (_window, request) => {
         const context = await contextFor(request);
         return context === undefined ? undefined : apple.discover(request, context);
       },
-      execute: async (_window, request: AppleActionRequest) => {
+      execute: async (_window, request: AppleActionRequest, feedback, destination, current) => {
         const startedAt = new Date().toISOString();
         const context = await contextFor(request, request.approval, request.kind);
-        if (context === undefined) return undefined;
+        if (context === undefined || !current()) return undefined;
         const before = stateOf(context, request.simulatorId);
         const boots =
-          request.kind === "boot"
+          destination !== "running-only" &&
+          (request.kind === "boot"
             ? before === "shutdown" || before === undefined
-            : (request.kind === "run" || request.kind === "test") && before === "shutdown";
+            : (request.kind === "run" || request.kind === "test") && before === "shutdown");
         const named = request.simulatorId === undefined ? undefined : String(request.simulatorId);
         // Held before it boots, so a run that ends mid-boot still shuts it down.
-        if (boots && named !== undefined) await device.booted(named);
-        const evidence = await apple.execute(request, context);
+        if (boots && named !== undefined) {
+          await device.booted(named);
+          if (!current()) {
+            await device.forget(named);
+            return undefined;
+          }
+        }
+        const evidence = await apple.execute(
+          request,
+          destination === "running-only" ? { ...context, requireRunningSimulator: true } : context,
+          feedback,
+        );
         const succeeded = evidence.outcome === "succeeded";
         if (named !== undefined) {
           if (request.kind === "shutdown" && succeeded) await device.forget(named);
           else if (request.kind === "start-recording") device.recording(named, succeeded);
           else if (request.kind === "stop-recording") device.recording(named, false);
-          // One whose state was unknown and would not boot was running already.
-          // Any other that failed stays held: a failed run or test may have
-          // booted it through Xcode, which leaves the cached state at shutdown.
-          else if (boots && !succeeded && before === undefined) await device.forget(named);
+          // Refused actions never booted anything. Keep an admitted run or test
+          // that failed, since Xcode can boot without updating the cached state.
+          else if (
+            boots &&
+            !succeeded &&
+            (before === undefined ||
+              evidence.outcome === "unauthorized" ||
+              evidence.outcome === "invalid-destination")
+          )
+            await device.forget(named);
         }
         input.recordEvidence(evidence, startedAt);
         return evidence;
@@ -464,7 +516,8 @@ export function childAppleTools(
             context,
           );
       },
-      stop: (held) => shutDownChildSimulator(apple, held, { artifactRoot, uuid: input.uuid }),
+      stop: (held, current) =>
+        shutDownChildSimulator(apple, held, { artifactRoot, uuid: input.uuid, current }),
     };
   });
   return tools === undefined
@@ -502,6 +555,7 @@ function testsOnUnnamedSimulator(inputJson: string): boolean {
 
 type Android = Pick<
   AndroidToolchainService,
+  | "ownership"
   | "discover"
   | "execute"
   | "cancel"
@@ -533,12 +587,17 @@ const androidHostContext = (
 export async function shutDownChildEmulator(
   android: Pick<AndroidToolchainService, "discover" | "execute" | "mayStillRun">,
   device: ChildBootedDevice,
-  input: { readonly artifactRoot: string; readonly uuid: () => string },
+  input: {
+    readonly artifactRoot: string;
+    readonly uuid: () => string;
+    readonly current: () => boolean;
+  },
 ): Promise<boolean> {
   const context = androidHostContext(device, input.artifactRoot);
   // A host that has just started knows no emulator until it has looked.
   const { approval: _approval, timeoutMs: _timeoutMs, ...looking } = hostAction(input, device);
   await android.discover(looking, context).catch(() => undefined);
+  if (!input.current()) return false;
   const request: AndroidEmulatorRequest = {
     ...hostAction(input, device),
     kind: "shutdown",
@@ -558,7 +617,7 @@ export function childAndroidTools(
   input: ChildDeviceToolInput & { readonly android: Android; readonly artifactRoot: string },
 ): AppManagedToolSet | undefined {
   const { android, artifactRoot } = input;
-  return deviceTool(input, ANDROID, (device) => {
+  return deviceTool(input, ANDROID, android.ownership, (device) => {
     const contextFor = async (
       scope: {
         readonly authority: ToolActionAuthority;
@@ -582,27 +641,41 @@ export function childAndroidTools(
           };
     };
     const port: CodeAndroidToolPort = {
+      ownership: android.ownership,
       resolveAuthority: () => childCodeAuthority(input),
       discover: async (_window, request) => {
         const context = await contextFor(request);
         return context === undefined ? undefined : android.discover(request, context);
       },
-      execute: async (_window, request) => {
+      execute: async (_window, request, feedback, current) => {
         const context = await contextFor(request, request.approval, request.kind);
-        if (context === undefined) return undefined;
+        if (context === undefined || !current()) return undefined;
         const id = String(request.emulatorId);
         const before = android
           .snapshot(context)
           .emulators.find((emulator) => String(emulator.emulatorId) === id)?.state;
         const boots = request.kind === "boot" && (before === "shutdown" || before === undefined);
         // Held before it boots, so a run that ends mid-boot still shuts it down.
-        if (boots) await device.booted(id);
-        const evidence = await android.execute(request, context);
+        if (boots) {
+          await device.booted(id);
+          if (!current()) {
+            await device.forget(id);
+            return undefined;
+          }
+        }
+        const evidence = await android.execute(request, context, feedback);
         const succeeded = evidence.outcome === "succeeded";
         if (request.kind === "shutdown" && succeeded) await device.forget(id);
         else if (request.kind === "start-recording") device.recording(id, succeeded);
         else if (request.kind === "stop-recording") device.recording(id, false);
-        else if (boots && !succeeded && before === undefined) await device.forget(id);
+        else if (
+          boots &&
+          !succeeded &&
+          (before === undefined ||
+            evidence.outcome === "unauthorized" ||
+            evidence.outcome === "invalid-destination")
+        )
+          await device.forget(id);
         return evidence;
       },
       snapshot: async (_window, scope) => {
@@ -645,7 +718,8 @@ export function childAndroidTools(
             context,
           );
       },
-      stop: (held) => shutDownChildEmulator(android, held, { artifactRoot, uuid: input.uuid }),
+      stop: (held, current) =>
+        shutDownChildEmulator(android, held, { artifactRoot, uuid: input.uuid, current }),
     };
   });
 }

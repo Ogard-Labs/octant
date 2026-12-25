@@ -52,6 +52,9 @@ import {
 } from "../archivedThreadsPage";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
+  checkCoordinatorChoices,
+  COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES,
+  coordinatorChoicesUnavailable,
   coordinatorDoneWhenEqual,
   decideCoordinatorRole,
   decideProviderAccountMove,
@@ -60,6 +63,7 @@ import {
   projectExtraFolderRoots,
   readsAsCoordinator,
   resolveStrict,
+  storedCoordinatorChoices,
   STRICT_REFUSES_FULL_ACCESS_RUN_FLAG,
   unsupportedModelOptionValues,
   withUsageLimitHandoff,
@@ -103,10 +107,12 @@ import {
 } from "@octant/contracts/git-history";
 import type { GitHistoryPort } from "./gitHistoryPort";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   ActorId,
   AggregateId,
   CorrelationId,
+  type NativeHarnessRoutingConfiguration,
   type CodeAttachmentId,
   type OctantMode,
   type CodeAttachmentMediaType,
@@ -227,7 +233,7 @@ import {
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
 import type { WorktreeBranchSuggestion } from "./worktreeBranchSuggestion";
-import { evaluateCodeDeliveryOutcomeProposal } from "@octant/domain/delivery-target-policy";
+
 import {
   completedThreadArchiveDue,
   inactiveSettleDue,
@@ -244,10 +250,14 @@ import { snoozeActivity } from "../inactiveThreadActivity";
 import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
+import {
+  sameThreadHelperModel,
+  THREAD_HELPER_MODEL_REFUSALS,
+  threadHelperModelRefusal,
+} from "@octant/domain/thread-helper-model-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
-import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import {
   ConcurrencyConflict,
   JournalWriteFailed,
@@ -391,7 +401,7 @@ const MANAGED_CREATION_REFUSAL_MESSAGES: Record<string, string> = {
     "A worktree on a server needs the Project's folder to be its repository's top folder.",
   "worktree-unavailable": "Git on the server could not make the worktree, so nothing was created.",
   "plan-on-server":
-    "Plan changes nothing on a server, so it cannot start a thread in a new worktree there. Choose another level or Current checkout.",
+    "Plan access changes nothing on a server, so it cannot start a thread in a new worktree there. Choose another level or Current checkout.",
 };
 
 /**
@@ -443,13 +453,6 @@ function windowsTerminalShellSetting(shell: WindowsTerminalShell | undefined): {
   readonly windowsTerminalShell?: WindowsTerminalShell;
 } {
   return shell === undefined || shell === "powershell" ? {} : { windowsTerminalShell: shell };
-}
-
-function stripProposedOutcome(
-  deliveryTarget: CodeThread["deliveryTarget"],
-): Omit<CodeThread["deliveryTarget"], "proposedOutcome"> {
-  const { proposedOutcome: _resolved, ...rest } = deliveryTarget;
-  return rest;
 }
 
 /**
@@ -919,6 +922,7 @@ export interface CodeServerCheckoutPort {
     readonly threadId: CodeThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly directory?: CodeRelativePath | undefined;
+    readonly rootOnly?: boolean | undefined;
     readonly signal?: AbortSignal | undefined;
   }) => Promise<CodeFileListingResult>;
   readonly open: (input: {
@@ -985,6 +989,13 @@ export interface CodeServiceExecutionContext {
    */
   readonly coordinatorChoice?: CoordinatorWorkerChoice;
   /**
+   * The review flow a coordinator's `start` named for the worker this command
+   * creates, by the name Settings held for it. Set only by the host's
+   * coordinator start and a confirmed coordinator proposal, and journaled on
+   * the worker with its lineage. No wire command carries it.
+   */
+  readonly coordinatorFlow?: string;
+  /**
    * Who asked, as the route resolved it from the authenticated principal: a
    * paired device's change is journaled as that device. Absent means the
    * person at this host.
@@ -1002,6 +1013,13 @@ export interface CodeServiceExecutionContext {
    * cannot record its own Settle as an agent's.
    */
   readonly settledBy?: "agent";
+  /**
+   * Set only by the route, on a command that sets the model a thread's agents
+   * run on, once it resolved the caller as the person: a window on this host
+   * or a device they paired, never an agent grant. That choice is theirs, so a
+   * caller without this is refused the field. No wire command carries it.
+   */
+  readonly fromPerson?: true;
 }
 
 export interface CodeServiceOptions {
@@ -1029,6 +1047,12 @@ export interface CodeServiceOptions {
    * thread that already started.
    */
   readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
+  /**
+   * Whether Settings holds a model role an agent can be routed by, read when a
+   * thread's own choice of its agents' model names model roles. Absent reads
+   * as none, so that choice is refused.
+   */
+  readonly helperModelRolesSetUp?: () => boolean;
   /**
    * When each thread began waiting. The ids narrow only the provider child
    * history read. Live tasks, wake-ups and other waits always contribute.
@@ -1088,6 +1112,12 @@ export interface CodeServiceOptions {
   readonly persistence: CodePersistencePort;
   /** How many coordinators a Code Project may hold, read from Settings at each change; absent is 4. */
   readonly coordinatorsPerProject?: () => number;
+  /**
+   * The host's model roles as Settings has them, read at each change to a
+   * coordinator's own choices. Absent, no model is listed, so a coordinator
+   * may keep none.
+   */
+  readonly modelRolesInSettings?: () => Pick<NativeHarnessRoutingConfiguration, "slots">;
   readonly access: CodeWindowAccessPort;
   readonly checkouts: CodeCheckoutObservationPort;
   readonly threadRepositories?: ThreadRepositoryPorts;
@@ -1408,6 +1438,8 @@ export interface CodeListFilesInput {
   readonly checkoutId: CodeCheckoutId;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
+  /** Request only immediate children of the checkout root. */
+  readonly rootOnly?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -1610,6 +1642,7 @@ export interface CodeWatchFilesInput {
    * the checkout. The root authority places it or the watch is refused.
    */
   readonly folder?: CodeRelativePath | undefined;
+  readonly rootOnly?: boolean | undefined;
   readonly folders?: ReadonlyArray<CodeRelativePath | ".">;
   readonly signal?: AbortSignal | undefined;
 }
@@ -1658,6 +1691,39 @@ export interface CodeManagedCreationRefusal {
   readonly branch: string;
 }
 
+type CommandOf<Kind extends CodeCommand["kind"]> = Extract<CodeCommand, { readonly kind: Kind }>;
+
+type CoordinatorEdit = CommandOf<
+  | "set-code-thread-coordinator"
+  | "set-code-thread-coordinator-bounds"
+  | "set-code-thread-coordinator-choices"
+  | "set-code-thread-coordinator-done-when"
+  | "set-code-thread-message-wake"
+  | "set-code-thread-coordinator-wake"
+>;
+
+// These edits share a single, versioned thread update. Commands with their own
+// event streams or idempotency rules finish before this point.
+type ThreadEdit = CommandOf<
+  | "rename-code-thread"
+  | "pin-code-thread"
+  | "change-code-thread-lifecycle"
+  | "complete-code-thread"
+  | "reopen-code-thread"
+  | "wake-code-thread"
+  | "snooze-code-thread"
+  | "snooze-code-thread-until-checks"
+  | "snooze-code-thread-at-usage-reset"
+  | "change-code-thread-access"
+  | "change-code-thread-provider"
+  | "change-code-thread-document-delivery"
+  | "change-code-thread-browser-profile"
+  | "unlink-code-thread-pull-request"
+  | "mark-code-thread-done"
+  | "set-code-thread-auto-settle"
+  | "change-code-thread-working-directory"
+>;
+
 export class CodeServiceError extends Error {
   override readonly name = "CodeServiceError";
 
@@ -1687,6 +1753,9 @@ export class CodeService {
   readonly #moveHeld: ((id: string) => boolean) | undefined;
   readonly #persistence: CodePersistencePort;
   readonly #coordinatorsPerProject: (() => number) | undefined;
+  readonly #modelRolesInSettings:
+    | (() => Pick<NativeHarnessRoutingConfiguration, "slots">)
+    | undefined;
   readonly #access: CodeWindowAccessPort;
   readonly #checkouts: CodeCheckoutObservationPort;
   readonly #repositoryActivity = new ThreadRepositoryActivity();
@@ -1749,6 +1818,7 @@ export class CodeService {
   readonly #probeProvider: CodeServiceOptions["probeProvider"];
   readonly #isProviderModelAllowed: CodeServiceOptions["isProviderModelAllowed"];
   readonly #newThreadOfferIds: CodeServiceOptions["newThreadOfferIds"];
+  readonly #helperModelRolesSetUp: CodeServiceOptions["helperModelRolesSetUp"];
   readonly #workingDirectories: CodeServiceOptions["workingDirectories"];
   readonly #onWorkingDirectoryChanged: CodeServiceOptions["onWorkingDirectoryChanged"];
   readonly #onThreadArchived: CodeServiceOptions["onThreadArchived"];
@@ -1809,6 +1879,7 @@ export class CodeService {
     this.#moveHeld = options.moveHeld;
     this.#persistence = options.persistence;
     this.#coordinatorsPerProject = options.coordinatorsPerProject;
+    this.#modelRolesInSettings = options.modelRolesInSettings;
     this.#access = options.access;
     this.#checkouts = options.checkouts;
     this.#threadRepositories = options.threadRepositories;
@@ -1853,6 +1924,7 @@ export class CodeService {
     this.#probeProvider = options.probeProvider;
     this.#isProviderModelAllowed = options.isProviderModelAllowed;
     this.#newThreadOfferIds = options.newThreadOfferIds;
+    this.#helperModelRolesSetUp = options.helperModelRolesSetUp;
     this.#workingDirectories = options.workingDirectories;
     this.#onWorkingDirectoryChanged = options.onWorkingDirectoryChanged;
     this.#onThreadArchived = options.onThreadArchived;
@@ -3695,7 +3767,6 @@ export class CodeService {
     executionContext?: CodeServiceExecutionContext,
   ): Promise<CodeCommandResult> {
     const actor = executionContext?.actor;
-    let creatingThreadId: string | undefined;
     try {
       let command: CodeCommand;
       try {
@@ -3712,1083 +3783,59 @@ export class CodeService {
           "unavailable",
           "This thread is moving or has moved to another computer.",
         );
-      // A fork is a managed creation whose start the host resolves itself, so
-      // it runs every gate that creation runs, plus laying the files down.
-      let sourceFiles: CodeForkFiles | undefined =
-        command.kind === "create-managed-code-thread" ? executionContext?.movedFiles : undefined;
-      if (command.kind === "fork-code-thread") {
-        const fork = await this.#forkCreation(authenticatedWindowId, command);
-        command = fork.command;
-        sourceFiles = fork.files;
-      }
-      if (command.kind === "merge-code-fork-context") {
-        const fork = this.#persistence.readCodeThread(command.threadId);
-        if (fork === undefined) throw this.#failure("invalid", "Code thread was not found.");
-        await this.#authorizeThread(authenticatedWindowId, fork);
-        const outcome =
-          this.#forkMergeBack === undefined
-            ? ({ status: "refused", reason: "unsupported" } as const)
-            : await this.#forkMergeBack.merge(
-                authenticatedWindowId,
-                fork.id,
-                command.throughOperationId,
-                command.contextInputPolicy,
-              );
-        return { kind: "fork-context-merge", threadId: fork.id, outcome };
-      }
-      if (command.kind === "preview-code-worktree-source") {
-        if (this.#worktreeSourcePreview === undefined) {
-          throw this.#failure(
-            "unavailable",
-            "Managed Code worktree source preview is unavailable.",
-          );
-        }
-        if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-          throw this.#failure("unauthorized", "Code worktree source preview is unauthorized.");
-        }
-        const preview = await this.#worktreeSourcePreview.preview(
-          {
+      switch (command.kind) {
+        case "fork-code-thread": {
+          // A fork uses all managed creation gates, with the source resolved by the host.
+          const fork = await this.#forkCreation(authenticatedWindowId, command);
+          return await this.#createManagedThread(
             authenticatedWindowId,
-            projectId: command.projectId,
-            bindingRevisionId: command.bindingRevisionId,
-            repositoryId: command.repositoryId,
-            refIntent: command.refIntent,
-            startFromOrigin: command.startFromOrigin,
-            ...(command.remoteName === undefined ? {} : { remoteName: command.remoteName }),
-          },
-          signal ?? new AbortController().signal,
-        );
-        return { kind: "worktree-source-previewed", preview };
-      }
-      if (command.kind === "read-code-project-report-page") {
-        if (
-          isRoutineHostScope(authenticatedWindowId) ||
-          !(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))
-        )
-          throw this.#failure("unauthorized", "This window cannot read the Project conversation.");
-        const project = this.#persistence.readProject?.(command.projectId);
-        if (
-          project?.type === "code" &&
-          project.lifecycle === "active" &&
-          this.#projectReportPage !== undefined
-        )
-          return this.#projectReportPage(command.projectId, command.before);
-        throw this.#failure("unavailable", "Project reports are unavailable.");
-      }
-      const openingConversation = command.kind === "open-code-project-conversation";
-      if (command.kind === "open-code-project-conversation") {
-        const { projectId } = command;
-        if (
-          isRoutineHostScope(authenticatedWindowId) ||
-          !(await this.#access.canAccessProject(authenticatedWindowId, projectId))
-        ) {
-          throw this.#failure("unauthorized", "This window cannot open the Project conversation.");
-        }
-        const project = this.#persistence.readProject?.(projectId);
-        if (project?.type !== "code" || project.lifecycle !== "active") {
-          throw this.#failure("unavailable", "The Code Project is unavailable.");
-        }
-        const existing = this.#boundConversation(projectId);
-        if (existing !== undefined)
-          return {
-            kind: "project-conversation-opened",
-            thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, existing),
-          };
-        const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
-        const model = command.model;
-        if (model === undefined)
-          throw this.#failure(
-            "unavailable",
-            "No ready Code model was selected for this Project. Check its provider access and configured models.",
+            fork.command,
+            fork.files,
+            signal,
+            executionContext,
           );
-        command = await this.#projectThreadCommand(authenticatedWindowId, {
-          project,
-          title: project.name,
-          model,
-          settings,
-        });
-      }
-      if (command.kind === "create-managed-code-thread") {
-        if (this.#managedThreadCreation === undefined) {
-          throw this.#failure("unavailable", "Managed Code worktree creation is unavailable.");
         }
-        if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-          throw this.#failure("unauthorized", "Managed Code thread creation is unauthorized.");
-        }
-        this.#assertScratchStart(command.projectId, authenticatedWindowId);
-        if (this.#persistence.readCodeThread(command.threadId) !== undefined) {
-          throw this.#failure("conflict", "Code thread already exists.");
-        }
-        this.#assertThreadIdFree(command.threadId);
-        if (
-          command.workingFolderId !== undefined &&
-          (await this.#workingDirectories.validateChoice?.(
+        case "create-managed-code-thread":
+          return await this.#createManagedThread(
             authenticatedWindowId,
-            command.projectId,
-            command.workingFolderId,
-            command.workingDirectory,
-          )) !== true
-        )
-          throw this.#failure(
-            "invalid",
-            "The selected working folder is unavailable. Choose a current Project folder.",
+            command,
+            executionContext?.movedFiles,
+            signal,
+            executionContext,
           );
-        const inheritedMark =
-          this.#requireForkOrigin(command.projectId, command.threadId, command.forkedFrom) ??
-          executionContext?.inheritedMark;
-        if (Object.keys(command.modelOptionValues ?? {}).length > 0) {
-          await this.#requireProviderModel(
-            command.providerInstanceId,
-            command.modelId,
-            command.modelOptionValues,
-          );
-        }
-        const preparedIssueContexts = await this.#requireCreateIssueContexts(
-          command,
-          command.projectId,
-        );
-        const terminalSession = await this.#requireTerminalSession(
-          command.terminalSession,
-          command.projectId,
-          inheritedMark,
-        );
-        // The profile narrows the posture before any gate reads it.
-        const managedAuthority = this.#profiledAuthority({
-          profileId: command.profileId,
-          projectId: command.projectId,
-          threadId: command.threadId,
-          modelId: command.modelId,
-          requestedExecutionPolicy: command.executionPolicy,
-          requestedPermissionPersistence: command.permissionPersistence,
-        });
-        // Authorization that is decidable before any mutation runs first.
-        if (
-          this.#isProviderModelAllowed?.({
-            projectId: command.projectId,
-            providerInstanceId: command.providerInstanceId,
-            modelId: command.modelId,
-          }) === false
-        ) {
-          throw this.#failure(
-            "unauthorized",
-            "This provider or model is not allowed by this Code Project's provider policy.",
-          );
-        }
-        // A detached checkout has no branch, so a launch from it carries the
-        // checkout's commit as its base. `refs/heads/<commit>` does not exist and
-        // `origin/<commit>` cannot be fetched, so such a base is the revision to
-        // start from, which never goes to the remote.
-        const baseIsCommit =
-          command.sourceRevision === undefined &&
-          /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(command.sourceBranch);
-        const creationInput = {
-          authenticatedWindowId,
-          projectId: command.projectId,
-          bindingRevisionId: command.bindingRevisionId,
-          threadId: command.threadId,
-          branchIntent: command.deliveryTarget.branchIntent,
-          sourceBranch: command.sourceBranch,
-          startFromOrigin: baseIsCommit ? false : command.startFromOrigin,
-          ...(command.remoteName === undefined ? {} : { remoteName: command.remoteName }),
-          ...(command.repositories === undefined ? {} : { repositories: command.repositories }),
-          ...(baseIsCommit
-            ? { sourceRevision: command.sourceBranch }
-            : command.sourceRevision === undefined
-              ? {}
-              : { sourceRevision: command.sourceRevision }),
-          ...(sourceFiles === undefined ? {} : { sourceFiles }),
-          ...(executionContext?.inspectMovedCheckout
-            ? { inspectMovedCheckout: executionContext.inspectMovedCheckout }
-            : {}),
-          executionPolicy: managedAuthority.executionPolicy,
-        };
-        const creationSignal = signal ?? new AbortController().signal;
-        creatingThreadId = String(command.threadId);
-        this.#creatingThreadIds.add(creatingThreadId);
-        const progress = executionContext?.onWorktreeProgress;
-        const sourceStarted = performance.now();
-        progress?.({ phase: "source" });
-        // Prepare resolves the exact source without mutating the user's checkout.
-        const prepared = await this.#managedThreadCreation.prepare(creationInput, creationSignal);
-        if (prepared.status !== "prepared") {
-          throw this.#managedCreationFailure(prepared, creationInput.branchIntent);
-        }
-        const preparation = prepared.preparation;
-        const sourceMs = Math.round(performance.now() - sourceStarted);
-        // Octant has no confinement on a server to hold Plan read-only, so a
-        // worktree there, which is a Git change, is not made for a Plan thread.
-        if (
-          preparation.checkoutKind === "remote-root" &&
-          managedAuthority.executionPolicy === "plan"
-        ) {
-          throw this.#managedCreationFailure(
-            { status: "refused", reason: "plan-on-server" },
-            creationInput.branchIntent,
-          );
-        }
-        const checkoutHead = decodeCodeCheckoutHead({
-          kind: "branch",
-          name: preparation.branchIntent,
-          oid: preparation.resolvedHead,
-        });
-        const timestamp = decodeTimestamp(this.#clock());
-        const linkedCheckouts =
-          preparation.worktreeSet !== undefined && preparation.worktreeSet.linkedMembers.length > 0
-            ? preparation.worktreeSet.linkedMembers.map((member) => ({
-                checkoutId: member.checkoutId,
-                repositoryId: member.repositoryId,
-                label: member.label,
-              }))
-            : undefined;
-        const thread = this.#withOfferedAtCreation(
-          this.#withGuardrailStamp(
-            this.#withDefaultFullAccessSandbox(
-              decodeCodeThread({
-                id: command.threadId,
-                projectId: command.projectId,
-                bindingRevisionId: command.bindingRevisionId,
-                repositoryId: preparation.repositoryId,
-                checkoutId: preparation.checkoutId,
-                ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
-                ...(command.workingFolderId === undefined
-                  ? {}
-                  : { workingFolderId: command.workingFolderId }),
-                ...(command.workingDirectory === undefined
-                  ? {}
-                  : { workingDirectory: command.workingDirectory }),
-                title: command.title,
-                lifecycle: "active",
-                providerInstanceId: command.providerInstanceId,
-                modelId: command.modelId,
-                ...(command.modelOptionValues === undefined
-                  ? {}
-                  : { modelOptionValues: command.modelOptionValues }),
-                ...(executionContext?.commitPersonalMove ? { strict: true } : {}),
-                executionPolicy: managedAuthority.executionPolicy,
-                permissionPersistence: managedAuthority.permissionPersistence,
-                ...(command.autoApprove === true ? { autoApprove: true } : {}),
-                deliveryTarget: command.deliveryTarget,
-                ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
-                ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
-                ...profileToolSnapshot(managedAuthority),
-                ...profileContextSnapshot(managedAuthority),
-                ...(executionContext?.coordinatorThreadId === undefined
-                  ? {}
-                  : { coordinatorThreadId: executionContext.coordinatorThreadId }),
-                ...(executionContext?.coordinatorThreadId === undefined ||
-                executionContext.coordinatorChoice === undefined
-                  ? {}
-                  : { coordinatorChoice: executionContext.coordinatorChoice }),
-                version: 1,
-                createdAt: timestamp,
-                updatedAt: timestamp,
-              }),
-            ),
-          ),
-        );
-        // Commit creates the worktree (the only mutation) and confirms the HEAD.
-        const checkoutStarted = performance.now();
-        progress?.({ phase: "checkout", sourceMs });
-        executionContext?.onCreationBoundary?.();
-        const committed = await this.#managedThreadCreation.commit(
-          creationInput,
-          preparation,
-          creationSignal,
-        );
-        if (committed.status !== "created") {
-          throw this.#managedCreationFailure(committed, creationInput.branchIntent);
-        }
-        // The created HEAD must match the approved/resolved object ID; otherwise
-        // the remote moved beneath us and we compensate rather than diverge.
-        const cleanupInput = {
-          receiptId: committed.receiptId,
-          ...(committed.setId === undefined ? {} : { setId: committed.setId }),
-        };
-        if (committed.expectedHead !== preparation.resolvedHead) {
-          await this.#managedThreadCreation.cleanup(cleanupInput, new AbortController().signal);
-          throw this.#failure(
-            "conflict",
-            "The remote moved during creation; retry to start from the updated tip.",
-          );
-        }
-        // Cancellation after creation compensates with a fresh context.
-        if (creationSignal.aborted) {
-          await this.#managedThreadCreation.cleanup(cleanupInput, new AbortController().signal);
-          throw this.#failure("interrupted", "Managed Code worktree creation was cancelled.");
-        }
-        const observedAt = decodeTimestamp(this.#clock());
-        const checkout = decodeCodeCheckoutIdentity(
-          preparation.checkoutKind === "remote-root"
-            ? {
-                id: preparation.checkoutId,
-                repositoryId: preparation.repositoryId,
-                kind: "remote-root",
-                availability: "available",
-                head: { kind: "none" },
-                observedAt,
-              }
-            : {
-                id: preparation.checkoutId,
-                repositoryId: preparation.repositoryId,
-                kind: "managed-worktree",
-                availability: "available",
-                head: checkoutHead,
-                ownershipReceiptId: committed.receiptId,
-                observedAt,
-              },
-        );
-        const linkedMemberCheckouts = (committed.linkedMembers ?? []).map((member) =>
-          decodeCodeCheckoutIdentity({
-            id: member.checkoutId,
-            repositoryId: member.repositoryId,
-            kind: "managed-worktree",
-            availability: "available",
-            head: {
-              kind: "branch",
-              name: preparation.branchIntent,
-              oid: member.expectedHead,
-            },
-            ownershipReceiptId: member.receiptId,
-            observedAt,
-          }),
-        );
-        const provenance = decodeCodeWorktreeSourceProvenance({
-          receiptId: committed.receiptId,
-          mode: preparation.mode,
-          branch: preparation.sourceBranch,
-          resolvedHead: preparation.resolvedHead,
-          ...(preparation.remoteName === undefined ? {} : { remoteName: preparation.remoteName }),
-          ...(preparation.fetchedAt === undefined ? {} : { fetchedAt: preparation.fetchedAt }),
-        });
-        // Journal the binding: if the thread append fails after the checkout
-        // append succeeds, append a compensating checkout-removed so replay
-        // never exposes an orphan available checkout, then roll back the
-        // worktree. If the compensation append also fails, the orphan
-        // checkout-observed event remains in the journal and must be recovered
-        // on restart; we report "waiting" (not "interrupted") so the caller
-        // knows recovery is pending. A ready worktree is never orphaned silently.
-        const journaledCheckouts: CodeCheckoutIdentity[] = [];
-        let compensationFailed = false;
-        const bindingCheckouts = [checkout, ...linkedMemberCheckouts];
-        for (const binding of bindingCheckouts) this.#bindingCheckoutIds.add(String(binding.id));
-        try {
-          for (const observedCheckout of bindingCheckouts) {
-            this.#append(
-              "code-checkout",
-              observedCheckout.id,
-              this.#persistence.readCodeCheckoutAggregateVersion(observedCheckout.id),
-              "code.checkout-observed@1",
-              { kind: "checkout-observed", checkout: observedCheckout },
-            );
-            journaledCheckouts.push(observedCheckout);
-          }
-          if (
-            thread.workingFolderId !== undefined &&
-            (await this.#workingDirectories.resolve(
-              authenticatedWindowId,
-              thread,
-              checkout,
-              thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
-            )) === undefined
-          )
-            throw this.#failure(
-              "invalid",
-              "The selected working folder changed while the task was being created.",
-            );
-
-          const bindThread = () =>
-            this.#journalNewThread(
-              thread.id,
-              inheritedMark ?? terminalSession?.mark,
-              () => {
-                this.#append(
-                  "code-thread",
-                  thread.id,
-                  0,
-                  "code.thread-created@1",
-                  { kind: "thread-created", thread },
-                  isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
-                );
-                if (terminalSession !== undefined) {
-                  this.#terminalSessions?.journalImported(
-                    String(thread.id),
-                    terminalSession,
-                    actor,
-                  );
-                }
-              },
-              thread.forkedFrom,
-            );
-          if (executionContext?.commitPersonalMove) executionContext.commitPersonalMove(bindThread);
-          else bindThread();
-        } catch (bindingError) {
-          for (const orphan of journaledCheckouts) {
-            // Compensate the orphan checkout so replay/projections stay clean.
-            try {
-              this.#append(
-                "code-checkout",
-                orphan.id,
-                this.#persistence.readCodeCheckoutAggregateVersion(orphan.id),
-                "code.checkout-removed@1",
-                { kind: "checkout-removed", checkoutId: orphan.id },
-              );
-            } catch {
-              // D2: compensation append failed; the orphan checkout-observed
-              // event remains in the journal. We must not swallow this — the
-              // restart recovery path will detect and compensate the orphan.
-              compensationFailed = true;
-            }
-          }
-          const rollback = await this.#managedThreadCreation.cleanup(
-            cleanupInput,
-            new AbortController().signal,
-          );
-          if (rollback.status !== "removed") {
-            throw this.#failure(
-              "waiting",
-              "Managed Code worktree was created but could not be bound; it is pending recovery.",
-            );
-          }
-          if (compensationFailed) {
-            // D2: the worktree was rolled back but the durable checkout-observed
-            // event is orphaned. Report "waiting" so the caller knows recovery
-            // is pending; the restart recovery path will compensate the orphan.
-            throw this.#failure(
-              "waiting",
-              "Managed Code worktree was rolled back but the checkout journal entry is pending recovery.",
-            );
-          }
-          if (bindingError instanceof CodeServiceError) throw bindingError;
-          if (bindingError instanceof ThreadIdInUse) throw this.#mapFailure(bindingError);
-          throw this.#failure(
-            "interrupted",
-            "Managed Code worktree creation was rolled back after a binding failure.",
-          );
-        } finally {
-          for (const binding of bindingCheckouts) {
-            this.#bindingCheckoutIds.delete(String(binding.id));
-          }
-        }
-        this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
-        await committed.cloneDependencies?.();
-        progress?.({ phase: "ready", checkoutMs: Math.round(performance.now() - checkoutStarted) });
-        return {
-          kind: "managed-thread-created",
-          thread,
-          checkout,
-          provenance,
-        };
-      }
-      if (command.kind === "prepare-code-project-checkout") {
-        if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-          throw this.#failure("unauthorized", "Code Project checkout is unauthorized.");
-        }
-        const checkScratch = this.#assertScratchStart(
-          command.projectId,
-          authenticatedWindowId,
-          executionContext,
-        );
-        let prepared;
-        try {
-          prepared = await this.#checkouts.observe(authenticatedWindowId, command.projectId);
-        } catch (error) {
-          throw this.#failure(
-            "unavailable",
-            error instanceof Error && error.message !== ""
-              ? error.message
-              : "The bound Code repository is unavailable.",
-          );
-        }
-        checkScratch?.();
-        if (
-          !repeatsJournaledCheckout(
-            this.#persistence.readCodeCheckout(prepared.checkout.id),
-            prepared.checkout,
-          )
-        ) {
-          this.#append(
-            "code-checkout",
-            prepared.checkout.id,
-            this.#persistence.readCodeCheckoutAggregateVersion(prepared.checkout.id),
-            "code.checkout-observed@1",
-            { kind: "checkout-observed", checkout: prepared.checkout },
-          );
-        }
-        for (const linked of prepared.linkedCheckouts ?? []) {
-          if (
-            !repeatsJournaledCheckout(
-              this.#persistence.readCodeCheckout(linked.checkout.id),
-              linked.checkout,
-            )
-          ) {
-            this.#append(
-              "code-checkout",
-              linked.checkout.id,
-              this.#persistence.readCodeCheckoutAggregateVersion(linked.checkout.id),
-              "code.checkout-observed@1",
-              { kind: "checkout-observed", checkout: linked.checkout },
-            );
-          }
-        }
-        return {
-          kind: "checkout-prepared",
-          bindingRevisionId: prepared.bindingRevisionId,
-          checkout: prepared.checkout,
-          ...(prepared.linkedCheckouts === undefined || prepared.linkedCheckouts.length === 0
-            ? {}
-            : { linkedCheckouts: prepared.linkedCheckouts }),
-        };
-      }
-      if (command.kind === "get-worktree-remote-facts") {
-        // D3: server-authoritative remote facts. The composer uses these to
-        // decide whether "Start from origin" is available and which remote to
-        // default to. Fail closed with empty remotes when the repository is
-        // unavailable or has no remotes, so the feature is never fabricated.
-        if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-          throw this.#failure("unauthorized", "Code Project remote facts are unauthorized.");
-        }
-        let prepared;
-        try {
-          prepared = await this.#checkouts.observe(authenticatedWindowId, command.projectId);
-        } catch {
-          // Fail closed with no remotes so Start from origin is disabled.
-          return {
-            kind: "worktree-remote-facts-retrieved",
-            projectId: command.projectId,
-            facts: { remotes: [] },
-          };
-        }
-        return {
-          kind: "worktree-remote-facts-retrieved",
-          projectId: command.projectId,
-          facts: prepared.worktreeRemoteFacts ?? { remotes: [] },
-          ...(prepared.checkout.kind === "plain-folder" &&
-          prepared.checkout.availability === "available" &&
-          !prepared.linkedCheckouts?.length
-            ? { plainFolder: true as const }
-            : {}),
-        };
-      }
-      if (command.kind === "list-code-worktree-refs") {
-        // Server-authoritative ref catalog for the composer's branch selector.
-        // Fails closed with an empty list when the repository is unavailable.
-        if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-          throw this.#failure("unauthorized", "Code Project refs are unauthorized.");
-        }
-        if (this.#worktreeRefs === undefined) {
-          return { kind: "worktree-refs-listed", projectId: command.projectId, refs: [] };
-        }
-        let refs: ReadonlyArray<CodeWorktreeRef>;
-        try {
-          refs = await this.#worktreeRefs.list(
-            { projectId: command.projectId },
-            signal ?? new AbortController().signal,
-          );
-        } catch {
-          refs = [];
-        }
-        return { kind: "worktree-refs-listed", projectId: command.projectId, refs };
-      }
-      if (command.kind === "list-code-worktree-branch-names") {
-        if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-          throw this.#failure("unauthorized", "Code Project branch names are unauthorized.");
-        }
-        // Nothing proves a name is free when the host cannot read them all.
-        const unknown = {
-          kind: "worktree-branch-names-listed" as const,
-          projectId: command.projectId,
-          names: [],
-          truncated: true,
-        };
-        if (this.#worktreeBranchNames === undefined) return unknown;
-        try {
-          const listed = await this.#worktreeBranchNames.list(
-            { projectId: command.projectId },
-            signal ?? new AbortController().signal,
-          );
-          return {
-            kind: "worktree-branch-names-listed",
-            projectId: command.projectId,
-            names: listed.names,
-            truncated: listed.truncated,
-          };
-        } catch {
-          return unknown;
-        }
-      }
-      if (command.kind === "suggest-code-worktree-branch") {
-        // A model call is the person's explicit request, from a window that may
-        // act on this Project; it never runs because a draft changed.
-        if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-          throw this.#failure("unauthorized", "Code Project branch suggestions are unauthorized.");
-        }
-        const declined = (
-          reason: Extract<
-            CodeCommandResult,
-            { kind: "worktree-branch-suggestion-declined" }
-          >["reason"],
-        ) => ({
-          kind: "worktree-branch-suggestion-declined" as const,
-          projectId: command.projectId,
-          reason,
-        });
-        if (this.#worktreeBranchSuggestion === undefined) return declined("provider-unavailable");
-        // One question at a time per window: a second one waits for the first to end.
-        const windowKey = String(authenticatedWindowId);
-        if (this.#suggestingWindows.has(windowKey)) return declined("busy");
-        this.#suggestingWindows.add(windowKey);
-        const projectWorktreeSettings = resolveWorktreeSettingsForProject(
-          this.#persistence.readCodeSettings()?.settings.worktrees,
-          command.projectId,
-        );
-        const semantic =
-          command.semantic ?? projectWorktreeSettings.branchNaming === "semantic-model";
-        let suggestion: WorktreeBranchSuggestion;
-        try {
-          suggestion = await this.#worktreeBranchSuggestion.suggest({
-            projectId: command.projectId,
-            providerInstanceId: command.providerInstanceId,
-            modelId: command.modelId,
-            draft: command.draft,
-            ...(semantic ? { semantic: true } : {}),
-            ...(signal === undefined ? {} : { signal }),
-          });
-        } catch {
-          return declined("failed");
-        } finally {
-          this.#suggestingWindows.delete(windowKey);
-        }
-        if (suggestion.status === "suggested") {
-          return {
-            kind: "worktree-branch-suggested",
-            projectId: command.projectId,
-            words: suggestion.words,
-            ...(suggestion.semanticPrefix === undefined
-              ? {}
-              : { semanticPrefix: suggestion.semanticPrefix }),
-          };
-        }
-        return declined(suggestion.status === "refused" ? suggestion.reason : "failed");
-      }
-      if (command.kind === "check-code-worktree-location") {
-        if (this.#checkWorktreeLocation === undefined) {
-          return { kind: "worktree-location-checked", status: "invalid" };
-        }
-        const checked: Readonly<{
-          status: "ready" | "will-create" | "unmounted" | "invalid";
-          resolvedPath?: string;
-        }> = await this.#checkWorktreeLocation(command.location).catch(() => ({
-          status: "invalid" as const,
-        }));
-        return {
-          kind: "worktree-location-checked",
-          status: checked.status,
-          ...(checked.resolvedPath === undefined ? {} : { resolvedPath: checked.resolvedPath }),
-        };
-      }
-      if (command.kind === "run-code-worktree-cleanup-sweep") {
-        if (this.#runWorktreeCleanupSweep === undefined) {
-          return { kind: "worktree-cleanup-sweep-ran", reclaimedCount: 0, skippedCount: 0 };
-        }
-        const summary = await this.#runWorktreeCleanupSweep();
-        return {
-          kind: "worktree-cleanup-sweep-ran",
-          reclaimedCount: summary.reclaimedCount,
-          skippedCount: summary.skippedCount,
-          ...(summary.abandonedCount === undefined
-            ? {}
-            : { abandonedCount: summary.abandonedCount }),
-        };
-      }
-      if (command.kind === "update-code-settings") {
-        const current = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
-        if (current.version !== command.expectedVersion) {
-          throw this.#failure("stale", "Code settings changed; reload and retry.");
-        }
-        const cloneEnvFilesProjectIds =
-          command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
-        const settings = decodeCodeSettings({
-          ...((command.defaultModel === undefined ? current.defaultModel : command.defaultModel) ==
-          null
-            ? {}
-            : { defaultModel: command.defaultModel ?? current.defaultModel }),
-          defaultExecutionPolicy: command.defaultExecutionPolicy,
-          defaultPermissionPersistence: command.defaultPermissionPersistence,
-          ...(command.externalEditor === undefined
-            ? {}
-            : { externalEditor: command.externalEditor }),
-          requireGitRepository: command.requireGitRepository ?? current.requireGitRepository,
-          defaultDiffLayout: command.defaultDiffLayout ?? current.defaultDiffLayout,
-          ...((command.bundledLanguageServer ?? current.bundledLanguageServer) === undefined
-            ? {}
-            : {
-                bundledLanguageServer:
-                  command.bundledLanguageServer ?? current.bundledLanguageServer,
-              }),
-          // A change that leaves these out keeps what the person chose before.
-          // Absent keeps the stored choice, as for the reviewer below.
-          ...((command.defaultStrict ?? current.defaultStrict) === undefined
-            ? {}
-            : { defaultStrict: command.defaultStrict ?? current.defaultStrict }),
-          ...((command.defaultStrict ??
-            current.defaultStrict ??
-            command.defaultFullAccessSandbox ??
-            current.defaultFullAccessSandbox) === true
-            ? { defaultFullAccessSandbox: true }
-            : {}),
-          ...((command.defaultStrict ?? current.defaultStrict) === true
-            ? { defaultStrict: true }
-            : {}),
-          ...((command.androidEmulatorSnapshotBoot ?? current.androidEmulatorSnapshotBoot) === true
-            ? { androidEmulatorSnapshotBoot: true }
-            : {}),
-          ...((command.defaultAutoApprove ?? current.defaultAutoApprove) === true
-            ? { defaultAutoApprove: true }
-            : {}),
-          ...((command.autoReviewer ?? current.autoReviewer) === undefined
-            ? {}
-            : { autoReviewer: command.autoReviewer ?? current.autoReviewer }),
-          // Null returns Shield to each thread's own provider.
-          ...(command.shieldModel === null
-            ? {}
-            : (command.shieldModel ?? current.shieldModel) === undefined
-              ? {}
-              : { shieldModel: command.shieldModel ?? current.shieldModel }),
-          ...((command.coordinatorStarting ?? current.coordinatorStarting) === undefined
-            ? {}
-            : { coordinatorStarting: command.coordinatorStarting ?? current.coordinatorStarting }),
-          ...((command.coordinatorStartingByProject ?? current.coordinatorStartingByProject) ===
-          undefined
-            ? {}
-            : {
-                coordinatorStartingByProject:
-                  command.coordinatorStartingByProject ?? current.coordinatorStartingByProject,
-              }),
-          ...((command.coordinatorWorkerListing ?? current.coordinatorWorkerListing) === undefined
-            ? {}
-            : {
-                coordinatorWorkerListing:
-                  command.coordinatorWorkerListing ?? current.coordinatorWorkerListing,
-              }),
-          ...((command.coordinatorWorkerListingByProject ??
-            current.coordinatorWorkerListingByProject) === undefined
-            ? {}
-            : {
-                coordinatorWorkerListingByProject:
-                  command.coordinatorWorkerListingByProject ??
-                  current.coordinatorWorkerListingByProject,
-              }),
-          ...((command.coordinatorOpenWorkerLimit ?? current.coordinatorOpenWorkerLimit) ===
-          undefined
-            ? {}
-            : {
-                coordinatorOpenWorkerLimit:
-                  command.coordinatorOpenWorkerLimit ?? current.coordinatorOpenWorkerLimit,
-              }),
-          // Absent reads as on, so only a stored off needs a value.
-          ...((command.restartContinuation ?? current.restartContinuation) === false
-            ? { restartContinuation: false }
-            : {}),
-          // Absent reads as Windows PowerShell, so only another choice needs a value.
-          ...windowsTerminalShellSetting(
-            command.windowsTerminalShell ?? current.windowsTerminalShell,
-          ),
-          ...worktreeSettingsField(command.worktrees ?? current.worktrees),
-          ...(cloneEnvFilesProjectIds === undefined || cloneEnvFilesProjectIds.length === 0
-            ? {}
-            : { cloneEnvFilesProjectIds }),
-          version: command.expectedVersion + 1,
-          updatedAt: decodeTimestamp(this.#clock()),
-        });
-        this.#inUnit(() => {
-          this.#append(
-            "code-settings",
-            CODE_SETTINGS_AGGREGATE_ID,
-            command.expectedVersion,
-            "code.settings-updated@1",
-            { kind: "settings-updated", settings },
-            actor,
-          );
-          this.#journalLevelChange(
-            {
-              scope: "global",
-              from: permissionModeOf({
-                executionPolicy: current.defaultExecutionPolicy,
-                autoApprove: current.defaultAutoApprove,
-              }),
-              to: permissionModeOf({
-                executionPolicy: settings.defaultExecutionPolicy,
-                autoApprove: settings.defaultAutoApprove,
-              }),
-            },
-            actor,
-          );
-        });
-        return { kind: "settings-updated", settings: answeredSettings(settings) };
-      }
-      if (command.kind === "create-code-thread") {
-        await this.#authorizeThread(authenticatedWindowId, command.thread);
-        const checkScratch = this.#assertScratchStart(
-          command.thread.projectId,
-          authenticatedWindowId,
-          executionContext,
-          command.thread,
-        );
-        // Choosing Claude artifacts turns on the runtime's telemetry, so only
-        // the change command, which a paired device cannot send with it, may
-        // make that choice; a create carrying it would skip that refusal.
-        if (command.thread.browserTaskProfile !== undefined) {
-          throw this.#failure(
-            "unauthorized",
-            "Choose a default Browser profile from this task after creating it.",
-          );
-        }
-        if (command.thread.documentDelivery === "native-artifacts") {
-          throw this.#failure(
-            "unauthorized",
-            "A new Code thread starts with Canvas; choose Claude artifacts for it afterwards.",
-          );
-        }
-        if (this.#persistence.readCodeThread(command.thread.id) !== undefined) {
-          throw this.#failure("conflict", "Code thread already exists.");
-        }
-        // The coordinator role and its switches are a person's later choice,
-        // and a worker's lineage is the host's record; a new thread's own
-        // record carries none of them.
-        if (
-          command.thread.coordinator !== undefined ||
-          command.thread.coordinatorThreadId !== undefined ||
-          command.thread.coordinatorChoice !== undefined ||
-          command.thread.coordinatorBounds !== undefined ||
-          command.thread.coordinatorDoneWhen !== undefined ||
-          command.thread.coordinatorWorkerLevel !== undefined ||
-          command.thread.messageWake !== undefined ||
-          command.thread.coordinatorWakeOff !== undefined ||
-          command.thread.snooze?.checkWaitGeneration !== undefined ||
-          // Only the host's own move writes this reason, which the transcript shows as Octant's.
-          command.thread.providerHandoff?.continuedOnFallback !== undefined
-        ) {
-          throw this.#failure(
-            "unauthorized",
-            "A new Code thread starts without a coordinator role or wake switches.",
-          );
-        }
-        this.#assertThreadIdFree(command.thread.id);
-        const inheritedMark =
-          this.#requireForkOrigin(
-            command.thread.projectId,
-            command.thread.id,
-            command.thread.forkedFrom,
-          ) ?? executionContext?.inheritedMark;
-        if (Object.keys(command.thread.modelOptionValues ?? {}).length > 0) {
-          await this.#requireProviderModel(
-            command.thread.providerInstanceId,
-            command.thread.modelId,
-            command.thread.modelOptionValues,
-          );
-        }
-        const preparedIssueContexts = await this.#requireCreateIssueContexts(
-          command,
-          command.thread.projectId,
-        );
-        const terminalSession = await this.#requireTerminalSession(
-          command.terminalSession,
-          command.thread.projectId,
-          inheritedMark,
-        );
-        let prepared;
-        try {
-          prepared = await this.#checkouts.observe(authenticatedWindowId, command.thread.projectId);
-        } catch (error) {
-          throw this.#failure(
-            "unavailable",
-            error instanceof Error && error.message !== ""
-              ? error.message
-              : "The bound Code repository is unavailable.",
-          );
-        }
-        const checkout = this.#persistence.readCodeCheckout(command.thread.checkoutId);
-        if (
-          checkout === undefined ||
-          checkout.repositoryId !== command.thread.repositoryId ||
-          checkout.availability !== "available" ||
-          command.thread.version !== 1 ||
-          prepared.bindingRevisionId !== command.thread.bindingRevisionId ||
-          prepared.checkout.id !== command.thread.checkoutId ||
-          !sameAvailableCheckout(checkout, prepared.checkout)
-        ) {
-          throw this.#failure("stale", "Code thread checkout changed; prepare it again.");
-        }
-        if (command.thread.linkedCheckouts !== undefined) {
-          const preparedById = new Map(
-            (prepared.linkedCheckouts ?? []).map((entry) => [String(entry.checkout.id), entry]),
-          );
-          const seenLinked = new Set<string>();
-          for (const linked of command.thread.linkedCheckouts) {
-            const key = String(linked.checkoutId);
-            if (seenLinked.has(key) || key === String(command.thread.checkoutId)) {
-              throw this.#failure("invalid", "Code thread linked checkouts contain a duplicate.");
-            }
-            seenLinked.add(key);
-            const expected = preparedById.get(key);
-            const persistedLinked = this.#persistence.readCodeCheckout(linked.checkoutId);
-            if (
-              expected === undefined ||
-              expected.label !== linked.label ||
-              String(expected.checkout.repositoryId) !== String(linked.repositoryId) ||
-              persistedLinked === undefined ||
-              !sameAvailableCheckout(persistedLinked, expected.checkout)
-            ) {
-              throw this.#failure(
-                "stale",
-                "Code thread linked checkouts changed; prepare them again.",
-              );
-            }
-          }
-        }
-        // The profile narrows the posture before any gate reads it; every check
-        // below, and the thread that is journaled, sees the narrowed value.
-        const profiled = this.#profiledAuthority({
-          profileId: command.thread.profileId,
-          projectId: command.thread.projectId,
-          threadId: command.thread.id,
-          modelId: command.thread.modelId,
-          requestedExecutionPolicy: command.thread.executionPolicy,
-          requestedPermissionPersistence: command.thread.permissionPersistence,
-        });
-        // The command's own list of offered connectors is never taken: the
-        // thread starts with the marks as the host holds them.
-        const thread = this.#withOfferedAtCreation(
-          this.#withGuardrailStamp(
-            this.#withDefaultFullAccessSandbox(
-              this.#threadWithProfiledAuthority(command.thread, profiled),
-            ),
-          ),
-        );
-        // The per-run flag is the person's own, typed on `octant agent` here:
-        // a routine never carries it, and it starts a thread at Full access
-        // only, which a profile narrowing the level would contradict.
-        if (command.thread.fullAccessRunFlag === true) {
-          if (isRoutineHostScope(authenticatedWindowId))
-            throw this.#failure(
-              "unauthorized",
-              "Only the person starts a thread with the per-run Full access flag.",
-            );
-          if (thread.executionPolicy !== "full-access")
-            throw this.#failure(
-              "invalid",
-              "The per-run Full access flag starts a thread at Full access only.",
-            );
-          // The flag is a lift Octant made; Strict refuses it, read as the
-          // new thread would resolve it before anything is journaled.
-          const project = this.#persistence.readProject?.(thread.projectId);
-          if (
-            resolveStrict({
-              thread: command.thread,
-              project: project?.type === "code" ? project : undefined,
-              settings: this.#persistence.readCodeSettings()?.settings,
-            })
-          )
-            throw this.#failure("invalid", STRICT_REFUSES_FULL_ACCESS_RUN_FLAG);
-        }
-        if (
-          this.#isProviderModelAllowed?.({
-            projectId: thread.projectId,
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
-          }) === false
-        ) {
-          throw this.#failure(
-            "unauthorized",
-            "This provider or model is not allowed by this Code Project's provider policy.",
-          );
-        }
-        if (
-          (thread.workingFolderId !== undefined || thread.workingDirectory !== undefined) &&
-          (await this.#workingDirectories.resolve(
+        case "create-code-thread":
+          return await this.#createThread(authenticatedWindowId, command, false, executionContext);
+        case "open-code-project-conversation":
+          return await this.#openProjectConversation(
             authenticatedWindowId,
-            thread,
-            checkout,
-            thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
-          )) === undefined
-        )
-          throw this.#failure("invalid", "The selected working folder is unavailable.");
-        if (thread.executionPolicy === "full-access" && thread.fullAccessSandbox === true) {
-          const provider = this.#persistence.readProviderInstance?.(thread.providerInstanceId);
-          if (provider === undefined || !fullAccessSandboxSupported(provider.driverKind))
-            throw this.#failure(
-              "unsupported",
-              "This provider cannot keep the sandbox at Full access.",
-            );
-        }
-        checkScratch?.();
-        executionContext?.onCreationBoundary?.();
-        if (openingConversation) {
-          const { projectId } = thread;
-          const project = this.#persistence.readProject?.(projectId);
-          if (project?.lifecycle !== "active")
-            throw this.#failure("unavailable", "The Code Project is unavailable.");
-          const journal = this.#persistence.journal;
-          if (journal.transaction === undefined)
-            throw this.#failure(
-              "unavailable",
-              "The Project conversation needs transactional storage.",
-            );
-          const conversation = journal.transaction(() => {
-            const winner = this.#boundConversation(projectId);
-            if (winner !== undefined) return winner;
-            const owned = decodeCodeThread({ ...thread, coordinator: true });
-            this.#append(
-              "code-project-conversation",
-              projectId,
-              0,
-              "code.project-conversation-bound@1",
-              { projectId, threadId: owned.id },
-              "system",
-            );
-            this.#append(
-              "code-thread",
-              owned.id,
-              0,
-              "code.thread-created@1",
-              { kind: "thread-created", thread: owned },
-              actor,
-            );
-            return owned;
-          });
-          return {
-            kind: "project-conversation-opened",
-            thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, conversation),
-          };
-        }
-        this.#journalNewThread(
-          thread.id,
-          inheritedMark ?? terminalSession?.mark,
-          () => {
-            // A routine's run is never the person, on the checkout as on a
-            // worktree: its thread is journaled as the host's.
-            this.#append(
-              "code-thread",
-              thread.id,
-              0,
-              "code.thread-created@1",
-              {
-                kind: "thread-created",
-                thread,
-              },
-              isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
-            );
-            if (terminalSession !== undefined) {
-              this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
-            }
-          },
-          thread.forkedFrom,
-        );
-        this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
-        return { kind: "thread-created", thread };
+            command,
+            executionContext,
+          );
+        case "merge-code-fork-context":
+          return await this.#mergeForkContext(authenticatedWindowId, command);
+        case "read-code-project-report-page":
+          return await this.#readProjectReportPage(authenticatedWindowId, command);
+        case "preview-code-worktree-source":
+          return await this.#previewWorktreeSource(authenticatedWindowId, command, signal);
+        case "prepare-code-project-checkout":
+          return await this.#prepareCheckout(authenticatedWindowId, command, executionContext);
+        case "get-worktree-remote-facts":
+          return await this.#worktreeRemoteFacts(authenticatedWindowId, command);
+        case "list-code-worktree-refs":
+          return await this.#listWorktreeRefs(authenticatedWindowId, command, signal);
+        case "list-code-worktree-branch-names":
+          return await this.#listWorktreeBranchNames(authenticatedWindowId, command, signal);
+        case "suggest-code-worktree-branch":
+          return await this.#suggestWorktreeBranch(authenticatedWindowId, command, signal);
+        case "check-code-worktree-location":
+          return await this.#inspectWorktreeLocation(command);
+        case "run-code-worktree-cleanup-sweep":
+          return await this.#runWorktreeCleanup();
+        case "update-code-settings":
+          return this.#updateSettings(authenticatedWindowId, command, actor);
       }
 
-      // Done by hand is a person's override of the delivery target. A
+      // Only a person can restore a legacy mark. A
       // routine, a planner tool, or a child-run delivery acts as the host,
       // never as the person.
       if (command.kind === "mark-code-thread-done" && isRoutineHostScope(authenticatedWindowId)) {
@@ -4828,6 +3875,17 @@ export class CodeService {
           "Only a person can set or clear a coordinator's done-when condition.",
         );
       }
+      if (
+        command.kind === "set-code-thread-coordinator-choices" &&
+        (isRoutineHostScope(authenticatedWindowId) ||
+          actor?.kind === "agent" ||
+          actor?.kind === "system")
+      ) {
+        throw this.#failure(
+          "unauthorized",
+          "Only a person can change a coordinator's model routing.",
+        );
+      }
       const current = this.#persistence.readCodeThread(command.threadId);
       if (current === undefined) throw this.#failure("invalid", "Code thread was not found.");
       await this.#authorizeThread(authenticatedWindowId, current);
@@ -4849,8 +3907,6 @@ export class CodeService {
         current.coordinator === true &&
         projectConversationId(this.#persistence.journal, current.projectId) === current.id &&
         [
-          "propose-code-delivery-outcome",
-          "confirm-code-delivery-outcome",
           "mark-code-thread-done",
           "change-code-thread-lifecycle",
           "complete-code-thread",
@@ -4895,499 +3951,324 @@ export class CodeService {
       ) {
         throw this.#failure("unauthorized", "Only a person can reopen a Code thread marked Done.");
       }
-      if (command.kind === "move-code-thread") {
-        return await this.#moveThread(authenticatedWindowId, current, command, actor);
-      }
-      if (command.kind === "move-code-thread-account") {
-        const decision = decideProviderAccountMove({
-          actor: this.#personActor(authenticatedWindowId, actor),
-          turnRunning: boardRuntimeActivityFromWorks(
-            this.#persistence.readCodeRuntimeWorks(current.id),
-          ).executing,
-          modelPoolOn: false,
-          from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
-          to: this.#persistence.readProviderInstance?.(command.providerInstanceId),
-        });
-        if (decision.kind === "refused") {
-          throw this.#failure(
-            decision.reason === "unattended" ? "unauthorized" : "unavailable",
-            decision.message,
+
+      switch (command.kind) {
+        case "move-code-thread":
+          return await this.#moveThread(authenticatedWindowId, current, command, actor);
+        case "move-code-thread-to-worktree":
+          return await this.#moveToWorktree(authenticatedWindowId, current, command, actor);
+        case "move-code-thread-account":
+          return await this.#moveThreadAccount(
+            authenticatedWindowId,
+            current,
+            command,
+            signal,
+            executionContext,
           );
-        }
-        // The move is the ordinary provider change with the model kept, so
-        // the next turn carries the same disclosed handoff.
-        return await this.execute(
+        case "set-code-thread-usage-limit-handoff":
+          return this.#setUsageLimitHandoff(authenticatedWindowId, current, command, actor);
+        case "set-code-thread-restart-continuation":
+          return this.#setRestartContinuation(authenticatedWindowId, current, command);
+        case "set-code-thread-helper-model":
+          return this.#setHelperModel(authenticatedWindowId, current, command, executionContext);
+        case "schedule-code-usage-resume":
+          return this.#scheduleUsageResume(current, command, executionContext);
+        case "cancel-code-usage-resume":
+          return this.#cancelUsageResume(current, command, actor);
+        case "rebind-code-thread-checkout":
+          return await this.#rebindCheckout(authenticatedWindowId, current, command, actor);
+        case "set-code-thread-coordinator":
+        case "set-code-thread-coordinator-bounds":
+        case "set-code-thread-coordinator-choices":
+        case "set-code-thread-coordinator-done-when":
+        case "set-code-thread-message-wake":
+        case "set-code-thread-coordinator-wake":
+          return this.#updateCoordinator(authenticatedWindowId, current, command, actor);
+        default:
+          return await this.#editThread(
+            authenticatedWindowId,
+            current,
+            command,
+            signal,
+            executionContext,
+          );
+      }
+    } catch (error) {
+      throw this.#mapFailure(error);
+    }
+  }
+
+  // Check-wait admission includes a live forge read. Its last owner and version
+  // checks must stay synchronous with the transaction that records both events.
+  async #editThread(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: ThreadEdit,
+    signal: AbortSignal | undefined,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): Promise<CodeCommandResult> {
+    const actor = executionContext?.actor;
+    // A return level only labels where an agent's approved plan takes the
+    // thread back to; it never reaches Full access by that route.
+    if (
+      command.kind === "change-code-thread-access" &&
+      command.planReturnPolicy !== undefined &&
+      (command.executionPolicy !== "plan" ||
+        command.planReturnPolicy === "full-access" ||
+        command.planReturnPolicy === "plan")
+    ) {
+      throw this.#failure(
+        "invalid",
+        "A thread returns from Plan only to a level below Full access.",
+      );
+    }
+    let checkWait: CodeCheckWaitRecorded | undefined;
+    if (command.kind === "snooze-code-thread-until-checks") {
+      if (
+        !executionContext?.checkWaits ||
+        !executionContext.ownerAdmissionCurrent?.() ||
+        isRoutineHostScope(authenticatedWindowId) ||
+        (actor?.kind !== "local-user" && actor?.kind !== "remote-device")
+      )
+        throw this.#failure("unauthorized", "Only a person can snooze until checks finish.");
+      if (
+        !this.#persistence.journal.transaction ||
+        current.projectId !== command.target.projectId ||
+        current.lifecycle !== "active" ||
+        current.completedAt ||
+        current.markedDoneAt ||
+        this.#moveHeld?.(current.id) ||
+        this.threadActivity(current.id).awaitingInput
+      )
+        throw this.#failure("invalid", "This thread cannot wait for checks.");
+      checkWait = await executionContext.checkWaits
+        .admit(current, command.target, signal ?? new AbortController().signal)
+        .catch(() => undefined);
+      if (
+        !checkWait ||
+        !executionContext.ownerAdmissionCurrent() ||
+        this.#moveHeld?.(current.id) ||
+        this.#persistence.readCodeThread(current.id)?.version !== current.version
+      )
+        throw this.#failure(
+          "stale",
+          "Could not confirm pending checks on this head. Refresh the request and try again.",
+        );
+    }
+    const updatedAt = decodeTimestamp(this.#clock());
+    if (command.kind === "change-code-thread-working-directory") {
+      if (
+        current.workingFolderId !== undefined &&
+        String(command.workingDirectory) !== String(current.workingDirectory ?? ".")
+      )
+        throw this.#failure(
+          "invalid",
+          "Choose another working subfolder in a new task; this conversation keeps its original provider session.",
+        );
+      if (
+        command.workingFolderId !== undefined &&
+        command.workingFolderId !== current.workingFolderId
+      )
+        throw this.#failure(
+          "invalid",
+          "Choose a different approved working folder in a new task; this conversation keeps its original provider session.",
+        );
+      const checkout = this.#persistence.readCodeCheckout(current.checkoutId);
+      if (
+        checkout === undefined ||
+        checkout.availability !== "available" ||
+        checkout.repositoryId !== current.repositoryId
+      ) {
+        throw this.#failure("unavailable", "Code thread checkout is unavailable.");
+      }
+      let resolved: string | undefined;
+      try {
+        resolved = await this.#workingDirectories.resolve(
           authenticatedWindowId,
           {
-            kind: "change-code-thread-provider",
-            threadId: current.id,
-            expectedVersion: command.expectedVersion,
-            providerInstanceId: command.providerInstanceId,
-            modelId: current.modelId,
+            ...current,
+            ...(command.workingFolderId === undefined
+              ? {}
+              : { workingFolderId: command.workingFolderId }),
           },
-          signal,
-          executionContext,
+          checkout,
+          command.workingDirectory,
+        );
+      } catch {
+        resolved = undefined;
+      }
+      if (resolved === undefined) {
+        throw this.#failure("invalid", "Code working directory is unavailable.");
+      }
+    }
+    // A provider change while the latest provider turn is parked on its
+    // account's usage limit releases that stop; see `parkedStopReleased`.
+    const releasedStopId =
+      command.kind === "change-code-thread-provider"
+        ? this.#limitParkedStopId(current.id)
+        : undefined;
+    if (command.kind === "change-code-thread-provider") {
+      await this.#requireProviderModel(
+        command.providerInstanceId,
+        command.modelId,
+        command.modelOptionValues,
+        {
+          windowId: authenticatedWindowId,
+          modelId: command.modelId,
+          request: {
+            kind: "mentions",
+            mode: "code",
+            threadId: String(current.id),
+            modelsFor: command.providerInstanceId,
+          },
+        },
+      );
+      if (
+        this.#isProviderModelAllowed?.({
+          projectId: current.projectId,
+          providerInstanceId: command.providerInstanceId,
+          modelId: command.modelId,
+        }) === false
+      ) {
+        throw this.#failure(
+          "unauthorized",
+          "This provider or model is not allowed by this Code Project's provider policy.",
         );
       }
-      if (command.kind === "set-code-thread-usage-limit-handoff") {
-        const target = command.providerInstanceId;
-        const decision = decideUsageLimitHandoffSetting({
-          actor: this.#personActor(authenticatedWindowId, actor),
-          modelPoolOn: false,
-          from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
-          to: target === undefined ? "off" : this.#persistence.readProviderInstance?.(target),
-          namedByHandoff:
-            target !== undefined &&
-            current.usageLimitHandoff !== undefined &&
-            String(current.usageLimitHandoff.providerInstanceId) === String(target),
-          ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
-          targetRefusesUnattendedRuns:
-            target === undefined
-              ? undefined
-              : personalSignInRefusals(this.#persistence.readProviderInstance?.(target))
-                  ?.refusesUnattendedRuns,
-        });
-        if (decision.kind === "refused") {
-          throw this.#failure(
-            decision.reason === "unattended" ? "unauthorized" : "unavailable",
-            decision.message,
+    }
+    // The choice takes effect when the next turn launches its provider; a
+    // running turn keeps the launch it started with.
+    if (command.kind === "change-code-thread-browser-profile" && current.lifecycle !== "active") {
+      throw this.#failure("invalid", "Only an active task can choose its default Browser profile.");
+    }
+    if (
+      command.kind === "change-code-thread-document-delivery" &&
+      current.lifecycle === "archived"
+    ) {
+      throw this.#failure(
+        "invalid",
+        "An archived Code thread cannot change how it delivers documents.",
+      );
+    }
+
+    const requestedNext = decodeCodeThread({
+      ...this.#applyThreadEdit(current, command, {
+        updatedAt,
+        executionContext,
+        checkWait,
+        releasedStopId,
+      }),
+      version: command.expectedVersion + 1,
+      updatedAt,
+    });
+    const next =
+      command.kind === "change-code-thread-access"
+        ? this.#withGuardrailStamp(requestedNext)
+        : requestedNext;
+    const persist = () =>
+      this.#inUnit(() => {
+        if (checkWait)
+          this.#append(
+            CHECK_WAIT_STREAM,
+            checkWait.generation,
+            0,
+            CHECK_WAIT_EVENT,
+            checkWait,
+            actor,
           );
-        }
-        const next = decodeCodeThread({
-          ...withUsageLimitHandoff(current, target, command.continuesTurn),
-          version: command.expectedVersion + 1,
-          updatedAt: decodeTimestamp(this.#clock()),
-        });
         this.#append(
           "code-thread",
           current.id,
           command.expectedVersion,
           "code.thread-updated@1",
-          { kind: "thread-updated", thread: next },
+          {
+            kind: "thread-updated",
+            thread: next,
+          },
           actor,
         );
-        return {
-          kind: "thread-updated",
-          thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
-        };
-      }
-      // A return level only labels where an agent's approved plan takes the
-      // thread back to; it never reaches Full access by that route.
-      if (
-        command.kind === "change-code-thread-access" &&
-        command.planReturnPolicy !== undefined &&
-        (command.executionPolicy !== "plan" ||
-          command.planReturnPolicy === "full-access" ||
-          command.planReturnPolicy === "plan")
-      ) {
-        throw this.#failure(
-          "invalid",
-          "A thread returns from Plan only to a level below Full access.",
-        );
-      }
-      let checkWait: CodeCheckWaitRecorded | undefined;
-      if (command.kind === "snooze-code-thread-until-checks") {
-        if (
-          !executionContext?.checkWaits ||
-          !executionContext.ownerAdmissionCurrent?.() ||
-          isRoutineHostScope(authenticatedWindowId) ||
-          (actor?.kind !== "local-user" && actor?.kind !== "remote-device")
-        )
-          throw this.#failure("unauthorized", "Only a person can snooze until checks finish.");
-        if (
-          !this.#persistence.journal.transaction ||
-          current.projectId !== command.target.projectId ||
-          current.lifecycle !== "active" ||
-          current.completedAt ||
-          current.markedDoneAt ||
-          this.#moveHeld?.(current.id) ||
-          this.threadActivity(current.id).awaitingInput
-        )
-          throw this.#failure("invalid", "This thread cannot wait for checks.");
-        checkWait = await executionContext.checkWaits
-          .admit(current, command.target, signal ?? new AbortController().signal)
-          .catch(() => undefined);
-        if (
-          !checkWait ||
-          !executionContext.ownerAdmissionCurrent() ||
-          this.#moveHeld?.(current.id) ||
-          this.#persistence.readCodeThread(current.id)?.version !== current.version
-        )
-          throw this.#failure(
-            "stale",
-            "Could not confirm pending checks on this head. Refresh the request and try again.",
-          );
-      }
-      const updatedAt = decodeTimestamp(this.#clock());
-      if (command.kind === "set-code-thread-restart-continuation") {
-        const off = !command.continueAfterRestart;
-        if ((current.restartContinuationOff === true) === off) {
-          return {
-            kind: "thread-updated",
-            thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, current),
-          };
-        }
-        const { restartContinuationOff: _off, ...rest } = current;
-        const next = decodeCodeThread({
-          ...rest,
-          ...(off ? { restartContinuationOff: true } : {}),
-          version: command.expectedVersion + 1,
-          updatedAt,
-        });
-        this.#inUnit(() => {
-          this.#append(
-            "code-thread",
-            current.id,
-            command.expectedVersion,
-            "code.thread-updated@1",
-            { kind: "thread-updated", thread: next },
-          );
-        });
-        return {
-          kind: "thread-updated",
-          thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
-        };
-      }
-      if (
-        command.kind === "set-code-thread-coordinator" ||
-        command.kind === "set-code-thread-coordinator-bounds" ||
-        command.kind === "set-code-thread-coordinator-done-when" ||
-        command.kind === "set-code-thread-message-wake" ||
-        command.kind === "set-code-thread-coordinator-wake"
-      ) {
-        const next = this.#coordinatorSwitches(current, command, updatedAt);
-        // Setting the role to what it already is changes nothing: appending
-        // the unchanged record at the next version would disagree with its
-        // own version and fail in the projection.
-        if (next === current) {
-          return {
-            kind: "thread-updated",
-            thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, current),
-          };
-        }
-        this.#inUnit(() => {
-          this.#append(
-            "code-thread",
-            current.id,
-            command.expectedVersion,
-            "code.thread-updated@1",
+        if (command.kind === "change-code-thread-access") {
+          this.#journalLevelChange(
             {
-              kind: "thread-updated",
-              thread: next,
+              scope: "thread",
+              from: permissionModeOf(current),
+              to: permissionModeOf(next),
+              projectId: current.projectId,
+              threadId: String(current.id),
             },
             actor,
           );
-        });
-        return {
-          kind: "thread-updated",
-          thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
-        };
-      }
-      if (command.kind === "schedule-code-usage-resume") {
-        if (current.lifecycle !== "active") {
-          throw this.#failure("invalid", "Only an active Code thread can resume at reset.");
         }
-        const workflow = this.#workflowOwnerOfOperation?.({
-          threadId: String(current.id),
-          operationId: String(command.operationId),
-        });
-        if (workflow !== undefined) {
-          throw this.#failure(
-            "unauthorized",
-            `This turn belongs to the workflow run "${workflow}". Continue it from the run.`,
-          );
-        }
-        const providerTurn = this.#persistence
-          .readCodeRuntimeWorks(current.id)
-          .filter(({ work }) => work.kind === "provider-turn")
-          .at(-1);
-        if (
-          providerTurn === undefined ||
-          String(providerTurn.work.id) !== String(command.operationId)
-        ) {
-          throw this.#failure(
-            "invalid",
-            "Only the thread's latest stopped provider turn can resume at reset.",
-          );
-        }
-        const stopped = readCodeProviderTurnRecordedState(
-          this.#persistence.journal,
-          command.operationId,
+      });
+    if (
+      command.kind === "change-code-thread-browser-profile" &&
+      executionContext?.commitBrowserProfile !== undefined
+    ) {
+      if (!executionContext.commitBrowserProfile(persist))
+        throw this.#failure(
+          "stale",
+          "The task or Browser changed before its profile could be saved.",
         );
-        if (
-          stopped === undefined ||
-          stopped.state !== "waiting" ||
-          stopped.failure?.usageLimit === undefined
-        ) {
-          throw this.#failure("invalid", "The provider turn is not waiting on a usage limit.");
-        }
-        if (stopped.failure.usageLimit.resetsAt === undefined) {
-          throw this.#failure("invalid", "The provider did not disclose when the limit resets.");
-        }
-        if (stopped.evidence === undefined) {
-          throw this.#failure("invalid", "The turn preserved no provider resume state.");
-        }
-        const record: UsageResumeRecord = {
-          threadId: String(current.id),
-          turnId: String(command.operationId),
-          providerInstanceId: current.providerInstanceId,
-          usageLimit: stopped.failure.usageLimit,
-          resetsAt: stopped.failure.usageLimit.resetsAt,
-          scheduledAt: updatedAt,
-          ...(executionContext?.usageResumeOrigin === undefined
-            ? {}
-            : { origin: executionContext.usageResumeOrigin }),
-        };
-        const next = decodeCodeThread({
-          ...current,
-          usageResume: { record, status: "scheduled" },
-          version: command.expectedVersion + 2,
-          updatedAt,
-        });
-        this.#appendBoth(
-          "code-thread",
-          current.id,
-          command.expectedVersion,
-          [
-            [USAGE_RESUME_SCHEDULED, { resume: record }],
-            ["code.thread-updated@1", { kind: "thread-updated", thread: next }],
-          ],
-          actor,
-        );
-        return { kind: "thread-updated", thread: next };
-      }
-      if (command.kind === "cancel-code-usage-resume") {
-        const scheduled = current.usageResume;
-        if (scheduled === undefined || scheduled.status !== "scheduled") {
-          throw this.#failure("invalid", "The thread has no scheduled resume to cancel.");
-        }
-        // The cancel event already deleted the resume row; the emitted thread
-        // must not keep reporting the opt-in it just withdrew.
-        const { usageResume: _withdrawn, ...withdrawnThread } = current;
-        const next = decodeCodeThread({
-          ...withdrawnThread,
-          version: command.expectedVersion + 2,
-          updatedAt,
-        });
-        this.#appendBoth(
-          "code-thread",
-          current.id,
-          command.expectedVersion,
-          [
-            [USAGE_RESUME_CANCELLED, { resume: scheduled.record }],
-            ["code.thread-updated@1", { kind: "thread-updated", thread: next }],
-          ],
-          actor,
-        );
-        return { kind: "thread-updated", thread: next };
-      }
-      if (command.kind === "move-code-thread-to-worktree") {
-        return await this.#moveToWorktree(authenticatedWindowId, current, command, actor);
-      }
-      if (command.kind === "rebind-code-thread-checkout") {
-        // Recovery from a superseded checkout. The thread's id was derived from
-        // the binding revision it was created against, so once the Project is
-        // rebound the recovery loop can only ever call it unavailable. This is
-        // the way back out, and one must always exist: explicit, journaled,
-        // and never inferred from a filesystem root that happens to match.
-        const bound = this.#persistence.readCodeCheckout(current.checkoutId);
-        if (bound?.kind === "managed-worktree" || this.#isExternalLinkedWorktree(current, bound)) {
-          return this.#rebindRefused(current.id, "managed-worktree");
-        }
-        const prepared = await this.#observeOwnCheckout(authenticatedWindowId, current);
-        if (prepared === undefined) {
-          return this.#rebindRefused(current.id, "checkout-unavailable");
-        }
-        if (String(prepared.checkout.id) === String(current.checkoutId)) {
-          if (bound === undefined || bound.availability === "available") {
-            return this.#rebindRefused(current.id, "already-bound");
-          }
-          return {
-            kind: "thread-checkout-rebind",
-            threadId: current.id,
-            outcome: {
-              status: "rebound",
-              thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, current),
-              checkout: prepared.checkout,
-            },
-          };
-        }
-        if (
-          !repeatsJournaledCheckout(
-            this.#persistence.readCodeCheckout(prepared.checkout.id),
-            prepared.checkout,
-          )
-        ) {
-          this.#append(
-            "code-checkout",
-            prepared.checkout.id,
-            this.#persistence.readCodeCheckoutAggregateVersion(prepared.checkout.id),
-            "code.checkout-observed@1",
-            { kind: "checkout-observed", checkout: prepared.checkout },
-          );
-        }
-        const rebound = decodeCodeThread({
-          ...withoutCheckSnooze(current),
-          bindingRevisionId: prepared.bindingRevisionId,
-          repositoryId: prepared.checkout.repositoryId,
-          checkoutId: prepared.checkout.id,
-          version: command.expectedVersion + 1,
-          updatedAt,
-        });
-        this.#append(
-          "code-thread",
-          current.id,
-          command.expectedVersion,
-          "code.thread-updated@1",
-          {
-            kind: "thread-updated",
-            thread: rebound,
-          },
-          actor,
-        );
-        // Recovery discards, never revalidates. A session grant of Full
-        // access was minted against the checkout the thread just left, so it
-        // does not carry onto the new one; the thread returns to its persisted
-        // posture and the user re-grants if they still want it. Discard the
-        // grant in every window that holds it, not only the acting window —
-        // recovery invalidates every capability minted under the old checkout.
-        this.#sessionAuthority.revokeThreadEverywhere(current.id);
-        this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
-        return {
-          kind: "thread-checkout-rebind",
+    } else persist();
+    if (checkWait) executionContext?.checkWaits?.follow(checkWait);
+    if (command.kind === "change-code-thread-working-directory") {
+      await this.#onWorkingDirectoryChanged({
+        mode: "code",
+        projectId: current.projectId,
+        threadId: current.id,
+      }).catch(() => undefined);
+    }
+    if (command.kind === "change-code-thread-access") {
+      // A session grant from before Full access was journaled must not
+      // outlive the thread's new mode.
+      this.#sessionAuthority.revokeThread(authenticatedWindowId, current.id);
+    } else if (command.kind === "change-code-thread-lifecycle" && command.lifecycle !== "active") {
+      this.#sessionAuthority.revokeThread(authenticatedWindowId, current.id);
+      if (current.lifecycle === "active") this.#onThreadArchived?.(current.id);
+    }
+    const publicNext = this.#sessionAuthority.effectiveThread(authenticatedWindowId, next);
+    return command.kind === "change-code-thread-lifecycle"
+      ? {
+          kind: "thread-lifecycle-changed",
           threadId: current.id,
-          outcome: {
-            status: "rebound",
-            thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, rebound),
-            checkout: prepared.checkout,
-          },
+          lifecycle: command.lifecycle,
+          version: publicNext.version,
+        }
+      : { kind: "thread-updated", thread: publicNext };
+  }
+
+  #applyThreadEdit(
+    current: CodeThread,
+    command: ThreadEdit,
+    {
+      updatedAt,
+      executionContext,
+      checkWait,
+      releasedStopId,
+    }: {
+      readonly updatedAt: UtcTimestamp;
+      readonly executionContext: CodeServiceExecutionContext | undefined;
+      readonly checkWait: CodeCheckWaitRecorded | undefined;
+      readonly releasedStopId: string | undefined;
+    },
+  ): CodeThread {
+    switch (command.kind) {
+      case "rename-code-thread":
+        return { ...current, title: command.title, ...quietUpdate(current, updatedAt) };
+      case "pin-code-thread":
+        // Omit the field on unpin so the record matches a never-pinned thread.
+        return {
+          ...withoutPinned(current),
+          ...(command.pinned ? { pinned: true } : {}),
+          ...quietUpdate(current, updatedAt),
         };
-      }
-      if (command.kind === "change-code-thread-working-directory") {
-        if (
-          current.workingFolderId !== undefined &&
-          String(command.workingDirectory) !== String(current.workingDirectory ?? ".")
-        )
-          throw this.#failure(
-            "invalid",
-            "Choose another working subfolder in a new task; this conversation keeps its original provider session.",
-          );
-        if (
-          command.workingFolderId !== undefined &&
-          command.workingFolderId !== current.workingFolderId
-        )
-          throw this.#failure(
-            "invalid",
-            "Choose a different approved working folder in a new task; this conversation keeps its original provider session.",
-          );
-        const checkout = this.#persistence.readCodeCheckout(current.checkoutId);
-        if (
-          checkout === undefined ||
-          checkout.availability !== "available" ||
-          checkout.repositoryId !== current.repositoryId
-        ) {
-          throw this.#failure("unavailable", "Code thread checkout is unavailable.");
-        }
-        let resolved: string | undefined;
-        try {
-          resolved = await this.#workingDirectories.resolve(
-            authenticatedWindowId,
-            {
-              ...current,
-              ...(command.workingFolderId === undefined
-                ? {}
-                : { workingFolderId: command.workingFolderId }),
-            },
-            checkout,
-            command.workingDirectory,
-          );
-        } catch {
-          resolved = undefined;
-        }
-        if (resolved === undefined) {
-          throw this.#failure("invalid", "Code working directory is unavailable.");
-        }
-      }
-      // A provider change while the latest provider turn is parked on its
-      // account's usage limit releases that stop; see `parkedStopReleased`.
-      const releasedStopId =
-        command.kind === "change-code-thread-provider"
-          ? this.#limitParkedStopId(current.id)
-          : undefined;
-      if (command.kind === "change-code-thread-provider") {
-        await this.#requireProviderModel(
-          command.providerInstanceId,
-          command.modelId,
-          command.modelOptionValues,
-          {
-            windowId: authenticatedWindowId,
-            modelId: command.modelId,
-            request: {
-              kind: "mentions",
-              mode: "code",
-              threadId: String(current.id),
-              modelsFor: command.providerInstanceId,
-            },
-          },
+      case "change-code-thread-lifecycle":
+        return { ...withoutCheckSnooze(current), lifecycle: command.lifecycle };
+      case "complete-code-thread": {
+        // Use host activity so settling cannot hide work still in progress.
+        const restSignals = boardRuntimeActivityFromWorks(
+          this.#persistence.readCodeRuntimeWorks(current.id),
         );
-        if (
-          this.#isProviderModelAllowed?.({
-            projectId: current.projectId,
-            providerInstanceId: command.providerInstanceId,
-            modelId: command.modelId,
-          }) === false
-        ) {
-          throw this.#failure(
-            "unauthorized",
-            "This provider or model is not allowed by this Code Project's provider policy.",
-          );
-        }
-      }
-      // The choice takes effect when the next turn launches its provider; a
-      // running turn keeps the launch it started with.
-      if (command.kind === "change-code-thread-browser-profile" && current.lifecycle !== "active") {
-        throw this.#failure(
-          "invalid",
-          "Only an active task can choose its default Browser profile.",
-        );
-      }
-      if (
-        command.kind === "change-code-thread-document-delivery" &&
-        current.lifecycle === "archived"
-      ) {
-        throw this.#failure(
-          "invalid",
-          "An archived Code thread cannot change how it delivers documents.",
-        );
-      }
-      if (command.kind === "propose-code-delivery-outcome") {
-        // An agent proposal is advisory: it records a pending proposal but must
-        // never redefine or lower the confirmed outcome. A no-op proposal has
-        // nothing to confirm and is rejected.
-        const proposal = evaluateCodeDeliveryOutcomeProposal(
-          current.deliveryTarget.outcomeKind,
-          command.outcomeKind,
-        );
-        if (!proposal.admissible) {
-          throw this.#failure(
-            "invalid",
-            "The proposed delivery outcome matches the confirmed outcome.",
-          );
-        }
-      }
-      // Completing or snoozing hides the row, so the host decides from the
-      // runtime work it projects — never from what the renderer believed a
-      // moment ago — whether hiding it would hide work in flight.
-      const restSignals =
-        command.kind === "complete-code-thread" ||
-        command.kind === "snooze-code-thread" ||
-        command.kind === "snooze-code-thread-until-checks" ||
-        command.kind === "snooze-code-thread-at-usage-reset"
-          ? checkWait
-            ? this.threadActivity(current.id)
-            : boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id))
-          : undefined;
-      if (command.kind === "complete-code-thread" && restSignals !== undefined) {
         const decision = decideCompleteThread({
           lifecycle: current.lifecycle,
           executing: restSignals.executing,
@@ -5402,19 +4283,35 @@ export class CodeService {
               : COMPLETE_REFUSALS[decision.reason],
           );
         }
+        return {
+          ...withoutPinned(withoutRest(current)),
+          completedAt: updatedAt,
+          settledBy: executionContext?.settledBy ?? "person",
+          ...settledFrom(current, updatedAt),
+        };
       }
-      // The wake time of a limit-owned snooze comes from the journaled limit
-      // fact on the current stop, never from the command: the host refuses
-      // when there is no such stop or its reset is unknown or already past.
-      const snoozeUntil: UtcTimestamp | undefined =
-        command.kind === "snooze-code-thread"
-          ? command.until
-          : command.kind === "snooze-code-thread-until-checks"
-            ? decodeUtcTimestamp(INDEFINITE_SNOOZE_UNTIL)
-            : command.kind === "snooze-code-thread-at-usage-reset"
-              ? this.#usageResetUntil(current.id)
-              : undefined;
-      if (snoozeUntil !== undefined && restSignals !== undefined) {
+      case "reopen-code-thread":
+        return {
+          ...withoutRest(withoutDoneMark(current)),
+          unsettledAt: updatedAt,
+          ...reopenUpdate(current, updatedAt, command.undoesSettle),
+        };
+      case "wake-code-thread":
+        // Waking a snooze leaves the person's Done mark in place.
+        return { ...withoutRest(current), unsettledAt: updatedAt };
+      case "snooze-code-thread":
+      case "snooze-code-thread-until-checks":
+      case "snooze-code-thread-at-usage-reset": {
+        const restSignals = checkWait
+          ? this.threadActivity(current.id)
+          : boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id));
+        // A limit-owned wake time comes from the current journaled stop.
+        const snoozeUntil =
+          command.kind === "snooze-code-thread"
+            ? command.until
+            : command.kind === "snooze-code-thread-until-checks"
+              ? decodeUtcTimestamp(INDEFINITE_SNOOZE_UNTIL)
+              : this.#usageResetUntil(current.id);
         const decision = decideSnoozeThread({
           lifecycle: current.lifecycle,
           // A limit-owned snooze only exists once the tail stop is verified as
@@ -5430,356 +4327,1650 @@ export class CodeService {
         if (decision.status === "refused") {
           throw this.#failure("invalid", SNOOZE_REFUSALS[decision.reason]);
         }
+        return {
+          ...withoutRest(current),
+          snooze: {
+            until: snoozeUntil,
+            at: updatedAt,
+            ...(checkWait && { checkWaitGeneration: checkWait.generation }),
+            ...snoozeActivity(this.#persistence.readCodeThreadActivityTime(current.id)),
+            // The resume service lifts only limit-owned snoozes. The end of a
+            // running turn wakes a snooze set by the person during that turn.
+            ...(command.kind === "snooze-code-thread-at-usage-reset"
+              ? { origin: "usage-limit" as const }
+              : restSignals.executing
+                ? { duringTurn: true }
+                : {}),
+          },
+          ...quietUpdate(current, updatedAt),
+        };
       }
-      const requestedNext = decodeCodeThread(
-        command.kind === "rename-code-thread"
-          ? {
-              ...current,
-              title: command.title,
-              ...quietUpdate(current, updatedAt),
-              version: command.expectedVersion + 1,
-              updatedAt,
-            }
-          : command.kind === "pin-code-thread"
-            ? // Unpinning drops the field rather than storing `false`, so a
-              // never-pinned thread and an unpinned one are the same record.
-              {
-                ...withoutPinned(current),
-                ...(command.pinned ? { pinned: true } : {}),
-                ...quietUpdate(current, updatedAt),
-                version: command.expectedVersion + 1,
-                updatedAt,
+      case "change-code-thread-access": {
+        const planReturnPolicy =
+          command.planReturnPolicy ??
+          (current.executionPolicy === "plan" ? current.planReturnPolicy : undefined);
+        return {
+          ...withoutAccessChoices(current),
+          executionPolicy: command.executionPolicy,
+          permissionPersistence: command.permissionPersistence,
+          ...(command.executionPolicy === "plan" && planReturnPolicy !== undefined
+            ? { planReturnPolicy }
+            : {}),
+          ...((command.autoApprove ?? current.autoApprove) === true ? { autoApprove: true } : {}),
+          ...(command.strict === undefined &&
+          (command.fullAccessSandbox ?? current.fullAccessSandbox) === true
+            ? { fullAccessSandbox: true }
+            : {}),
+          ...threadStrictChoice(command.strict, current.strict),
+        };
+      }
+      case "change-code-thread-provider": {
+        const sameModel =
+          String(current.providerInstanceId) === String(command.providerInstanceId) &&
+          String(current.modelId) === String(command.modelId);
+        const modelOptionValues =
+          command.modelOptionValues ?? (sameModel ? current.modelOptionValues : undefined);
+        const updated = {
+          ...withoutModelOptionValues(current),
+          providerInstanceId: command.providerInstanceId,
+          modelId: command.modelId,
+          ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
+        };
+        if (sameModel) return updated;
+        const choice = executionContext?.coordinatorChoice;
+        return {
+          ...updated,
+          // Only the host can declare a fallback. Other changes are personal choices.
+          ...(current.coordinatorChoice === undefined
+            ? {}
+            : {
+                coordinatorChoice: choice ?? {
+                  role: current.coordinatorChoice.role,
+                  rank: "person" as const,
+                },
+              }),
+          providerHandoff: {
+            previousProviderInstanceId: current.providerInstanceId,
+            previousModelId: current.modelId,
+            nextProviderInstanceId: command.providerInstanceId,
+            nextModelId: command.modelId,
+            changedAt: updatedAt,
+            ...(releasedStopId === undefined ? {} : { releasedStopId }),
+            ...(current.coordinatorChoice !== undefined &&
+            choice?.move === "continued-on-fallback" &&
+            choice.reason !== undefined
+              ? { continuedOnFallback: choice.reason }
+              : {}),
+          },
+        };
+      }
+      case "change-code-thread-document-delivery":
+        return { ...current, documentDelivery: command.documentDelivery };
+      case "change-code-thread-browser-profile":
+        return { ...current, browserTaskProfile: command.browserTaskProfile };
+      case "unlink-code-thread-pull-request":
+        return {
+          ...current,
+          unlinkedPullRequests: withUnlinkedPullRequest(
+            current.unlinkedPullRequests,
+            command,
+            updatedAt,
+          ),
+        };
+      case "mark-code-thread-done": {
+        const completionReceiptId = selectCompletionReceiptId(
+          this.#readLatestFinishedReceipt?.(String(current.id)),
+        );
+        // Marking Done also puts the thread away when Settings
+        // says so, unless a turn is still running or waits on
+        // the person: then the mark stands and the row stays.
+        const putAway =
+          this.#putAwayWhenDone() &&
+          current.autoSettle !== "never" &&
+          this.#holdsSettle(current) === undefined;
+        return {
+          ...(putAway
+            ? {
+                ...withoutPinned(withoutRest(current)),
+                completedAt: updatedAt,
+                settledBy: "marked-done" as const,
               }
-            : command.kind === "change-code-thread-lifecycle"
-              ? {
-                  ...withoutCheckSnooze(current),
-                  lifecycle: command.lifecycle,
-                  version: command.expectedVersion + 1,
-                  updatedAt,
-                }
-              : command.kind === "complete-code-thread"
-                ? // Completing is "I'm done here": the pin and any snooze
-                  // would keep the row out of the Put away shelf, so both go.
-                  {
-                    ...withoutPinned(withoutRest(current)),
-                    completedAt: updatedAt,
-                    settledBy: executionContext?.settledBy ?? "person",
-                    ...settledFrom(current, updatedAt),
-                    version: command.expectedVersion + 1,
-                    updatedAt,
-                  }
-                : command.kind === "reopen-code-thread" || command.kind === "wake-code-thread"
-                  ? {
-                      // Reopen undoes both ways a person closed the thread:
-                      // put away, and marked Done. A wake leaves the mark.
-                      ...withoutRest(
-                        command.kind === "reopen-code-thread" ? withoutDoneMark(current) : current,
-                      ),
-                      // The inactivity window restarts from the person's return.
-                      unsettledAt: updatedAt,
-                      // An Undo of the Settle just made leaves the row where it was.
-                      ...(command.kind === "reopen-code-thread"
-                        ? reopenUpdate(current, updatedAt, command.undoesSettle)
-                        : {}),
-                      version: command.expectedVersion + 1,
-                      updatedAt,
-                    }
-                  : command.kind === "snooze-code-thread" ||
-                      command.kind === "snooze-code-thread-until-checks" ||
-                      command.kind === "snooze-code-thread-at-usage-reset"
-                    ? {
-                        ...withoutRest(current),
-                        snooze: {
-                          until: snoozeUntil,
-                          at: updatedAt,
-                          ...(checkWait && { checkWaitGeneration: checkWait.generation }),
-                          ...snoozeActivity(
-                            this.#persistence.readCodeThreadActivityTime(current.id),
-                          ),
-                          // A limit-owned snooze is what lets the resume
-                          // service lift it when it dispatches without
-                          // touching a snooze the person set. For a person's
-                          // own snooze, a turn running now is what
-                          // "something happened" means later: its end wakes
-                          // the thread early.
-                          ...(command.kind === "snooze-code-thread-at-usage-reset"
-                            ? { origin: "usage-limit" as const }
-                            : restSignals?.executing === true
-                              ? { duringTurn: true }
-                              : {}),
-                        },
-                        ...quietUpdate(current, updatedAt),
-                        version: command.expectedVersion + 1,
-                        updatedAt,
-                      }
-                    : command.kind === "change-code-thread-access"
-                      ? {
-                          ...withoutAccessChoices(current),
-                          executionPolicy: command.executionPolicy,
-                          permissionPersistence: command.permissionPersistence,
-                          // Where an agent's approved plan returns the thread:
-                          // kept only while it stays in Plan, and never Full
-                          // access, which only the person chooses.
-                          ...(command.executionPolicy === "plan" &&
-                          (command.planReturnPolicy ??
-                            (current.executionPolicy === "plan"
-                              ? current.planReturnPolicy
-                              : undefined)) !== undefined
-                            ? {
-                                planReturnPolicy:
-                                  command.planReturnPolicy ?? current.planReturnPolicy,
-                              }
-                            : {}),
-                          // Store `true` when enabled; drop the field when disabled so
-                          // a journal written before the flag existed replays as false.
-                          // A posture-only change omits the field and keeps the current value.
-                          ...(command.autoApprove === true ||
-                          (command.autoApprove === undefined && current.autoApprove === true)
-                            ? { autoApprove: true }
-                            : {}),
-                          // Kept from the command, else from the thread; the
-                          // guardrail stamp drops it below Full access.
-                          ...(command.strict === undefined &&
-                          (command.fullAccessSandbox ?? current.fullAccessSandbox) === true
-                            ? { fullAccessSandbox: true }
-                            : {}),
-                          // Strict holds at every level: kept from the
-                          // command, else from the thread; null returns the
-                          // thread to its Project's and Settings' default.
-                          ...threadStrictChoice(command.strict, current.strict),
-                          version: command.expectedVersion + 1,
-                          updatedAt,
-                        }
-                      : command.kind === "change-code-thread-provider"
-                        ? {
-                            ...withoutModelOptionValues(current),
-                            providerInstanceId: command.providerInstanceId,
-                            modelId: command.modelId,
-                            ...nextModelOptionValues(current, command),
-                            // A worker's choice follows its model: the host's
-                            // restart on the next model records its own, and
-                            // anyone else's change reads as a person's pick.
-                            ...(current.coordinatorChoice === undefined ||
-                            (String(current.providerInstanceId) ===
-                              String(command.providerInstanceId) &&
-                              String(current.modelId) === String(command.modelId))
-                              ? {}
-                              : {
-                                  coordinatorChoice: executionContext?.coordinatorChoice ?? {
-                                    role: current.coordinatorChoice.role,
-                                    rank: "person",
-                                  },
-                                }),
-                            ...(String(current.providerInstanceId) ===
-                              String(command.providerInstanceId) &&
-                            String(current.modelId) === String(command.modelId)
-                              ? {}
-                              : {
-                                  providerHandoff: {
-                                    previousProviderInstanceId: current.providerInstanceId,
-                                    previousModelId: current.modelId,
-                                    nextProviderInstanceId: command.providerInstanceId,
-                                    nextModelId: command.modelId,
-                                    changedAt: updatedAt,
-                                    ...(releasedStopId === undefined ? {} : { releasedStopId }),
-                                    // Only the host's own continued-on-fallback move carries it.
-                                    ...(current.coordinatorChoice !== undefined &&
-                                    executionContext?.coordinatorChoice?.move ===
-                                      "continued-on-fallback" &&
-                                    executionContext.coordinatorChoice.reason !== undefined
-                                      ? {
-                                          continuedOnFallback:
-                                            executionContext.coordinatorChoice.reason,
-                                        }
-                                      : {}),
-                                  },
-                                }),
-                            version: command.expectedVersion + 1,
-                            updatedAt,
-                          }
-                        : command.kind === "propose-code-delivery-outcome"
-                          ? {
-                              ...current,
-                              deliveryTarget: {
-                                ...current.deliveryTarget,
-                                proposedOutcome: {
-                                  outcomeKind: command.outcomeKind,
-                                  ...(command.rationale === undefined
-                                    ? {}
-                                    : { rationale: command.rationale }),
-                                  proposedAt: updatedAt,
-                                },
-                              },
-                              version: command.expectedVersion + 1,
-                              updatedAt,
-                            }
-                          : command.kind === "confirm-code-delivery-outcome"
-                            ? {
-                                ...current,
-                                // The user confirms the outcome kind: the Git-level
-                                // delivery fields stay immutable and any pending agent
-                                // proposal is cleared once resolved.
-                                deliveryTarget: {
-                                  ...stripProposedOutcome(current.deliveryTarget),
-                                  outcomeKind: command.outcomeKind,
-                                  confirmedAt: updatedAt,
-                                },
-                                version: command.expectedVersion + 1,
-                                updatedAt,
-                              }
-                            : command.kind === "change-code-thread-document-delivery"
-                              ? {
-                                  ...current,
-                                  documentDelivery: command.documentDelivery,
-                                  version: command.expectedVersion + 1,
-                                  updatedAt,
-                                }
-                              : command.kind === "change-code-thread-browser-profile"
-                                ? {
-                                    ...current,
-                                    browserTaskProfile: command.browserTaskProfile,
-                                    version: command.expectedVersion + 1,
-                                    updatedAt,
-                                  }
-                                : command.kind === "unlink-code-thread-pull-request"
-                                  ? {
-                                      ...current,
-                                      unlinkedPullRequests: withUnlinkedPullRequest(
-                                        current.unlinkedPullRequests,
-                                        command,
-                                        updatedAt,
-                                      ),
-                                      version: command.expectedVersion + 1,
-                                      updatedAt,
-                                    }
-                                  : command.kind === "mark-code-thread-done"
-                                    ? (() => {
-                                        const completionReceiptId = selectCompletionReceiptId(
-                                          this.#readLatestFinishedReceipt?.(String(current.id)),
-                                        );
-                                        // Marking Done also puts the thread away when Settings
-                                        // says so, unless a turn is still running or waits on
-                                        // the person: then the mark stands and the row stays.
-                                        const putAway =
-                                          this.#putAwayWhenDone() &&
-                                          current.autoSettle !== "never" &&
-                                          this.#holdsSettle(current) === undefined;
-                                        return {
-                                          ...(putAway
-                                            ? {
-                                                ...withoutPinned(withoutRest(current)),
-                                                completedAt: updatedAt,
-                                                settledBy: "marked-done" as const,
-                                              }
-                                            : withoutCheckSnooze(current)),
-                                          markedDoneAt: updatedAt,
-                                          ...(completionReceiptId === undefined
-                                            ? {}
-                                            : { completionReceiptId }),
-                                          version: command.expectedVersion + 1,
-                                          updatedAt,
-                                        };
-                                      })()
-                                    : command.kind === "set-code-thread-auto-settle"
-                                      ? {
-                                          ...(command.autoSettle === "never"
-                                            ? { ...current, autoSettle: "never" as const }
-                                            : withoutAutoSettle(current)),
-                                          version: command.expectedVersion + 1,
-                                          updatedAt,
-                                        }
-                                      : {
-                                          ...current,
-                                          ...(command.workingFolderId === undefined
-                                            ? {}
-                                            : { workingFolderId: command.workingFolderId }),
-                                          workingDirectory: command.workingDirectory,
-                                          version: command.expectedVersion + 1,
-                                          updatedAt,
-                                        },
-      );
-      const next =
-        command.kind === "change-code-thread-access"
-          ? this.#withGuardrailStamp(requestedNext)
-          : requestedNext;
-      const persist = () =>
-        this.#inUnit(() => {
-          if (checkWait)
-            this.#append(
-              CHECK_WAIT_STREAM,
-              checkWait.generation,
-              0,
-              CHECK_WAIT_EVENT,
-              checkWait,
-              actor,
-            );
-          this.#append(
-            "code-thread",
-            current.id,
-            command.expectedVersion,
-            "code.thread-updated@1",
-            {
-              kind: "thread-updated",
-              thread: next,
-            },
-            actor,
-          );
-          if (command.kind === "change-code-thread-access") {
-            this.#journalLevelChange(
-              {
-                scope: "thread",
-                from: permissionModeOf(current),
-                to: permissionModeOf(next),
-                projectId: current.projectId,
-                threadId: String(current.id),
-              },
-              actor,
-            );
-          }
-        });
-      if (
-        command.kind === "change-code-thread-browser-profile" &&
-        executionContext?.commitBrowserProfile !== undefined
-      ) {
-        if (!executionContext.commitBrowserProfile(persist))
-          throw this.#failure(
-            "stale",
-            "The task or Browser changed before its profile could be saved.",
-          );
-      } else persist();
-      if (checkWait) executionContext?.checkWaits?.follow(checkWait);
-      if (command.kind === "change-code-thread-working-directory") {
-        await this.#onWorkingDirectoryChanged({
-          mode: "code",
-          projectId: current.projectId,
-          threadId: current.id,
-        }).catch(() => undefined);
+            : withoutCheckSnooze(current)),
+          markedDoneAt: updatedAt,
+          ...(completionReceiptId === undefined ? {} : { completionReceiptId }),
+        };
       }
-      if (command.kind === "change-code-thread-access") {
-        // A session grant from before Full access was journaled must not
-        // outlive the thread's new mode.
-        this.#sessionAuthority.revokeThread(authenticatedWindowId, current.id);
-      } else if (
-        command.kind === "change-code-thread-lifecycle" &&
-        command.lifecycle !== "active"
-      ) {
-        this.#sessionAuthority.revokeThread(authenticatedWindowId, current.id);
-        if (current.lifecycle === "active") this.#onThreadArchived?.(current.id);
-      }
-      const publicNext = this.#sessionAuthority.effectiveThread(authenticatedWindowId, next);
-      return command.kind === "change-code-thread-lifecycle"
-        ? {
-            kind: "thread-lifecycle-changed",
-            threadId: current.id,
-            lifecycle: command.lifecycle,
-            version: publicNext.version,
-          }
-        : { kind: "thread-updated", thread: publicNext };
-    } catch (error) {
-      throw this.#mapFailure(error);
-    } finally {
-      if (creatingThreadId !== undefined) this.#creatingThreadIds.delete(creatingThreadId);
+      case "set-code-thread-auto-settle":
+        return command.autoSettle === "never"
+          ? { ...current, autoSettle: "never" }
+          : withoutAutoSettle(current);
+      case "change-code-thread-working-directory":
+        return {
+          ...current,
+          ...(command.workingFolderId === undefined
+            ? {}
+            : { workingFolderId: command.workingFolderId }),
+          workingDirectory: command.workingDirectory,
+        };
     }
+  }
+
+  async #openProjectConversation(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"open-code-project-conversation">,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): Promise<CodeCommandResult> {
+    const { projectId } = command;
+    if (
+      isRoutineHostScope(authenticatedWindowId) ||
+      !(await this.#access.canAccessProject(authenticatedWindowId, projectId))
+    ) {
+      throw this.#failure("unauthorized", "This window cannot open the Project conversation.");
+    }
+    const project = this.#persistence.readProject?.(projectId);
+    if (project?.type !== "code" || project.lifecycle !== "active") {
+      throw this.#failure("unavailable", "The Code Project is unavailable.");
+    }
+    const existing = this.#boundConversation(projectId);
+    if (existing !== undefined)
+      return {
+        kind: "project-conversation-opened",
+        thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, existing),
+      };
+    const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
+    const model = command.model;
+    if (model === undefined)
+      throw this.#failure(
+        "unavailable",
+        "No ready Code model was selected for this Project. Check its provider access and configured models.",
+      );
+    const creation = await this.#projectThreadCommand(authenticatedWindowId, {
+      project,
+      title: project.name,
+      model,
+      settings,
+    });
+    return this.#createThread(authenticatedWindowId, creation, true, executionContext);
+  }
+
+  async #mergeForkContext(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"merge-code-fork-context">,
+  ): Promise<CodeCommandResult> {
+    const fork = this.#persistence.readCodeThread(command.threadId);
+    if (fork === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    await this.#authorizeThread(authenticatedWindowId, fork);
+    const outcome =
+      this.#forkMergeBack === undefined
+        ? ({ status: "refused", reason: "unsupported" } as const)
+        : await this.#forkMergeBack.merge(
+            authenticatedWindowId,
+            fork.id,
+            command.throughOperationId,
+            command.contextInputPolicy,
+          );
+    return { kind: "fork-context-merge", threadId: fork.id, outcome };
+  }
+
+  async #readProjectReportPage(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"read-code-project-report-page">,
+  ): Promise<CodeCommandResult> {
+    if (
+      isRoutineHostScope(authenticatedWindowId) ||
+      !(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))
+    )
+      throw this.#failure("unauthorized", "This window cannot read the Project conversation.");
+    const project = this.#persistence.readProject?.(command.projectId);
+    if (
+      project?.type === "code" &&
+      project.lifecycle === "active" &&
+      this.#projectReportPage !== undefined
+    )
+      return this.#projectReportPage(command.projectId, command.before);
+    throw this.#failure("unavailable", "Project reports are unavailable.");
+  }
+
+  async #previewWorktreeSource(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"preview-code-worktree-source">,
+    signal: AbortSignal | undefined,
+  ): Promise<CodeCommandResult> {
+    if (this.#worktreeSourcePreview === undefined) {
+      throw this.#failure("unavailable", "Managed Code worktree source preview is unavailable.");
+    }
+    if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
+      throw this.#failure("unauthorized", "Code worktree source preview is unauthorized.");
+    }
+    const preview = await this.#worktreeSourcePreview.preview(
+      {
+        authenticatedWindowId,
+        projectId: command.projectId,
+        bindingRevisionId: command.bindingRevisionId,
+        repositoryId: command.repositoryId,
+        refIntent: command.refIntent,
+        startFromOrigin: command.startFromOrigin,
+        ...(command.remoteName === undefined ? {} : { remoteName: command.remoteName }),
+      },
+      signal ?? new AbortController().signal,
+    );
+    return { kind: "worktree-source-previewed", preview };
+  }
+
+  async #prepareCheckout(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"prepare-code-project-checkout">,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): Promise<CodeCommandResult> {
+    if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
+      throw this.#failure("unauthorized", "Code Project checkout is unauthorized.");
+    }
+    const checkScratch = this.#assertScratchStart(
+      command.projectId,
+      authenticatedWindowId,
+      executionContext,
+    );
+    let prepared;
+    try {
+      prepared = await this.#checkouts.observe(authenticatedWindowId, command.projectId);
+    } catch (error) {
+      throw this.#failure(
+        "unavailable",
+        error instanceof Error && error.message !== ""
+          ? error.message
+          : "The bound Code repository is unavailable.",
+      );
+    }
+    checkScratch?.();
+    this.#recordCheckoutIfChanged(prepared.checkout);
+    for (const linked of prepared.linkedCheckouts ?? []) {
+      this.#recordCheckoutIfChanged(linked.checkout);
+    }
+    return {
+      kind: "checkout-prepared",
+      bindingRevisionId: prepared.bindingRevisionId,
+      checkout: prepared.checkout,
+      ...(prepared.linkedCheckouts === undefined || prepared.linkedCheckouts.length === 0
+        ? {}
+        : { linkedCheckouts: prepared.linkedCheckouts }),
+    };
+  }
+
+  #recordCheckoutIfChanged(checkout: CodeCheckoutIdentity): void {
+    if (repeatsJournaledCheckout(this.#persistence.readCodeCheckout(checkout.id), checkout)) return;
+    this.#append(
+      "code-checkout",
+      checkout.id,
+      this.#persistence.readCodeCheckoutAggregateVersion(checkout.id),
+      "code.checkout-observed@1",
+      { kind: "checkout-observed", checkout },
+    );
+  }
+
+  async #worktreeRemoteFacts(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"get-worktree-remote-facts">,
+  ): Promise<CodeCommandResult> {
+    // D3: server-authoritative remote facts. The composer uses these to
+    // decide whether "Start from origin" is available and which remote to
+    // default to. Fail closed with empty remotes when the repository is
+    // unavailable or has no remotes, so the feature is never fabricated.
+    if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
+      throw this.#failure("unauthorized", "Code Project remote facts are unauthorized.");
+    }
+    let prepared;
+    try {
+      prepared = await this.#checkouts.observe(authenticatedWindowId, command.projectId);
+    } catch {
+      // Fail closed with no remotes so Start from origin is disabled.
+      return {
+        kind: "worktree-remote-facts-retrieved",
+        projectId: command.projectId,
+        facts: { remotes: [] },
+      };
+    }
+    return {
+      kind: "worktree-remote-facts-retrieved",
+      projectId: command.projectId,
+      facts: prepared.worktreeRemoteFacts ?? { remotes: [] },
+      ...(prepared.checkout.kind === "plain-folder" &&
+      prepared.checkout.availability === "available" &&
+      !prepared.linkedCheckouts?.length
+        ? { plainFolder: true as const }
+        : {}),
+    };
+  }
+
+  async #listWorktreeRefs(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"list-code-worktree-refs">,
+    signal: AbortSignal | undefined,
+  ): Promise<CodeCommandResult> {
+    // Server-authoritative ref catalog for the composer's branch selector.
+    // Fails closed with an empty list when the repository is unavailable.
+    if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
+      throw this.#failure("unauthorized", "Code Project refs are unauthorized.");
+    }
+    if (this.#worktreeRefs === undefined) {
+      return { kind: "worktree-refs-listed", projectId: command.projectId, refs: [] };
+    }
+    let refs: ReadonlyArray<CodeWorktreeRef>;
+    try {
+      refs = await this.#worktreeRefs.list(
+        { projectId: command.projectId },
+        signal ?? new AbortController().signal,
+      );
+    } catch {
+      refs = [];
+    }
+    return { kind: "worktree-refs-listed", projectId: command.projectId, refs };
+  }
+
+  async #listWorktreeBranchNames(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"list-code-worktree-branch-names">,
+    signal: AbortSignal | undefined,
+  ): Promise<CodeCommandResult> {
+    if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
+      throw this.#failure("unauthorized", "Code Project branch names are unauthorized.");
+    }
+    // Nothing proves a name is free when the host cannot read them all.
+    const unknown = {
+      kind: "worktree-branch-names-listed" as const,
+      projectId: command.projectId,
+      names: [],
+      truncated: true,
+    };
+    if (this.#worktreeBranchNames === undefined) return unknown;
+    try {
+      const listed = await this.#worktreeBranchNames.list(
+        { projectId: command.projectId },
+        signal ?? new AbortController().signal,
+      );
+      return {
+        kind: "worktree-branch-names-listed",
+        projectId: command.projectId,
+        names: listed.names,
+        truncated: listed.truncated,
+      };
+    } catch {
+      return unknown;
+    }
+  }
+
+  async #suggestWorktreeBranch(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"suggest-code-worktree-branch">,
+    signal: AbortSignal | undefined,
+  ): Promise<CodeCommandResult> {
+    // A model call is the person's explicit request, from a window that may
+    // act on this Project; it never runs because a draft changed.
+    if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
+      throw this.#failure("unauthorized", "Code Project branch suggestions are unauthorized.");
+    }
+    const declined = (
+      reason: Extract<CodeCommandResult, { kind: "worktree-branch-suggestion-declined" }>["reason"],
+    ) => ({
+      kind: "worktree-branch-suggestion-declined" as const,
+      projectId: command.projectId,
+      reason,
+    });
+    if (this.#worktreeBranchSuggestion === undefined) return declined("provider-unavailable");
+    // One question at a time per window: a second one waits for the first to end.
+    const windowKey = String(authenticatedWindowId);
+    if (this.#suggestingWindows.has(windowKey)) return declined("busy");
+    this.#suggestingWindows.add(windowKey);
+    const projectWorktreeSettings = resolveWorktreeSettingsForProject(
+      this.#persistence.readCodeSettings()?.settings.worktrees,
+      command.projectId,
+    );
+    const semantic = command.semantic ?? projectWorktreeSettings.branchNaming === "semantic-model";
+    let suggestion: WorktreeBranchSuggestion;
+    try {
+      suggestion = await this.#worktreeBranchSuggestion.suggest({
+        projectId: command.projectId,
+        providerInstanceId: command.providerInstanceId,
+        modelId: command.modelId,
+        draft: command.draft,
+        ...(semantic ? { semantic: true } : {}),
+        ...(signal === undefined ? {} : { signal }),
+      });
+    } catch {
+      return declined("failed");
+    } finally {
+      this.#suggestingWindows.delete(windowKey);
+    }
+    if (suggestion.status === "suggested") {
+      return {
+        kind: "worktree-branch-suggested",
+        projectId: command.projectId,
+        words: suggestion.words,
+        ...(suggestion.semanticPrefix === undefined
+          ? {}
+          : { semanticPrefix: suggestion.semanticPrefix }),
+      };
+    }
+    return declined(suggestion.status === "refused" ? suggestion.reason : "failed");
+  }
+
+  async #inspectWorktreeLocation(
+    command: CommandOf<"check-code-worktree-location">,
+  ): Promise<CodeCommandResult> {
+    if (this.#checkWorktreeLocation === undefined) {
+      return { kind: "worktree-location-checked", status: "invalid" };
+    }
+    const checked: Readonly<{
+      status: "ready" | "will-create" | "unmounted" | "invalid";
+      resolvedPath?: string;
+    }> = await this.#checkWorktreeLocation(command.location).catch(() => ({
+      status: "invalid" as const,
+    }));
+    return {
+      kind: "worktree-location-checked",
+      status: checked.status,
+      ...(checked.resolvedPath === undefined ? {} : { resolvedPath: checked.resolvedPath }),
+    };
+  }
+
+  async #runWorktreeCleanup(): Promise<CodeCommandResult> {
+    if (this.#runWorktreeCleanupSweep === undefined) {
+      return { kind: "worktree-cleanup-sweep-ran", reclaimedCount: 0, skippedCount: 0 };
+    }
+    const summary = await this.#runWorktreeCleanupSweep();
+    return {
+      kind: "worktree-cleanup-sweep-ran",
+      reclaimedCount: summary.reclaimedCount,
+      skippedCount: summary.skippedCount,
+      ...(summary.abandonedCount === undefined ? {} : { abandonedCount: summary.abandonedCount }),
+    };
+  }
+
+  #updateSettings(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"update-code-settings">,
+    actor: EventActor | undefined,
+  ): CodeCommandResult {
+    const current = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
+    if (current.version !== command.expectedVersion) {
+      throw this.#failure("stale", "Code settings changed; reload and retry.");
+    }
+    // A Project's Review flows choice is a person's. The commands route
+    // refuses every caller that is not the host's person; a turn the host
+    // runs for a routine, and anything journaled as an agent or the host
+    // itself, is refused here too.
+    if (
+      command.reviewFlowsByProject !== undefined &&
+      (isRoutineHostScope(authenticatedWindowId) ||
+        actor?.kind === "agent" ||
+        actor?.kind === "system")
+    ) {
+      throw this.#failure(
+        "unauthorized",
+        "Only you, from a window or a device you paired, can change a Project's review flows choice.",
+      );
+    }
+    const cloneEnvFilesProjectIds =
+      command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
+    const settings = decodeCodeSettings({
+      ...((command.defaultModel === undefined ? current.defaultModel : command.defaultModel) == null
+        ? {}
+        : { defaultModel: command.defaultModel ?? current.defaultModel }),
+      defaultExecutionPolicy: command.defaultExecutionPolicy,
+      defaultPermissionPersistence: command.defaultPermissionPersistence,
+      ...(command.externalEditor === undefined ? {} : { externalEditor: command.externalEditor }),
+      requireGitRepository: command.requireGitRepository ?? current.requireGitRepository,
+      defaultDiffLayout: command.defaultDiffLayout ?? current.defaultDiffLayout,
+      ...((command.bundledLanguageServer ?? current.bundledLanguageServer) === undefined
+        ? {}
+        : {
+            bundledLanguageServer: command.bundledLanguageServer ?? current.bundledLanguageServer,
+          }),
+      // A change that leaves these out keeps what the person chose before.
+      // Absent keeps the stored choice, as for the reviewer below.
+      ...((command.defaultStrict ?? current.defaultStrict) === undefined
+        ? {}
+        : { defaultStrict: command.defaultStrict ?? current.defaultStrict }),
+      ...((command.defaultStrict ??
+        current.defaultStrict ??
+        command.defaultFullAccessSandbox ??
+        current.defaultFullAccessSandbox) === true
+        ? { defaultFullAccessSandbox: true }
+        : {}),
+      ...((command.defaultStrict ?? current.defaultStrict) === true ? { defaultStrict: true } : {}),
+      ...((command.androidEmulatorSnapshotBoot ?? current.androidEmulatorSnapshotBoot) === true
+        ? { androidEmulatorSnapshotBoot: true }
+        : {}),
+      ...((command.defaultAutoApprove ?? current.defaultAutoApprove) === true
+        ? { defaultAutoApprove: true }
+        : {}),
+      ...((command.autoReviewer ?? current.autoReviewer) === undefined
+        ? {}
+        : { autoReviewer: command.autoReviewer ?? current.autoReviewer }),
+      // Null returns Shield to each thread's own provider.
+      ...(command.shieldModel === null
+        ? {}
+        : (command.shieldModel ?? current.shieldModel) === undefined
+          ? {}
+          : { shieldModel: command.shieldModel ?? current.shieldModel }),
+      ...((command.coordinatorStarting ?? current.coordinatorStarting) === undefined
+        ? {}
+        : { coordinatorStarting: command.coordinatorStarting ?? current.coordinatorStarting }),
+      ...((command.coordinatorStartingByProject ?? current.coordinatorStartingByProject) ===
+      undefined
+        ? {}
+        : {
+            coordinatorStartingByProject:
+              command.coordinatorStartingByProject ?? current.coordinatorStartingByProject,
+          }),
+      ...((command.coordinatorWorkerListing ?? current.coordinatorWorkerListing) === undefined
+        ? {}
+        : {
+            coordinatorWorkerListing:
+              command.coordinatorWorkerListing ?? current.coordinatorWorkerListing,
+          }),
+      ...((command.coordinatorWorkerListingByProject ??
+        current.coordinatorWorkerListingByProject) === undefined
+        ? {}
+        : {
+            coordinatorWorkerListingByProject:
+              command.coordinatorWorkerListingByProject ??
+              current.coordinatorWorkerListingByProject,
+          }),
+      // An empty map is every Project on Use Settings, so it is not stored.
+      ...(Object.keys(command.reviewFlowsByProject ?? current.reviewFlowsByProject ?? {}).length ===
+      0
+        ? {}
+        : {
+            reviewFlowsByProject: command.reviewFlowsByProject ?? current.reviewFlowsByProject,
+          }),
+      ...((command.coordinatorOpenWorkerLimit ?? current.coordinatorOpenWorkerLimit) === undefined
+        ? {}
+        : {
+            coordinatorOpenWorkerLimit:
+              command.coordinatorOpenWorkerLimit ?? current.coordinatorOpenWorkerLimit,
+          }),
+      // Absent reads as on, so only a stored off needs a value.
+      ...((command.restartContinuation ?? current.restartContinuation) === false
+        ? { restartContinuation: false }
+        : {}),
+      // Absent reads as Windows PowerShell, so only another choice needs a value.
+      ...windowsTerminalShellSetting(command.windowsTerminalShell ?? current.windowsTerminalShell),
+      ...worktreeSettingsField(command.worktrees ?? current.worktrees),
+      ...(cloneEnvFilesProjectIds === undefined || cloneEnvFilesProjectIds.length === 0
+        ? {}
+        : { cloneEnvFilesProjectIds }),
+      version: command.expectedVersion + 1,
+      updatedAt: decodeTimestamp(this.#clock()),
+    });
+    this.#inUnit(() => {
+      this.#append(
+        "code-settings",
+        CODE_SETTINGS_AGGREGATE_ID,
+        command.expectedVersion,
+        "code.settings-updated@1",
+        { kind: "settings-updated", settings },
+        actor,
+      );
+      this.#journalLevelChange(
+        {
+          scope: "global",
+          from: permissionModeOf({
+            executionPolicy: current.defaultExecutionPolicy,
+            autoApprove: current.defaultAutoApprove,
+          }),
+          to: permissionModeOf({
+            executionPolicy: settings.defaultExecutionPolicy,
+            autoApprove: settings.defaultAutoApprove,
+          }),
+        },
+        actor,
+      );
+    });
+    return { kind: "settings-updated", settings: answeredSettings(settings) };
+  }
+
+  async #createManagedThread(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"create-managed-code-thread">,
+    sourceFiles: CodeForkFiles | undefined,
+    signal: AbortSignal | undefined,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): Promise<CodeCommandResult> {
+    const actor = executionContext?.actor;
+    if (this.#managedThreadCreation === undefined) {
+      throw this.#failure("unavailable", "Managed Code worktree creation is unavailable.");
+    }
+    if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
+      throw this.#failure("unauthorized", "Managed Code thread creation is unauthorized.");
+    }
+    this.#assertScratchStart(command.projectId, authenticatedWindowId);
+    if (this.#persistence.readCodeThread(command.threadId) !== undefined) {
+      throw this.#failure("conflict", "Code thread already exists.");
+    }
+    this.#assertThreadIdFree(command.threadId);
+    if (
+      command.workingFolderId !== undefined &&
+      (await this.#workingDirectories.validateChoice?.(
+        authenticatedWindowId,
+        command.projectId,
+        command.workingFolderId,
+        command.workingDirectory,
+      )) !== true
+    )
+      throw this.#failure(
+        "invalid",
+        "The selected working folder is unavailable. Choose a current Project folder.",
+      );
+    const inheritedMark =
+      this.#requireForkOrigin(command.projectId, command.threadId, command.forkedFrom) ??
+      executionContext?.inheritedMark;
+    if (Object.keys(command.modelOptionValues ?? {}).length > 0) {
+      await this.#requireProviderModel(
+        command.providerInstanceId,
+        command.modelId,
+        command.modelOptionValues,
+      );
+    }
+    this.#requireHelperModel({
+      authenticatedWindowId,
+      executionContext,
+      choice: command.helperModel,
+    });
+    const preparedIssueContexts = await this.#requireCreateIssueContexts(
+      command,
+      command.projectId,
+    );
+    const terminalSession = await this.#requireTerminalSession(
+      command.terminalSession,
+      command.projectId,
+      inheritedMark,
+    );
+    // The profile narrows the posture before any gate reads it.
+    const managedAuthority = this.#profiledAuthority({
+      profileId: command.profileId,
+      projectId: command.projectId,
+      threadId: command.threadId,
+      modelId: command.modelId,
+      requestedExecutionPolicy: command.executionPolicy,
+      requestedPermissionPersistence: command.permissionPersistence,
+    });
+    // Authorization that is decidable before any mutation runs first.
+    if (
+      this.#isProviderModelAllowed?.({
+        projectId: command.projectId,
+        providerInstanceId: command.providerInstanceId,
+        modelId: command.modelId,
+      }) === false
+    ) {
+      throw this.#failure(
+        "unauthorized",
+        "This provider or model is not allowed by this Code Project's provider policy.",
+      );
+    }
+    // A detached checkout has no branch, so a launch from it carries the
+    // checkout's commit as its base. `refs/heads/<commit>` does not exist and
+    // `origin/<commit>` cannot be fetched, so such a base is the revision to
+    // start from, which never goes to the remote.
+    const baseIsCommit =
+      command.sourceRevision === undefined &&
+      /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(command.sourceBranch);
+    const creationInput = {
+      authenticatedWindowId,
+      projectId: command.projectId,
+      bindingRevisionId: command.bindingRevisionId,
+      threadId: command.threadId,
+      branchIntent: command.deliveryTarget.branchIntent,
+      sourceBranch: command.sourceBranch,
+      startFromOrigin: baseIsCommit ? false : command.startFromOrigin,
+      ...(command.remoteName === undefined ? {} : { remoteName: command.remoteName }),
+      ...(command.repositories === undefined ? {} : { repositories: command.repositories }),
+      ...(baseIsCommit
+        ? { sourceRevision: command.sourceBranch }
+        : command.sourceRevision === undefined
+          ? {}
+          : { sourceRevision: command.sourceRevision }),
+      ...(sourceFiles === undefined ? {} : { sourceFiles }),
+      ...(executionContext?.inspectMovedCheckout
+        ? { inspectMovedCheckout: executionContext.inspectMovedCheckout }
+        : {}),
+      executionPolicy: managedAuthority.executionPolicy,
+    };
+    const creationSignal = signal ?? new AbortController().signal;
+    const creatingThreadId = String(command.threadId);
+    // Another request may have started or finished during authorization. Only
+    // the owner of this creation may release its hold against recovery.
+    if (
+      this.#creatingThreadIds.has(creatingThreadId) ||
+      this.#persistence.readCodeThread(command.threadId) !== undefined
+    ) {
+      throw this.#failure("conflict", "Code thread already exists.");
+    }
+    this.#creatingThreadIds.add(creatingThreadId);
+    try {
+      const progress = executionContext?.onWorktreeProgress;
+      const sourceStarted = performance.now();
+      progress?.({ phase: "source" });
+      // Prepare resolves the exact source without mutating the user's checkout.
+      const prepared = await this.#managedThreadCreation.prepare(creationInput, creationSignal);
+      if (prepared.status !== "prepared") {
+        throw this.#managedCreationFailure(prepared, creationInput.branchIntent);
+      }
+      const preparation = prepared.preparation;
+      const sourceMs = Math.round(performance.now() - sourceStarted);
+      // Octant has no confinement on a server to hold Plan read-only, so a
+      // worktree there, which is a Git change, is not made for a Plan thread.
+      if (
+        preparation.checkoutKind === "remote-root" &&
+        managedAuthority.executionPolicy === "plan"
+      ) {
+        throw this.#managedCreationFailure(
+          { status: "refused", reason: "plan-on-server" },
+          creationInput.branchIntent,
+        );
+      }
+      const checkoutHead = decodeCodeCheckoutHead({
+        kind: "branch",
+        name: preparation.branchIntent,
+        oid: preparation.resolvedHead,
+      });
+      const timestamp = decodeTimestamp(this.#clock());
+      const linkedCheckouts =
+        preparation.worktreeSet !== undefined && preparation.worktreeSet.linkedMembers.length > 0
+          ? preparation.worktreeSet.linkedMembers.map((member) => ({
+              checkoutId: member.checkoutId,
+              repositoryId: member.repositoryId,
+              label: member.label,
+            }))
+          : undefined;
+      const thread = this.#withOfferedAtCreation(
+        this.#withGuardrailStamp(
+          this.#withDefaultFullAccessSandbox(
+            decodeCodeThread({
+              id: command.threadId,
+              projectId: command.projectId,
+              bindingRevisionId: command.bindingRevisionId,
+              repositoryId: preparation.repositoryId,
+              checkoutId: preparation.checkoutId,
+              ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
+              ...(command.workingFolderId === undefined
+                ? {}
+                : { workingFolderId: command.workingFolderId }),
+              ...(command.workingDirectory === undefined
+                ? {}
+                : { workingDirectory: command.workingDirectory }),
+              title: command.title,
+              lifecycle: "active",
+              providerInstanceId: command.providerInstanceId,
+              modelId: command.modelId,
+              ...(command.modelOptionValues === undefined
+                ? {}
+                : { modelOptionValues: command.modelOptionValues }),
+              ...(executionContext?.commitPersonalMove ? { strict: true } : {}),
+              executionPolicy: managedAuthority.executionPolicy,
+              permissionPersistence: managedAuthority.permissionPersistence,
+              ...(command.autoApprove === true ? { autoApprove: true } : {}),
+              deliveryTarget: command.deliveryTarget,
+              ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
+              ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
+              ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
+              ...profileToolSnapshot(managedAuthority),
+              ...profileContextSnapshot(managedAuthority),
+              ...(executionContext?.coordinatorThreadId === undefined
+                ? {}
+                : { coordinatorThreadId: executionContext.coordinatorThreadId }),
+              ...(executionContext?.coordinatorThreadId === undefined ||
+              executionContext.coordinatorChoice === undefined
+                ? {}
+                : { coordinatorChoice: executionContext.coordinatorChoice }),
+              ...(executionContext?.coordinatorThreadId === undefined ||
+              executionContext.coordinatorFlow === undefined
+                ? {}
+                : { coordinatorFlow: executionContext.coordinatorFlow }),
+              version: 1,
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            }),
+          ),
+        ),
+      );
+      // Commit creates the worktree (the only mutation) and confirms the HEAD.
+      const checkoutStarted = performance.now();
+      progress?.({ phase: "checkout", sourceMs });
+      executionContext?.onCreationBoundary?.();
+      const committed = await this.#managedThreadCreation.commit(
+        creationInput,
+        preparation,
+        creationSignal,
+      );
+      if (committed.status !== "created") {
+        throw this.#managedCreationFailure(committed, creationInput.branchIntent);
+      }
+      // The created HEAD must match the approved/resolved object ID; otherwise
+      // the remote moved beneath us and we compensate rather than diverge.
+      const cleanupInput = {
+        receiptId: committed.receiptId,
+        ...(committed.setId === undefined ? {} : { setId: committed.setId }),
+      };
+      if (committed.expectedHead !== preparation.resolvedHead) {
+        await this.#managedThreadCreation.cleanup(cleanupInput, new AbortController().signal);
+        throw this.#failure(
+          "conflict",
+          "The remote moved during creation; retry to start from the updated tip.",
+        );
+      }
+      // Cancellation after creation compensates with a fresh context.
+      if (creationSignal.aborted) {
+        await this.#managedThreadCreation.cleanup(cleanupInput, new AbortController().signal);
+        throw this.#failure("interrupted", "Managed Code worktree creation was cancelled.");
+      }
+      const observedAt = decodeTimestamp(this.#clock());
+      const checkout = decodeCodeCheckoutIdentity(
+        preparation.checkoutKind === "remote-root"
+          ? {
+              id: preparation.checkoutId,
+              repositoryId: preparation.repositoryId,
+              kind: "remote-root",
+              availability: "available",
+              head: { kind: "none" },
+              observedAt,
+            }
+          : {
+              id: preparation.checkoutId,
+              repositoryId: preparation.repositoryId,
+              kind: "managed-worktree",
+              availability: "available",
+              head: checkoutHead,
+              ownershipReceiptId: committed.receiptId,
+              observedAt,
+            },
+      );
+      const linkedMemberCheckouts = (committed.linkedMembers ?? []).map((member) =>
+        decodeCodeCheckoutIdentity({
+          id: member.checkoutId,
+          repositoryId: member.repositoryId,
+          kind: "managed-worktree",
+          availability: "available",
+          head: {
+            kind: "branch",
+            name: preparation.branchIntent,
+            oid: member.expectedHead,
+          },
+          ownershipReceiptId: member.receiptId,
+          observedAt,
+        }),
+      );
+      const provenance = decodeCodeWorktreeSourceProvenance({
+        receiptId: committed.receiptId,
+        mode: preparation.mode,
+        branch: preparation.sourceBranch,
+        resolvedHead: preparation.resolvedHead,
+        ...(preparation.remoteName === undefined ? {} : { remoteName: preparation.remoteName }),
+        ...(preparation.fetchedAt === undefined ? {} : { fetchedAt: preparation.fetchedAt }),
+      });
+      // Journal the binding: if the thread append fails after the checkout
+      // append succeeds, append a compensating checkout-removed so replay
+      // never exposes an orphan available checkout, then roll back the
+      // worktree. If the compensation append also fails, the orphan
+      // checkout-observed event remains in the journal and must be recovered
+      // on restart; we report "waiting" (not "interrupted") so the caller
+      // knows recovery is pending. A ready worktree is never orphaned silently.
+      const journaledCheckouts: CodeCheckoutIdentity[] = [];
+      let compensationFailed = false;
+      const bindingCheckouts = [checkout, ...linkedMemberCheckouts];
+      for (const binding of bindingCheckouts) this.#bindingCheckoutIds.add(String(binding.id));
+      try {
+        for (const observedCheckout of bindingCheckouts) {
+          this.#append(
+            "code-checkout",
+            observedCheckout.id,
+            this.#persistence.readCodeCheckoutAggregateVersion(observedCheckout.id),
+            "code.checkout-observed@1",
+            { kind: "checkout-observed", checkout: observedCheckout },
+          );
+          journaledCheckouts.push(observedCheckout);
+        }
+        if (
+          thread.workingFolderId !== undefined &&
+          (await this.#workingDirectories.resolve(
+            authenticatedWindowId,
+            thread,
+            checkout,
+            thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
+          )) === undefined
+        )
+          throw this.#failure(
+            "invalid",
+            "The selected working folder changed while the task was being created.",
+          );
+
+        const bindThread = () =>
+          this.#journalNewThread(
+            thread.id,
+            inheritedMark ?? terminalSession?.mark,
+            () => {
+              this.#append(
+                "code-thread",
+                thread.id,
+                0,
+                "code.thread-created@1",
+                { kind: "thread-created", thread },
+                isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
+              );
+              if (terminalSession !== undefined) {
+                this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
+              }
+            },
+            thread.forkedFrom,
+          );
+        if (executionContext?.commitPersonalMove) executionContext.commitPersonalMove(bindThread);
+        else bindThread();
+      } catch (bindingError) {
+        for (const orphan of journaledCheckouts) {
+          // Compensate the orphan checkout so replay/projections stay clean.
+          try {
+            this.#append(
+              "code-checkout",
+              orphan.id,
+              this.#persistence.readCodeCheckoutAggregateVersion(orphan.id),
+              "code.checkout-removed@1",
+              { kind: "checkout-removed", checkoutId: orphan.id },
+            );
+          } catch {
+            // D2: compensation append failed; the orphan checkout-observed
+            // event remains in the journal. We must not swallow this — the
+            // restart recovery path will detect and compensate the orphan.
+            compensationFailed = true;
+          }
+        }
+        const rollback = await this.#managedThreadCreation.cleanup(
+          cleanupInput,
+          new AbortController().signal,
+        );
+        if (rollback.status !== "removed") {
+          throw this.#failure(
+            "waiting",
+            "Managed Code worktree was created but could not be bound; it is pending recovery.",
+          );
+        }
+        if (compensationFailed) {
+          // D2: the worktree was rolled back but the durable checkout-observed
+          // event is orphaned. Report "waiting" so the caller knows recovery
+          // is pending; the restart recovery path will compensate the orphan.
+          throw this.#failure(
+            "waiting",
+            "Managed Code worktree was rolled back but the checkout journal entry is pending recovery.",
+          );
+        }
+        if (bindingError instanceof CodeServiceError) throw bindingError;
+        if (bindingError instanceof ThreadIdInUse) throw this.#mapFailure(bindingError);
+        throw this.#failure(
+          "interrupted",
+          "Managed Code worktree creation was rolled back after a binding failure.",
+        );
+      } finally {
+        for (const binding of bindingCheckouts) {
+          this.#bindingCheckoutIds.delete(String(binding.id));
+        }
+      }
+      this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
+      await committed.cloneDependencies?.();
+      progress?.({ phase: "ready", checkoutMs: Math.round(performance.now() - checkoutStarted) });
+      return {
+        kind: "managed-thread-created",
+        thread,
+        checkout,
+        provenance,
+      };
+    } finally {
+      this.#creatingThreadIds.delete(creatingThreadId);
+    }
+  }
+
+  async #createThread(
+    authenticatedWindowId: WindowId,
+    command: CommandOf<"create-code-thread">,
+    openingConversation: boolean,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): Promise<CodeCommandResult> {
+    const actor = executionContext?.actor;
+    await this.#authorizeThread(authenticatedWindowId, command.thread);
+    const checkScratch = this.#assertScratchStart(
+      command.thread.projectId,
+      authenticatedWindowId,
+      executionContext,
+      command.thread,
+    );
+    // Choosing Claude artifacts turns on the runtime's telemetry, so only
+    // the change command, which a paired device cannot send with it, may
+    // make that choice; a create carrying it would skip that refusal.
+    if (command.thread.browserTaskProfile !== undefined) {
+      throw this.#failure(
+        "unauthorized",
+        "Choose a default Browser profile from this task after creating it.",
+      );
+    }
+    if (command.thread.documentDelivery === "native-artifacts") {
+      throw this.#failure(
+        "unauthorized",
+        "A new Code thread starts with Canvas; choose Claude artifacts for it afterwards.",
+      );
+    }
+    if (this.#persistence.readCodeThread(command.thread.id) !== undefined) {
+      throw this.#failure("conflict", "Code thread already exists.");
+    }
+    this.#requireHelperModel({
+      authenticatedWindowId,
+      executionContext,
+      choice: command.thread.helperModel,
+    });
+    // The coordinator role and its switches are a person's later choice,
+    // and a worker's lineage is the host's record; a new thread's own
+    // record carries none of them.
+    if (
+      command.thread.coordinator !== undefined ||
+      command.thread.coordinatorThreadId !== undefined ||
+      command.thread.coordinatorChoice !== undefined ||
+      command.thread.coordinatorFlow !== undefined ||
+      command.thread.coordinatorBounds !== undefined ||
+      command.thread.coordinatorDoneWhen !== undefined ||
+      command.thread.coordinatorWorkerLevel !== undefined ||
+      command.thread.coordinatorChoices !== undefined ||
+      command.thread.messageWake !== undefined ||
+      command.thread.coordinatorWakeOff !== undefined ||
+      command.thread.snooze?.checkWaitGeneration !== undefined ||
+      // Only the host's own move writes this reason, which the transcript shows as Octant's.
+      command.thread.providerHandoff?.continuedOnFallback !== undefined
+    ) {
+      throw this.#failure(
+        "unauthorized",
+        "A new Code thread starts without a coordinator role or wake switches.",
+      );
+    }
+    this.#assertThreadIdFree(command.thread.id);
+    const inheritedMark =
+      this.#requireForkOrigin(
+        command.thread.projectId,
+        command.thread.id,
+        command.thread.forkedFrom,
+      ) ?? executionContext?.inheritedMark;
+    if (Object.keys(command.thread.modelOptionValues ?? {}).length > 0) {
+      await this.#requireProviderModel(
+        command.thread.providerInstanceId,
+        command.thread.modelId,
+        command.thread.modelOptionValues,
+      );
+    }
+    const preparedIssueContexts = await this.#requireCreateIssueContexts(
+      command,
+      command.thread.projectId,
+    );
+    const terminalSession = await this.#requireTerminalSession(
+      command.terminalSession,
+      command.thread.projectId,
+      inheritedMark,
+    );
+    let prepared;
+    try {
+      prepared = await this.#checkouts.observe(authenticatedWindowId, command.thread.projectId);
+    } catch (error) {
+      throw this.#failure(
+        "unavailable",
+        error instanceof Error && error.message !== ""
+          ? error.message
+          : "The bound Code repository is unavailable.",
+      );
+    }
+    const checkout = this.#persistence.readCodeCheckout(command.thread.checkoutId);
+    if (
+      checkout === undefined ||
+      checkout.repositoryId !== command.thread.repositoryId ||
+      checkout.availability !== "available" ||
+      command.thread.version !== 1 ||
+      prepared.bindingRevisionId !== command.thread.bindingRevisionId ||
+      prepared.checkout.id !== command.thread.checkoutId ||
+      !sameAvailableCheckout(checkout, prepared.checkout)
+    ) {
+      throw this.#failure("stale", "Code thread checkout changed; prepare it again.");
+    }
+    if (command.thread.linkedCheckouts !== undefined) {
+      const preparedById = new Map(
+        (prepared.linkedCheckouts ?? []).map((entry) => [String(entry.checkout.id), entry]),
+      );
+      const seenLinked = new Set<string>();
+      for (const linked of command.thread.linkedCheckouts) {
+        const key = String(linked.checkoutId);
+        if (seenLinked.has(key) || key === String(command.thread.checkoutId)) {
+          throw this.#failure("invalid", "Code thread linked checkouts contain a duplicate.");
+        }
+        seenLinked.add(key);
+        const expected = preparedById.get(key);
+        const persistedLinked = this.#persistence.readCodeCheckout(linked.checkoutId);
+        if (
+          expected === undefined ||
+          expected.label !== linked.label ||
+          String(expected.checkout.repositoryId) !== String(linked.repositoryId) ||
+          persistedLinked === undefined ||
+          !sameAvailableCheckout(persistedLinked, expected.checkout)
+        ) {
+          throw this.#failure("stale", "Code thread linked checkouts changed; prepare them again.");
+        }
+      }
+    }
+    // The profile narrows the posture before any gate reads it; every check
+    // below, and the thread that is journaled, sees the narrowed value.
+    const profiled = this.#profiledAuthority({
+      profileId: command.thread.profileId,
+      projectId: command.thread.projectId,
+      threadId: command.thread.id,
+      modelId: command.thread.modelId,
+      requestedExecutionPolicy: command.thread.executionPolicy,
+      requestedPermissionPersistence: command.thread.permissionPersistence,
+    });
+    // The command's own list of offered connectors is never taken: the
+    // thread starts with the marks as the host holds them.
+    const thread = this.#withOfferedAtCreation(
+      this.#withGuardrailStamp(
+        this.#withDefaultFullAccessSandbox(
+          this.#threadWithProfiledAuthority(command.thread, profiled),
+        ),
+      ),
+    );
+    // The per-run flag is the person's own, typed on `octant agent` here:
+    // a routine never carries it, and it starts a thread at Full access
+    // only, which a profile narrowing the level would contradict.
+    if (command.thread.fullAccessRunFlag === true) {
+      if (isRoutineHostScope(authenticatedWindowId))
+        throw this.#failure(
+          "unauthorized",
+          "Only the person starts a thread with the per-run Full access flag.",
+        );
+      if (thread.executionPolicy !== "full-access")
+        throw this.#failure(
+          "invalid",
+          "The per-run Full access flag starts a thread at Full access only.",
+        );
+      // The flag is a lift Octant made; Strict refuses it, read as the
+      // new thread would resolve it before anything is journaled.
+      const project = this.#persistence.readProject?.(thread.projectId);
+      if (
+        resolveStrict({
+          thread: command.thread,
+          project: project?.type === "code" ? project : undefined,
+          settings: this.#persistence.readCodeSettings()?.settings,
+        })
+      )
+        throw this.#failure("invalid", STRICT_REFUSES_FULL_ACCESS_RUN_FLAG);
+    }
+    if (
+      this.#isProviderModelAllowed?.({
+        projectId: thread.projectId,
+        providerInstanceId: thread.providerInstanceId,
+        modelId: thread.modelId,
+      }) === false
+    ) {
+      throw this.#failure(
+        "unauthorized",
+        "This provider or model is not allowed by this Code Project's provider policy.",
+      );
+    }
+    if (
+      (thread.workingFolderId !== undefined || thread.workingDirectory !== undefined) &&
+      (await this.#workingDirectories.resolve(
+        authenticatedWindowId,
+        thread,
+        checkout,
+        thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
+      )) === undefined
+    )
+      throw this.#failure("invalid", "The selected working folder is unavailable.");
+    if (thread.executionPolicy === "full-access" && thread.fullAccessSandbox === true) {
+      const provider = this.#persistence.readProviderInstance?.(thread.providerInstanceId);
+      if (provider === undefined || !fullAccessSandboxSupported(provider.driverKind))
+        throw this.#failure("unsupported", "This provider cannot keep the sandbox at Full access.");
+    }
+    checkScratch?.();
+    executionContext?.onCreationBoundary?.();
+    if (openingConversation) {
+      const { projectId } = thread;
+      const project = this.#persistence.readProject?.(projectId);
+      if (project?.lifecycle !== "active")
+        throw this.#failure("unavailable", "The Code Project is unavailable.");
+      const journal = this.#persistence.journal;
+      if (journal.transaction === undefined)
+        throw this.#failure("unavailable", "The Project conversation needs transactional storage.");
+      const conversation = journal.transaction(() => {
+        const winner = this.#boundConversation(projectId);
+        if (winner !== undefined) return winner;
+        const owned = decodeCodeThread({ ...thread, coordinator: true });
+        this.#append(
+          "code-project-conversation",
+          projectId,
+          0,
+          "code.project-conversation-bound@1",
+          { projectId, threadId: owned.id },
+          "system",
+        );
+        this.#append(
+          "code-thread",
+          owned.id,
+          0,
+          "code.thread-created@1",
+          { kind: "thread-created", thread: owned },
+          actor,
+        );
+        return owned;
+      });
+      return {
+        kind: "project-conversation-opened",
+        thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, conversation),
+      };
+    }
+    this.#journalNewThread(
+      thread.id,
+      inheritedMark ?? terminalSession?.mark,
+      () => {
+        // A routine's run is never the person, on the checkout as on a
+        // worktree: its thread is journaled as the host's.
+        this.#append(
+          "code-thread",
+          thread.id,
+          0,
+          "code.thread-created@1",
+          {
+            kind: "thread-created",
+            thread,
+          },
+          isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
+        );
+        if (terminalSession !== undefined) {
+          this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
+        }
+      },
+      thread.forkedFrom,
+    );
+    this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
+    return { kind: "thread-created", thread };
+  }
+
+  async #moveThreadAccount(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: CommandOf<"move-code-thread-account">,
+    signal: AbortSignal | undefined,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): Promise<CodeCommandResult> {
+    const actor = executionContext?.actor;
+    const decision = decideProviderAccountMove({
+      actor: this.#personActor(authenticatedWindowId, actor),
+      turnRunning: boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id))
+        .executing,
+      modelPoolOn: false,
+      from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
+      to: this.#persistence.readProviderInstance?.(command.providerInstanceId),
+    });
+    if (decision.kind === "refused") {
+      throw this.#failure(
+        decision.reason === "unattended" ? "unauthorized" : "unavailable",
+        decision.message,
+      );
+    }
+    // The move is the ordinary provider change with the model kept, so
+    // the next turn carries the same disclosed handoff.
+    return await this.execute(
+      authenticatedWindowId,
+      {
+        kind: "change-code-thread-provider",
+        threadId: current.id,
+        expectedVersion: command.expectedVersion,
+        providerInstanceId: command.providerInstanceId,
+        modelId: current.modelId,
+      },
+      signal,
+      executionContext,
+    );
+  }
+
+  #setUsageLimitHandoff(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: CommandOf<"set-code-thread-usage-limit-handoff">,
+    actor: EventActor | undefined,
+  ): CodeCommandResult {
+    const target = command.providerInstanceId;
+    const decision = decideUsageLimitHandoffSetting({
+      actor: this.#personActor(authenticatedWindowId, actor),
+      modelPoolOn: false,
+      from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
+      to: target === undefined ? "off" : this.#persistence.readProviderInstance?.(target),
+      namedByHandoff:
+        target !== undefined &&
+        current.usageLimitHandoff !== undefined &&
+        String(current.usageLimitHandoff.providerInstanceId) === String(target),
+      ...(command.continuesTurn === undefined ? {} : { continuesTurn: command.continuesTurn }),
+      targetRefusesUnattendedRuns:
+        target === undefined
+          ? undefined
+          : personalSignInRefusals(this.#persistence.readProviderInstance?.(target))
+              ?.refusesUnattendedRuns,
+    });
+    if (decision.kind === "refused") {
+      throw this.#failure(
+        decision.reason === "unattended" ? "unauthorized" : "unavailable",
+        decision.message,
+      );
+    }
+    const next = decodeCodeThread({
+      ...withUsageLimitHandoff(current, target, command.continuesTurn),
+      version: command.expectedVersion + 1,
+      updatedAt: decodeTimestamp(this.#clock()),
+    });
+    this.#append(
+      "code-thread",
+      current.id,
+      command.expectedVersion,
+      "code.thread-updated@1",
+      { kind: "thread-updated", thread: next },
+      actor,
+    );
+    return {
+      kind: "thread-updated",
+      thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
+    };
+  }
+
+  #setRestartContinuation(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: CommandOf<"set-code-thread-restart-continuation">,
+  ): CodeCommandResult {
+    const updatedAt = decodeTimestamp(this.#clock());
+    const off = !command.continueAfterRestart;
+    if ((current.restartContinuationOff === true) === off) {
+      return {
+        kind: "thread-updated",
+        thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, current),
+      };
+    }
+    const { restartContinuationOff: _off, ...rest } = current;
+    const next = decodeCodeThread({
+      ...rest,
+      ...(off ? { restartContinuationOff: true } : {}),
+      version: command.expectedVersion + 1,
+      updatedAt,
+    });
+    this.#inUnit(() => {
+      this.#append("code-thread", current.id, command.expectedVersion, "code.thread-updated@1", {
+        kind: "thread-updated",
+        thread: next,
+      });
+    });
+    return {
+      kind: "thread-updated",
+      thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
+    };
+  }
+
+  /** The model this thread's agents run on: the person's choice, kept on the thread. */
+  #setHelperModel(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: CommandOf<"set-code-thread-helper-model">,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): CodeCommandResult {
+    this.#requireHelperModel({
+      authenticatedWindowId,
+      executionContext,
+      thread: current,
+      choice: command.helperModel,
+      changes: true,
+    });
+    if (sameThreadHelperModel(current.helperModel, command.helperModel)) {
+      return {
+        kind: "thread-updated",
+        thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, current),
+      };
+    }
+    const { helperModel: _helperModel, ...rest } = current;
+    const next = decodeCodeThread({
+      ...rest,
+      ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
+      version: command.expectedVersion + 1,
+      updatedAt: decodeTimestamp(this.#clock()),
+    });
+    this.#inUnit(() => {
+      this.#append(
+        "code-thread",
+        current.id,
+        command.expectedVersion,
+        "code.thread-updated@1",
+        { kind: "thread-updated", thread: next },
+        executionContext?.actor,
+      );
+    });
+    return {
+      kind: "thread-updated",
+      thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
+    };
+  }
+
+  #scheduleUsageResume(
+    current: CodeThread,
+    command: CommandOf<"schedule-code-usage-resume">,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): CodeCommandResult {
+    const updatedAt = decodeTimestamp(this.#clock());
+    const actor = executionContext?.actor;
+    if (current.lifecycle !== "active") {
+      throw this.#failure("invalid", "Only an active Code thread can resume at reset.");
+    }
+    const workflow = this.#workflowOwnerOfOperation?.({
+      threadId: String(current.id),
+      operationId: String(command.operationId),
+    });
+    if (workflow !== undefined) {
+      throw this.#failure(
+        "unauthorized",
+        `This turn belongs to the workflow run "${workflow}". Continue it from the run.`,
+      );
+    }
+    const providerTurn = this.#persistence
+      .readCodeRuntimeWorks(current.id)
+      .filter(({ work }) => work.kind === "provider-turn")
+      .at(-1);
+    if (
+      providerTurn === undefined ||
+      String(providerTurn.work.id) !== String(command.operationId)
+    ) {
+      throw this.#failure(
+        "invalid",
+        "Only the thread's latest stopped provider turn can resume at reset.",
+      );
+    }
+    const stopped = readCodeProviderTurnRecordedState(
+      this.#persistence.journal,
+      command.operationId,
+    );
+    if (
+      stopped === undefined ||
+      stopped.state !== "waiting" ||
+      stopped.failure?.usageLimit === undefined
+    ) {
+      throw this.#failure("invalid", "The provider turn is not waiting on a usage limit.");
+    }
+    if (stopped.failure.usageLimit.resetsAt === undefined) {
+      throw this.#failure("invalid", "The provider did not disclose when the limit resets.");
+    }
+    if (stopped.evidence === undefined) {
+      throw this.#failure("invalid", "The turn preserved no provider resume state.");
+    }
+    const record: UsageResumeRecord = {
+      threadId: String(current.id),
+      turnId: String(command.operationId),
+      providerInstanceId: current.providerInstanceId,
+      usageLimit: stopped.failure.usageLimit,
+      resetsAt: stopped.failure.usageLimit.resetsAt,
+      scheduledAt: updatedAt,
+      ...(executionContext?.usageResumeOrigin === undefined
+        ? {}
+        : { origin: executionContext.usageResumeOrigin }),
+    };
+    const next = decodeCodeThread({
+      ...current,
+      usageResume: { record, status: "scheduled" },
+      version: command.expectedVersion + 2,
+      updatedAt,
+    });
+    this.#appendBoth(
+      "code-thread",
+      current.id,
+      command.expectedVersion,
+      [
+        [USAGE_RESUME_SCHEDULED, { resume: record }],
+        ["code.thread-updated@1", { kind: "thread-updated", thread: next }],
+      ],
+      actor,
+    );
+    return { kind: "thread-updated", thread: next };
+  }
+
+  #cancelUsageResume(
+    current: CodeThread,
+    command: CommandOf<"cancel-code-usage-resume">,
+    actor: EventActor | undefined,
+  ): CodeCommandResult {
+    const updatedAt = decodeTimestamp(this.#clock());
+    const scheduled = current.usageResume;
+    if (scheduled === undefined || scheduled.status !== "scheduled") {
+      throw this.#failure("invalid", "The thread has no scheduled resume to cancel.");
+    }
+    // The cancel event already deleted the resume row; the emitted thread
+    // must not keep reporting the opt-in it just withdrew.
+    const { usageResume: _withdrawn, ...withdrawnThread } = current;
+    const next = decodeCodeThread({
+      ...withdrawnThread,
+      version: command.expectedVersion + 2,
+      updatedAt,
+    });
+    this.#appendBoth(
+      "code-thread",
+      current.id,
+      command.expectedVersion,
+      [
+        [USAGE_RESUME_CANCELLED, { resume: scheduled.record }],
+        ["code.thread-updated@1", { kind: "thread-updated", thread: next }],
+      ],
+      actor,
+    );
+    return { kind: "thread-updated", thread: next };
+  }
+
+  async #rebindCheckout(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: CommandOf<"rebind-code-thread-checkout">,
+    actor: EventActor | undefined,
+  ): Promise<CodeCommandResult> {
+    const updatedAt = decodeTimestamp(this.#clock());
+    // Recovery from a superseded checkout. The thread's id was derived from
+    // the binding revision it was created against, so once the Project is
+    // rebound the recovery loop can only ever call it unavailable. This is
+    // the way back out, and one must always exist: explicit, journaled,
+    // and never inferred from a filesystem root that happens to match.
+    const bound = this.#persistence.readCodeCheckout(current.checkoutId);
+    if (bound?.kind === "managed-worktree" || this.#isExternalLinkedWorktree(current, bound)) {
+      return this.#rebindRefused(current.id, "managed-worktree");
+    }
+    const prepared = await this.#observeOwnCheckout(authenticatedWindowId, current);
+    if (prepared === undefined) {
+      return this.#rebindRefused(current.id, "checkout-unavailable");
+    }
+    if (String(prepared.checkout.id) === String(current.checkoutId)) {
+      if (bound === undefined || bound.availability === "available") {
+        return this.#rebindRefused(current.id, "already-bound");
+      }
+      return {
+        kind: "thread-checkout-rebind",
+        threadId: current.id,
+        outcome: {
+          status: "rebound",
+          thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, current),
+          checkout: prepared.checkout,
+        },
+      };
+    }
+    this.#recordCheckoutIfChanged(prepared.checkout);
+    const rebound = decodeCodeThread({
+      ...withoutCheckSnooze(current),
+      bindingRevisionId: prepared.bindingRevisionId,
+      repositoryId: prepared.checkout.repositoryId,
+      checkoutId: prepared.checkout.id,
+      version: command.expectedVersion + 1,
+      updatedAt,
+    });
+    this.#append(
+      "code-thread",
+      current.id,
+      command.expectedVersion,
+      "code.thread-updated@1",
+      {
+        kind: "thread-updated",
+        thread: rebound,
+      },
+      actor,
+    );
+    // Recovery discards, never revalidates. A session grant of Full
+    // access was minted against the checkout the thread just left, so it
+    // does not carry onto the new one; the thread returns to its persisted
+    // posture and the user re-grants if they still want it. Discard the
+    // grant in every window that holds it, not only the acting window —
+    // recovery invalidates every capability minted under the old checkout.
+    this.#sessionAuthority.revokeThreadEverywhere(current.id);
+    this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
+    return {
+      kind: "thread-checkout-rebind",
+      threadId: current.id,
+      outcome: {
+        status: "rebound",
+        thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, rebound),
+        checkout: prepared.checkout,
+      },
+    };
+  }
+
+  #updateCoordinator(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: CoordinatorEdit,
+    actor: EventActor | undefined,
+  ): CodeCommandResult {
+    const updatedAt = decodeTimestamp(this.#clock());
+    const next = this.#coordinatorSwitches(current, command, updatedAt);
+    // Setting the role to what it already is changes nothing: appending
+    // the unchanged record at the next version would disagree with its
+    // own version and fail in the projection.
+    if (next === current) {
+      return {
+        kind: "thread-updated",
+        thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, current),
+      };
+    }
+    this.#inUnit(() => {
+      this.#append(
+        "code-thread",
+        current.id,
+        command.expectedVersion,
+        "code.thread-updated@1",
+        {
+          kind: "thread-updated",
+          thread: next,
+        },
+        actor,
+      );
+    });
+    return {
+      kind: "thread-updated",
+      thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
+    };
   }
 
   /**
@@ -5997,40 +6188,6 @@ export class CodeService {
       "system",
     );
     return alreadyPutAway ? { status: "recorded" } : { status: "put-away" };
-  }
-
-  /**
-   * Settle a thread on the host's behalf because the turn in which its agent
-   * filed a finished report completed. Re-reads the thread and decides from
-   * the authoritative record; a thread whose turn still runs or waits on the
-   * person answers busy, so the caller may try again shortly. Coordinators,
-   * child work and a pending decision are the caller's to rule out first.
-   */
-  settleFinishedThread(threadId: CodeThreadId): FinishedReportSettleOutcome {
-    const current = this.#persistence.readCodeThread(threadId);
-    if (current === undefined) return { status: "skipped", reason: "not-found" };
-    if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
-    if (current.completedAt !== undefined) return { status: "skipped", reason: "already-settled" };
-    if (current.autoSettle === "never") return { status: "skipped", reason: "never" };
-    const held = this.#holdsHostSettle(current);
-    if (held !== undefined) return { status: "skipped", reason: held };
-    const updatedAt = decodeTimestamp(this.#clock());
-    const next = decodeCodeThread({
-      ...withoutPinned(withoutRest(current)),
-      completedAt: updatedAt,
-      settledBy: "finished-report",
-      version: current.version + 1,
-      updatedAt,
-    });
-    this.#append(
-      "code-thread",
-      current.id,
-      current.version,
-      "code.thread-updated@1",
-      { kind: "thread-updated", thread: next },
-      "system",
-    );
-    return { status: "settled" };
   }
 
   /**
@@ -6473,6 +6630,7 @@ export class CodeService {
         threadId: thread.id,
         checkoutId: checkout.id,
         directory: input.directory,
+        ...(input.rootOnly ? { rootOnly: true } : {}),
         signal: input.signal,
       });
     }
@@ -6500,6 +6658,7 @@ export class CodeService {
       checkoutId: checkout.id,
       rootPath: root.rootPath,
       ...listingDirectory(root, input.directory),
+      ...(input.rootOnly ? { rootOnly: true } : {}),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
   }
@@ -6763,6 +6922,9 @@ export class CodeService {
     authenticatedWindowId: WindowId,
     input: CodeWatchFilesInput,
   ): Promise<AsyncIterable<CodeFileChangeNotice>> {
+    if (input.rootOnly && (input.folder !== undefined || input.folders !== undefined)) {
+      throw this.#failure("invalid", "Only the checkout root can use a root-only watch.");
+    }
     if (input.folders !== undefined) {
       if (
         input.folder !== undefined ||
@@ -6828,6 +6990,7 @@ export class CodeService {
       threadId: authorized.thread.id,
       checkoutId: authorized.checkout.id,
       rootPath: root.rootPath,
+      ...(input.rootOnly ? { rootOnly: true } : {}),
       signal: revocation.signal,
     });
     const openWatches = this.#openWatches;
@@ -7656,17 +7819,7 @@ export class CodeService {
    */
   #coordinatorSwitches(
     current: CodeThread,
-    command: Extract<
-      CodeCommand,
-      {
-        readonly kind:
-          | "set-code-thread-coordinator"
-          | "set-code-thread-coordinator-bounds"
-          | "set-code-thread-coordinator-done-when"
-          | "set-code-thread-message-wake"
-          | "set-code-thread-coordinator-wake";
-      }
-    >,
+    command: CoordinatorEdit,
     updatedAt: UtcTimestamp,
   ): CodeThread {
     const {
@@ -7693,6 +7846,33 @@ export class CodeService {
         : { coordinatorWorkerLevel: current.coordinatorWorkerLevel }),
     };
     const stamp = { version: command.expectedVersion + 1, updatedAt };
+    if (command.kind === "set-code-thread-coordinator-choices") {
+      // A coordinator a person made keeps choices of its own. The Project
+      // conversation and a designated planner keep none.
+      const unavailable = coordinatorChoicesUnavailable({
+        coordinator: current.coordinator === true,
+        projectConversation:
+          projectConversationId(this.#persistence.journal, current.projectId) === current.id,
+        designatedPlanner: this.#isDesignatedPlanner(current),
+      });
+      if (unavailable !== undefined) {
+        throw this.#failure("invalid", COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES[unavailable]);
+      }
+      // Settings' list for a role is the outer bound, as it is for a Project.
+      const outside = checkCoordinatorChoices({
+        choices: command.choices,
+        settings: this.#modelRolesInSettings?.() ?? { slots: [] },
+      });
+      if (outside !== undefined) throw this.#failure("invalid", outside.message);
+      const choices = storedCoordinatorChoices(command.choices);
+      if (isDeepStrictEqual(current.coordinatorChoices, choices)) return current;
+      const { coordinatorChoices: _previous, ...kept } = current;
+      return decodeCodeThread({
+        ...kept,
+        ...(choices === undefined ? {} : { coordinatorChoices: choices }),
+        ...stamp,
+      });
+    }
     if (command.kind === "set-code-thread-coordinator-bounds") {
       if (current.coordinator !== true) {
         throw this.#failure("invalid", "Only a coordinator thread has bounds to set.");
@@ -7832,8 +8012,11 @@ export class CodeService {
     });
     if (decision.status === "refused") throw this.#failure("invalid", decision.message);
     if (decision.status === "unchanged") return current;
+    // A coordinator's own choices belong to the role: Stop coordinating drops
+    // them, and a thread made a coordinator starts with none.
+    const { coordinatorChoices: _choices, ...withoutChoices } = withoutRole;
     return decodeCodeThread({
-      ...withoutRole,
+      ...withoutChoices,
       ...(current.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
       ...(command.coordinator
         ? {
@@ -7888,6 +8071,46 @@ export class CodeService {
   async #authorizeThread(authenticatedWindowId: WindowId, thread: CodeThread): Promise<void> {
     if (!(await this.#access.canAccessProject(authenticatedWindowId, thread.projectId))) {
       throw this.#failure("unauthorized", "Code thread is unauthorized.");
+    }
+  }
+
+  /**
+   * Whether this caller may give this thread a choice of the model its agents
+   * run on. The choice is the person's, so a routine, an automation, an agent
+   * tool and the host's own callers are refused it, and a coordinator and a
+   * worker keep none. A creation that carries none passes.
+   */
+  #requireHelperModel(input: {
+    readonly authenticatedWindowId: WindowId;
+    readonly executionContext: CodeServiceExecutionContext | undefined;
+    /** The thread being changed; absent while it is being created. */
+    readonly thread?: CodeThread;
+    readonly choice: CodeThread["helperModel"];
+    /** A change command, which is checked even when it clears the choice. */
+    readonly changes?: true;
+  }): void {
+    if (input.choice === undefined && input.changes !== true) return;
+    const refusal = threadHelperModelRefusal({
+      fromPerson:
+        input.executionContext?.fromPerson === true &&
+        !isRoutineHostScope(input.authenticatedWindowId),
+      // A Project's designated planner reads as a coordinator without the role.
+      coordinator:
+        input.thread !== undefined &&
+        (input.thread.coordinator === true || this.#isDesignatedPlanner(input.thread)),
+      worker:
+        (input.thread?.coordinatorThreadId ?? input.executionContext?.coordinatorThreadId) !==
+        undefined,
+      choice: input.choice,
+      rolesSetUp: this.#helperModelRolesSetUp?.() === true,
+      providerKnown: (providerInstanceId) =>
+        this.#persistence.readProviderInstance?.(providerInstanceId) !== undefined,
+    });
+    if (refusal !== undefined) {
+      throw this.#failure(
+        refusal === "not-a-person" ? "unauthorized" : "invalid",
+        THREAD_HELPER_MODEL_REFUSALS[refusal],
+      );
     }
   }
 
@@ -9316,21 +9539,6 @@ function browsedFileKey(
   fileId: CodeFileId,
 ): string {
   return `${String(threadId)}:${String(checkoutId)}:${String(fileId)}`;
-}
-
-function nextModelOptionValues(
-  current: CodeThread,
-  command: Readonly<{
-    providerInstanceId: CodeThread["providerInstanceId"];
-    modelId: ProviderModelId;
-    modelOptionValues?: ProviderModelOptionValues | undefined;
-  }>,
-): Pick<CodeThread, "modelOptionValues"> {
-  const sameModel =
-    String(current.providerInstanceId) === String(command.providerInstanceId) &&
-    String(current.modelId) === String(command.modelId);
-  const values = command.modelOptionValues ?? (sameModel ? current.modelOptionValues : undefined);
-  return values === undefined ? {} : { modelOptionValues: values };
 }
 
 const FORK_REFUSALS: Readonly<

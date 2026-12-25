@@ -44,6 +44,8 @@ export type CanvasNetworkConnect = (
 /** What a page asked for besides the address. */
 export interface CanvasNetworkProxyRequest {
   readonly resource: CanvasNetworkResource;
+  /** A one-shot preview approval names an exact URL, never a redirect destination. */
+  readonly exactAddress?: boolean;
   /** A JSON body the route already bounded and read as JSON; it makes the request a `POST`. */
   readonly body?: Uint8Array;
 }
@@ -53,6 +55,7 @@ export type CanvasNetworkProxyRefusalReason =
   | "unresolvable"
   | "unreachable"
   | "redirect-without-location"
+  | "redirect-not-approved"
   | "too-many-redirects"
   | "response-too-large"
   | "response-type-not-allowed"
@@ -142,11 +145,11 @@ export class CanvasNetworkProxy {
 
   /** Fetch one address for one Canvas's page, or say why not. It never throws. */
   async fetch(
-    canvasId: CanvasId,
+    scope: CanvasId | { readonly previewThreadId: string },
     address: string,
     request: CanvasNetworkProxyRequest = { resource: "fetch" },
   ): Promise<CanvasNetworkProxyOutcome> {
-    const key = String(canvasId);
+    const key = typeof scope === "string" ? scope : `preview:${scope.previewThreadId}`;
     const now = this.#now();
     const use = this.#use.get(key) ?? { inFlight: 0, started: [] };
     use.started = use.started.filter((at) => now - at < MINUTE_MS);
@@ -207,6 +210,7 @@ export class CanvasNetworkProxy {
       );
       if (REDIRECT_STATUSES.has(response.status)) {
         await response.body?.cancel();
+        if (request.exactAddress) return refused("redirect-not-approved");
         // As a browser does: 307 and 308 repeat the request, body included,
         // at a destination judged afresh above; any other redirect is
         // followed with a GET and the body goes no further.

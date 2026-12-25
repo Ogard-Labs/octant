@@ -38,7 +38,7 @@ export function useRoutineAdds(offered: boolean): {
       },
       {
         value: "finish-wait",
-        label: "Follow up when a thread finishes",
+        label: "Wait for another thread",
         icon: <Flag aria-hidden="true" size={16} />,
         run: ask("finish-wait"),
       },

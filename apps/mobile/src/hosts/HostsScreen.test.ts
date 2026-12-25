@@ -370,6 +370,9 @@ async function followInterruptedUpdates(os: "web" | "android") {
   await tap(`host-${studio.hostId}`);
   expect(seen("title")?.textContent).toBe("Linux Studio");
   expect(container.querySelectorAll('[data-testid^="mobile-computer-"]')).toHaveLength(1);
+  expect(seen("mobile-computer-updates")?.getAttribute("aria-label")).toBe(
+    "Updates for Linux Studio",
+  );
   expect(seen("remove")).toBeUndefined();
   await tap("computer-updates");
   expect(seen("title")?.textContent).toBe("Updates");
@@ -394,7 +397,16 @@ async function followInterruptedUpdates(os: "web" | "android") {
     expectStatus(waiting);
     const saved = await store.read(studio.hostId);
     expect(saved).toMatchObject({ targetVersion: target, hostKeyFingerprint: "mock-fingerprint" });
+    if (os === "android") {
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expectStatus("The paired session changed. Check update status again.");
+      const paused = requests();
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(requests()).toEqual(paused);
+    }
+    const beforeRetry = requests().length;
     await tap(`host-updates-retry-${studio.hostId}`);
+    expect(requests().slice(beforeRetry)).toEqual([{ action: "inspect" }]);
     expectStatus(waiting);
     await change("background");
     const before = fetch.mock.calls.length;
@@ -403,6 +415,9 @@ async function followInterruptedUpdates(os: "web" | "android") {
     expect(panel()?.textContent).toBe("");
     await change("active");
     expectStatus(`Reconnect to check the update to ${target}. No new update will start.`);
+    expect(seen(`mobile-host-reconnect-${studio.hostId}`)?.getAttribute("aria-label")).toBe(
+      "Reconnect to Linux Studio",
+    );
     expect(seen(`mobile-host-updates-apply-${studio.hostId}`)).toBeUndefined();
     expect(await store.read(studio.hostId)).toEqual(saved);
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
@@ -681,6 +696,9 @@ it("offers pairing again and leaves private checks unavailable when the computer
   expect(seen("mobile-computer-notifications")).toBeUndefined();
   await show("manage", { page: { ...page, section: "notifications" }, onAddComputer });
   expect(seen("notifications")).toBeUndefined();
+  expect(seen("mobile-health-pair-again")?.getAttribute("aria-label")).toBe(
+    "Pair again with Travel MacBook",
+  );
   await act(async () => seen("mobile-health-pair-again")?.click());
   expect(onAddComputer).toHaveBeenCalledOnce();
 });

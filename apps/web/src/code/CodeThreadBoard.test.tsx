@@ -26,6 +26,12 @@ import {
   workRequest,
   codeDecisionRequest,
 } from "../threadBoard/boardPendingRequests.test-fixtures";
+import {
+  boardFixtureId,
+  boardSource,
+  codeBoardCard,
+  workBoardCard,
+} from "../threadBoard/boardCards.test-fixtures";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
 import type { ConflictScope } from "./BoardBranchConflicts";
 import { CodeThreadBoard } from "./CodeThreadBoard";
@@ -855,7 +861,7 @@ describe("CodeThreadBoard", () => {
         .map((lane) => lane.getAttribute("aria-label"));
 
     await screen.findByRole("button", { name: "Paused thread" });
-    expect(lanes()).toEqual(["Paused (1)", "Done (1)"]);
+    expect(lanes()).toEqual(["Paused (1)", "Settled (1)"]);
     expect(document.querySelector(".board-empty-summary")).toHaveTextContent(
       "Empty Needs you · Working · Finished · Waiting",
     );
@@ -876,9 +882,13 @@ describe("CodeThreadBoard", () => {
       "Finished (0)",
       "Waiting (0)",
       "Paused (1)",
-      "Done (1)",
+      "Settled (1)",
     ]);
     expect(document.querySelector(".board-empty-summary")).toBeNull();
+    // A mark an older release left keeps its thread in the last lane.
+    expect(
+      within(screen.getByRole("region", { name: "Settled (1)" })).getByText("Done thread"),
+    ).toBeVisible();
     // The choice is a view of the same read, never a new question to the host.
     expect(loadBoard).toHaveBeenCalledTimes(1);
 
@@ -913,59 +923,90 @@ describe("CodeThreadBoard", () => {
     const finished = screen.getByRole("region", { name: "Finished (1)" });
     expect(within(finished).getByText("Came to an end")).toBeVisible();
     // The heading says once what every card under it waits for.
-    expect(within(finished).getByText("Not marked done yet")).toBeVisible();
+    expect(within(finished).getByText("Not settled yet")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Waiting (1)" })).getByText("Catches up"),
     ).toBeVisible();
   });
 
-  it("marks a finished thread done from its card and its menu, and re-reads the board", async () => {
-    const finished = {
-      ...card({ id: "01", status: "waiting", title: "Came to an end" }),
-      statusReason: "delivery-waiting",
-    } as CodeBoardCard;
-    const loadBoard = vi
-      .fn<(query: CodeBoardQuery) => Promise<CodeBoardView>>()
-      .mockResolvedValueOnce(view([finished, card({ id: "02", status: "ready", title: "Paused" })]))
-      .mockResolvedValue(
-        view([
-          card({ id: "01", status: "done", title: "Came to an end" }),
-          card({ id: "02", status: "ready", title: "Paused" }),
-        ]),
+  it.each(["card", "list"])(
+    "settles a finished Code or Work thread from its %s, and offers it on no other",
+    async (layout) => {
+      const user = userEvent.setup();
+      const settled = new Set<string>();
+      const all = boardSource(
+        [
+          codeBoardCard("01", "Fix the parser"),
+          codeBoardCard("02", "A worker's thread"),
+          codeBoardCard("03", "Asks a question", { statusReason: "awaiting-input" }),
+        ],
+        [workBoardCard("04", "Quarterly brief")],
       );
-    const onMarkDone = vi.fn(async () => true);
+      const settleListed = vi.fn(({ threadId }: { readonly threadId: string }) =>
+        threadId === boardFixtureId("02")
+          ? undefined
+          : async () => {
+              settled.add(threadId);
+              return true;
+            },
+      );
+      const listed = <T extends { readonly cards: ReadonlyArray<{ readonly threadId: unknown }> }>(
+        read: T,
+      ): T => ({ ...read, cards: read.cards.filter((c) => !settled.has(String(c.threadId))) });
+      const storage = memoryStorage();
+      storage.setItem("octant.code.board.layout", layout === "list" ? "list" : "board");
+      render(
+        <CodeThreadBoard
+          loadBoard={async (query) => listed(await all.loadCode(query))}
+          projects={projects}
+          settleListed={settleListed}
+          storage={storage}
+          work={{ loadBoard: async (query) => listed(await all.loadWork(query)) }}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Finished (3)" });
+      expect(
+        screen
+          .getAllByRole("button", { name: /^Settle/ })
+          .map((button) => button.getAttribute("aria-label"))
+          .toSorted(),
+      ).toEqual(["Settle: Fix the parser", "Settle: Quarterly brief"]);
+      expect(settleListed).toHaveBeenCalledWith({ mode: "work", threadId: boardFixtureId("04") });
+
+      // Settled under the pointer, the card leaves at once: it has been dealt with.
+      const board = document.querySelector(".code-board__body");
+      if (board === null) throw new Error("Expected the board");
+      fireEvent.pointerEnter(board, { pointerType: "mouse" });
+      await user.click(screen.getByRole("button", { name: "Settle: Quarterly brief" }));
+      const lane = await screen.findByRole("region", { name: "Finished (2)" });
+      expect(within(lane).queryByText("Quarterly brief")).toBeNull();
+      await waitFor(() => expect(lane).toContainElement(document.activeElement as HTMLElement));
+
+      await user.click(screen.getByRole("button", { name: "Settle: Fix the parser" }));
+      await screen.findByRole("region", { name: "Finished (1)" });
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "A worker's thread" })).toHaveFocus(),
+      );
+    },
+  );
+
+  it("keeps a card whose Settle the host refused, with its count and the focus", async () => {
+    const { loadCode } = boardSource([codeBoardCard("01", "Fix the parser")]);
     render(
       <CodeThreadBoard
-        loadBoard={loadBoard}
-        onMarkDone={onMarkDone}
+        loadBoard={loadCode}
         projects={projects}
+        settleListed={() => async () => false}
         storage={memoryStorage()}
       />,
     );
-
-    await screen.findByRole("region", { name: "Finished (1)" });
-    expect(within(cardFor("Paused")).queryByRole("button", { name: /Mark/ })).toBeNull();
-    fireEvent.contextMenu(cardFor("Came to an end"));
-    expect(await screen.findByRole("menuitem", { name: "Mark done" })).toBeVisible();
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-
-    await userEvent.click(
-      within(cardFor("Came to an end")).getByRole("button", { name: "Mark done: Came to an end" }),
-    );
-    expect(onMarkDone).toHaveBeenCalledExactlyOnceWith(
-      { mode: "code", threadId: "00000000-0000-4000-8000-000000005101" },
-      expect.any(Function),
-    );
-    // The card keeps its place under the pointer, without the action it has had.
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Mark done: Came to an end" })).toBeNull(),
-    );
-    const body = document.querySelector(".code-board__body");
-    if (body === null) throw new Error("Expected board body");
-    fireEvent.pointerLeave(body, { pointerType: "mouse" });
-    expect(await screen.findByRole("region", { name: "Done (1)" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Finished (1)" })).toBeNull();
+    const settle = await screen.findByRole("button", { name: "Settle: Fix the parser" });
+    await userEvent.click(settle);
+    await waitFor(() => expect(settle).toHaveAttribute("aria-busy", "false"));
+    expect(settle).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Finished (1)" })).toContainElement(settle);
+    expect(loadCode).toHaveBeenCalledOnce();
   });
 
   it("keeps the loaded board when its host re-renders with a fresh callback", async () => {
@@ -1054,15 +1095,16 @@ describe("CodeThreadBoard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
 
+    expect(screen.queryByRole("checkbox", { name: "Settled" })).toBeNull();
     // Unchecking Paused leaves an explicit, summarized status filter.
     fireEvent.click(await screen.findByRole("checkbox", { name: "Paused" }));
     await waitFor(() =>
       expect(loadBoard).toHaveBeenLastCalledWith({
         version: 1,
-        statuses: ["waiting", "in-progress", "done"],
+        statuses: ["waiting", "in-progress"],
       }),
     );
-    expect(screen.getByText("5 statuses")).toBeVisible();
+    expect(screen.getByText("4 statuses")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     await waitFor(() => expect(loadBoard).toHaveBeenLastCalledWith({ version: 1 }));
@@ -1075,11 +1117,11 @@ describe("CodeThreadBoard", () => {
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
     await screen.findByText("Waiting thread");
     const summary = () => document.querySelector(".board-empty-summary")?.textContent;
-    expect(summary()).toBe("Empty Working · Finished · Waiting · Paused · Done");
+    expect(summary()).toBe("Empty Working · Finished · Waiting · Paused");
 
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Paused" }));
-    await waitFor(() => expect(summary()).toBe("Empty Working · Finished · Waiting · Done"));
+    await waitFor(() => expect(summary()).toBe("Empty Working · Finished · Waiting"));
   });
 
   it("keeps advanced filters in a bar above the lanes and summarizes active choices", async () => {
@@ -1557,7 +1599,7 @@ describe("CodeThreadBoard", () => {
     );
   });
 
-  it("says in the lane's heading that a finished thread is the person's to mark done, whatever the host's note", async () => {
+  it("omits delivery confirmation requests on cards from older hosts", async () => {
     const loadBoard = vi.fn(async () =>
       view([
         {
@@ -1574,7 +1616,9 @@ describe("CodeThreadBoard", () => {
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
     const lane = await screen.findByRole("region", { name: "Finished (1)" });
-    expect(within(lane).getByText("Not marked done yet")).toBeVisible();
+    expect(within(lane).getByText("Finished thread")).toBeVisible();
+    expect(within(lane).getByText("Not settled yet")).toBeVisible();
+    expect(screen.queryByText(/waiting for you to confirm/i)).toBeNull();
     expect(screen.queryByText("Not confirmed finished yet.")).toBeNull();
   });
 
@@ -1629,7 +1673,7 @@ describe("CodeThreadBoard", () => {
     expect(screen.getByText("Kept")).toBeVisible();
   });
 
-  it("shows Project, checkout, branch, files, provider, child runs, PR, checks, review, delivery, follow-up, recovery, and activity", async () => {
+  it("shows Project, checkout, branch, files, provider, child runs, PR, checks, review, follow-up, recovery, and activity", async () => {
     const loadBoard = vi.fn(async () =>
       view([
         card({
@@ -1712,6 +1756,7 @@ describe("CodeThreadBoard", () => {
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(await screen.findByRole("button", { name: "List" }));
     const row = cardFor("Full card");
+    expect(row).not.toHaveTextContent(/Delivery|Opened PR|not finished/);
     expect(row.querySelector('[data-diff-kind="addition"]')).toHaveTextContent("+12");
     expect(row.querySelector('[data-diff-kind="deletion"]')).toHaveTextContent("−3");
     expect(row.querySelector('.issuerow-meta span[data-forge-state="open"]')).toHaveTextContent(

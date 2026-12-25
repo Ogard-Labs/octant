@@ -38,7 +38,7 @@ type DoneWhenKind = CoordinatorDoneWhenItem["kind"];
 const DONE_WHEN_KINDS: ReadonlyArray<{ readonly id: DoneWhenKind; readonly label: string }> = [
   { id: "pull-request-merged", label: "Pull request merged" },
   { id: "pull-request-checks-green", label: "Required checks green" },
-  { id: "thread-done", label: "Thread Done" },
+  { id: "thread-done", label: "Thread settled" },
 ];
 
 function formatDoneWhenItem(
@@ -48,7 +48,7 @@ function formatDoneWhenItem(
   if (item.kind === "thread-done") {
     const match = threads.find((thread) => String(thread.id) === String(item.threadId));
     const label = match === undefined ? String(item.threadId) : match.title;
-    return `Thread ${label} is Done`;
+    return `Thread ${label} is settled`;
   }
   const ref = `${item.repositoryOwner}/${item.repositoryName}#${String(item.number)}`;
   return item.kind === "pull-request-merged"

@@ -205,6 +205,15 @@ resizes. Leave room for a scrolling row and at least half the data width
 when scrolling horizontally. If one axis needs more space, let it scroll
 and say which one. Keep the other axis frozen when it fits.
 
+Use one grid cell for a supported [merged range](workspace.md#panes-and-content-navigation).
+Expose its row and column spans and frame the whole selection. Keep the
+value at the top left so it stays visible when a range is larger than the
+scrolling area. Keep every row in a span together across row windows,
+including the focused and frozen cells. Mark the frozen edge at the end
+of the span. If a refresh merges the focused cell, move focus to the
+top-left cell. Leave focus elsewhere alone, including in the formula bar.
+Reset the formula bar's scroll position when the selected address changes.
+
 In slide previews, show simple tables between the surrounding text shapes.
 Give each table a name, mark the indicated row and column headers, wrap cell
 text and let a wide table scroll within the slide. Tab moves focus into a
@@ -564,11 +573,10 @@ state: its rows show their age and nothing more (maintainer decision,
 2026-12-20).
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
-an unread finished turn, and the row's tooltip, its accessible name and the
-thread's hover card say the same word, which is the lane the
-[Board](#board) lists the thread under. It is not Done, which only the person
-says of a thread. It does
-not change the thread's completion state. The list's default row keeps ages for requests and unread results in
+an unread reply, and the row's tooltip, its accessible name and the thread's
+hover card say the same word. Reading a reply and settling a thread are
+independent, so the [Board](#board) can still list a thread under Finished once
+its row here says nothing. The list's default row keeps ages for requests and unread results in
 the accessible name. It shows time beside Working, Waiting and Limited
 when the line has room. On lines narrower than 11em, the state takes
 priority and the time remains in the tooltip and accessible name.
@@ -629,7 +637,9 @@ Checks keep their own colour. Drawing either surface uses the navigation
 entry alone and asks no forge or tracker for more. The row's **Pull request** property shows or
 hides all three, and the details card below keeps the full lists. In a narrow
 sidebar the issue key truncates first, so its "+N" and the counts after it stay
-whole; its tooltip and name keep the whole key.
+whole; its tooltip and name keep the whole key. Where the short key and its
+"+N" no longer fit, the list folds them together and keeps the ticket, so a
+linked issue does not leave the row while its glyph has room.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. A row that arrives under a pointer at rest (a pin or a
@@ -776,15 +786,18 @@ its own rows: no strip stands under it. The strip that stood there until
 name is in Settings, Keyboard shortcuts is a
 Settings page, and Settings leads the account menu.
 
-Inbox and the Board have rows under the head, or faces on the rail when it
-stands beside the list. [Decisions](decision-inbox.md) is no place of its own:
-the open thread's header counts them. Inbox gathers all open decisions and threads
+Inbox has a row under the head, or a face on the rail when it stands beside
+the list. The Board and To-dos start under More.
+[Decisions](decision-inbox.md) is no place of its own: the open thread's header
+counts them. Inbox gathers all open decisions and threads
 that need the person across Projects and modes. It counts each waiting thread
-once, including due suggestions, follow-ups, approvals, questions and subagent
-requests, plus workflow questions and unseen GitHub and Linear rows. Finished
-threads do not count here or on the dock badge: they ask nothing, and the Inbox
-lists them under a count of their own
-([Inbox](workspace.md#inbox-page)). The dock badge counts the asking threads alone. The window reads the assigned
+once per computer, including due suggestions, follow-ups, approvals,
+questions and subagent requests, plus workflow questions and unseen GitHub and
+Linear rows. Finished threads do not count here or on the dock badge: they ask
+nothing, and the Inbox lists them under a count of their own
+([Inbox](workspace.md#inbox-page)). Home and New thread use the same total, and
+say it is in Inbox when it includes work outside threads. The dock badge counts
+the asking threads alone. The window reads the assigned
 work once when it starts, so the count is right before the Inbox is opened, and
 seeing a row there lowers it at once; the rail's Inbox icon carries the same
 count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
@@ -861,8 +874,9 @@ rail face take one look: the neutral selected wash, a hairline edge and the stro
 ink, rows at the small corner and faces on their own shape, under Increased
 contrast too (maintainer decision, 2026-12-07).
 
-Primary sidebar destinations are Board and Pull requests, whichever kind of
-thread is in front. The destinations a person placed under Menu
+The primary sidebar destinations are Inbox, Issues, Pull requests, Linear and
+Projects, each where it is available, whichever kind of thread is in front. The destinations
+that start under More or that a person placed there
 only wait in a More row that closes the destination list (the rail's More
 button when the rail stands beside the sidebar) — an ellipsis opening a popup
 beside the rail with those destinations and Customize sidebar; the
@@ -960,8 +974,9 @@ find titles, messages, tool output, attachment names and Canvas text in the
 ordinary and archived threads this host makes available. Every word must
 appear and a quoted phrase must appear as written. Listed titles match at
 once. Host hits follow, marked `Tool output` when a tool's text matched and
-`Canvas` when a Canvas the thread made matched; a Canvas hit opens the Canvas
-itself, in its thread's mode and Project. A
+`Canvas` when a Canvas the thread made matched. A published visual hit
+with a turn scrolls to the visual and outlines it. Other Canvas hits open
+the Canvas itself in its thread's mode and Project. A
 message or tool hit names the turn that holds it and opens the thread
 scrolled to that turn in every mode: Chat reads the page that ends with the
 turn, and Work and Code read earlier pages, one at a time, until it arrives.
@@ -1082,10 +1097,9 @@ ask's card is inside Navigator's conversation, and its turn holds until it is
 answered, so with Navigator closed nothing else would say it is waiting
 (maintainer request, 2026-12-01). The face shows only what this window saw: a
 reply is new only when the window saw it end.
-The places are Home, Inbox, the Board
-(three look-alike count icons for Running, To review and Done today made the
-rail the busiest column in the window, maintainer request, 2026-11-17), and the
-destination
+The places are Home, Inbox (three look-alike count icons for Running, To review
+and Done today made the rail the busiest column in the window, maintainer
+request, 2026-11-17) and the destination
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
 which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
@@ -1787,8 +1801,7 @@ technology.
      folder, closed by default and kept as the person left it while the checkout
      is re-read: **Move to Project…** whenever another active Code Project
      exists, **Working folder**, **Paths**, the Project's extra folders,
-     **Thread folders and repositories**, **Delivers** with its choices, and
-     moving or sharing the thread
+     **Thread folders and repositories**, and moving or sharing the thread
      ([Hub and spokes](hub-and-spokes.md#moving-a-thread-screens)).
      It opens by itself when a move needs the person, and when a menu or the
      palette asked to move the thread.
@@ -1888,7 +1901,7 @@ technology.
      outside closes it without changing the ceiling.
 
 The list ends with one row, **Add…**, whose menu holds what a person can give
-the thread: New automation, Follow up later, Follow up when a thread finishes,
+the thread: New automation, Follow up later, Wait for another thread,
 Set a goal… (Work, while it has none) and Link an issue… (Code). What it opens
 comes into view and takes the keyboard. Empty Automations and Goal rows once
 stood in the list only to hold a plus.
@@ -2262,19 +2275,26 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 
 ## Board
 
-Work and Code share four server-authoritative statuses and the reason the host
-gives for each. The view draws them as six lanes, a pure reading of status and
-reason in the domain policy (`threadBoardGroup`), in this order (maintainer
-decision, 2026-12-23):
+The Board is optional and shows active Work and Code threads. The two share
+server-authoritative statuses and the reason the host gives for each. The view
+draws them as lanes, a pure reading of status and reason in the domain policy
+(`threadBoardGroup`), in this order (maintainer decision, 2026-12-23):
 
-| Lane          | What it holds                                                          | Mark          |
-| ------------- | ---------------------------------------------------------------------- | ------------- |
-| **Needs you** | Waits on an answer, a permission or a decision from the person         | question mark |
-| **Working**   | A turn is under way                                                    | spinner       |
-| **Finished**  | Came to an end and is not marked done yet                              | check circle  |
-| **Waiting**   | Waits on something that is not the person, such as a restart           | fading clock  |
-| **Paused**    | Stopped before it was finished, or was cut off, with nothing under way | pause         |
-| **Done**      | The person marked it done                                              | check circle  |
+| Lane          | What it holds                                                  | Mark          |
+| ------------- | -------------------------------------------------------------- | ------------- |
+| **Needs you** | Waits on an answer, a permission or a decision from the person | question mark |
+| **Working**   | A turn is under way                                            | spinner       |
+| **Finished**  | Its latest turn came to an end and it is not settled yet       | check circle  |
+| **Waiting**   | Waits on something that is not the person, such as a restart   | fading clock  |
+| **Paused**    | Never ran, failed or was stopped, with nothing under way       | pause         |
+
+A thread from before settling replaced Done can still carry the old completion
+mark. While one does, a sixth lane, **Settled**, stands last and holds it.
+Nothing new gets the mark, so without such a thread the lane is neither drawn
+nor named, and settled threads are in the sidebar's Settled group. Running work
+and a request put a thread in their own lane, whatever old mark it carries. The
+host keeps its original status names for older clients: Ready, In progress,
+Waiting and Done.
 
 Until then the lanes were the four statuses. Waiting held a thread that asked
 beside one that had simply finished, so it said nothing about either, and a
@@ -2283,7 +2303,7 @@ paused thread stood under Ready.
 A lane with no thread in it is not drawn: an empty one took a fifth of the board
 to say so. **Focus**, the default, names the empty ones in one line under the
 lanes ("Empty Waiting · Paused"), at every width, with the page's own bottom
-room under it. **All columns** draws all six
+room under it. **All columns** draws all five
 in the same order. The choice is **Columns** in the View menu, beside grouping
 and Code's layout, so the page's head holds nothing but its title, its age and
 Refresh. It applies only to the open status board, including
@@ -2292,16 +2312,18 @@ presentation. A board with no thread at all says so once and draws no lane.
 
 The heading says once what the lane's cards share: a mark and tone from the
 [state table](../../DESIGN.md#colour-roles-and-surfaces), the name, the count
-and, where the name leaves something out, a quiet note ("Not marked done yet"
-under Finished, "On something else" under Waiting, "Not finished" under Paused).
-A card adds only what is its own: what it asks, that it was cut off, or that it
-is catching up after a restart.
+and, where the name leaves something out, a quiet note ("Not settled yet"
+under Finished, "On something else" under Waiting, "Ready for another message"
+under Paused). A card adds only what is its own: what it asks, that it was cut
+off, or that it is catching up after a restart. Missing Git facts alone never
+imply a blocker or a finished turn.
 
-A finished card has **Mark done**, the host's own command
-([Thread lifecycle](thread-lifecycle.md#thread-hierarchy-finish-receipts-and-done)), while the pointer is on it or focus
-is inside it, always where there is no pointer to hover with, and in its context
-menu. The board then reads again. The card keeps its place while the pointer
-rests on the board, as every card does, and stands under Done once it leaves.
+A card keeps its place while the pointer rests on the board, and stands under
+its new lane once it leaves. A finished card can be
+[settled there](workspace.md#settling-a-finished-thread): **Settle** takes the
+age's corner while the pointer or the focus is on the card, and stands at its
+foot on a touch screen. The card then leaves at once, under the pointer too,
+and a double click settles only the card it began on.
 
 The lanes share the width evenly, each at least 240px and at most 440px, and
 the row scrolls sideways when they do not fit. Side by side they run from the
@@ -2317,8 +2339,9 @@ allows, and **Refresh board** stands in the
 grouping, the columns and Code's layout, and
 is a named button like Filter, since an unnamed sliders mark said nothing. Its popover sets the labels in one column and the controls in
 the next, so both controls start at one x, inside a 12px inset. Filter opens under its button at every width and shifts along
-the toolbar rather than leaving it; its status chips are the six lanes, a chosen one filled
-and one left out its outline, and a lane left out is neither drawn nor named among the empty ones. Its chips, selects and Reset filters are all
+the toolbar rather than leaving it; its status chips are the five lanes, a chosen one filled
+and one left out its outline, and a lane left out is neither drawn nor named among the empty ones. A thread with an old
+mark has no chip: it shows while every chip is chosen. Its chips, selects and Reset filters are all
 28px, so Reset's words sit on the selects' line. The search is up to 20rem wide,
 as on the page tables, and narrows to 10em before a button drops to a second line.
 
@@ -2332,10 +2355,9 @@ lane's card there (project and age, title, one line of status, the footer),
 12px apart as in a lane.
 Under a status heading, as in a status lane, the card's own status word is
 said only to a screen reader, which the heading already says to everyone else;
-the full row of facts, with its checkout, delivery, plan and review, is the
+the full row of facts, with its checkout, plan and review, is the
 List layout's, chosen in View. There the provider is named rather than the
-model's id (the id stays on hover), delivery reads in words ("Local
-implementation, not marked done"), a stale read says "Details may
+model's id (the id stays on hover), a stale read says "Details may
 be out of date", times use the app's date style, and what the thread waits on
 is a meta line, not a framed box.
 
@@ -3070,8 +3092,9 @@ agents or an open tool, or when the toggle in its header asks for it, since the
 panel's + is the only way to its tools. Chat has no bottom panel. With the dock
 closed, the conversation uses the available workspace width. A Chat Canvas opens
 as a content tab beside the thread (**Open Canvas**). Work shares Code's quiet
-transcript edge: Browser is a dock tool and completion lives in the add menu's
-Mark done, preserving its confirmation flow.
+transcript edge, and both keep Browser in the dock. Use
+[Settle](workspace.md#thread-visibility-and-completion) to put a thread aside.
+Work threads with a legacy Done mark offer **Reopen**.
 
 ## Shell edge cases
 

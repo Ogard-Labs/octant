@@ -223,18 +223,6 @@ function earlierKindsShown(settings: Pick<ShellSettings, "chatEnabled" | "workEn
 /** One switch for each rule that settles a thread on its own. */
 const SETTLE_RULE_ROWS = [
   {
-    settingId: "put-away-on-done",
-    key: "whenMarkedDone",
-    field: "markedDone",
-    label: "When you mark it Done",
-  },
-  {
-    settingId: "put-away-on-report",
-    key: "whenFinishedReport",
-    field: "finishedReport",
-    label: "When its agent reports it finished",
-  },
-  {
     settingId: "put-away-on-merge",
     key: "whenPullRequestMerges",
     field: "merge",
@@ -252,7 +240,7 @@ const SETTLE_RULE_ROWS = [
     key: "keepWithOpenPullRequest",
     field: "keepOpen",
     label: "Keep threads that have an open pull request",
-    description: "Marking one Done or settling it yourself still works.",
+    description: "Keeps a quiet one from settling, though you can still settle it yourself.",
   },
 ] as const;
 

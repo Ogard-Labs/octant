@@ -1,3 +1,9 @@
+import {
+  createCloudDocumentOAuth,
+  handleDocumentGrantRoute,
+  type CloudDocumentOAuth,
+} from "./cloudDocumentOAuth";
+import type { CloudDocumentStorage } from "./cloudDocumentOAuthStore";
 import { nodeAwsProfilePorts, type AwsProfilePorts } from "./awsProfileCredentials";
 import { Schema } from "effect";
 import { CredentialRequestReference } from "@octant/contracts/credential-request";
@@ -131,6 +137,13 @@ const ROUTES = new Set([
   "/v1/cloud-cli/aws/restore",
   "/v1/cloud-cli/aws/clear",
   "/v1/cloud-cli/aws/session",
+  "/v1/cloud-documents/start",
+  "/v1/cloud-documents/status",
+  "/v1/cloud-documents/receipt",
+  "/v1/cloud-documents/cancel",
+  "/v1/cloud-documents/list",
+  "/v1/cloud-documents/access",
+  "/v1/cloud-documents/disconnect",
   "/v1/oauth/begin",
   "/v1/oauth/cancel",
   "/v1/oauth/relay",
@@ -292,8 +305,19 @@ export async function startCredentialBroker(
    * secret with the same UUID can stand in for it.
    */
   connectKeys?: CredentialStore,
+  /** Document refresh grants are never available on a generic credential route. */
+  documentStorage?: CloudDocumentStorage,
 ): Promise<CredentialBroker> {
   const token = randomBytes(32).toString("base64url");
+  const documents =
+    documentStorage === undefined
+      ? undefined
+      : createCloudDocumentOAuth({
+          ...documentStorage,
+          ...(oauth?.fetch === undefined ? {} : { fetch: oauth.fetch }),
+          ...(oauth?.now === undefined ? {} : { now: oauth.now }),
+          ...(oauth?.timeoutMs === undefined ? {} : { timeoutMs: oauth.timeoutMs }),
+        });
   const runtime = createHostOAuthRuntime({
     store,
     ...(mcpServerCredentials === undefined
@@ -354,6 +378,7 @@ export async function startCredentialBroker(
       purgeStore,
       runtime,
       cloudIam,
+      documents,
       replicaDeviceKeys,
       replicaStoreCredentials,
       canvasPublicShareSecrets,
@@ -411,7 +436,7 @@ export async function startCredentialBroker(
       linked?.googleCli.forget();
       browserFill?.close();
       try {
-        await runtime.close();
+        await Promise.all([runtime.close(), documents?.close()]);
       } finally {
         try {
           await cloudIam.close();
@@ -443,6 +468,7 @@ export async function startCredentialBroker(
         purgeStore,
         runtime,
         cloudIam,
+        documents,
         replicaDeviceKeys,
         replicaStoreCredentials,
         canvasPublicShareSecrets,
@@ -467,6 +493,7 @@ async function handleIncoming(
   purgeStore: CredentialPurgeStore | undefined,
   runtime: HostOAuthRuntime,
   cloudIam: CloudIamRuntime,
+  documents: CloudDocumentOAuth | undefined,
   replicaDeviceKeys: CredentialStore | undefined,
   replicaStoreCredentials: CredentialStore | undefined,
   canvasPublicShareSecrets: CredentialStore | undefined,
@@ -509,6 +536,7 @@ async function handleIncoming(
         purgeStore,
         runtime,
         cloudIam,
+        documents,
         replicaDeviceKeys,
         replicaStoreCredentials,
         canvasPublicShareSecrets,
@@ -534,6 +562,7 @@ async function handleBrokerRequest(
   purgeStore: CredentialPurgeStore | undefined,
   runtime: HostOAuthRuntime,
   cloudIam: CloudIamRuntime,
+  documents: CloudDocumentOAuth | undefined,
   replicaDeviceKeys: CredentialStore | undefined,
   replicaStoreCredentials: CredentialStore | undefined,
   canvasPublicShareSecrets: CredentialStore | undefined,
@@ -559,6 +588,17 @@ async function handleBrokerRequest(
     "application/json"
   ) {
     return failure("unsupported-media-type", 415);
+  }
+
+  if (url.pathname.startsWith("/v1/cloud-documents/")) {
+    if (!documents) return failure("not-found", 404);
+    const body = await readJsonRecord(request);
+    if (body.kind !== "ok") return failure("invalid-request", 400);
+    return handleDocumentGrantRoute(
+      url.pathname.slice("/v1/cloud-documents/".length),
+      body.value,
+      documents,
+    );
   }
 
   if (url.pathname.startsWith("/v1/oauth/")) {

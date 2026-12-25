@@ -18,6 +18,16 @@ import { Schema } from "effect";
  * upgrades.
  */
 export const RETIRED_EVENT_NAMES = [
+  "benchmark-suite-saved@1",
+  "benchmark-suite-deleted@1",
+  "benchmark-run-started@1",
+  "benchmark-cell-started@1",
+  "benchmark-cell-requeued@1",
+  "benchmark-cell-settled@1",
+  "benchmark-cell-judged@1",
+  "benchmark-cell-rated@1",
+  "benchmark-run-ended@1",
+  "benchmark-run-purged@1",
   "rootless.thread-created@1",
   "rootless.turn-accepted@1",
   "rootless.turn-updated@1",
@@ -60,6 +70,9 @@ export const RETIRED_EVENT_NAMES = [
 export const RETIRED_EXTRA_EVENT_VERSIONS: ReadonlyArray<{
   readonly eventName: (typeof RETIRED_EVENT_NAMES)[number];
   readonly eventVersion: number;
-}> = [{ eventName: "thread.moved-in@1", eventVersion: 2 }];
+}> = [
+  { eventName: "thread.moved-in@1", eventVersion: 2 },
+  { eventName: "benchmark-suite-saved@1", eventVersion: 2 },
+];
 
 export const RetiredEventPayload = Schema.Unknown;

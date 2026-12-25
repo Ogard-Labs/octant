@@ -23,6 +23,7 @@ import {
   type CoordinatorWorkerListingByProject,
   type PermissionMode,
   type ProjectId,
+  type SettingsDeepLink,
   type SettingsSettingId,
 } from "@octant/contracts";
 import { permissionModeOf, threadAccessOf } from "@octant/domain/guardrail-policy";
@@ -30,6 +31,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useHostPlatform } from "../platform";
 import { SettingRow, SettingsSection } from "../settings/primitives";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -78,7 +80,7 @@ export interface CodeSettingsUpdate {
   readonly windowsTerminalShell?: WindowsTerminalShell;
 }
 
-/** Settings › Agents & coordinators › Starting workers (docs/design/coordinator-threads.md). */
+/** Settings › Orchestration › Coordinators › Starting workers (docs/design/coordinator-threads.md). */
 export const COORDINATOR_STARTING_OPTIONS: ReadonlyArray<{
   readonly id: CoordinatorStartingChoice;
   readonly label: string;
@@ -195,8 +197,9 @@ export interface CodeSettingsViewProps {
   /**
    * The page that draws these: general threads' own settings are kept as one
    * document on the host, and each page shows its part of it. Threads has how
-   * a new thread starts, Agents & coordinators how a coordinator works, Editor
-   * & terminal where files open, and Computer use the emulators.
+   * a new thread starts, Orchestration how a coordinator works beside the
+   * roles its workers use, Editor & terminal where files open, and Computer
+   * use the emulators.
    */
   readonly part: "threads" | "coordinators" | "editor" | "devices";
   /** Rows the page adds to the Coordinators group; no other part reads them. */
@@ -207,6 +210,8 @@ export interface CodeSettingsViewProps {
   readonly onOpenProviders?: (() => void) | undefined;
   readonly onUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
   readonly settings: CodeSettings;
+  /** Opens another Settings page; absent leaves the Coordinators note without its link. */
+  readonly onOpenSettings?: ((link: SettingsDeepLink) => void) | undefined;
 }
 
 const AUTO_REVIEWER_OPTIONS: ReadonlyArray<{ readonly id: AutoReviewer; readonly label: string }> =
@@ -214,6 +219,9 @@ const AUTO_REVIEWER_OPTIONS: ReadonlyArray<{ readonly id: AutoReviewer; readonly
     { id: "provider", label: "Provider's own" },
     { id: "octant-shield", label: "Octant Shield" },
   ];
+
+const COORDINATORS_NOTE =
+  "A coordinator splits a Project's work into worker threads, starts them, and brings their questions back to you.";
 
 /** The section holding the control a change came from. */
 type CodeSettingsSectionId =
@@ -549,7 +557,28 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
     return (
       <div className="code-settings">
         <SettingsSection
-          description="A coordinator splits a Project's work into worker threads, starts them, and brings their questions back to you."
+          description={
+            props.onOpenSettings === undefined ? (
+              COORDINATORS_NOTE
+            ) : (
+              <>
+                {COORDINATORS_NOTE} The text every coordinator reads is on{" "}
+                <OctantButton
+                  onClick={() =>
+                    props.onOpenSettings?.({
+                      section: "chat-work",
+                      setting: "orchestration-instructions",
+                    })
+                  }
+                  type="button"
+                  variant="link"
+                >
+                  Instructions
+                </OctantButton>
+                .
+              </>
+            )
+          }
           title="Coordinators"
         >
           <div className="setgroup">
@@ -592,7 +621,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="Done, settled and archived workers don't count."
+              description="Settled and archived workers don't count."
               focused={props.focusedSetting === "code-coordinator-open-workers"}
               label="Open workers per coordinator"
               scope="mode"

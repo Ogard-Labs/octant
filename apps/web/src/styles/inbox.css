@@ -225,7 +225,7 @@
 }
 
 /* The finished threads under what needs an answer: a list of its own, headed
-   as its Board lane is. A row opens its thread; Mark done stands beside it. */
+   as its Board lane is. A row opens its thread; Settle stands beside it. */
 .inbox-finished {
   margin-top: var(--oct-space-4);
 }
@@ -263,7 +263,7 @@
 }
 
 /* The Inbox is where a finished thread is dealt with, so its action shows. */
-.inbox-finished__row > .mark-done {
+.inbox-finished__row > .settle-thread {
   opacity: 1;
 }
 

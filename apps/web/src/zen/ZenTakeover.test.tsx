@@ -190,7 +190,7 @@ describe("Zen takeover shell restore", () => {
       navigatorAssistant: {
         state: {
           kind: "unconfigured" as const,
-          settingsTarget: { section: "harness" as const, setting: "default-model" as const },
+          settingsTarget: { section: "navigator" as const, setting: "default-model" as const },
         },
         busy: false,
         open: async () => {},
@@ -219,7 +219,7 @@ describe("Zen takeover shell restore", () => {
     // The window leaves Zen as it opens Settings, and comes back to it after.
     fireEvent.click(await screen.findByRole("button", { name: "Open Navigator settings" }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith({
-      section: "harness",
+      section: "navigator",
       setting: "default-model",
     });
   });

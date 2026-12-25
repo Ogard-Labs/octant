@@ -37,6 +37,18 @@ describe("Simulator device input", () => {
     expect(
       decodeSimulatorDeviceInput({ kind: "describe-ui", udid, budgetMs: 30_000 }),
     ).toMatchObject({ kind: "describe-ui" });
+    expect(
+      decodeSimulatorDeviceInput({ kind: "describe-ui", udid, budgetMs: 4_000, feedback: true }),
+    ).toMatchObject({ kind: "describe-ui", feedback: true });
+    expect(() =>
+      decodeSimulatorDeviceInput({
+        kind: "key-press",
+        udid,
+        budgetMs: 4_000,
+        key: "home",
+        feedback: true,
+      }),
+    ).toThrow();
   });
 
   it("refuses a destination that is not a Simulator identifier", () => {

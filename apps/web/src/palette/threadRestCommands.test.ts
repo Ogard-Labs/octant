@@ -34,7 +34,7 @@ function shellActions() {
     setChatThreadPin: vi.fn(async () => ({ status: "ok" as const })),
     setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
     setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
-    markCodeThreadDone: vi.fn(async () => ({ status: "ok" as const })),
+    restoreCodeThreadDoneMark: vi.fn(async () => ({ status: "ok" as const })),
     tryWorkRestCommand: vi.fn(async () => ({ status: "ok" as const })),
     setWindowNotice: vi.fn(),
     offerThreadRestUndo: vi.fn(),
@@ -171,11 +171,16 @@ describe("the commands for the thread in front", () => {
     },
   );
 
-  it("offers Reopen for a thread marked done that never settled", () => {
-    const offered = titles(frontCommands("code", { markedDone: true }));
-    expect(offered).toContain("Reopen");
-    expect(offered).not.toContain("Settle");
-  });
+  it.each(["code", "work"] as const)(
+    "offers Reopen for a legacy %s thread marked done that never settled",
+    (mode) => {
+      const offered = titles(
+        frontCommands(mode, mode === "code" ? { markedDone: true } : { workDone: true }),
+      );
+      expect(offered).toContain("Reopen");
+      expect(offered).not.toContain("Settle");
+    },
+  );
 
   it.each(["code", "work", "chat"] as const)("offers Unpin for a pinned %s thread", (mode) => {
     const offered = titles(frontCommands(mode, { pinned: true }));

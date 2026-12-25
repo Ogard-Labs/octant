@@ -38,6 +38,8 @@ vi.mock("./plannerStatistics", async (importOriginal) => {
 });
 import { AutomationEventStore } from "../automation/automationEventStore";
 import { automationDefinitionFixture } from "../automation/automationTestFixtures";
+import { createCloudDocumentConnections } from "../documents/cloudDocumentConnections";
+import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
 import { reapsStaleProviderSession } from "@octant/domain";
 import { readProviderInstances } from "../providers/providerProjection";
@@ -957,6 +959,46 @@ describe("importing Octant's data into Nightly", () => {
     expect(
       merged.connection.prepare("SELECT scope_kind FROM thread_retention_projection").all(),
     ).toEqual([{ scope_kind: "host" }]);
+    merged.close();
+  });
+
+  it("keeps cloud document bindings with their broker and preserves pending writes on import", () => {
+    const paths = folders();
+    const scope = {
+      actor: "person",
+      mode: "work",
+      principalId: randomUUID(),
+      projectId: ids.project,
+      threadId: ids.shared,
+      bindingId: randomUUID(),
+    } as const;
+    const command = {
+      operationId: randomUUID(),
+      actor: "person",
+      kind: "replace",
+      sourceKey: "a".repeat(64),
+      scopeDigest: "b".repeat(64),
+      bindingDigest: "f".repeat(64),
+      expectedRevision: randomUUID(),
+    } as const;
+    const octant = openStore(paths.octant);
+    const grant = { connectionId: randomUUID(), generation: 1, libraryId: "b!private" };
+    expect(createCloudDocumentConnections(octant.journal).replace(scope, grant)).toBe(true);
+    expect(createCloudDocumentJournal(octant.journal).claim(command)).toBe(true);
+    octant.close();
+
+    const nightly = openStore(paths.nightly);
+    const own = { ...command, operationId: randomUUID(), sourceKey: "c".repeat(64) };
+    expect(createCloudDocumentJournal(nightly.journal).claim(own)).toBe(true);
+    nightly.close();
+    imported(runImport(paths));
+
+    const merged = openStore(paths.nightly);
+    expect(createCloudDocumentConnections(merged.journal).list(scope)).toEqual([]);
+    const journal = createCloudDocumentJournal(merged.journal);
+    expect(journal.pending(command.sourceKey)).toBe(command.operationId);
+    expect(journal.pending(own.sourceKey)).toBe(own.operationId);
+    expect(journal.claim({ ...command, operationId: randomUUID() })).toBe(false);
     merged.close();
   });
 

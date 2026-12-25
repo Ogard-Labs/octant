@@ -392,7 +392,7 @@ const REFUSAL_MESSAGES: Readonly<
     "The host cannot confine a language server, so none runs. Continue without it.",
   "unsupported-platform": "This operation cannot run inside the Windows sandbox yet.",
   "plan-read-only":
-    "The language server for this file runs repository tooling, which Plan refuses.",
+    "The language server for this file runs repository tooling, which Plan access refuses.",
   "local-host-required":
     "The language server for this file runs repository tooling, which only the person at the machine can start.",
   "approval-required": "The language server for this file needs the person's approval to start.",

@@ -10,6 +10,8 @@ export interface OctantFormDialogProps extends OctantAnswerDialogProps {
   readonly title: string;
   /** "Close" once the work is done or under way; before that the way out is Cancel. */
   readonly cancelLabel?: string;
+  /** Why `confirmDisabled` holds the answer back, in one line at the footer's leading edge. */
+  readonly confirmReason?: string | undefined;
 }
 
 /**
@@ -21,6 +23,7 @@ export interface OctantFormDialogProps extends OctantAnswerDialogProps {
 export function OctantFormDialog(props: OctantFormDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const reasonId = useId();
   return (
     <OctantDialog
       open
@@ -42,7 +45,7 @@ export function OctantFormDialog(props: OctantFormDialogProps) {
       {props.details === undefined ? null : (
         <div className="octant-form-dialog__body">{props.details}</div>
       )}
-      <OctantDialogFooter>
+      <OctantDialogFooter reason={props.confirmReason} reasonId={reasonId}>
         <OctantButton
           disabled={props.pending}
           onClick={props.onCancel}
@@ -52,6 +55,7 @@ export function OctantFormDialog(props: OctantFormDialogProps) {
           {props.cancelLabel ?? "Cancel"}
         </OctantButton>
         <OctantButton
+          {...(props.confirmReason === undefined ? {} : { "aria-describedby": reasonId })}
           disabled={props.pending || props.confirmDisabled}
           onClick={props.onConfirm}
           type="button"

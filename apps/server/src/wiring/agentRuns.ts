@@ -2,6 +2,7 @@ import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chat
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
   enabledModes,
+  modelRolesRouteHelpers,
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   workThreadAccessOf,
@@ -17,6 +18,11 @@ import {
   type WorkThread,
 } from "@octant/contracts";
 import { effectiveKeepAwakePolicy } from "@octant/domain/host-resource-policy";
+import { modelRoleNamesFor, modelRolesForHelpers } from "@octant/domain/model-role-names";
+import {
+  unnamedHelperModel,
+  type UnnamedHelperModel,
+} from "@octant/domain/thread-helper-model-policy";
 import { HostResourceBudget } from "../process/hostResourceBudget";
 import { conversationInputSource, supportsConversationInput } from "./conversationInputs";
 import { prepareConversationInputs } from "../attachments/conversationInputs";
@@ -45,6 +51,7 @@ import {
   effectiveAgentRunConcurrency,
   agentRunWorkingTimeLimitMinutes,
   DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES,
+  type HelpersOfStartedThreads,
   LOCAL_HOST_ID,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
@@ -776,6 +783,104 @@ function outsideContentGatesHelpers(
   });
 }
 
+/**
+ * Whether model roles route this thread's helper that names no model, read
+ * at each helper start. Roles always apply where the person asked for
+ * orchestration: a thread that reads as a coordinator (`isCodeCoordinator`,
+ * or a Work Project's designated coordinator) and a worker, known by the
+ * lineage the host recorded when a coordinator started it. A worker keeps
+ * that lineage after its coordinator stops coordinating. Every other thread,
+ * a Chat thread and one a routine started included, is a thread the person
+ * starts and follows their choice in Settings.
+ */
+export function helpersFollowModelRoles(input: {
+  readonly persistence: Pick<PersistenceService, "readCodeThread">;
+  readonly workThreadProjection: Pick<WorkThreadProjection, "read">;
+  readonly workCoordinatorProjection: Pick<
+    AgentRunsDependencies["workCoordinatorProjection"],
+    "readDesignation"
+  >;
+  /** Absent until the coordinator service is wired, when no thread coordinates yet. */
+  readonly isCodeCoordinator: ((threadId: string) => boolean) | undefined;
+  readonly helpersOfStartedThreads: HelpersOfStartedThreads | undefined;
+  readonly threadId: string;
+  readonly mode: OctantMode;
+}): boolean {
+  const coordinatorSide = (): boolean => {
+    try {
+      switch (input.mode) {
+        case "chat":
+          return false;
+        case "work": {
+          const thread = input.workThreadProjection.read(decodeWorkThreadId(input.threadId));
+          if (thread === undefined) return false;
+          return (
+            thread.coordinatorThreadId !== undefined ||
+            readsAsWorkCoordinator({
+              thread,
+              designation: input.workCoordinatorProjection.readDesignation(thread.projectId),
+            })
+          );
+        }
+        case "code":
+          return (
+            input.persistence.readCodeThread(decodeCodeThreadId(input.threadId))
+              ?.coordinatorThreadId !== undefined ||
+            input.isCodeCoordinator?.(input.threadId) === true
+          );
+      }
+    } catch {
+      return false;
+    }
+  };
+  return modelRolesRouteHelpers({
+    coordinatorSide: coordinatorSide(),
+    helpersOfStartedThreads: input.helpersOfStartedThreads,
+  });
+}
+
+/**
+ * What this thread's helper that names no model runs on, read at each helper
+ * start from the host's own records: the thread's own choice while Settings
+ * lets a thread choose and the thread is one the person started, and
+ * otherwise what `helpersFollowModelRoles` answers. A coordinator and a
+ * worker never read a choice, so one stored before a thread became a
+ * coordinator stops applying.
+ */
+export function unnamedHelperModelOf(
+  input: Parameters<typeof helpersFollowModelRoles>[0] & {
+    readonly persistence: Pick<PersistenceService, "readChatThread" | "readCodeThread">;
+    readonly helperModelsPerThread: boolean | undefined;
+  },
+): UnnamedHelperModel {
+  // With the person's choice set to the thread's model, roles apply only on
+  // the coordinator side, so this reads the thread's standing alone.
+  const coordinatorSide = helpersFollowModelRoles({
+    ...input,
+    helpersOfStartedThreads: "thread-model",
+  });
+  const threadChoice = () => {
+    try {
+      switch (input.mode) {
+        case "chat":
+          return input.persistence.readChatThread(decodeChatThreadId(input.threadId))?.helperModel;
+        case "work":
+          return input.workThreadProjection.read(decodeWorkThreadId(input.threadId))?.helperModel;
+        case "code":
+          return input.persistence.readCodeThread(decodeCodeThreadId(input.threadId))?.helperModel;
+      }
+    } catch {
+      return undefined;
+    }
+  };
+  return unnamedHelperModel({
+    coordinatorSide,
+    helpersOfStartedThreads: input.helpersOfStartedThreads,
+    helperModelsPerThread: input.helperModelsPerThread,
+    threadChoice: coordinatorSide ? undefined : threadChoice(),
+  });
+}
+
 async function resolveAgentRunParentCheckout(
   persistence: PersistenceService,
   receipts: ManagedWorktreeReceiptStore,
@@ -866,6 +971,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "codeParentActiveTurn"
     | "codeSessionAuthority"
     | "liveTurns"
+    | "modelRoleNamesSlot"
     | "onAgentRunExecutionAccepted"
     | "personMemoryAccess"
     | "toolEffectLedger"
@@ -1124,6 +1230,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     read?: NonNullable<AgentRunRouteDependencies["coordinatorWorkers"]>;
     /** Whether a thread is a coordinator; set with the service, read when a helper's tools are composed. */
     isCoordinator?: (threadId: string) => boolean;
+    /**
+     * The roles a coordinator chose its own models for, as they are in force
+     * for a thread: a coordinator's own, or those of the coordinator that
+     * started a worker. Set with the service, read at each helper's route.
+     */
+    modelRolesInForce?: (
+      threadId: string,
+    ) => Parameters<NativeHarnessRouter["resolve"]>[0]["coordinator"];
   } = {};
   // Read per call: the service is built after this wiring, before any child runs.
   const spendService = (): SpendCeilingService => {
@@ -1948,6 +2062,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString(),
   });
+  // The review flows were built before the model roles' record: a save reads
+  // the roles' names from it through the slot, as they are at that save.
+  deps.modelRoleNamesSlot.current = () =>
+    modelRoleNamesFor(nativeHarnessRoutingStore.host().configuration);
   const nativeHarnessRouter = new NativeHarnessRouter({
     store: nativeHarnessRoutingStore,
     isReady: (candidate) =>
@@ -2093,6 +2211,22 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     shieldReviewsAsAuto: (parentThreadId, runtime) =>
       deps.shieldHolder.port?.reviewsAsAuto?.(parentThreadId, runtime) === true,
     router: { resolve: (request) => nativeHarnessRouter.resolve(request) },
+    coordinatorModelRoles: (parentThreadId, mode) =>
+      mode === "code" ? coordinatorWorkersHolder.modelRolesInForce?.(parentThreadId) : undefined,
+    unnamedHelperModel: (parentThreadId, mode) => {
+      const settings = nativeHarnessRoutingStore.host();
+      return unnamedHelperModelOf({
+        persistence,
+        workThreadProjection,
+        workCoordinatorProjection: deps.workCoordinatorProjection,
+        isCodeCoordinator: coordinatorWorkersHolder.isCoordinator,
+        helpersOfStartedThreads: settings.helpersOfStartedThreads,
+        helperModelsPerThread: settings.helperModelsPerThread,
+        threadId: parentThreadId,
+        mode,
+      });
+    },
+    modelRoles: () => modelRolesForHelpers(nativeHarnessRoutingStore.host().configuration),
     recordRouteDecision: (parentThreadId, parent, decision) => {
       nativeHarnessSessions.ensure({
         threadId: parentThreadId,

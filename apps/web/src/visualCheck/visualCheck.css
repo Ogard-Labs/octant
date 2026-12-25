@@ -136,13 +136,49 @@ body,
   width: 280px;
 }
 
-/* The rail's own column, at the width the window gives it and on the
-   sidebar's ground, where the window stands it beside an open sidebar. */
+/* The Document tool four times, each at a narrow side panel's width. */
+.visual-check__cloud {
+  display: grid;
+  height: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.visual-check__cloud-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.visual-check__cloud-panel + .visual-check__cloud-panel {
+  border-inline-start: 1px solid var(--oct-border);
+}
+
+/* The Document tool alone, at a side panel's width against the window's end. */
+.visual-check__document {
+  width: min(100%, 420px);
+  height: 100%;
+  margin-inline-start: auto;
+  border-inline-start: 1px solid var(--oct-border);
+  overflow: hidden;
+}
+
+/* The rail a hidden sidebar leaves: at the width the window gives it, on the
+   page's own ground and parted from it by the rail's hairline (shell.css). */
 .visual-check__rail {
+  position: relative;
   display: flex;
   width: var(--oct-rail-w);
   height: 100%;
-  background: var(--octant-sidebar);
+}
+
+.visual-check__rail::after {
+  position: absolute;
+  top: calc(var(--oct-window-row-h) + var(--oct-space-2));
+  right: 0;
+  bottom: var(--oct-space-2);
+  width: 1px;
+  background: var(--oct-hairline);
+  content: "";
 }
 
 .visual-check__rail > .sidebar-rail {

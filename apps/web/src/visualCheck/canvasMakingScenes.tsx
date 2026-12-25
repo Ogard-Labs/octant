@@ -4,10 +4,15 @@ import {
   decodeCanvasActor,
   decodeCanvasDefinition,
   decodeCanvasId,
+  decodeCanvasVersionId,
   type CanvasDesignSystem,
 } from "@octant/contracts/canvas";
 import { decodeCanvasLibraryResult } from "@octant/contracts/canvas-library";
-import { decodeCanvasChoiceAnswersOutcome, decodeProjectId } from "@octant/contracts";
+import {
+  decodeCanvasChoiceAnswersOutcome,
+  decodeProjectId,
+  decodeUtcTimestamp,
+} from "@octant/contracts";
 import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { canvasContributedLookSource } from "@octant/domain/canvas-library-policy";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
@@ -19,6 +24,8 @@ import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { CanvasDesignSystemPanel } from "../canvas/CanvasDesignSystemPanel";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasGeneratorDialog } from "../canvas/CanvasGeneratorDialog";
+import { CanvasPowerPointDownloadDialog } from "../canvas/CanvasPowerPointDownloadDialog";
+import { CanvasSpreadsheetDownloadDialog } from "../canvas/CanvasSpreadsheetDownloadDialog";
 import { chatProvenance } from "../canvas/test-fixtures";
 import { Surface } from "../surface/SurfaceHeader";
 import { ARTIFACT_PREVIEWS } from "./artifactPreviewFixtures";
@@ -316,6 +323,102 @@ function TemplatesScene() {
   );
 }
 
+const VERSION_ID = decodeCanvasVersionId("00000000-0000-4000-8000-000000000740");
+const base = { schemaVersion: CANVAS_SCHEMA_VERSION } as const;
+
+/** A workbook of two sheets and a deck of two slides, as one version holds them. */
+const DOWNLOADS = decodeCanvasDefinition({
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  title: "Quarterly sales",
+  sourceManifest: [],
+  provenance: chatProvenance,
+  blocks: [
+    {
+      ...base,
+      kind: "spreadsheet",
+      blockId: "sales",
+      title: "Quarterly sales",
+      sheets: [
+        ["regions", "By region", 9],
+        ["forecast", "Forecast", 2],
+      ].map(([sheetId, name, rows]) => ({
+        sheetId,
+        name,
+        columns: [
+          { id: "region", label: "Region", type: "text" },
+          { id: "units", label: "Units sold this quarter", type: "number" },
+          { id: "revenue", label: "Revenue", type: "number" },
+          { id: "owner", label: "Owner", type: "text" },
+        ],
+        rows: Array.from({ length: Number(rows) }, (_, at) => ({
+          id: `row-${String(at)}`,
+          cells: [
+            ["North", "South and islands", "West"][at % 3],
+            120 + at * 13,
+            1839.5 * (at + 1),
+            "Ada",
+          ],
+        })),
+      })),
+    },
+    {
+      ...base,
+      kind: "rich-text",
+      blockId: "results",
+      text: "The storefront opened in three regions.\n- North\n- South and islands",
+    },
+    { ...base, kind: "metric", blockId: "retention", label: "Retention", value: 87, unit: "%" },
+    {
+      ...base,
+      kind: "deck",
+      blockId: "review",
+      title: "Launch review",
+      header: "Freight review",
+      footer: "Q3",
+      slides: [
+        {
+          slideId: "results",
+          blockId: "results",
+          title: "Results",
+          takeaway: "Every region grew this quarter",
+        },
+        { slideId: "retention", blockId: "retention", title: "Retention" },
+      ],
+    },
+  ],
+});
+
+function SaveSpreadsheetScene(props: { readonly format: "csv" | "xlsx" }) {
+  const workbooks = DOWNLOADS.blocks.filter((block) => block.kind === "spreadsheet");
+  return (
+    <CanvasSpreadsheetDownloadDialog
+      format={props.format}
+      headVersionId={VERSION_ID}
+      onClose={noop}
+      onDownload={noop}
+      source={{ versionId: VERSION_ID, sequence: 3, definition: DOWNLOADS, workbooks }}
+    />
+  );
+}
+
+function SavePowerPointScene() {
+  const decks = DOWNLOADS.blocks.filter((block) => block.kind === "deck");
+  return (
+    <CanvasPowerPointDownloadDialog
+      headVersionId={VERSION_ID}
+      onClose={noop}
+      onDownload={noop}
+      source={{
+        versionId: VERSION_ID,
+        sequence: 3,
+        definition: DOWNLOADS,
+        createdAt: decodeUtcTimestamp(VISUAL_NOW),
+        decks,
+      }}
+    />
+  );
+}
+
 export const CANVAS_MAKING_RENDERERS = [
   { id: "canvas-generator-references", render: () => <GeneratorScene /> },
   { id: "canvas-look-skills", render: () => <LookSkillsScene /> },
@@ -324,4 +427,7 @@ export const CANVAS_MAKING_RENDERERS = [
   { id: "artifacts-header-quick-start", render: () => <ArtifactsScene listing={GALLERY} /> },
   { id: "artifacts-gallery", render: () => <ArtifactsScene listing={GALLERY} /> },
   { id: "artifacts-templates", render: () => <TemplatesScene /> },
+  { id: "canvas-save-excel", render: () => <SaveSpreadsheetScene format="xlsx" /> },
+  { id: "canvas-save-csv", render: () => <SaveSpreadsheetScene format="csv" /> },
+  { id: "canvas-save-powerpoint", render: () => <SavePowerPointScene /> },
 ];

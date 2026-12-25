@@ -50,10 +50,10 @@ export function WorkflowSignalForm(props: WorkflowSignalFormProps) {
   };
 
   return (
-    <section aria-label={`Signal wait ${props.wait.waitId}`} className="workflow-signal">
+    <section aria-label={`Signal wait ${props.wait.name}`} className="workflow-signal">
       <h4 className="oct-section-label">{props.wait.name}</h4>
       <p className="oct-meta">
-        Waiting for a signal ({props.wait.waitId})
+        Waiting for a signal
         {props.wait.deadline === undefined || expired
           ? ""
           : `, until ${formatAutomationInstant(props.wait.deadline)}`}

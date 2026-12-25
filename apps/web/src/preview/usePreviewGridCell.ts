@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { WorkbookMergedRange } from "@octant/contracts/previews";
 
 interface Cell {
   readonly row: number;
@@ -10,9 +11,16 @@ const TABLE_HEADER: Cell = { row: -1, col: 0 };
 const WORKBOOK_FIRST_CELL: Cell = { row: 0, col: 0 };
 
 /** Refresh adjusts the roving tab stop without moving keyboard focus into the grid. */
-export function usePreviewGridCell(bodyRows: number, columns: number, sheet?: string) {
+export function usePreviewGridCell(
+  bodyRows: number,
+  columns: number,
+  sheet?: string,
+  merges?: ReadonlyMap<string, WorkbookMergedRange>,
+) {
   const first = sheet === undefined ? TABLE_HEADER : WORKBOOK_FIRST_CELL;
-  const [activeCell, setActiveCell] = useState(first);
+  const [cursor, setActiveCell] = useState(first);
+  const range = merges?.get(`${cursor.row}:${cursor.col}`);
+  const activeCell = range ? { row: range.startRow - 1, col: range.startColumn - 1 } : cursor;
   const pendingFocusRef = useRef<Cell | undefined>(undefined);
   const previousSheet = useRef(sheet);
   useLayoutEffect(() => {
@@ -24,10 +32,10 @@ export function usePreviewGridCell(bodyRows: number, columns: number, sheet?: st
     }
     const row = Math.max(first.row, Math.min(activeCell.row, bodyRows - 1));
     const col = Math.min(activeCell.col, Math.max(0, columns - 1));
-    if (row !== activeCell.row || col !== activeCell.col) {
+    if (row !== cursor.row || col !== cursor.col) {
       pendingFocusRef.current = undefined;
       setActiveCell({ row, col });
     }
-  }, [activeCell, bodyRows, columns, first, sheet]);
-  return { activeCell, setActiveCell, pendingFocusRef };
+  }, [activeCell, bodyRows, columns, cursor, first, sheet]);
+  return { activeCell, setActiveCell, pendingFocusRef, range };
 }

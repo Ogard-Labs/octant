@@ -62,6 +62,14 @@ describe("mobile pull-request merge", () => {
     number: 12,
   };
   const head = "9".repeat(40);
+  const diff = [
+    "diff --git a/order.test.ts b/order.test.ts",
+    "--- a/order.test.ts",
+    "+++ b/order.test.ts",
+    "@@ -9 +9 @@",
+    "-it('saves an order', run);",
+    "+it.skip('saves an order', run);",
+  ].join("\n");
   const calls: Array<{ path: string; body: unknown }> = [];
   const transportFor = (answers: Record<string, unknown>): MobileRemoteTransport => ({
     hostId: "host-1",
@@ -202,6 +210,36 @@ describe("mobile pull-request merge", () => {
       { ...target, forge: "gitlab" },
     );
     expect(state.mergeable).toBe(false);
+  });
+
+  it("uses the refreshed patch for possible skips without a separate read or a change to mergeability", async () => {
+    calls.length = 0;
+    const state = await loadMobilePullRequestMergeState(
+      transportFor({ refresh: detailView({ diff, diffTruncated: true }), switches: switchesView }),
+      target,
+    );
+    expect(state.testSkips).toEqual({
+      skips: [{ title: "saves an order", path: "order.test.ts", line: 9 }],
+      truncated: true,
+    });
+    expect(state.mergeable).toBe(true);
+    expect(calls.map(({ path }) => path)).toEqual([
+      "/api/code/project-pull-requests/detail/refresh",
+      "/api/code/project-pull-requests/switches",
+    ]);
+  });
+
+  it.each([
+    { headSha: "" },
+    { ambiguous: true },
+    { freshness: "stale" },
+    { staleSections: ["diff"] },
+  ])("omits possible skips for an uncertain observation %o", async (overrides) => {
+    const state = await loadMobilePullRequestMergeState(
+      transportFor({ refresh: detailView({ diff, ...overrides }), switches: switchesView }),
+      target,
+    );
+    expect(state.testSkips).toBeUndefined();
   });
 
   it("re-reads the head from GitHub and offers a merge only for a fresh, mergeable, open pull request", async () => {
@@ -1685,6 +1723,31 @@ describe("following a running Code turn", () => {
     expect(
       followed.status === "frames" && followed.frames.map((frame) => frame.displayText),
     ).toEqual(["Hel", "lo"]);
+  });
+
+  it("tells of every piece of a long answer, also in the middle of a frame", async () => {
+    const whole = new TextEncoder().encode(`${frameLine(4, "Hel")}\n${frameLine(5, "lo")}\n`);
+    const pieces = [whole.slice(0, 10), whole.slice(10, 30), whole.slice(30)];
+    const { transport } = answering(
+      () =>
+        new Response(
+          new ReadableStream({
+            pull: (controller) => {
+              const piece = pieces.shift();
+              if (piece === undefined) controller.close();
+              else controller.enqueue(piece);
+            },
+          }),
+        ),
+    );
+    const onHeard = vi.fn();
+
+    await expect(
+      followMobileCodeOperation(transport, threadId, followedOperation, 3, undefined, onHeard),
+    ).resolves.toMatchObject({ status: "frames", cursor: 5 });
+
+    // Once for the answer itself and once for each piece of it.
+    expect(onHeard).toHaveBeenCalledTimes(4);
   });
 
   it("asks for the conversation again when the host cannot continue the replay", async () => {

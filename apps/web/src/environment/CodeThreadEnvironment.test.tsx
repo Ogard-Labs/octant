@@ -902,7 +902,6 @@ describe("CodeThreadEnvironment", () => {
     };
     render(
       <CodeThreadEnvironment
-        deliveryOutcome="opened-pr"
         environmentOpen
         onCreatePullRequest={vi.fn()}
         onExecute={onExecute}
@@ -971,43 +970,32 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.queryByRole("button", { name: /^Working folder/ })).toBeNull();
   });
 
-  it("changes what the task delivers from one Delivers row's menu, with the version it read", async () => {
-    const user = userEvent.setup();
-    const onExecute = vi.fn(async () => ({ kind: "thread-updated" as const }));
+  it("ends a row that opens choices in a 12px chevron and leaves a row that opens a tool bare", async () => {
+    const refusal = {
+      kind: "exhausted",
+      scopeKind: "thread",
+      scopeId: codeThreadId,
+      dimension: "tokens",
+      remainingTokens: 0,
+      ceilingTokens: 1_000,
+      recovery: ["raise-ceiling"],
+      message: "This thread's token spend ceiling is used up.",
+    };
     render(
       <CodeThreadEnvironment
-        deliveryOutcome="opened-pr"
         environmentOpen
-        onExecute={onExecute as never}
-        project={codeProject()}
-        projectClient={projectClient(readyObservation())}
-        tab={codeTab()}
-      >
-        <div />
-      </CodeThreadEnvironment>,
-    );
-    await openEnvironment();
-
-    await user.click(await screen.findByRole("button", { name: "Delivers, Opened PR" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Local change" }));
-
-    expect(onExecute).toHaveBeenCalledWith({
-      kind: "confirm-code-delivery-outcome",
-      threadId: codeThreadId,
-      expectedVersion: 1,
-      outcomeKind: "local-implementation",
-    });
-  });
-
-  it("ends a row that opens a menu in a 12px chevron and leaves a row that opens a tool bare", async () => {
-    render(
-      <CodeThreadEnvironment
-        deliveryOutcome="opened-pr"
-        environmentOpen
-        onExecute={vi.fn(async () => ({ kind: "thread-updated" as const })) as never}
         onOpenChanges={vi.fn()}
         project={codeProject()}
         projectClient={projectClient(readyObservation())}
+        spendCeilingClient={
+          {
+            snapshot: vi.fn(async () => ({
+              thread: { version: 1, policy: { tokenBudget: 1_000 } },
+              refusal,
+            })),
+            execute: vi.fn(),
+          } as never
+        }
         tab={codeTab()}
       >
         <div />
@@ -1015,10 +1003,10 @@ describe("CodeThreadEnvironment", () => {
     );
     await openEnvironment();
 
-    const delivers = await screen.findByRole("button", { name: "Delivers, Opened PR" });
-    const mark = delivers.querySelector("svg.environment-row__menu-mark");
+    const ceiling = await screen.findByRole("button", { name: /^Spend ceiling/ });
+    const mark = ceiling.querySelector("svg.environment-row__menu-mark");
     expect(mark).toHaveAttribute("width", "12");
-    expect(delivers.lastElementChild).toBe(mark);
+    expect(ceiling.lastElementChild).toBe(mark);
     // A row that opens another tool says so by its fill alone.
     const changes = screen.getByRole("button", { name: /^Changes,/ });
     expect(changes.querySelector(".environment-row__menu-mark")).toBeNull();
@@ -2407,7 +2395,6 @@ describe("CodeThreadEnvironment branch and move actions", () => {
             agentRunClient={agentRunClient}
             automationClient={automationClient}
             checkoutKind="existing-worktree"
-            deliveryOutcome="opened-pr"
             environmentOpen
             onCreatePullRequest={onCreatePullRequest}
             onExecute={onExecute as never}
@@ -2450,7 +2437,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     expect(onMoveToProject).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Paths" }));
     expect(screen.getByRole("button", { name: "Copy worktree path" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /^Delivers/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Delivers/ })).toBeNull();
 
     // Git: the changes open Review, one button opens Git to commit or push, and
     // one menu holds the branch, the Project's pull requests and new threads.
@@ -2488,7 +2475,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     for (const name of [
       "New automation",
       "Follow up later",
-      "Follow up when a thread finishes",
+      "Wait for another thread",
       "Link an issue…",
     ]) {
       expect(await screen.findByRole("menuitem", { name })).toBeVisible();

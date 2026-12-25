@@ -911,7 +911,9 @@ start no app until the row shows, so opening a thread never starts every past
 turn's app. Such a row is never grouped into a run of reads and searches. A
 quiet line above the frame names the server and says the app is outside
 content ("App from weather · outside content"), and says when the call's
-input, result or both were too large to give the app. The app runs as soon as
+input, result or both were too large to give the app. In a narrow column the
+line's buttons move under it, and a server name wider than the line is cut on
+its own: the words "outside content" always show. The app runs as soon as
 it opens; in Strict a note says it waits for **Run**, that its page may name
 no domain, and that a browser frame is not network-contained, and
 **Run** starts it. **Stop**, outside the frame, unloads it. The frame's height
@@ -919,8 +921,8 @@ follows the page's own size messages within the running tier's bounds; a page
 that loads a second page or floods the window stops with a note. A host that
 cannot serve the app shows its reason as a quiet note. The view is loaded
 only when a row draws one. The desktop app draws the page in its prototype host,
-on a canvas in the same place, with Stop outside it. The phone draws a Work or
-Code turn's apps in a WebView 360pt tall under the turn's calls once their run
+on a canvas in the same place, with Stop outside it. The phone draws a Chat, Work or
+Code turn's apps in a WebView 360pt tall when inline under the turn's calls once their run
 is open (a live run, one the reply-detail level opens, or one the person
 opens), so opening a long thread on the phone starts no WebView for a settled
 turn's folded calls, with the same quiet line, notes,
@@ -1588,7 +1590,7 @@ runs with nothing written, Stop stands in Send's place.
 ## Composer behavior
 
 `/` opens one list, drawn the same in every composer. Its rows stand under
-their group's name, each group once: **This thread** (Pin, Mark done, and what
+their group's name, each group once: **This thread** (Pin, Settle, and what
 else acts on the thread in front), **Artifacts** (`/doc`, `/sheet`, `/deck`,
 `/design`) and **Provider commands** (the provider's own, labelled as its own).
 A bare `/` shows those alone. Pages, other threads, Projects, Settings and
@@ -1953,6 +1955,27 @@ on the draft and lists each model's outcome: a refused model shows its reason
 and leaves the threads that started running. A reviewed planner proposal is one
 exact thread and starts on one model.
 
+### Preview comparison
+
+In the window’s Code start composer, **+ → Preview comparison…** opens a local
+setup for an active repository Project. Offer it once the draft has Git refs
+or remotes. Leave it out of scratch, plain-folder, server, coordinator and
+fixed-proposal drafts. Switching computer, Project or folder binding closes it.
+
+Copy the draft’s chosen model and any models added with Shift into the
+preview. The person can change all four slots there. Validate against the
+[comparison rules](agent-runs.md#compare-alternatives) as the catalog and
+Project policy change. Keep a lost choice visible, mark the model at fault
+and explain directly under it which pair to replace. With fewer than two
+models ready, fewer than two chosen and no check written, the preview says how
+many the Project has and offers **Set up a provider** in place of the form.
+That closes the preview and opens Settings. Preserve pasted line breaks so the
+person sees a check error before any lines could be joined.
+
+A filled-in preview has one exit, dismissal. Discard the selections and check
+without changing the draft or its Send action. The preview makes no provider or host request,
+creates no thread or worktree and saves nothing.
+
 ### Saved drafts
 
 The desktop and web composer in Chat, Work, and Code offers **Saved drafts**
@@ -2101,12 +2124,12 @@ of an expanded list fades over the last 12px while more rows remain below.
 The popup is at most 456px wide and 352px tall. A short catalogue sizes
 to the longest unfiltered provider list plus its settings. At the default
 size, three models take 174px, or 224px with effort. A list past five models,
-grouped catalogues, a provider's unavailable note and benchmark advice use the
+grouped catalogues and a provider's unavailable note use the
 full frame, with the single-model exceptions below. The endpoint models' note
 and their group's name add their own room to a short list instead (given the
 full frame, three endpoint models stood over 120px of nothing). Each extra setting takes another
 row until the frame reaches its height limit.
-A single model without benchmark advice is as tall as its rows, with or
+A single model is as tall as its rows, with or
 without a runtime note, up to the full frame: a fixed floor left blank space
 under the model and down the rail whenever the note was shorter than the floor
 allowed for. Long notes scroll within half the pane to leave the model
@@ -2122,8 +2145,9 @@ even when part of a pending request remains visible. On opening or changing mode
 chosen row outside the list's visible box or under its fade scrolls into view.
 
 The footer holds a 32px row per menu or switch, and a model with no
-settings has no footer; a setting the model lacks has no row and no sentence in
-its place. A row is the setting's name on the leading edge and its value and a
+settings has no footer unless the thread offers the [Agents row](#agents-row),
+which then stands in the footer alone; a setting the model lacks has no row and
+no sentence in its place. A row is the setting's name on the leading edge and its value and a
 chevron on the trailing edge, and opens a menu of that setting's choices with a
 check on the chosen one. The menu aligns to the value at the trailing edge
 and shifts if the window would clip it.
@@ -2159,6 +2183,47 @@ scrolls within the bounded popup at narrow or short viewport sizes.
 Model choices and settings wait for an asynchronous model change to finish before
 accepting another edit, so the next configuration choice uses the confirmed pairing.
 
+### Agents row
+
+With **Choose agent models per thread** on in Settings › Orchestration
+([Model endpoints: Model roles](model-endpoints.md#model-roles)), the picker of
+a Chat, Work or Code thread a person started shows an **Agents** row first in
+the footer, above the model's own settings, in the footer's row pattern: the
+name, then the value and a chevron, opening a menu (maintainer decision,
+2026-12-23). The row is the thread's and not the model's. It says which model
+the agents this thread starts run on. Its menu offers:
+
+- **Use Settings**, named with what Settings says now: "Use Settings (the
+  thread's model)" or "Use Settings (model roles)";
+- **The thread's model**;
+- **Model roles**, offered once a model role is set up, and still listed on a
+  thread that already chose it;
+- **Choose a model…**.
+
+A choice saves at once on the thread's own record and shows on the row without
+snapping back while it saves. **Choose a model…** saves nothing by itself. It
+turns the picker's list into the list of the agents' model: the popup is titled
+**Agents' model**, a **Back** control and that title stand above the search
+field, the check marks the agents' model and never the thread's, and the footer
+holds only that model's reasoning level, a **Reasoning** row whose menu lists
+**Default** and then the levels the model declares (no row for a model without
+levels). Choosing a model there saves it, keeps the level when the same model is
+chosen again, returns to the footer and puts focus on the Agents row. The row
+then reads the model's name and its level ("Model · High", "· Default" while
+none is chosen, the name alone for a model without levels, and the model's id
+when the list no longer holds it). Back and Escape return to the footer the same
+way and save nothing. A second Escape closes the picker, and a picker closed
+while in that list opens on its footer again. Every step works by keyboard:
+Enter on the row opens its menu, the arrows and Enter choose, and focus lands in
+the search field when the list opens. Shift-select belongs to the thread's own
+model and is absent from that list.
+
+The composer's model and reasoning buttons keep naming the thread's own model
+and level. The row is never shown on a coordinator or a worker, whose agents follow
+model roles, on a thread in a Project on another computer, or while the switch
+is off. A start screen's picker offers it as an open thread's does
+([Start screen: The agents' model](start-screen.md#the-agents-model)).
+
 ## Access menu
 
 `Mod+Shift+A` opens this menu from anywhere in the window, on the composer in
@@ -2171,6 +2236,8 @@ picks.
 first run, in Settings, in a Project, and for an automation's and a workflow's
 runs (maintainer decision, 2026-12-23). "Mode" is Chat, Work or Code and nothing
 else; the control was called Mode, Approvals and Permissions in different places.
+A sentence about a thread's level says what it has, **Plan access** and never
+"Plan mode", which names a provider's own.
 
 The access control in the composer's strip always pairs its semantic icon with the
 current level's label, at every width (`Auto`, `Ask first`, `Accept edits`,
@@ -2446,24 +2513,21 @@ host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without
 resending it. Queue controls remain keyboard accessible and wrap at narrow
-widths. Steering goes through the queue's own send. A message sent now (steered,
-or sent as the next turn) closes the thread's waiting [secret
-card](#secret-cards) when its sender may answer an approval card there; a
-message kept for the next turn, or sent into a paused or held queue, closes
-none. In Work and Code it also declines every approval card the thread shows,
-on the computer and on the phone, each through its own Deny; the first whose
-runtime takes a reason gets the message as its reason, and a message the
-runtime took that way is not sent again, though it still closes the waiting
-secret card, as a reason the runtime took from the card's own field does.
-A Chat message sent now declines no approval card; it closes only the waiting
-secret card, as before (maintainer decision, 2026-12-13).
-Otherwise the message follows the
-declines once. A message with files or added context passes no reason. If a
-denial is refused, a new approval arrives meanwhile, or the draft changed,
-nothing is sent and the message stays. Send now on a queued message does the
-same. A message kept for the next turn or sent into a paused or held queue, a
-queued message the queue sends later, a routine and a host service decline
-nothing.
+widths.
+
+Sending a follow-up or choosing **Send now** on the computer or phone leaves
+pending approvals unanswered. The person can still choose **Deny** or give
+feedback in the approval card's own field. Composer text never becomes a
+reason for denial. Steering goes through the queue. **Send now** acts on the
+existing message by ID in one queue command. The client never delivers its
+text separately or removes it after sending. If the host refuses the command,
+the message stays queued and the person can try again.
+
+In Work and Code a message sent now closes the thread's waiting
+[secret cards](#secret-cards) when its sender may answer an approval there.
+The host never treats the message as a secret. An explicit decline reason
+the runtime takes with a denial also closes those cards. A message kept for
+the next turn or sent into a paused or held queue leaves them open.
 
 Settings › Threads › Composer › **While a turn runs** chooses, for this client
 only, what a Chat, Work or Code message sent during a turn does: **Steer** (the
@@ -2524,10 +2588,10 @@ On the paired phone, a Work or Code thread's composer stays editable while a
 turn runs; what the person sends then joins the host's queue and waits for
 that turn to end, since the host never steers a paired device's message
 ([Drafts and accepted messages](thread-data.md#drafts-and-accepted-messages)
-says why, and why a decline reason from the device still reaches the agent
-with its denial). The
-queue shows above the phone's composer, and each message the host still holds
-unsent can be edited, removed or sent now there. A paired device's message
+says why, and why feedback on an explicit denial can reach the agent
+with that denial). The queue shows above the phone's composer. Each message
+the host still holds unsent can be edited, removed or sent now there.
+A paired device's message
 still never steers, so on the phone Send now moves it to the front for the
 next turn, and the phone has no Steer or Queue choice. A device paired by
 someone other than the host's own person may move only its own message: Send
@@ -2694,7 +2758,7 @@ does not draw the row yet. The phone draws one line for the pull requests and
 wake-ups, which opens a sheet with each one's detail and actions. Its agents
 pill counts the tasks and subagents.
 
-## Plan-mode asks
+## Plan access asks
 
 When a Work or Code thread's agent asks to plan first, the pending request
 is a Permission card in the stack above the composer, named **Plan first**:

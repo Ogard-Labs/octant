@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostOAuthDescriptor } from "@octant/contracts/host-oauth";
@@ -23,27 +23,35 @@ async function googleConnection(
     readonly statePath?: string;
     readonly tokenEndpoint?: string;
     readonly resourceClaim?: string;
+    readonly scopes?: readonly string[];
   } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "octant-google-mcp-"));
   directories.push(directory);
   const statePath = options.statePath ?? join(directory, "sign-ins.json");
   const begun: HostOAuthDescriptor[] = [];
+  const attempts = new Map<string, HostOAuthDescriptor>();
+  const bindings = new Map<string, HostOAuthDescriptor>();
   const grants = new Map<string, string>();
   const oauth = {
     acknowledgeTerms: vi.fn(() => ({ kind: "recorded" })),
     begin: vi.fn(async (input: { readonly descriptor: HostOAuthDescriptor }) => {
       begun.push(input.descriptor);
+      const attemptId = randomUUID();
+      attempts.set(attemptId, input.descriptor);
       return {
         kind: "awaiting-consent",
-        attemptId: randomUUID(),
+        attemptId,
         flow: "authorization-code-pkce",
         authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
         expiresAt: "2026-11-03T13:30:00.000Z",
       };
     }),
-    status: vi.fn(async ({ attemptId }: { readonly attemptId: string }) => {
+    status: vi.fn(async ({ attemptId }: { readonly attemptId: string }): Promise<unknown> => {
+      const descriptor = attempts.get(attemptId);
+      if (descriptor === undefined) throw new Error("Unknown Google attempt.");
       const credentialRef = randomUUID();
+      bindings.set(credentialRef, descriptor);
       grants.set(credentialRef, `fixture-token-${randomUUID()}`);
       return { kind: "signed-in", attemptId, credentialRef };
     }),
@@ -53,19 +61,21 @@ async function googleConnection(
   };
   const fetchImpl = vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
-    if (url === resource) return new Response(null, { status: 401 });
+    if (url === resource) return Response.json({ result: {} });
     if (url.startsWith(`${new URL(resource).origin}/.well-known/oauth-protected-resource`))
       return Response.json({
         resource: options.resourceClaim ?? resource,
         authorization_servers: [options.issuer ?? "https://accounts.google.com/"],
-        scopes_supported: GOOGLE_WORKSPACE_SERVICES.flatMap((service) => [
-          ...service.scopes,
-          ...service.writeScopes,
-        ]).concat([
-          "https://mail.google.com/",
-          "https://www.googleapis.com/auth/drive",
-          "https://www.googleapis.com/auth/calendar",
-        ]),
+        scopes_supported:
+          options.scopes ??
+          GOOGLE_WORKSPACE_SERVICES.flatMap((service) => [
+            ...service.scopes,
+            ...service.writeScopes,
+          ]).concat([
+            "https://mail.google.com/",
+            "https://www.googleapis.com/auth/drive",
+            "https://www.googleapis.com/auth/calendar",
+          ]),
       });
     if (url === "https://accounts.google.com/.well-known/openid-configuration")
       return Response.json({
@@ -79,9 +89,19 @@ async function googleConnection(
   });
   const access = vi.fn(async (ref: string) => {
     const accessToken = grants.get(ref);
-    return accessToken === undefined
+    const descriptor = bindings.get(ref);
+    return accessToken === undefined || descriptor === undefined
       ? { kind: "sign-in-again", reason: "revoked" }
-      : { kind: "granted", accessToken, tokenType: "Bearer" };
+      : {
+          kind: "granted",
+          accessToken,
+          tokenType: "Bearer",
+          googleMcp: {
+            resource: descriptor.resource,
+            clientId: descriptor.clientId,
+            scope: descriptor.scopes.join(" "),
+          },
+        };
   });
   const make = (onAuthenticationChanged?: McpServerSignInOptions["onAuthenticationChanged"]) =>
     new McpServerSignIn({
@@ -95,10 +115,10 @@ async function googleConnection(
       pickPort: async () => 43125,
     });
   const service = make();
-  return { service, make, oauth, begun, statePath, grants, access };
+  return { service, make, oauth, begun, statePath, grants, access, fetchImpl, bindings };
 }
 
-async function signInDrive(
+async function signInGoogle(
   service: McpServerSignIn,
   component: string,
   access: "read-only" | "read-write",
@@ -111,7 +131,7 @@ async function signInDrive(
     undefined,
     access,
   );
-  if (attempt.kind !== "awaiting-consent") throw new Error("Expected a new Drive consent.");
+  if (attempt.kind !== "awaiting-consent") throw new Error("Expected a new Google consent.");
   expect(await service.poll(EXTENSION, component, attempt.attemptId, "local-window")).toMatchObject(
     {
       kind: "signed-in",
@@ -120,12 +140,12 @@ async function signInDrive(
   );
 }
 
-async function configuredDrive() {
-  const host = await googleConnection(google.resource);
+async function configuredGoogle(resource = google.resource, scopes?: readonly string[]) {
+  const host = await googleConnection(resource, scopes === undefined ? {} : { scopes });
   await host.service.configureClient(
     {
       kind: "registered",
-      resource: google.resource,
+      resource,
       issuer: "https://accounts.google.com",
       clientId: "123-test.apps.googleusercontent.com",
       redirectPort: 43125,
@@ -139,8 +159,12 @@ describe("Google Workspace connections", () => {
   it.each(GOOGLE_WORKSPACE_SERVICES)(
     "authorizes only the selected $displayName workflow through a Desktop public client",
     async (profile) => {
-      const { service, begun } = await googleConnection(profile.resource);
+      const { service, begun, fetchImpl } = await googleConnection(profile.resource);
       const prepared = await service.prepareClient(EXTENSION, "google", "local-window");
+      expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([
+        `https://${profile.mcpApi}/.well-known/oauth-protected-resource/mcp/v1`,
+        "https://accounts.google.com/.well-known/openid-configuration",
+      ]);
       expect(prepared).toMatchObject({
         kind: "client-setup",
         issuer: "https://accounts.google.com",
@@ -202,6 +226,185 @@ describe("Google Workspace connections", () => {
         ),
       ).toMatchObject({ kind: "awaiting-consent" });
       expect(begun[0]).toMatchObject({ scopes: profile.writeScopes });
+    },
+  );
+
+  it.each([
+    ["docs", "documents"],
+    ["sheets", "spreadsheets"],
+    ["slides", "presentations"],
+  ] as const)(
+    "keeps %s read and write separate across restart and a refused consent",
+    async (product, name) => {
+      const resource = `https://${product}mcp.googleapis.com/mcp/v1`;
+      const scope = `https://www.googleapis.com/auth/${name}`;
+      const { service, make, begun, oauth, grants } = await configuredGoogle(resource);
+      await signInGoogle(service, "reader", "read-only");
+      const reopened = make();
+      expect(
+        await reopened.begin(
+          EXTENSION,
+          "reader",
+          "local-window",
+          undefined,
+          undefined,
+          "read-write",
+        ),
+      ).toMatchObject({ kind: "signed-in", googleAccess: "read-only" });
+      expect(begun).toHaveLength(1);
+      const attempt = await reopened.begin(
+        EXTENSION,
+        "writer",
+        "local-window",
+        undefined,
+        undefined,
+        "read-write",
+      );
+      if (attempt.kind !== "awaiting-consent") throw new Error("Expected separate consent.");
+      oauth.status.mockImplementationOnce(async () => ({
+        kind: "refused",
+        reason: "denied",
+        attemptId: attempt.attemptId,
+      }));
+      expect(
+        await reopened.poll(EXTENSION, "writer", attempt.attemptId, "local-window"),
+      ).toMatchObject({
+        kind: "refused",
+      });
+      expect(grants.size).toBe(1);
+      await signInGoogle(reopened, "writer", "read-write");
+      expect(begun.map(({ scopes }) => scopes)).toEqual([[`${scope}.readonly`], [scope], [scope]]);
+      const restarted = make();
+      const launch = {
+        transport: "streamable-http",
+        name: product,
+        url: resource,
+        headers: {},
+      } as const;
+      const read = await restarted.attachBearer(EXTENSION, "reader", launch);
+      const write = await restarted.attachBearer(EXTENSION, "writer", launch);
+      const readBinding = await restarted.bindAuthentication(EXTENSION, "reader", read);
+      const writeBinding = await restarted.bindAuthentication(EXTENSION, "writer", write);
+      expect(readBinding?.googleReadOnly).toBe(true);
+      expect(writeBinding?.googleReadOnly).toBeUndefined();
+      expect(readBinding?.googleGrantCurrent?.()).toBe(true);
+      expect(writeBinding?.googleGrantCurrent?.()).toBe(true);
+      expect(await readBinding?.check()).toBe("unchanged");
+      expect(await writeBinding?.check()).toBe("unchanged");
+      const crossed = await restarted.bindAuthentication(EXTENSION, "reader", write);
+      expect(await crossed?.check()).toBe("changed");
+      expect(crossed?.googleGrantCurrent?.()).toBe(false);
+      const bare = await restarted.bindAuthentication(EXTENSION, "reader", launch);
+      expect(bare?.googleGrantCurrent?.()).toBe(false);
+      for (const url of [google.resource, `${resource}#other`, `${resource}self`]) {
+        const other = { ...launch, url };
+        expect(await restarted.attachBearer(EXTENSION, "writer", other)).toEqual(other);
+        const otherBinding = await restarted.bindAuthentication(EXTENSION, "writer", other);
+        expect(otherBinding?.googleGrantCurrent?.()).toBe(false);
+      }
+      await restarted.signOut(EXTENSION, "writer", "local-window");
+      expect(writeBinding?.googleGrantCurrent?.()).toBe(false);
+      expect(readBinding?.googleGrantCurrent?.()).toBe(true);
+    },
+  );
+
+  it("refuses wider consent when the resource advertises read and Picker scopes alone", async () => {
+    const { service, begun } = await configuredGoogle("https://docsmcp.googleapis.com/mcp/v1", [
+      "https://www.googleapis.com/auth/documents.readonly",
+      "https://www.googleapis.com/auth/drive.file",
+    ]);
+    expect(
+      await service.begin(EXTENSION, "google", "local-window", undefined, undefined, "read-write"),
+    ).toMatchObject({ kind: "refused", reason: "issuer-unsupported" });
+    expect(begun).toEqual([]);
+  });
+
+  it("never offers a pending write consent to a read-only sign-in", async () => {
+    const { service, begun } = await configuredGoogle("https://docsmcp.googleapis.com/mcp/v1");
+    const write = () =>
+      service.begin(EXTENSION, "docs", "local-window", undefined, undefined, "read-write");
+    const pending = await write();
+    expect(pending.kind).toBe("awaiting-consent");
+    expect(await service.begin(EXTENSION, "docs", "local-window")).toMatchObject({
+      kind: "refused",
+      reason: "invalid",
+    });
+    expect(await write()).toEqual(pending);
+    expect(begun).toHaveLength(1);
+  });
+
+  it("refuses changed Google resources and an unexpected issuer before querying it", async () => {
+    const resource = "https://docsmcp.googleapis.com/mcp/v1";
+    for (const address of [`${resource}self`, `${resource}#fragment`, `${resource}?scope=drive`]) {
+      const { service, fetchImpl } = await googleConnection(address);
+      expect(await service.prepareClient(EXTENSION, "docs", "local-window")).toMatchObject({
+        kind: "refused",
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+    for (const options of [
+      { issuer: "https://attacker.example" },
+      { resourceClaim: `${resource}#other` },
+    ]) {
+      const { service, fetchImpl } = await googleConnection(resource, options);
+      expect(await service.prepareClient(EXTENSION, "docs", "local-window")).toMatchObject({
+        kind: "refused",
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("blocks an old generic grant with broader scopes without changing a valid sibling", async () => {
+    const resource = "https://docsmcp.googleapis.com/mcp/v1";
+    const { service, make, statePath, access } = await configuredGoogle(resource);
+    await signInGoogle(service, "old", "read-only");
+    await signInGoogle(service, "current", "read-write");
+    const saved = await readFile(statePath, "utf8");
+    await writeFile(statePath, saved.replace("auth/documents.readonly", "auth/drive"));
+    const restarted = make();
+    expect(await restarted.status(EXTENSION, "old", "local-window")).toEqual({
+      kind: "sign-in-again",
+      reason: "permission-mismatch",
+    });
+    const launch = {
+      transport: "streamable-http",
+      name: "docs",
+      url: resource,
+      headers: {},
+    } as const;
+    expect(await restarted.attachBearer(EXTENSION, "old", launch)).toEqual(launch);
+    expect(access).not.toHaveBeenCalled();
+    expect(await restarted.attachBearer(EXTENSION, "current", launch)).not.toEqual(launch);
+  });
+
+  it.each(["client", "service", "permission"] as const)(
+    "refuses a broker grant for another %s",
+    async (change) => {
+      const resource = "https://docsmcp.googleapis.com/mcp/v1";
+      const { service, make, bindings } = await configuredGoogle(resource);
+      await signInGoogle(service, "docs", "read-only");
+      for (const [ref, binding] of bindings) {
+        bindings.set(ref, {
+          ...binding,
+          ...(change === "client"
+            ? { clientId: "other.apps.googleusercontent.com" }
+            : change === "service"
+              ? { resource: "https://slidesmcp.googleapis.com/mcp/v1" }
+              : { scopes: ["https://www.googleapis.com/auth/documents"] }),
+        });
+      }
+      const restarted = make();
+      const launch = {
+        transport: "streamable-http",
+        name: "docs",
+        url: resource,
+        headers: {},
+      } as const;
+      expect(await restarted.attachBearer(EXTENSION, "docs", launch)).toEqual(launch);
+      expect(await restarted.status(EXTENSION, "docs", "local-window")).toEqual({
+        kind: "sign-in-again",
+        reason: "permission-mismatch",
+      });
     },
   );
 
@@ -331,9 +534,9 @@ describe("Google Workspace connections", () => {
   });
 
   it("keeps two Drive grants separate across restart and revokes only the selected one", async () => {
-    const { service, make, oauth, grants } = await configuredDrive();
-    await signInDrive(service, "home", "read-only");
-    await signInDrive(service, "work", "read-write");
+    const { service, make, oauth, grants } = await configuredGoogle();
+    await signInGoogle(service, "home", "read-only");
+    await signInGoogle(service, "work", "read-write");
     const [homeGrant, workGrant] = grants;
     if (!homeGrant || !workGrant) throw new Error("Expected two independent Drive grants.");
 
@@ -408,8 +611,8 @@ describe("Google Workspace connections", () => {
 });
 
 async function drive(mode: "work" | "code" = "work") {
-  const { service, make, grants, access, oauth } = await configuredDrive();
-  await signInDrive(service, "mcp-drive", "read-write");
+  const { service, make, grants, access, oauth } = await configuredGoogle();
+  await signInGoogle(service, "mcp-drive", "read-write");
   const session = await driveConfirmationSession(EXTENSION, mode, make);
   return { ...session, grants, access, oauth };
 }
@@ -598,7 +801,11 @@ describe("Google Drive tool confirmation", () => {
     expect(await outcome).toMatchObject({ isError: true });
     expect(host.posts.slice(3)).toEqual([
       ...requests,
-      { jsonrpc: "2.0", method: cancel?.method, params: cancel?.params },
+      {
+        jsonrpc: "2.0",
+        method: cancel?.method,
+        params: { ...cancel?.params, _meta: google.metadata },
+      },
     ]);
     expect(host.ingest).not.toHaveBeenCalled();
     await host.reconcile();

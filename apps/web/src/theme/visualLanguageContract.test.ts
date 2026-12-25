@@ -979,14 +979,36 @@ describe("the public-block visual language", () => {
     expect(readFileSync(join(webRoot, "composer/cardFoot.tsx"), "utf8")).toContain(
       'element.className = "ask-card__tail";',
     );
-    // The stack ends 12px above the composer's box and pads 12px under its
-    // last card: 24px from the card to the composer.
-    expect(block(stack, ".ask-stack.thread-pending-requests")).toContain(
-      "padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-3);",
+    // Inside its padding the stack is as wide as the composer: its width gives
+    // back the room the padding leaves the card's shadow at the sides, 16px or
+    // what the pane has beside the composer.
+    const place = block(stack, ".ask-stack.thread-pending-requests").replace(/\s+/g, " ");
+    expect(place).toContain(
+      "width: calc(min(100% - var(--oct-thread-gutter), var(--oct-composer-width)) + var(--oct-space-8)); max-width: 100%; max-height: 60%;",
     );
-    expect(
-      block(stack, ".ask-stack.thread-pending-requests:has(+ .composer.thread-composer)"),
-    ).toContain("margin-bottom: calc(-1 * var(--oct-space-3));");
+    expect(place).toContain(
+      "padding-block: var(--oct-space-1) var(--oct-space-3); padding-inline: min( var(--oct-space-4), (100% - min(100% - var(--oct-thread-gutter), var(--oct-composer-width))) / 2 );",
+    );
+    // Over a composer the last card has 32px for its shadow to fade out in,
+    // where 12px cut it off in a hard line. The margin takes them all back, so
+    // the composer's 24px top margin is the gap, and the greatest height grows
+    // by the 20px more, so the card keeps its size.
+    const over = block(
+      stack,
+      ".ask-stack.thread-pending-requests:has(+ .composer.thread-composer)",
+    );
+    expect(over).toContain("max-height: calc(60% + var(--oct-space-5));");
+    expect(over).toContain("margin-bottom: calc(-1 * var(--oct-space-8));");
+    expect(over).toContain("padding-bottom: var(--oct-space-8);");
+    // The body scrolls, so it keeps 4px under its last field for the 2px focus
+    // ring, and takes them back from the row under it. A field that focus
+    // scrolls into view stops as far from the edge.
+    const body = block(stack, ".ask-stack .ask-card__body");
+    expect(body).toContain("overflow-y: auto;");
+    expect(body).toContain("min-height: calc(2lh + var(--oct-space-1));");
+    expect(body).toContain("margin-bottom: calc(-1 * var(--oct-space-1));");
+    expect(body).toContain("padding-bottom: var(--oct-space-1);");
+    expect(body).toContain("scroll-padding-block: var(--oct-space-1);");
     expect(block(system, ".composer.thread-composer")).toContain("margin: 24px auto 12px;");
     // The answers stand from the trailing edge, each at least 72px wide.
     const answers = block(cards, ".ask-card__answers");
@@ -1118,7 +1140,7 @@ describe("the public-block visual language", () => {
     expect(system).toMatch(/\.thread-pill \{[^}]*max-width: var\(--oct-foot-width\);/);
     // The stack's inset is what is left beside the composer, never the card's own width.
     expect(stack).toMatch(
-      /padding-inline: min\(\s*var\(--oct-space-2\),\s*\(100% - min\(100% - var\(--oct-thread-gutter\), var\(--oct-composer-width\)\)\) \/ 2\s*\);/,
+      /padding-inline: min\(\s*var\(--oct-space-4\),\s*\(100% - min\(100% - var\(--oct-thread-gutter\), var\(--oct-composer-width\)\)\) \/ 2\s*\);/,
     );
     for (const sheet of [system, cards, stack, subagent]) {
       // A Canvas form is on a page, at a reading measure of its own.
@@ -1236,6 +1258,11 @@ describe("the public-block visual language", () => {
     expect(controls).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(controls).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
     expect(css).toMatch(/--oct-composer-cell:\s*28px/);
+    // No fill at rest, and the wash under the pointer and while open reaches the
+    // plus as a menu's trigger too, which carries no variant.
+    expect(css).toMatch(
+      /\.composer-field\s*:is\(\s*\.composer-field__attach :is\(button, \[role="button"\]\),\s*\.composer-field__actions :is\(button, \[role="button"\]\)\[data-variant="ghost"\]\s*\):is\(:hover:not\(:disabled\), \[aria-expanded="true"\]\)\s*\{\s*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 8%, transparent\)/,
+    );
     const send =
       /\.composer-field__actions button\[data-variant="default"\]\s*\{([^}]*)\}/.exec(css)?.[1] ??
       "";

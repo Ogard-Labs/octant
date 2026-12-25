@@ -4,8 +4,12 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { decodeCanvasPublicShareList } from "@octant/contracts/canvas-public-share";
-import { buildCanvasDocx } from "@octant/domain";
-import { CANVAS_DOCX_MIME_TYPE } from "@octant/contracts/canvas-export";
+import {
+  buildCanvasDocx,
+  buildCanvasSpreadsheetXlsx,
+  serializeCanvasSpreadsheetCsv,
+} from "@octant/domain";
+import { CANVAS_DOCX_MIME_TYPE, CANVAS_PPTX_MIME_TYPE } from "@octant/contracts/canvas-export";
 import { bytesToBase64 } from "../preview/renderedFileKind";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -26,7 +30,12 @@ import {
   quarterlyInventoryEntry,
   roadmapInventoryEntry,
 } from "../projects/canvasInventoryFixtures";
-import { canvasFixture, earlierWordDocument } from "./test-fixtures";
+import {
+  canvasFixture,
+  earlierPowerPointDocument,
+  earlierSpreadsheetDocument,
+  earlierWordDocument,
+} from "./test-fixtures";
 import { OctantButton } from "../ui/base/OctantButton";
 import "../styles/components.css";
 
@@ -267,10 +276,12 @@ function PairedCanvasHarness() {
   );
 }
 
-function WordDownloadHarness() {
+function OfficeDownloadHarness() {
   const client = useMemo<CanvasClient>(() => {
     const full = createHarnessCanvasClient();
-    const definition = earlierWordDocument();
+    const excel = params.has("excel") ? earlierSpreadsheetDocument("xlsx") : undefined;
+    const slides = params.has("powerpoint") ? earlierPowerPointDocument() : undefined;
+    const definition = excel?.definition ?? slides?.definition ?? earlierWordDocument();
     return {
       ...full,
       get: async (canvasId, versionId) => {
@@ -278,14 +289,62 @@ function WordDownloadHarness() {
         return head.kind === "ready" && versionId === earlierVersionId
           ? {
               ...head,
-              version: { ...head.version, versionId: earlierVersionId, sequence: 1, definition },
+              version: {
+                ...head.version,
+                versionId: earlierVersionId,
+                sequence: 1,
+                definition,
+                createdAt: slides?.createdAt ?? head.version.createdAt,
+              },
             }
           : head;
       },
-      htmlFile: async ({ canvasId, versionId, form }) => {
-        if (form !== "docx" || versionId !== earlierVersionId || canvasId !== quarterlyCanvasId) {
-          return { kind: "refused", code: "unavailable", message: "Unexpected download." };
+      htmlFile: async ({ canvasId, versionId, form, xlsx, csv, pptx }) => {
+        const refused = {
+          kind: "refused",
+          code: "unavailable",
+          message: "Unexpected download.",
+        } as const;
+        if (versionId !== earlierVersionId || canvasId !== quarterlyCanvasId) return refused;
+        if (slides !== undefined) {
+          if (form !== "pptx" || pptx?.blockId !== "review") return refused;
+          return {
+            kind: "ready-binary",
+            canvasId,
+            versionId,
+            fileName: "Earlier report.pptx",
+            mimeType: CANVAS_PPTX_MIME_TYPE,
+            base64: bytesToBase64(slides.bytes),
+          };
         }
+        if (excel !== undefined) {
+          if (
+            form === "csv" &&
+            csv?.blockId === excel.forecast.blockId &&
+            csv.sheetId === "inputs"
+          ) {
+            const text = serializeCanvasSpreadsheetCsv(excel.forecast, csv.sheetId);
+            if (text === undefined) return refused;
+            return {
+              kind: "ready-binary",
+              canvasId,
+              versionId,
+              fileName: "Earlier report.csv",
+              mimeType: "text/csv;charset=utf-8",
+              base64: bytesToBase64(new TextEncoder().encode(text)),
+            };
+          }
+          if (form !== "xlsx" || xlsx?.blockId !== excel.forecast.blockId) return refused;
+          return {
+            kind: "ready-binary",
+            canvasId,
+            versionId,
+            fileName: "Earlier report.xlsx",
+            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            base64: bytesToBase64(buildCanvasSpreadsheetXlsx(excel.forecast)),
+          };
+        }
+        if (form !== "docx") return refused;
         return {
           kind: "ready-binary",
           canvasId,
@@ -302,7 +361,10 @@ function WordDownloadHarness() {
       rememberMode={false}
       settings={{
         ...DEFAULT_THEME_SETTINGS,
-        mode: params.get("word") === "light" ? "light" : "dark",
+        mode:
+          (params.get("word") ?? params.get("excel") ?? params.get("powerpoint")) === "light"
+            ? "light"
+            : "dark",
         reducedMotion: true,
       }}
     >
@@ -370,8 +432,8 @@ if (!root) throw new Error("Canvas inventory browser evidence root is missing");
 createRoot(root).render(
   <StrictMode>
     <IconDefaults>
-      {params.has("word") ? (
-        <WordDownloadHarness />
+      {params.has("word") || params.has("excel") || params.has("powerpoint") ? (
+        <OfficeDownloadHarness />
       ) : params.has("folder-copy") ? (
         <FolderCopyHarness />
       ) : params.has("public-links") ? (

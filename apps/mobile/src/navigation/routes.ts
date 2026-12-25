@@ -4,6 +4,13 @@ import type { MobileInboxRow, MobilePullRequestSwitchTarget } from "@octant/clie
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import type { SettingsPage } from "../hosts/HostsScreen";
 
+/** A message opens at its turn. A visual in that turn can be targeted separately. */
+export type OpenThread = (
+  row: MobileInboxRow,
+  focusTurnId?: string,
+  focusVisualId?: string,
+) => void;
+
 /** What a Home count lists. */
 export type CountedThreads = "attention" | "working" | "review";
 
@@ -58,6 +65,7 @@ export type MobileStackParams = {
     readonly row: MobileInboxRow;
     readonly focusNonce?: number | undefined;
     readonly focusTurnId?: string | undefined;
+    readonly focusVisualId?: string | undefined;
     readonly focusMessage?: ContinuationMessage | undefined;
     readonly focusDiff?: MobileDiffFocus | undefined;
     readonly focusDesign?: MobileDesignFocus | undefined;

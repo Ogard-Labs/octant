@@ -8,6 +8,7 @@ import {
 } from "@octant/client-runtime";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource } from "../runtime/usePolledResource";
 import {
   decideWithConfirmation,
@@ -66,6 +67,7 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
   const resource = usePolledResource(load, {
     intervalMs: props.refreshIntervalMs ?? 2_000,
     enabled: props.watchingOnly !== true,
+    follow: useAskFollow(props.transport.hostId),
   });
 
   const pendingList = (resource.value ?? []).filter(

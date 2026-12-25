@@ -50,7 +50,7 @@ describe("XcodeBuildDataSettings", () => {
     render(<XcodeBuildDataSettings client={fake} />);
     expect(await screen.findByText("App-gone")).toBeVisible();
     expect(screen.getByText(/Project folder is gone/u)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Remove 1 whose project is gone" }));
+    await user.click(screen.getByRole("button", { name: "Remove 1 whose project is gone…" }));
     expect(removeXcodeBuildData).not.toHaveBeenCalled();
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", {

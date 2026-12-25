@@ -56,6 +56,8 @@ import {
   decodeCanvasVersionId,
   decodeProviderInstanceId,
   CANVAS_SCHEMA_VERSION,
+  CANVAS_VISUAL_TEXT_MAX_CHARS,
+  type CanvasDesignBlock,
   LOCAL_HOST_ID,
   decodeProviderModelId,
   type CanvasActionCancelRequest,
@@ -1490,7 +1492,13 @@ export class CanvasService {
    * Canvas's next version, or as its first one when it is not open in a
    * thread here yet (bind to a compatible thread).
    *
-   * The content - title, blocks, sources, presentation - is adopted as given.
+   * The content - title, blocks, sources, presentation - is adopted as given,
+   * at the schema version it was written under, as a Canvas carried in with a
+   * moved thread is. Stamping the version envelope with this runtime's own
+   * version instead would refuse every version written before the latest
+   * bump, because an envelope and its definition declare one version. A
+   * Canvas's history never moves to an earlier schema version, so a version
+   * written under an earlier one than the head here is still refused.
    * The provenance is never taken from the other computer: a first version
    * names the thread, Project, and mode `context` authorizes, and a later
    * one keeps the thread the Canvas is already bound to. The caller has
@@ -1526,7 +1534,7 @@ export class CanvasService {
           return { kind: "denied", message: "The thread cannot take this artifact." };
         }
         const version = decodeCanvasVersion({
-          schemaVersion: CANVAS_SCHEMA_VERSION,
+          schemaVersion: input.content.schemaVersion,
           canvasId: input.canvasId,
           versionId: input.versionId,
           sequence: 1,
@@ -1559,7 +1567,7 @@ export class CanvasService {
         return { kind: "denied", message: "The version is from a different mode." };
       }
       const next = decodeCanvasVersion({
-        schemaVersion: CANVAS_SCHEMA_VERSION,
+        schemaVersion: input.content.schemaVersion,
         canvasId: input.canvasId,
         versionId: input.versionId,
         sequence: current.sequence + 1,
@@ -1585,6 +1593,36 @@ export class CanvasService {
       }
       throw error;
     }
+  }
+
+  /**
+   * An HTML reply has a host-measured snapshot of the page's visible words.
+   * Keep that snapshot on the creation event, outside the editable document
+   * and the thread's list of cards. Reading or replaying it runs no script.
+   */
+  createInlineVisual(
+    requestInput: unknown,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+    visual: {
+      readonly block: CanvasDesignBlock;
+      readonly authoredBy: CanvasActor;
+      readonly renderedText?: string | undefined;
+    },
+  ): CanvasCreateResult {
+    const renderedText = visual.renderedText
+      ?.replaceAll("\0", " ")
+      .replaceAll(/\s+/gu, " ")
+      .trim()
+      .slice(0, CANVAS_VISUAL_TEXT_MAX_CHARS)
+      .toWellFormed()
+      .trimEnd();
+    return this.#open(requestInput, context, project, {
+      blocks: [visual.block],
+      authoredBy: visual.authoredBy,
+      presentation: "inline",
+      ...(renderedText ? { renderedText } : {}),
+    });
   }
 
   /** Open a canvas. `blocks` is the document an author wrote, when one did. */
@@ -1777,6 +1815,7 @@ export class CanvasService {
       readonly designSystem?: CanvasDesignSystem;
       /** The blocks hold a page a person imported from outside Octant. */
       readonly importedPage?: true;
+      readonly renderedText?: string;
       /** The device the journal names for the create, when one asked. */
       readonly deviceActor?: EventActor;
       readonly documentSetup?: CanvasDocumentSetup;
@@ -1900,6 +1939,7 @@ export class CanvasService {
         version,
         occurredAt: admitted.receipt.createdAt,
         ...(document.importedPage === true ? { importedPage: true } : {}),
+        ...(document.renderedText === undefined ? {} : { renderedText: document.renderedText }),
         ...(fromMarkedTemplate ? { fromMarkedTemplate: true as const } : {}),
         ...(document.deviceActor === undefined ? {} : { actor: document.deviceActor }),
       });

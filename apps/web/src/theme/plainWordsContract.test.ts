@@ -126,7 +126,7 @@ const HELPER_NOT_AN_AGENT: ReadonlyArray<{ readonly where: RegExp; readonly text
 // Sentences where "task" names something distinct from an Octant thread:
 // side tasks, the agent's Tasks list / task progress / plan tasks, background
 // processes ("Background task" / live tasks / background model tasks), remote
-// provider cloud jobs, benchmark tasks, or the prompt/work given to an
+// provider cloud jobs or the prompt/work given to an
 // automation run, subagent, or coordinator.
 const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [
   // Side tasks keep their name (distinct from the parent thread).
@@ -148,13 +148,17 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
     text: /Background work is something like a dev server/,
   },
   { where: /^settings\/AutomaticModelSettings\.tsx:/, text: /background tasks/ },
+  // The Settings page that holds those models, by its name.
+  {
+    where:
+      /^(remote\/RemoteHostSettings\.tsx|settings\/(octantSettingsNavigation\.ts|ProviderComputerPicker\.tsx)|shell\/SettingsView\.tsx):/,
+    text: /\bbackground tasks?\b/,
+  },
   // Remote provider cloud jobs (explicitly separate from the local Code thread).
   {
     where: /^(code\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,
     text: /\btasks?\b/i,
   },
-  // Benchmark suite cases.
-  { where: /^usage\/benchmarks\/BenchmarkRunBuilder\.tsx:/, text: /after each Code task\.$/ },
   // The prompt/assignment text for an automation run, subagent, coordinator, or new thread.
   { where: /^automation\//, text: /\btask\b/i },
   { where: /^environment\/EnvironmentRoutineForm\.tsx:/, text: /\btask\b/i },

@@ -560,7 +560,7 @@ describe("createImageAgentTools", () => {
 
   it("refuses in Plan mode before asking anyone", async () => {
     const { ask, enqueue, set } = tools([imageProfile()], [], [], {
-      refusal: () => "Plan mode cannot generate images.",
+      refusal: () => "Plan access cannot generate images.",
     });
     const outcome = await call(set, { prompt: "a red cube" });
     expect(outcome.isError).toBe(true);
@@ -571,7 +571,7 @@ describe("createImageAgentTools", () => {
   it("spends nothing when the thread moved to Plan while the card was open", async () => {
     let plan = false;
     const { enqueue, set } = tools([imageProfile()], [], [], {
-      refusal: () => (plan ? "Plan mode cannot generate images." : undefined),
+      refusal: () => (plan ? "Plan access cannot generate images." : undefined),
       answer: (offer) => {
         plan = true;
         return offer.kind === "generate"
@@ -881,7 +881,7 @@ describe("createImageAgentTools", () => {
       const plan = iconSetFolder("refuse");
       const inPlan = tools([imageProfile()], [job("completed")], [], plan);
       expect((await call(inPlan.set, iconSet)).result).toMatchObject({
-        error: expect.stringMatching(/Plan mode/),
+        error: expect.stringMatching(/Plan access/),
       });
       expect(plan.iconSets.render).not.toHaveBeenCalled();
 
@@ -914,7 +914,7 @@ describe("createImageAgentTools", () => {
       expect(outcome.isError).toBe(true);
       expect(outcome.result).toMatchObject({
         status: "failed",
-        error: expect.stringMatching(/Plan mode/),
+        error: expect.stringMatching(/Plan access/),
         written: ["public/favicon-16.png"],
       });
       expect(readdirSync(join(folder.root, "public"))).toEqual(["favicon-16.png"]);

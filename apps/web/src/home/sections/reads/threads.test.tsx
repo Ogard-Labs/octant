@@ -383,6 +383,7 @@ describe("Pinned threads on Home", () => {
             pinned: true,
             lifecycle: "active",
             executing: true,
+            markedDone: true,
             branch: "feature/home-widgets",
             updatedAt: new Date(NOW - 5 * 60_000).toISOString(),
           },
@@ -428,6 +429,7 @@ describe("Pinned threads on Home", () => {
             title: "Weekly brief",
             projectId: "proj-2",
             pinned: true,
+            markedDone: true,
             lifecycle: "active",
             updatedAt: new Date(NOW - 8 * 60_000).toISOString(),
           },
@@ -473,6 +475,7 @@ describe("Pinned threads on Home", () => {
     expect(working).toBeVisible();
     expect(working).toHaveAttribute("data-tone", "progress");
     expect(working).toHaveAttribute("data-glyph", "spinner");
+    expect(within(section).getByRole("img", { name: "Settled" })).toBeVisible();
     expect(within(section).queryByText("Unpinned thread")).toBeNull();
     expect(within(section).queryByText("Archived pinned thread")).toBeNull();
     expect(within(section).queryByText("Project conversation")).toBeNull();

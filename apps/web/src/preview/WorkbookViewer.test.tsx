@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { WorkbookFrozenPane } from "@octant/contracts/previews";
+import type { WorkbookFrozenPane, WorkbookMergedCells } from "@octant/contracts/previews";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkbookViewer } from "./WorkbookViewer";
 import { buildChunk, buildManifest } from "./previewViewTestModel";
 
 const manifest = buildManifest({ kind: "workbook", displayName: "Costs.xlsx" });
 
-function workbook(frozenPane: WorkbookFrozenPane | undefined) {
+function workbook(frozenPane: WorkbookFrozenPane | undefined, mergedCells?: WorkbookMergedCells) {
   const chunks = [0, 1].map((sequence) =>
     buildChunk({
       kind: "workbook",
@@ -25,9 +25,22 @@ function workbook(frozenPane: WorkbookFrozenPane | undefined) {
         worksheetName: "Costs",
         rows: Array.from({ length: 500 }, (_, index) => {
           const row = sequence * 500 + index + 1;
-          return ["A" + row, "B" + row, "C" + row, "D" + row];
+          const cells = ["A" + row, "B" + row, "C" + row, "D" + row];
+          if (mergedCells && mergedCells !== "unsupported") {
+            for (const range of mergedCells) {
+              if (row >= range.startRow && row <= range.endRow) {
+                cells.fill(
+                  "",
+                  range.startColumn - 1 + Number(row === range.startRow),
+                  range.endColumn,
+                );
+              }
+            }
+          }
+          return cells;
         }),
         ...(sequence === 0 && frozenPane ? { frozenPane } : {}),
+        ...(sequence === 0 && mergedCells ? { mergedCells } : {}),
       },
       isFinal: sequence === 1,
     }),
@@ -50,6 +63,121 @@ function size(width: number, height = 32) {
     },
   );
 }
+
+describe("Workbook merged cells", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const corner = { startRow: 1, startColumn: 1, endRow: 2, endColumn: 2 };
+  const middle = { startRow: 499, startColumn: 2, endRow: 514, endColumn: 3 };
+
+  it("keeps one accessible anchor spanning the frozen corner and navigates past it", async () => {
+    size(420);
+    const user = userEvent.setup();
+    render(workbook({ rows: 2, columns: 2 }, [corner]));
+    const grid = screen.getByRole("grid");
+    const anchor = screen.getByRole("gridcell", { name: "A1" });
+    expect(anchor).toHaveAttribute("rowspan", "2");
+    expect(anchor).toHaveAttribute("colspan", "2");
+    expect(anchor).toHaveAttribute("aria-rowspan", "2");
+    expect(anchor).toHaveAttribute("aria-colspan", "2");
+    expect(anchor).toHaveAttribute("data-frozen-row", "edge");
+    expect(anchor).toHaveAttribute("data-frozen-column", "edge");
+    expect(grid.querySelector('[data-cell-coord="1:1"]')).toBeNull();
+    expect(screen.getByRole("gridcell", { name: "C2" })).toHaveAttribute("aria-colindex", "4");
+    await user.click(anchor);
+    expect(screen.getByRole("region", { name: "Cell A1:B2 contents" })).toHaveTextContent("A1");
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("gridcell", { name: "C1" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}{ArrowLeft}");
+    expect(anchor).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("gridcell", { name: "A3" })).toHaveFocus();
+    await user.keyboard("{ArrowRight}{ArrowUp}");
+    expect(anchor).toHaveFocus();
+    expect(grid.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it("mounts a whole span across two windows and the overscan boundary, even offscreen with focus", async () => {
+    size(420);
+    const user = userEvent.setup();
+    render(workbook({ rows: 2, columns: 1 }, [middle]));
+    const grid = screen.getByRole("grid");
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.scroll(panel, { target: { scrollTop: 512 * 32 } });
+    const anchor = screen.getByRole("gridcell", { name: "B499" });
+    expect(anchor).toHaveAttribute("rowspan", "16");
+    expect(grid.querySelector('[data-cell-coord="513:2"]')).toBeNull();
+    await user.click(screen.getByRole("gridcell", { name: "D514" }));
+    await user.keyboard("{ArrowLeft}");
+    expect(anchor).toHaveFocus();
+    expect(screen.getByRole("status", { name: "Formula bar" })).toHaveTextContent("B499:C514");
+    fireEvent.scroll(panel, { target: { scrollTop: 920 * 32 } });
+    expect(anchor).toHaveFocus();
+    expect(screen.getByRole("gridcell", { name: "D514" })).toBeInTheDocument();
+    expect(screen.queryByRole("gridcell", { name: "A515" })).toBeNull();
+    expect(grid.querySelectorAll("tr").length).toBeLessThan(60);
+    await user.keyboard("{PageDown}");
+    expect(screen.getByRole("gridcell", { name: "B515" })).toHaveFocus();
+    await user.keyboard("{PageUp}");
+    expect(screen.getByRole("gridcell", { name: "B499" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("gridcell", { name: "B515" })).toHaveFocus();
+  });
+
+  it("redirects a covered selection on refresh without taking focus from another control", async () => {
+    size(420);
+    const user = userEvent.setup();
+    const { rerender } = render(workbook(undefined));
+    await user.click(screen.getByRole("gridcell", { name: "B2" }));
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.scroll(panel, { target: { scrollTop: 3200 } });
+    rerender(workbook(undefined, [corner]));
+    expect(screen.getByRole("gridcell", { name: "A1" })).toHaveFocus();
+    expect(panel.scrollTop).toBe(3200);
+    rerender(workbook(undefined));
+    expect(screen.getByRole("gridcell", { name: "A1" })).toHaveFocus();
+    fireEvent.scroll(panel, { target: { scrollTop: 0 } });
+    await user.click(screen.getByRole("gridcell", { name: "B2" }));
+    screen.getByRole("tab").focus();
+    rerender(workbook(undefined, [corner]));
+    expect(screen.getByRole("tab")).toHaveFocus();
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveTextContent("A1");
+  });
+
+  it("keeps keyboard focus in the formula bar and resets its scroll only when the address changes", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(workbook(undefined));
+    await user.click(screen.getByRole("gridcell", { name: "A1" }));
+    await user.tab({ shift: true });
+    const contents = screen.getByRole("region", { name: "Cell A1 contents" });
+    expect(contents).toHaveFocus();
+    contents.scrollTop = 72;
+    contents.scrollLeft = 20;
+    rerender(workbook(undefined));
+    expect(contents.scrollTop).toBe(72);
+    rerender(workbook(undefined, [corner]));
+    expect(screen.getByRole("region", { name: "Cell A1:B2 contents" })).toHaveFocus();
+    expect(contents.scrollTop).toBe(0);
+    expect(contents.scrollLeft).toBe(0);
+    rerender(workbook(undefined));
+    expect(contents).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveFocus();
+  });
+
+  it("keeps cells separate for unsupported layouts, missing rows and spans across frozen edges", () => {
+    size(420);
+    const { rerender } = render(workbook(undefined, "unsupported"));
+    const warning = /merged cells are shown separately/i;
+    expect(screen.getByText(warning)).toBeVisible();
+    expect(screen.getByRole("gridcell", { name: "B2" })).toBeVisible();
+    rerender(workbook(undefined, [{ ...middle, endRow: 1001 }]));
+    expect(screen.getByText(warning)).toBeVisible();
+    rerender(workbook({ rows: 1, columns: 1 }, [corner]));
+    expect(screen.getByText(warning)).toBeVisible();
+    expect(screen.getByRole("gridcell", { name: "A1" })).not.toHaveAttribute("rowspan");
+    expect(screen.getByRole("grid").querySelector('[data-cell-coord="1:1"]')).toBeVisible();
+  });
+});
 
 describe("Workbook frozen panes", () => {
   afterEach(() => {

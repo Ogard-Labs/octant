@@ -1,4 +1,3 @@
-import type { DeliveryChildAgentEvidence } from "@octant/domain";
 import type { AgentHierarchyInputEntry } from "./buildAgentHierarchyModel";
 
 /**
@@ -28,11 +27,6 @@ export interface ChildRunStatusSummary {
    * before a stop that reaches beyond a single run.
    */
   readonly confirmationRequired: boolean;
-  /**
-   * The same non-terminal / unacknowledged counts the delivery-target policy
-   * consumes, so the chrome and delivery satisfaction never disagree.
-   */
-  readonly deliveryEvidence: DeliveryChildAgentEvidence;
 }
 
 const NON_TERMINAL = new Set(["queued", "starting", "running", "waiting"]);
@@ -46,9 +40,7 @@ const BLOCKED = new Set(["failed", "cancelled", "interrupted"]);
  * This is observability, not orchestration: it reads server-authored AgentRun
  * summaries and reports how many children this thread has and what they are
  * doing. It walks no subtree of its own — nesting is whatever the server
- * already reported — and it invents no second count, reusing the
- * delivery-target policy's definition of outstanding child work (non-terminal
- * runs plus terminal results the user has not acknowledged).
+ * already reported. Count active runs plus results awaiting acknowledgement.
  */
 export function buildChildRunStatusSummary(
   entries: ReadonlyArray<AgentHierarchyInputEntry>,
@@ -97,7 +89,6 @@ export function buildChildRunStatusSummary(
     ...(current === undefined ? {} : { currentTask: current.task, currentRole: current.role }),
     stoppableRunIds,
     confirmationRequired: stoppableRunIds.length > 1,
-    deliveryEvidence: { active, unacknowledgedResults },
   };
 }
 

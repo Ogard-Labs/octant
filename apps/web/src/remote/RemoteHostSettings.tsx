@@ -53,6 +53,9 @@ const LazyRemotePreferences = lazy(async () => ({
 const LazyRemoteHostAutomaticModels = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteHostAutomaticModels,
 }));
+const LazyRemoteHostOrchestration = lazy(async () => ({
+  default: (await import("../shell/SettingsView")).RemoteHostOrchestration,
+}));
 const LazyRemoteProviderSetup = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteProviderSetup,
 }));
@@ -68,6 +71,7 @@ export type HostSettingsSection =
   | "providers"
   | "threads"
   | "compaction"
+  | "orchestration"
   | "automatic-models"
   | "desktop-recipes"
   | "sync"
@@ -88,7 +92,8 @@ const SECTIONS: ReadonlyArray<{
 }> = [
   { id: "extensions", label: "Extensions", surface: "extension-install" },
   { id: "providers", label: "Providers", surface: "provider-setup" },
-  { id: "automatic-models", label: "Model jobs" },
+  { id: "orchestration", label: "Orchestration" },
+  { id: "automatic-models", label: "Navigator & background tasks" },
   { id: "threads", label: "Threads" },
   { id: "compaction", label: "Compaction" },
   { id: "desktop-recipes", label: "Desktop recipes" },
@@ -190,6 +195,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
     if (section.id === "permissions" || section.id === "compaction" || section.id === "threads")
       return canAdminister;
     if (section.id === "updates" && !canAdminister) return false;
+    if (section.id === "orchestration") return canAdminister;
     if (section.id === "automatic-models") {
       return canAdminister && props.codeClient !== undefined;
     }
@@ -284,6 +290,15 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
       {activeOpen === "compaction" && canAdminister && props.personPort !== undefined ? (
         <Suspense fallback={null}>
           <RemoteCompaction client={props.providerClient} port={props.personPort} />
+        </Suspense>
+      ) : null}
+      {activeOpen === "orchestration" && canAdminister && props.personPort !== undefined ? (
+        <Suspense fallback={null}>
+          <LazyRemoteHostOrchestration
+            onOpenProviders={() => setOpen("providers")}
+            port={props.personPort}
+            providerClient={props.providerClient}
+          />
         </Suspense>
       ) : null}
       {activeOpen === "automatic-models" &&

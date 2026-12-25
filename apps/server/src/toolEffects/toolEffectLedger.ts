@@ -56,6 +56,7 @@ export function registerToolEffectEvents(registry: EventRegistry): EventRegistry
  * the safe one.
  */
 const recordedCall = new AsyncLocalStorage<{
+  readonly turnId: string;
   readonly toolCallId: string;
   readonly awaitingApproval: () => boolean;
   readonly approvalAnswered: () => void;
@@ -82,6 +83,11 @@ const recordedCall = new AsyncLocalStorage<{
  */
 export function executingToolCallId(): string | undefined {
   return recordedCall.getStore()?.toolCallId;
+}
+
+/** The turn whose file summary covers this call. */
+export function executingToolTurnId(): string | undefined {
+  return recordedCall.getStore()?.turnId;
 }
 
 /**
@@ -313,6 +319,7 @@ export class ToolEffectLedger {
           try {
             const result = await recordedCall.run(
               {
+                turnId: turn.turnId,
                 toolCallId,
                 awaitingApproval: () => this.#awaitApproval(turn, toolCallId),
                 approvalAnswered: () => this.#intend(turn, toolCallId, input.name, "host"),

@@ -112,24 +112,28 @@ describe("status presentation", () => {
     );
   });
 
-  it("calls work that ended and nobody confirmed Finished, with the check in the passing colour", () => {
+  it("calls work that ended Finished, with the check in the passing colour", () => {
     const finished = { tone: "positive", glyph: "check-circle", label: "Finished" };
     expect(THREAD_STATUS_PRESENTATION.unread).toEqual(finished);
     expect(WORK_GROUP_PRESENTATION.finished).toEqual(finished);
     expect(RUN_STATUS_PRESENTATION.completed).toEqual(finished);
   });
 
-  it("names the groups of work with one word each, and a run never Done", () => {
+  it("names the groups of work with one word each, calls nothing Done and a run never Settled", () => {
     expect(Object.values(WORK_GROUP_PRESENTATION).map((entry) => entry.label)).toEqual([
       "Needs you",
       "Working",
       "Finished",
       "Waiting",
       "Paused",
-      "Done",
+      "Settled",
     ]);
+    const words = TABLES.flatMap(([, entries]) => Object.values(entries)).map(
+      (entry) => entry.label,
+    );
+    expect(words).not.toContain("Done");
     expect(Object.values(RUN_STATUS_PRESENTATION).map((entry) => entry.label)).not.toContain(
-      "Done",
+      "Settled",
     );
   });
 

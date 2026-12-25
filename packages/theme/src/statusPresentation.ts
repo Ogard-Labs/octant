@@ -77,9 +77,9 @@ export interface StatusPresentation {
 }
 
 /**
- * A thread's state as the sidebar resolves it, and `done` for a thread the
- * person confirmed. `unread` is a turn that ended and nobody has looked at:
- * it is Finished, and only the person makes it Done.
+ * A thread's state as the sidebar resolves it, and `done` for a settled thread
+ * or one with an old Done mark. `unread` is a turn that ended and nobody has
+ * looked at: it is Finished.
  */
 export type ThreadPresentationState = SidebarThreadStatus | "done";
 
@@ -94,7 +94,7 @@ export const THREAD_STATUS_PRESENTATION = {
   waiting: { tone: "neutral", glyph: "clock-fading", label: "Waiting" },
   woke: { tone: "neutral", glyph: "clock", label: "Snooze ended" },
   unread: { tone: "positive", glyph: "check-circle", label: "Finished" },
-  done: { tone: "positive", glyph: "check-circle", label: "Done" },
+  done: { tone: "positive", glyph: "check-circle", label: "Settled" },
 } as const satisfies Readonly<Record<ThreadPresentationState, StatusPresentation>>;
 
 /** What a thread waiting on the person asks for. */

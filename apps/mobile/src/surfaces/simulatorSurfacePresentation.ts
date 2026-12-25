@@ -142,7 +142,10 @@ export function simulatorInputAccess(input: {
     return { kind: "closed", reason: "Watching only. Using this Simulator stays on the Mac." };
   }
   if (input.executionPolicy === "plan") {
-    return { kind: "closed", reason: "This thread is in Plan, so it cannot use the Simulator." };
+    return {
+      kind: "closed",
+      reason: "This thread has Plan access, so it cannot use the Simulator.",
+    };
   }
   if (!decidesCodeEffectsByApproval(input.executionPolicy) || input.grantLive) {
     return { kind: "open" };

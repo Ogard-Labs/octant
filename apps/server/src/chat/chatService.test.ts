@@ -52,7 +52,7 @@ import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import { createChatRouteHandler } from "../chatRoutes";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
-import type { ToolActionAuthority } from "@octant/contracts";
+import type { ChatCommandResult, ToolActionAuthority } from "@octant/contracts";
 import { continueChatTurns, cutOffToolCallHold } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { threadRestartContinuationId } from "../harness/threadRestartContinuation";
@@ -391,6 +391,7 @@ function openFixture(options?: {
   /** Refuses to construct a driver for an instance, as an unusable configuration does. */
   readonly refuseDriverFor?: (providerInstanceId: string) => Error | undefined;
   readonly settings?: ChatSettings;
+  readonly webSearchReady?: ChatServiceOptions["webSearchReady"];
   readonly probe?: ProviderProbeResult;
   readonly contextFacts?: ProviderDriver["contextFacts"];
   readonly seedSettings?: boolean;
@@ -509,6 +510,8 @@ function openFixture(options?: {
   readonly linearIssueContext?: ConstructorParameters<typeof ChatService>[0]["linearIssueContext"];
   /** How a new thread's inherited mark is recorded; defaults to the host's ingestion store. */
   readonly recordExternalContentIngestion?: RecordExternalContentIngestion;
+  /** Whether Settings holds a model role a thread's agents could be routed by. */
+  readonly helperModelRolesSetUp?: ChatServiceOptions["helperModelRolesSetUp"];
 }): {
   readonly connection: ReturnType<typeof openSqlite>;
   readonly dataDirectory: string;
@@ -878,6 +881,7 @@ function openFixture(options?: {
     actor: Schema.decodeUnknownSync(EventActor)({ kind: "system", actorId: ids.actor }),
   });
   const service = new ChatService({
+    ...(options?.webSearchReady === undefined ? {} : { webSearchReady: options.webSearchReady }),
     ...(options?.onUsageLimitHandedOff === undefined
       ? {}
       : { onUsageLimitHandedOff: options.onUsageLimitHandedOff }),
@@ -979,6 +983,9 @@ function openFixture(options?: {
     ...(options?.linearIssueContext === undefined
       ? {}
       : { linearIssueContext: options.linearIssueContext }),
+    ...(options?.helperModelRolesSetUp === undefined
+      ? {}
+      : { helperModelRolesSetUp: options.helperModelRolesSetUp }),
   });
 
   return {
@@ -2984,9 +2991,10 @@ describe("ChatService", () => {
       title: "Side task",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    const turnsWhenAccepted: number[] = [];
+    const turnsWhenAccepted: Array<{ owned: boolean; sent: number }> = [];
+    const answers: Array<ChatCommandResult> = [];
 
-    await service.execute(
+    const answer = await service.execute(
       {
         kind: "send-chat-turn",
         threadId: created.thread.id,
@@ -2995,11 +3003,18 @@ describe("ChatService", () => {
       },
       {
         windowId: "84000000-0000-4000-8000-000000000099" as WindowId,
-        onTurnAccepted: () => turnsWhenAccepted.push(fakeDriver.sentTurns.length),
+        onTurnAccepted: (accepted) => {
+          answers.push(accepted);
+          turnsWhenAccepted.push({
+            owned: service.turnUnderWay(created.thread.id),
+            sent: fakeDriver.sentTurns.length,
+          });
+        },
       },
     );
 
-    expect(turnsWhenAccepted).toEqual([0]);
+    expect(turnsWhenAccepted).toEqual([{ owned: true, sent: 0 }]);
+    expect(answers).toEqual([answer]);
     expect(fakeDriver.sentTurns).toHaveLength(1);
   });
 
@@ -3491,6 +3506,25 @@ describe("ChatService", () => {
         String(created.thread.id),
       ),
     ).toBe(beforeContent);
+  });
+
+  it("answers a settings save with the host's search policy even when research is off", async () => {
+    const webSearchReady = vi.fn(() => false);
+    const { service, persistence } = openFixture({ webSearchReady });
+    const result = await service.execute({
+      kind: "update-chat-settings",
+      expectedVersion: 1,
+      defaultResearchEnabled: false,
+      defaultResearchRouting: "automatic",
+      searxngBaseUrl: "https://search.example.test",
+      defaultPersonalityInstructions: "Be calm.",
+    });
+    expect(webSearchReady).toHaveBeenCalledWith("https://search.example.test/");
+    expect(result).toEqual({
+      kind: "settings-updated",
+      settings: persistence.readChatSettings()?.settings,
+      webSearchReady: false,
+    });
   });
 
   it("validates default provider, model, and SearXNG endpoint before saving", async () => {
@@ -4818,7 +4852,7 @@ describe("ChatService", () => {
   });
 
   it("refuses queued attachment discard and replacement before journaling, and retains it during recovery", async () => {
-    const { service, attachmentStore } = openFixture();
+    const { service, attachmentStore, persistence } = openFixture();
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -4857,7 +4891,9 @@ describe("ChatService", () => {
         bytes: new Uint8Array([9]),
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    const readView = vi.spyOn(persistence, "readChatThreadView");
     await service.recoverManagedAttachments();
+    expect(readView).not.toHaveBeenCalled();
     expect(service.read(created.thread.id)).toEqual(before);
     await expect(service.readAttachment(created.thread.id, upload.id)).resolves.toEqual(
       new TextEncoder().encode("queued bytes"),
@@ -4873,7 +4909,7 @@ describe("ChatService", () => {
   });
 
   it("recovers abandoned finalized drafts while retaining turn-referenced attachments", async () => {
-    const { service } = openFixture();
+    const { service, persistence } = openFixture();
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -4903,7 +4939,9 @@ describe("ChatService", () => {
       attachmentIds: [retained.id],
     });
 
+    const readView = vi.spyOn(persistence, "readChatThreadView");
     await service.recoverManagedAttachments();
+    expect(readView).not.toHaveBeenCalled();
 
     expect(service.read(created.thread.id).attachments).toEqual(
       expect.arrayContaining([
@@ -4971,6 +5009,40 @@ describe("ChatService", () => {
     expect(selectionEntries?.[0]?.posture).toBe("compressible");
     expect(selectionEntries?.[0]?.label).toBe("report.pdf");
     expect(fakeDriver.acquireInputs[0]).toMatchObject({ mode: "chat" });
+  });
+
+  it("releases a Chat turn and the host drain if setup fails after acceptance", async () => {
+    const drain = new HostDrain({ now: Date.now });
+    const { service, fakeDriver } = openFixture({
+      runtimeScratch: {
+        forLaunch: async () => {
+          throw new Error("scratch unavailable");
+        },
+      },
+      nativeHarness: {
+        contextFor: () => [],
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: async () => undefined,
+        turnEnded: (scope) => drain.turnEnded(scope),
+      },
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Scratch",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    expect(fakeDriver.sentTurns).toHaveLength(0);
+    expect(service.read(created.thread.id).turns[0]?.attempts[0]?.outcome).toBe("interrupted");
+    expect(service.isTurnActive(created.thread.id)).toBe(false);
+    expect(drain.enter(10)).toEqual({ state: "drained" });
   });
 
   it("hands the thread's runtime scratch to the turn's runtime", async () => {
@@ -7604,6 +7676,7 @@ describe("ChatService", () => {
     if (scheduled.kind !== "thread-updated") throw new Error("Expected schedule.");
     const armed = service.read(created.thread.id);
     expect(armed.thread.usageResume?.status).toBe("scheduled");
+    expect((await service.bootstrap()).threads).toEqual([armed.thread]);
 
     const cancelled = await service.execute({
       kind: "cancel-chat-usage-resume",
@@ -7611,7 +7684,9 @@ describe("ChatService", () => {
       expectedVersion: armed.thread.version,
     });
     expect(cancelled).toMatchObject({ kind: "thread-updated" });
-    expect(service.read(created.thread.id).thread.usageResume).toBeUndefined();
+    const after = service.read(created.thread.id).thread;
+    expect(after.usageResume).toBeUndefined();
+    expect((await service.bootstrap()).threads).toEqual([after]);
   });
 
   it("refuses to schedule a resume for a parked attempt that discloses no reset", async () => {
@@ -18992,5 +19067,188 @@ describe("moving a personal conversation", () => {
     access.receive = true;
     expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "available" });
     await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
+  });
+});
+
+describe("the model a Chat thread's agents run on", () => {
+  const person = {
+    initiator: "user" as const,
+    windowId: decodeWindowId(ids.actor),
+    actor: decodeEventActor({ kind: "local-user", actorId: ids.actor }),
+  };
+  const pickedModel = {
+    kind: "model" as const,
+    providerInstanceId: decodeProviderInstanceId(ids.provider),
+    modelId: decodeProviderModelId("model-b"),
+    reasoning: "high",
+  };
+
+  async function createThread(service: ChatService) {
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Agents' model",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    return created.thread;
+  }
+
+  /** A change from the person unless `from` names another caller, absent included. */
+  const setChoice = (
+    service: ChatService,
+    threadId: ChatThreadId,
+    helperModel: ChatThread["helperModel"],
+    options: {
+      readonly from?: Parameters<ChatService["execute"]>[1];
+      readonly expectedVersion?: number;
+    } = {},
+  ) =>
+    service.execute(
+      {
+        kind: "set-chat-thread-helper-model",
+        threadId,
+        expectedVersion: options.expectedVersion ?? service.read(threadId).thread.version,
+        ...(helperModel === undefined ? {} : { helperModel }),
+      },
+      "from" in options ? options.from : person,
+    );
+
+  it("keeps no choice until the person makes one, then saves each under the thread's version with the person as its actor", async () => {
+    const { service, persistence } = openFixture({ helperModelRolesSetUp: () => true });
+    const thread = await createThread(service);
+    expect(thread).not.toHaveProperty("helperModel");
+
+    const journaled: Array<{ readonly eventName: string; readonly actor: string }> = [];
+    const unsubscribe = persistence.journal.subscribeCommitted((append) => {
+      for (const event of append.events)
+        journaled.push({ eventName: String(event.eventName), actor: event.actor.kind });
+    });
+    let version: number = thread.version;
+    for (const choice of [
+      { kind: "thread-model" },
+      { kind: "model-roles" },
+      pickedModel,
+    ] as const) {
+      await expect(setChoice(service, thread.id, choice)).resolves.toMatchObject({
+        kind: "thread-updated",
+        thread: { helperModel: choice, version: version + 1 },
+      });
+      version += 1;
+      expect(persistence.readChatThread(thread.id)?.helperModel).toEqual(choice);
+    }
+    // The same choice again changes nothing and journals nothing.
+    await expect(setChoice(service, thread.id, pickedModel)).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { version },
+    });
+    // Use Settings clears the field rather than storing a value for it.
+    await expect(setChoice(service, thread.id, undefined)).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { version: version + 1 },
+    });
+    unsubscribe();
+    expect(service.read(thread.id).thread).not.toHaveProperty("helperModel");
+    expect(journaled).toHaveLength(4);
+    expect(new Set(journaled.map((event) => event.actor))).toEqual(new Set(["local-user"]));
+  });
+
+  it("refuses a change made against a stale version and keeps what the thread had", async () => {
+    const { service } = openFixture();
+    const thread = await createThread(service);
+    await setChoice(service, thread.id, { kind: "thread-model" });
+    await expect(
+      setChoice(service, thread.id, pickedModel, { expectedVersion: thread.version }),
+    ).rejects.toMatchObject({ failure: { category: "stale" } });
+    expect(service.read(thread.id).thread.helperModel).toEqual({ kind: "thread-model" });
+  });
+
+  it("refuses everyone but the person: an agent's tool, an outside agent, a routine and a caller with no mark", async () => {
+    const { service } = openFixture();
+    const thread = await createThread(service);
+    for (const context of [
+      undefined,
+      {},
+      { windowId: person.windowId },
+      { initiator: "agent" as const, windowId: person.windowId },
+      { initiator: "user" as const, windowId: person.windowId, fromOutsideAgent: true as const },
+      { initiator: "user" as const, windowId: ROUTINE_HOST_SCOPE_ID },
+    ]) {
+      await expect(
+        setChoice(service, thread.id, { kind: "thread-model" }, { from: context }),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "unauthorized",
+          message:
+            "Only you, from a window or a device you paired, can choose the model a thread's agents run on.",
+        },
+      });
+      await expect(
+        service.execute(
+          {
+            kind: "create-chat-thread",
+            hostId: "local",
+            title: "Not the person's",
+            helperModel: { kind: "thread-model" },
+          },
+          context,
+        ),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    }
+    expect(service.read(thread.id).thread).not.toHaveProperty("helperModel");
+  });
+
+  it("refuses model roles before any role is set up and a picked model whose provider account is gone", async () => {
+    const { service } = openFixture({
+      helperModelRolesSetUp: () => false,
+      missingProviderInstanceIds: ["84000000-0000-4000-8000-0000000000ee"],
+    });
+    const thread = await createThread(service);
+    await expect(setChoice(service, thread.id, { kind: "model-roles" })).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "Set up model roles in Settings before a thread's agents use them.",
+      },
+    });
+    await expect(
+      setChoice(service, thread.id, {
+        ...pickedModel,
+        providerInstanceId: decodeProviderInstanceId("84000000-0000-4000-8000-0000000000ee"),
+      }),
+    ).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "That model's provider account is not on this computer.",
+      },
+    });
+    expect(service.read(thread.id).thread).not.toHaveProperty("helperModel");
+  });
+
+  it("carries the person's choice on the creation command, checked as a later change is", async () => {
+    const { service } = openFixture({ helperModelRolesSetUp: () => false });
+    const created = await service.execute(
+      { kind: "create-chat-thread", hostId: "local", title: "Chosen", helperModel: pickedModel },
+      person,
+    );
+    expect(created).toMatchObject({ kind: "thread-created", thread: { helperModel: pickedModel } });
+    await expect(
+      service.execute(
+        {
+          kind: "create-chat-thread",
+          hostId: "local",
+          title: "No roles yet",
+          helperModel: { kind: "model-roles" },
+        },
+        person,
+      ),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+  });
+
+  it("keeps the choice across a restart", async () => {
+    const fixture = openFixture();
+    const thread = await createThread(fixture.service);
+    await setChoice(fixture.service, thread.id, pickedModel);
+    fixture.persistence.connection.close();
+    const { service } = openFixture({ reopenDirectory: fixture.dataDirectory });
+    expect(service.read(thread.id).thread.helperModel).toEqual(pickedModel);
   });
 });

@@ -24,7 +24,7 @@ export function agentAvailabilityNote(
   if (state.status === "available") {
     return {
       message: state.readOnly
-        ? "Agent can read this Browser in Plan."
+        ? "With Plan access, the agent can only read this Browser."
         : "Agent can use this Browser.",
     };
   }

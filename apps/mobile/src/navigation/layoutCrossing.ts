@@ -25,7 +25,10 @@ export interface PhoneStack {
 export interface PadLayout {
   readonly place: "threads" | "inbox" | "prs";
   readonly thread?:
-    | Pick<MobileStackParams["thread"], "row" | "focusTurnId" | "focusDiff" | "focusMessage">
+    | Pick<
+        MobileStackParams["thread"],
+        "row" | "focusTurnId" | "focusVisualId" | "focusDiff" | "focusMessage"
+      >
     | undefined;
   readonly pullRequest?: MobilePullRequestRouteParams | undefined;
   readonly pages: ReadonlyArray<CarriedPage>;
@@ -82,6 +85,7 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
       thread: {
         row: params.row,
         focusTurnId: params.focusTurnId,
+        focusVisualId: params.focusVisualId,
         focusDiff: params.focusDiff,
         focusMessage: params.focusMessage,
       },
@@ -122,6 +126,9 @@ export function phoneFromPad(
                 row: layout.thread.row,
                 ...(layout.thread.focusMessage ? { focusMessage: layout.thread.focusMessage } : {}),
                 ...(layout.thread.focusDiff ? { focusDiff: layout.thread.focusDiff } : {}),
+                ...(layout.thread.focusVisualId === undefined
+                  ? {}
+                  : { focusVisualId: layout.thread.focusVisualId }),
                 ...(layout.thread.focusTurnId === undefined
                   ? {}
                   : { focusTurnId: layout.thread.focusTurnId }),

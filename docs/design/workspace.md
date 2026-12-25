@@ -180,6 +180,14 @@ keep their places. The server retains the thread kinds and their layouts
 ([architecture](../architecture.md#modes-chat-work-and-code)). Opening a
 row activates its original route and permissions.
 
+A window has one foreground page over its workspace. Opening a page replaces
+the previous one and clears a selected pull request review. A late dismissal
+from a page that has already closed cannot dismiss its successor. The page
+determines pane coverage, sidebar selection and the place recorded in window
+history. A new page preserves the draft and split layout underneath it.
+Selecting a thread dismisses the page. Pinning a thread in another pane
+does not acknowledge a snooze.
+
 **Continue from phone** appears in the receiving desktop window’s notice
 stack when the person chooses [Continue on desktop](remote-client-authority.md#remote-client-authority)
 on a paired phone. The window keeps its focus and drafts. Dismissing the notice
@@ -237,7 +245,7 @@ worker keeps these commands when **Show workers** hides its sidebar row.
 The window must have loaded the thread's navigation data to offer its
 commands. The Project conversation keeps its own Project controls. A draft,
 a page or Settings covering the workspace leaves no thread in front.
-**Mark done** stays on the row menu. Group headings in the sidebar are 13px (at the default interface size) in the meta ink with a 14px
+Group headings in the sidebar are 13px (at the default interface size) in the meta ink with a 14px
 chevron and the count as a right-aligned number.
 
 Projects opens its searchable directory in the main workspace. Chat and Work Projects open their overview. Active Code Projects open
@@ -452,7 +460,7 @@ then the state as its mark and word in
 a column of its own, both from the
 [state table](../../DESIGN.md#colour-roles-and-surfaces). A thread the sidebar lists reads exactly as its sidebar
 row does (`threadRowState`), so one thread never has two words. With no state to
-show, the row says the Board's lane (Working, Finished, Paused, Done) but never its wait; a
+show, the row says the Board's lane (Working, Finished, Paused, Settled) but never its wait; a
 card the sidebar does not list keeps the Board's reading. A request reads **Input** for an
 answer or **Permission** for an approval. When only Board reports a request
 and does not specify its kind, use **Needs you**. The line above the list counts
@@ -475,7 +483,7 @@ column), pointing down and turning up when open as a settings row's does,
 opens the rest under the row: approval posture, the branch, the full change
 count with staged and committed-ahead, checks,
 review, pull request, agents, recovery, why the thread is blocked, the
-worktree, delivery and last activity. Until 2026-12-08 the branch, the change
+worktree and last activity. Until 2026-12-08 the branch, the change
 size (`+6 −0`) and the age were a second line under every title (maintainer
 request); the rest was a third until December 2026. An empty list says so and
 offers **New thread**. A Work Project's threads are the sidebar's rows under
@@ -643,7 +651,7 @@ narrows the rows read so far, and while older ones remain the empty line says
 so ("None of the archived threads shown so far match the search.") with
 **Show older** under it. With nothing archived the page says what brings a
 thread here and what takes it back ("Threads you archive are kept here, and
-so are threads marked done once the time set in Settings has passed. Restore
+so are settled threads once the time set in Settings has passed. Restore
 brings one back."). It has no button: nothing is done from an empty archive.
 A tab restored on an archived Code thread reads that thread by id to name it.
 
@@ -756,7 +764,11 @@ command **Jump to the next thread that needs you** open the next thread waiting
 on the person. The renderer reads the attention signals the sidebar and Inbox
 already render and adds no host read. Each thread counts once, at its strongest
 reason, in this order: approval, question, failed turn, finished turn not yet
-looked at; within a reason, in the order the signals are listed. The jump goes to the entry
+looked at. Within each reason, the oldest outstanding request comes first
+across local and paired computers. Use the earliest due request for that reason,
+falling back to the navigation row's last activity when the request has no time.
+Undated threads come last. Ties preserve list order, local before paired.
+The jump goes to the entry
 after the open thread and wraps from the last to the first; when the open thread
 is not waiting it goes to the first, and when nothing waits it does nothing and
 the command is absent from the palette. A failed turn is in the order after
@@ -767,6 +779,15 @@ replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out.
 A Code follow-up that only offers Auto-fix is also left out.
+Each computer's Code thread counts separately and opens on
+that computer. The jump skips read-only and deferred requests and follows
+the current selection when the person switches threads on a paired computer.
+A pending local approval or question supplies its own jump target even if
+the thread list still reports an executing turn. It does not create a second
+notification. When only a paired computer's request read fails, a live wait
+confirmed by navigation opens the thread without exposing a cached approval.
+An explicit approval keeps its priority. An unspecified wait ranks alongside
+questions. See [Inbox](decision-inbox.md#finding-a-decision).
 The list's **Needs you** and **Finished** status headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
@@ -870,7 +891,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Settings and **Project overview → Models** reaches overrides. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
-- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Pin to sidebar (Unpin from sidebar once pinned) and Archive are on a Chat, a Work and a Code row alike (maintainer request, 2026-12-19). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Mark done (a circled check) records the work as finished; Settle (the check list, as in the palette's Review finished threads) files the thread under Settled. Neither merges into the other, and each carries one line under its name in the menu detail, **Done on the board** and **Put away under Settled**: side by side with bare names the two read as one action. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Settle (Un-settle once settled, or Reopen for a historical mark), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Pin to sidebar (Unpin from sidebar once pinned) and Archive are on a Chat, a Work and a Code row alike (maintainer request, 2026-12-19). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Settle files a thread under Settled. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -904,12 +925,17 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
   instead** beside Review and approve and Decline when the role is not
-  Builder. Settings › Agents & coordinators holds **Starting workers**, **Show workers**
+  Builder. Settings › Orchestration › Coordinators holds **Starting workers**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
   for approval) and its own **Show workers** choice under **Coordinator and
   workers**. The coordinator designated for board surveys always proposes.
-- **Show workers.** Settings › Agents & coordinators › **Show workers** is one
+  Under **Models** the same overview holds the Project's **Review flows**
+  choice, **Use Settings** or **Off**, drawn as the roles above it are and
+  read-only where they are: an archived Project and a stale snapshot. A
+  refused choice says so in place of its one-line description
+  ([Review flows: A Project's choice](review-flows.md#a-projects-choice)).
+- **Show workers.** Settings › Orchestration › Coordinators › **Show workers** is one
   select among the page's selects, **Nowhere else** by default: **In the
   sidebar** (workers listed folded under their coordinator), **On the board**
   (worker cards and the Coordinator filter) or **Sidebar and board**. Two
@@ -928,7 +954,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   It opens a panel beside the transcript or a sheet on a narrow window. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
   available, **Limits and Done when…** with the count of conditions and
-  **Wake when a message arrives**. Requests stay
+  **Wake when a message arrives**. **Model routing…** opens a dialog with this
+  coordinator's own models per role and its review flows choices
+  ([Coordinator threads: A coordinator's own choices](coordinator-threads.md#a-coordinators-own-choices));
+  it loads on first open and returns focus to the menu's button. On a
+  designated planner it only shows what is in force, and the Project
+  conversation's pane header carries the menu with that one item, read-only
+  too. Requests stay
   above the composer. The panel loads on first open. **Playbooks** opens
   a dialog with each live run of this
   coordinator (its steps in order with their state in words and, for a done
@@ -945,15 +977,21 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   the panel or the dialog cannot load, its slot says so in one line with
   **Retry**, and the rest of the pane keeps working.
   Sections, in order: **Needs you**, **Working**, **Finished** (its turn ended
-  and nobody has looked at it), **Idle** (nothing runs and nothing is new), **In review** (delivered
-  with a pull request still open), **Done** (marked Done, or its pull request
-  merged or closed; folded as "Done · N" with **Show more**), and **Settled**
-  (settled without either, folded the same way; settling is not Done). The
+  and nobody has looked at it), **Idle** (nothing runs and nothing is new), **In review**
+  (a pull request of its own is still open) and **Settled** (folded as
+  "Settled · N" with **Show more**). A closed or merged pull request alone does
+  not put a worker in Settled, and stays visible on the row. The
   heading gives the group's mark, state and count once, and a section with no
   worker is not drawn. Each row has the title, the model
   (with the same fallback or chosen note as the Agents dock's worker row), the
+  [review flow](coordinator-threads.md#a-workers-review-flow) it was started
+  with when it has one, the
   pull request link when there is one, and when it last changed; a row opens
-  the worker. A worker waiting on a person is always under Needs you, whatever
+  the worker. The flow is the name alone, one more quiet fact on the row's
+  line after the model, shortened the way the model is, with the full name on
+  hover and "Review flow:" before it for a screen reader. It is where a person
+  sees which flow a proposed worker carried, since the proposal's card does
+  not show it. A worker waiting on a person is always under Needs you, whatever
   else is true of it. The panel reads the same window thread list the Agents
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
@@ -974,8 +1012,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   wears the worker mark in place of the thread icon.
 - **Agents dock.** A coordinator's Agents dock has a **Workers** section under
   its own subagents: one row per worker in the window's thread list, with the
-  provider's mark, the title, the thread's state in words (Working, Needs
-  attention, Done, Idle), and how many subagents it handed off and how many of
+  provider's mark, the title, the thread's state in the Workers panel's words,
+  and how many subagents it handed off and how many of
   them are working. A worker whose model the roles chose also shows the
   model's name and, when it is not the role's main model, "fallback: <the
   host's reason>", or "chosen: <the coordinator's why>" for an override, or
@@ -1065,13 +1103,21 @@ the list answers, and each list says which it is (maintainer decision,
   thread with No Project included, whichever thread is in front. Where the
   sidebar keeps a finished thread under **Pinned**, its row says Finished there
   and Home lists it. Settled, snoozed and archived threads are in neither.
-- **What is not delivered.** On the [Board](workspace-presentation.md#board) and
-  in the [Inbox](#inbox-finished), a Work or Code thread that came to an end and
-  that nobody has marked done, opened or not. Their heading says so: "Not marked
-  done yet".
+- **What is not settled.** On the [Board](workspace-presentation.md#board) and
+  in the [Inbox](#inbox-finished), a Work or Code thread whose latest turn came to
+  an end and that is not settled, opened or not. Their heading says so: "Not
+  settled yet".
 
 A thread can be in the second and not the first, so the two counts differ, and
 Home's heading opens the Inbox, which lists every one.
+
+<a id="settling-a-finished-thread"></a>**A finished thread is settled where it
+is listed** (maintainer decision, 2026-12-24). Its Board card, its Inbox row and
+its [Active work](#active-work) row carry **Settle** wherever the sidebar offers
+it for that thread: the same command, refusal and Undo, and never on a thread
+that has since started or asks something, a coordinator's worker, or one on a
+paired computer. Once the host accepts, the row leaves the list and its count,
+and the focus goes to the next row, or to the heading when none is left.
 
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
@@ -1134,7 +1180,7 @@ cannot rank the same facts differently.
 - Only facts the sidebar already carries are statuses. A blocked check is not
   inferred from silence; adding a status is a wire change that requires the
   sidebar to carry the fact first. This vocabulary answers what is
-  happening now and is narrower than the board's delivery states.
+  happening now and is narrower than the Board's lanes.
 - A folded Project reports its strongest status and how many threads reached
   it, each thread counted once at its own strongest status. The report is the
   mark its rows wear, appears only while the threads are hidden, yields its
@@ -1192,8 +1238,7 @@ Saved folders, memberships, rules and the two choices stay on disk.
 A Chat, Work, or Code thread has two resting states beside archive, both fields
 on the thread aggregate rather than lifecycle values: **completed**, which
 every client and the user guide call **Settled** (`completedAt`, set by a
-person, by Mark done, or by the host when the thread's agent finished or a
-Code thread's pull request merged, and refused by each mode's service while a turn runs or the thread waits on the
+person, an explicit agent action, or the inactivity and pull request rules, and refused by each mode's service while a turn runs or the thread waits on the
 person) and **snoozed** (`snooze.until`, an overlay
 that hides the row until the wake time and wakes it early when the agent needs
 the person or a turn that was running at snooze time ends). The sidebar files
@@ -1438,28 +1483,31 @@ the rest continue. Read marks, Wake, Un-settle and wholly refused actions
 leave no Undo. The settle rules above are unchanged.
 
 **A thread is not settled before its side tasks and child work are done**
-(maintainer decision, 2026-11-25). The host decides this for every way of
-settling, in Chat, Work and Code: a person's Settle is refused with a sentence
-naming what is not done, Mark done marks without settling, and the finished
-report and merged pull request passes below leave the thread alone. Not done is
-a child run that still runs, Octant-managed or the provider's own; an agent
-started from a side task is such a child run and counts only as one, named in
-the refusal by the offer's title. For a thread a side task started before side
-tasks ran as agents, not done is also that thread working or needing the person
-(its receipt's Working and Needs you), or a report from it still owed here. A provider's child
-counts by its last report since this host started, because a report is not
-proof of a process and a host that stopped took its children along. A finished
-child run whose result is only unread does not refuse a person's Settle; the
-two passes still leave such a thread alone. Done is a child that is quiet with
-no report owed, or archived, deleted or purged. Only the thread's own
-children count, a side-task offer nobody started never holds it, and stopping a
-child's reports does not make a working child done. A report the parent's own state keeps from
-being delivered (a Work thread marked Done, a mode that is off, a Code worktree
-that was cleaned up) does not hold the settle, so there is always a way out; a
-report waiting only for the thread's running turn does, since that turn's end
-delivers it. A settle skipped for this is not tried again on a timer. A child
-the person continues after the parent settled brings the parent back with its
-report.
+(maintainer decision, 2026-11-25). While child work remains, the host refuses
+**Settle** in Chat, Work and Code and names the remaining work. Automatic
+settlement skips the thread. Restoring a legacy Done mark leaves the thread
+open while that work continues.
+
+Only the thread's own children count. An agent started from a side task counts
+once, as a child run. The refusal names it by the offer's title. An offer
+nobody started never blocks settlement. For a side task started as a separate
+thread in an older build, the parent stays open while the child is working,
+needs the person or still owes a report. Stopping reports does not make a
+working child done. Archived, deleted and purged children no longer count.
+
+A running child blocks settlement whether Octant or the provider manages it.
+For a provider's child, use its last report since this host started. A stopped
+host took its children with it. A person can settle the thread even if a
+finished child's result is unread. The pull request rules wait until the
+result is acknowledged.
+
+A pending report does not block settlement when the parent cannot receive it
+because a Work thread is marked Done, the mode is off or the Code worktree
+has been cleaned up. A report waiting only for the parent's turn to end
+blocks settlement until delivery. A refused **Settle** request must be made
+again. Automatic rules check eligibility on their next pass. If the person
+continues a child after the parent settles, the child's report brings the
+parent back.
 
 **A side task's report keeps the parent's snooze** (maintainer decision,
 2026-11-25). Reports come only from a thread a side task started before side
@@ -1513,25 +1561,27 @@ activity.
 A settle starts the archive window above, and the worktree cleanup rule that
 counts days since settling.
 
-**Settle when done** (Settings › Threads, **Settle threads
+**Settle automatically** (Settings › Threads, **Settle threads
 automatically**, `putAwayThreadsWhenDone`, on by default; maintainer request,
-2026-11-24, made configurable by maintainer request, 2026-12-13) settles a
-thread once it is done, so finished work leaves the list without a second click.
+2026-11-24, made configurable by maintainer request, 2026-12-13) takes work that
+is over out of the list without a click.
 The switch keeps its setting id `put-away-when-done`, so a search or deep link
 written against its earlier label (**Settle threads when they're done**) still
-finds it. It is the master switch: with it off nothing settles on its own, and
-the host reads nothing for any rule below. With it on, the shell setting
-`threadSettleRules` chooses which events settle a thread, each its own switch
-under the master. An absent rule takes its default, so a store saved before the
-rules existed keeps exactly the three that always settled:
+finds it. It is the master switch: with it off nothing settles on its own, the
+host reads nothing for any rule below, and each rule keeps the person's choice.
+With it on, the shell setting `threadSettleRules` chooses which events settle a
+thread, each its own switch under the master, and a choice the person saved wins
+over a rule's default. A passing report settles nothing: the thread stays for
+the person to look at, even on an old installation that saved
+`whenFinishedReport`. Nothing new marks a thread Done, and a person can still
+undo an old Done mark.
 
-| Rule (Settings label)                              | Field                           | Default |
-| -------------------------------------------------- | ------------------------------- | ------- |
-| When you mark it Done                              | `whenMarkedDone`                | on      |
-| When its agent reports it finished                 | `whenFinishedReport`            | on      |
-| When its pull request merges                       | `whenPullRequestMerges`         | on      |
-| When its pull request closes without merging       | `whenPullRequestClosesUnmerged` | off     |
-| Keep threads that have an open pull request (hold) | `keepWithOpenPullRequest`       | off     |
+| Rule                                         | Field                           | Default               |
+| -------------------------------------------- | ------------------------------- | --------------------- |
+| When its pull request merges                 | `whenPullRequestMerges`         | on                    |
+| When its pull request closes without merging | `whenPullRequestClosesUnmerged` | on                    |
+| Keep threads that have an open pull request  | `keepWithOpenPullRequest`       | off                   |
+| Settle after no activity                     | `afterInactiveDays`             | 7 days on a new store |
 
 A rule that is off reads nothing: with both pull-request rules off the merge
 pass looks at no thread. The rules are changed on the desktop only; the phone
@@ -1543,20 +1593,14 @@ stored rules. Defaults are one constant each in
 delivering pull request was closed unmerged, when it delivers no other open pull
 request and the closed one is not already on `putAwayForPullRequests` (an entry
 with `outcome` `closed`; absent means merged), so Un-settle sticks for that pull
-request as it does for a merge. It is off by default because an agent that closes
-a pull request to replace it can be settled in the gap before the new one opens,
-and a settle starts the archive timer and the worktree `settledDays` cleanup
-described below. **Keep threads that have an open pull request** is a hold on the
-host's finished-report settle while the cache shows an open pull request the
-thread delivers; it is a hold on an automatic settle, never a refusal, and a
-person's Mark done and Settle ignore it. No hard line applies to it: the person
-sets it and lifts it.
+request as it does for a merge. When a replacement pull request opens later,
+there can be a gap in which the old one qualifies. **Keep threads that have
+an open pull request** holds the inactivity rule while a thread owns an open
+pull request. A person may still settle it explicitly.
 
 **Never settle automatically** (row menu, command palette and the phone's row
 menu; maintainer request, 2026-12-13) is a per-thread choice, stored on the
-thread as `autoSettle` `never`, that every automatic settle skips (Mark done
-records Done and leaves the row, the finished-report and pull-request settles
-skip it). It is a standing choice rather than a resting state, so Settle,
+thread as `autoSettle` `never`, that every automatic settle skips. It is a standing choice rather than a resting state, so Settle,
 Un-settle and wake leave it; **Settle automatically by default** lifts it. A
 person's own Settle still works, and so does an agent's `octant_threads`
 `organize` `settle`, which goes through with an advisory note naming the
@@ -1572,41 +1616,20 @@ cleared with `completedAt` by Un-settle. The settled line in the composer's pill
 and the phone row say it ("Settled 2h ago · its pull request merged"); a person's
 own Settle and a settle from before the cause was recorded add nothing. A settle
 by any rule starts the archive timer above and, in Code, the worktree
-`settledDays` cleanup. The agent settles its own thread: when a Work or Code
-lead's `octant_report_finished` passes, the host settles the thread, as the
-`system` actor, once the turn that filed the report completes, since a thread
-cannot settle while its turn runs. An agent may also settle a thread with
-`octant_threads` `organize` `settle`
-([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)),
-which runs a person's Settle command under the same refusals. It acts on that completion, and again only as
-described under open follow-up suggestions below, and only
-when the completed turn is the one the thread's latest finished report names
-(the Work turn id or the Code operation id) and that report is still fresh (a
-later file change leaves its checks unproven), so a person who un-settles the
-thread keeps it. A turn that failed, was
-cancelled or stopped to wait settles nothing. The host retries for a few
-seconds while the runtime still reports the just-completed turn as live, and
-stops once a newer turn starts, the report goes stale or the switch is turned
-off. It leaves alone a coordinator, a thread with child work still running or
-unread (the provider's own children and Octant-managed helpers alike),
-and one whose finished turn left a decision for the person. A person's **Mark
-done** on a Work or Code thread also settles it in the same journaled update;
-**Un-settle** (the reopen command) brings it back, as does a new message (a
-Work thread marked Done takes no message until reopened, and its Done banner
-keeps its **Reopen**). A Code thread is also settled by the host, journaled as the
-`system` actor, once a pull request it delivers merged: one Octant's own
-pull-request operations recorded for it, or one on its delivery branch in its
-delivery repository (for a server thread, whose target is a placeholder, the
-repository those operations ran in). The merge counts from the thread's own
+`settledDays` cleanup. The older causes `marked-done` and `finished-report`
+are kept for history. An agent can explicitly request settlement through
+`octant_threads` under the [same refusals as a person](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads).
+**Un-settle** or a new message brings a settled conversation back. A Work
+thread with a legacy Done mark requires **Reopen** first.
+
+The host reads a Code thread's own pull requests from cached evidence, using
+its recorded operations or the matching repository and branch. The merge counts from the thread's own
 evidence, or as the Pull requests refresh cache records it, since a merge made
 outside Octant reaches that cache and not the thread's history. A pull request a
 tool call of the thread only touched (reviewed, commented on, or merged for
 another thread) is linked to the thread, but its merge delivers nothing here and
 does not settle the thread. Both are cached reads; the host makes no GitHub call
-for this. An opened pull request, a
-finished investigation and a local commit are Done on the board but do not
-settle the thread by themselves: a merge or the agent's finished report is the
-evidence that the work is over. The host checks every
+for this. The host checks every
 two minutes and leaves alone a coordinator, a thread whose child work is still
 running or unread, and a thread whose finished turn left a decision for the
 person. It records on the thread every merged pull request it has accounted
@@ -1616,28 +1639,15 @@ Settled until a pull request merges that is not on that list. Pull request
 numbers order creation, not merging, so a lower number merging later still
 counts, and a merge one cache drops while another still shows (a GitHub
 sign-out empties the refresh cache) never reads as new. A thread whose turn runs or waits on the person, including an agent's
-approval that outlived a restart, keeps its row: Mark done still marks it, and
-the host tries again on its next pass. Settling never marks a thread Done;
-with the master switch off, or the rule for the event off, nothing settles on
-its own for it and the host reads nothing.
+approval that outlived a restart, keeps its row. The host checks again on
+its next pass.
 
-**The host does not settle a thread that holds an open follow-up suggestion**
-(maintainer request, 2026-11-29), because a thread left the list as soon as its
-work merged while its next step still waited. A suggestion is open while it is
-in the latest reply's set and the person has neither started it as a thread of
-its own nor dismissed the set; the predicted next message is not a suggestion, and a later reply
-replaces the set. This holds both of the host's own passes, finished report and
-merged pull request, and no other way of settling: a person's Settle and **Mark
-done** settle at once. Dismissing is journaled on the thread, so it reaches
-every window and survives a restart. When the person dismisses the set, or
-starts the last open suggestion as a thread of its own, the host looks again at
-once through the same settle path and rules: a merge the thread has not accounted for settles it, and so does a
-fresh finished report whose turn is still the latest one and completed, unless
-the thread has been settled since that report, which means the person brought it
-back. **Use prompt** puts a suggestion in this thread's composer, so the work
-goes on here: the suggestion stays open, and keeps holding the host's own
-settle, merge pass included, until the next reply replaces the set; the host
-does not look again for it.
+**Open follow-up suggestions** hold automatic settlement. The hold lasts
+until the person starts or dismisses the last suggestion, dismisses the set,
+or a later reply replaces it. The host rechecks eligible pull requests when
+the last suggestion closes. Using a suggestion as a draft keeps it open.
+The predicted next message never holds settlement. Dismissal is journaled
+and a person can always request Settle subject to the ordinary activity checks.
 
 A settled thread shows "Settled 19m ago" with an **Un-settle** button above its
 composer in Chat, Work and Code; a Work task marked Done shows its Done banner
@@ -1664,17 +1674,13 @@ has the row menu's item as its keyboard path, and the drag has no animation of
 its own to still under reduced motion.
 
 **Undo** (maintainer decision, 2026-11-26). Every sidebar state change the host
-accepts offers **Undo** in a notice for five seconds: pin, unpin, Settle, Mark
-done, Un-settle or Reopen, snooze and wake, Archive and Restore, whether it
-came from the row menu, a drag, the palette, the Archive page or an archived
-thread's notice. Undo is a new person command, never a rewrite: it sends
-the inverse command (Un-settle for a Settle or Mark done, the one for a Settle
-marked as its Undo so the row keeps its place and age; Mark done again for a
-reopened thread that was marked Done; Wake for a snooze), and the host may
-refuse it like any other, its sentence then showing. Mark done on a thread that
-was already settled is undone by Reopen, then Settle, and then Pin if the
-thread had been pinned (since Settle clears the pin); any refused step stops
-there. Undoing a wake restores an indefinite snooze or a time still ahead.
+accepts offers **Undo** in a notice for five seconds: pin, unpin, Settle, Un-settle or Reopen, snooze and wake, Archive and Restore, whether it
+came from the row menu, a drag, the palette, a page that lists the finished
+thread, the Archive page or an archived thread's notice. Undo is a new person command, never a rewrite: it sends
+the inverse command (Un-settle for a Settle, the one for a Settle
+marked as its Undo so the row keeps its place and age; the old Done mark put
+back on a reopened thread that carried one; Wake for a snooze), and the host may
+refuse it and explain why. Undoing a wake restores an indefinite snooze or a time still ahead.
 If the time has passed, the thread stays awake and the notice says so.
 A newer change replaces the notice.
 
@@ -1683,7 +1689,7 @@ The confirmation explains that a pinned thread won’t settle from inactivity.
 Undo uses the original computer, mode and thread ID, the previous pin and
 the version the host returned. A batch takes back only pins that changed.
 Undo of a Settle reopens at the Settle version and restores a previous pin
-at the returned reopen version. Undo of Mark done or Reopen also restores a
+at the returned reopen version. Undo of Reopen also restores a
 previous pin if the host dropped it. Each step uses the version returned by
 the preceding step. Never substitute a newer version. A refusal
 or lost access stops that thread's Undo. Refresh the list and say what
@@ -1722,10 +1728,7 @@ threads the host accepted, in the order the sidebar draws them, restoring a pin 
 its thread's reopen. A refused inverse stops that thread's remaining steps, and
 its sentence shows. When the host refuses every thread there is no Undo.
 
-**Settled** is the only name people see for this state, beside the board's
-Done: the sidebar group, the row-menu actions (**Settle**, **Un-settle**), the
-Review page action, the Settings rows and the host's refusal sentences all use
-it. It is a name only.
+**Settled** is the name used across the sidebar, menus, Review and Settings.
 The stored `completedAt` field, the `complete-*-thread` commands, the
 `completedThreadArchiveAfterDays` setting and the `thread-completed` end reason
 keep their names, and it is a different state from a Work thread marked Done.
@@ -1735,7 +1738,7 @@ The **Review page** lists the threads waiting for review, by one predicate
 (`isWaitingForReview`: unread, not working, not on a shelf), so every count of
 them and the page's rows never disagree. Empty, it says so in those terms, "No
 unread finished threads": a thread a person has opened leaves this list and
-still stands under Finished on the Board until it is marked done. A Code thread's
+still stands under Finished on the Board until it is settled. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and
@@ -1881,12 +1884,61 @@ renderer never receives a host path, every open is authorized again, scripts,
 remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
+In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
+**Document** offers the connected accounts. Choosing one opens its files
+or primary mailbox. A search stays with that account and folder. Mail is plain
+text, attachments open read-only and a linked attachment requires separate
+Files access. The reader can open a Google paragraph, cell range or slide shape
+and edit that selection where allowed. **Save** applies one change to the
+original. On conflict, show the current selection beside the proposed change
+when access still permits. **Save a copy…** requires a name and an authorized
+destination that supports the displayed format. **Check result** checks an
+unconfirmed operation without sending it again. Every field keeps a visible
+label, an unavailable **Create copy** or **Create document** names what it
+waits for, and a pane with nothing to list says so in its middle: an empty
+folder or mailbox, a search with no match and its **Clear search**, or a
+listing that could not be loaded. While account names are hidden, each
+account is numbered and its own name is revealed on the line under it.
+Changing the active pane, binding or grant retires the previous view. Cloud
+documents stay out of Canvas, artifacts and replicas.
+
+For Google Docs and Slides, show the opened paragraph number or shape ID
+with its text. Explain that page or slide layout and formatting are omitted.
+Keep the opened text in place while another address is typed. Only **Open
+selection** or Enter in the address field requests that selection. In the
+read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
+the selection without moving focus.
+
+For OneDrive files and mail attachments, show the byte count and read-only
+status. Show plain text only for valid UTF-8 up to 65,536 bytes without a
+null character. Otherwise say the preview is unavailable. Keep markup and
+links inert. Never start a browser session or fetch external content to
+fill in a preview. Let Tab reach the text and Shift+Tab return to the
+controls. Wrap long lines and scroll within the reading area. With the
+plain-text preview focused, Home and End move to its first and last lines.
+
+Show an opened Google Sheets range as a read-only table. Use only the
+returned anchor and text. Typing another address or moving between cells
+does not open a selection. Keep the original column letters and row numbers,
+including empty cells. The host pads empty cells and refuses embedded tabs
+and line breaks. Require the exact row and column counts of one bounded A1
+rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
+and show the available text without assigning addresses. Show formulas as
+entered. Never calculate them or follow links.
+
+Use the [workbook controls](workspace-presentation.md#content-tabs)
+for keyboard navigation and reading the full selected value. Keep the table
+on the opened version. Where editing is already available, **Edit as text**
+reveals the separate proposal. On conflict the table shows the current
+version beside the retained proposal. A single cell keeps its formula field.
+
 In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 `.pdf` file in Files or following a citation the host places in the same
 authorized folders opens **Document** beside the conversation. **Open in tab**
-uses the same opaque target in a workspace preview. Each view is read-only
-and uses the existing bounded viewers, fidelity notices and permitted native
-handoffs. The host checks content independently of the file extension.
+uses the same opaque target in a read-only workspace preview. Both views
+use the existing bounded viewers, fidelity notices and permitted native
+handoffs. The Work dock also offers [local Office edits](#editing-local-office-files).
+The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
 For a local PDF, use the [optional first-chunk source](host-reads-and-commands.md#local-pdf-pages)
@@ -1951,6 +2003,29 @@ Do not expand a sheet to fit a pane. Send only the counts or an unsupported
 marker on the first row window of that worksheet, within the existing chunk
 and render limits. Prefer cell data if the hint cannot fit.
 
+In local Document, read merged cells only from the worksheet's own
+`mergeCells` list. Accept inclusive, ordered A1 rectangles inside the
+decoded rows and columns. Keep the original rows and send optional ranges
+on the first window only. Check the actual count against any declared
+count. Limit each sheet to 1,024 ranges covering at most 16,384 cells.
+Ranges sharing rows, even through a chain of other ranges, may span at
+most 32 consecutive rows together so scrolling stays bounded.
+
+Show separate cells and explain the fallback for a malformed or over-limit
+list, an overlap, a span across a frozen edge, an incomplete range in the
+delivered grid or a second value, formula or error inside a range. Reserve
+cell data, formula details and pane counts for all windows of every sheet
+before spending any bytes on merge ranges or an unsupported marker.
+Send the marker when only it fits. The workbook fidelity notice
+also warns that merged cells may differ.
+
+Select a merged cell as one range. Use its top-left value, date, expression
+and result status. Show its full address in the formula bar and **Quote**.
+Check the whole range against both manifests and quote the content once.
+Arrows leave the range at its edge. Home, End and page moves that land
+inside a range select it. Page Down clears the bottom edge when ten rows
+would leave the selection unchanged.
+
 For local Document previews, use the workbook's 1900 or 1904 date system
 (1900 when omitted). Read the cell's number format only from the workbook's
 internal styles part. Show recognizable calendar dates as `YYYY-MM-DD`,
@@ -1977,7 +2052,7 @@ internal notes part linked by the current slide.
 
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-Word structure, formula details, frozen panes, slide table ranges and speaker notes travel
+Word structure, formula details, frozen panes, merged cells, slide table ranges and speaker notes travel
 only in authorized local file chunks, including on a cache hit. They use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the
@@ -2237,8 +2312,8 @@ regions. Code keeps its file editor and adds a file breadcrumb and a Problems
 list whose rows reveal the reported range in the current file.
 
 Work edits apply only to existing ordinary files, including files in an
-approved extra folder. Saved artifact versions, attachments, PDFs, office
-formats and images retain their viewers and external handoffs. Text source is
+approved extra folder. Saved artifact versions, attachments, PDFs and
+images retain their viewers and external handoffs. Text source is
 loaded in full through an independently authorized source route; preview chunks
 may be normalized or truncated and are never editable source. A local window
 may manually save inside the current Work Project at its existing access level;
@@ -2396,6 +2471,46 @@ comparison. Apply replacement to draft is allowed only while the complete draft
 still equals the captured baseline and the editor is writable; it writes no
 file. Save remains the explicit disk write.
 
+### Editing local Office files
+
+In **Document** beside the active local Work thread, choose **Edit** for the
+selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
+current PowerPoint slide. For a slide, choose a title or body line. Review
+the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
+the change. **Cancel** discards it. Escape keeps a changed proposal open.
+The proposal lives only in that dialog. A preview refresh keeps it and
+disables saving against changed content. A reconnect keeps the proposal
+for the same file, thread and binding, with Save disabled until a fresh
+transcript snapshot confirms recovery, including on an idle thread. Refreshing
+available accounts also keeps the proposal. Wait for the same authorized
+local preview before enabling Save again. Offer **Retry preview** in the
+dialog after a retryable failure. Leaving the file or thread or losing edit
+access clears the proposal. Switching to Plan still allows quoting.
+On a save conflict show the current value at the same position when available.
+Keep the proposal available to copy and never automatically replay a save.
+
+The existing Work source route reads the complete editable text separately
+from the preview. Require the same package digest as the view and match by
+position, including repeated text. In Word, compare every projected line
+with the complete body preview. A compatibility branch can shift paragraph
+positions even when both positions have identical text. Refuse a mismatch.
+Limit both the file and its text to 5 MiB.
+The host requires a regular single-link file, the active local window and
+thread, a current Project binding and an authorized folder. Refuse Plan,
+including a running Plan turn, Done and recorded artifacts. Code, expanded
+tabs and paired devices have no such editor.
+
+Use the [structural checks below](#legacy-work-office-revisions) even for a
+simple file. Never rebuild an ordinary file from plain text. Preserve the
+cell type and formulas, clear cached formula results across the workbook and
+request recalculation on open. Unsupported changes leave the original intact.
+Serialize by canonical path across windows, since a successful save changes
+file identity. Bind the source revision to the window, pane, thread, Project,
+physical folder and file, opaque target, change time and bytes. Stage a
+sibling file, recheck the source and authority at publication, then refresh
+the preview on success. This manual save adds no journaled artifact, backup
+or recovery store. A structural check cannot guarantee native layout.
+
 ### Legacy Work Office revisions
 
 The legacy `revise-artifact` request supplies the complete text view of an
@@ -2409,7 +2524,15 @@ presentations use 16:9 slides with editable title and body shapes.
 A richer file may still admit a narrow edit. The host matches the text to
 existing positions and patches only the corresponding XML in memory.
 
-- **Word** keeps paragraph order, including paragraphs in table cells.
+- **Word** matches each line to a body paragraph in document order, counting
+  empty paragraphs and those inside tables. A table can nest directly in a
+  cell. The text view cannot identify a merged cell's visible boundaries
+  or the controls around its contents. A nested edit therefore requires
+  a direct path through a row and an unmerged cell at each level, without
+  wrappers such as content controls. Inspect table, row and cell properties
+  through compatibility alternatives and extension wrappers. A tracked change
+  in any alternative protects its contents, including nested tables. Other
+  paragraphs and sibling rows keep their own rules.
   Each changed paragraph must have exactly one stretch of text that can
   account for the edit. Adjacent plain text runs count as one stretch when
   their run properties are byte-for-byte identical or all absent. The host
@@ -2421,13 +2544,18 @@ existing positions and patches only the corresponding XML in memory.
 - **Excel** uses the existing CSV view of the first visible, first-listed
   worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
   inline or shared strings, numbers within Excel's precision and range,
-  and booleans of the same type. The CSV view includes all visible text runs
-  and excludes phonetic annotations. Preview and revision normalize literal
-  XML line endings before decoding character references. A change to
+  and booleans of the same type. For boolean cells the CSV view shows
+  `TRUE` for `1` or `true` and `FALSE` for `0` or `false`. As in Document,
+  missing or empty values stay blank, including formula results. Other
+  boolean values prevent decoding the CSV view and revising the file.
+  The CSV view includes all visible text runs and excludes phonetic
+  annotations. Preview and revision normalize literal XML line endings
+  before decoding character references. A change to
   formatted text must fit one unambiguous stretch of runs with byte-identical
   or absent `rPr` properties. The host checks supported font attributes
   and their values, keeps each run and marks new edge spaces for
-  preservation. Text starting with `=` stays text.
+  preservation in both runs and plain inline strings. Text starting
+  with `=` stays text.
   The host checks references on every sheet before it reuses or adds a
   shared string. It splits off an edited copy when another cell needs the
   original. Later splits can reuse unreferenced, supported entries without
@@ -2436,6 +2564,9 @@ existing positions and patches only the corresponding XML in memory.
   references, text and formatting. The host refuses changes across styles, ambiguous
   insertions, edits to phonetic strings, unsupported run properties, formulas,
   cached results or grid structure, and edits on a sheet with table definitions.
+  Check membership in merged ranges against the worksheet itself, including
+  the top-left cell, even when a preview has no room for range metadata.
+  Reject nested formula or layout alternatives that the host cannot account for.
   The host clears cached formula values and nonnumeric result types on every
   sheet and requests full recalculation on open. A cleared result is missing,
   even when the old formula value was an error. Literal errors and cell styles
@@ -2443,11 +2574,21 @@ existing positions and patches only the corresponding XML in memory.
   formulas and unsupported dependencies block the edit. This includes formula
   cells with metadata references whose cached data the host cannot invalidate.
   Charts and pivot data are preserved without refreshing their own caches.
-- **PowerPoint** follows presentation order. Each changed paragraph in a
-  title, centered title or body placeholder must have one unambiguous stretch
-  of text that can account for the edit. Adjacent plain runs count as one
-  stretch when their `a:rPr` properties are byte-for-byte identical or all
-  absent. The host keeps each run and its formatting. It refuses changes to
+- **PowerPoint** follows presentation order. Keep slides with no projected
+  text in their original positions. The legacy Markdown view adds a synthetic
+  heading. Omit that heading in the file editor so a real title of “Untitled”
+  stays distinct and editable.
+  A title or centered title supplies
+  the heading. Each nonempty paragraph in a subtitle (`subTitle`) or body
+  placeholder supplies one `-` line in slide shape order. An empty subtitle
+  takes no line, even if its shape has no text body. Grouped text and text
+  containing line breaks remain read-only. A line break inside a text run
+  appears as a space in the text view. The host matches lines
+  by position and keeps each placeholder's type and formatting.
+  Each changed paragraph must have one unambiguous stretch of text that can
+  account for the edit. Adjacent plain runs count as one stretch when their
+  `a:rPr` properties are byte-for-byte identical or all absent. The host
+  keeps each run and its formatting. It refuses changes to
   text-locked shapes, shapes with character-range animations and paragraphs
   with fields or line breaks. Edits cannot cross styles, hyperlinks (including
   paragraph and text-body list defaults) or extensions. The slide count, masters, notes,
@@ -2456,7 +2597,9 @@ existing positions and patches only the corresponding XML in memory.
   the coordinates. Graphic frames keep `p:xfrm`.
 
 The patch path checks ZIP records and checksums, a bounded UTF-8 XML subset,
-part types, internal relationship targets and scoped identifiers. It rejects
+part types, internal relationship targets and scoped identifiers. The patcher
+uses transitional Office namespaces. Reject Strict OOXML namespaces, including
+mixed parts, so that aliases cannot hide elements from these checks. It rejects
 encrypted, signed, macro-bearing and unsupported protected packages, and
 refuses external relationships without following them. It copies untouched
 compressed entries, keeps the relationship and content-type parts intact,
@@ -2958,16 +3101,15 @@ group heading. The title opens the thread.
   Plan usage stays on its existing surfaces outside the Inbox.
 - <a id="inbox-finished"></a>**Finished.** The threads the Board lists under
   [Finished](workspace-presentation.md#board), from the Board's own read, so the
-  two never count different threads: a turn that ended and that nobody has marked
-  done (maintainer decision, 2026-12-23). The heading and the rows start on the
+  two never count different threads: a turn that ended in a thread that is not
+  settled (maintainer decision, 2026-12-23). The heading and the rows start on the
   page's left edge, under the title and the tabs. The heading has the state's mark, the
-  count and "Not marked done yet"; a row has the title, the Project and the age.
-  A row opens the thread, **Mark done** at its end marks it, and the context menu
-  offers both. Marking one reads the list again; a refusal keeps the row and says
-  why where thread notices are shown. The first 25 are drawn, then **Show all**.
+  count and "Not settled yet"; a row has the title, the Project and the age.
+  A row opens the thread, and **Settle** at its end
+  [puts it away](#settling-a-finished-thread). The first 25 are drawn, then **Show all**.
   A finished thread asks nothing, so it counts neither in the page's count, the
-  sidebar's and the rail's, nor on the dock badge. A Chat has no delivery to
-  confirm and is never listed here. A window that cannot read the Board has no
+  sidebar's and the rail's, nor on the dock badge. The Board holds no Chats, so
+  one is never listed here. A window that cannot read the Board has no
   such list and no Finished filter.
 
 ## Tool lifecycles
@@ -3048,7 +3190,7 @@ thread's own card floating alone.
 
 Agents opens on **Active work**. It lists unfinished work across Projects
 and computers this window already reaches. Agents stays available even
-when the Board plugin is off. The Board covers one host's delivery cards.
+when the Board plugin is off. The Board covers one host's threads.
 Home and the sidebar surface running threads. Inbox holds requests that
 need an answer. Active work follows the sidebar's Computer filter.
 When the person selects computers, it reads, lists and names only those
@@ -3059,15 +3201,13 @@ When the person selects computers, it reads, lists and names only those
   newest first, and say the Board's own state: the same derivation, the same
   marks and counts, and beside a title only what its group leaves out (what it
   asks, that it was cut off, that it is catching up). A heading with no row is
-  not drawn. A finished Work or Code thread of this computer offers **Mark done**
-  under the pointer or focus and in its context menu; another computer's threads
-  are marked done there. A
+  not drawn. A
   heading's count stands 8px after its name, as a Home section's does: at the far
   edge of a wide page it stood 1,000px from the word it counts. A row
   is a thread, a coordinator, a subagent under the thread it works for, or a
-  thread whose routine run has not ended. A coordinator delivers nothing, so no
-  delivery evidence ever files it. A Chat thread, which has no board, is a row
-  only while it runs or waits on the person. Settled, archived and Done threads
+  thread whose routine run has not ended. A coordinator is never listed as
+  Finished: its turns end while its workers go on. A Chat thread, which has no board, is a row
+  only while it runs or waits on the person. Settled and archived threads
   are not rows, and neither is a routine run that has no thread yet, which
   Automations lists.
 - **Facts**: under a group's heading, which has the state's mark, a row leads
@@ -3108,13 +3248,17 @@ When the person selects computers, it reads, lists and names only those
   feed; a row opens the thread in its mode, in the workspace already shown, so
   opening the thread that is open keeps its draft and staged attachments. The
   phone has no such list.
+- **Settling.** A finished thread of this computer carries **Settle**
+  ([where it is listed](#settling-a-finished-thread)). A run, another computer's
+  row and the paired browser's list have none.
 
 ## Boards and integrations
 
-The desktop **Board** combines the host's Work and Code cards in one
-set of lanes: Needs you, Working, Finished, Waiting, Paused and Done
+The optional desktop **Board** combines the host's Work and Code cards in one
+set of lanes: Needs you, Working, Finished, Waiting and Paused, and Settled
+while a thread carries an old Done mark
 ([Board](workspace-presentation.md#board)). The same Board opens
-over an older Chat. Chat threads have no delivery state and appear in
+over an older Chat. Chat threads are not on the Board. They appear in
 Home, Inbox and To review as applicable. The host decides each card's
 status. Dragging cannot move a thread between columns. Only Code cards
 with a live plan show a plan progress count, calculated on read.
@@ -3160,19 +3304,13 @@ deleted, and the host keeps deriving the board data and status policy
 ([`threadBoardPolicy`](../../packages/domain/src/threadBoardPolicy.ts)) because the
 thread rows, the dock overview, the planner board read, the sibling-thread
 tools and side tasks read the same projections. Turning the plugin on again
-brings the Board back with no migration. A person marks a Work thread Done with **Mark done** in the
-add menu under attach, with no confirmation, and the card moves to Done and
-stays there until **Reopen** undoes it in one click (with **Settle threads
-automatically** and its **When you mark it Done** rule on, the default, the thread also settles and leaves the
-board, as [Thread visibility and completion](#thread-visibility-and-completion)
-describes); a Code thread reaches Done by its objectively satisfied
-delivery target, or when a person marks it Done whatever that target says,
-which is recorded as the person's override. An agent never marks a thread Done
-(maintainer request, 2026-11-12). While a Work task is marked, its composer
-says so and carries the Reopen button. A Code thread is marked with **Mark
-done** in its row's menus in the sidebar, where **Reopen** takes its place
-once it is marked
-([Architecture: modes](../architecture.md#modes-chat-work-and-code)). Code also has a Project-scoped Pull requests workspace that
+brings the Board back with no migration. The sidebar starts with Board and
+To-dos under More. Each can be shown on its own. A running turn, request or
+decision stays visible regardless of historical completion evidence.
+The current branch and base tell a person where changes go. They never
+decide whether the work meets the person's request.
+
+Code also has a Project-scoped Pull requests workspace that
 lists active open and draft pull requests from authorized connected Code
 Projects. The same cached read backs the right dock's Pull requests tool and
 each Code thread's Environment group, scoped to the active Code thread's
@@ -3429,8 +3567,8 @@ terminal, a child run) keeps the thread under Working. A card with no listed
 request is drawn as before. A thread whose latest finished turn closed with a
 decision files under Needs you with the decision-pending reason and carries the
 decision row; awaiting-input keeps meaning a live request on an open turn, and
-a thread with both shows the live request. A decision never moves a thread out
-of Done, changes no priority, and completes nothing. A thread with several requests shows the oldest
+a thread with both shows the live request. A decision changes no priority and
+completes nothing. A thread with several requests shows the oldest
 the host still lists (a refused one it has dropped shows only while nothing
 newer waits) and **+N more waiting**, which opens the thread. Answers use each mode's existing command
 through the listed handle and hold no new authority. A refused answer shows one
@@ -5411,6 +5549,28 @@ only, with no telemetry and no copy kept by the shell.
   reaches it under the read authority of its window and sees only a terminal
   that window owns. Project terminals are unchanged: their output is never
   journaled and a window reads it from the host's transcript by offset.
+- **Copy from a terminal program.** In the desktop app and browser, a program
+  may write plain text to this device's clipboard with OSC 52 while its
+  interactive terminal holds keyboard focus in the visible, focused window.
+  Only a complete request received during that focus counts. Losing focus,
+  clearing the view, switching shells or leaving interactive mode drops a
+  partial request. No clipboard query gets a reply.
+  The host marks only new Code terminal output from its running observer
+  with `live: true`. An append can also be part of a replay, so unmarked
+  frames (including older hosts), replacements and the journal never copy.
+  An empty program-name update at the same offset preserves a partial
+  request. Reconnecting drops it even if there is no output to catch up on.
+  A Project terminal accepts new reads after attach and skips the catch-up
+  after a failed read. Even a new shell's opening may answer terminal
+  questions without changing the clipboard.
+  The default selection and `c` accept up to 32 KiB (32,768 bytes) of
+  decoded UTF-8 text. This leaves room for canonical base64 and the OSC
+  delimiters within a single 64 KiB live frame. Empty, NUL-containing,
+  malformed or larger requests do nothing. Octant drops further requests
+  while a write is pending so they cannot run later after focus moves.
+  A denied or unavailable clipboard stays silent. The renderer never reads
+  it for a program or sends the decoded text or a clipboard error to the
+  shell, host or logs.
 - **Links in terminal output.** A terminal finds `http` and `https`
   addresses and file paths in each line of output, a line that wrapped across
   rows read as one, with a `:line`, `:line:column`, `(line,column)` or

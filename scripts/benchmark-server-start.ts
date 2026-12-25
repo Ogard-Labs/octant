@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { chmod, cp, mkdtemp, rm, stat } from "node:fs/promises";
+import { chmod, cp, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { arch, cpus, loadavg, release, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
@@ -17,6 +17,10 @@ import { setTimeout as delay } from "node:timers/promises";
 // Adding `--primed` copies the store once, starts it twice to prime it, and
 // then times every later start of that same copy: the second and later starts
 // a person sees after the first start of a new build.
+// --idle observes the last measured host after startup. No health checks or
+// other traffic during the sample. With --primed, follow that early window
+// with two uninterrupted minutes to separate launch catch-up from idle work.
+const idle = process.argv.includes("--idle");
 const flagIndex = process.argv.indexOf("--data-folder");
 const seededFolder = flagIndex === -1 ? undefined : process.argv[flagIndex + 1];
 const primed = process.argv.includes("--primed");
@@ -25,6 +29,7 @@ const positional = process.argv
   .filter(
     (argument, index) =>
       argument !== "--primed" &&
+      argument !== "--idle" &&
       (flagIndex === -1 || (index + 2 !== flagIndex && index + 2 !== flagIndex + 1)),
   );
 const count = Number(positional[0] ?? "15");
@@ -41,7 +46,7 @@ if (
   (primed && seededFolder === undefined)
 ) {
   throw new Error(
-    "Usage: bun scripts/benchmark-server-start.ts [count 1-30] [dist] [node] [--data-folder folder [--primed]]",
+    "Usage: bun scripts/benchmark-server-start.ts [count 1-30] [dist] [node] [--data-folder folder [--primed]] [--idle]",
   );
 }
 if (seededFolder !== undefined) {
@@ -81,7 +86,7 @@ try {
     const later: Sample[] = [];
     for (let index = 0; index < count; index += 1) {
       const loadAverage = loadavg()[0];
-      const sample = await start(copy);
+      const sample = await start(copy, idle && index === count - 1);
       later.push(sample);
       console.log(JSON.stringify({ index: index + 1, loadAverage, ...sample }));
     }
@@ -94,7 +99,7 @@ try {
       // The copy keeps the seeded folder's mode, usually 0755, and the host
       // refuses a data folder other users can reach ("unsafe-mode").
       await chmod(copy, 0o700);
-      seeded.push(await start(copy));
+      seeded.push(await start(copy, idle && index === count - 1));
       await rm(copy, { recursive: true, force: true });
     }
     console.log(JSON.stringify({ summary: { seededFirstStart: summarize(seeded) } }));
@@ -108,7 +113,7 @@ try {
       const coldDirectory = join(root, `cold-${index}`);
       cold.push(await start(coldDirectory));
       await rm(coldDirectory, { recursive: true, force: true });
-      cached.push(await start(cachedDirectory));
+      cached.push(await start(cachedDirectory, idle && index === count - 1));
     }
     console.log(JSON.stringify({ summary: { cold: summarize(cold), cached: summarize(cached) } }));
   }
@@ -126,7 +131,52 @@ interface Sample {
   readonly rssMiB: number;
 }
 
-async function start(dataDirectory: string): Promise<Sample> {
+function residentMiB(pid: number) {
+  const rss = Number(
+    execFileSync("/bin/ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" }).trim(),
+  );
+  if (!(rss > 0)) throw new Error("Host resident memory unavailable");
+  return rss / 1024;
+}
+
+async function observeIdle(pid: number, durationMs: number) {
+  const ticks =
+    process.platform === "linux"
+      ? Number(execFileSync("getconf", ["CLK_TCK"], { encoding: "utf8" }))
+      : undefined;
+  // Linux ps rounds down to whole seconds. Read user and system ticks (fields
+  // 14 and 15) after the parenthesized process name. macOS ps has hundredths.
+  async function cpuMs() {
+    if (ticks !== undefined) {
+      const stat = await readFile(`/proc/${pid}/stat`, "utf8");
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      return ((Number(fields[11]) + Number(fields[12])) * 1000) / ticks;
+    }
+    const time = execFileSync("/bin/ps", ["-o", "time=", "-p", String(pid)], { encoding: "utf8" });
+    return (
+      time
+        .trim()
+        .split(":")
+        .reduce((seconds, part) => seconds * 60 + Number(part), 0) * 1000
+    );
+  }
+  const startMiB = residentMiB(pid);
+  const before = await cpuMs();
+  const start = performance.now();
+  await delay(durationMs, undefined, { signal: controller.signal });
+  const usedMs = (await cpuMs()) - before;
+  const elapsedMs = performance.now() - start;
+  if (!Number.isFinite(usedMs) || usedMs < 0) throw new Error("Invalid host CPU sample");
+  return {
+    elapsedMs,
+    cpuMs: usedMs,
+    percentOfCore: (100 * usedMs) / elapsedMs,
+    startMiB,
+    endMiB: residentMiB(pid),
+  };
+}
+
+async function start(dataDirectory: string, measureIdle = false): Promise<Sample> {
   const port = await freePort();
   controller.signal.throwIfAborted();
   const started = performance.now();
@@ -169,10 +219,18 @@ async function start(dataDirectory: string): Promise<Sample> {
       await delay(5);
     }
     const readyMs = performance.now() - started;
-    const rssKiB = Number(
-      execFileSync("/bin/ps", ["-o", "rss=", "-p", String(child.pid)], { encoding: "utf8" }).trim(),
-    );
-    return { readyMs, rssMiB: rssKiB / 1024 };
+    const rssMiB = residentMiB(child.pid);
+    if (measureIdle) {
+      // Keep the early sample comparable with prior runs. The first background
+      // sweeps start ten seconds after binding, during this window.
+      await delay(5_000, undefined, { signal: controller.signal });
+      const idleHost = await observeIdle(child.pid, 30_000);
+      const sustainedIdleHost = primed ? await observeIdle(child.pid, 120_000) : undefined;
+      if (child.exitCode !== null || child.signalCode !== null)
+        throw new Error("Host exited during idle measurement");
+      console.log(JSON.stringify({ idleHost, sustainedIdleHost }));
+    }
+    return { readyMs, rssMiB };
   } finally {
     const forceStop = setTimeout(() => child.kill("SIGKILL"), 3_000);
     try {

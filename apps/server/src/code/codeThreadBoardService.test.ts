@@ -17,18 +17,18 @@ import {
   type CodeThread,
   type CodeThreadId,
 } from "@octant/contracts";
+import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
 import {
   CodeThreadMetadataService,
-  type CodeGithubMetadataObservation,
-  type CodeGitWorktreeObservation,
   type CodeThreadOperationHistory,
 } from "./codeThreadMetadataService";
 import {
   boardRuntimeActivityFromWorks,
   CodeThreadBoardService,
+  latestCodeTurnEnded,
   threadListBoardCards,
   threadListBoardEntries,
   type CodeBoardOutsideContentSource,
@@ -128,55 +128,12 @@ const branchHead = decodeCodeCheckoutHead({
   oid: "a".repeat(40),
 });
 
-function gitObserved(
-  overrides: Partial<Extract<CodeGitWorktreeObservation, { status: "observed" }>> = {},
-): CodeGitWorktreeObservation {
-  return {
-    status: "observed",
-    path: "/home/ubuntu/wt/thread",
-    head: branchHead,
-    changedPathCount: 0,
-    stagedCount: 0,
-    committedAhead: 0,
-    workingTreeClean: true,
-    insertions: 0,
-    deletions: 0,
-    ...overrides,
-  };
-}
-
-function githubObserved(
-  overrides: Partial<Extract<CodeGithubMetadataObservation, { status: "observed" }>> = {},
-): CodeGithubMetadataObservation {
-  return {
-    status: "observed",
-    pullRequest: null,
-    checks: "unknown",
-    review: "unknown",
-    ...overrides,
-  };
-}
-
-// A metadata service whose Git/GitHub/history observations depend on threadId so
-// each fixture thread resolves to a deterministic delivery satisfaction.
+// Match the host. The board reads the journal and the checkout identity
+// without refreshing each checkout or contacting a forge.
 function metadataService() {
-  const git = {
-    observe: vi.fn((input: { threadId: unknown }): CodeGitWorktreeObservation => {
-      if (input.threadId === ids.done)
-        return gitObserved({ committedAhead: 1, workingTreeClean: true });
-      return gitObserved();
-    }),
-  };
-  const github = {
-    observe: vi.fn((input: { threadId: unknown }): CodeGithubMetadataObservation => {
-      if (input.threadId === ids.waiting) return { status: "unavailable" };
-      return githubObserved();
-    }),
-  };
-  const history = {
-    read: vi.fn((): CodeThreadOperationHistory => ({ status: "ok", frames: [] })),
-  };
-  return new CodeThreadMetadataService({ git, github, history });
+  return new CodeThreadMetadataService({
+    history: { read: () => ({ status: "ok", frames: [] }) },
+  });
 }
 
 function runtimeSource(
@@ -216,7 +173,7 @@ function service(options: {
 }
 
 const allThreads: readonly CodeBoardThread[] = [
-  boardThread({ thread: thread({ id: ids.done, outcomeKind: "local-implementation" }) }),
+  boardThread({ thread: { ...thread({ id: ids.done }), markedDoneAt: decodeTimestamp(now) } }),
   boardThread({
     thread: thread({
       id: ids.waiting,
@@ -341,7 +298,7 @@ describe("CodeThreadBoardService derivation", () => {
       runtime: (threadId) =>
         threadId === ids.executing
           ? { executing: true, awaitingInput: false, interrupted: false }
-          : { executing: false, awaitingInput: false, interrupted: false },
+          : { executing: false, awaitingInput: threadId === ids.waiting, interrupted: false },
     });
 
     const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
@@ -432,7 +389,6 @@ describe("CodeThreadBoardService derivation", () => {
     };
     const entry = boardThread({ thread: thread({ id: ids.ready, outcomeKind: "opened-pr" }) });
     const metadata = new CodeThreadMetadataService({
-      git: { observe: () => ({ status: "unavailable" }) },
       history,
     });
     const runtime = runtimeSource();
@@ -454,8 +410,8 @@ describe("CodeThreadBoardService derivation", () => {
       number: 18,
     });
     expect(card.githubFreshness).toBe("stale");
-    expect(card.status).toBe("waiting");
-    expect(card.statusReason).toBe("delivery-waiting");
+    expect(card.status).toBe("ready");
+    expect(card.statusReason).toBe("idle-unmet-delivery");
     const [phone] = threadListBoardCards(
       [entry],
       (thread) => metadata.threadListFields(thread, history.read),
@@ -510,9 +466,8 @@ describe("CodeThreadBoardService derivation", () => {
     const card = cardFor(view.cards, ids.done);
     expect(card.followUp).toBe(true);
     expect(card).not.toHaveProperty("unread");
-    // Delivery is objectively satisfied, so it is Done despite follow-up.
-    expect(card.status).toBe("done");
-    expect(card.statusReason).toBe("delivery-satisfied");
+    expect(card.status).toBe("ready");
+    expect(card.statusReason).toBe("idle-unmet-delivery");
   });
 
   it("names a specific reason for Ready, In Progress, Waiting, and Done", async () => {
@@ -521,17 +476,17 @@ describe("CodeThreadBoardService derivation", () => {
       runtime: (threadId) =>
         threadId === ids.executing
           ? { executing: true, awaitingInput: false, interrupted: false }
-          : { executing: false, awaitingInput: false, interrupted: false },
+          : { executing: false, awaitingInput: threadId === ids.waiting, interrupted: false },
     });
 
     const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
     expect(cardFor(view.cards, ids.done).statusReason).toBe("delivery-satisfied");
     expect(cardFor(view.cards, ids.executing).statusReason).toBe("executing");
-    expect(cardFor(view.cards, ids.waiting).statusReason).toBe("delivery-waiting");
+    expect(cardFor(view.cards, ids.waiting).statusReason).toBe("awaiting-input");
     expect(cardFor(view.cards, ids.ready).statusReason).toBe("idle-unmet-delivery");
   });
 
-  it("files a thread with an open decision under Waiting, and keeps a satisfied one Done", async () => {
+  it("keeps decisions visible even on previously marked threads", async () => {
     const board = service({
       threads: allThreads,
       runtime: () => ({
@@ -547,8 +502,8 @@ describe("CodeThreadBoardService derivation", () => {
     expect(ready).toMatchObject({ status: "waiting", statusReason: "decision-pending" });
     expect(ready.blockingReason).toBe("Asked you to decide how to continue.");
     expect(cardFor(view.cards, ids.done)).toMatchObject({
-      status: "done",
-      statusReason: "delivery-satisfied",
+      status: "waiting",
+      statusReason: "decision-pending",
     });
   });
 
@@ -568,13 +523,14 @@ describe("CodeThreadBoardService derivation", () => {
     expect(cardFor(view.cards, ids.executing).statusReason).toBe("executing");
   });
 
-  it("does not describe a stopped thread's waiting delivery as a check in progress", async () => {
+  it("does not invent a blocker when GitHub is unavailable", async () => {
     const board = service({ threads: allThreads });
 
     const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
     const waiting = cardFor(view.cards, ids.waiting);
     expect(waiting.executing).toBe(false);
-    expect(waiting.blockingReason).toBe("Not confirmed finished yet.");
+    expect(waiting.status).toBe("ready");
+    expect(waiting.blockingReason).toBeUndefined();
   });
 
   it("does not treat a completed model turn as Done when the delivery target is unmet", async () => {
@@ -589,13 +545,58 @@ describe("CodeThreadBoardService derivation", () => {
     expect(card.deliverySatisfaction).not.toBe("done");
   });
 
+  it("files a thread whose latest turn ran to its end as Finished, and never as Settled", async () => {
+    const board = service({
+      threads: allThreads,
+      runtime: (threadId) => ({
+        executing: threadId === ids.executing,
+        awaitingInput: threadId === ids.waiting,
+        interrupted: false,
+        latestTurnEnded: true,
+      }),
+    });
+
+    const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
+    const ended = cardFor(view.cards, ids.ready);
+    expect(ended).toMatchObject({
+      status: "waiting",
+      statusReason: "delivery-waiting",
+      deliverySatisfaction: "pending",
+    });
+    // Nothing holds it up, so the card names no blocker.
+    expect(ended.blockingReason).toBeUndefined();
+    expect(threadBoardGroup({ status: ended.status, reason: ended.statusReason })).toBe("finished");
+    // Live work, an ask and an old Done mark each outrank the ended turn.
+    expect(cardFor(view.cards, ids.executing).statusReason).toBe("executing");
+    expect(cardFor(view.cards, ids.waiting).statusReason).toBe("awaiting-input");
+    expect(cardFor(view.cards, ids.done).statusReason).toBe("delivery-satisfied");
+    expect(decodeCodeBoardView(view)).toEqual(view);
+  });
+
+  it("never files a coordinator whose turn ended as Finished", async () => {
+    const board = service({
+      threads: [boardThread({ thread: thread({ id: ids.ready }), withoutDelivery: true })],
+      runtime: () => ({
+        executing: false,
+        awaitingInput: false,
+        interrupted: false,
+        latestTurnEnded: true,
+      }),
+    });
+
+    const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
+    expect(cardFor(view.cards, ids.ready)).toMatchObject({
+      status: "ready",
+      statusReason: "idle-unmet-delivery",
+    });
+  });
+
   it("shows checkout or worktree and branch from the thread's checkout identity", async () => {
     const board = new CodeThreadBoardService({
       threads: {
         list: () => [boardThread({ thread: thread({ id: ids.ready, outcomeKind: "opened-pr" }) })],
       },
       metadata: new CodeThreadMetadataService({
-        git: { observe: () => ({ status: "unavailable" }) },
         history: { read: () => ({ status: "ok", frames: [] }) },
       }),
       runtime: runtimeSource(),
@@ -796,7 +797,7 @@ describe("CodeThreadBoardService filters", () => {
       runtime: (threadId) =>
         threadId === ids.executing
           ? { executing: true, awaitingInput: false, interrupted: false }
-          : { executing: false, awaitingInput: false, interrupted: false },
+          : { executing: false, awaitingInput: threadId === ids.waiting, interrupted: false },
     });
     return board.query(q);
   }
@@ -1032,6 +1033,20 @@ describe("boardRuntimeActivityFromWorks", () => {
       awaitingInput: true,
       interrupted: false,
     });
+  });
+
+  it("calls the latest turn ended only when it ran to its end", () => {
+    expect(latestCodeTurnEnded([])).toBe(false);
+    expect(latestCodeTurnEnded([work("test", "completed", 1)])).toBe(false);
+    expect(latestCodeTurnEnded([work("provider-turn", "completed", 1)])).toBe(true);
+    for (const state of ["running", "waiting", "failed", "interrupted"] as const) {
+      expect(
+        latestCodeTurnEnded([
+          work("provider-turn", state, 2),
+          work("provider-turn", "completed", 1),
+        ]),
+      ).toBe(false);
+    }
   });
 
   it("reports a running turn executing without a blocking reason", () => {

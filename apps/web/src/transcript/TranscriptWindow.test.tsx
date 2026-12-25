@@ -450,7 +450,7 @@ describe("TranscriptWindow", () => {
     document.body.append(field);
     field.focus();
     render(
-      <TranscriptFindSeedContext value="Row 5">
+      <TranscriptFindSeedContext value={{ findText: "Row 5" }}>
         <TranscriptWindow
           itemKey={(item: Row) => item.id}
           items={rows(100)}
@@ -476,7 +476,9 @@ describe("TranscriptWindow", () => {
 
   it("opens Find again when the same result is opened after Find was closed", async () => {
     const opened = (revealKey: string | undefined) => (
-      <TranscriptFindSeedContext value={revealKey === undefined ? undefined : "Row 5"}>
+      <TranscriptFindSeedContext
+        value={revealKey === undefined ? undefined : { findText: "Row 5" }}
+      >
         <TranscriptWindow
           itemKey={(item: Row) => item.id}
           items={rows(100)}
@@ -512,7 +514,9 @@ describe("TranscriptWindow", () => {
       extras: { readonly revealKey?: string; readonly seed?: string } = {},
     ) => (
       <ThreadFindContext value={host}>
-        <TranscriptFindSeedContext value={extras.seed}>
+        <TranscriptFindSeedContext
+          value={extras.seed === undefined ? undefined : { findText: extras.seed }}
+        >
           <TranscriptWindow
             hostFind={hostFind(items)}
             itemKey={(item: Row) => item.id}
@@ -526,9 +530,172 @@ describe("TranscriptWindow", () => {
       </ThreadFindContext>
     );
 
+    it("steps through a visual and ordinary text in order, outlines the frame and clears it on close", async () => {
+      const host: ThreadFindHost = {
+        turnsMatching: vi.fn(async () => ({ turns: ["row-2"], visuals: new Set(["chart"]) })),
+        reveal: vi.fn(),
+      };
+      render(
+        <ThreadFindContext value={host}>
+          <TranscriptWindow
+            hostFind={hostFind(loaded)}
+            itemKey={(item: Row) => item.id}
+            items={loaded}
+            listLabel="Transcript"
+            renderItem={(item) =>
+              item.id === "row-2" ? (
+                <>
+                  <section data-transcript-canvas="chart" aria-label="Chart" />
+                  <span>Forecast</span>
+                  <section data-transcript-canvas="other" aria-label="Notes" />
+                </>
+              ) : (
+                <span>{item.label}</span>
+              )
+            }
+            restoreKey="thread-a"
+          />
+        </ThreadFindContext>,
+      );
+      fireEvent.keyDown(window, { key: "f", metaKey: true });
+      const input = await screen.findByRole("textbox", { name: "Find in thread" });
+      const chart = screen.getByRole("region", { name: "Chart" });
+      const reveal = vi.fn();
+      chart.scrollIntoView = reveal;
+      fireEvent.change(input, { target: { value: "forecast" } });
+      expect(
+        await screen.findByText("1 of 2", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+      expect(chart).toHaveAttribute("data-find-visual", "current");
+      expect(reveal).toHaveBeenCalledWith({ block: "center" });
+      expect(screen.getByRole("region", { name: "Notes" })).not.toHaveAttribute("data-find-visual");
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(await screen.findByText("2 of 2")).toBeInTheDocument();
+      expect(chart).toHaveAttribute("data-find-visual", "match");
+      fireEvent.keyDown(input, { key: "Escape" });
+      expect(chart).not.toHaveAttribute("data-find-visual");
+      expect(host.reveal).not.toHaveBeenCalled();
+    });
+
+    it("jumps to the selected visual when the prompt and two visuals all match the same words", async () => {
+      const host: ThreadFindHost = {
+        turnsMatching: vi.fn(async () => ({
+          turns: ["row-2"],
+          visuals: new Set(["first", "second"]),
+        })),
+        reveal: vi.fn(),
+      };
+      const scrollFirst = vi.fn();
+      const scrollSecond = vi.fn();
+      const show = (focusVisualId: string, ready: boolean) => (
+        <ThreadFindContext value={host}>
+          <TranscriptFindSeedContext value={{ findText: "forecast", focusVisualId }}>
+            <TranscriptWindow
+              hostFind={hostFind(loaded)}
+              itemKey={(item: Row) => item.id}
+              items={loaded}
+              listLabel="Transcript"
+              renderItem={(item) =>
+                item.id === "row-2" ? (
+                  <>
+                    <span>Forecast</span>
+                    <section
+                      aria-label="First"
+                      data-transcript-canvas="first"
+                      ref={(frame) => {
+                        if (frame) frame.scrollIntoView = scrollFirst;
+                      }}
+                    />
+                    {ready ? (
+                      <section
+                        aria-label="Second"
+                        data-transcript-canvas="second"
+                        ref={(frame) => {
+                          if (frame) frame.scrollIntoView = scrollSecond;
+                        }}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <span>{item.label}</span>
+                )
+              }
+              restoreKey="thread-a"
+              revealKey="row-2"
+            />
+          </TranscriptFindSeedContext>
+        </ThreadFindContext>
+      );
+      const { rerender } = render(show("second", false));
+      await screen.findByText("1 of 2", {}, { timeout: FIND_INDEXED_WITHIN_MS });
+      expect(scrollFirst).not.toHaveBeenCalled();
+      rerender(show("second", true));
+      await screen.findByText("3 of 3");
+      expect(screen.getByRole("region", { name: "Second" })).toHaveAttribute(
+        "data-find-visual",
+        "current",
+      );
+      expect(scrollSecond).toHaveBeenCalledTimes(1);
+      rerender(show("first", true));
+      await screen.findByText("2 of 3");
+      expect(screen.getByRole("region", { name: "First" })).toHaveAttribute(
+        "data-find-visual",
+        "current",
+      );
+      expect(scrollFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it("outlines a visual that arrives after its turn on a search jump", async () => {
+      const host: ThreadFindHost = {
+        turnsMatching: vi.fn(async () => ({ turns: ["row-2"], visuals: new Set(["chart"]) })),
+        reveal: vi.fn(),
+      };
+      const reveal = vi.fn();
+      const show = (ready: boolean) => (
+        <ThreadFindContext value={host}>
+          <TranscriptFindSeedContext value={{ findText: "forecast" }}>
+            <TranscriptWindow
+              hostFind={hostFind(loaded)}
+              itemKey={(item: Row) => item.id}
+              items={loaded}
+              listLabel="Transcript"
+              renderItem={(item) => (
+                <>
+                  {ready && item.id === "row-2" ? (
+                    <section
+                      aria-label="Chart"
+                      data-transcript-canvas="chart"
+                      ref={(frame) => {
+                        if (frame) frame.scrollIntoView = reveal;
+                      }}
+                    />
+                  ) : null}
+                  <span>{item.label}</span>
+                </>
+              )}
+              restoreKey="thread-a"
+              revealKey="row-2"
+            />
+          </TranscriptFindSeedContext>
+        </ThreadFindContext>
+      );
+      const { rerender } = render(show(false));
+      expect(
+        await screen.findByText("No matches", {}, { timeout: FIND_INDEXED_WITHIN_MS }),
+      ).toBeInTheDocument();
+      rerender(show(true));
+      expect(await screen.findByText("1 of 1")).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Chart" })).toHaveAttribute(
+        "data-find-visual",
+        "current",
+      );
+      rerender(show(true));
+      expect(reveal).toHaveBeenCalledTimes(1);
+    });
+
     it("reads 1 of 1 and Enter shows the page that ends at that turn with the word found", async () => {
       const host: ThreadFindHost = {
-        turnsMatching: vi.fn(async () => ["turn-old"]),
+        turnsMatching: vi.fn(async () => ({ turns: ["turn-old"], visuals: new Set<string>() })),
         reveal: vi.fn(),
       };
       const { rerender } = render(renderFind(loaded, host));
@@ -559,7 +726,10 @@ describe("TranscriptWindow", () => {
 
     it("starts on the loaded match, and Enter and Shift+Enter step to the newer and older host turns", async () => {
       const host: ThreadFindHost = {
-        turnsMatching: vi.fn(async () => ["turn-old", "row-2", "turn-new"]),
+        turnsMatching: vi.fn(async () => ({
+          turns: ["turn-old", "row-2", "turn-new"],
+          visuals: new Set<string>(),
+        })),
         reveal: vi.fn(),
       };
       render(renderFind(loaded, host));
@@ -582,7 +752,10 @@ describe("TranscriptWindow", () => {
 
     it("goes back to the loaded match when Find is opened again", async () => {
       const host: ThreadFindHost = {
-        turnsMatching: vi.fn(async () => ["turn-old", "row-2"]),
+        turnsMatching: vi.fn(async () => ({
+          turns: ["turn-old", "row-2"],
+          visuals: new Set<string>(),
+        })),
         reveal: vi.fn(),
       };
       render(renderFind(loaded, host));

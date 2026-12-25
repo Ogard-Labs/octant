@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
   CANVAS_SCHEMA_VERSION,
+  CANVAS_VISUAL_TEXT_MAX_CHARS,
   CanvasActionReceiptRecorded,
   CanvasCreated,
   CanvasRefreshReceiptRecorded,
@@ -17,6 +18,7 @@ import {
   type CanvasWorkspaceScope,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
+import { importCanvasHtmlPage } from "@octant/domain";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -545,6 +547,41 @@ describe("CanvasService", () => {
     const appended = batch.find((event) => event.eventName === CANVAS_VERSION_APPENDED);
     expect(appended).toBeDefined();
     expect(JSON.stringify(appended?.payload ?? {})).toContain("Add a summary section");
+  });
+
+  it("journals bounded Find text only with the original visual, outside the card and editable version", () => {
+    const { service, journal } = createService();
+    const imported = importCanvasHtmlPage("<p>Sales</p>", {
+      blockId: "inline-visual",
+      title: "Forecast",
+      theme: "workspace",
+    });
+    if (imported.status !== "imported") throw new Error("Expected an imported page.");
+    const result = service.createInlineVisual(
+      createRequest(),
+      { mode: "chat", projectId: ids.project },
+      { id: ids.project, type: "chat", lifecycle: "active" },
+      {
+        block: imported.block,
+        authoredBy: decodeCanvasActor({ kind: "agent", actorId: ids.actor }),
+        renderedText: "   Weekly\0  increase\n " + "x".repeat(CANVAS_VISUAL_TEXT_MAX_CHARS),
+      },
+    );
+    expect(result.kind).toBe("accepted");
+    if (result.kind !== "accepted") return;
+    expect(result.card.presentation).toBe("inline");
+    expect(result.card).not.toHaveProperty("renderedText");
+    const event = journal
+      .replay({ afterSequence: 0 as never, limit: 100 })
+      .find(
+        (entry) =>
+          entry.eventName === CANVAS_CREATED &&
+          String(entry.aggregateId) === String(result.card.canvasId),
+      );
+    const payload = Schema.decodeUnknownSync(CanvasCreated)(event?.payload);
+    expect(payload.renderedText).toHaveLength(CANVAS_VISUAL_TEXT_MAX_CHARS);
+    expect(payload.renderedText).toMatch(/^Weekly increase x/);
+    expect(JSON.stringify(payload.version)).not.toContain("Weekly increase");
   });
 
   it("creates a first version and returns a durable thread card", () => {
@@ -2261,6 +2298,60 @@ describe("CanvasService adopting a version another computer wrote", () => {
     expect(head?.sequence).toBe(2);
     expect(String(head?.definition.provenance.threadId)).toBe(ids.thread);
     expect(String(head?.definition.provenance.projectId)).toBe(ids.project);
+  });
+
+  const earlier = CANVAS_SCHEMA_VERSION - 1;
+  /** The same document as a computer wrote it under another schema version. */
+  const writtenUnder = (schemaVersion: number) => ({
+    ...definition,
+    schemaVersion,
+    title: "Written elsewhere",
+    blocks: definition.blocks.map((block) => ({ ...block, schemaVersion })),
+  });
+
+  it("opens a first version at the schema version it was written under", () => {
+    const { service, projection } = createService();
+    const adopted = service.adoptVersion(
+      {
+        canvasId: decodeCanvasId(synced),
+        versionId: syncedVersion as never,
+        content: writtenUnder(earlier) as never,
+        createdAt: now as never,
+      },
+      { mode: "chat", projectId: ids.project, originThreadId: ids.thread },
+      { id: ids.project, type: "chat", lifecycle: "active" },
+    );
+    expect(adopted.kind).toBe("adopted");
+    const held = projection.getById(decodeCanvasId(synced))?.currentVersion;
+    expect(held?.schemaVersion).toBe(earlier);
+    expect(held?.definition.schemaVersion).toBe(earlier);
+  });
+
+  it("follows a head with a version written under its schema version or a later one, never an earlier one", () => {
+    const { service, projection } = createService(
+      undefined,
+      undefined,
+      version({ schemaVersion: earlier, definition: writtenUnder(earlier) }),
+    );
+    const adopt = (versionId: string, schemaVersion: number) =>
+      service.adoptVersion(
+        {
+          canvasId,
+          versionId: versionId as never,
+          content: writtenUnder(schemaVersion) as never,
+          createdAt: later as never,
+        },
+        { mode: "chat", projectId: ids.project },
+        { id: ids.project, type: "chat", lifecycle: "active" },
+      ).kind;
+
+    expect(adopt(ids.version2, earlier)).toBe("adopted");
+    expect(adopt("33333333-3333-4333-8333-333333333334", CANVAS_SCHEMA_VERSION)).toBe("adopted");
+    expect(adopt("33333333-3333-4333-8333-333333333335", earlier)).toBe("denied");
+    const head = projection.getById(canvasId)?.currentVersion;
+    expect(head?.sequence).toBe(3);
+    expect(head?.schemaVersion).toBe(CANVAS_SCHEMA_VERSION);
+    expect(head?.definition.schemaVersion).toBe(CANVAS_SCHEMA_VERSION);
   });
 });
 

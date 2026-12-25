@@ -6,6 +6,8 @@ import {
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { clampTurnAccessPosture } from "@octant/domain";
+import type { HelperModelRole } from "@octant/domain/model-role-names";
+import type { UnnamedHelperModel } from "@octant/domain/thread-helper-model-policy";
 import type { ThreadStandingAnswerStore } from "../context/threadStandingAnswerStore";
 import type { NativeHarnessRouter } from "../harness/nativeHarnessRouter";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
@@ -32,6 +34,23 @@ export interface AgentRunDelegationHost {
   /** Whether the person's Auto reviewer answers a helper of this thread on `runtime`. */
   readonly shieldReviewsAsAuto: (parentThreadId: string, runtime: HelperRuntime) => boolean;
   readonly router: Pick<NativeHarnessRouter, "resolve">;
+  /**
+   * The roles a coordinator chose its own models for, as they are in force for
+   * this thread: a coordinator's own, or those of the coordinator that started
+   * a worker. Read at each route, before the Project's choice.
+   */
+  readonly coordinatorModelRoles: (
+    parentThreadId: string,
+    mode: OctantMode,
+  ) => Parameters<NativeHarnessRouter["resolve"]>[0]["coordinator"];
+  /**
+   * What picks the model of a helper of this thread that names neither a model
+   * nor a role, from the host's own records, read now: the thread's role and
+   * lineage, its own choice, and the person's saved choices.
+   */
+  readonly unnamedHelperModel: (parentThreadId: string, mode: OctantMode) => UnnamedHelperModel;
+  /** The model roles a helper may name, with the names a person sees. */
+  readonly modelRoles: () => ReadonlyArray<HelperModelRole>;
   readonly recordRouteDecision: (
     parentThreadId: string,
     parent: AgentRunControlParentFacts,
@@ -128,7 +147,24 @@ export function agentRunDelegationGates(
     shieldReviewsHelpers: (target) =>
       scope.mode === "code" && host.shieldReviewsAsAuto(scope.parentThreadId, target),
     routing: {
-      router: host.router,
+      // A coordinator's own choice for a role is read before the Project's,
+      // for its helpers and for those of the workers it started.
+      router: {
+        resolve: (request) =>
+          host.router.resolve({
+            ...request,
+            coordinator: host.coordinatorModelRoles(scope.parentThreadId, scope.mode),
+          }),
+      },
+      // The host's own records answer, read at each start. No tool input and
+      // no client value reaches this.
+      modelRolesApply: () =>
+        host.unnamedHelperModel(scope.parentThreadId, scope.mode).kind === "model-roles",
+      pickedModel: () => {
+        const unnamed = host.unnamedHelperModel(scope.parentThreadId, scope.mode);
+        return unnamed.kind === "picked-model" ? unnamed.model : undefined;
+      },
+      modelRoles: host.modelRoles,
       recordDecision: (parent, decision) =>
         host.recordRouteDecision(scope.parentThreadId, parent, decision),
     },

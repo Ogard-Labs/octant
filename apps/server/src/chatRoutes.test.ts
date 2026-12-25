@@ -532,6 +532,177 @@ describe("Chat routes", () => {
     expect(execute).toHaveBeenCalledTimes(4);
   });
 
+  it("takes the model a thread's agents run on only from the person, at a change and at a start", async () => {
+    const execute = vi.fn(async () => ({ kind: "thread-updated", thread: threadFixture }));
+    const route = routeFixture({ execute });
+    const commands = [
+      {
+        kind: "set-chat-thread-helper-model",
+        threadId: threadFixture.id,
+        expectedVersion: 1,
+        helperModel: { kind: "thread-model" },
+      },
+      // Returning to Use Settings is the person's change too.
+      { kind: "set-chat-thread-helper-model", threadId: threadFixture.id, expectedVersion: 1 },
+      { kind: "create-chat-thread", title: "Chosen", helperModel: { kind: "thread-model" } },
+    ];
+    const post = (command: unknown) =>
+      request("/api/chat/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(command),
+      });
+    for (const command of commands) {
+      for (const caller of ["hub-roster", "agent"] as const) {
+        const refused = await route(asDevice(post(command), caller));
+        expect(refused?.status).toBe(403);
+        expect(await refused?.json()).toEqual({
+          category: "unauthorized",
+          message:
+            "Only you, from a window or a device you paired, can choose the model a thread's agents run on.",
+        });
+      }
+    }
+    expect(execute).not.toHaveBeenCalled();
+
+    for (const command of commands) {
+      for (const person of [post(command), asDevice(post(command), "host-person")]) {
+        expect((await route(person))?.status).toBe(200);
+        expect(execute).toHaveBeenLastCalledWith(
+          expect.objectContaining({ kind: command.kind }),
+          expect.objectContaining({ initiator: "user" }),
+        );
+        expect(
+          (execute.mock.lastCall as ReadonlyArray<unknown> | undefined)?.[1],
+        ).not.toHaveProperty("fromOutsideAgent");
+      }
+    }
+    // A start that names no choice is not the person's alone.
+    expect(
+      (await route(asDevice(post({ kind: "create-chat-thread", title: "Plain" }), "hub-roster")))
+        ?.status,
+    ).toBe(200);
+  });
+
+  it("answers a message once it is in for a client that asks, and once the reply ends for any other", async () => {
+    const turnIds = {
+      turnId: "73000000-0000-4000-8000-000000000061",
+      attemptId: "73000000-0000-4000-8000-000000000062",
+    };
+    const target = { threadId: threadFixture.id, expectedVersion: 1 };
+    for (const command of [
+      { kind: "send-chat-turn", ...target, prompt: "Write for a while." },
+      { kind: "retry-chat-turn", ...target, ...turnIds },
+      { kind: "resume-chat-turn", ...target, ...turnIds },
+    ]) {
+      const reply = Promise.withResolvers<void>();
+      const accepted = { kind: "thread-updated", thread: threadFixture };
+      const route = routeFixture({
+        execute: async (
+          _command: unknown,
+          context: { readonly onTurnAccepted?: (result: unknown) => void },
+        ) => {
+          context.onTurnAccepted?.(accepted);
+          await reply.promise;
+          return accepted;
+        },
+      });
+      const post = (headers: Record<string, string>) =>
+        route(
+          request("/api/chat/commands", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...headers },
+            body: JSON.stringify(command),
+          }),
+        );
+
+      const early = await post({ prefer: "respond-async" });
+      expect(early?.status).toBe(200);
+      expect(early?.headers.get("preference-applied")).toBe("respond-async");
+      expect(await early?.json()).toMatchObject({ kind: "thread-updated" });
+
+      let answered = false;
+      const late = post({}).then((response) => {
+        answered = true;
+        return response;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(answered).toBe(false);
+      // The reply that fails after its message was accepted reaches the thread,
+      // not the request that was already answered.
+      reply.resolve();
+      expect((await late)?.headers.get("preference-applied")).toBeNull();
+    }
+  });
+
+  it("names an outside agent as the sender of its message whichever way it is answered", async () => {
+    const accepted = { kind: "thread-updated", thread: threadFixture };
+    const execute = vi.fn(
+      async (
+        _command: unknown,
+        context: { readonly onTurnAccepted?: (result: unknown) => void },
+      ) => {
+        context.onTurnAccepted?.(accepted);
+        return accepted;
+      },
+    );
+    const route = routeFixture({ execute });
+    const target = { threadId: threadFixture.id, expectedVersion: 1 };
+    const post = (command: unknown, headers: Record<string, string> = {}) =>
+      request("/api/chat/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(command),
+      });
+    const senderOf = async (message: Request) => {
+      expect((await route(message))?.status).toBe(200);
+      return (execute.mock.lastCall?.[1] as { readonly sender?: unknown } | undefined)?.sender;
+    };
+    const message = { kind: "send-chat-turn", ...target, prompt: "Book the venue." };
+
+    for (const headers of [{}, { prefer: "respond-async" }]) {
+      expect(await senderOf(asDevice(post(message, headers), "agent", "Release bot"))).toEqual({
+        kind: "outside-agent",
+        name: "Release bot",
+      });
+      // A window and the person's own device send the person's words.
+      expect(await senderOf(post(message, headers))).toBeUndefined();
+      expect(await senderOf(asDevice(post(message, headers), "host-person"))).toBeUndefined();
+    }
+    // A retry runs the stored message again, which keeps the sender it has.
+    const retry = {
+      kind: "retry-chat-turn",
+      ...target,
+      turnId: "73000000-0000-4000-8000-000000000061",
+      attemptId: "73000000-0000-4000-8000-000000000062",
+    };
+    expect(await senderOf(asDevice(post(retry), "agent", "Release bot"))).toBeUndefined();
+  });
+
+  it("still reports a message the host refuses to a client that asked for the early answer", async () => {
+    const route = routeFixture({
+      execute: async () => {
+        throw new ChatServiceError({
+          category: "stale",
+          message: "The thread changed.",
+        });
+      },
+    });
+    const refused = await route(
+      request("/api/chat/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json", prefer: "respond-async" },
+        body: JSON.stringify({
+          kind: "send-chat-turn",
+          threadId: threadFixture.id,
+          expectedVersion: 1,
+          prompt: "Too late.",
+        }),
+      }),
+    );
+    expect(refused?.status).toBe(409);
+  });
+
   it("keeps question file offers and receipts out of legacy Chat reads and command responses", async () => {
     const attempt = {
       pendingQuestion: { attachmentKinds: ["text", "image"], imageMediaTypes: ["image/jpeg"] },
@@ -1305,7 +1476,11 @@ function postToolsOff(command: unknown, path = "/api/chat/commands") {
   });
 }
 
-function asDevice(request: Request, caller: "host-person" | "hub-roster" | "agent") {
+function asDevice(
+  request: Request,
+  caller: "host-person" | "hub-roster" | "agent",
+  agentName?: string,
+) {
   bindPrincipalRouteContext(request, {
     principal: createRemoteDevicePrincipal({
       hostId: decodeStableHostId("73000000-0000-4000-8000-000000000050"),
@@ -1318,6 +1493,7 @@ function asDevice(request: Request, caller: "host-person" | "hub-roster" | "agen
       ...(caller === "agent" ? {} : { admittedBy: caller }),
     }),
     scopeId: windowId,
+    ...(agentName === undefined ? {} : { agentName }),
     abortSignal: new AbortController().signal,
   });
   return request;

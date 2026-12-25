@@ -26,7 +26,6 @@ import {
 } from "react";
 import { Globe, SlidersHorizontal, X } from "../ui/icons";
 import type { ChatAttachmentId } from "@octant/contracts/chat";
-import type { ProjectId } from "@octant/contracts";
 import { clipboardHasImage, collectPastedImages } from "./composerImagePaste";
 import {
   ThreadMentionTypeahead,
@@ -57,7 +56,11 @@ import { ThreadComposer, type ComposerPendingHandoff } from "../composer/ThreadC
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import type { ComposerNoticeItem, ComposerProgress } from "../composer/ComposerNotice";
 import { useDismissibleMessage } from "../composer/useDismissibleMessage";
-import { ComposerModelPicker, isComposerReasoningOption } from "../providers/ComposerModelPicker";
+import {
+  ComposerModelPicker,
+  isComposerReasoningOption,
+  type ComposerAgentsChoice,
+} from "../providers/ComposerModelPicker";
 import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInput";
 import {
   ComposerSlashTypeahead,
@@ -128,7 +131,6 @@ export interface ChatComposerProps {
   readonly readOnly?: boolean;
   /** A side conversation has no agent tools. */
   readonly agentThreadId?: string | null;
-  readonly benchmarkProjectId?: ProjectId | undefined;
   /** Caller-owned pending text. The component never persists or clears this value itself. */
   readonly draft: string;
   /** Restored caret for this thread. Applied when `caretRestoreKey` changes. */
@@ -246,6 +248,8 @@ export interface ChatComposerProps {
   readonly modelOptions?: ReadonlyArray<ChatComposerModelOption>;
   /** `undefined` clears the option back to the provider default. */
   readonly onModelOptionChange?: (optionId: string, value: string | undefined) => void;
+  /** The thread's choice of the model its agents run on, for the picker's Agents row. */
+  readonly agentsChoice?: ComposerAgentsChoice | undefined;
   readonly onResolveExtensionReference?: (draft: string) => Promise<boolean>;
   readonly sendDisabledReason?: string;
   /**
@@ -749,14 +753,10 @@ export function ChatComposer(props: ChatComposerProps) {
       {props.providerGroups !== undefined && props.onSelectModel !== undefined ? (
         <ComposerModelPicker
           ariaLabel="Provider and model"
-          benchmarkScope={
-            props.benchmarkProjectId === undefined
-              ? undefined
-              : { kind: "chat", projectId: props.benchmarkProjectId }
-          }
           disabled={settingsLocked}
           groups={props.providerGroups}
           onSelect={props.onSelectModel}
+          agentsChoice={props.agentsChoice}
           {...(props.modelOptions === undefined ? {} : { modelOptions: props.modelOptions })}
           {...(props.onModelOptionChange === undefined
             ? {}

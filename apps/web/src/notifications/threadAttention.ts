@@ -1,12 +1,4 @@
-/**
- * Which threads are waiting on the user, and what changed since the last look.
- *
- * The renderer already knows every attention signal it renders in the sidebar;
- * this model turns that into the two native surfaces the desktop shell owns —
- * a one-shot banner per newly raised signal, and a standing dock badge count
- * of the threads that need the person.
- */
-
+/** One-shot announcements are independent of the standing Inbox count. */
 export type ThreadAttentionReason =
   | "turn-finished"
   | "approval-required"
@@ -64,19 +56,12 @@ export interface ThreadAttentionInput {
    * badge, and silences its thread's "Turn finished": one event, one banner.
    */
   readonly stops?: ReadonlyArray<ThreadStopSignal>;
-  /**
-   * Threads with a subagent waiting on the person. They count toward the
-   * badge like a signal on that thread, once, and are never announced: the
-   * subagent's own request is what the Inbox lists.
-   */
-  readonly waitingThreadIds?: ReadonlyArray<string>;
-  /** The thread the user is looking at, when the window has focus. */
-  readonly watchedThreadId?: string;
+  /** Mode and thread together identify what this window is showing. */
+  readonly watchedThreadKey?: string;
   readonly windowFocused: boolean;
 }
 
 export interface ThreadAttentionOutcome {
-  readonly badgeCount: number;
   /** Signals and stops raised since the previous evaluation and still unwatched. */
   readonly announce: ReadonlyArray<ThreadAnnouncement>;
   /** Opaque carry-over for the next evaluation. */
@@ -94,8 +79,17 @@ export function needsThePerson(signal: ThreadAttentionSignal): signal is AskingT
   return signal.reason !== "turn-finished";
 }
 
+/** Different modes can assign the same thread id. */
+export function inboxThreadKey(
+  thread:
+    | { readonly mode: string; readonly threadId: string }
+    | Pick<ThreadAnnouncement, "source" | "threadId">,
+) {
+  return `${"mode" in thread ? thread.mode : thread.source}:${thread.threadId}`;
+}
+
 export function signalKey(signal: ThreadAnnouncement): string {
-  const key = `${signal.threadId}:${signal.reason}`;
+  const key = `${inboxThreadKey(signal)}:${signal.reason}`;
   return "stopId" in signal && signal.stopId !== undefined ? `${key}:${signal.stopId}` : key;
 }
 
@@ -104,7 +98,7 @@ export function signalKey(signal: ThreadAnnouncement): string {
  * itself, so it neither banners nor badges.
  */
 function isWatched(signal: ThreadAnnouncement, input: ThreadAttentionInput): boolean {
-  return input.windowFocused && signal.threadId === input.watchedThreadId;
+  return input.windowFocused && inboxThreadKey(signal) === input.watchedThreadKey;
 }
 
 export function evaluateThreadAttention(
@@ -113,32 +107,18 @@ export function evaluateThreadAttention(
 ): ThreadAttentionOutcome {
   const announce: ThreadAnnouncement[] = [];
   const nextRaised = new Set<string>();
-  const badgedThreads = new Set<string>();
-  const stoppedThreads = new Set<string>();
+  // A stop replaces Finished. Remember it through the next read too,
+  // so a limit expiring on a still-unread row never announces a finish.
   for (const stop of input.stops ?? []) {
-    if (!isWatched(stop, input)) stoppedThreads.add(stop.threadId);
+    nextRaised.add(`${inboxThreadKey(stop)}:turn-finished`);
   }
-  for (const signal of input.signals) {
-    const key = signalKey(signal);
-    if (nextRaised.has(key)) continue;
+  const consider = (item: ThreadAnnouncement) => {
+    const key = signalKey(item);
+    if (nextRaised.has(key)) return;
     nextRaised.add(key);
-    if (isWatched(signal, input)) continue;
-    if (needsThePerson(signal)) badgedThreads.add(signal.threadId);
-    // The stop says how the turn ended; a "Turn finished" beside it would be
-    // a second banner for the same event. It stays raised, so it does not
-    // arrive late once the stop clears.
-    if (signal.reason === "turn-finished" && stoppedThreads.has(signal.threadId)) continue;
-    if (!raised.has(key)) announce.push(signal);
-  }
-  for (const stop of input.stops ?? []) {
-    const key = signalKey(stop);
-    if (nextRaised.has(key)) continue;
-    nextRaised.add(key);
-    if (isWatched(stop, input)) continue;
-    if (!raised.has(key)) announce.push(stop);
-  }
-  for (const threadId of input.waitingThreadIds ?? []) {
-    if (!(input.windowFocused && threadId === input.watchedThreadId)) badgedThreads.add(threadId);
-  }
-  return { announce, badgeCount: badgedThreads.size, raised: nextRaised };
+    if (!isWatched(item, input) && !raised.has(key)) announce.push(item);
+  };
+  for (const signal of input.signals) consider(signal);
+  for (const stop of input.stops ?? []) consider(stop);
+  return { announce, raised: nextRaised };
 }

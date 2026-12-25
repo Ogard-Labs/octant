@@ -74,6 +74,12 @@
   overflow: visible;
 }
 
+/* A screen a link could end on is chosen by its Link here or by a drop, so
+   its own handle, which the mark would run through, is away until then. */
+.canvas-flow-board__node[data-link-candidate="true"] .canvas-flow-board__link-handle {
+  visibility: hidden;
+}
+
 .canvas-flow-board__link-target {
   display: grid;
   place-items: center;

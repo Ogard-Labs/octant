@@ -261,8 +261,15 @@ describe("Simulator input delivery", () => {
       createSimulatorInputDelivery(fake)({ kind: "describe-ui", udid, budgetMs: 30_000 }),
     ).resolves.toEqual({ kind: "delivered", ui });
 
+    await createSimulatorInputDelivery(fake)({
+      kind: "describe-ui",
+      udid,
+      budgetMs: 4_000,
+      feedback: true,
+    });
     expect(send.mock.calls.map(([, sent]) => sent)).toEqual([
       { op: "describe-ui", timeoutMs: 15_000 },
+      { op: "describe-ui", timeoutMs: 2_000, feedback: true },
     ]);
   });
 

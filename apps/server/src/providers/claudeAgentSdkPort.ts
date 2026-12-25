@@ -1073,7 +1073,7 @@ export function claudeNativeQueryOptions(
     return { settingSources: [], skills: [], strictMcpConfig: true, settings: {} };
   }
   // A Plan session whose person marked some of the account's servers
-  // "Read-only — allowed in Plan" (`planReadOnlyToolServers`) reads them from
+  // "Read-only — allowed with Plan access" (`planReadOnlyToolServers`) reads them from
   // home settings like any other, and a flag allowlist starts those alone:
   // Claude Code applies `allowedMcpServers` to every scope and an empty list
   // to none, and the merged list keeps any narrower one the person set. Octant's
@@ -1550,7 +1550,7 @@ function unavailableBackgroundWork(
     fields.run_in_background !== undefined &&
     fields.run_in_background !== false
   ) {
-    return "Claude background commands are unavailable in Plan.";
+    return "Claude background commands are unavailable with Plan access.";
   }
   // A remote workflow is sent to a cloud session that clones the Project
   // outside this host, its sandbox, and its gate.

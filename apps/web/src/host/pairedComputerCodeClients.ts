@@ -2,12 +2,12 @@ import {
   createDesktopPaneClient,
   type DesktopPaneClient,
 } from "@octant/client-runtime/desktop-pane-client";
-import { createRemoteProductFetch, type RemoteSessionBridge } from "@octant/client-runtime";
+import type { RemoteSessionBridge } from "@octant/client-runtime";
 import {
   createBrowserAutomationClient,
   type BrowserAutomationClient,
 } from "@octant/client-runtime/browser-automation-client";
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import type { CodeClient } from "@octant/client-runtime/code-client";
 import {
   createFolderBrowseClient,
   type FolderBrowseClient,
@@ -17,7 +17,7 @@ import {
   createGithubCloneClient,
   type GithubCloneClient,
 } from "@octant/client-runtime/github-clone-client";
-import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
+import type { ProjectClient } from "@octant/client-runtime/project-client";
 import { createProviderClient, type ProviderClient } from "@octant/client-runtime/provider-client";
 import {
   createThreadVideoResults,
@@ -29,6 +29,7 @@ import {
   createCommandCredentialsClient,
   type CommandCredentialsClient,
 } from "@octant/client-runtime/command-credentials-client";
+import { pairedComputerNavigation } from "./pairedComputerNavigation";
 
 export interface PairedComputerCodeClients {
   readonly browserAutomation: BrowserAutomationClient;
@@ -55,11 +56,6 @@ export interface PairedComputerCodeClients {
   readonly commandCredentials: CommandCredentialsClient;
 }
 
-// The remote session owns the destination, so the base URL only shapes the
-// path, and no window capability leaves this computer.
-const REMOTE_CLIENT_BASE_URL = "http://127.0.0.1";
-const NO_WINDOW_CAPABILITY = "";
-
 /**
  * The clients a desktop window uses to start and follow Code threads on a
  * computer it paired, carried over that computer's session. In the desktop
@@ -70,16 +66,16 @@ const NO_WINDOW_CAPABILITY = "";
 export function createPairedComputerCodeClients(
   bridge: RemoteSessionBridge,
 ): PairedComputerCodeClients {
-  const port = {
-    baseUrl: REMOTE_CLIENT_BASE_URL,
-    fetch: createRemoteProductFetch({ bridge }),
-    windowCapability: NO_WINDOW_CAPABILITY,
-  };
+  const { port, code, project } = pairedComputerNavigation(bridge);
   return {
     browserAutomation: createBrowserAutomationClient(port),
-    code: createCodeClient({ ...port, threadEvents: "poll" }),
+    code: {
+      ...code,
+      // The surface outlives a reconnect. Resolve the current reader on each call.
+      navigation: () => pairedComputerNavigation(bridge).refresh(),
+    },
     desktop: createDesktopPaneClient(port),
-    project: createProjectClient(port),
+    project,
     provider: createProviderClient({ ...port, probeViaCommand: true }),
     videoResults: createThreadVideoResults(port),
     folderBrowse: createFolderBrowseClient(port),

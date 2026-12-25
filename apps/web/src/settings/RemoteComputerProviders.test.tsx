@@ -427,7 +427,7 @@ describe("SettingsView provider computer switching", () => {
       ...defaultShellSettings(),
       providerSelfUpdate: true,
       disabledUsageHistoryDrivers: ["codex", "claude"],
-      threadSettleRules: { whenMarkedDone: false },
+      threadSettleRules: { whenPullRequestMerges: false },
     };
     let version = 12;
     const bridge = await readyPairedBridge(sent, {
@@ -532,17 +532,16 @@ describe("SettingsView provider computer switching", () => {
       await user.click(access);
       await waitFor(() => expect(remoteSettings.disabledUsageHistoryDrivers).toEqual(["codex"]));
 
-      await user.click(screen.getByRole("button", { name: "Model jobs" }));
-      expect(await screen.findByText("Model jobs on devbox01.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Orchestration" }));
+      expect(await screen.findByText("Orchestration on devbox01.")).toBeInTheDocument();
       await waitFor(() =>
         expect(sent.map((url) => url.pathname)).toEqual(
           expect.arrayContaining(["/api/providers/discovery/scan", "/api/native-harness/routing"]),
         ),
       );
-
-      const beforeAgents = sent.length;
-      await user.click(screen.getByRole("button", { name: "Agents & coordinators" }));
-      expect(await screen.findByText("Agents & coordinators on devbox01.")).toBeInTheDocument();
+      // Coordinators and playbooks are set on the computer they run on.
+      expect(screen.queryByRole("heading", { name: "Coordinators" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Coordinator playbooks" })).toBeNull();
       await user.click(await screen.findByRole("switch", { name: "Let threads start agents" }));
       await waitFor(() =>
         expect(agentWrites).toEqual([{ creationPosture: "automatic", expectedVersion: 3 }]),
@@ -551,9 +550,6 @@ describe("SettingsView provider computer switching", () => {
       await user.click(screen.getByRole("combobox", { name: "Stalled-turn limit" }));
       await user.click(await screen.findByRole("option", { name: "4 hours" }));
       await waitFor(() => expect(remoteSettings.stalledTurnLimitMinutes).toBe(240));
-      expect(
-        sent.slice(beforeAgents).some((url) => url.pathname.startsWith("/api/providers")),
-      ).toBe(false);
 
       await user.click(screen.getByRole("button", { name: "Compaction" }));
       const compact = await screen.findByRole("switch", { name: "Background compaction" });
@@ -564,18 +560,24 @@ describe("SettingsView provider computer switching", () => {
       const beforeThreads = sent.length;
       await user.click(screen.getByRole("button", { name: "Threads" }));
       expect(await screen.findByText("Thread rules on devbox01.")).toBeVisible();
-      const marked = await screen.findByRole("switch", { name: "When you mark it Done" });
-      expect(marked).not.toBeChecked();
+      const mergeRule = await screen.findByRole("switch", { name: "When its pull request merges" });
+      expect(mergeRule).not.toBeChecked();
+      expect(screen.queryByRole("switch", { name: "When you mark it Done" })).toBeNull();
+      expect(
+        screen.queryByRole("switch", { name: "When its agent reports it finished" }),
+      ).toBeNull();
       expect(
         sent.slice(beforeThreads).some((url) => url.pathname.startsWith("/api/providers")),
       ).toBe(false);
       version++;
-      await user.click(marked);
+      await user.click(mergeRule);
       expect(await screen.findByText(/Settings changed on that computer/)).toBeVisible();
-      expect(remoteSettings.threadSettleRules?.whenMarkedDone).toBe(false);
+      expect(remoteSettings.threadSettleRules?.whenPullRequestMerges).toBe(false);
       await user.click(screen.getByRole("button", { name: "Reload settings" }));
-      await user.click(await screen.findByRole("switch", { name: "When you mark it Done" }));
-      await waitFor(() => expect(remoteSettings.threadSettleRules?.whenMarkedDone).toBe(true));
+      await user.click(await screen.findByRole("switch", { name: "When its pull request merges" }));
+      await waitFor(() =>
+        expect(remoteSettings.threadSettleRules?.whenPullRequestMerges).toBe(true),
+      );
       expect(remoteSettings.providerSelfUpdate).toBe(false);
       expect(localChange).not.toHaveBeenCalled();
     } finally {

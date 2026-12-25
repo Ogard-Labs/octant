@@ -36,7 +36,11 @@ export function useWaitingRequestsReading(
   sources: HomeReadSources,
   shared: HomeSharedReads,
 ): HomeWidgetReading {
-  const source = sources.needsYou;
+  // The Home count covers every row. Keep cached titles in Inbox only.
+  const input = sources.needsYou;
+  const source = input?.otherComputerAsks
+    ? { ...input, otherComputerAsks: input.otherComputerAsks.filter((ask) => !ask.readOnly) }
+    : input;
   const now = useMinuteNow(sources.now);
   const {
     rows,
@@ -47,7 +51,7 @@ export function useWaitingRequestsReading(
     answerAsk,
     offerLostInRestart,
     refresh,
-  } = usePendingRequestRows(source);
+  } = usePendingRequestRows(input);
   // A Refresh asks the host again; the rows drawn stay until it answers.
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -154,28 +158,33 @@ export function useWaitingRequestsReading(
     }),
   );
   // Answered on its own computer, in its thread there: the row's one answer
-  // opens that thread, and a computer that is not connected offers none.
-  const elsewhere = (source.otherComputerAsks ?? []).map((ask): HomeRow => {
+  // opens that thread.
+  const elsewhereRow = (input: {
+    readonly key: string;
+    readonly hostId: string;
+    readonly computer: string;
+    readonly threadId: string;
+    readonly title: string;
+    readonly fact: string;
+    readonly at?: string;
+  }): HomeRow => {
     const open = source.onOpenOtherComputerAsk;
-    const openThere =
-      ask.readOnly || open === undefined
-        ? undefined
-        : () => open(ask.hostId, String(ask.request.threadId));
+    const openThere = open === undefined ? undefined : () => open(input.hostId, input.threadId);
     return {
-      id: `other-computer:${ask.hostId}:${"askId" in ask.request ? `ask:${String(ask.request.askId)}` : pendingRequestKey(ask.request)}`,
+      id: `other-computer:${input.hostId}:${input.key}`,
       glyph: "ask",
       tone: "held",
       label: "Needs you",
-      title: ask.request.threadTitle,
-      meta: [ask.computer, ask.readOnly ? "Not connected" : ask.request.text],
-      at: String(ask.request.requestedAt),
+      title: input.title,
+      meta: [input.computer, input.fact],
+      ...(input.at === undefined ? {} : { at: input.at }),
       ...(openThere === undefined
         ? {}
         : {
             onOpen: openThere,
             controls: (
               <OctantButton
-                aria-label={`Open ${ask.request.threadTitle} on ${ask.computer}`}
+                aria-label={`Open ${input.title} on ${input.computer}`}
                 className="home-section__answer window-no-drag"
                 onClick={openThere}
                 type="button"
@@ -186,8 +195,23 @@ export function useWaitingRequestsReading(
             ),
           }),
     };
-  });
-  return readyReading([
+  };
+  const elsewhere = (source.otherComputerAsks ?? []).map(({ hostId, computer, request }) =>
+    elsewhereRow({
+      key: "askId" in request ? `ask:${String(request.askId)}` : pendingRequestKey(request),
+      hostId,
+      computer,
+      threadId: String(request.threadId),
+      title: request.threadTitle,
+      fact: request.text,
+      at: String(request.requestedAt),
+    }),
+  );
+  // A thread there that still waits while its request could not be read.
+  const waiting = (source.pairedWaiting ?? []).map((row) =>
+    elsewhereRow({ ...row, key: `waiting:${row.threadId}`, fact: "Requests unavailable" }),
+  );
+  const items = [
     ...requestRows,
     ...workflowRows,
     ...askRows,
@@ -204,5 +228,15 @@ export function useWaitingRequestsReading(
         ]
       : []),
     ...elsewhere,
-  ]);
+    ...waiting,
+  ];
+  if (!source.pairedRequestsUnavailable) return readyReading(items);
+  // The Inbox names the computer and asks it again.
+  const partial = {
+    sentence: "Octant could not check every computer for what waits for you.",
+    action: { label: "Open Inbox", onSelect: source.onOpenInbox },
+  };
+  return items.length === 0
+    ? { status: "failed", ...partial }
+    : { status: "ready", rows: items, partial };
 }

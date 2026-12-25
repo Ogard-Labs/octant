@@ -3,6 +3,7 @@ import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CheckWaitSession } from "./code/codeCheckWaits";
 import type { OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   decodeCodeBranchConflictQuery,
@@ -341,6 +342,8 @@ export interface CodeFileListingInput {
   readonly checkoutId: typeof CodeCheckoutId.Type;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
+  /** Request only immediate children of the checkout root. */
+  readonly rootOnly?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -357,6 +360,7 @@ export interface CodeFileWatchInput {
   readonly checkoutId: typeof CodeCheckoutId.Type;
   /** An extra folder of the Project, by absolute path, in place of the checkout. */
   readonly folder?: CodeRelativePath | undefined;
+  readonly rootOnly?: boolean | undefined;
   readonly folders?: ReadonlyArray<CodeRelativePath | ".">;
   readonly signal?: AbortSignal | undefined;
 }
@@ -1275,6 +1279,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               command.kind === "open-code-project-conversation" ||
               command.kind === "set-code-thread-coordinator" ||
               command.kind === "set-code-thread-coordinator-bounds" ||
+              command.kind === "set-code-thread-coordinator-choices" ||
               command.kind === "set-code-thread-coordinator-done-when" ||
               command.kind === "set-code-thread-message-wake" ||
               command.kind === "set-code-thread-coordinator-wake" ||
@@ -1283,18 +1288,45 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   command.coordinatorStartingByProject !== undefined ||
                   command.coordinatorWorkerListing !== undefined ||
                   command.coordinatorWorkerListingByProject !== undefined ||
-                  command.coordinatorOpenWorkerLimit !== undefined)))
+                  command.coordinatorOpenWorkerLimit !== undefined ||
+                  // A Project's Review flows choice is the person's, as its
+                  // start setting is.
+                  command.reviewFlowsByProject !== undefined)))
           ) {
             const action =
               command.kind === "open-code-project-conversation"
                 ? "open the Project conversation"
                 : command.kind === "read-code-project-report-page"
                   ? "read Project reports"
-                  : "set coordinators and wake switches";
+                  : command.kind === "update-code-settings" &&
+                      command.reviewFlowsByProject !== undefined
+                    ? "change a Project's review flows choice"
+                    : command.kind === "set-code-thread-coordinator-choices"
+                      ? "change a coordinator's model routing"
+                      : "set coordinators and wake switches";
             return failureResponse(
               {
                 category: "unauthorized",
                 message: `Only you, from a window or a device you paired, can ${action}.`,
+              },
+              403,
+              origin,
+            );
+          }
+          // The model a thread's agents run on is the person's choice, set on
+          // a thread or carried by its creation; an agent grant and a device
+          // only the hub introduced never set it.
+          const setsHelperModel =
+            command !== undefined &&
+            (command.kind === "set-code-thread-helper-model" ||
+              (command.kind === "create-managed-code-thread" &&
+                command.helperModel !== undefined) ||
+              (command.kind === "create-code-thread" && command.thread.helperModel !== undefined));
+          if (setsHelperModel && !owner) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: THREAD_HELPER_MODEL_REFUSALS["not-a-person"],
               },
               403,
               origin,
@@ -1537,6 +1569,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   dependencies.service.execute(authenticatedWindowId, creation, signal, {
                     actor: callerActor,
                     onWorktreeProgress,
+                    ...(setsHelperModel ? { fromPerson: true as const } : {}),
                   }),
               );
             }
@@ -1549,6 +1582,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   : request.signal,
                 {
                   actor: callerActor,
+                  ...(owner && setsHelperModel ? { fromPerson: true as const } : {}),
                   ...(checkWait && { checkWaits: checkWaitSession() }),
                   ...(owner &&
                   (repositoryRequest ||
@@ -4213,10 +4247,12 @@ function decodeFileListingQuery(url: URL): Omit<CodeFileListingInput, "signal"> 
   const threadId = url.searchParams.get("threadId");
   const checkoutId = url.searchParams.get("checkoutId");
   const directory = url.searchParams.get("directory");
+  const rootOnly = url.searchParams.get("rootOnly");
   if (
     threadId === null ||
     checkoutId === null ||
-    url.searchParams.size > (directory === null ? 2 : 3)
+    (rootOnly !== null && (rootOnly !== "1" || directory !== null)) ||
+    url.searchParams.size > (directory === null && rootOnly === null ? 2 : 3)
   ) {
     throw new CodeRouteRejected("Code file listing query is invalid.", 400);
   }
@@ -4224,6 +4260,7 @@ function decodeFileListingQuery(url: URL): Omit<CodeFileListingInput, "signal"> 
     return {
       threadId: decodeCodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
+      ...(rootOnly === "1" ? { rootOnly: true } : {}),
       ...(directory === null ? {} : { directory: decodeCodeProjectFilePath(directory) }),
     };
   } catch {
@@ -4271,11 +4308,14 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
   const checkoutId = url.searchParams.get("checkoutId");
   const folder = url.searchParams.get("folder");
   const folders = url.searchParams.get("folders");
+  const rootOnly = url.searchParams.get("rootOnly");
+  const targets = [folder, folders, rootOnly].filter((value) => value !== null).length;
   if (
     threadId === null ||
     checkoutId === null ||
-    (folder !== null && folders !== null) ||
-    url.searchParams.size > (folder === null && folders === null ? 2 : 3)
+    targets > 1 ||
+    (rootOnly !== null && rootOnly !== "1") ||
+    url.searchParams.size !== 2 + targets
   ) {
     throw new CodeRouteRejected("Code file watch query is invalid.", 400);
   }
@@ -4296,6 +4336,7 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
     return {
       threadId: decodeCodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
+      ...(rootOnly === "1" ? { rootOnly: true } : {}),
       ...(folder === null ? {} : { folder: decodeCodeProjectFilePath(folder) }),
       ...(Array.isArray(values)
         ? {

@@ -72,7 +72,13 @@ import {
 import type { LiveTurnTracker } from "../liveTurn/liveTurnRegistry";
 import { providerWebSearchAtSend, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import { recordedToolSet, type TurnToolEffects } from "../toolEffects/toolEffectLedger";
-import { subscribeThenSend } from "../providers/providerEventDelivery";
+import {
+  isTerminalTurnEvent,
+  observeCompletedTurn,
+  subscribeThenSend,
+  type TurnCompletionObserver,
+  waitForTurnStop,
+} from "../providers/providerEventDelivery";
 import {
   AnsweredRequests,
   countsTowardTurnEventBudget,
@@ -393,12 +399,7 @@ export interface CodeTurnRunnerInput {
   readonly onPromptSent?: () => void;
   readonly inputsCurrent?: () => boolean;
   /** Observes a completed reply with its full text, the tool calls it made, and how the turn ran. */
-  readonly onTurnCompleted?: (input: {
-    readonly text: string;
-    readonly nativeNextMessages?: readonly string[] | undefined;
-    readonly toolCalls: number;
-    readonly turn: TurnEndSummary;
-  }) => Promise<void>;
+  readonly onTurnCompleted?: TurnCompletionObserver;
   /** Told once when the turn is over, whatever its outcome, with what it cost and how it ran. */
   readonly onTurnEnded?: (turn: TurnEndSummary) => void;
   readonly onHostAsk?: () => void;
@@ -750,7 +751,7 @@ export class CodeTurnRunner {
                 event.instanceId === input.thread.providerInstanceId,
             ),
             Stream.map(makeTurnTextParagraphs()),
-            Stream.takeUntil(isTerminalProviderEvent),
+            Stream.takeUntil(isTerminalTurnEvent),
             Stream.runForEach((event) =>
               Effect.gen(function* () {
                 yield* shareEventLoop;
@@ -931,16 +932,12 @@ export class CodeTurnRunner {
                       : undefined;
                   yield* input.persistEvent(normalized);
                   providerCompleted = true;
-                  if (input.onTurnCompleted !== undefined) {
-                    yield* Effect.promise(() =>
-                      input.onTurnCompleted!({
-                        text: responseText,
-                        nativeNextMessages,
-                        toolCalls: answeredToolRequests.count,
-                        turn: endOfTurn(outputLimited ? "max-tokens" : "end-of-turn"),
-                      }).catch(() => undefined),
-                    );
-                  }
+                  yield* observeCompletedTurn(input.onTurnCompleted, () => ({
+                    text: responseText,
+                    nativeNextMessages,
+                    toolCalls: answeredToolRequests.count,
+                    turn: endOfTurn(outputLimited ? "max-tokens" : "end-of-turn"),
+                  }));
                 } else {
                   yield* input.persistEvent(normalized);
                   if (sanitizedEvent.kind === "text-delta" && responseText.length < 262_144) {
@@ -1197,15 +1194,15 @@ export class CodeTurnRunner {
       // turn's, and its own terminal event settles it. Ending the turn on the
       // next event instead asked again and waited again on every event, so a
       // runtime that never answered held its later completion out of reach.
-      const waitForAbort =
-        input.signal === undefined
-          ? Effect.never
-          : waitForSignal(input.signal).pipe(
-              Effect.flatMap(() =>
-                connection.interrupt(input.sessionId).pipe(Effect.catch(() => Effect.void)),
-              ),
-              Effect.andThen(fail("interrupted", "Code turn was cancelled.")),
-            );
+      const waitForAbort = Effect.gen(function* () {
+        if (input.signal === undefined) return yield* Effect.never;
+        if (!input.signal.aborted) {
+          yield* waitForTurnStop(input.signal);
+          yield* Effect.yieldNow;
+        }
+        yield* connection.interrupt(input.sessionId).pipe(Effect.catch(() => Effect.void));
+        return yield* fail("interrupted", "Code turn was cancelled.");
+      });
       const waitForTimeout =
         stallAction === "stop"
           ? idle.expired.pipe(
@@ -1629,15 +1626,6 @@ function normalizeProviderEvent(
   }
 }
 
-function isTerminalProviderEvent(event: ProviderRuntimeEvent): boolean {
-  return (
-    event.kind === "waiting" ||
-    event.kind === "interrupted" ||
-    event.kind === "failed" ||
-    event.kind === "completed"
-  );
-}
-
 function failForProvider(
   failure: unknown,
   fail: (
@@ -1714,15 +1702,6 @@ function codeTurnFailure(
       ? { toolCatalogHandoffRequired: true as const }
       : {}),
   };
-}
-
-function waitForSignal(signal: AbortSignal): Effect.Effect<void> {
-  if (signal.aborted) return Effect.void;
-  return Effect.callback<void>((resume) => {
-    const onAbort = () => resume(Effect.void);
-    signal.addEventListener("abort", onAbort, { once: true });
-    return Effect.sync(() => signal.removeEventListener("abort", onAbort));
-  }).pipe(Effect.andThen(Effect.yieldNow));
 }
 
 function boundedUtf8(value: string, maximumBytes: number): string {

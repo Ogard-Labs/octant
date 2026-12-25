@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeThreadRetentionThreadId,
+  decodeEventActor,
   decodeProjectId,
   decodeCodeCheckoutId,
   decodeCodeFileId,
@@ -20,6 +21,11 @@ import {
   CODE_SETTINGS_AGGREGATE_ID,
   codeProjectHasThreadHistory,
   readCodeCheckout,
+  readCodeCoordinatorThreads,
+  readCodeThreadsWithIssueHistory,
+  readManagedWorktreeThreads,
+  readPullRequestSettleCandidates,
+  readSettledCodeThreads,
   readCodeCheckouts,
   readCodeFileReference,
   readCodeFileReferences,
@@ -39,6 +45,7 @@ import {
   reconcileCodeRestart,
 } from "./codeProjection";
 import { Journal } from "./journal";
+import { ThreadLinkedIssueStore } from "../trackerIssues/threadLinkedIssueStore";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import { keptRowsOf } from "./keptRows";
@@ -728,6 +735,138 @@ describe("reconcileCodeRestart", () => {
     }
   });
 
+  it("hydrates only coordinator candidates and workers, including a planner and archived workers", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      for (let index = 1; index <= 4; index++) cloneThread(connection, index);
+      const kept = keptRowsOf(connection).codeThreads;
+      const before = kept.decodes;
+      expect(readCodeCoordinatorThreads(connection)).toEqual([]);
+      expect(kept.decodes).toBe(before);
+
+      const id = (index: number) => `85000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+      const update = connection.prepare(
+        "UPDATE code_thread_projection SET thread_json = json_patch(thread_json, ?), lifecycle = ? WHERE thread_id = ?",
+      );
+      update.run(JSON.stringify({ coordinator: true }), "active", id(1));
+      update.run(JSON.stringify({ coordinatorThreadId: id(1) }), "active", id(2));
+      update.run(
+        JSON.stringify({ coordinatorThreadId: id(1), lifecycle: "archived" }),
+        "archived",
+        id(3),
+      );
+      const candidates = () =>
+        readCodeCoordinatorThreads(connection).map((thread) => String(thread.id));
+      expect(candidates()).toEqual([id(1), id(2), id(3)]);
+      designatePlanner(journal, id(4));
+      expect(candidates()).toEqual([id(1), id(2), id(3), id(4)]);
+      update.run(JSON.stringify({ lifecycle: "archived" }), "archived", id(4));
+      expect(candidates()).toEqual([id(1), id(2), id(3)]);
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("narrows the startup sweeps to relevant checkouts, settled threads and issue history", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      const thread = readCodeThread(connection, decodeCodeThreadId(ids.thread));
+      expect(readManagedWorktreeThreads(connection)).toEqual([thread]);
+      expect(readSettledCodeThreads(connection)).toEqual([]);
+      expect(readCodeThreadsWithIssueHistory(connection)).toEqual([]);
+      const links = new ThreadLinkedIssueStore({
+        connection,
+        journal,
+        clock: () => now,
+        uuid: randomUUID,
+        actor: decodeEventActor({ kind: "system", actorId: ids.actor }),
+      });
+      const issue = { forge: "github", owner: "acme", repository: "app", number: 1 } as const;
+      links.link(ids.thread, issue, "person");
+      expect(readCodeThreadsWithIssueHistory(connection)).toEqual([thread]);
+      links.unlink(ids.thread, issue);
+      expect(readCodeThreadsWithIssueHistory(connection)).toEqual([thread]);
+      connection
+        .prepare(
+          "UPDATE code_thread_projection SET thread_json = json_set(thread_json, '$.completedAt', ?)",
+        )
+        .run(now);
+      expect(readSettledCodeThreads(connection).map((row) => row.id)).toEqual([ids.thread]);
+      connection.exec(`
+        UPDATE code_thread_projection SET lifecycle = 'archived', thread_json = json_set(thread_json, '$.lifecycle', 'archived');
+      `);
+      expect(readSettledCodeThreads(connection)).toEqual([]);
+      expect(readManagedWorktreeThreads(connection).map((row) => row.id)).toEqual([ids.thread]);
+      connection.exec(`
+        UPDATE code_checkout_projection SET checkout_json = json_remove(
+          json_set(checkout_json, '$.kind', 'existing-worktree'), '$.ownershipReceiptId'
+        );
+      `);
+      expect(readManagedWorktreeThreads(connection)).toEqual([]);
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("checks for PR evidence in both the refresh cache and the indexed operation journal", () => {
+    const { connection, journal } = openStore();
+    try {
+      appendFixture(journal);
+      cloneThread(connection, 1);
+      const cachedId = decodeCodeThreadId("85000000-0000-4000-8000-000000000001");
+      appendOperationEvent(journal, 1, "running");
+      expect(readPullRequestSettleCandidates(connection, [])).toEqual([]);
+      expect(readPullRequestSettleCandidates(connection, [cachedId]).map((row) => row.id)).toEqual([
+        cachedId,
+      ]);
+      appendOperationEvent(journal, 2, "completed", {
+        kind: "operation-result",
+        result: {
+          kind: "pull-request-state",
+          operationId: ids.operation,
+          state: "merged",
+          number: 7,
+          url: "https://github.com/octocat/octant/pull/7",
+          headRepository: "octocat/octant",
+          baseRepository: "octocat/octant",
+          baseBranch: "development",
+          headBranch: "feature/phase-7-authority-foundation",
+        },
+      });
+      const plans: string[] = [];
+      const candidates = readPullRequestSettleCandidates(
+        {
+          ...connection,
+          prepare(sql) {
+            const statement = connection.prepare(sql);
+            return {
+              ...statement,
+              all(...values) {
+                const rows = connection.prepare("EXPLAIN QUERY PLAN " + sql).all(...values);
+                plans.push(...rows.map((row) => (row as { detail: string }).detail));
+                return statement.all(...values);
+              },
+            };
+          },
+        },
+        [cachedId, decodeCodeThreadId(ids.thread)],
+      );
+      expect(candidates.map((row) => row.id)).toEqual([ids.thread, cachedId]);
+      expect(readPullRequestSettleCandidates(connection, []).map((row) => row.id)).toEqual([
+        ids.thread,
+      ]);
+      expect(plans).toContainEqual(
+        expect.stringMatching(
+          /event_journal_thread_result_kind_sequence .*<expr>=\? AND <expr>=\?/,
+        ),
+      );
+    } finally {
+      connection.close();
+    }
+  });
+
   it("finds for skill discovery only the active threads that run in a folder of their own", () => {
     const { connection, journal } = openStore();
     try {
@@ -1039,6 +1178,93 @@ describe("reconcileCodeRestart", () => {
       connection.close();
     }
   });
+
+  it("rebuilds a worker's review flow and a Project's Review flows choice from the journal, and replays older journals without them unchanged", () => {
+    const { connection, journal, projection } = openStore();
+    try {
+      // Older journal entries carry neither field.
+      appendFixture(journal);
+      const olderThread = readCodeThreads(connection)[0];
+      const olderSettings = readCodeSettings(connection)?.settings;
+      if (olderThread === undefined || olderSettings === undefined)
+        throw new Error("expected projected thread and settings");
+      expect(olderThread).not.toHaveProperty("coordinatorFlow");
+      expect(olderSettings).not.toHaveProperty("reviewFlowsByProject");
+
+      const workerId = "81000000-0000-4000-8000-000000000301";
+      const worker = {
+        ...olderThread,
+        id: workerId,
+        title: "Harden the token check",
+        coordinatorThreadId: ids.thread,
+        coordinatorChoice: { role: "deep", rank: "main" },
+        coordinatorFlow: "Security",
+        version: 1,
+      };
+      journal.append({
+        aggregate: { aggregateType: "code-thread", aggregateId: workerId },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: "81000000-0000-4000-8000-000000000302",
+            eventName: "code.thread-created@1",
+            eventVersion: 1,
+            correlationId: ids.correlation,
+            actor: { kind: "system", actorId: ids.actor },
+            occurredAt: now,
+            payload: { kind: "thread-created", thread: worker },
+          },
+        ],
+      });
+      const person = { kind: "local-user", actorId: ids.actor } as const;
+      const settings = {
+        ...olderSettings,
+        version: olderSettings.version + 1,
+        reviewFlowsByProject: { [ids.project]: "off" },
+      };
+      journal.append({
+        aggregate: { aggregateType: "code-settings", aggregateId: CODE_SETTINGS_AGGREGATE_ID },
+        expectedVersion: 1,
+        events: [
+          {
+            eventId: "81000000-0000-4000-8000-000000000303",
+            eventName: "code.settings-updated@1",
+            eventVersion: 1,
+            correlationId: ids.correlation,
+            actor: person,
+            occurredAt: now,
+            payload: { kind: "settings-updated", settings },
+          },
+        ],
+      });
+
+      const read = () => ({
+        worker: readCodeThread(connection, decodeCodeThreadId(workerId)),
+        older: readCodeThread(connection, decodeCodeThreadId(ids.thread)),
+        settings: readCodeSettings(connection)?.settings,
+      });
+      const live = read();
+      expect(live.worker).toMatchObject({
+        coordinatorThreadId: ids.thread,
+        coordinatorChoice: { role: "deep", rank: "main" },
+        coordinatorFlow: "Security",
+      });
+      expect(live.settings?.reviewFlowsByProject).toEqual({ [ids.project]: "off" });
+      expect(live.older).toEqual(olderThread);
+
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(read()).toEqual(live);
+      // The choice is journaled with the principal who made it.
+      expect(
+        journal.latestAggregateEvent({
+          aggregateType: "code-settings",
+          aggregateId: CODE_SETTINGS_AGGREGATE_ID,
+        })?.actor,
+      ).toEqual(person);
+    } finally {
+      connection.close();
+    }
+  });
 });
 
 describe("decoded Code thread rows kept between list reads", () => {
@@ -1127,6 +1353,24 @@ describe("decoded Code thread rows kept between list reads", () => {
         status: "ok",
         frames: [{}, {}, {}, { event: issue }, {}],
       });
+    }));
+
+  it("reuses idle coordinator reads until a thread or planner changes", () =>
+    withHost(({ journal, readCodeCoordinatorThreads: candidates, readListedCodeThreads: list }) => {
+      const emptyStore = candidates();
+      expect(candidates()).toBe(emptyStore);
+      appendFixture(journal);
+      const listed = list("navigation");
+      const idle = candidates();
+      expect(idle).not.toBe(emptyStore);
+      expect(idle).toEqual([]);
+      appendOperationEvent(journal, 1, "running");
+      expect(candidates()).toBe(idle);
+      designatePlanner(journal, ids.thread);
+      const planned = candidates();
+      expect(planned.map((thread) => thread.id)).toEqual([ids.thread]);
+      expect(candidates()).toBe(planned);
+      expect(list("navigation")).toBe(listed);
     }));
 
   it("reuses the listed rows across operation frames and reloads on every usage-resume change", () =>
@@ -1347,6 +1591,32 @@ function cloneThread(connection: ReturnType<typeof openSqlite>, index: number): 
        FROM code_thread_projection WHERE thread_id = ?`,
     )
     .run(id, id, ids.thread);
+}
+
+function designatePlanner(journal: Journal, plannerThreadId: string): void {
+  journal.append({
+    aggregate: { aggregateType: "code-planner", aggregateId: ids.project },
+    expectedVersion: 0,
+    events: [
+      {
+        eventId: randomUUID(),
+        eventName: "code.planner-designation-updated@1",
+        eventVersion: 1,
+        correlationId: ids.correlation,
+        actor: { kind: "system", actorId: ids.actor },
+        occurredAt: now,
+        payload: {
+          kind: "planner-designation-updated",
+          designation: {
+            kind: "designated",
+            projectId: ids.project,
+            plannerThreadId,
+            designatedAt: now,
+          },
+        },
+      },
+    ],
+  });
 }
 
 function openStore() {

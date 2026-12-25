@@ -43,6 +43,22 @@ export interface RunMergeFacts {
   readonly confirmedHead: string;
 }
 
+const runRefusals = {
+  uncommitted: "run-uncommitted",
+  empty: "nothing-to-merge",
+  conflicts: "conflicts",
+  unknown: "mergeability-unknown",
+} as const satisfies Record<string, RunMergeRefusal>;
+
+type RunReadiness = keyof typeof runRefusals | "ready";
+
+/** Only the run's own facts are available to the read-only comparison. */
+function runReadiness(outcome: RunMergeFacts["outcome"]): RunReadiness {
+  if (outcome.uncommittedPaths.length > 0) return "uncommitted";
+  if (outcome.ahead === 0 || outcome.mergeability === "nothing-to-merge") return "empty";
+  return outcome.mergeability === "clean" ? "ready" : outcome.mergeability;
+}
+
 /**
  * Whether this run may be merged, right now, into the checkout the person
  * works in.
@@ -62,19 +78,10 @@ export function decideRunMerge(facts: RunMergeFacts): RunMergeDecision {
   if (facts.outcome.head !== facts.confirmedHead) {
     return { decision: "refuse", reason: "head-moved" };
   }
-  if (facts.outcome.uncommittedPaths.length > 0) {
-    return { decision: "refuse", reason: "run-uncommitted" };
-  }
-  if (facts.outcome.ahead === 0 || facts.outcome.mergeability === "nothing-to-merge") {
-    return { decision: "refuse", reason: "nothing-to-merge" };
-  }
-  if (facts.outcome.mergeability === "conflicts") {
-    return { decision: "refuse", reason: "conflicts" };
-  }
-  if (facts.outcome.mergeability === "unknown") {
-    return { decision: "refuse", reason: "mergeability-unknown" };
-  }
-  return { decision: "allow" };
+  const state = runReadiness(facts.outcome);
+  return state === "ready"
+    ? { decision: "allow" }
+    : { decision: "refuse", reason: runRefusals[state] };
 }
 
 export interface ParallelRunAttempt {
@@ -86,17 +93,31 @@ export interface ParallelRunAttempt {
 export interface ParallelRunComparisonEntry {
   readonly threadId: string;
   readonly label: string;
-  readonly state: "no-outcome" | "empty" | "conflicts" | "ready";
+  readonly state: "no-outcome" | RunReadiness;
   readonly commits: number;
+  /** Distinct paths, including files edited again after a commit only once. */
   readonly changedPaths: number;
+  readonly files: ReadonlyArray<{
+    readonly path: string;
+    readonly kind: "committed" | "uncommitted" | "both";
+  }>;
   /** Paths this attempt changed that at least one sibling changed too. */
   readonly overlappingPaths: ReadonlyArray<string>;
 }
 
 export interface ParallelRunComparison {
   readonly entries: ReadonlyArray<ParallelRunComparisonEntry>;
-  /** Paths more than one attempt touched, which is where taking two would collide. */
+  /** Shared paths alone do not establish a Git conflict. */
   readonly contestedPaths: ReadonlyArray<string>;
+}
+
+function runFiles(outcome: CodeRunOutcome | undefined): ParallelRunComparisonEntry["files"] {
+  const committed = new Set(outcome?.changedPaths);
+  const uncommitted = new Set(outcome?.uncommittedPaths);
+  return [...new Set([...committed, ...uncommitted])].sort().map((path) => ({
+    path,
+    kind: !committed.has(path) ? "uncommitted" : uncommitted.has(path) ? "both" : "committed",
+  }));
 }
 
 /**
@@ -110,10 +131,11 @@ export interface ParallelRunComparison {
 export function compareParallelRuns(
   attempts: ReadonlyArray<ParallelRunAttempt>,
 ): ParallelRunComparison {
+  const runs = attempts.map((attempt) => ({ ...attempt, files: runFiles(attempt.outcome) }));
   const counts = new Map<string, number>();
-  for (const attempt of attempts) {
-    for (const path of new Set(attempt.outcome?.changedPaths ?? [])) {
-      counts.set(String(path), (counts.get(String(path)) ?? 0) + 1);
+  for (const run of runs) {
+    for (const { path } of run.files) {
+      counts.set(path, (counts.get(path) ?? 0) + 1);
     }
   }
   const contested = [...counts.entries()]
@@ -123,25 +145,15 @@ export function compareParallelRuns(
   const contestedSet = new Set(contested);
 
   return {
-    entries: attempts.map((attempt) => {
-      const outcome = attempt.outcome;
-      const changed = (outcome?.changedPaths ?? []).map(String);
-      return {
-        threadId: attempt.threadId,
-        label: attempt.label,
-        state:
-          outcome === undefined
-            ? "no-outcome"
-            : outcome.mergeability === "conflicts"
-              ? "conflicts"
-              : outcome.ahead === 0
-                ? "empty"
-                : "ready",
-        commits: outcome?.ahead ?? 0,
-        changedPaths: changed.length,
-        overlappingPaths: changed.filter((path) => contestedSet.has(path)).sort(),
-      };
-    }),
+    entries: runs.map(({ threadId, label, outcome, files }) => ({
+      threadId,
+      label,
+      state: outcome === undefined ? "no-outcome" : runReadiness(outcome),
+      commits: outcome?.ahead ?? 0,
+      changedPaths: files.length,
+      files,
+      overlappingPaths: files.map((file) => file.path).filter((path) => contestedSet.has(path)),
+    })),
     contestedPaths: contested,
   };
 }
@@ -247,8 +259,13 @@ function sameScope(reviewed: IntegrationScope, current: IntegrationScope): boole
   );
 }
 
-function validObject(oid: string, width = oid.length): boolean {
-  return oid.length === width && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid) && !/^0+$/.test(oid);
+function validObject(oid: unknown, width?: number): boolean {
+  return (
+    typeof oid === "string" &&
+    (width === undefined || oid.length === width) &&
+    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid) &&
+    !/^0+$/.test(oid)
+  );
 }
 
 function validPin({ branch, commit }: BranchPin): boolean {
@@ -420,6 +437,7 @@ type ReviewedTree =
     }
   | {
       readonly kind: "resolution";
+      readonly revision: CodeDigest;
       readonly tree: string;
       readonly parent: string;
       readonly attempt: number;
@@ -523,8 +541,20 @@ function validTreeChain({
       if (result) return false;
       continue;
     }
-    if (!result || !validObject(result.tree, preview.base.commit.length)) return false;
+    if (
+      !result ||
+      (result.kind !== "simulated" && result.kind !== "resolution") ||
+      !validObject(result.tree, preview.base.commit.length)
+    )
+      return false;
     if (result.kind === "simulated" && result.previousTree !== previousTree) return false;
+    if (
+      result.kind === "resolution" &&
+      (result.revision !== preview.revision ||
+        !Number.isSafeInteger(result.attempt) ||
+        result.attempt < 1)
+    )
+      return false;
     previousTree = result.tree;
   }
   return true;
@@ -575,19 +605,20 @@ export function assessBranchIntegrationProgress(
     const step = index + 1;
     const invalid = { kind: "refused", reason: "evidence", step } as const;
     const source = sources[index];
-    if (!source || source.threadId !== observation.threadId) return invalid;
+    if (!source || source.threadId !== observation?.threadId) return invalid;
     if (source.state === "included") {
       if (observation.kind !== "included") return invalid;
       continue;
     }
-    if (observation.kind === "included") return invalid;
     if (observation.kind !== "merged") {
+      if (observation.kind !== "conflict" && observation.kind !== "uncertain") return invalid;
       if (step !== steps.length || checkout.head.oid !== head) return invalid;
       return { kind: "held", reason: observation.kind, step, head };
     }
     const { parents, commit, tree, check, attempt } = observation;
     const expected = trees.get(source.threadId);
     if (
+      !Array.isArray(parents) ||
       parents.length !== 2 ||
       parents[0] !== head ||
       parents[1] !== source.commit ||
@@ -613,6 +644,18 @@ export function assessBranchIntegrationProgress(
   if (!progress.clean || checkout.head.oid !== head) {
     return { kind: "refused", reason: "destination" };
   }
-  if (steps.length < sources.length) return { kind: "remaining", step: steps.length + 1, head };
+  if (steps.length < sources.length) {
+    // After a restart only the first outstanding merge has a known parent.
+    // An included source leaves that parent unchanged.
+    let parent: string | undefined = head;
+    for (const source of sources.slice(steps.length)) {
+      if (source.state === "included") continue;
+      const expected = trees.get(source.threadId);
+      if (expected?.kind === "resolution" && (!parent || expected.parent !== parent))
+        return { kind: "refused", reason: "selection" };
+      parent = undefined;
+    }
+    return { kind: "remaining", step: steps.length + 1, head };
+  }
   return { kind: head === base.commit ? "unchanged" : "verified", head };
 }

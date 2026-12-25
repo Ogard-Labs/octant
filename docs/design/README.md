@@ -59,6 +59,7 @@ delivery progress.
 | Managed agent runs      | [Managed agent runs](agent-runs.md)                        | Child admission and lifecycle, authority, provider-owned observations, and results                                                                             |
 | Coordinator threads     | [Coordinator threads](coordinator-threads.md)              | Coordinator threads, the worker threads they start, the start setting, state notices, or how worker requests reach the coordinator                             |
 | Workflows               | [Workflows](workflows.md)                                  | The host-run script engine: runs and their journal, launch claims and the fence, launch evidence, recovery, pauses and commands, cancel, the worker, or replay |
+| Review flows            | [Review flows](review-flows.md)                            | A change's stages and their model roles, where roles and flows apply, which models run a helper, a coordinator's or a thread's own model choices               |
 | Thread messaging        | [Thread messaging and sibling reads](thread-messaging.md)  | Mentions, Side Chat reads, messages, and sibling-thread observations                                                                                           |
 | Routines                | [Routines and scheduled starts](routines.md)               | Routine configuration, schedules, triggers, and agent wake-ups                                                                                                 |
 | Bots                    | [Bots](bots.md)                                            | Bots, Navigator as the lead bot, the bot rail and list, bot routines, bot desktops, or the logins a bot may use                                                |
@@ -76,6 +77,7 @@ delivery progress.
 | Design systems        | [Project design systems](design-systems.md)               | How a Project's `DESIGN.md` is read, listed, edited, created, given to turns, or lent to Canvas                            |
 | Canvas public links   | [Canvas public links](canvas-public-links.md)             | Public share links, their approval card, payload, terms, host records, or the share service                                |
 | Artifact replica sync | [Artifact replica sync](artifact-replica-sync.md)         | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                        |
+| Artifact format       | [Artifact format](artifact-format.md)                     | The bytes of a bundle or a replica entry, canonical text, store keys and requests, the member listing, or the vectors      |
 
 ### Providers, harness, and models
 
@@ -91,7 +93,6 @@ delivery progress.
 | Provider usage        | [Provider context and usage accounting](provider-usage.md)      | Context attribution, capacity, usage, turn metrics, and spend ceilings                                                                                                           |
 | Automatic compaction  | [Automatic compaction](automatic-compaction.md)                 | When Octant compacts a thread by itself, the compaction rules in Settings, or the handover summary a rule writes                                                                 |
 | Provider settings     | [Providers and model endpoints](model-endpoints.md)             | Provider catalog or the Octant Harness model endpoint rows, detail pages, or Add endpoint                                                                                        |
-| Model benchmarks      | [Model benchmarks](model-benchmarks.md)                         | Prompt digest and Same prompt comparison in Diagnostics, benchmark suites, runs, scoring, or the Benchmarks pages                                                                |
 | Native harness        | [Octant Harness and CLI](native-harness.md)                     | Harness loop, endpoint and tool admission, session control, CLI, and parity                                                                                                      |
 | Outside drivers       | [Outside provider drivers](outside-provider-drivers.md)         | How a provider-driver package from outside Octant is identified, admitted, confined, credentialed, verified, or updated                                                          |
 | Enterprise identity   | [Enterprise provider identity](enterprise-provider-identity.md) | Directory sign-in or cloud-IAM signing for a model endpoint, its broker operations, binding, or threat controls                                                                  |

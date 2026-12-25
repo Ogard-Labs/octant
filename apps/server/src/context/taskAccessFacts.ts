@@ -157,7 +157,8 @@ export function createTaskAccessFacts(deps: TaskAccessFactsDependencies) {
     if (effective?.readOnly)
       limitations.push({
         kind: "read-only",
-        message: "Plan is read-only. Commands and file changes are not available in this turn.",
+        message:
+          "Plan access is read-only. Commands and file changes are not available in this turn.",
         recovery: "none",
       });
     const ceiling =

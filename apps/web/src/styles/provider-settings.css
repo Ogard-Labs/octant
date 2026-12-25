@@ -581,6 +581,14 @@
   font-weight: var(--oct-weight-medium);
 }
 
+/* Choices under a label keep the size they have elsewhere, and wrap on a
+   phone: the third client authentication ran past the dialog's edge. */
+.endpoint-flow__field > [data-slot="toggle-group"] {
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  font-size: var(--oct-text-detail);
+}
+
 .endpoint-flow__hint {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);

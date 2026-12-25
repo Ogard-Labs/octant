@@ -319,6 +319,12 @@
   border-right: 1px solid var(--oct-border-soft);
 }
 
+/* Keep the value visible at the leading edge of an oversized merge. */
+.preview-workbook .preview-table td[rowspan] {
+  vertical-align: top;
+  text-align: left;
+}
+
 .preview-workbook .preview-table .rownum {
   /* Empty rows keep the same single-line height as the column labels. */
   padding-block: var(--oct-space-2);
@@ -560,6 +566,18 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
   .preview-table td {
     max-width: 24ch;
   }
+}
+
+/* A document's text with a scroll of its own stands in a well, so its cut edge
+   reads as one; an editable selection has the edge of its field. The cloud
+   reader and the review of an Office edit both show such text. */
+.document-text-well {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-well);
+  font-size: var(--oct-text-xs);
 }
 
 .preview-shell__document {

@@ -130,6 +130,15 @@ describe("composeWorkOverviewProjection", () => {
       { id: String(workflowThreadId), label: "Prepare the brief", detail: "Active workflow" },
       { id: String(ordinaryThreadId), label: "Ask a quick question", detail: "Active thread" },
     ]);
+
+    // Settling leaves the workflow available for a later reply.
+    const settled = composeWorkOverviewProjection(
+      new WorkArtifactProjection(),
+      ids.project,
+      threads.map((thread) => decodeWorkThread({ ...thread, completedAt: occurredAt })),
+      workflows,
+    );
+    expect(settled.workflowsAndThreads).toEqual([]);
   });
 
   it("does not surface a completed workflow's thread as a workflow item once its lifecycle-driving thread is no longer active", () => {

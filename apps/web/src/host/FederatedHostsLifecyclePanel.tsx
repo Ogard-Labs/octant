@@ -354,7 +354,7 @@ export function FederatedHostsLifecyclePanel(
                     type="button"
                     variant="destructive"
                   >
-                    Revoke
+                    Revoke…
                   </OctantButton>
                 ) : null}
                 {snapshot.actions.canRemove && !isLocal ? (
@@ -376,7 +376,7 @@ export function FederatedHostsLifecyclePanel(
                     type="button"
                     variant={keyMayStillWork(snapshot) ? "destructive" : "secondary"}
                   >
-                    Remove
+                    {keyMayStillWork(snapshot) ? "Remove…" : "Remove"}
                   </OctantButton>
                 ) : null}
               </div>

@@ -13,7 +13,7 @@ import {
   type ReplicaSignatureVerdict,
   type ReplicaArtifactEntry,
 } from "@octant/contracts/replica-entry";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   decideReplicaArtifactBinding,
   mergeReplicaArtifactBlocks,
@@ -940,6 +940,92 @@ describe("the heads of a replicated artifact", () => {
       { kind: "tombstone", originInstanceId: ids.north, originSequence: 4 },
     ]);
     expect(replicaArtifactStanding(revised).status).toBe("current");
+  });
+});
+
+describe("the order every computer settles in", () => {
+  it("orders ids by code unit and never by the collation of the computer it runs on", () => {
+    // A collation is free to disagree with code-unit order: Danish and
+    // Norwegian file `aa` after `ab`, as the letter å. This one disagrees on
+    // every pair, so the policy passes only if it does not ask it.
+    const collation = vi.spyOn(String.prototype, "localeCompare").mockImplementation(function (
+      this: string,
+      that: string,
+    ): number {
+      const text = String(this);
+      return text < that ? 1 : text > that ? -1 : 0;
+    });
+    try {
+      const first = "0aa10000-0000-4000-8000-000000000000";
+      const last = "0ab00000-0000-4000-8000-000000000000";
+      const answerBy = (instanceId: string, option: string): ReplicaChoiceAnswerRecord => ({
+        instanceId: instanceId as ReplicaInstanceId,
+        sequence: 2,
+        after: [],
+        change: decodeReplicaChoiceAnswerChange({
+          kind: "set",
+          answer: {
+            blockId: "decisions",
+            questionId: "q1",
+            questionFingerprint: "fp1",
+            selectedOptionIds: [option],
+            selectedLabels: [option],
+            author: { kind: "local-user", actorId: ids.actor },
+            answeredAt: now,
+          },
+        }),
+      });
+      // Two answers at one instant, neither written in sight of the other:
+      // the one from the id that sorts last stands.
+      const fromFirst = answerBy(first, "monday");
+      const fromLast = answerBy(last, "tuesday");
+      expect(resolveReplicaChoiceAnswer([fromFirst, fromLast])).toEqual(fromLast);
+      expect(resolveReplicaChoiceAnswer([fromLast, fromFirst])).toEqual(fromLast);
+
+      // One instant written two ways, which no decoded change carries: the
+      // text of the time settles it before the ids do.
+      const answeredAt = (
+        record: ReplicaChoiceAnswerRecord,
+        text: string,
+      ): ReplicaChoiceAnswerRecord => {
+        if (record.change.kind !== "set") return record;
+        const { answer } = record.change;
+        return {
+          ...record,
+          change: {
+            ...record.change,
+            answer: { ...answer, answeredAt: text as typeof answer.answeredAt },
+          },
+        };
+      };
+      const short = answeredAt(fromFirst, "2026-08-18T10:00:00Z");
+      const long = answeredAt(fromLast, "2026-08-18T10:00:00.000Z");
+      expect(resolveReplicaChoiceAnswer([short, long])).toEqual(short);
+      expect(resolveReplicaChoiceAnswer([long, short])).toEqual(short);
+
+      const deletionBy = (instanceId: string) => ({
+        contentHash: hashA,
+        originInstanceId: instanceId as ReplicaInstanceId,
+        originSequence: 1,
+        parentVersionIds: [],
+      });
+      expect(
+        replicaArtifactHeads({
+          versions: [
+            { versionId: last as CanvasVersionId, contentHash: hashA, parentVersionIds: [] },
+            { versionId: first as CanvasVersionId, contentHash: hashA, parentVersionIds: [] },
+          ],
+          tombstones: [deletionBy(last), deletionBy(first)],
+        }),
+      ).toEqual([
+        { kind: "version", versionId: first },
+        { kind: "version", versionId: last },
+        { kind: "tombstone", originInstanceId: first, originSequence: 1 },
+        { kind: "tombstone", originInstanceId: last, originSequence: 1 },
+      ]);
+    } finally {
+      collation.mockRestore();
+    }
   });
 });
 

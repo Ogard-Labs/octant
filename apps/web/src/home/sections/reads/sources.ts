@@ -1,3 +1,4 @@
+import type { PairedWaitingRow } from "../../../notifications/nextWaitingThread";
 import type { AutomationClient, LocalServerClient } from "@octant/client-runtime";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -34,7 +35,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
 import type { PendingRequestRowsSource } from "../../../pendingRequests/usePendingRequestRows";
 import type { ThreadProviderIdentity } from "../../../shell/navigationModel";
-import type { MarkThreadDone } from "../../../threadBoard/MarkDone";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
 import type { CiFailureCardRow, CodeProjectCurrentBranch } from "../../ciFailures";
 import type { ActivityThreadTarget } from "../../CodeHomeActivity";
@@ -106,9 +106,7 @@ export interface FinishedThreadsReadSource {
   readonly onOpenThread: (thread: WorkingNowThread) => void;
   /** Opens a Code thread on its changes. */
   readonly onReview: (entry: BoardEntry) => void;
-  /** Absent where the window cannot send it. */
-  readonly onMarkDone?: MarkThreadDone | undefined;
-  /** The Inbox, which lists every finished thread nobody has marked done. */
+  /** The Inbox, which lists every finished thread that is not settled, opened or not. */
   readonly onOpenAll: () => void;
 }
 
@@ -215,6 +213,8 @@ export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
    * no answer here.
    */
   readonly otherComputerAsks?: ReadonlyArray<OtherComputerAsk>;
+  readonly pairedWaiting?: readonly PairedWaitingRow[];
+  readonly pairedRequestsUnavailable?: boolean;
   readonly onOpenOtherComputerAsk?: (hostId: string, threadId: string) => void;
 }
 
@@ -222,8 +222,9 @@ export interface OtherComputerAsk {
   readonly hostId: string;
   readonly computer: string;
   readonly request: ThreadPendingRequest | WaitingAsk;
-  /** True while that computer is not connected: listed, but not openable. */
+  /** True for cached requests after a disconnect or failed read. */
   readonly readOnly: boolean;
+  readonly unavailable?: boolean;
 }
 
 export interface WorkingThreadsReadSource extends Omit<WorkingNowInput, "runs"> {

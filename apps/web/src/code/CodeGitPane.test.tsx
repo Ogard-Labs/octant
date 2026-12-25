@@ -670,7 +670,9 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    expect(screen.getByText("Plan mode is read-only. Git mutation is unavailable.")).toBeVisible();
+    expect(
+      screen.getByText("Plan access is read-only. Git mutation is unavailable."),
+    ).toBeVisible();
     const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);

@@ -15,8 +15,11 @@ import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
+import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
+import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
+import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
 import { WORKFLOW_SHEET_RENDERERS } from "./workflowSheetScenes";
 import { CANVAS_CHART_RENDERERS } from "./canvasChartScenes";
@@ -24,6 +27,7 @@ import { CANVAS_DECK_RENDERERS } from "./canvasDeckScenes";
 import { CANVAS_LOOK_RENDERERS } from "./canvasLookScenes";
 import { CANVAS_MAKING_RENDERERS } from "./canvasMakingScenes";
 import { CANVAS_WHITEBOARD_RENDERERS } from "./canvasWhiteboardScenes";
+import { CLOUD_DOCUMENT_RENDERERS } from "./cloudDocumentScenes";
 import { DESIGN_STUDIO_RENDERERS } from "./designStudioScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
@@ -134,6 +138,7 @@ import { DIRECTORY_PROJECTS } from "./projectPageFixtures";
 import { ComposerInput } from "../composer/ComposerInput";
 import type { OctantCommand } from "../palette/commandModel";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
+import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import { approvalReason } from "../transcript/approvalReason";
@@ -699,6 +704,46 @@ function CatalogModelPicker(props: { readonly count: number }) {
 }
 
 /**
+ * The picker on a thread a person started while Settings lets a thread choose
+ * its agents' model: the Agents row stands above the model's own settings and
+ * names the one model this thread's agents run on, with its reasoning level.
+ * The check opens the row's menu.
+ */
+function AgentsModelPicker() {
+  const groups = modelPickerCatalog(3);
+  const chosen = groups[0];
+  const models = chosen?.sections.flatMap((section) => section.models) ?? [];
+  const picked = models[0];
+  return (
+    <AgentsModelSettingsContext
+      value={{ perThread: true, settings: "thread-model", rolesSetUp: true }}
+    >
+      <ComposerModelPicker
+        agentsChoice={{
+          choice:
+            chosen === undefined || picked === undefined
+              ? undefined
+              : {
+                  kind: "model",
+                  providerInstanceId: chosen.instance.id,
+                  modelId: picked.model.id,
+                  reasoning: "high",
+                },
+          onChange: noop,
+        }}
+        groups={groups}
+        threadId={CATALOG_PICKER_THREAD}
+        modelOptionValues={{ effort: "medium" }}
+        onModelOptionChange={noop}
+        onSelect={noop}
+        selectedModelId={models.at(-1)?.model.id}
+        selectedProviderInstanceId={chosen?.instance.id}
+      />
+    </AgentsModelSettingsContext>
+  );
+}
+
+/**
  * The picker on a thread's composer over three Claude accounts' plan readings
  * and Codex, which reports none, so each standing draws its ring round a logo.
  * Seven models open the full frame, so the rail shows every account; the one
@@ -731,7 +776,6 @@ function ThreadEnvironmentScene() {
     <CodeThreadEnvironment
       active
       automationClient={threadRoutinesClient()}
-      deliveryOutcome="opened-pr"
       environmentOpen
       onExecute={async () => undefined}
       onOpenRoutine={noop}
@@ -869,7 +913,14 @@ function RailBesideScene() {
               />
             }
             railBeside
-            settings={{ ...defaultShellSettings(), userProfile: PROFILE }}
+            settings={{
+              ...defaultShellSettings(),
+              userProfile: PROFILE,
+              sidebarDestinations: {
+                order: [],
+                visibility: [{ id: "board", visibility: "shown" }],
+              },
+            }}
             settingsShortcut="⌘,"
             threadSearch={IDLE_SEARCH}
             workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
@@ -937,6 +988,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: openCatalogPicker,
   },
   {
+    id: "thread-model-picker-agents",
+    render: () => <ThreadScene picker={<AgentsModelPicker />} />,
+    settled: openCatalogPicker,
+  },
+  {
     id: "new-thread-commands",
     render: () => (
       <OctantCommandProvider commands={SLASH_COMMANDS}>
@@ -961,12 +1017,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: () => caretAfterComposerText("/de"),
   },
   {
-    // The first-run dialog on its Providers step, with more providers than
-    // show before the fold.
+    // A usable provider opens a draft with no required folder.
     id: "first-run",
     render: () => (
       <FirstRunOnboarding
-        codeModelGroups={[]}
+        allowNoProject
+        codeModelGroups={modelPickerGroups()}
         controller={{
           pending: true,
           visible: true,
@@ -981,6 +1037,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         onOpenProviderSettings={noop}
         onRescan={async () => undefined}
         onSelectModel={async () => true}
+        onSetDefaultMode={async () => true}
         onSetProviderEnabled={async () => true}
         onStartThread={noop}
         projects={[]}
@@ -1015,7 +1072,6 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
                   active
                   agentRunClient={SCENE_SUBAGENTS_CLIENT}
                   automationClient={threadRoutinesClient()}
-                  deliveryOutcome="opened-pr"
                   environmentOpen
                   onExecute={async () => undefined}
                   onOpenAgents={noop}
@@ -1553,6 +1609,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
   ...MESSAGE_SENDER_RENDERERS,
+  ...REVIEW_FLOWS_RENDERERS,
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,
@@ -1562,7 +1619,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...CANVAS_WHITEBOARD_RENDERERS,
   ...CANVAS_CHART_RENDERERS,
   ...WORKFLOW_QUESTION_RENDERERS,
+  ...FINISHED_THREAD_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
+  ...CLOUD_DOCUMENT_RENDERERS,
+  ...OFFICE_EDIT_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the
   // face.
   { id: "tooltip-rail", render: () => <RailScene /> },

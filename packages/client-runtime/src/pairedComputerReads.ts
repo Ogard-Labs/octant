@@ -15,6 +15,7 @@ export interface PairedComputerThreadPayload {
   readonly projectId: string;
   /** Running, waiting on the person, or neither, as that computer reports it now. */
   readonly state: "working" | "needs-you" | "idle";
+  readonly awaitingKind?: "approval" | "user-input";
   readonly updatedAt: string;
 }
 
@@ -64,6 +65,7 @@ export function pairedComputerReadItems(input: {
             : live?.executing === true
               ? "working"
               : "idle",
+        ...(live?.awaitingInput && live.awaitingKind ? { awaitingKind: live.awaitingKind } : {}),
         updatedAt: movedAt,
       };
       return withoutPresentation(

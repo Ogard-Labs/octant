@@ -429,7 +429,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("sidebar-destinations"),
           label: "Sidebar destinations",
           scope: "app",
-          keywords: "sidebar destinations customize show hide rows more menu reorder order",
+          keywords:
+            "sidebar destinations customize show hide rows more menu reorder order board to-dos todos",
         },
         {
           id: settingId("sidebar-more"),
@@ -534,6 +535,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
+        },
+        {
+          id: settingId("advisor"),
+          label: "Advisor",
+          scope: "host",
+          keywords:
+            "advisor second model reviews each turn pause the run model endpoint octant harness extra request",
         },
         {
           id: settingId("provider-permission-persistence"),
@@ -674,23 +682,16 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.harness,
+      ...octantSettingsNavigation.navigator,
       keywords:
-        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown navigator assistant default model provider dock help automatic model calls thread titles judge memory distilling second opinion jobs",
+        "navigator assistant default model provider dock help automatic model calls background tasks thread titles judge memory distilling second opinion",
       settings: [
         {
-          id: settingId("harness-computer"),
+          id: settingId("navigator-computer"),
           label: "Computer",
           scope: "app",
           keywords:
-            "computer device remote paired devbox switch machine configure model endpoints setup another computer",
-        },
-        {
-          id: settingId("model-roles"),
-          label: "Model roles",
-          scope: "host",
-          keywords:
-            "model roles roles main model builder scout quick edit hard problems reviewer careful review research lookups quick jobs sees images reading images vision advisor backup fallback ask before using continue on the fallback coordinators workers helper agents which job uses which role slots default plan slow task smol quick deep",
+            "computer device remote paired devbox switch machine configure navigator automatic model calls another computer",
         },
         {
           id: settingId("default-model"),
@@ -954,7 +955,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Settle threads automatically",
           scope: "host",
           keywords:
-            "settle threads when they're done finished merged merges merging pull request settle automatically mark shelf sidebar hide mark done you report reports agent closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
+            "settle threads when they're done merged merges merging pull request automatically shelf sidebar hide closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
         },
         {
           id: settingId("completed-thread-archive"),
@@ -1081,16 +1082,124 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.coordinators,
+      ...octantSettingsNavigation.orchestration,
       keywords:
-        "agents subagents helper agents child creation posture off on automatic delegate at once concurrency working minutes coordinators workers planner playbooks waits waiting stalled silent hung background work automations routines agents set up",
+        "orchestration coordinators workers planner helpers helper agents subagents model roles main model backup model slots default plan slow task smol vision routing fallback cooldown delegate children follow-ups chips child creation posture off on automatic bounded hierarchy at once concurrency working minutes playbooks waits waiting stalled silent hung background work automations routines agents set up octant harness review flows flow check checks stage stages",
       settings: [
         {
-          id: settingId("coordinators-computer"),
+          id: settingId("orchestration-computer"),
           label: "Computer",
           scope: "app",
           keywords:
-            "computer device remote paired machine agents coordinators stalled turns settings",
+            "computer device remote paired devbox switch machine configure orchestration model roles agents another computer",
+        },
+        {
+          id: settingId("code-coordinator-starting"),
+          label: "Starting workers",
+          scope: "mode",
+          keywords:
+            "coordinator coordinators workers start without asking propose for approval planner proposals",
+        },
+        {
+          id: settingId("code-coordinator-show-workers"),
+          label: "Show workers",
+          scope: "mode",
+          keywords: "coordinator coordinators workers show list sidebar board hide visible inside",
+        },
+        {
+          id: settingId("code-coordinator-open-workers"),
+          label: "Open workers per coordinator",
+          scope: "mode",
+          keywords: "coordinator coordinators workers open limit bound how many",
+        },
+        {
+          id: settingId("coordinators-per-project"),
+          label: "Coordinators per Project",
+          scope: "host",
+          keywords: "coordinators coordinator threads per project planner limit count",
+        },
+        {
+          id: settingId("model-roles"),
+          label: "Model roles",
+          scope: "host",
+          keywords:
+            "model roles roles main model builder scout quick edit hard problems reviewer careful review research lookups quick jobs sees images reading images vision backup fallback ask before using continue on the fallback coordinators workers helper agents which job uses which role slots default plan slow task smol quick deep",
+        },
+        {
+          id: settingId("helpers-of-started-threads"),
+          label: "Agents in threads you start",
+          scope: "host",
+          keywords:
+            "helpers helper agents subagents threads you start own thread use the thread's model use model roles which model a helper runs on picked model tagged model coordinators workers",
+        },
+        {
+          id: settingId("agent-models-per-thread"),
+          label: "Choose agent models per thread",
+          scope: "host",
+          keywords:
+            "agents helper agents subagents per thread agents row model picker choose a model agents' model one thread differ thread's model model roles",
+        },
+        {
+          id: settingId("review-flows"),
+          label: "Review flows",
+          scope: "host",
+          keywords:
+            "review flows flow review check checks stage stages step steps build diff review design review second review fact check live qa trivial normal security ui default flow roles lead thread examples outside the flows",
+        },
+        {
+          id: settingId("review-flows-use-in"),
+          label: "Use flows in",
+          scope: "host",
+          keywords:
+            "review flows flow review check stage use flows in coordinator threads every code thread which threads read flows",
+        },
+        {
+          id: settingId("review-flows-limits"),
+          label: "Review flow limits",
+          scope: "host",
+          keywords: "review flows flow review check stage limits bounds maximum how many defaults",
+        },
+        {
+          id: settingId("review-flows-limit-flows"),
+          label: "Flows",
+          scope: "host",
+          keywords: "review flows flow limit bound maximum how many flows",
+          partOf: settingId("review-flows-limits"),
+        },
+        {
+          id: settingId("review-flows-limit-steps"),
+          label: "Steps in a flow",
+          scope: "host",
+          keywords: "review flows flow stage steps per flow limit bound maximum",
+          partOf: settingId("review-flows-limits"),
+        },
+        {
+          id: settingId("review-flows-limit-stages"),
+          label: "Stages in a step",
+          scope: "host",
+          keywords: "review flows flow stage stages per step side by side limit bound maximum",
+          partOf: settingId("review-flows-limits"),
+        },
+        {
+          id: settingId("review-flows-limit-other-checks"),
+          label: "Checks outside the flows",
+          scope: "host",
+          keywords: "review flows flow check other checks outside the flows limit bound maximum",
+          partOf: settingId("review-flows-limits"),
+        },
+        {
+          id: settingId("review-flows-limit-size"),
+          label: "Size of the flows",
+          scope: "host",
+          keywords: "review flows flow size characters block limit bound maximum",
+          partOf: settingId("review-flows-limits"),
+        },
+        {
+          id: settingId("review-flows-limit-fixes"),
+          label: "Fixes after a failed check",
+          scope: "host",
+          keywords: "review flows flow check failed fix rerun retries limit bound",
+          partOf: settingId("review-flows-limits"),
         },
         {
           id: settingId("subagent-creation-posture"),
@@ -1131,29 +1240,16 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "helper agents subagents provider full capacity wait minutes request slot limit",
         },
         {
-          id: settingId("code-coordinator-starting"),
-          label: "Starting workers",
-          scope: "mode",
-          keywords:
-            "coordinator coordinators workers start without asking propose for approval planner proposals",
-        },
-        {
-          id: settingId("code-coordinator-show-workers"),
-          label: "Show workers",
-          scope: "mode",
-          keywords: "coordinator coordinators workers show list sidebar board hide visible inside",
-        },
-        {
-          id: settingId("code-coordinator-open-workers"),
-          label: "Open workers per coordinator",
-          scope: "mode",
-          keywords: "coordinator coordinators workers open limit bound how many",
-        },
-        {
-          id: settingId("coordinators-per-project"),
-          label: "Coordinators per Project",
+          id: settingId("child-run-wait-limit"),
+          label: "Longest wait for an agent",
           scope: "host",
-          keywords: "coordinators coordinator threads per project planner limit count",
+          keywords: "helper agent child subagent wait seconds limit timeout",
+        },
+        {
+          id: settingId("sibling-thread-wait-limit"),
+          label: "Longest wait for another thread",
+          scope: "host",
+          keywords: "thread sibling coordinator wait seconds limit timeout",
         },
         {
           id: settingId("playbook-steps"),
@@ -1172,18 +1268,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Step result size",
           scope: "app",
           keywords: "coordinator playbooks playbook step result size bytes limit maximum",
-        },
-        {
-          id: settingId("child-run-wait-limit"),
-          label: "Longest wait for an agent",
-          scope: "host",
-          keywords: "helper agent child subagent wait seconds limit timeout",
-        },
-        {
-          id: settingId("sibling-thread-wait-limit"),
-          label: "Longest wait for another thread",
-          scope: "host",
-          keywords: "thread sibling coordinator wait seconds limit timeout",
         },
         {
           id: settingId("stalled-turn-limit"),
@@ -1503,6 +1587,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "skills extensions marketplace installed plugin package trust enable component desired effective provenance compatibility quarantine draining broken unavailable interrupted waiting offline failure mcp skill",
       settings: [
+        {
+          id: settingId("cloud-documents"),
+          label: "Cloud documents",
+          scope: "thread",
+          nativeRequired: "cloudDocumentsAvailable",
+          keywords: "connect account Google Drive Picker OneDrive Outlook mail files SharePoint",
+        },
         {
           id: settingId("marketplace-fetches"),
           label: "Marketplace fetches",
@@ -2399,7 +2490,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-reach"),
           label: "Reach this computer through Connect",
           scope: "host",
-          keywords: "octant connect relay away outside mobile data internet reach devices",
+          keywords:
+            "octant connect relay away outside mobile data internet reach devices discovery only direct tailscale vpn",
           partOf: settingId("connect-address"),
         },
         {

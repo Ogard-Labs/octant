@@ -314,7 +314,10 @@ describe("RoutineProposalPrompt", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows an agent-proposed thread-finish wait card and arms only when confirmed", async () => {
+  it.each([
+    ["turn-finished", "finishes its turn"],
+    ["done", "is settled"],
+  ])("describes the %s condition and arms it only when confirmed", async (condition, phrase) => {
     const finishWaitProposal = {
       kind: "routine-finish-wait-proposal",
       proposalId,
@@ -327,16 +330,18 @@ describe("RoutineProposalPrompt", () => {
       targetThreadId: otherThread,
       targetMode: "code",
       targetProjectId: "bb000000-0000-4000-8000-000000000021",
-      condition: "turn-finished",
+      condition,
       expiresAt: "2026-11-07T10:00:00.000Z",
       requestedAt: "2026-10-31T10:00:00.000Z",
     } as unknown as RoutineAgentRequest;
     const fake = client([finishWaitProposal]);
     renderPrompt(fake);
 
-    const card = await screen.findByRole("group", { name: "Thread-finish follow-up proposal" });
+    const card = await screen.findByRole("group", {
+      name: "Follow-up proposal for another thread",
+    });
     expect(card).toHaveTextContent("Continue after build");
-    expect(card).toHaveTextContent("thread bb000000");
+    expect(card).toHaveTextContent(`thread bb000000 ${phrase}`);
     expect(card).toHaveTextContent("Review the generated output.");
     expect(fake.decideProposal).not.toHaveBeenCalled();
 

@@ -153,8 +153,8 @@ export function renderProviderTurnPrompt(
 
 /**
  * The block kinds that stand for the whole session rather than for one turn:
- * Octant's instructions, selected skills, the person's own instructions, person
- * and project memory, and the work item. A session that already received one keeps it in its own history.
+ * Octant's instructions, selected skills, the person's own instructions, review
+ * flows, person and project memory, and the work item. A session that already received one keeps it in its own history.
  */
 const STANDING_CONTEXT_KINDS: ReadonlySet<ProviderContextBlock["kind"]> = new Set([
   "instructions",
@@ -162,6 +162,7 @@ const STANDING_CONTEXT_KINDS: ReadonlySet<ProviderContextBlock["kind"]> = new Se
   "person-instructions",
   "project-instructions",
   "orchestration-instructions",
+  "review-flows",
   "person-memory",
   "project-memory",
   "work-item",

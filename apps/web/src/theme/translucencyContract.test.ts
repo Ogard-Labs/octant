@@ -1252,6 +1252,18 @@ describe("the ground behind a thread and Home", () => {
     expect(surface).toContain(
       ".shell--app-backdrop.shell-frame .primary-workspace-layer > :not(.workspace) { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }",
     );
+    // It greys the sidebar over it too, whichever setting put the ground there.
+    expect(surface).toMatch(
+      /:has\( > \.app-backdrop\[data-placement="welcome"\] \):has\([^{]* > :is\(\.sidebar-rail, \.sidebar\), [^{]*\.shell--app-backdrop-sidebar\.shell-frame:not\( \.shell--material-translucent, \.shell--sidebar-collapsed \) > :is\(\.sidebar-rail, \.sidebar\) \{ --octant-text-muted: var\(--octant-text-secondary\); --oct-meta: var\(--octant-text-secondary\); \}/,
+    );
+    // A start screen under Glass lays its veil up to the same edge, and none
+    // where less transparency leaves it clear.
+    expect(surface).toContain(
+      "> .workspace-layer::before { background: var(--oct-stage-veil); box-shadow: 0 calc(-1 * var(--octant-stage-top)) var(--oct-stage-veil); }",
+    );
+    expect(surface).toContain(
+      "> .workspace-layer::before { background: transparent; box-shadow: none; }",
+    );
   });
 
   it("lifts New thread's foot line off the ground with the question's glow, and gives none to Home's sections, whose page hides the ground", () => {

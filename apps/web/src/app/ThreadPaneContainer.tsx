@@ -1,3 +1,4 @@
+import type { HomeThreadCounts } from "../home/homeCounts";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
@@ -33,7 +34,13 @@ import {
   CoordinatorMenu,
   CoordinatorWorkersToggle,
   WorkerOfStrip,
+  type CoordinatorModelRoutingSource,
 } from "../code/CoordinatorWorkersPanel";
+import {
+  modelRolePickerGroups,
+  modelRoleProviderOptions,
+  nativeHarnessReadinessById,
+} from "../harness/modelRoleOptions";
 import { threadRowActivity } from "../shell/navigationModel";
 import { memo, useMemo, type ReactNode, type RefObject } from "react";
 import type { useAgentProfiles } from "../agentProfile/useAgentProfiles";
@@ -274,10 +281,8 @@ export interface ThreadPaneContainerProps {
   readonly hidden: boolean;
   /** A page, Settings or Zen covers the panes: nobody is looking at their threads. */
   readonly threadsCovered: boolean;
-  /** How many threads need the person: the rail Inbox's count, for New thread's foot line. */
-  readonly threadsNeedingYou: number;
-  /** How many threads are working, for New thread's foot line. */
-  readonly threadsWorking: number;
+  /** The Inbox count and the working count the rail shows, for New thread's foot line. */
+  readonly threadCounts: HomeThreadCounts;
   /** What the sidebar lists as Finished; New thread's foot line offers the newest. */
   readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly hostBridge?: OctantHostBridge;
@@ -402,8 +407,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     pendingRequestSettingsKey,
     pendingRequestWorkspaceKey,
     memoryRevision,
-    threadsNeedingYou,
-    threadsWorking,
+    threadCounts,
     finishedThreads,
     navigation,
     pendingDraftBranch,
@@ -542,8 +546,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       (right.thread.updatedAt ?? "").localeCompare(left.thread.updatedAt ?? ""),
     );
     return {
-      needYou: threadsNeedingYou,
-      working: threadsWorking,
+      needYou: threadCounts.needYou,
+      ...(threadCounts.includesNonThreads === true ? { includesNonThreads: true } : {}),
+      working: threadCounts.working,
       onOpenHome: openHome,
       ...(newest === undefined
         ? {}
@@ -559,17 +564,45 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
             },
           }),
     };
-  }, [actions, finishedThreads, threadsNeedingYou, threadsWorking, openHome]);
+  }, [actions, finishedThreads, threadCounts, openHome]);
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
   const coordinatorActions = codeThreadCoordinatorActions(actions);
-  const openModelRouting = () => void openSettings({ section: "harness", setting: "model-roles" });
+  const openModelRouting = () =>
+    void openSettings({ section: "orchestration", setting: "model-roles" });
   // Environment opens on the move itself, not only on the panel that holds it.
   const reviewMove = () => {
     window.dispatchEvent(new Event(THREAD_MOVE_ASKED_EVENT));
     actions.addDockTab("environment");
   };
+  // What a coordinator's Model routing dialog shows and saves. Read when the
+  // dialog opens, so a closed menu costs the pane nothing. The Project
+  // conversation and a designated planner keep no choices of their own, and
+  // the host refuses a change there, so theirs only shows what is in force.
+  const coordinatorModelRouting = (
+    threadId: string,
+    projectId: string | undefined,
+    keepsNone?: CoordinatorModelRoutingSource["keepsNone"],
+  ): CoordinatorModelRoutingSource => ({
+    choices:
+      keepsNone === undefined
+        ? codeController.bootstrap?.threads.find((thread) => String(thread.id) === threadId)
+            ?.coordinatorChoices
+        : undefined,
+    client: props.clients.nativeHarnessClient,
+    groups: modelRolePickerGroups(providerController),
+    hostId: LOCAL_HOST_ID,
+    ...(keepsNone === undefined ? {} : { keepsNone }),
+    onEditInSettings: openModelRouting,
+    onSave: (choices) =>
+      codeController.setThreadCoordinatorChoices(decodeCodeThreadId(threadId), choices),
+    projectId: projectId ?? "",
+    projectReviewFlowsOff:
+      projectId !== undefined &&
+      codeController.bootstrap?.settings.reviewFlowsByProject?.[projectId as ProjectId] === "off",
+    readiness: nativeHarnessReadinessById(modelRoleProviderOptions(providerController)),
+  });
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
     if (
       surface.kind !== "work-thread" &&
@@ -677,7 +710,43 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     if (surface.kind !== "code-overview") return undefined;
     const rows = navigation.codeProjectThreads;
     const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
-    if (row === undefined) return undefined;
+    if (row === undefined) {
+      // The Project conversation coordinates without a row in the thread
+      // lists. Its menu holds Model routing alone, which shows the Project's
+      // choices it runs on.
+      const conversation = codeController.bootstrap?.projectConversationIds?.some(
+        (id) => String(id) === String(surface.threadId),
+      )
+        ? codeController.bootstrap.threads.find(
+            (candidate) => String(candidate.id) === String(surface.threadId),
+          )
+        : undefined;
+      if (conversation === undefined) return undefined;
+      const project = allProjects.find((item) => String(item.id) === conversation.projectId);
+      return (
+        <span className="coordinator-header-controls">
+          <CoordinatorMenu
+            key={String(conversation.id)}
+            actions={coordinatorActions}
+            modelRouting={() =>
+              coordinatorModelRouting(
+                String(conversation.id),
+                conversation.projectId,
+                "project-conversation",
+              )
+            }
+            routingOnly
+            serverUrl={serverUrl}
+            thread={{
+              threadId: String(conversation.id),
+              title: project?.name ?? conversation.title,
+              coordinator: true,
+            }}
+            windowCapability={windowCapability}
+          />
+        </span>
+      );
+    }
     if (row.coordinator === true) {
       const workers = rows.filter((thread) => thread.coordinatorThreadId === row.threadId);
       const thread = codeController.bootstrap?.threads.find(
@@ -698,7 +767,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
             {...(thread?.coordinator === true
               ? { doneWhenCount: thread.coordinatorDoneWhen?.items.length ?? 0 }
               : {})}
-            onOpenModelRouting={openModelRouting}
+            modelRouting={() =>
+              coordinatorModelRouting(
+                row.threadId,
+                thread?.projectId ?? row.projectId,
+                row.planner === true ? "designated-planner" : undefined,
+              )
+            }
             serverUrl={serverUrl}
             thread={row}
             windowCapability={windowCapability}
@@ -1473,13 +1548,16 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       turnsMatching: async (mode, threadId, query, signal) => {
         const read = await findInThread({ mode, threadId }, query, { signal });
         if (read.status !== "ready") return undefined;
-        const turns: string[] = [];
+        const turns = new Set<string>();
+        const visuals = new Set<string>();
         // The host lists a thread-scoped read's hits oldest turn first, as Find steps.
         for (const hit of read.find.hits) {
           const turn = hit.mode === "code" ? hit.operationId : hit.turnId;
-          if (turn !== undefined && !turns.includes(turn)) turns.push(turn);
+          if (turn === undefined) continue;
+          turns.add(turn);
+          if (hit.canvasId !== undefined) visuals.add(hit.canvasId);
         }
-        return turns;
+        return { turns: [...turns], visuals };
       },
       reveal: (mode, threadId, turnId, query) => {
         if (mode === "chat") {

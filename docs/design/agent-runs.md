@@ -169,17 +169,34 @@ child read authority, and never resolve a client-supplied filesystem path. Summa
 polling carries metadata only. The existing Review surface opens the saved diff
 without checkout mutation or parent-file navigation. Chat, Work, Plan, legacy
 sessions without a baseline, and unavailable captures report review unavailable;
-a parent checkout is never substituted. Reviewing a run measures its branch
-against its confirmed delivery base, remote-tracking ref first; mergeability is
-asked of Git and an unknown answer refused; comparing attempts ranks nothing.
-Merging a run into the checkout is explicit, approval-gated, and journaled,
-uses `--no-ff`, aborts an incomplete merge, and is refused when branch, base,
-or reviewed head changed, the checkout is unreadable, dirty, or on another
-branch, or Git reports conflicts.
+a parent checkout is never substituted.
 Parent and child scope checks precede reads, streams recheck scope before each
 frame, and a parent purge removes all generations' text and evidence. Nested
 observations retain the authorized root thread and identify their managed parent
 separately. Result reads do not consume or acknowledge delivery.
+
+When linked threads have Code outcomes, **Outcomes** compares the attempts
+without ranking them. The host reads each branch against its confirmed
+delivery base, remote-tracking ref first. Label each path as committed,
+uncommitted or both. Count it once per attempt, including when the worktree
+has further edits to a committed file. Mark paths shared across attempts
+even when only working changes overlap. Sharing a path alone says nothing
+about whether Git can merge the branch. Only the latest review for the
+current source thread can update the comparison. An unavailable review
+shows **Not reviewed yet** without zero counts. If the host refuses a merge
+as stale, keep its explanation and withdraw that attempt's result until
+the person chooses **Re-read**. Never retry the merge automatically.
+
+The [comparison and merge policy](../../packages/domain/src/parallelRunPolicy.ts)
+checks for uncommitted changes first, even with no commits or a clean branch
+diff, because a merge would leave those changes behind. Next, zero commits
+ahead or Git reporting nothing to merge means there is nothing to bring home.
+Show a conflict and an unknown merge result separately. Offer **Bring it home**
+only for a reviewed run with commits, no working changes and a clean Git
+result. Readiness grants no authority. The host rechecks the run and refuses
+a changed branch, base or reviewed head. The base checkout must be readable,
+clean and on the base branch. Merging is explicit, approval-gated and
+journaled, uses `--no-ff` and aborts an incomplete merge.
 
 Settled managed attempts record active milliseconds and the chosen limit through the existing subject-owned result evidence, atomically with lifecycle persistence. Waiting intervals are excluded. The child detail shows its latest recorded attempt and cumulative recorded time, and labels historical, cancelled or lost-startup gaps as unavailable rather than inventing wall-time totals. Existing cumulative Project/thread ceilings remain independent and authoritative.
 
@@ -228,7 +245,7 @@ Children on either harness use the host's approval and question stores. Each
 prompt identifies its child, provider, and model and is checked against the
 live parent and child authority before and after the answer. A child approval
 permits only that request, never consumes or creates a remembered lead-session
-grant, and cannot approve an opaque provider action in Plan mode. Cancelled or
+grant, and cannot approve an opaque provider action with Plan access. Cancelled or
 expired requests and requests whose transport was lost at restart cannot be
 answered. The stack of cards that ask above the parent's composer holds eligible child approvals and questions as one card beside the parent's own requests, one request at a time with keyboard-selectable requests and an Open child action; nothing that asks is drawn inside the composer. The child's own thread shows the same card for its own requests above its composer; an answer in either place settles both, and the parent thread is where the person is asked first. The parent's agent is told too: `octant_agents` `status` names what each child waits on (`waitingOn`), and every `wait` (which also takes a helper's id as `requestId`, as an earlier wording said) on a child waiting on its person answers at once with `waiting-on-person` and the request id rather than blocking. A `wait` on several helpers, local or on another member, returns as soon as any of them waits on its person: that one as `waiting-on-person`, the rest pending with their replies still owed; the answer's own `status` is `waiting-on-person` whenever any helper in it waits on its person, even when every helper settled. A question whose words pass 16 KiB (a questionnaire may, within its own limits) is named without them (`wordsWithheld`) and marks nothing. The 16 KiB is a quarter of the provider's 64 KiB tool-result limit: a size bound on one tool answer, so several helpers' questions fit in it, not a limit on the helper, and the person's card always shows the full words. `status` holds this host's helpers and those on other members to one budget: room for the least form of every helper waiting on its person, here or on another member, is set aside first (its run and request ids, and its task cut to 200 characters at a whole character, since a task may run to 8,192 three-byte characters and sixteen whole ones would fill the answer alone); the other rows and the question words share what is left, words last. Only past some hundreds of helpers on other members waiting at once do the newest waiting rows not fit; they are left out. Anything left out is reported as cut (`truncated` and the omitted counts). Words left out only for room are named as that, with a line saying a `wait` on that one helper returns them, never as too long. A `wait` on one helper or several answers in one order: whether a helper waits on its person comes first, and its answer always carries its request id and the question's words within their bound, never `result-too-large`; room for every waiting helper's row without words is set aside first, as in `status`, so words go only where they still fit, and the parent is marked only for words the answer returns; a structured output it submitted earlier comes last, in the room left, else is left out (`outputLeftOut`) with a line saying a `wait` once the person has answered returns it. The person answers a withheld question on its card. An approval and a secret question carry no text; a question's prompt and options are the child's words, so the parent is marked before they are handed on, and they stay out when the mark cannot be recorded. A helper on another member whose member names the request reads with its kind and id, and a question's words under the same mark; one whose member names none reads as waiting on a person there, with no id or text. A local helper's question also reaches the parent's agent without `wait`: while a parent turn runs and its runtime takes a note, the question is steered in once, into the turn the host found running (when another turn runs by the time the note is handed over, nothing is steered and the host looks again, so a note is filed under the turn it entered), journaled as `agent.question-steered@1` (a thread reads back its newest 1,000) and shown as one quiet line in that turn; otherwise the host wakes the idle parent with one turn marked `helper-question` (up to 16 questions, the ones the agent can answer first), unless every question in it is one only the person can answer (a secret, or a question set the agent cannot see), since a wake is a billed turn and the person has the card (a question whose words cannot be read just now is kept for a later wake, not dropped), and a question still pending when the turn that saw it (through `wait` or a steered note) ends wakes the parent once. No question wakes the parent twice in Chat, Work or Code (a question a journaled wake already carried is never told again, even beside a new one), nothing is told after it settled or for one asked before a restart, a Code turn under the provider's own reviewer is never steered, and only the host may claim the mark. A Code wake counts as told once its turn journaled the mark, however that turn ended. The note is labelled as from the host, not the person, as side-task reports are. It frames the helper's words with every angle bracket and ampersand escaped, so no spelling of a tag closes the frame and the card shows the words as written; shows the helper's task on one line, escaped as the words are, so it can neither pass for a host line nor close the frame, and a Work helper's redacted of paths and links, as its card does; shows a question set's question and option ids with the JSON its answer takes; and cuts any one question at 8,000 characters, at a whole character and never inside an escape, saying so and pointing to `status` or the card, as a size bound on one note (a 17th question waits for the next wake). The parent is marked once per question until the person clears its mark, and again when the words are shown after that, and only when the question's words are shown: a secret question, or one that stopped waiting, marks nothing, and under Strict a helper that read nothing from outside leaves the parent unmarked, as its reply does. It is marked just before a steered note reaches its runtime, or just before the wake turn journals, so a wake refused earlier marks nothing, and a wake whose mark cannot be recorded is refused and offered again. A wake is not the person re-engaging: it keeps a snooze, as a report's turn does, and a wake turn that fails ends the snooze as a failed report's turn does, so the person learns of it, and it waits while the parent is marked Done in Chat, Work or Code, since a turn then would reopen the thread, and while the parent is archived in any mode, with no timer running: the change that frees the parent offers the question again while it still waits. A wake deferred for any other reason is tried again later without rereading the thread's history. An approval never reaches the agent this way. The parent's agent may answer its own helper's question that is not a secret with `octant_agents` `answer` (`runId`, `requestId`, `answer`), recorded as the agent and trimmed of space at either end as the card trims it (an answer that still fails the journal's answer check is `invalid-answer` and leaves the question waiting); there is no ask outside Strict, and under Strict the person is asked first, only once the host has found the parent's provider to send the answer to; when it finds none, `answer-unavailable` says the question still waits on its card. An answer puts the agent's words into its helper as a follow-up does, so it meets the follow-up's gates through one check: with subagents off in Settings, the parent paused, or the parent marked as having read outside content under Strict below Full access, it is refused with a reason saying the person answers on the card, and nothing is asked, since the card already asks. Each is a setting or stop the person can lift (Settings, the pause, the level), so none needs a hard line. A host draining before an update holds only new turns, and an answer ends a running one. The helper reads the parent's mark live, as after a follow-up. A question set takes only its own JSON answer (one entry per question, by the ids `status`, `wait` or the note shows); any other answers `invalid-answer` with that shape, before the person is asked under Strict. A Work helper's question set whose ids Work cannot show is left to the person's card: `answer` refuses it with `question-set-withheld`. An approval's id answers `request-not-found`, because Authority is checked on the host before any side effect and a permission stays with the person; a secret question answers `secret-question-forbidden`, because Octant never journals a secret value and an agent never sees one; another thread's run answers `run-not-found`. It reads and answers the same authoritative pending IDs as Agents, names the child, provider/account and recorded target folder, and disables responses on a failed refresh or lost connection. A paired device receives a restricted child-request view with only eligible approvals and questions; parent sessions, turns, tool results, tasks, steering and follow-ups are never included. It may read and answer only requests from a child execution admitted by that device's own turn, approve once or deny; another device's, a local window's and host-owned executions remain unavailable. Admission and explicit Retry/Resume bind the execution to the authenticated scope; reads never transfer ownership, restart loses live ownership, and live parent/child authority is rechecked before the response can run. Settings, launch, pause, steering and remembered grants gain no remote route. That restricted view is for devices other than the host's own person: a device the person paired at Full steers a running Octant-managed child (`POST /api/agent-runs/steer`) and messages a provider subagent (`POST /api/agent-runs/observed/message`) through the routes and checks a window uses ([Mobile maturity](mobile-maturity.md#exists-today); (maintainer decision, 2026-12-13)). The same
 request is a Needs you row naming the parent thread and the child (see
@@ -273,7 +290,11 @@ disabled accounts (`disabled`, `not-ready`, `tools-unsupported`, `project-policy
 provider profile names, IDs, driver kinds, and model IDs/labels (bounding model
 lists to 25 per provider with `omittedModels` when `search` is omitted), reports
 the parent's `inheritedProviderInstanceId`, `inheritedModelId`, `inheritedReasoning`,
-and `inheritedOptions`, and exposes full per-model `options` (`effort`,
+and `inheritedOptions`, says in `targetSelection.unnamed` what a helper that names
+no model runs on in this thread (`model-roles`, `thread-model`, or `picked-model`
+with `pickedModel` naming the one account, model and reasoning level the person
+picked for this thread's agents; `roleSlots` is true only for the first), and
+exposes full per-model `options` (`effort`,
 `thought_level`, `thinking`, `reasoning`, selection enums, and boolean toggles).
 Explicit `delegate` targets accept either an exact `providerInstanceId` or a unique
 case-insensitive profile `displayName`, plus validated per-model `options` (including
@@ -285,10 +306,55 @@ Link thread actions (`thread.member-action-sent@1`), supporting `status`, `wait`
 (single `runId` or mixed local/remote `runIds`), `steer`, `follow-up`, `cancel`,
 and non-secret `answer` with outside-content marking and framing. A provider that can answer counts even when its catalog is
 degraded (a Foundry deployment its models route does not list); a direct
-endpoint model is a target only once its tools are verified. With no explicit target, both harnesses use the same role-to-slot
-mapping and host/Project model slots (Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was). An unconfigured route can inherit the
-authorized parent target; a configured but unavailable or disallowed route does
-not bypass its settings. The selected target and routing decisions remain
+endpoint model is a target only once its tools are verified. With no explicit target, what
+runs the helper depends on the thread (maintainer decision, 2026-12-23). In a
+thread that reads as a coordinator and in a worker a coordinator started, both
+harnesses use the same role-to-slot mapping and host/Project model slots
+(Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard
+problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was).
+In any other thread, a Chat thread and one a routine started included, the
+helper runs on the thread's own provider, model and options, judged by an
+explicit target's checks, and is refused with the reason when it cannot run:
+no role is walked and nothing falls through to one. The person's
+**Agents in threads you start** in Settings › Orchestration (**Thread's
+model**, the default, or **Model roles**) routes those threads'
+helpers by the roles too. The host decides this at each helper start from its
+own records: whether the thread reads as a coordinator, the worker lineage it
+recorded when a coordinator started the thread (kept after that coordinator
+stops coordinating), and the saved choice. No tool input or client value
+reaches the decision, an explicit target wins in every thread, and a helper
+that names a role (`modelRole`, below) is routed by that role in every thread
+([Model endpoints: Model roles](model-endpoints.md#model-roles)). With
+**Choose agent models per thread** on, a Chat, Work or Code thread a person
+started may carry its own choice, set in its model picker's
+[Agents row](thread-view.md#agents-row), and the order at a helper's start is
+then: an explicit target, a named role, the thread's choice, and last
+**Agents in threads you start** (maintainer decision, 2026-12-23). The
+thread's choice is the thread's model, model roles, or one picked model. A
+picked model stands in for an explicit target the agent did not give: it is
+judged by an explicit target's checks, the helper's reasoning level is the one
+the agent asks for or else the picked one, and like an explicit target it
+journals no route decision. When it cannot run the helper the delegation is
+refused with `delegate-picked-model-unavailable`, naming the model, its
+provider and the check it failed, and no other model is tried. A coordinator
+and a worker never read such a choice, and a stored one is not read while the
+switch is off. Where roles
+route it, a helper
+with no explicit target runs on any enabled provider's model, as one with an
+explicit target does (maintainer decision, 2026-12-23): the walk of the role's
+models judges each by an explicit target's checks (its provider ready, allowed
+by the Project's policy, carrying Octant's tools at the helper's level, and the
+model offering the reasoning level asked for) and steps past one that fails,
+with its reason in the journaled route decision. Octant Harness's own rule,
+which skips a model the harness cannot run itself, does not apply, since a
+helper is a managed child run on its own provider's runtime
+([Model endpoints: Model roles](model-endpoints.md#model-roles)). An unconfigured route inherits the
+authorized parent target on any provider, judged the same way; a configured but unavailable or disallowed route does
+not bypass its settings. Either way the thread's own model is journaled as an
+`inherited-parent` route decision that names the job's role as the one that
+chose nothing. When no model can run the helper the delegation is
+refused (`delegate-route-no-eligible-candidate`) with each model and the check
+it failed, and the agent may name a model. The selected target and routing decisions remain
 visible. Off, paused, and unauthorized parents cannot start helpers. A parent
 that read outside content can: at Full access delegation is not refused and
 the mark follows into the child; outside Strict it is not refused at any
@@ -302,6 +368,47 @@ asks through the host's single-use approval card on the thread (class
 `agents.delegate`), which every thread's composer shows, ended with the tool
 call that asked; a Work routine run, which nobody can answer, still refuses.
 The reviewer at Auto does not answer in the person's place.
+
+`delegate` also takes one optional `modelRole`, the id of a model role, and the
+host then picks the helper's model from that role (maintainer decision,
+2026-12-23). It resolves the role's list with the walk a routed helper takes:
+the Project's choice for the role, then Settings'; the main model first; a
+fallback when the main one cannot run the helper; the role's breaker and
+cooldowns; each model judged by an explicit target's checks; and a journaled
+route decision naming the role. A role with no models resolves as an
+unconfigured role does: Builder's list, then the thread's own model. It works
+in every thread that can start a helper, one where model roles otherwise route
+no helper included, because the call names the role. It only picks the model:
+the helper's `role` still decides what the helper may do, and mode, admission,
+level, worktree, limits and the outside-content rules are unchanged. A helper
+may name Scout (`task`), Quick edit (`quick`), Builder (`default`), Hard
+problems (`deep`), Reviewer (`slow`) and any role of the person's own, by its
+id. Sees images and Advisor do other jobs and Settings hides Planner and Small
+jobs, so those four ids read as unknown; a
+[review flow](review-flows.md#modelrole-on-delegate)'s check is never offered
+them either, from the same list. Three refusals carry a message the agent can
+act on:
+
+- `delegate-model-role-unknown`: no role a helper may name has that id. The
+  answer lists the ids that do, in `modelRoles`.
+- `delegate-model-role-conflict`: `modelRole` came with `providerInstanceId` or
+  `modelId`, or with a linked computer (`member`), because a computer's model
+  roles never cross a link. Nothing is sent to that computer.
+- `delegate-model-role-asks-first`: the role the walk reads has **Ask before
+  using** (the named role, or Builder where the named role has no models), so
+  no helper starts on it unasked. The message tells the agent to tell the
+  person; no approval card is raised.
+
+A role none of whose models can run the helper is refused with the route's own
+codes, as a helper with no named model is. `capabilities` lists `modelRoles`
+beside `roles`: each role a helper may name, with its `id`, its `name` as
+Settings shows it and `ready`, true when a model the role resolves to can run a
+helper now at the default helper level. Readiness is judged as `delegate`
+judges the role, apart from **Ask before using**, which `delegate` answers with
+its own refusal. An answer for a linked computer (`member`) lists none. The
+tool's help says to pass `modelRole` when a review flow's stage names it and,
+in a thread a person started, only when the person names the role, as it passes
+a model only when the person tags one.
 
 A finished child's result reaches its parent as a queued delivery turn, or,
 while the parent's turn is running on a runtime that steers (Claude Code,
@@ -837,20 +944,29 @@ each effect, including queued starts and resume.
 
 ### Compare alternatives
 
-Reuse the [Code composer](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
-picker. Today [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
-creates threads independently. For comparison, submit one request with 2–4
-distinct ready `(providerInstanceId, modelId)` pairs. Effort cannot distinguish
-duplicates. Resolve the reviewed base once. Give each entrant the same prompt,
+The [Code comparison preview](thread-view.md#preview-comparison) checks
+the setup locally. The [selection policy](../../packages/domain/src/codeComparisonPolicy.ts)
+requires 2–4 distinct `(providerInstanceId, modelId)` pairs. Effort cannot
+distinguish duplicates. Use the current Code picker catalog. Each instance
+must be enabled and report `ready`. Exclude hidden, unavailable and Chat-only
+models, pairs outside the Project’s provider policy and accounts with a
+reported active usage limit. A changed provider configuration requires a
+fresh selection. Check the optional text against the single-line limit
+below before treating blank input as no check. This preview establishes
+neither a pinned base nor permission to run.
+
+[Sending to several models](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
+still calls [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
+to create independent threads. The following execution design remains a
+proposal. Submit the comparison as one request with the same selection
+rules. Resolve the reviewed base once. Give each entrant the same prompt,
 quotes and attachments and a separate ordinary Code thread and managed worktree.
 Link origin, comparison and entrants both ways. From a new draft, use the first
 created thread as the return link. No coordinator or extra billed lead.
 
-Reuse the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
-turn lookup of [`benchmarkCodePort.ts`](../../apps/server/src/benchmarks/benchmarkCodePort.ts)
-under the caller's scope. The [benchmark runner](model-benchmarks.md#benchmarks-and-code-cases)
-uses host authority, permits a Plan default to become Ask first and archives
-settled cells. None of those choices carries over. Confirm the managed receipt,
+Use the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
+turn lookup under the caller's scope. Respect the Project's Plan default and
+keep each thread available after its turn. Confirm the managed receipt,
 binding, branch and starting commit before dispatch. Preserve existing setup
 and dependency-copy permissions. Record partial setup failures and every
 created resource. One provider failure leaves the other entrants running.
@@ -863,8 +979,7 @@ Capture the head, index and working tree identities with the diff. Label
 truncated lists and stale evidence.
 
 At admission enforce one optional single-line command of at most 500
-characters. The benchmark schema alone allows 1,000 and line breaks. Run
-once per completed entrant via [`benchmarkCheckCommand.ts`](../../apps/server/src/benchmarks/benchmarkCheckCommand.ts)
+characters. Run it once per completed entrant
 with confinement, network off, private home and temporary files, a ten-minute
 timeout and at most 4 KiB of redacted output. Never fall back to an unconfined
 shell. Distinguish no check, unavailable, timeout, failure and success.
@@ -882,9 +997,10 @@ unreviewed work, ignored files by default, branches and restore points.
 ### Delegate or run a reviewed plan
 
 The [Code plan execution preview](canvas.md#code-plan-execution-preview) is
-available as a read-only check of a saved Canvas block. It shows dependency
-readiness and the size limits below. The host authorization, assignment and
-dispatch described here remain proposals.
+available as a read-only check of a saved Canvas block. It applies the size
+limits below and estimates which ready tasks fit the chosen worker count
+and which would queue. It shows dependency waits separately. The host
+authorization, assignment and dispatch described here remain proposals.
 
 Ordinary independent work continues through `octant_agents` within existing
 limits without Canvas, a new coordinator or a prompt per helper. For a
@@ -953,7 +1069,10 @@ checks the destination receipt, branch, head and parents, and accepts checks
 only for the matching attempt, commit and selection. Included sources keep
 the same head. A conflict, uncertain outcome, failed or interrupted check,
 pause or cancellation stops progress. A replacement must match a separately
-reviewed resolution for that source, parent and attempt and pass its checks.
+reviewed resolution for that selection revision, source, parent and attempt
+and pass its checks. After a restart, a pending resolution needs a verified
+parent before the simulation can report a next step. A missing merge in
+the prefix leaves that parent unknown.
 Each simulation starts from the preceding result tree, skipping included
 sources. If a resolution changes that tree, repeat the affected simulations
 before accepting progress. A plan-run selection, **Integrate**, durable
@@ -1014,9 +1133,9 @@ affected work under host lifecycle controls. Record revocation separately.
 ### Verification matrix
 
 The examples use synthetic provider instances A and B. The current picker,
-Canvas validator, plan preview, helper dependency policy, branch integration
-preflight, Board preview and pinned checkout command can exercise the inputs offline. The
-live runs below remain proposed.
+run comparison, Canvas validator, plan preview, helper dependency policy,
+branch integration preflight, Board preview and pinned checkout command can
+exercise the inputs offline. The live runs below remain proposed.
 
 | Exercise                                                                             | Required evidence                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

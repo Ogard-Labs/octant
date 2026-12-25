@@ -17,9 +17,9 @@ export interface ComposerAttachButtonProps {
    */
   readonly onFileSelected?: (file: File) => void;
   /**
-   * What the thread offers besides attachments (marking it done, how it
-   * delivers documents), under its own caption in the same menu. The plus is
-   * then always a menu, since the thread's actions are not an attachment.
+   * What the thread offers besides attachments, such as how it delivers
+   * documents, under its own caption in the same menu. The plus is then
+   * always a menu, since the thread's actions are not an attachment.
    */
   readonly threadActions?: ReadonlyArray<ComposerThreadAction>;
 }

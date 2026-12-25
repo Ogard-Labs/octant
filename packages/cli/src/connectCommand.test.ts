@@ -241,6 +241,17 @@ describe("octant connect", () => {
     expect(paused.stdout).toContain("Selected groups   settle");
   });
 
+  it("says what turning reach off leaves, and that nothing connects without remote access", async () => {
+    const reach = async (remoteAccess: ConnectHostStatus["remoteAccess"]) =>
+      (
+        await run({ action: "status", json: false }, [
+          { ...signedIn, reachable: false, remoteAccess },
+        ])
+      ).stdout;
+    expect(await reach("on")).toContain("off, so Connect only lets your devices find it");
+    expect(await reach("paused")).toContain("off, and remote access is paused, so nothing can");
+  });
+
   it("rejects missing, empty, repeated and unknown groups and flags on other actions", () => {
     for (const groups of [
       true,

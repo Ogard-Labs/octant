@@ -219,7 +219,7 @@ export class WorkRequestRuntime {
       };
       if (planService === undefined) {
         return declineStructuredPlan(
-          "Structured thread plan storage is unavailable; stay in Plan mode.",
+          "Structured thread plan storage is unavailable; keep Plan access.",
         );
       }
       return Effect.promise(() =>

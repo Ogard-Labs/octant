@@ -1399,6 +1399,10 @@ describe("Canvas create panel and card list", () => {
         );
         const container = screen.getByTestId("thread-canvas");
         expect(container).toHaveAttribute("data-visual", "true");
+        expect(container).toHaveAttribute(
+          "data-transcript-canvas",
+          referenceCardFixture().canvasId,
+        );
         expect(container.querySelector(".thread-canvas__header")).toBeNull();
         expect(screen.getByRole("button", { name: "Stop" })).toBeVisible();
 

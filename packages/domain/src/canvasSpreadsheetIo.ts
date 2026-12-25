@@ -11,6 +11,7 @@ import {
   canvasSpreadsheetNamedRangeIsValid,
   decodeCanvasBlockId,
   decodeCanvasSpreadsheetBlock,
+  type CanvasDefinition,
   type CanvasScalar,
   type CanvasSpreadsheetBlock,
   type CanvasSpreadsheetCellFormat,
@@ -22,8 +23,13 @@ import {
   type CanvasSpreadsheetSheet,
   type CanvasSpreadsheetTotal,
 } from "@octant/contracts/canvas";
+import {
+  CANVAS_HTML_FILE_MAX_BYTES,
+  canvasExportBodyByteLength,
+} from "@octant/contracts/canvas-export";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
-import type { CanvasPaperLook } from "./canvasLooks";
+import { canvasExportStem } from "./canvasExportFolderPolicy";
+import { canvasPaperLook, type CanvasPaperLook } from "./canvasLooks";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 import {
   ooxmlAttribute,
@@ -31,6 +37,7 @@ import {
   ooxmlTags,
   ooxmlText,
   ooxmlTexts,
+  readOoxmlArchive,
 } from "./canvasOoxmlArchive";
 import { spreadsheetSheetTotals, spreadsheetTotalsLabel } from "./canvasSpreadsheetSheetTools";
 import {
@@ -79,7 +86,7 @@ export const SPREADSHEET_IMPORT_MAX_INFLATED_BYTES = 16 * 1024 * 1024;
 export const SPREADSHEET_IMPORT_MAX_ZIP_ENTRIES = 64;
 export const SPREADSHEET_IMPORT_MAX_ZIP_RATIO = 50;
 
-function redactCellText(raw: string): string {
+export function canvasSpreadsheetExportText(raw: string): string {
   return isCanvasShareSafeText(raw) ? raw : "[redacted]";
 }
 
@@ -87,7 +94,7 @@ const escapeXml = escapeXlsxText;
 const EMPTY_SHEET_HEADER = "Octant.EmptySheetHeader";
 
 function csvCell(raw: string): string {
-  const safe = redactCellText(raw);
+  const safe = canvasSpreadsheetExportText(raw);
   // Neutralize CSV formula injection for non-numeric text starting with =, +, -, @
   const neutralized = /^[=+\-@]/.test(safe) && !/^-?\d+(?:\.\d+)?$/.test(safe) ? `'${safe}` : safe;
   if (/[",\r\n]/.test(neutralized)) {
@@ -106,24 +113,66 @@ export function serializeCanvasSpreadsheetCsv(
   block: CanvasSpreadsheetBlock,
   sheetId?: string,
 ): string | undefined {
+  const csv = buildCanvasSpreadsheetCsv(block, sheetId);
+  return csv.kind === "ready" ? csv.text : undefined;
+}
+
+/** Count UTF-8 after evaluating and escaping each record. Repeated formula
+ * results can outgrow the download limit even in a small source workbook. */
+export function buildCanvasSpreadsheetCsv(
+  block: CanvasSpreadsheetBlock,
+  sheetId?: string,
+):
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "too-large" }
+  | { readonly kind: "ready"; readonly text: string; readonly sample: string } {
   const { sheets } = evaluateCanvasSpreadsheet(block);
   const matches =
     sheetId === undefined ? [sheets[0]] : sheets.filter((sheet) => sheet.sheetId === sheetId);
   const sheet = matches.length === 1 ? matches[0] : undefined;
-  if (sheet === undefined) return undefined;
-  const lines: string[] = [];
-  lines.push(sheet.columns.map((col) => csvCell(col.label)).join(","));
+  if (sheet === undefined) return { kind: "unavailable" };
+  const header = sheet.columns.map((col) => csvCell(col.label)).join(",");
+  const lines = [header];
+  let size = canvasExportBodyByteLength(header) + 2;
+  if (size > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
   for (const row of sheet.rows) {
-    lines.push(
-      sheet.columns
-        .map((_, idx) => {
-          const val = spreadsheetCellDisplayValue(row.cells[idx]);
-          return csvCell(val === null ? "" : String(val));
-        })
-        .join(","),
-    );
+    const line = sheet.columns
+      .map((_, idx) => {
+        const val = spreadsheetCellDisplayValue(row.cells[idx]);
+        return csvCell(val === null ? "" : String(val));
+      })
+      .join(",");
+    size += canvasExportBodyByteLength(line) + 2;
+    if (size > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
+    lines.push(line);
   }
-  return `${lines.join("\r\n")}\r\n`;
+  // Slice records before joining so quoted line breaks don't end a record.
+  const first = lines.slice(0, 4).join("\r\n");
+  const sample = Array.from(first.slice(0, 1024).toWellFormed()).slice(0, 512).join("");
+  return {
+    kind: "ready",
+    text: `${lines.join("\r\n")}\r\n`,
+    sample: lines.length > 4 || sample.length < first.length ? `${sample}\n…` : sample,
+  };
+}
+
+/** Keep the full worksheet in this window for comparison, including the final CRLF. */
+export function canvasSpreadsheetCsvPreview(
+  block: CanvasSpreadsheetBlock,
+  sheetId: string,
+  title: string,
+) {
+  const csv = buildCanvasSpreadsheetCsv(block, sheetId);
+  if (csv.kind !== "ready") return csv;
+  const expected = new TextEncoder().encode(csv.text);
+  return {
+    kind: "ready" as const,
+    fileName: canvasSpreadsheetFileName(title, "csv"),
+    byteLength: expected.byteLength,
+    sample: csv.sample,
+    matches: (bytes: Uint8Array) =>
+      bytes.byteLength === expected.byteLength && bytes.every((byte, i) => byte === expected[i]),
+  };
 }
 
 function parseDelimitedRows(
@@ -307,20 +356,37 @@ export function canvasSpreadsheetXlsxSheetNames(
 ): ReadonlyArray<string> {
   const usedLowerNames = new Set<string>();
   return block.sheets.map((sheet, idx) => {
-    const cleaned =
-      redactCellText(sheet.name)
+    const normalized =
+      canvasSpreadsheetExportText(sheet.name)
         .replace(/[:\\/?*[\]]/g, " ")
         .trim() || `Sheet ${String(idx + 1)}`;
-    let candidate = cleaned.slice(0, 31).trim() || `Sheet ${String(idx + 1)}`;
+    // Replacing punctuation can itself produce a credential-shaped name.
+    const cleaned = isCanvasShareSafeText(normalized) ? normalized : "redacted";
+    const prefix = (length: number) => cleaned.slice(0, length).trim().toWellFormed();
+    let candidate = prefix(31);
     let suffix = 2;
     while (usedLowerNames.has(candidate.toLowerCase())) {
       const tag = ` (${String(suffix)})`;
-      candidate = `${cleaned.slice(0, Math.max(1, 31 - tag.length)).trim()}${tag}`;
+      candidate = `${prefix(31 - tag.length)}${tag}`;
       suffix += 1;
     }
     usedLowerNames.add(candidate.toLowerCase());
     return candidate;
   });
+}
+
+// Apply this to evaluated cells. Redacting only the cache would let recalculation
+// restore its contents. An unsafe formula must also hide a seemingly safe result.
+function xlsxCell(cell: CanvasSpreadsheetCellValue): CanvasSpreadsheetCellValue {
+  if (typeof cell === "string") return canvasSpreadsheetExportText(cell);
+  if (
+    isFormulaCell(cell) &&
+    (!isCanvasShareSafeText(cell.formula) ||
+      (typeof cell.cached === "string" && !isCanvasShareSafeText(cell.cached)))
+  ) {
+    return "[redacted]";
+  }
+  return cell;
 }
 
 /**
@@ -341,8 +407,29 @@ export function buildCanvasSpreadsheetXlsx(
   timestamp: Date = new Date("2026-01-01T00:00:00.000Z"),
   look: CanvasPaperLook = {},
 ): Uint8Array {
-  const evaluated = evaluateCanvasSpreadsheet(block);
-  const entries: Array<{ readonly path: string; readonly contents: string }> = [];
+  return buildSupportBundleZip(xlsxParts(evaluateCanvasSpreadsheet(block), look), timestamp);
+}
+
+interface XlsxPart {
+  readonly path: string;
+  readonly contents: string;
+}
+
+function xlsxParts(
+  evaluated: CanvasSpreadsheetBlock,
+  look: CanvasPaperLook,
+): ReadonlyArray<XlsxPart>;
+function xlsxParts(
+  evaluated: CanvasSpreadsheetBlock,
+  look: CanvasPaperLook,
+  limit: number,
+): ReadonlyArray<XlsxPart> | undefined;
+function xlsxParts(
+  evaluated: CanvasSpreadsheetBlock,
+  look: CanvasPaperLook,
+  limit = Infinity,
+): ReadonlyArray<XlsxPart> | undefined {
+  const entries: XlsxPart[] = [];
   const book = xlsxStyleBook(look, evaluated.sheets);
   const styled = book.stylesXml !== undefined;
 
@@ -480,33 +567,30 @@ export function buildCanvasSpreadsheetXlsx(
     return `<f>${escapeXml(xlsxFormulaWithPrefixes(shiftFormulaRowRefs(renamed, 1).slice(1)))}</f>`;
   };
 
-  evaluated.sheets.forEach((sheet, sheetIdx) => {
+  // A short formula can repeat a long string thousands of times. Stop the
+  // preview as soon as the rows alone exceed the byte budget, before joining
+  // a whole sheet. Each UTF-16 code unit takes at least one byte in UTF-8.
+  let rowLength = 0;
+  for (const [sheetIdx, sheet] of evaluated.sheets.entries()) {
     const rowXmls: string[] = [];
     // Row 1: column headers
     const headerCells = sheet.columns
       .map((col, cIdx) => {
         const ref = `${indexToColumnLetters(cIdx)}1`;
-        return `<c r="${ref}"${book.header} t="inlineStr"><is><t>${escapeXml(redactCellText(col.label))}</t></is></c>`;
+        return `<c r="${ref}"${book.header} t="inlineStr"><is><t>${escapeXml(canvasSpreadsheetExportText(col.label))}</t></is></c>`;
       })
       .join("");
     rowXmls.push(`<row r="1">${headerCells}</row>`);
 
-    sheet.rows.forEach((row, rIdx) => {
+    for (const [rIdx, row] of sheet.rows.entries()) {
       const excelRow = rIdx + 2;
       const cellXmls = sheet.columns
         .map((column, cIdx) => {
           const ref = `${indexToColumnLetters(cIdx)}${String(excelRow)}`;
           const style = book.cell(sheetIdx, rIdx, cIdx);
-          const cell = row.cells[cIdx];
-          if (cell === undefined || cell === null) return "";
+          const cell = xlsxCell(row.cells[cIdx] ?? null);
+          if (cell === null) return "";
           if (isFormulaCell(cell)) {
-            // Redacting only the cache would let recalculation restore its contents.
-            if (
-              !isCanvasShareSafeText(cell.formula) ||
-              (typeof cell.cached === "string" && !isCanvasShareSafeText(cell.cached))
-            ) {
-              return `<c r="${ref}"${style} t="inlineStr"><is><t>[redacted]</t></is></c>`;
-            }
             const cachedXml =
               cell.error !== undefined
                 ? `<v>${escapeXml(cell.error)}</v>`
@@ -537,12 +621,14 @@ export function buildCanvasSpreadsheetXlsx(
           if (serial !== undefined) {
             return `<c r="${ref}"${style}><v>${String(serial)}</v></c>`;
           }
-          return `<c r="${ref}"${style} t="inlineStr"><is><t>${escapeXml(redactCellText(cell))}</t></is></c>`;
+          return `<c r="${ref}"${style} t="inlineStr"><is><t>${escapeXml(cell)}</t></is></c>`;
         })
         .filter((chunk) => chunk.length > 0)
         .join("");
+      rowLength += cellXmls.length;
+      if (rowLength > limit) return undefined;
       rowXmls.push(`<row r="${String(excelRow)}">${cellXmls}</row>`);
-    });
+    }
 
     const totals = sheet.rows.length === 0 ? undefined : spreadsheetSheetTotals(sheet);
     if (totals !== undefined) {
@@ -576,9 +662,107 @@ export function buildCanvasSpreadsheetXlsx(
       path: `xl/worksheets/sheet${String(sheetIdx + 1)}.xml`,
       contents: sheetXml,
     });
-  });
+  }
 
-  return buildSupportBundleZip(entries, timestamp);
+  return entries;
+}
+
+export interface CanvasSpreadsheetXlsxSheetPreview {
+  readonly name: string;
+  readonly columnCount: number;
+  readonly rowCount: number;
+  readonly labels: ReadonlyArray<string>;
+  readonly rows: ReadonlyArray<ReadonlyArray<CanvasScalar>>;
+}
+
+export type CanvasSpreadsheetXlsxPreview =
+  | { readonly kind: "too-large" }
+  | {
+      readonly kind: "ready";
+      readonly fileName: string;
+      readonly byteLength: number;
+      readonly sheets: ReadonlyArray<CanvasSpreadsheetXlsxSheetPreview>;
+      readonly matches: (bytes: Uint8Array) => boolean;
+    };
+
+/** Clip only after checking the whole value, including text beyond the preview. */
+function sampleText(text: string): string {
+  const limit = 48;
+  // Read at most two code units per character, plus one to detect truncation.
+  const characters = Array.from(text.slice(0, limit * 2 + 1).toWellFormed());
+  return characters.length > limit
+    ? `${characters.slice(0, limit).join("")}…`
+    : characters.join("");
+}
+
+/** File-system punctuation changes can reveal a secret absent from the raw title. */
+export function canvasSpreadsheetXlsxDownloadName(fileName: string): string {
+  return isCanvasShareSafeText(fileName) ? fileName : "canvas.xlsx";
+}
+
+export function canvasSpreadsheetFileName(title: string, format: "csv" | "xlsx"): string {
+  const stem = isCanvasShareSafeText(title) ? canvasExportStem(title).toWellFormed() : "canvas";
+  const name = `${stem}.${format}`;
+  return isCanvasShareSafeText(name) ? name : `canvas.${format}`;
+}
+
+/** The preview shows values, never formula sources, row IDs or other Canvas content. */
+export function canvasSpreadsheetXlsxPreview(
+  block: CanvasSpreadsheetBlock,
+  source: Pick<CanvasDefinition, "title" | "designSystem">,
+): CanvasSpreadsheetXlsxPreview {
+  const evaluated = evaluateCanvasSpreadsheet(block);
+  const files = xlsxParts(
+    evaluated,
+    canvasPaperLook(source.designSystem),
+    CANVAS_HTML_FILE_MAX_BYTES,
+  );
+  if (files === undefined) return { kind: "too-large" };
+  const byteLength = buildSupportBundleZip(files, new Date(0)).byteLength;
+  if (byteLength > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
+  const names = canvasSpreadsheetXlsxSheetNames(evaluated);
+  return {
+    kind: "ready",
+    fileName: canvasSpreadsheetFileName(source.title, "xlsx"),
+    byteLength,
+    sheets: evaluated.sheets.map((sheet, index) => {
+      const columns = sheet.columns.slice(0, 3);
+      return {
+        name: names[index] ?? `Sheet ${String(index + 1)}`,
+        columnCount: sheet.columns.length,
+        rowCount: sheet.rows.length,
+        labels: columns.map((column) => sampleText(canvasSpreadsheetExportText(column.label))),
+        rows: sheet.rows.slice(0, 3).map((row) =>
+          columns.map((_, col) => {
+            const value = spreadsheetCellDisplayValue(xlsxCell(row.cells[col] ?? null));
+            return typeof value === "string" ? sampleText(value) : value;
+          }),
+        ),
+      };
+    }),
+    // Only the host knows the ZIP timestamp. Check all the parts, including
+    // rows and sheets outside the sample, before handing off the download.
+    matches: (bytes) => {
+      if (bytes.byteLength !== byteLength) return false;
+      const archive = readOoxmlArchive(
+        bytes,
+        {
+          label: "Excel workbook",
+          maxBytes: CANVAS_HTML_FILE_MAX_BYTES,
+          maxPartBytes: CANVAS_HTML_FILE_MAX_BYTES,
+          maxInflatedBytes: CANVAS_HTML_FILE_MAX_BYTES,
+          maxEntries: files.length,
+          maxRatio: 1,
+        },
+        undefined,
+      );
+      return (
+        archive.ok &&
+        archive.xml.size === files.length &&
+        files.every(({ path, contents }) => archive.xml.get(path) === contents.toWellFormed())
+      );
+    },
+  };
 }
 
 /** One cell as the importer read it, with the number format its style names. */

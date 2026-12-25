@@ -134,7 +134,7 @@ function renderRoutines(
 }
 
 async function choose(
-  item: "New automation" | "Follow up later" | "Follow up when a thread finishes",
+  item: "New automation" | "Follow up later" | "Wait for another thread",
 ): Promise<void> {
   await userEvent.click(screen.getByRole("button", { name: "Add to this thread" }));
   await userEvent.click(await screen.findByRole("menuitem", { name: item }));
@@ -649,9 +649,9 @@ describe("EnvironmentRoutines", () => {
       listFinishWaitTargets: vi.fn(() => new Promise<never>(() => {})),
     };
     renderRoutines(fake);
-    await choose("Follow up when a thread finishes");
+    await choose("Wait for another thread");
 
-    await screen.findByRole("form", { name: "Follow up when a thread finishes" });
+    await screen.findByRole("form", { name: "Wait for another thread" });
     expect(screen.getByRole("combobox", { name: "Watch thread" })).toBeDisabled();
     await waitFor(() => expect(screen.getByRole("combobox", { name: "When" })).toHaveFocus());
   });
@@ -701,7 +701,7 @@ describe("EnvironmentRoutines", () => {
     expect(screen.getByText(/Missed — needs your decision/)).toBeInTheDocument();
 
     // Open the picker and submit a new thread-finish follow-up.
-    await choose("Follow up when a thread finishes");
+    await choose("Wait for another thread");
     expect(await screen.findByText(/already finished its last turn/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Wait for thread" }));
     expect(fake.followUp).toHaveBeenCalledWith(

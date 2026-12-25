@@ -79,7 +79,7 @@ export interface CodeTerminalPaneProps {
    * shows this pane can name it.
    */
   readonly onRunningProgram?: (program: string | undefined) => void;
-  /** Opens the thread composer's Access menu when shown in Plan mode. */
+  /** Opens the thread composer's Access menu when shown with Plan access. */
   readonly onOpenModeMenu?: () => void;
   /** Puts a new shell beside (`right`) or below (`down`) this one, in the same tab. */
   readonly onSplit?: (direction: "right" | "down") => void;
@@ -343,7 +343,11 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             },
             controller.signal,
           )) {
+            if (controller.signal.aborted || latestTerminalId.current !== result.terminalId)
+              return "settled";
             received += 1;
+            const continues =
+              offset !== undefined && frame.characters === offset + frame.text.length;
             offset = frame.characters;
             // A running frame without a name means the shell is at its prompt.
             setRunningProgram(frame.state === "running" ? frame.runningProgram : undefined);
@@ -352,8 +356,17 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               openingOf.current = undefined;
               props.onOpeningDrawn?.();
             }
+            // A program-name update carries no bytes. The first frame of
+            // each connection, even an empty one, still separates live runs.
+            const metadataOnly =
+              received > 1 && continues && frame.text === "" && frame.state === "running";
             if (frame.replace) outputSink.current?.replace(frame.text, opens);
-            else outputSink.current?.append(frame.text);
+            else if (!metadataOnly) {
+              // Attach, reconnect and the later pieces of a replacement can
+              // all append history. Only the observing host can tell them apart.
+              const live = continues && frame.live === true && frame.state === "running";
+              outputSink.current?.append(frame.text, live ? "live" : "history");
+            }
             if (reconnecting) {
               reconnecting = false;
               setFailure(undefined);
@@ -427,7 +440,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
                 text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
               }
               if (terminalOutput.replace) outputSink.current?.replace(text);
-              else outputSink.current?.append(text);
+              else outputSink.current?.append(text, "history");
               setFailure(undefined);
             }
             if (
@@ -1045,7 +1058,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
           layout="row"
           tone="neutral"
         >
-          Plan mode keeps terminal replay read-only.
+          Plan access keeps terminal replay read-only.
         </OctantAlert>
       ) : null}
       {replayReady ? (

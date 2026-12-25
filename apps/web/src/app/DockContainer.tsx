@@ -1,3 +1,4 @@
+import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
@@ -235,6 +236,7 @@ export interface DockContainerProps {
   readonly serverUrl: string;
   readonly windowCapability: string;
   readonly documentScope: string;
+  readonly cloudDocuments?: CloudDocuments;
   readonly localDocuments?: ReadonlyArray<LocalDocument>;
   readonly writtenDocumentsByThread: ReadonlyMap<ThreadUtilityDockKey, WrittenDocumentOffers>;
 }
@@ -515,6 +517,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           {...(dockThreadOnThisComputer
             ? {
                 previewClient: props.clients.previewClient,
+                ...(surface === "document" && props.cloudDocuments !== undefined
+                  ? { cloudDocuments: props.cloudDocuments }
+                  : {}),
                 onOpenDocument: (document: LocalDocument) =>
                   actions.openLocalDocument(props.documentScope, document),
                 ...(props.localDocuments === undefined

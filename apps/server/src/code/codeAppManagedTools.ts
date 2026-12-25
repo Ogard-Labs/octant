@@ -118,6 +118,8 @@ import {
   isDeviceLifecycleKind,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
+import type { DeviceOwnership, DeviceUse } from "../deviceOwnership";
+import { DeviceInputFeedback } from "../deviceScreen";
 import type { AppleDiscoveryResult } from "../apple/appleToolchainService";
 import type { AndroidDiscoveryResult } from "../android/androidToolchainService";
 import type {
@@ -284,7 +286,7 @@ export const terminalDefinition = {
 export const appleDefinition = {
   name: CODE_APPLE_TOOL_NAME,
   description:
-    "Build, test, run, and drive Apple apps through Octant's in-app iOS Simulator pane and Apple workbench. Begin with discover or status and reuse the returned identifiers. Show a Simulator only in that pane: never launch Simulator.app, run open -a Simulator, or start serve-sim. discover, status, screenshot, describe-ui, logs, and open of a running Simulator are reads under any posture; every other operation is an effect that Plan mode refuses and an approval-gated thread runs only after the person allows it. Inspect returned evidence before claiming success. Call operation help for full usage.",
+    "Build, test, run, and drive Apple apps through Octant's in-app iOS Simulator pane and Apple workbench. Begin with discover or status and reuse the returned identifiers. Show a Simulator only in that pane: never launch Simulator.app, run open -a Simulator, or start serve-sim. discover, status, screenshot, describe-ui, logs, and open of a running Simulator are reads under any posture; any other operation is an effect that Plan access refuses and an approval-gated thread runs only after the person allows it. Inspect returned evidence before claiming success. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -339,7 +341,7 @@ export const appleDefinition = {
 export const androidDefinition = {
   name: CODE_ANDROID_TOOL_NAME,
   description:
-    "Boot, inspect, and drive Android emulators through Octant's in-app Android emulator pane. Begin with discover or status and reuse the returned AVD names; never start an external emulator window as the place to look. discover, status, screenshot, describe-ui, logs, and open of a running emulator are reads under any posture; every other operation is an effect that Plan mode refuses and an approval-gated thread runs only after the person allows it. Inspect returned evidence before claiming success. Call operation help for full usage.",
+    "Boot, inspect, and drive Android emulators through Octant's in-app Android emulator pane. Begin with discover or status and reuse the returned AVD names; never start an external emulator window as the place to look. discover, status, screenshot, describe-ui, logs, and open of a running emulator are reads under any posture; any other operation is an effect that Plan access refuses and an approval-gated thread runs only after the person allows it. Inspect returned evidence before claiming success. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -398,9 +400,9 @@ const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
-    "Build, test, run, and inspect Apple apps through Octant's in-app Simulator pane and Apple workbench. Begin with discover or status and use the returned project, scheme, and destination identifiers for later operations. discover, build, test, and run take projectPath: an .xcodeproj or .xcworkspace inside this thread's checkout, either relative to the checkout root (App/App.xcodeproj) or absolute under it; a path outside the checkout is refused. boot, run, and open show the selected Simulator in Octant's iOS Simulator pane — never launch Simulator.app, never run open -a Simulator, and never start serve-sim or another out-of-app simulator. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its role, id (accessibilityIdentifier), label (accessibilityLabel), title, value, center, and frame, in the pixels tap takes; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's accessibility identifier, label, title, or value, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. swipe goes from (x, y) to (toX, toY) in the same pixels, over durationMs when given — a short one flings a list, a long one drags. repair-input takes simulatorId; use it only after an input fails with input-disconnected. It restarts the Simulator's home screen, which closes the running apps, so run the app again afterwards. It is input like a tap: a live Allow input grant covers it, and without one an approval-gated thread asks the person first. logs takes simulatorId and bundleIdentifier and returns the app's unified-log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600, rounded up to whole minutes) sets how far back, five minutes by default, and includeCrashes adds the start of the app's newest three crash reports. open-url takes simulatorId and url, a credential-free http or https address, and opens it on the Simulator; an approval-gated thread shows the person the whole address. rotate takes simulatorId and turns the Simulator, to orientation (portrait or landscape) when given and the other way otherwise. start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned build, test, or runtime evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
+    "Build, test, run, and inspect Apple apps through Octant's in-app Simulator pane and Apple workbench. Begin with discover or status and use the returned project, scheme, and destination identifiers for later operations. A missing simulatorId selects the only running Simulator or returns choices. Boot and Simulator tests always need an ID. discover, build, test, and run take projectPath: an .xcodeproj or .xcworkspace inside this thread's checkout, either relative to the checkout root (App/App.xcodeproj) or absolute under it; a path outside the checkout is refused. boot, run, and open show the selected Simulator in Octant's iOS Simulator pane — never launch Simulator.app, never run open -a Simulator, and never start serve-sim or another out-of-app simulator. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its role, id (accessibilityIdentifier), label (accessibilityLabel), title, value, and center in tap pixels; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's accessibility identifier, label, title, or value, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. After delivered input, screen reports changes (- removed, + added), the full listing, unchanged, or unavailable. If unavailable, use describe-ui without repeating the input. swipe goes from (x, y) to (toX, toY) in the same pixels, over durationMs when given — a short one flings a list, a long one drags. repair-input takes simulatorId; use it only after an input fails with input-disconnected. It restarts the Simulator's home screen, which closes the running apps, so run the app again afterwards. It is input like a tap: a live Allow input grant covers it, and without one an approval-gated thread asks the person first. logs takes simulatorId and bundleIdentifier and returns the app's unified-log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600, rounded up to whole minutes) sets how far back, five minutes by default, and includeCrashes adds the start of the app's newest three crash reports. open-url takes simulatorId and url, a credential-free http or https address, and opens it on the Simulator; an approval-gated thread shows the person the whole address. rotate takes simulatorId and turns the Simulator, to orientation (portrait or landscape) when given and the other way otherwise. start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned build, test, or runtime evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; any other operation is an effect, which Plan access refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
   [CODE_ANDROID_TOOL_NAME]:
-    "Boot, inspect, and drive Android emulators through Octant's in-app Android emulator pane. Begin with discover or status and use the returned AVD names for later operations. boot, open, install, and launch show the selected emulator in Octant's Android emulator pane — never start an external emulator window as the place to look. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its class, text, desc (content-desc), id (resource-id), center, and bounds, in the pixels tap takes; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's resource-id, content-desc, or text, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. swipe goes from (x, y) to (toX, toY) over durationMs when given. install takes a checkout-relative APK; launch takes a package name. logs takes packageName and returns that running app's log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600) sets how far back, and includeCrashes adds the device's crash buffer, which also answers for an app that is no longer running. open-url takes url, a credential-free http or https address, and opens it on the emulator; an approval-gated thread shows the person the whole address. rotate takes orientation (portrait or landscape). start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
+    "Boot, inspect, and drive Android emulators through Octant's in-app Android emulator pane. Begin with discover or status and use the returned AVD names for later operations. A missing emulatorId selects the only running emulator or returns choices. Boot always needs an ID. boot, open, install, and launch show the selected emulator in Octant's Android emulator pane — never start an external emulator window as the place to look. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its class, text, desc (content-desc), id (without the package:id/ prefix), and center in tap pixels; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's short or full resource-id, content-desc, or text, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. After delivered input, screen reports changes (- removed, + added), the full listing, unchanged, or unavailable. If unavailable, use describe-ui without repeating the input. swipe goes from (x, y) to (toX, toY) over durationMs when given. install takes a checkout-relative APK; launch takes a package name. logs takes packageName and returns that running app's log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600) sets how far back, and includeCrashes adds the device's crash buffer, which also answers for an app that is no longer running. open-url takes url, a credential-free http or https address, and opens it on the emulator; an approval-gated thread shows the person the whole address. rotate takes orientation (portrait or landscape). start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; any other operation is an effect, which Plan access refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
 };
 
 /**
@@ -412,6 +414,7 @@ const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
  * not take, and mints no destination of its own.
  */
 interface CodeDeviceEvidencePort {
+  readonly ownership: DeviceOwnership;
   readonly readScreenshot: (
     windowId: WindowId,
     scope: {
@@ -445,6 +448,9 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
   readonly execute: (
     windowId: WindowId,
     request: AppleActionRequest,
+    feedback: DeviceInputFeedback | undefined,
+    destination: "running-only" | undefined,
+    current: () => boolean,
   ) => Promise<AppleBuildEvidence | undefined>;
   readonly snapshot: (
     windowId: WindowId,
@@ -463,6 +469,7 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
       readonly checkoutId: CodeThread["checkoutId"];
     },
     simulatorId: AppleSimulatorId,
+    current: () => boolean,
   ) => Promise<AppleRuntimeSnapshot | undefined>;
   /**
    * Whether this window already holds the Simulator open to input on this
@@ -488,6 +495,8 @@ export interface CodeAndroidToolPort extends CodeDeviceEvidencePort {
   readonly execute: (
     windowId: WindowId,
     request: AndroidEmulatorRequest,
+    feedback: DeviceInputFeedback | undefined,
+    current: () => boolean,
   ) => Promise<AndroidEmulatorEvidence | undefined>;
   readonly snapshot: (
     windowId: WindowId,
@@ -506,6 +515,7 @@ export interface CodeAndroidToolPort extends CodeDeviceEvidencePort {
       readonly checkoutId: CodeThread["checkoutId"];
     },
     emulatorId: AndroidEmulatorId,
+    current: () => boolean,
   ) => Promise<AndroidRuntimeSnapshot | undefined>;
   /** The Android counterpart of {@link CodeAppleToolPort.inputGrantIsOpen}. */
   readonly inputGrantIsOpen: (
@@ -981,6 +991,8 @@ export interface CodeAppManagedToolsOptions {
     readonly refusal?: (windowId: WindowId) => string | undefined;
     readonly approvals?: BrowserTransferApprovals;
   };
+  /** Only a server-bound Code child shares the parent thread's device claim. */
+  readonly deviceOwner?: DeviceUse["owner"];
   readonly apple?: CodeAppleToolPort;
   readonly android?: CodeAndroidToolPort;
   readonly wait?: (milliseconds: number) => Promise<void>;
@@ -3979,6 +3991,130 @@ async function browserToolOne(
   );
 }
 
+/** Never boot a device by guessing. Resolve a missing ID before seeking approval. */
+function selectRunningDevice(
+  field: "simulatorId" | "emulatorId",
+  operation: string,
+  devices: ReadonlyArray<{ readonly id: string; readonly name: string; readonly state: string }>,
+) {
+  const available = devices.filter((device) => device.state !== "unavailable");
+  const running = available.filter((device) => device.state === "booted");
+  const [only] = running;
+  // The test runner can boot its destination even if it was running at selection.
+  if (operation !== "boot" && operation !== "test" && only && running.length === 1) return only.id;
+  const choices =
+    operation === "boot"
+      ? available.filter((device) => device.state === "shutdown")
+      : running.length === 0
+        ? available
+        : running;
+  const reason =
+    operation === "boot"
+      ? "Boot needs an explicit destination."
+      : operation === "test"
+        ? "Simulator tests need an explicit destination."
+        : running.length === 0
+          ? "No eligible device is running."
+          : "Several devices are running.";
+  const shown = choices
+    .slice(0, 20)
+    .map(({ id, name, state }) => ({ [field]: id, name: name.slice(0, 128), state }));
+  return {
+    isError: true,
+    result: {
+      error: "device-id-required",
+      message:
+        reason + (shown.length === 0 ? " Use discover to check devices." : ` Specify ${field}.`),
+      choices: shown,
+      truncated: choices.length > shown.length,
+    },
+  };
+}
+
+function deviceThreadCurrent(options: CodeAppManagedToolsOptions) {
+  const thread = options.readThread(options.windowId, options.thread.id);
+  return (
+    thread !== undefined &&
+    thread.completedAt === undefined &&
+    currentThreadIdentityFailure(options, thread) === undefined
+  );
+}
+
+function deviceUse(
+  options: CodeAppManagedToolsOptions,
+  id: string,
+  operation: string,
+  input: boolean,
+): DeviceUse {
+  const {
+    id: ownerId,
+    projectId,
+    checkoutId,
+    bindingRevisionId,
+    title,
+  } = options.deviceOwner ?? options.thread;
+  return {
+    id,
+    operation,
+    input,
+    owner: { id: ownerId, projectId, checkoutId, bindingRevisionId, title },
+    actor: options.thread.id,
+  };
+}
+
+async function onDevice(
+  options: CodeAppManagedToolsOptions,
+  port: CodeDeviceEvidencePort,
+  use: DeviceUse | undefined,
+  signal: AbortSignal | undefined,
+  run: (current: () => boolean) => ReturnType<AppManagedToolSet["execute"]>,
+): ReturnType<AppManagedToolSet["execute"]> {
+  if (signal?.aborted) return failure("tool-interrupted");
+  if (!deviceThreadCurrent(options)) {
+    return failure("tool-authority-stale");
+  }
+  if (!use) return run(() => !signal?.aborted && deviceThreadCurrent(options));
+  const claim = port.ownership.begin(use);
+  if (claim.kind === "refused") return failure(claim.error, claim.message);
+  let succeeded = false;
+  try {
+    const result = await run(
+      () => !signal?.aborted && claim.current() && deviceThreadCurrent(options),
+    );
+    succeeded = !result.isError && deviceThreadCurrent(options);
+    if (claim.personUsed() && result.result && typeof result.result === "object") {
+      return {
+        ...result,
+        result: {
+          ...result.result,
+          note: "The person used this device during the call. Read it again with describe-ui or screenshot before sending input.",
+        },
+      };
+    }
+    return result;
+  } finally {
+    claim.finish(succeeded);
+  }
+}
+
+function inputFeedback(
+  options: CodeAppManagedToolsOptions,
+  approval: ToolActionApproval,
+  coveredByInputGrant: () => boolean,
+  current: () => boolean,
+) {
+  return new DeviceInputFeedback(() => {
+    if (!current()) return false;
+    const posture = currentPosture(options);
+    return (
+      posture !== "plan" &&
+      (!decidesCodeEffectsByApproval(posture) ||
+        approval.kind === "approved" ||
+        coveredByInputGrant())
+    );
+  });
+}
+
 /**
  * The Apple capability, driven by the thread's own agent.
  *
@@ -4054,12 +4190,32 @@ async function appleTool(
     };
   }
 
+  let selectedSnapshot: AppleRuntimeSnapshot | undefined;
+  if (
+    input.simulatorId === undefined &&
+    input.operation !== "build" &&
+    !((input.operation === "run" || input.operation === "test") && input.platform === "macos")
+  ) {
+    selectedSnapshot = await apple.snapshot(options.windowId, scope);
+    if (selectedSnapshot === undefined) return failure("apple-unavailable");
+    const platform = input.platform ?? "ios";
+    const selected = selectRunningDevice(
+      "simulatorId",
+      input.operation,
+      selectedSnapshot.simulators
+        .filter((device) => device.platform === platform)
+        .map(({ simulatorId, name, state }) => ({ id: String(simulatorId), name, state })),
+    );
+    if (typeof selected !== "string") return selected;
+    input = { ...input, simulatorId: selected };
+  }
+
   if (input.operation === "open") {
-    if (input.simulatorId === undefined) return failure("invalid-apple-input");
-    const snapshot = await apple.snapshot(options.windowId, scope);
+    const snapshot = selectedSnapshot ?? (await apple.snapshot(options.windowId, scope));
     if (snapshot === undefined) return failure("apple-unavailable");
+    const id = input.simulatorId;
     const destination = snapshot.simulators.find(
-      (simulator) => String(simulator.simulatorId) === input.simulatorId,
+      (simulator) => String(simulator.simulatorId) === id,
     );
     if (destination === undefined) {
       return failure(
@@ -4074,87 +4230,119 @@ async function appleTool(
     // it is a read under every posture and has no host action an approval
     // could bind to. Only opening a shut-down one boots, and that is gated below.
     if (destination.state === "booted" || destination.state === "booting") {
-      await apple.requestPaneOpen?.(options.windowId, scope, destination.simulatorId);
-      return {
-        result: paneShown(apple, inAppPaneResult, {
-          kind: "open",
-          outcome: "succeeded",
-          simulatorId: String(destination.simulatorId),
-          state: destination.state,
-        }),
-        isError: false,
-      };
+      const use = deviceUse(options, destination.simulatorId, "open", false);
+      return onDevice(options, apple, use, signal, async (current) => {
+        if (
+          apple.requestPaneOpen &&
+          !(await apple.requestPaneOpen(options.windowId, scope, destination.simulatorId, current))
+        )
+          return failure("apple-unavailable");
+        return {
+          result: paneShown(apple, inAppPaneResult, {
+            kind: "open",
+            outcome: "succeeded",
+            simulatorId: String(destination.simulatorId),
+            state: destination.state,
+          }),
+          isError: false,
+        };
+      });
     }
-    const request = appleActionRequest({ ...input, operation: "boot" }, scope, options.uuid);
-    if (request === undefined) return failure("invalid-apple-input");
-    if (signal?.aborted) return failure("tool-interrupted");
-    const decision = await deviceEffectApproval(
-      options,
-      { kind: "apple-action", request },
-      () => false,
-      signal,
-    );
-    if (decision.kind === "refused") return failure(decision.reason, decision.message);
-    await apple.requestPaneOpen?.(options.windowId, scope, destination.simulatorId);
-    const evidence = await apple.execute(options.windowId, {
-      ...request,
-      approval: decision.approval,
-    });
-    if (evidence === undefined) return failure("apple-unavailable");
-    return appleEvidenceResult(evidence, apple.requestPaneOpen !== undefined);
+    input = { ...input, operation: "boot" };
   }
 
   if (signal?.aborted) return failure("tool-interrupted");
   const prepared = appleActionRequest(input, scope, options.uuid);
   if (prepared === undefined) return failure("invalid-apple-input");
+  const use =
+    prepared.simulatorId === undefined
+      ? undefined
+      : deviceUse(
+          options,
+          prepared.simulatorId,
+          prepared.kind,
+          isAppleSimulatorInputKind(prepared.kind),
+        );
+  const refused = use && apple.ownership.refusal(use);
+  if (refused) return failure(refused.error, refused.message);
+  const coveredByInputGrant = () =>
+    isAppleSimulatorInputKind(prepared.kind) &&
+    "simulatorId" in prepared &&
+    prepared.simulatorId !== undefined &&
+    apple.inputGrantIsOpen(options.windowId, options.thread.id, prepared.simulatorId);
   let request = prepared;
   if (!isDeviceRead(input.operation) && input.operation !== "stop-recording") {
     const decision = await deviceEffectApproval(
       options,
       { kind: "apple-action", request: prepared },
-      () =>
-        isAppleSimulatorInputKind(prepared.kind) &&
-        "simulatorId" in prepared &&
-        prepared.simulatorId !== undefined &&
-        apple.inputGrantIsOpen(options.windowId, options.thread.id, prepared.simulatorId),
+      coveredByInputGrant,
       signal,
     );
     if (decision.kind === "refused") return failure(decision.reason, decision.message);
     request = { ...prepared, approval: decision.approval };
   }
-  const opensPane =
-    (input.operation === "boot" || input.operation === "run") && input.simulatorId !== undefined;
-  if (opensPane && input.simulatorId !== undefined) {
-    const simulatorId = decodeToolSimulatorId(input.simulatorId);
-    if (simulatorId !== undefined) {
-      await apple.requestPaneOpen?.(options.windowId, scope, simulatorId);
+  const inferredRun = selectedSnapshot !== undefined && input.operation === "run";
+  if (inferredRun) {
+    // Approval binds to the original ID. Never switch to a different running device.
+    const snapshot = await apple.snapshot(options.windowId, scope);
+    const running = snapshot?.simulators.filter(
+      (device) => device.platform === (input.platform ?? "ios") && device.state === "booted",
+    );
+    if (running?.length !== 1 || running[0]?.simulatorId !== input.simulatorId) {
+      return failure("destination-changed", "Check status and specify the Simulator to run on.");
     }
-  }
-  const evidence = await apple.execute(options.windowId, request);
-  if (evidence === undefined) return failure("apple-unavailable");
-  const result = appleEvidenceResult(evidence, opensPane && apple.requestPaneOpen !== undefined);
-  if (
-    (input.operation === "describe-ui" || input.operation === "logs") &&
-    evidence.outcome === "succeeded"
-  ) {
     if (signal?.aborted) return failure("tool-interrupted");
-    const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
-    const text =
-      reference === undefined ? undefined : await apple.readLog(options.windowId, scope, reference);
-    if (signal?.aborted) return failure("tool-interrupted");
-    return deviceTextResult(result, evidence.truncated === true, text);
   }
-  if (input.operation !== "screenshot" || evidence.outcome !== "succeeded") return result;
-  if (signal?.aborted) return failure("tool-interrupted");
-  const reference = evidence.artifacts.find(
-    (artifact) => artifact.kind === "screenshot",
-  )?.reference;
-  const bytes =
-    reference === undefined
-      ? undefined
-      : await apple.readScreenshot(options.windowId, scope, reference);
-  if (signal?.aborted) return failure("tool-interrupted");
-  return deviceScreenshotResult(result, bytes);
+  return onDevice(options, apple, use, signal, async (current) => {
+    const opensPane =
+      (request.kind === "boot" || request.kind === "run") && request.simulatorId !== undefined;
+    if (opensPane && request.simulatorId !== undefined) {
+      const simulatorId = decodeToolSimulatorId(request.simulatorId);
+      if (simulatorId !== undefined) {
+        await apple.requestPaneOpen?.(options.windowId, scope, simulatorId, current);
+      }
+    }
+    if (!current()) return failure("tool-interrupted");
+    const feedback = isAppleSimulatorInputKind(request.kind)
+      ? inputFeedback(options, request.approval, coveredByInputGrant, current)
+      : undefined;
+    const evidence = await apple.execute(
+      options.windowId,
+      request,
+      feedback,
+      inferredRun ? "running-only" : undefined,
+      current,
+    );
+    if (evidence === undefined) return failure("apple-unavailable");
+    const result = appleEvidenceResult(evidence, opensPane && apple.requestPaneOpen !== undefined);
+    if (feedback && evidence.outcome === "succeeded") {
+      return { ...result, result: { ...result.result, screen: feedback.screen } };
+    }
+    if (
+      (input.operation === "describe-ui" || input.operation === "logs") &&
+      evidence.outcome === "succeeded"
+    ) {
+      if (!current()) return failure("tool-interrupted");
+      const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
+      const text =
+        reference === undefined
+          ? undefined
+          : await apple.readLog(options.windowId, scope, reference);
+      if (!current()) return failure("tool-interrupted");
+      return deviceTextResult(result, evidence.truncated === true, text);
+    }
+    if (input.operation !== "screenshot" || evidence.outcome !== "succeeded") return result;
+    if (!current()) return failure("tool-interrupted");
+    const reference = evidence.artifacts.find(
+      (artifact) => artifact.kind === "screenshot",
+    )?.reference;
+    const bytes =
+      reference === undefined
+        ? undefined
+        : await apple.readScreenshot(options.windowId, scope, reference);
+    if (!current()) return failure("tool-interrupted");
+    return deviceScreenshotResult(result, bytes);
+  });
 }
 
 const ANDROID_BOOT_TIMEOUT_MS = 180_000;
@@ -4222,13 +4410,28 @@ async function androidTool(
     };
   }
 
-  if (input.operation === "open") {
-    if (input.emulatorId === undefined) return failure("invalid-android-input");
-    const snapshot = await android.snapshot(options.windowId, scope);
-    if (snapshot === undefined) return failure("android-unavailable");
-    const destination = snapshot.emulators.find(
-      (emulator) => String(emulator.emulatorId) === input.emulatorId,
+  let selectedSnapshot: AndroidRuntimeSnapshot | undefined;
+  if (input.emulatorId === undefined) {
+    selectedSnapshot = await android.snapshot(options.windowId, scope);
+    if (selectedSnapshot === undefined) return failure("android-unavailable");
+    const selected = selectRunningDevice(
+      "emulatorId",
+      input.operation,
+      selectedSnapshot.emulators.map(({ emulatorId, name, state }) => ({
+        id: String(emulatorId),
+        name,
+        state,
+      })),
     );
+    if (typeof selected !== "string") return selected;
+    input = { ...input, emulatorId: selected };
+  }
+
+  if (input.operation === "open") {
+    const snapshot = selectedSnapshot ?? (await android.snapshot(options.windowId, scope));
+    if (snapshot === undefined) return failure("android-unavailable");
+    const id = input.emulatorId;
+    const destination = snapshot.emulators.find((emulator) => String(emulator.emulatorId) === id);
     if (destination === undefined) {
       return failure(
         "emulator-not-found",
@@ -4239,91 +4442,96 @@ async function androidTool(
       return failure("unavailable", "That Android emulator destination is unavailable.");
     }
     if (destination.state === "booted" || destination.state === "booting") {
-      await android.requestPaneOpen?.(options.windowId, scope, destination.emulatorId);
-      return {
-        result: paneShown(android, inAppAndroidPaneResult, {
-          kind: "open",
-          outcome: "succeeded",
-          emulatorId: String(destination.emulatorId),
-          state: destination.state,
-        }),
-        isError: false,
-      };
+      const use = deviceUse(options, destination.emulatorId, "open", false);
+      return onDevice(options, android, use, signal, async (current) => {
+        if (
+          android.requestPaneOpen &&
+          !(await android.requestPaneOpen(options.windowId, scope, destination.emulatorId, current))
+        )
+          return failure("android-unavailable");
+        return {
+          result: paneShown(android, inAppAndroidPaneResult, {
+            kind: "open",
+            outcome: "succeeded",
+            emulatorId: String(destination.emulatorId),
+            state: destination.state,
+          }),
+          isError: false,
+        };
+      });
     }
-    const request = androidActionRequest({ ...input, operation: "boot" }, scope, options.uuid);
-    if (request === undefined) return failure("invalid-android-input");
-    if (signal?.aborted) return failure("tool-interrupted");
-    const decision = await deviceEffectApproval(
-      options,
-      { kind: "android-action", request },
-      () => false,
-      signal,
-    );
-    if (decision.kind === "refused") return failure(decision.reason, decision.message);
-    await android.requestPaneOpen?.(options.windowId, scope, destination.emulatorId);
-    const evidence = await android.execute(options.windowId, {
-      ...request,
-      approval: decision.approval,
-    });
-    if (evidence === undefined) return failure("android-unavailable");
-    return androidEvidenceResult(evidence, android.requestPaneOpen !== undefined);
+    input = { ...input, operation: "boot" };
   }
 
   if (signal?.aborted) return failure("tool-interrupted");
   const prepared = androidActionRequest(input, scope, options.uuid);
   if (prepared === undefined) return failure("invalid-android-input");
+  const use = deviceUse(
+    options,
+    prepared.emulatorId,
+    prepared.kind,
+    isAndroidEmulatorInputKind(prepared.kind),
+  );
+  const refused = android.ownership.refusal(use);
+  if (refused) return failure(refused.error, refused.message);
+  const coveredByInputGrant = () =>
+    isAndroidEmulatorInputKind(prepared.kind) &&
+    android.inputGrantIsOpen(options.windowId, options.thread.id, prepared.emulatorId);
   let request = prepared;
   if (!isDeviceRead(input.operation) && input.operation !== "stop-recording") {
     const decision = await deviceEffectApproval(
       options,
       { kind: "android-action", request: prepared },
-      () =>
-        isAndroidEmulatorInputKind(prepared.kind) &&
-        android.inputGrantIsOpen(options.windowId, options.thread.id, prepared.emulatorId),
+      coveredByInputGrant,
       signal,
     );
     if (decision.kind === "refused") return failure(decision.reason, decision.message);
     request = { ...prepared, approval: decision.approval };
   }
-  const opensPane =
-    (input.operation === "boot" || input.operation === "install" || input.operation === "launch") &&
-    input.emulatorId !== undefined;
-  if (opensPane && input.emulatorId !== undefined) {
-    const emulatorId = decodeToolEmulatorId(input.emulatorId);
-    if (emulatorId !== undefined) {
-      await android.requestPaneOpen?.(options.windowId, scope, emulatorId);
+  return onDevice(options, android, use, signal, async (current) => {
+    const opensPane =
+      request.kind === "boot" || request.kind === "install" || request.kind === "launch";
+    if (opensPane) {
+      await android.requestPaneOpen?.(options.windowId, scope, request.emulatorId, current);
     }
-  }
-  const evidence = await android.execute(options.windowId, request);
-  if (evidence === undefined) return failure("android-unavailable");
-  const result = androidEvidenceResult(
-    evidence,
-    opensPane && android.requestPaneOpen !== undefined,
-  );
-  if (
-    (input.operation === "describe-ui" || input.operation === "logs") &&
-    evidence.outcome === "succeeded"
-  ) {
-    if (signal?.aborted) return failure("tool-interrupted");
-    const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
-    const text =
+    if (!current()) return failure("tool-interrupted");
+    const feedback = isAndroidEmulatorInputKind(request.kind)
+      ? inputFeedback(options, request.approval, coveredByInputGrant, current)
+      : undefined;
+    const evidence = await android.execute(options.windowId, request, feedback, current);
+    if (evidence === undefined) return failure("android-unavailable");
+    const result = androidEvidenceResult(
+      evidence,
+      opensPane && android.requestPaneOpen !== undefined,
+    );
+    if (feedback && evidence.outcome === "succeeded") {
+      return { ...result, result: { ...result.result, screen: feedback.screen } };
+    }
+    if (
+      (input.operation === "describe-ui" || input.operation === "logs") &&
+      evidence.outcome === "succeeded"
+    ) {
+      if (!current()) return failure("tool-interrupted");
+      const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
+      const text =
+        reference === undefined
+          ? undefined
+          : await android.readLog(options.windowId, scope, reference);
+      if (!current()) return failure("tool-interrupted");
+      return deviceTextResult(result, evidence.truncated === true, text);
+    }
+    if (input.operation !== "screenshot" || evidence.outcome !== "succeeded") return result;
+    if (!current()) return failure("tool-interrupted");
+    const reference = evidence.artifacts.find(
+      (artifact) => artifact.kind === "screenshot",
+    )?.reference;
+    const bytes =
       reference === undefined
         ? undefined
-        : await android.readLog(options.windowId, scope, reference);
-    if (signal?.aborted) return failure("tool-interrupted");
-    return deviceTextResult(result, evidence.truncated === true, text);
-  }
-  if (input.operation !== "screenshot" || evidence.outcome !== "succeeded") return result;
-  if (signal?.aborted) return failure("tool-interrupted");
-  const reference = evidence.artifacts.find(
-    (artifact) => artifact.kind === "screenshot",
-  )?.reference;
-  const bytes =
-    reference === undefined
-      ? undefined
-      : await android.readScreenshot(options.windowId, scope, reference);
-  if (signal?.aborted) return failure("tool-interrupted");
-  return deviceScreenshotResult(result, bytes);
+        : await android.readScreenshot(options.windowId, scope, reference);
+    if (!current()) return failure("tool-interrupted");
+    return deviceScreenshotResult(result, bytes);
+  });
 }
 
 function inAppAndroidPaneResult<T extends Record<string, unknown>>(
@@ -4335,6 +4543,7 @@ function inAppAndroidPaneResult<T extends Record<string, unknown>>(
 function androidEvidenceResult(evidence: AndroidEmulatorEvidence, opensPane: boolean) {
   const result = {
     kind: evidence.kind,
+    ...(evidence.emulatorId === undefined ? {} : { emulatorId: evidence.emulatorId }),
     outcome: evidence.outcome,
     cleanup: evidence.cleanup,
     durationMs: evidence.durationMs,
@@ -4540,6 +4749,7 @@ function inAppPaneResult<T extends Record<string, unknown>>(
 function appleEvidenceResult(evidence: AppleBuildEvidence, opensPane: boolean) {
   const result = {
     kind: evidence.kind,
+    ...(evidence.simulatorId === undefined ? {} : { simulatorId: evidence.simulatorId }),
     outcome: evidence.outcome,
     cleanup: evidence.cleanup,
     durationMs: evidence.durationMs,
@@ -5876,8 +6086,10 @@ function isDeviceRead(operation: string): boolean {
  * thread into a wider posture than its work needs. Identity staleness still
  * refuses: a rebased, re-homed, or archived thread speaks for nothing.
  */
-function currentThreadIdentityFailure(options: CodeAppManagedToolsOptions): string | undefined {
-  const current = options.readThread(options.windowId, options.thread.id);
+function currentThreadIdentityFailure(
+  options: CodeAppManagedToolsOptions,
+  current = options.readThread(options.windowId, options.thread.id),
+): string | undefined {
   if (
     current === undefined ||
     current.lifecycle !== "active" ||
@@ -5977,7 +6189,7 @@ function failure(error: string, message?: string) {
 function postureRefusal(error: string) {
   return error === "full-access-required"
     ? "This tool needs Full access for the thread. Raise the thread's access, then try again."
-    : "Plan mode is read-only; this tool cannot run.";
+    : "Plan access is read-only; this tool cannot run.";
 }
 
 function defaultWait(milliseconds: number): Promise<void> {

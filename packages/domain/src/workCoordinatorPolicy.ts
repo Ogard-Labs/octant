@@ -221,7 +221,7 @@ export function decideWorkCoordinatorStart(input: {
     return refusal("policy", "This thread's profile does not permit starting worker threads.");
   }
   if (caller.access === "plan") {
-    return refusal("policy", "A coordinator set to Plan cannot start workers.");
+    return refusal("policy", "A coordinator with Plan access cannot start workers.");
   }
   const limit = input.openWorkerLimit ?? DEFAULT_COORDINATOR_OPEN_WORKER_LIMIT;
   if (input.openWorkers >= limit) {

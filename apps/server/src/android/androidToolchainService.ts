@@ -1,5 +1,5 @@
 import type { AndroidArtifactScope } from "./androidRuntimeStore";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -34,6 +34,14 @@ import {
   redactedAndroidInputDiagnostic,
   type AndroidExecutionScope,
 } from "@octant/domain";
+import { DeviceOwnership } from "../deviceOwnership";
+import {
+  describeDeviceScreen,
+  FEEDBACK_READ_MS,
+  type DeviceInputFeedback,
+  type DeviceInputGuard,
+  type ScreenField,
+} from "../deviceScreen";
 import type {
   AndroidScreenFallbackReason,
   AndroidScreenTransport,
@@ -170,15 +178,6 @@ const MAXIMUM_RECORDING_BYTES = 16 * 1024 * 1024;
 const RECORDING_BIT_RATE = 1_500_000;
 const RECORDING_START_GRACE_MS = 750;
 const RECORDING_FINISH_MS = 10_000;
-/**
- * How much of the screen `describe-ui` hands back. A busy screen lists a few
- * hundred labelled elements; past these the list says it was cut rather than
- * filling the agent's context.
- */
-const MAX_DESCRIBED_ELEMENTS = 300;
-const MAX_DESCRIBED_BYTES = 32 * 1024;
-/** A label longer than this is cut in the listing; matching a target still uses all of it. */
-const MAX_DESCRIBED_LABEL = 256;
 /** uiautomator's dump of a crowded screen is tens of kilobytes; anything far past that is not one. */
 const MAX_UI_DUMP_BYTES = 4 * 1024 * 1024;
 /** The crash buffer's share of a `logs` read that asked for crashes. */
@@ -187,6 +186,7 @@ const CRASH_BUFFER_BUDGET = { lines: 200, bytes: 16 * 1024 } as const;
 const MAX_LOG_ARTIFACT_BYTES = 256 * 1024;
 
 export class AndroidToolchainService {
+  readonly ownership = new DeviceOwnership();
   readonly #options: AndroidToolchainServiceOptions;
   readonly #access: (path: string) => Promise<void>;
   #sequence = 0;
@@ -346,6 +346,24 @@ export class AndroidToolchainService {
       }
     }
     this.#emulators = [...reconciled.values()];
+    // An offline or unnamed serial could still be the claimed AVD. Only a
+    // complete inventory can prove that the device has stopped.
+    if (
+      succeeded(listed) &&
+      emulators.length === names.length &&
+      succeeded(devices) &&
+      parseAdbListedSerials(text(devices.stdout))?.every((serial) =>
+        this.#emulators.some((device) => device.serial === serial),
+      )
+    ) {
+      this.ownership.reconcile(
+        new Set(
+          this.#emulators
+            .filter((device) => device.state !== "shutdown" && device.state !== "unavailable")
+            .map((device) => device.emulatorId),
+        ),
+      );
+    }
     this.#options.observeEmulators?.(this.#emulators);
     this.#sequence += 1;
     return this.#discoverySnapshot();
@@ -372,6 +390,7 @@ export class AndroidToolchainService {
   async execute(
     request: AndroidEmulatorRequest,
     context: AndroidExecutionContext,
+    feedback?: DeviceInputFeedback,
   ): Promise<AndroidEmulatorEvidence> {
     const startedAt = this.#options.now();
     if (this.#lifetime.signal.aborted)
@@ -402,10 +421,36 @@ export class AndroidToolchainService {
     const controller = new AbortController();
     const active = this.#activate(request, controller, context);
     try {
-      return this.#record(
-        await this.#run(request, context, controller.signal, startedAt),
-        request,
-        context,
+      const run = async (guard?: DeviceInputGuard) =>
+        this.#record(
+          await this.#run(request, context, controller.signal, startedAt, guard),
+          request,
+          context,
+        );
+      if (!feedback || !isAndroidEmulatorInputKind(request.kind)) return await run();
+      const adb = this.#sdk.adbPath;
+      const serial = this.#serialOf(request.emulatorId);
+      return await feedback.observe(
+        controller,
+        request.kind === "tap" && request.target !== undefined,
+        async (signal) => {
+          if (!adb || !serial || serial !== this.#serialOf(request.emulatorId)) return undefined;
+          const screen = await this.#readScreen(
+            adb,
+            serial,
+            { timeoutMs: Math.min(request.timeoutMs, FEEDBACK_READ_MS) },
+            context,
+            signal,
+          );
+          return screen.kind === "read"
+            ? describedAndroidElements(screen.elements, request.kind === "type-text")
+            : undefined;
+        },
+        (guard) => {
+          // The baseline may have outlived this emulator's original connection.
+          if (serial !== this.#serialOf(request.emulatorId)) controller.abort();
+          return run(guard);
+        },
       );
     } finally {
       this.#active.delete(String(request.actionId));
@@ -520,6 +565,7 @@ export class AndroidToolchainService {
   }
 
   async close(): Promise<void> {
+    this.ownership.close();
     // Before the lifetime ends and commands stop running: finish each recorder
     // and delete its file so nothing of the screen stays on the device.
     const recordings = [...this.#recordings.values()];
@@ -659,6 +705,7 @@ export class AndroidToolchainService {
     context: AndroidExecutionContext,
     signal: AbortSignal,
     startedAt: string,
+    guard?: DeviceInputGuard,
   ): Promise<AndroidEmulatorEvidence> {
     const adb = this.#sdk.adbPath;
     const emulatorBin = this.#sdk.emulatorPath;
@@ -810,7 +857,7 @@ export class AndroidToolchainService {
         new TextEncoder().encode(`${described.text}\n`),
         request,
       );
-      const total = screen.elements.length;
+      const total = described.total;
       return evidence(
         request,
         "succeeded",
@@ -881,6 +928,7 @@ export class AndroidToolchainService {
             request.target,
             context,
             signal,
+            guard,
           );
           if (aimed.kind === "refused") {
             return await this.#logged(
@@ -893,8 +941,23 @@ export class AndroidToolchainService {
           }
           input = { ...request, point: aimed.point };
         }
-        const managed = await this.#serveAvdInput(input, serial, signal, startedAt);
+        const current = () =>
+          !signal.aborted &&
+          guard?.current() !== false &&
+          serial === this.#serialOf(request.emulatorId);
+        const managed = current()
+          ? await this.#serveAvdInput(input, serial, signal, startedAt, current)
+          : undefined;
         if (managed !== undefined) return managed;
+        if (!current()) {
+          return await this.#logged(
+            request,
+            "cancelled",
+            startedAt,
+            [{ severity: "note", message: "Input cancelled before delivery." }],
+            "not-required",
+          );
+        }
         const argv = inputArgv(adb, serial, input);
         if (argv === undefined) {
           return deniedEvidence(request, "invalid-destination", startedAt, this.#options.now());
@@ -1211,14 +1274,13 @@ export class AndroidToolchainService {
   }
 
   /**
-   * Reads the elements on screen through uiautomator. The dump goes to a file
-   * named for this action, so two reads of one emulator never share a file,
-   * and the file is removed whatever happens to the read.
+   * Each dump gets its own file. Optional feedback reads for the same action
+   * use fresh names so a late first dump cannot masquerade as the second.
    */
   async #readScreen(
     adb: string,
     serial: string,
-    request: AndroidEmulatorRequest,
+    request: { readonly actionId?: AndroidEmulatorRequest["actionId"]; readonly timeoutMs: number },
     context: AndroidExecutionContext,
     signal: AbortSignal,
   ): Promise<
@@ -1229,7 +1291,7 @@ export class AndroidToolchainService {
         readonly message: string;
       }
   > {
-    const devicePath = `/data/local/tmp/octant-ui-${request.actionId}.xml`;
+    const devicePath = `/data/local/tmp/octant-ui-${request.actionId ?? randomUUID()}.xml`;
     try {
       const dumped = await this.#command(
         [adb, "-s", serial, "shell", "uiautomator", "dump", devicePath],
@@ -1264,7 +1326,12 @@ export class AndroidToolchainService {
         signal,
       );
       const xml = read.stdout.byteLength > MAX_UI_DUMP_BYTES ? "" : text(read.stdout);
-      if (!succeeded(read) || !xml.includes("<hierarchy")) {
+      // A partial dump might hide a second target with the same short ID.
+      if (
+        !succeeded(read) ||
+        !xml.includes("<hierarchy") ||
+        !(/<\/hierarchy>\s*$/.test(xml) || /<hierarchy\b[^>]*\/>\s*$/.test(xml))
+      ) {
         return {
           kind: "failed",
           outcome: succeeded(read) ? "failed" : outcomeFor(read),
@@ -1285,6 +1352,7 @@ export class AndroidToolchainService {
     target: string,
     context: AndroidExecutionContext,
     signal: AbortSignal,
+    guard?: DeviceInputGuard,
   ): Promise<
     | { readonly kind: "aimed"; readonly point: { readonly x: number; readonly y: number } }
     | {
@@ -1295,6 +1363,7 @@ export class AndroidToolchainService {
   > {
     const screen = await this.#readScreen(adb, serial, request, context, signal);
     if (screen.kind === "failed") return { ...screen, kind: "refused" };
+    guard?.remember(describedAndroidElements(screen.elements));
     const match = matchAndroidElement(screen.elements, target);
     if (match.kind === "refused") {
       return { kind: "refused", outcome: "failed", message: match.message };
@@ -1448,6 +1517,20 @@ export class AndroidToolchainService {
     }
   }
 
+  async #runningAvdName(adb: string, serial: string, context: AndroidExecutionContext) {
+    // `adb emu avd name` talks to the emulator console, which authenticates
+    // against ~/.emulator_console_auth_token — a file confined launches do
+    // not mount. `getprop` travels over adbd, whose keys live under the
+    // already-mounted ~/.android, so this match works inside confinement.
+    const named = await this.#command(
+      [adb, "-s", serial, "shell", "getprop", "ro.boot.qemu.avd_name"],
+      context,
+      5_000,
+    );
+    const name = text(named.stdout).trim();
+    return succeeded(named) && /^[A-Za-z0-9._-]+$/.test(name) ? name : undefined;
+  }
+
   async #serialForAvd(
     adb: string,
     avd: string,
@@ -1455,16 +1538,7 @@ export class AndroidToolchainService {
     context: AndroidExecutionContext,
   ): Promise<string | undefined> {
     for (const serial of serials) {
-      // `adb emu avd name` talks to the emulator console, which authenticates
-      // against ~/.emulator_console_auth_token — a file confined launches do
-      // not mount. `getprop` travels over adbd, whose keys live under the
-      // already-mounted ~/.android, so this match works inside confinement.
-      const named = await this.#command(
-        [adb, "-s", serial, "shell", "getprop", "ro.boot.qemu.avd_name"],
-        context,
-        5_000,
-      );
-      if (succeeded(named) && text(named.stdout).trim() === avd) return serial;
+      if ((await this.#runningAvdName(adb, serial, context)) === avd) return serial;
     }
     return undefined;
   }
@@ -1517,9 +1591,16 @@ export class AndroidToolchainService {
     const devices = await this.#command([adb, "devices"], context, 10_000);
     if (!succeeded(devices)) return true;
     const output = text(devices.stdout);
+    const listed = parseAdbListedSerials(output);
+    if (listed === undefined) return true;
     const ready = parseAdbDevices(output);
-    for (const serial of parseAdbListedSerials(output)) {
-      if (ready.includes(serial)) continue;
+    for (const serial of listed) {
+      if (ready.includes(serial)) {
+        // It may have come online since discovery or failed the earlier name lookup.
+        const name = await this.#runningAvdName(adb, serial, context);
+        if (!name || name === emulatorId) return true;
+        continue;
+      }
       // The console answers while adbd does not; it needs the console token,
       // which a confined launch may not have, and then this cannot say.
       const named = await this.#command([adb, "-s", serial, "emu", "avd", "name"], context, 5_000);
@@ -1554,7 +1635,10 @@ export class AndroidToolchainService {
       const devices = await this.#command([adb, "devices"], context, 10_000, signal);
       const now = Date.now();
       // A listing that fails says nothing about the emulator, so it is not "gone".
-      if (succeeded(devices) && !parseAdbListedSerials(text(devices.stdout)).includes(serial)) {
+      if (
+        succeeded(devices) &&
+        parseAdbListedSerials(text(devices.stdout))?.includes(serial) === false
+      ) {
         absentSince ??= now;
         if (now - absentSince >= absentFor) return true;
       } else {
@@ -1652,6 +1736,7 @@ export class AndroidToolchainService {
     serial: string,
     signal: AbortSignal,
     startedAt: string,
+    current: () => boolean,
   ): Promise<AndroidEmulatorEvidence | undefined> {
     if (this.#options.serveAvd === undefined || !/^emulator-[0-9]+$/.test(serial)) {
       return undefined;
@@ -1670,6 +1755,7 @@ export class AndroidToolchainService {
       body = command.build(screen);
       if (body === undefined) return undefined;
     }
+    if (!current()) return undefined;
     let response: Response;
     try {
       response = await fetchImpl(
@@ -1867,6 +1953,18 @@ export class AndroidToolchainService {
     request: AndroidEmulatorRequest,
     context: AndroidExecutionContext,
   ): AndroidEmulatorEvidence {
+    if (value.emulatorId !== undefined) {
+      if (value.kind === "shutdown" && value.outcome === "succeeded")
+        this.ownership.stopped(value.emulatorId);
+      if (
+        (value.requestedBy?.kind === "local-user" || value.requestedBy?.kind === "remote-device") &&
+        (value.outcome === "succeeded" || value.outcome === "interrupted") &&
+        (isAndroidEmulatorInputKind(value.kind) ||
+          value.kind === "open-url" ||
+          value.kind === "rotate")
+      )
+        this.ownership.personUsed(value.emulatorId);
+    }
     this.#recent.push({
       evidence: value,
       context,
@@ -2072,12 +2170,23 @@ function defaultSdkHomes(): ReadonlyArray<string> {
  * Every emulator serial adb lists, whatever its state. A powering-off emulator
  * is listed as `offline` for as long as it takes to save its state, which was
  * over a minute when measured, and it is running until adb drops it.
+ * An incomplete listing cannot prove a serial is gone.
  */
-function parseAdbListedSerials(output: string): ReadonlyArray<string> {
+function parseAdbListedSerials(output: string): ReadonlyArray<string> | undefined {
+  const [header, ...lines] = output.split(/\r?\n/);
+  if (header?.trim() !== "List of devices attached" || !output.endsWith("\n")) return undefined;
   const serials: string[] = [];
-  for (const line of output.split(/\r?\n/)) {
-    const match = /^(emulator-[0-9]+)\s+\S+/.exec(line.trim());
-    if (match?.[1] !== undefined) serials.push(match[1]);
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const match =
+      /^(\S+)\s+(?:device|offline|unauthorized|authorizing|bootloader|recovery|rescue|sideload|no permissions)(?:\s|$)/.exec(
+        line.trim(),
+      );
+    if (!match?.[1]) return undefined;
+    const serial = match[1];
+    if (!serial.startsWith("emulator-")) continue;
+    if (!/^emulator-[0-9]+$/.test(serial)) return undefined;
+    serials.push(serial);
   }
   return serials;
 }
@@ -2344,9 +2453,10 @@ export function parseAndroidUiHierarchy(xml: string): ReadonlyArray<AndroidScree
     }
     const bounds = /^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/.exec(values.get("bounds") ?? "");
     if (bounds !== null) {
+      const secure = values.get("password") === "true";
       nodes.push({
-        text: values.get("text") ?? "",
-        contentDesc: values.get("content-desc") ?? "",
+        text: secure ? "" : (values.get("text") ?? ""),
+        contentDesc: secure ? "" : (values.get("content-desc") ?? ""),
         resourceId: values.get("resource-id") ?? "",
         className: values.get("class") ?? "",
         clickable: values.get("clickable") === "true",
@@ -2385,39 +2495,36 @@ export function parseAndroidUiHierarchy(xml: string): ReadonlyArray<AndroidScree
   return elements;
 }
 
-/** One line per element, within the listing's element and byte bounds. */
-export function describedAndroidElements(elements: ReadonlyArray<AndroidScreenElement>): {
-  readonly text: string;
-  readonly shown: number;
-  readonly truncated: boolean;
-} {
-  const lines: string[] = [];
-  let bytes = 0;
-  for (const element of elements) {
-    if (lines.length >= MAX_DESCRIBED_ELEMENTS) break;
-    const line = describedElement(element);
-    const size = new TextEncoder().encode(line).byteLength + 1;
-    if (bytes + size > MAX_DESCRIBED_BYTES) break;
-    lines.push(line);
-    bytes += size;
-  }
-  return {
-    text: lines.join("\n"),
-    shown: lines.length,
-    truncated: lines.length < elements.length,
-  };
+function shortResourceId(id: string): string {
+  return id.replace(/^[^:/]+:id\/(?=.)/, "");
 }
 
-function describedElement(element: AndroidScreenElement): string {
-  const label = (value: string) => JSON.stringify(value.slice(0, MAX_DESCRIBED_LABEL));
-  const { left, top, right, bottom } = element.bounds;
+export function describedAndroidElements(
+  elements: ReadonlyArray<AndroidScreenElement>,
+  redactDisplayText = false,
+) {
+  return describeDeviceScreen(
+    elements.filter(
+      (element) =>
+        element.clickable ||
+        element.text !== "" ||
+        element.contentDesc !== "" ||
+        element.className.endsWith("EditText"),
+    ),
+    describedElement,
+    redactDisplayText,
+  );
+}
+
+function describedElement(element: AndroidScreenElement, label: ScreenField): string {
   return [
     element.className.slice(element.className.lastIndexOf(".") + 1) || "View",
     ...(element.text === "" ? [] : [`text=${label(element.text)}`]),
     ...(element.contentDesc === "" ? [] : [`desc=${label(element.contentDesc)}`]),
-    ...(element.resourceId === "" ? [] : [`id=${label(element.resourceId)}`]),
+    ...(element.resourceId === ""
+      ? []
+      : [`id=${label(shortResourceId(element.resourceId), "id")}`]),
     `center=(${element.center.x},${element.center.y})`,
-    `bounds=[${left},${top}][${right},${bottom}]`,
     ...(element.clickable ? ["clickable"] : []),
     ...(element.enabled ? [] : ["disabled"]),
   ].join(" ");
@@ -2450,7 +2557,11 @@ export function matchAndroidElement(
     ["text", (element: AndroidScreenElement) => element.text],
   ] as const;
   for (const [by, name] of tiers) {
-    const matches = elements.filter((element) => name(element) === target);
+    const matches = elements.filter(
+      (element) =>
+        name(element) === target ||
+        (by === "resource-id" && shortResourceId(element.resourceId) === target),
+    );
     const [only] = matches;
     if (only === undefined) continue;
     if (matches.length === 1) return { kind: "matched", element: only, by };

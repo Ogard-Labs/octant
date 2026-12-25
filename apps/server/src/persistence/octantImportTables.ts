@@ -30,6 +30,9 @@ export const EXCLUDED_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   "desktop-lease",
   "thread-terminal-session",
   "provider-cloud-session",
+  // The broker grant is installation-specific. Operation receipts still follow
+  // the source so an interrupted save remains blocked after import.
+  "cloud-document-connections",
   "thread-move",
   "thread-moved-history",
   // A read position is a journal sequence of the host that kept it; the
@@ -152,6 +155,8 @@ export const REPLACED_SETTINGS_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   "person-instructions",
   // Instructions for coordinating threads.
   "orchestration-instructions",
+  // The stages each kind of change goes through, and the role for each.
+  "review-flows",
   // Memory on or off and what it keeps.
   "person-memory-settings",
 ]);

@@ -93,7 +93,7 @@ mechanisms are:
   is how the person ends its reach.
   What still applies to every call of Octant's own tools: the thread's live
   execution policy (the turn's requested ceiling, clamped by the thread's
-  current grant, so a thread put in Plan mode mid-turn refuses writes and
+  current grant, so a thread moved to Plan access mid-turn refuses writes and
   process launches on the next call, and a Plan turn is read-only throughout),
   the turn's confinement, path containment inside the captured root, and the
   approvals the posture requires. An approval can wait minutes for a person,
@@ -195,6 +195,14 @@ mechanisms are:
        inside it the confirmation of each billed or off-machine lease and
        each transfer to a cloud desktop is a setting, on by default.
     7. The one-time warning when a machine or a Project first picks it.
+    8. [Connector apps](connectors.md#connector-apps) need a one-time
+       decision to call a tool without a read-only declaration, send a
+       message or save a file. The page can run script on its own, so
+       agent access cannot establish the person's intent. A phone also
+       asks before opening an external link.
+    9. A [visual preview](canvas.md#preview-and-publication) can load a
+       list of public files only after the person approves the addresses
+       for that preview. Previewing a reply otherwise stays offline.
 
     Who is asking is not on the list. A device the host's own person paired
     sets a thread, a Project, or the default to Full access and starts a
@@ -292,12 +300,7 @@ mechanisms are:
     where a live secret or the host's own authority is at stake, each stated
     by its owner: a pairing ticket, a sign-in or device-code flow, a one-use
     credential request (ten minutes), and the desktop authority confirmation.
-    A benchmark cell's ten-minute park also stays: the cell is a measurement
-    of unattended work that holds a managed worktree and a place in its run,
-    and `blocked-on-approval` is its result, not a refusal given to the
-    agent in the person's name
-    ([Context and usage accounting](provider-usage.md#context-and-usage-accounting), _Approvals_). Not built yet: the limits the owning
-    sections name are still constants.
+    The limits listed in the owning sections are still constants.
   - **Legacy opt-in sandbox at Full access.** The retained compatibility
     choice described here predates the shared Strict preference below. New
     controls use Strict; existing `fullAccessSandbox` records keep this meaning
@@ -629,8 +632,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     them at Ask first). A new Work thread takes its Project's mode, else
     Work's default, decided on the host; a Project override can be Auto, Ask
     first, Accept edits, Plan, or Full access, and a device the host's own
-    person did not pair cannot pick Full access for it. A routine or
-    benchmark run in a Project whose start mode is Plan asks first. A Work thread
+    person did not pair cannot pick Full access for it. A routine in a
+    Project whose start mode is Plan asks first. A Work thread
     moves to Plan from its own access picker, as a Code thread does.
   - **How the picker shows them.** The composer's Access menu lists the levels
     under an **Access** caption, one row each with what happens next under its
@@ -848,7 +851,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   start in the mode the person picked at first run (Auto
   pre-selected, else Ask first where no reviewer can run), changeable
   per thread from the composer, per Project, or in Settings › Threads › Access;
-  Plan mode is read-only; auto-accept-edits waives only project file writes;
+  Plan access is read-only; auto-accept-edits waives only project file writes;
   a Work thread takes its level from its Project's override, else from
   Settings › Threads or the first-run answer, when it is created (Auto, Ask
   first, the default, Accept edits, or Full access) and changes it
@@ -1543,7 +1546,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Read-only MCP servers in Plan** (built for Claude Code, Codex and
     OpenCode). A server's own `readOnlyHint` is the server's claim and is
     never trusted. The person may mark one of a provider's own MCP servers
-    "Read-only — allowed in Plan", per server and per host, from Settings ›
+    "Read-only — allowed with Plan access", per server and per host, from Settings ›
     MCP servers (the Claude Code and Codex tooling page lists each account's
     servers with the switch, and any of the three providers' servers can be
     marked by name), at a window on this computer or on a device the person
@@ -1885,10 +1888,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
   answers in place offer no reason. The host marks an ask that takes one
   (`answers.reason`) only to a reader that asks for it
   ([Host protocol](host-protocol.md#request-and-response-decoding)).
-  A Work or Code message sent now declines every approval card its thread
-  shows, its text the first one's reason where the runtime takes one, and a
-  message kept for the next turn or sent into a paused or held queue declines
-  none
+  Sending a message or choosing **Send now** leaves approvals pending.
+  Only an explicit denial can carry a decline reason
   ([Thread view](thread-view.md#message-queue-and-stop)).
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
@@ -2201,9 +2202,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
   as an unreported row, since it may have been billed. An account that could
   not be contacted records none. On the board an open decision files the thread under Waiting
   with `decision-pending` (after recovering and a live request's
-  `awaiting-input`, before an interrupted turn); Done still requires the
-  delivery target to be satisfied, and a decision blocks neither completing nor
-  snoozing.
+  `awaiting-input`, before an interrupted turn). A decision holds automatic settlement. The
+  person may still choose Settle or Snooze.
 - **Fail-closed refusals name a recovery.** A refusal that fails closed on
   authority must name a recovery a person can perform: a user action, a
   restart, or elapsed time. A posture none of those can clear is not an

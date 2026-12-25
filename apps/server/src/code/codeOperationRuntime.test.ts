@@ -1,3 +1,4 @@
+import { DeviceOwnership } from "../deviceOwnership";
 import { PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
 import { OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
@@ -101,12 +102,24 @@ import {
   type CodeThread,
   type CodeCheckoutId,
   type CodeThreadId,
+  type ProviderContextBlock,
   type ProviderResumeCursor,
   type ProviderRuntimeEvent,
   type WindowId,
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
   NativeSessionHistoryImported,
+  decodeNativeHarnessRoutingConfiguration,
 } from "@octant/contracts";
+import {
+  decodeReviewFlowsDocument,
+  type ReviewFlowsByProject,
+} from "@octant/contracts/review-flows";
+import { PROVIDER_CONTEXT_RESTATED } from "@octant/provider-sdk/chat-conformance";
+import {
+  REVIEW_FLOWS_CONTEXT_KEY,
+  reviewFlowsBlockFor,
+  type ReviewFlowsBlockSources,
+} from "../reviewFlows/reviewFlowsBlock";
 import {
   CodeOperationEventFrame,
   decodeCodeOperationEvent,
@@ -3826,6 +3839,7 @@ describe("CodeOperationRuntime", () => {
           snapshot: vi.fn(),
           requestPaneOpen: vi.fn(async () => undefined),
           readScreenshot: vi.fn(),
+          ownership: new DeviceOwnership(),
           inputGrantIsOpen: () => false,
         } as never,
       });
@@ -18113,6 +18127,7 @@ function runtimeFixture(options: {
   >[0]["octantInstructionBlocks"];
   personMemoryBlock?: Parameters<typeof createCodeOperationRuntime>[0]["personMemoryBlock"];
   isCoordinatorThread?: Parameters<typeof createCodeOperationRuntime>[0]["isCoordinatorThread"];
+  reviewFlowsBlock?: Parameters<typeof createCodeOperationRuntime>[0]["reviewFlowsBlock"];
   designSystemContext?: Parameters<typeof createCodeOperationRuntime>[0]["designSystemContext"];
   confirmAgentMessagesDelivered?: Parameters<
     typeof createCodeOperationRuntime
@@ -18687,6 +18702,9 @@ function runtimeFixture(options: {
     ...(options.isCoordinatorThread === undefined
       ? {}
       : { isCoordinatorThread: options.isCoordinatorThread }),
+    ...(options.reviewFlowsBlock === undefined
+      ? {}
+      : { reviewFlowsBlock: options.reviewFlowsBlock }),
     ...(options.confirmAgentMessagesDelivered === undefined
       ? {}
       : { confirmAgentMessagesDelivered: options.confirmAgentMessagesDelivered }),
@@ -20183,6 +20201,103 @@ describe("an accepted Code turn that never reaches its provider", () => {
       reconciledAt: now,
     });
   }
+
+  it("a different operation on the same session cannot claim the running turn", async () => {
+    const connection = providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()));
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const command = start(fixture.prompt);
+    const competing = { ...command, operationId: operationId(62) };
+    try {
+      await expect(fixture.runtime.execute(windowId, command)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await expect(fixture.runtime.execute(windowId, competing)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "failed",
+      });
+      expect(fixture.runtime.operationLive?.(command.operationId)).toBe(true);
+      expect(fixture.runtime.operationLive?.(competing.operationId)).toBe(false);
+      expect(connection.send).toHaveBeenCalledOnce();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("a refused retry cannot release an earlier start still verifying its model", async () => {
+    const connection = providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()));
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      verifyModelToolsOnFirstUse: async () => {
+        entered.resolve();
+        await release.promise;
+      },
+    });
+    const command = start(fixture.prompt);
+    const first = fixture.runtime.execute(windowId, command);
+    try {
+      await entered.promise;
+      const retry = await fixture.runtime.execute(windowId, command, {
+        admissionCurrent: () => false,
+      });
+      expect(retry).toMatchObject({ kind: "operation-failed" });
+      expect(fixture.runtime.operationLive?.(command.operationId)).toBe(true);
+      fixture.runtime.settleCutOffTurns?.(threadId);
+      release.resolve();
+      await expect(first).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    } finally {
+      release.resolve();
+      await first.catch(() => undefined);
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it.each(["snapshot", "throw"])(
+    "releases the turn if launch cannot replay its rows (%s)",
+    async (mode) => {
+      const connection = providerConnection(
+        Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()),
+      );
+      const activeTurns: CodeActiveTurns = new Map();
+      const fixture = runtimeFixture({ provider: providerDriver(connection), activeTurns });
+      const original = CodeOperationEventStore.prototype.replay;
+      const replay = vi
+        .spyOn(CodeOperationEventStore.prototype, "replay")
+        .mockImplementation(function (this: CodeOperationEventStore, input) {
+          const active = activeTurns.get(threadId);
+          if (
+            active !== undefined &&
+            active.operationId === input.operationId &&
+            active.launch === undefined
+          ) {
+            if (mode === "throw") throw new Error("launch journal unavailable");
+            return { status: "snapshot-required", reason: "gap" };
+          }
+          return original.call(this, input);
+        });
+      try {
+        const startTurn = fixture.runtime.execute(windowId, start(fixture.prompt));
+        if (mode === "throw") await expect(startTurn).rejects.toThrow("launch journal unavailable");
+        else await expect(startTurn).resolves.toMatchObject({ state: "running" });
+        expect(connection.send).not.toHaveBeenCalled();
+        expect(fixture.runtime.turnUnderWay?.(threadId)).toBe(false);
+        expect(fixture.runtime.operationLive?.(operationId(61))).toBe(false);
+        expect(fixture.runtimeWorks().at(-1)).toMatchObject({
+          state: mode === "throw" ? "failed" : "waiting",
+        });
+      } finally {
+        replay.mockRestore();
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    },
+  );
 
   it("stops reading as working, and a restart does not call it cut off, when its result cannot be journaled", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
@@ -22767,6 +22882,232 @@ it("gives a coordinator the orchestration text after your and its Project's inst
   }
 });
 
+describe("review flows in a Code turn's context", () => {
+  const flowsDocument = (names: ReadonlyArray<string>, when = "Rights, money or data.") =>
+    decodeReviewFlowsDocument({
+      flows: names.map((name, at) => ({
+        name,
+        when,
+        ...(at === 0 ? { default: true } : {}),
+        steps: [
+          [{ kind: "build", modelRole: "deep" }],
+          [{ kind: "role-check", name: "Diff review", modelRole: "slow" }],
+        ],
+      })),
+      otherChecks: [],
+    });
+  const modelRoles = (models: ReadonlyArray<string>) =>
+    decodeNativeHarnessRoutingConfiguration({
+      slots: ["deep", "slow"].map((id) => ({
+        id,
+        candidates: models.map((modelId) => ({
+          hostId: "00000000-0000-4000-8000-0000000000aa",
+          providerInstanceId: thread().providerInstanceId,
+          modelId,
+        })),
+      })),
+      jobSlots: [],
+    });
+  /** The host's real block builder over sources a test can change between turns. */
+  function reviewFlowsWorld() {
+    const state: {
+      document: ReturnType<typeof flowsDocument>;
+      modelRoles: ReturnType<typeof modelRoles>;
+      byProject: ReviewFlowsByProject | undefined;
+    } = {
+      document: flowsDocument(["Normal", "Security"]),
+      modelRoles: modelRoles(["model-a"]),
+      byProject: undefined,
+    };
+    const sources: ReviewFlowsBlockSources = {
+      document: () => state.document,
+      modelRoles: () => state.modelRoles,
+      helperAgents: () => true,
+      byProject: () => state.byProject,
+    };
+    const reviewFlowsBlock: NonNullable<
+      Parameters<typeof createCodeOperationRuntime>[0]["reviewFlowsBlock"]
+    > = ({ thread: active, coordinates }) => reviewFlowsBlockFor(sources, active, coordinates);
+    return { state, reviewFlowsBlock };
+  }
+  const instructionBlocks = () => [
+    { kind: "person-instructions" as const, key: "octant-person-instructions", text: "Yours." },
+    { kind: "project-instructions" as const, key: "octant-project-instructions:p", text: "Ship." },
+  ];
+  const orchestration = {
+    kind: "orchestration-instructions" as const,
+    key: "octant-orchestration-instructions",
+    text: "Start a worker per failing test.",
+  };
+  const workerOf = (flow?: string) =>
+    decodeCodeThread({
+      ...thread(),
+      coordinatorThreadId: "90000000-0000-4000-8000-0000000000c0",
+      ...(flow === undefined ? {} : { coordinatorFlow: flow }),
+    });
+
+  for (const ownership of ["provider", "host"] as const) {
+    it(`gives a coordinator and a worker started with a flow the block after the person's texts and before memory, and other threads none, where the ${ownership} keeps the conversation`, async () => {
+      const readers = [
+        { name: "coordinator", coordinator: true, flow: undefined, reads: "coordinator" },
+        { name: "worker with a flow", coordinator: false, flow: "Security", reads: "worker" },
+        { name: "worker without a flow", coordinator: false, flow: undefined, reads: undefined },
+        { name: "ordinary thread", coordinator: false, flow: undefined, reads: undefined },
+      ] as const;
+      for (const [at, reader] of readers.entries()) {
+        const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+        const connection = providerConnection(queue);
+        const world = reviewFlowsWorld();
+        const fixture = runtimeFixture({
+          provider:
+            ownership === "provider"
+              ? { ...providerDriver(connection), conversationOwnership: "provider" }
+              : providerDriver(connection),
+          isCoordinatorThread: (id) => reader.coordinator && id === String(threadId),
+          octantInstructionBlocks: ({ orchestrates }) => [
+            ...instructionBlocks(),
+            ...(orchestrates ? [orchestration] : []),
+          ],
+          reviewFlowsBlock: world.reviewFlowsBlock,
+          personMemoryBlock: () => "Remembered: prefers short replies.",
+          projectMemoryEntries: () => ["Releases ship from main only."],
+        });
+        try {
+          if (reader.name.startsWith("worker")) fixture.setThread(workerOf(reader.flow));
+          await fixture.runtime.execute(windowId, {
+            kind: "start-provider-turn",
+            operationId: operationId(180 + at),
+            threadId,
+            checkoutId,
+            sessionId,
+            prompt: fixture.prompt,
+          });
+          await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+          const context = vi.mocked(connection.send).mock.calls[0]?.[0].context ?? [];
+          const kinds = context.map((block) => block.kind);
+          if (reader.reads === undefined) {
+            expect(kinds, reader.name).not.toContain("review-flows");
+            continue;
+          }
+          const flows = kinds.indexOf("review-flows");
+          expect(
+            kinds.filter((kind) => kind === "review-flows"),
+            reader.name,
+          ).toHaveLength(1);
+          expect(flows, reader.name).toBe(
+            kinds.indexOf(
+              reader.coordinator ? "orchestration-instructions" : "project-instructions",
+            ) + 1,
+          );
+          expect(kinds.indexOf("person-memory"), reader.name).toBe(flows + 1);
+          expect(context[flows]).toMatchObject({ key: REVIEW_FLOWS_CONTEXT_KEY });
+          expect(context[flows]?.text, reader.name).toContain(
+            reader.reads === "coordinator"
+              ? "Pass the flow's name to octant_threads start as flow"
+              : 'Your coordinator chose the flow "Security" for this task.',
+          );
+        } finally {
+          await fixture.runtime.close();
+          fixture.close();
+        }
+      }
+    });
+  }
+
+  it("holds the block for a session that keeps its own conversation, sends an edit once as a keyed revision, sends nothing for a change to a role's models, and withdraws it for a deleted flow and for the Project's Off", async () => {
+    for (const reader of ["coordinator", "worker"] as const) {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = providerConnection(queue);
+      const world = reviewFlowsWorld();
+      const fixture = runtimeFixture({
+        provider: { ...providerDriver(connection), conversationOwnership: "provider" },
+        isCoordinatorThread: (id) => reader === "coordinator" && id === String(threadId),
+        octantInstructionBlocks: instructionBlocks,
+        reviewFlowsBlock: world.reviewFlowsBlock,
+      });
+      const kept = providerEvent({
+        kind: "usage",
+        inputTokens: 10,
+        outputTokens: 2,
+        contextTokens: 9_000,
+        promptRetention: "kept",
+      });
+      const base = reader === "coordinator" ? 200 : 220;
+      const turn = async (operation: number, prompt: string) => {
+        const reference = storedEvidence(operation + 100, prompt);
+        fixture.evidenceValues.set(reference.contentId, prompt);
+        const sends = vi.mocked(connection.send).mock.calls.length;
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: operationId(operation),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: reference,
+        });
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(sends + 1));
+        await Effect.runPromise(Queue.offer(queue, kept));
+        await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+        await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledTimes(sends + 1));
+        return vi.mocked(connection.send).mock.calls[sends]?.[0].context ?? [];
+      };
+      const flowsIn = (context: ReadonlyArray<ProviderContextBlock>) =>
+        context.filter((block) => block.kind === "review-flows");
+      const restated = (context: ReadonlyArray<ProviderContextBlock>) =>
+        context.some((block) => block.text === PROVIDER_CONTEXT_RESTATED);
+      try {
+        if (reader === "worker") fixture.setThread(workerOf("Security"));
+        expect(flowsIn(await turn(base, "first")), reader).toHaveLength(1);
+        // The session holds it, so the next turn leaves it out.
+        const second = await turn(base + 1, "second");
+        expect(flowsIn(second), reader).toEqual([]);
+        expect(restated(second), reader).toBe(false);
+
+        // A role's models are not in the block, so changing them sends nothing.
+        world.state.modelRoles = modelRoles(["model-b", "model-a"]);
+        const rerouted = await turn(base + 2, "third");
+        expect(flowsIn(rerouted), reader).toEqual([]);
+        expect(restated(rerouted), reader).toBe(false);
+
+        // An edit arrives once, as a newer version under the same key.
+        world.state.document = flowsDocument(["Normal", "Security"], "Anything that ships.");
+        const edited = await turn(base + 3, "fourth");
+        expect(flowsIn(edited), reader).toEqual([
+          {
+            kind: "review-flows",
+            key: REVIEW_FLOWS_CONTEXT_KEY,
+            text: expect.stringContaining("Anything that ships."),
+          },
+        ]);
+        expect(restated(edited), reader).toBe(false);
+        expect(
+          edited.map((block) => block.kind),
+          reader,
+        ).not.toContain("person-instructions");
+        expect(flowsIn(await turn(base + 4, "fifth")), reader).toEqual([]);
+
+        // The Project's Off takes it away at the next turn.
+        const projectOff: ReviewFlowsByProject = { [thread().projectId]: "off" };
+        world.state.byProject = projectOff;
+        const off = await turn(base + 5, "sixth");
+        expect(flowsIn(off), reader).toEqual([]);
+        expect(restated(off), reader).toBe(true);
+
+        // Back on Use Settings it is sent again, and deleting the flows withdraws it.
+        world.state.byProject = undefined;
+        expect(flowsIn(await turn(base + 6, "seventh")), reader).toHaveLength(1);
+        world.state.document = flowsDocument(reader === "worker" ? ["Normal"] : []);
+        const deleted = await turn(base + 7, "eighth");
+        expect(flowsIn(deleted), reader).toEqual([]);
+        expect(restated(deleted), reader).toBe(true);
+      } finally {
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    }
+  });
+});
+
 it("tells a Code turn to follow the design system read from the folder it works in", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const connection = providerConnection(queue);
@@ -23432,6 +23773,7 @@ describe("Project access inside a Code turn's tool calls", () => {
         snapshot: vi.fn(),
         requestPaneOpen: vi.fn(async () => undefined),
         readScreenshot: vi.fn(),
+        ownership: new DeviceOwnership(),
         inputGrantIsOpen: () => false,
       } as never,
     });
@@ -27001,28 +27343,31 @@ describe("continuing a Code turn a restart cut off", () => {
     }
   });
 
-  it("allows host-initiated and person-initiated Code turns on Google Antigravity personal sign-in", async () => {
-    const antigravity = provider();
-    const host = runtimeFixture({
-      provider: {
-        ...providerDriver(antigravity.connection),
-        kind: "antigravity",
-      } as ProviderDriver,
-    });
-    try {
-      await expect(host.runtime.execute(ROUTINE_HOST_SCOPE_ID, start(71))).resolves.toMatchObject({
-        kind: "provider-turn-state",
-        state: "running",
+  it.each([
+    { initiator: "host", scope: ROUTINE_HOST_SCOPE_ID },
+    { initiator: "person", scope: windowId },
+  ])(
+    "allows a $initiator to start a Code turn on Google Antigravity personal sign-in",
+    async ({ scope }) => {
+      const antigravity = provider();
+      const host = runtimeFixture({
+        provider: {
+          ...providerDriver(antigravity.connection),
+          kind: "antigravity",
+        } as ProviderDriver,
       });
-
-      await expect(host.runtime.execute(windowId, start(72))).resolves.toMatchObject({
-        kind: "provider-turn-state",
-        state: "running",
-      });
-    } finally {
-      host.close();
-    }
-  });
+      try {
+        await expect(host.runtime.execute(scope, start(71))).resolves.toMatchObject({
+          kind: "provider-turn-state",
+          state: "running",
+        });
+        await vi.waitFor(() => expect(antigravity.connection.send).toHaveBeenCalledOnce());
+      } finally {
+        await host.runtime.close();
+        host.close();
+      }
+    },
+  );
 
   it("holds a thread whose cut-off turn never reached its provider, instead of continuing the previous turn's session", async () => {
     const first = await hostRunningTurn();

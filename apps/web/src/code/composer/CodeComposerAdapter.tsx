@@ -39,6 +39,7 @@ import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
 import { ProjectMark } from "../../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
+import { CodeComparisonAction } from "./CodeComparisonAction";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/code";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -84,8 +85,6 @@ import {
   type WorktreeRemoteFacts,
   type WorktreeSourceResolution,
 } from "@octant/domain/code-worktree-source-policy";
-import { suggestCodeDeliveryOutcome } from "@octant/domain/delivery-target-policy";
-import type { CodeDeliveryOutcomeKind } from "@octant/contracts/code";
 import { X, type IconComponent } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
@@ -110,7 +109,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ComposerModelPicker } from "../../providers/ComposerModelPicker";
+import {
+  ComposerModelPicker,
+  type ComposerAgentsChoice,
+} from "../../providers/ComposerModelPicker";
+import { useAgentsModelSettings } from "../../providers/agentsModelSettings";
 import { providerFamilyForThread } from "../../providers/providerFamily";
 import { ComposerServerPlace } from "../../composer/ComposerPlace";
 import { ThreadComposer } from "../../composer/ThreadComposer";
@@ -215,6 +218,11 @@ export interface CodeComposerAdapterProps {
   readonly onCreateThread: (
     input: CodeComposerSubmitInput,
   ) => boolean | void | Promise<boolean | void>;
+  /**
+   * The new thread's choice of its agents' model, for the picker's Agents
+   * row. Absent where the form starts a coordinator or a worker.
+   */
+  readonly agentsChoice?: ComposerAgentsChoice | undefined;
   readonly onCancel: () => void;
   readonly creating?: boolean;
   readonly errorMessage?: string;
@@ -240,7 +248,7 @@ export interface CodeComposerAdapterProps {
   readonly rememberedWorkspace?: CodeWhereControlProps["remembered"];
   readonly setupHint?: string;
   /**
-   * Optional GitHub repository selection slot rendered on the context tray.
+   * Optional GitHub repository selection slot rendered in the strip.
    * Host, Octant Project, and GitHub repository stay distinct visible selections.
    */
   readonly createFromControl?: ReactNode;
@@ -314,6 +322,8 @@ export interface CodeComposerSubmitInput {
   readonly typedByPerson?: true;
   readonly workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice;
   readonly modelOptionValues?: ProviderModelOptionValues;
+  /** The person's choice of the model the new thread's agents run on. */
+  readonly helperModel?: import("@octant/contracts").ThreadHelperModel;
   readonly computerUseSelection?: ExtensionSelection;
   readonly extensionSelections?: ReadonlyArray<ExtensionSelection>;
   readonly prompt: string;
@@ -326,7 +336,7 @@ export interface CodeComposerSubmitInput {
     readonly remoteName: string;
     readonly proposedBaseRepository: string;
     readonly proposedBaseBranch: string;
-    readonly outcomeKind: CodeDeliveryOutcomeKind;
+    readonly outcomeKind: "local-implementation";
   };
   /**
    * Set when `proposedBaseBranch` is the stand-in rather than a branch the
@@ -373,7 +383,7 @@ export interface CodeComposerSubmitInput {
 
 /**
  * Used only when the host could never name the base branch. Kept out of every
- * visible surface so the tray never asserts a branch the repository may not
+ * visible surface so the strip never asserts a branch the repository may not
  * have.
  */
 const LAST_RESORT_BASE_BRANCH = "development";
@@ -617,16 +627,12 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   // list yet: the next draft's name must not reuse one.
   const [branchesInFlight, setBranchesInFlight] = useState<ReadonlyArray<string>>([]);
   // Unknown until the host says. Neither caller supplies a branch for a
-  // Project-bound composer, so seeding a literal here meant the tray asserted
+  // Project-bound composer, so seeding a literal here meant the strip asserted
   // `development` for every repository, including the ones on `main`.
   const skipProjectReset = useRef(storedCheckout !== undefined);
   const initialBaseBranch =
     storedCheckout?.baseBranch ?? props.branchName ?? props.baseBranch ?? "";
-  // The delivery target is derived from the tray, not typed into a form: the
-  // base branch is the branch picker, the base repository is the connected
-  // GitHub repository (or the local Project), and the remote is the one the
-  // worktree starts from. A separate "Delivery target" form asked the person
-  // to restate choices the tray already showed.
+  // Git reads use the connected repository and the remote the worktree starts from.
   const baseRepository =
     props.baseRepository ??
     (props.projectName === undefined || props.projectName.trim() === ""
@@ -637,7 +643,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   // is a starting value, not a decision: the checkout's actual head outranks it,
   // and only a pick from the ref list outranks the head. A branch the draft was
   // opened for is already chosen; read as a seed, the head replaced it and Start
-  // a fix created the thread from `main` while the tray named the failing branch.
+  // a fix created the thread from `main` while the strip named the failing branch.
   const handedBranch = props.branchName;
   const baseBranchChosen = useRef(storedCheckout?.baseBranchChosen ?? handedBranch !== undefined);
   // F4: remote facts are server-authoritative. When the server has not
@@ -706,17 +712,14 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
    * The base branch as a value, not a guess.
    *
    * `undefined` means the host has not said yet. Every caller below decides
-   * for itself what that means: the tray says "Default branch", the source
-   * preview stays off rather than previewing a branch nobody picked, and the
-   * delivery target is only proposed once there is something true to propose.
+   * for itself what to show. The strip says "Default branch" and the source
+   * preview waits for a branch.
    */
   const resolvedBaseBranch = withoutGit || baseBranch.trim() === "" ? undefined : baseBranch.trim();
   /**
-   * What a submitted delivery target names as its base.
-   *
    * The contract requires a non-empty branch, so a host that cannot list refs
    * still needs one. This is the only place a name is assumed rather than
-   * observed, and it is never shown: the tray says "Default branch" until the
+   * observed, and it is never shown: the strip says "Default branch" until the
    * host has actually named the branch, so nothing on screen asserts it.
    */
   const submittedBaseBranch = resolvedBaseBranch ?? LAST_RESORT_BASE_BRANCH;
@@ -737,14 +740,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       props.execute !== undefined &&
       resolvedBaseBranch !== undefined,
   });
-  // What the task delivers is read from the prompt, not asked up front:
-  // nothing about delivery is a question on the start screen. The thread's
-  // board shows the reading once the thread exists, and an agent may propose
-  // raising it from there.
-  const outcomeKind: CodeDeliveryOutcomeKind = useMemo(
-    () => suggestCodeDeliveryOutcome(prompt),
-    [prompt],
-  );
   const trimmed = prompt.trim();
   const sendKeys = useComposerSendKeys();
   const [submitting, setSubmitting] = useState(false);
@@ -947,8 +942,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   useEffect(() => {
     loadBranchNames();
   }, [loadBranchNames]);
-  // The tray states the branch a new thread starts from, so it has to know it
-  // before the reader opens the picker. Loaded only on open, the tray showed
+  // The strip states the branch a new thread starts from, so it has to know it
+  // before the reader opens the picker. Loaded only on open, the strip showed
   // its fallback until someone happened to look at the list.
   useEffect(() => {
     // A server folder's branches are listed by Git on the server.
@@ -1179,9 +1174,30 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     props.fixedPrompt === undefined &&
     primaryModel !== undefined;
   const fanningOut = fanOutOffered && extraModels.length > 0;
+  // Use only evidence the start screen already has. Opening the preview must
+  // never prompt a new checkout read, fetch or provider probe.
+  const comparisonProject =
+    startsInBackground &&
+    props.fixedPrompt === undefined &&
+    !isServer &&
+    !withoutGit &&
+    props.projectAvailable !== false &&
+    props.draftProject?.lifecycle === "active" &&
+    props.draftProject.id === projectId &&
+    props.draftProject.origin !== "scratch" &&
+    (worktreeRemoteFacts.remotes.length > 0 || (worktreeRefs?.length ?? 0) > 0)
+      ? props.draftProject
+      : undefined;
   const modelLabel = (selection: ModelPickerSelection | undefined): string =>
     draftStartModelLabel(providerGroups, selection);
 
+  // A thread on another computer follows that computer's settings, so the
+  // row is not offered there. A choice made before Choose agent models per
+  // thread was turned off is kept and not sent.
+  const agentsModelSettings = useAgentsModelSettings();
+  const agentsChoice = isServer ? undefined : props.agentsChoice;
+  const agentsModelToSend =
+    agentsModelSettings?.perThread === true ? agentsChoice?.choice : undefined;
   const failure = useDismissibleMessage(props.errorMessage);
   const renewFailure = failure.renew;
   const submit = useCallback(
@@ -1267,6 +1283,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         ...(draftGeneration === undefined ? {} : { draftGeneration }),
         ...typedClaim,
         modelOptionValues,
+        ...(agentsModelToSend === undefined ? {} : { helperModel: agentsModelToSend }),
         ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
         executionPolicy,
         permissionPersistence: isServer || isScratch ? "current-session" : permissionPersistence,
@@ -1276,7 +1293,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
           remoteName: resolvedWorktreeRemote,
           proposedBaseRepository: baseRepository,
           proposedBaseBranch: submittedBaseBranch,
-          outcomeKind,
+          // Required by the thread wire format, independent of the prompt.
+          outcomeKind: "local-implementation",
         },
         ...(resolvedBaseBranch === undefined ? { baseBranchAssumed: true as const } : {}),
         workspace,
@@ -1304,6 +1322,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             if (created === false) loadBranchNames();
             else if (draftGeneration === drafts?.generation(draftScope ?? "code"))
               images.consume(staged);
+            // A new thread starts at Use Settings: the choice leaves with the
+            // thread that was started with it.
+            if (created !== false) agentsChoice?.onChange(undefined);
             return created;
           })
           .finally(() => {
@@ -1335,6 +1356,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             extensionDraft.clear();
             threadMentions.clear();
             if (sentSource !== undefined) props.stashSource?.change(undefined);
+            void agentsChoice?.onChange(undefined);
             setShortId(newShortId());
           },
         },
@@ -1416,6 +1438,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       canSubmit,
       trimmed,
       modelOptionValues,
+      agentsModelToSend,
+      agentsChoice,
       executionPolicy,
       autoApprove,
       permissionPersistence,
@@ -1427,7 +1451,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       baseRepository,
       baseBranch,
       worktreeBranch,
-      outcomeKind,
       startFromOrigin,
       resolvedWorktreeRemote,
       images,
@@ -2011,6 +2034,19 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
               ),
               extras: (
                 <>
+                  {comparisonProject && (
+                    <CodeComparisonAction
+                      key={JSON.stringify([
+                        hostId,
+                        comparisonProject.id,
+                        comparisonProject.bindingRevisionId,
+                      ])}
+                      project={comparisonProject}
+                      groups={providerGroups}
+                      models={primaryModel ? [primaryModel, ...extraModels] : extraModels}
+                      onOpenSettings={props.onOpenSettings}
+                    />
+                  )}
                   {props.createFromControl}
                   {props.toolsOffControl}
                 </>
@@ -2019,12 +2055,13 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                 <ComposerModelPicker
                   ariaLabel="Provider and model"
                   groups={providerGroups}
-                  draftScope={{
+                  projectScope={{
                     mode: "code",
                     projectId: isServer ? undefined : props.projectId,
                     executionPolicy,
                   }}
                   disabled={props.creating === true || submitting}
+                  agentsChoice={agentsChoice}
                   modelOptionValues={modelOptionValues}
                   onModelOptionChange={(id, value) => {
                     const remaining = Object.fromEntries(

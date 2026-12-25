@@ -288,7 +288,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
         ) : (
           <p className="oct-meta" key={wait.waitId}>
             {wait.name}: waiting for{" "}
-            {wait.until === "done" ? "a thread to be done" : "a thread's turn to finish"}
+            {wait.until === "done" ? "a thread to settle" : "a thread's turn to finish"}
             {wait.thread === undefined ? "" : ` (${wait.thread})`}.
           </p>
         ),

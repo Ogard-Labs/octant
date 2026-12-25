@@ -310,6 +310,63 @@ describe("the agent grant guard", () => {
     ).toBe("refused");
   });
 
+  it("never sets the model a thread's agents run on, at a start or on a thread it reaches", () => {
+    const everyMode = { modes: ["chat", "work", "code"] as AgentGrantScope["modes"] };
+    const refusal = (request: Parameters<typeof guardAgentRequest>[0]["request"]) =>
+      guardAgentRequest({ grant: grant(everyMode), request, deps: deps() });
+    const starts = [
+      {
+        path: "/api/chat/commands",
+        body: { kind: "create-chat-thread", projectId: granted },
+      },
+      {
+        path: "/api/work/threads/commands",
+        body: { kind: "create-work-thread", projectId: granted, modelId: "fake-model" },
+      },
+      {
+        path: "/api/code/commands",
+        body: {
+          kind: "create-code-thread",
+          thread: {
+            id: "t",
+            projectId: granted,
+            modelId: "m",
+            permissionPersistence: "current-session",
+            executionPolicy: "approval-gated",
+          },
+        },
+      },
+    ] as const;
+    for (const start of starts) {
+      expect(refusal({ ...start, method: "POST" }).kind).toBe("allowed");
+      const body: Record<string, unknown> =
+        "thread" in start.body
+          ? {
+              ...start.body,
+              thread: { ...start.body.thread, helperModel: { kind: "thread-model" } },
+            }
+          : { ...start.body, helperModel: { kind: "thread-model" } };
+      expect(refusal({ path: start.path, method: "POST", body })).toMatchObject({
+        kind: "refused",
+        message: "The model a thread's agents run on stays with the person.",
+      });
+    }
+    for (const [path, kind, threadId] of [
+      ["/api/chat/commands", "set-chat-thread-helper-model", ownChatThread],
+      ["/api/work/threads/commands", "set-work-thread-helper-model", workThread],
+      ["/api/code/commands", "set-code-thread-helper-model", ownThread],
+    ] as const) {
+      for (const helperModel of [{ kind: "thread-model" }, undefined])
+        expect(
+          refusal({
+            path,
+            method: "POST",
+            body: { kind, threadId, expectedVersion: 1, ...(helperModel ? { helperModel } : {}) },
+          }),
+        ).toMatchObject({ kind: "refused", message: "This agent may not do that." });
+    }
+  });
+
   it("refuses a mode, a tool, a model, or a route the grant does not name", () => {
     expect(
       guard({ path: "/api/chat/commands", method: "POST", body: { kind: "create-chat-thread" } }),

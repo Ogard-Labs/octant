@@ -13,6 +13,7 @@ import {
 import {
   EMPTY_THREAD_ATTENTION,
   evaluateThreadAttention,
+  inboxThreadKey,
   signalKey,
   type ThreadAnnouncement,
   type ThreadAttentionSignal,
@@ -20,10 +21,11 @@ import {
 } from "./threadAttention";
 
 export interface ThreadAttentionNotificationsInput {
-  readonly hostBridge?: OctantHostBridge;
+  readonly hostBridge?: Pick<OctantHostBridge, "setAttentionBadge" | "notifyAttention">;
   readonly signals: ReadonlyArray<ThreadAttentionSignal>;
   readonly stops?: ReadonlyArray<ThreadStopSignal>;
-  readonly watchedThreadId?: string;
+  readonly watchedThreadKey?: string;
+  readonly waitingThreads: { readonly inbox: number; readonly unfocused: number };
   /**
    * The modes whose thread list has loaded. What a mode's first loaded list
    * holds was already waiting: it gets the banner an unfocused window always
@@ -44,6 +46,7 @@ export interface AttentionNotice {
 }
 
 export interface ThreadAttentionNotifications {
+  readonly badgeCount: number;
   readonly notices: ReadonlyArray<AttentionNotice>;
   readonly dismissNotice: (id: string) => void;
 }
@@ -82,11 +85,10 @@ export function useThreadAttentionNotifications(
 ): ThreadAttentionNotifications {
   const windowFocused = useWindowFocus();
   const raised = useRef(EMPTY_THREAD_ATTENTION);
-  const lastBadgeCount = useRef<number | undefined>(undefined);
   const noticeSerial = useRef(0);
   const baselined = useRef(new Set<ThreadAnnouncement["source"]>());
   const [notices, setNotices] = useState<ReadonlyArray<AttentionNotice>>([]);
-  const { hostBridge, signals, watchedThreadId } = input;
+  const { hostBridge, signals, watchedThreadKey } = input;
   const loadedKey = [...(input.loadedSources ?? EVERY_SOURCE)].sort().join(",");
   const stops = input.stops ?? EMPTY_STOPS;
   const desktopApp = hostBridge?.notifyAttention !== undefined;
@@ -99,13 +101,13 @@ export function useThreadAttentionNotifications(
         signals,
         stops,
         windowFocused,
-        ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
+        ...(watchedThreadKey === undefined ? {} : { watchedThreadKey }),
       },
       raised.current,
     );
     raised.current = outcome.raised;
     const announce = announceStopsOncePerClient(outcome.announce, {
-      watched: stops.filter((stop) => windowFocused && stop.threadId === watchedThreadId),
+      watched: stops.filter((stop) => windowFocused && inboxThreadKey(stop) === watchedThreadKey),
     });
     // Before this, a reload in front showed nothing for what was already
     // waiting (the main process drops a focused window's banners); sound and
@@ -150,26 +152,27 @@ export function useThreadAttentionNotifications(
       const kept = current.filter((notice) => outcome.raised.has(signalKey(notice.item)));
       return kept.length === current.length && added.length === 0 ? current : [...kept, ...added];
     });
+  }, [hostBridge, inAppNotices, loadedKey, mode, signals, stops, watchedThreadKey, windowFocused]);
+
+  // An Inbox refresh can change a badge without raising any announcement.
+  const badgeCount = windowFocused ? input.waitingThreads.inbox : input.waitingThreads.unfocused;
+  useEffect(() => {
     if (hostBridge?.setAttentionBadge !== undefined) {
-      if (lastBadgeCount.current !== outcome.badgeCount) {
-        lastBadgeCount.current = outcome.badgeCount;
-        void hostBridge.setAttentionBadge(outcome.badgeCount).catch(() => undefined);
-      }
+      void hostBridge.setAttentionBadge(badgeCount).catch(() => undefined);
     } else {
-      // A browser draws the count on its tab only while the mode is not Off.
-      setBrowserTabBadge(mode === "off" ? 0 : outcome.badgeCount);
+      setBrowserTabBadge(mode === "off" ? 0 : badgeCount);
     }
-  }, [hostBridge, inAppNotices, loadedKey, mode, signals, stops, watchedThreadId, windowFocused]);
+  }, [badgeCount, hostBridge, mode]);
 
   // Opening a thread any way at all answers its notices.
   useEffect(() => {
-    if (watchedThreadId === undefined) return;
+    if (watchedThreadKey === undefined) return;
     setNotices((current) =>
-      current.some((notice) => notice.item.threadId === watchedThreadId)
-        ? current.filter((notice) => notice.item.threadId !== watchedThreadId)
+      current.some((notice) => inboxThreadKey(notice.item) === watchedThreadKey)
+        ? current.filter((notice) => inboxThreadKey(notice.item) !== watchedThreadKey)
         : current,
     );
-  }, [watchedThreadId]);
+  }, [watchedThreadKey]);
 
   // A browser plays sound only after a gesture in the page.
   useEffect(() => {
@@ -179,7 +182,6 @@ export function useThreadAttentionNotifications(
 
   useEffect(
     () => () => {
-      lastBadgeCount.current = undefined;
       if (hostBridge?.setAttentionBadge !== undefined) {
         void hostBridge.setAttentionBadge(0).catch(() => undefined);
       } else {
@@ -193,5 +195,5 @@ export function useThreadAttentionNotifications(
     setNotices((current) => current.filter((notice) => notice.id !== id));
   }, []);
 
-  return { notices, dismissNotice };
+  return { badgeCount, notices, dismissNotice };
 }

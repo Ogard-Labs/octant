@@ -99,7 +99,7 @@ export function XcodeBuildDataSettings(props: XcodeBuildDataSettingsProps) {
                 type="button"
                 variant="secondary"
               >
-                Remove {String(orphaned.length)} whose project is gone
+                Remove {String(orphaned.length)} whose project is gone…
               </OctantButton>
             )}
           </SettingRow>
@@ -137,7 +137,7 @@ export function XcodeBuildDataSettings(props: XcodeBuildDataSettingsProps) {
                 type="button"
                 variant="secondary"
               >
-                Remove
+                Remove…
               </OctantButton>
             </SettingRow>
           ))}

@@ -24,7 +24,7 @@ const PRODUCT: Readonly<Record<McpPlanServerProvider, string>> = {
 };
 
 /** The mark's own words, the same on every surface that sets it. */
-export const PLAN_READ_ONLY_LABEL = "Read-only — allowed in Plan";
+export const PLAN_READ_ONLY_LABEL = "Read-only — allowed with Plan access";
 
 export interface McpPlanReadOnlySectionProps {
   readonly client: Pick<ProviderToolingClient, "planReadOnly" | "setPlanReadOnly">;
@@ -115,18 +115,20 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
 
   return (
     <SettingsSection
-      description="Plan writes nothing, so it starts none of a provider's own MCP servers unless you mark one. Mark only a server whose tools only read: Octant takes your word for it, never the server's own claim. Each call in Plan still asks you."
-      title="MCP servers in Plan"
+      description="Plan writes nothing, so it starts none of a provider's own MCP servers unless you mark one. Mark only a server whose tools only read: Octant takes your word for it, never the server's own claim. Each call with Plan access still asks you."
+      title="MCP servers with Plan access"
     >
       {loaded.kind === "loading" ? (
-        <SettingsState kind="loading">Reading the servers allowed in Plan…</SettingsState>
+        <SettingsState kind="loading">Reading the servers allowed with Plan access…</SettingsState>
       ) : loaded.kind === "unavailable" ? (
-        <SettingsState kind="error">The servers allowed in Plan could not be read.</SettingsState>
+        <SettingsState kind="error">
+          The servers allowed with Plan access could not be read.
+        </SettingsState>
       ) : (
         <>
           {props.listed === undefined || props.listed.names.length === 0 ? null : (
             <ul
-              aria-label={`${PRODUCT[props.listed.provider]} servers in Plan`}
+              aria-label={`${PRODUCT[props.listed.provider]} servers with Plan access`}
               className="connectors"
             >
               {props.listed.names.map((serverName) => {
@@ -150,10 +152,10 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
           )}
           {loaded.settings.servers.length === 0 ? (
             <SettingsState kind="empty">
-              No server is allowed in Plan. Plan starts only Octant&apos;s own tools.
+              No server is allowed with Plan access. Plan starts only Octant&apos;s own tools.
             </SettingsState>
           ) : (
-            <ul aria-label="Servers allowed in Plan" className="connectors">
+            <ul aria-label="Servers allowed with Plan access" className="connectors">
               {loaded.settings.servers.map((server) => (
                 <li className="connectors__row" key={`${server.provider}:${server.serverName}`}>
                   <span className="connectors__text">
@@ -210,13 +212,13 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
               type="submit"
               variant="secondary"
             >
-              Allow in Plan
+              Allow with Plan access
             </OctantButton>
           </form>
           <p className="endpoint-flow__hint">
-            A hosted server works in Plan. A server that runs on this computer may not start there,
-            because Plan&apos;s sandbox can refuse to start programs: OpenCode on macOS starts none
-            in Plan.
+            A hosted server works with Plan access. A server that runs on this computer may not
+            start, because Plan&apos;s sandbox can refuse to start programs: OpenCode on macOS
+            starts none.
           </p>
         </>
       )}

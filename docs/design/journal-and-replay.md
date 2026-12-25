@@ -1315,6 +1315,14 @@ ls-remote` against the thread's remote and the GitHub reads they already
   timers. The feed remains metadata-only. A [current list refresh](host-reads-and-commands.md#sidebar-navigation-reads)
   may compare the newly authorized answer with an earlier one, even when the
   journal head is unchanged. Live steps, turn progress and waits still count.
+  Chat bootstrap reads all visible active threads, their aggregate heads
+  and their usage-resume state in one SQLite statement. It excludes archived
+  threads and hidden sidecars before decoding and keeps the thread row's
+  version separate from the head used for commands. A Chat settings save
+  returns the host's web search readiness alongside the saved settings.
+  Readiness depends on current host policy and stays out of the journal.
+  Only an older host that omits readiness from the save response needs a
+  bootstrap read to refresh it.
   Chat navigation selects active threads before reading their activity
   through thread indexes, so archived history is not scanned during sidebar
   refreshes. Hidden-thread filtering still precedes the service's result limit. An image job queued or finished journals on its own `image-jobs`

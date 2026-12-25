@@ -87,6 +87,25 @@ export function boardBranchEntry(
   return { thread, checkout, branch: source.branch };
 }
 
+export type BoardBranchEntry = NonNullable<ReturnType<typeof boardBranchEntry>>;
+
+/** An idle thread ID can survive a change to its checkout, scope or delivery target. */
+export function boardBranchStillListed(
+  { thread, checkout, branch }: BoardBranchEntry,
+  listed: ReadonlyMap<CodeThread["id"], CodeThread>,
+  access: BoardBranchAccess,
+) {
+  const source = { threadId: thread.id, checkoutId: checkout.id, branch };
+  const live = boardBranchEntry(thread.projectId, source, listed.get(thread.id), access)?.thread;
+  return (
+    live?.version === thread.version &&
+    live.executionPolicy === thread.executionPolicy &&
+    live.bindingRevisionId === thread.bindingRevisionId &&
+    live.repositoryId === thread.repositoryId &&
+    live.deliveryTarget.proposedBaseBranch === thread.deliveryTarget.proposedBaseBranch
+  );
+}
+
 export function boardBranchCurrent(
   { thread, checkout }: { readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity },
   access: BoardBranchAccess,
@@ -132,11 +151,7 @@ export async function reviewBoardBranches(
   const listed = new Map((await access.listed()).map((thread) => [thread.id, thread]));
   if (!access.current() || !access.canAccessProject() || signal.aborted)
     return refused(unavailable);
-  const entries: Array<{
-    readonly thread: CodeThread;
-    readonly checkout: CodeCheckoutIdentity;
-    readonly branch: string;
-  }> = [];
+  const entries: BoardBranchEntry[] = [];
   for (const [index, source] of sources.entries()) {
     const entry = boardBranchEntry(projectId, source, listed.get(source.threadId), access);
     if (!entry) return refused(unavailable, index + 1);
@@ -266,24 +281,16 @@ export async function reviewBoardBranches(
     signal,
   );
   if (!current()) return refused(unavailable);
-  if (!ordered) return refused("Git could not verify the branch order and shared history.");
+  if (!ordered || (ordered.kind === "conflict" && !review.sources[ordered.step - 1]))
+    return refused("Git could not verify the branch order and shared history.");
   const latest = await observe();
   if (latest.kind !== "observed") return latest;
   const checked = preflightBranchIntegration(review, latest);
   if (checked.kind === "refused") return reviewRefusal(checked);
   const stillListed = new Map((await access.listed()).map((thread) => [thread.id, thread]));
   if (!current()) return refused(unavailable);
-  for (const [index, source] of checked.sources.entries()) {
-    const live = boardBranchEntry(projectId, source, stillListed.get(source.threadId), access);
-    const original = entries[index]?.thread;
-    if (
-      !live ||
-      live.thread.version !== original?.version ||
-      live.thread.executionPolicy !== original.executionPolicy ||
-      live.thread.bindingRevisionId !== scope.bindingRevisionId ||
-      live.thread.repositoryId !== scope.repositoryId
-    )
-      return refused(unavailable, index + 1);
+  for (const [index, entry] of entries.entries()) {
+    if (!boardBranchStillListed(entry, stillListed, access)) return refused(unavailable, index + 1);
   }
   if (ordered.kind === "conflict")
     return refused("This branch conflicts with the base or an earlier source.", ordered.step);

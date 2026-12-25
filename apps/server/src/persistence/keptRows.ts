@@ -107,12 +107,14 @@ export class KeptRows<V> {
 }
 
 class KeptCodeThreads extends KeptRows<CodeThread> {
-  #navigation:
-    | { readonly dataVersion: number; readonly threads: ReadonlyArray<CodeThread> }
-    | undefined;
+  readonly #lists = new Map<
+    "navigation" | "coordinator",
+    { readonly dataVersion: number; readonly threads: ReadonlyArray<CodeThread> }
+  >();
 
   /** Only the host service observes commits. Direct projection reads always read SQLite. */
-  navigation(
+  list(
+    scope: "navigation" | "coordinator",
     connection: SqliteConnection,
     read: () => ReadonlyArray<CodeThread>,
   ): ReadonlyArray<CodeThread> {
@@ -120,24 +122,29 @@ class KeptCodeThreads extends KeptRows<CodeThread> {
     // rebuilds call forget or clear, as does any replacement or eviction.
     const dataVersion = connection.pragma("data_version", { simple: true });
     if (typeof dataVersion !== "number") return read();
-    if (this.#navigation?.dataVersion === dataVersion) return this.#navigation.threads;
-    this.#navigation = undefined;
+    const kept = this.#lists.get(scope);
+    if (kept?.dataVersion === dataVersion) return kept.threads;
+    this.#lists.delete(scope);
     const threads = read();
     // Never extend the row budget or retain a joined usage-resume record.
     if (this.holdsAll(threads) && threads.every((thread) => thread.usageResume === undefined)) {
-      this.#navigation = { dataVersion, threads };
+      this.#lists.set(scope, { dataVersion, threads });
     }
     return threads;
   }
 
+  plannerChanged(): void {
+    this.#lists.delete("coordinator");
+  }
+
   override forget(id: string): void {
     // A newly created thread has no previous row but changes the list too.
-    this.#navigation = undefined;
+    this.#lists.clear();
     super.forget(id);
   }
 
   override clear(): void {
-    this.#navigation = undefined;
+    this.#lists.clear();
     super.clear();
   }
 }
@@ -277,7 +284,8 @@ export function forgetKeptAggregate(connection: SqliteConnection, aggregate: Eve
   if (aggregate.aggregateType === "code-thread") {
     // Schedules, settlements and cancellations also journal on the thread.
     kept.codeThreads.forget(id);
-  } else if (aggregate.aggregateType === "chat-thread") kept.chatThreads.forget(id);
+  } else if (aggregate.aggregateType === "code-planner") kept.codeThreads.plannerChanged();
+  else if (aggregate.aggregateType === "chat-thread") kept.chatThreads.forget(id);
   else if (aggregate.aggregateType === "project") kept.projects.forget(id);
 }
 

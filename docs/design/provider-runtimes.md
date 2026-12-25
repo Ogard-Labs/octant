@@ -105,8 +105,8 @@ and Plan. With its tool servers on (every level but Plan) it starts with
 `strictMcpConfig: false` in every Project, so the account's own MCP servers,
 its claude.ai connectors, and its plugins' servers start
 (maintainer decision, 2026-11-14). In Plan, with tool servers off, a session
-whose person marked some of the account's servers "Read-only — allowed in
-Plan" also starts with `strictMcpConfig: false` and `user`, under a flag
+whose person marked some of the account's servers "Read-only — allowed with
+Plan access" also starts with `strictMcpConfig: false` and `user`, under a flag
 `allowedMcpServers` list of those servers and Octant's own and
 `disableClaudeAiConnectors`, so only the marked servers start; Codex switches
 every unmarked server off by name in a Plan thread's config, and OpenCode's
@@ -1950,7 +1950,7 @@ Plan admits only the Browser operations that read the page already open in
 the thread's own Browser (`audit` among them) and `stop`, and refuses every
 other one as `plan-mode-read-only`, a recording included, from one table of
 operations; a recording already running when Plan begins is stopped and
-discarded ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode)).
+discarded ([Browser for agents: Plan access](browser-agent-tool.md#plan-access)).
 Downloads in the agent's Browser
 are blocked on every page unless the person turns on "Let agents download
 files" in Settings (a shell setting a local window or a device the host's own person paired writes by maintainer decision, 2026-11-12; off by

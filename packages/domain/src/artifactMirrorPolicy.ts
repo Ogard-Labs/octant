@@ -214,7 +214,7 @@ export function mirrorRefusalText(reason: MirrorRefusal): string {
     case "project-not-bound":
       return "This Project binds no repository to mirror into.";
     case "plan-mode-is-read-only":
-      return "Plan mode does not write files.";
+      return "Plan access does not write files.";
   }
 }
 

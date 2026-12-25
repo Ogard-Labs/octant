@@ -28,13 +28,12 @@ import { hasLiquidGlass } from "../ui/systemVersion";
 import { columnsChange, showsColumns, showsInspectorColumn } from "./columns";
 import { PlaceSplitHost } from "./PlaceSplitHost";
 import { StageEmptyState } from "./StageHeaderBar";
-import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
-
-type OpenThread = (row: MobileInboxRow, focusTurnId?: string) => void;
+import type { OpenThread, MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 
 type Open = {
   readonly row: MobileInboxRow;
   readonly focusTurnId?: string | undefined;
+  readonly focusVisualId?: string | undefined;
   readonly focusNonce: number;
 };
 
@@ -88,9 +87,9 @@ export function PlaceColumns(props: {
   const openNow = useRef(open);
   openNow.current = open;
 
-  const selectThread = useCallback<OpenThread>((row, focusTurnId) => {
+  const selectThread = useCallback<OpenThread>((row, focusTurnId, focusVisualId) => {
     openNonce.current += 1;
-    setOpen({ row, focusTurnId, focusNonce: openNonce.current });
+    setOpen({ row, focusTurnId, focusVisualId, focusNonce: openNonce.current });
   }, []);
 
   useEffect(() => {
@@ -104,19 +103,25 @@ export function PlaceColumns(props: {
           name: route.name,
           row: params.row,
           ...(params.focusTurnId === undefined ? {} : { focusTurnId: params.focusTurnId }),
+          ...(params.focusVisualId === undefined ? {} : { focusVisualId: params.focusVisualId }),
         };
       });
     const change = columnsChange({
       columns,
       openInColumn: openNow.current?.row,
       openFocusTurnId: openNow.current?.focusTurnId,
+      openFocusVisualId: openNow.current?.focusVisualId,
       pushed,
     });
     if (change.kind === "push-thread") {
       setOpen(undefined);
       setInspectorOpen(false);
       setInspectorNode(null);
-      const params = { row: change.row, focusTurnId: change.focusTurnId };
+      const params = {
+        row: change.row,
+        focusTurnId: change.focusTurnId,
+        focusVisualId: change.focusVisualId,
+      };
       if (change.keptOnTop === 0) {
         navigation.push("thread", params);
       } else {
@@ -139,6 +144,7 @@ export function PlaceColumns(props: {
       setOpen({
         row: change.row,
         focusTurnId: change.focusTurnId,
+        focusVisualId: change.focusVisualId,
         focusNonce: openNonce.current,
       });
       if (change.keptOnTop === 0) {
@@ -174,7 +180,9 @@ export function PlaceColumns(props: {
   );
 
   if (!columns) {
-    return props.list((row, focusTurnId) => navigation.push("thread", { row, focusTurnId }));
+    return props.list((row, focusTurnId, focusVisualId) =>
+      navigation.push("thread", { row, focusTurnId, focusVisualId }),
+    );
   }
 
   const listColumn = (
@@ -247,7 +255,7 @@ function OpenThreadColumn(props: {
   readonly inspectorHost?: ThreadInspectorHost | undefined;
 }) {
   const { reading } = useMobileThreads();
-  const { row, focusTurnId, focusNonce } = props.open;
+  const { row, focusTurnId, focusVisualId, focusNonce } = props.open;
   const { placeFocused } = props;
   // Read while it is on screen, as a pushed thread is.
   useEffect(() => {
@@ -260,6 +268,7 @@ function OpenThreadColumn(props: {
     <ThreadScreen
       focusNonce={focusNonce}
       focusTurnId={focusTurnId}
+      focusVisualId={focusVisualId}
       inspectorHost={props.inspectorHost}
       key={rowKey(row)}
       onOpenPullRequest={props.onOpenPullRequest}

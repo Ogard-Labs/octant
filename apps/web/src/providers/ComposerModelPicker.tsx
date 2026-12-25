@@ -7,6 +7,7 @@ import type {
   ProviderInstanceId,
   ProviderModelId,
   ProviderModelOptionValues,
+  ThreadHelperModel,
 } from "@octant/contracts";
 import type { ModelPickerSelection, PickerGroup, PickerModel } from "@octant/domain";
 import {
@@ -15,7 +16,18 @@ import {
   pickerCatalogs,
   providerAccountAccent,
 } from "@octant/domain";
-import { Check, ChevronDown, Clock, Gauge, Lightning, Plus, Search, Star, X } from "../ui/icons";
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  Clock,
+  Gauge,
+  Lightning,
+  Plus,
+  Search,
+  Star,
+  X,
+} from "../ui/icons";
 import "./composer-model-picker.css";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isApplePlatform } from "../platform";
@@ -47,9 +59,15 @@ import { usePlanUsageReading } from "../usage/PlanUsageContext";
 import { RailUsage } from "../usage/RailUsage";
 import { ProviderGlyph } from "./ProviderGlyph";
 import { useModelToolVerifier } from "./ModelToolVerificationContext";
-import { ComposerBenchmarkHint, type ComposerBenchmarkScope } from "./ComposerBenchmarkHint";
 import { findSupportedReasoningOption, isComposerReasoningOption } from "./composerReasoningOption";
 import { pickerHasReadyInstance } from "./pickerReadiness";
+import { useAgentsModelSettings } from "./agentsModelSettings";
+import {
+  AGENTS_LIST_TITLE,
+  AgentsSettingRow,
+  agentsMenuItems,
+  agentsRowValue,
+} from "./composerAgentsModel";
 
 export { findSupportedReasoningOption, isComposerReasoningOption };
 
@@ -90,8 +108,7 @@ const DEFAULT_LEVEL_LABEL = "Default";
 const STANDARD_TIER_ID = "__standard__";
 
 export interface ComposerModelPickerProps {
-  readonly draftScope?: ProjectPickerScope;
-  readonly benchmarkScope?: ComposerBenchmarkScope | undefined;
+  readonly projectScope?: Omit<ProjectPickerScope, "threadId">;
   readonly threadId?: string;
   readonly rememberChoice?: boolean;
   readonly groups: ReadonlyArray<PickerGroup>;
@@ -121,7 +138,7 @@ export interface ComposerModelPickerProps {
    * add another provider.
    */
   readonly providersReady?: boolean;
-  /** Opens Model roles on Settings › Model jobs, linked from the Octant entry's note. */
+  /** Opens Model roles on Settings › Orchestration, linked from the Octant entry's note. */
   readonly onOpenHarnessSettings?: () => void;
   readonly disabled?: boolean;
   /**
@@ -146,6 +163,21 @@ export interface ComposerModelPickerProps {
    * Project quick-start forms) passes "bottom" so it opens downward instead.
    */
   readonly menuSide?: "top" | "bottom";
+  /**
+   * The thread's own choice of the model its agents run on, for a thread a
+   * person started or is about to start. Given it, and with Choose agent
+   * models per thread on in Settings, the footer gains the Agents row. Absent
+   * on a coordinator, a worker and every picker that is not a thread's.
+   */
+  readonly agentsChoice?: ComposerAgentsChoice | undefined;
+}
+
+/** A thread's choice of its agents' model, as its picker reads and saves it. */
+export interface ComposerAgentsChoice {
+  /** The stored choice; absent is Use Settings. */
+  readonly choice: ThreadHelperModel | undefined;
+  /** Saves the choice; undefined returns the thread to Settings. */
+  readonly onChange: (choice: ThreadHelperModel | undefined) => void | Promise<void>;
 }
 
 const FAVORITES_RAIL_ID = "favorites";
@@ -186,18 +218,29 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
   const pickerElement = useRef<HTMLDivElement>(null);
   const composerOffset = useComposerPopupOffset(open, pickerElement);
-  const bound = input.benchmarkScope;
-  const projectScope: ProjectPickerScope | undefined =
-    input.draftScope ??
-    (bound !== undefined &&
-    input.threadId !== undefined &&
-    (bound.kind === "code" || bound.kind === "work")
-      ? { mode: bound.kind, threadId: input.threadId, projectId: bound.projectId }
-      : undefined);
-  const groups = useProjectModels(input.groups, open, projectScope);
+  const groups = useProjectModels(
+    input.groups,
+    open,
+    input.projectScope === undefined
+      ? undefined
+      : { ...input.projectScope, threadId: input.threadId },
+  );
   const props = { ...input, groups };
   const [selectionPending, setSelectionPending] = useState(false);
   const controlsDisabled = props.disabled === true || props.locked === true || selectionPending;
+  // The Agents row is the thread's and not the model's: it shows only where
+  // the caller gave the thread's choice and Settings lets a thread choose.
+  const agentsSettings = useAgentsModelSettings();
+  const agents =
+    props.agentsChoice !== undefined && agentsSettings?.perThread === true
+      ? { ...props.agentsChoice, settings: agentsSettings }
+      : undefined;
+  // The picker's list while it chooses the agents' model instead of the thread's.
+  const [agentsListOpen, setAgentsListOpen] = useState(false);
+  const agentsList = agents !== undefined && agentsListOpen;
+  const agentsRowElement = useRef<HTMLButtonElement>(null);
+  const agentsListNow = useRef(agentsList);
+  agentsListNow.current = agentsList;
   // A request from outside the picker (the limit notice under a compaction)
   // opens it; the count it mounted with is no request.
   // Only the active pane's thread composer answers: the scope spans the whole
@@ -221,6 +264,21 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     setQuery("");
     searchElement.current?.focus();
   };
+  // Back and Escape leave the agents' list for the footer it was opened from.
+  const leaveAgentsList = () => {
+    setAgentsListOpen(false);
+    setQuery("");
+    requestAnimationFrame(() => agentsRowElement.current?.focus());
+  };
+  const leaveAgentsListNow = useRef(leaveAgentsList);
+  leaveAgentsListNow.current = leaveAgentsList;
+  // The row that opened the list leaves with the footer, so the keyboard
+  // lands on the list's search field.
+  useEffect(() => {
+    if (!agentsList) return;
+    const frame = requestAnimationFrame(() => searchElement.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [agentsList]);
   // The latest rows that carry a ⌘ digit and the function that chooses one; the
   // document listener below reads them so it is bound once per open.
   const shortcuts = useRef<{
@@ -315,6 +373,13 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   useEffect(() => {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
+      // Escape leaves the agents' list first; a second Escape closes the picker.
+      if (event.key === "Escape" && agentsListNow.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        leaveAgentsListNow.current();
+        return;
+      }
       const apple = isApplePlatform();
       const providerStep = eventRunsKeybinding(
         keybindingsNow.current,
@@ -410,15 +475,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     };
   }, [open, activeRailId, catalogFilter, expandedKey, query, props.groups]);
 
-  useThreadControlNavigation(props.threadId, "provider", () => {
-    if (controlsDisabled) return;
-    setQuery("");
-    setCatalogFilter(undefined);
-    setFavorites(readModelFavorites());
-    setRecentModels(readRecentModels());
-    setActiveRailId(railIdFor(selectedGroup) ?? railIdFor(props.groups[0]));
-    setOpen(true);
-  });
+  useThreadControlNavigation(props.threadId, "provider", () => void openFromChord(false));
 
   // The model and effort chords open this picker; the person still picks.
   function openFromChord(onReasoning: boolean): boolean {
@@ -431,6 +488,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     setActiveRailId(railIdFor(selectedGroup) ?? railIdFor(props.groups[0]));
     setFocusReasoning(onReasoning && chordTarget.current.hasLevels);
     setFromLevel(false);
+    setAgentsListOpen(false);
     setOpen(true);
     return true;
   }
@@ -540,6 +598,13 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           modelId: props.selectedModelId,
         },
   );
+  // The model the list marks as chosen: the thread's, or its agents' while
+  // the list chooses theirs.
+  const pickedAgentsModel = agents?.choice?.kind === "model" ? agents.choice : undefined;
+  const listedProviderInstanceId = agentsList
+    ? pickedAgentsModel?.providerInstanceId
+    : props.selectedProviderInstanceId;
+  const listedModelId = agentsList ? pickedAgentsModel?.modelId : props.selectedModelId;
   const declaredOptions = selectedModel?.model.options ?? [];
   const configuration = selectedModel?.model.configuration;
   const configuredModels =
@@ -567,13 +632,6 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         : [],
     );
   const levelOption = modelOptions.find(isComposerReasoningOption);
-  const selectedModelOptionValues: ProviderModelOptionValues =
-    props.modelOptionValues ??
-    Object.fromEntries(
-      modelOptions.flatMap((option) =>
-        option.value === undefined ? [] : ([[option.id, option.value]] as const),
-      ),
-    );
   const tierOption = modelOptions.find(
     (option) => !isComposerReasoningOption(option) && isComposerServiceTierOption(option),
   );
@@ -719,8 +777,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const orderedRows = blocks.flatMap((block) => block.rows);
   const selectedPosition = orderedRows.findIndex(
     (row) =>
-      props.selectedProviderInstanceId === row.group.instance.id &&
-      props.selectedModelId === row.picker.model.id,
+      listedProviderInstanceId === row.group.instance.id && listedModelId === row.picker.model.id,
   );
   const rowLimit =
     searching || expandedKey === listKey
@@ -780,6 +837,24 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
 
   function chooseRow(row: ModelRow) {
     if (row.picker.unavailableReason !== undefined) return;
+    if (agentsList && agents !== undefined) {
+      if (controlsDisabled) return;
+      // Choosing the model already picked keeps its reasoning level.
+      const kept =
+        pickedAgentsModel !== undefined &&
+        String(pickedAgentsModel.providerInstanceId) === String(row.group.instance.id) &&
+        String(pickedAgentsModel.modelId) === String(row.picker.model.id)
+          ? pickedAgentsModel.reasoning
+          : undefined;
+      void agents.onChange({
+        kind: "model",
+        providerInstanceId: row.group.instance.id,
+        modelId: row.picker.model.id,
+        ...(kept === undefined ? {} : { reasoning: kept }),
+      });
+      leaveAgentsList();
+      return;
+    }
     // The menu stays open: the next thing a person often does is set
     // the reasoning level for the model they just chose.
     chooseModel({
@@ -816,13 +891,13 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     const favoriteKey = modelFavoriteKey(group.instance.id, modelId);
     const favorited = favorites.has(favoriteKey);
     const selected =
-      (props.selectedProviderInstanceId === group.instance.id &&
-        props.selectedModelId === modelId) ||
-      (props.alsoSelected ?? []).some(
-        (each) =>
-          String(each.providerInstanceId) === String(group.instance.id) &&
-          String(each.modelId) === String(modelId),
-      );
+      (listedProviderInstanceId === group.instance.id && listedModelId === modelId) ||
+      (!agentsList &&
+        (props.alsoSelected ?? []).some(
+          (each) =>
+            String(each.providerInstanceId) === String(group.instance.id) &&
+            String(each.modelId) === String(modelId),
+        ));
     const unavailable = picker.unavailableReason !== undefined;
     // The generic "all models" section adds nothing next to the provider name;
     // only informative sections get a suffix. The catalog is left out when a
@@ -852,8 +927,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       (unavailable || selected || verifyNote !== undefined);
     // The chosen model is a check, never a fill: a fill means only that the
     // pointer or keyboard is on the row. The mark is what opening scrolls to.
-    const chosen =
-      props.selectedProviderInstanceId === group.instance.id && props.selectedModelId === modelId;
+    const chosen = listedProviderInstanceId === group.instance.id && listedModelId === modelId;
     return (
       <div
         className="composer-model-picker__row"
@@ -867,7 +941,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           className={`composer-model-picker__model${unavailable ? " composer-model-picker__model--unavailable" : ""}`}
           disabled={unavailable || controlsDisabled}
           onClick={(event) => {
-            const addTo = props.onShiftSelect;
+            const addTo = agentsList ? undefined : props.onShiftSelect;
             if (event.shiftKey && addTo !== undefined && !unavailable && !controlsDisabled) {
               addTo({ providerInstanceId: group.instance.id, modelId });
               return;
@@ -877,7 +951,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           onKeyDown={(event) => {
             // Not every browser carries Shift into the click a key makes, so
             // the keyboard's way to add a model is read from the key itself.
-            const addTo = props.onShiftSelect;
+            const addTo = agentsList ? undefined : props.onShiftSelect;
             if (
               addTo === undefined ||
               !event.shiftKey ||
@@ -1275,6 +1349,89 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
                 ]),
         ];
   const settingRows = [...configurationRows, ...optionRows];
+  // The picked agents' model as the list has it, for its name and its levels.
+  const agentsModelEntry = (choice: Extract<ThreadHelperModel, { kind: "model" }>) =>
+    findPickerModel(props.groups, {
+      providerInstanceId: choice.providerInstanceId,
+      modelId: choice.modelId,
+    });
+  const agentsLevelsOf = (
+    choice: Extract<ThreadHelperModel, { kind: "model" }>,
+  ): ReadonlyArray<string> => {
+    const option = agentsModelEntry(choice)?.model.options.find(
+      (entry) => entry.kind === "selection" && isComposerReasoningOption(entry),
+    );
+    return option?.kind === "selection" ? orderedLevels(option.values) : [];
+  };
+  const agentsRow =
+    agents === undefined ? null : (
+      <AgentsSettingRow
+        disabled={controlsDisabled}
+        items={agentsMenuItems(agents.settings, agents.choice)}
+        key="agents"
+        onChoose={(value) => {
+          if (value === "model") {
+            setQuery("");
+            setCatalogFilter(undefined);
+            setExpandedKey(undefined);
+            setAgentsListOpen(true);
+            return;
+          }
+          void agents.onChange(value === "settings" ? undefined : { kind: value });
+        }}
+        triggerRef={agentsRowElement}
+        value={agents.choice?.kind ?? "settings"}
+        valueText={agentsRowValue({
+          settings: agents.settings,
+          choice: agents.choice,
+          modelName: (choice) => {
+            const entry = agentsModelEntry(choice);
+            return entry === undefined
+              ? readableModelId(String(choice.modelId))
+              : presentedModelName(entry.model);
+          },
+          // The level is named wherever the model offers one, in the footer's
+          // own word for none asked for.
+          levelName: (choice) =>
+            choice.reasoning !== undefined
+              ? levelLabel(choice.reasoning)
+              : agentsLevelsOf(choice).length > 0
+                ? DEFAULT_LEVEL_LABEL
+                : undefined,
+        })}
+      />
+    );
+  // The agents' list has a footer of its own: the picked model's reasoning level.
+  const agentsLevels = pickedAgentsModel === undefined ? [] : agentsLevelsOf(pickedAgentsModel);
+  const agentsLevelRow =
+    agents === undefined || pickedAgentsModel === undefined || agentsLevels.length === 0 ? null : (
+      <SettingMenuRow
+        disabled={controlsDisabled}
+        items={[
+          { value: DEFAULT_LEVEL_ID, label: DEFAULT_LEVEL_LABEL },
+          ...agentsLevels.map((value) => ({ value, label: levelLabel(value) })),
+        ]}
+        key="agents-level"
+        label="Reasoning"
+        onChoose={(value) => {
+          const { reasoning: _previous, ...model } = pickedAgentsModel;
+          void agents.onChange(value === DEFAULT_LEVEL_ID ? model : { ...model, reasoning: value });
+        }}
+        value={
+          pickedAgentsModel.reasoning !== undefined &&
+          agentsLevels.includes(pickedAgentsModel.reasoning)
+            ? pickedAgentsModel.reasoning
+            : DEFAULT_LEVEL_ID
+        }
+      />
+    );
+  // A model with no settings of its own still shows the footer for the
+  // thread's Agents row, which stands above the model's own settings.
+  const footerRows = agentsList
+    ? agentsLevelRow === null
+      ? []
+      : [agentsLevelRow]
+    : [...(agentsRow === null ? [] : [agentsRow]), ...settingRows];
   // Size for the longest unfiltered provider list. Switching tabs or typing
   // must not move the search field. Group headings and notes need extra room.
   const longestList = Math.max(
@@ -1285,7 +1442,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const unavailableNote = props.groups.some((group) => group.unavailableNote !== undefined);
   const hasRuntimeNote = harnessGroups.length > 0 || unavailableNote;
   let menuClass = "composer-model-picker__menu";
-  if (props.groups.length === 1 && longestList === 1 && settingRows.length === 0) {
+  if (props.groups.length === 1 && longestList === 1 && footerRows.length === 0) {
     menuClass += hasRuntimeNote
       ? " composer-model-picker__menu--single-with-note"
       : " composer-model-picker__menu--single";
@@ -1299,7 +1456,10 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     // takes another row, up to the full frame. The endpoint models' note and
     // their group's name add their own room: given the full frame, three
     // endpoint models stood over 120px of nothing.
-    const rows = Math.max(2, longestList) + Math.max(0, settingRows.length - 1);
+    // The agents' list keeps the frame its footer view had, so opening it
+    // does not resize the picker under the pointer.
+    const footerCount = agentsList ? settingRows.length + 1 : footerRows.length;
+    const rows = Math.max(2, longestList) + Math.max(0, footerCount - 1);
     if (rows <= 6) {
       menuClass += ` composer-model-picker__menu--short composer-model-picker__menu--rows-${rows}`;
       if (harnessGroups.length > 0) menuClass += " composer-model-picker__menu--short-with-note";
@@ -1310,13 +1470,14 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     <div className="composer-model-picker" ref={pickerElement}>
       <OctantPopover
         align="end"
-        className={menuClass}
+        className={agentsList ? `${menuClass} composer-model-picker__menu--agents-list` : menuClass}
         collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
         modal
         onOpenChange={(next) => {
           if (next) {
             setFocusReasoning(false);
             setFromLevel(false);
+            setAgentsListOpen(false);
             setQuery("");
             setCatalogFilter(undefined);
             setExpandedKey(undefined);
@@ -1332,7 +1493,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         // Above a thread's composer it stands 8px clear of the composer's top
         // edge; from the button it covered the prompt.
         sideOffset={(props.menuSide ?? "top") === "top" ? composerOffset : 4}
-        title="Choose provider and model"
+        title={agentsList ? AGENTS_LIST_TITLE : "Choose provider and model"}
         trigger={
           <>
             {selectedGroup === undefined ? null : (
@@ -1355,23 +1516,23 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         triggerVariant="ghost"
         triggerDisabled={controlsDisabled}
       >
-        {!open ||
-        controlsDisabled ||
-        props.benchmarkScope === undefined ||
-        props.selectedProviderInstanceId === undefined ||
-        props.selectedModelId === undefined ? null : (
-          <ComposerBenchmarkHint
-            key={`${props.benchmarkScope.kind}:${props.benchmarkScope.projectId}`}
-            scope={props.benchmarkScope}
-            groups={props.groups}
-            selected={{
-              providerInstanceId: props.selectedProviderInstanceId,
-              modelId: props.selectedModelId,
-              modelOptionValues: selectedModelOptionValues,
-            }}
-            onSelect={chooseModel}
-          />
-        )}
+        {agentsList ? (
+          <div className="composer-model-picker__agents-head">
+            <OctantButton
+              aria-label="Back"
+              className="composer-model-picker__agents-back"
+              onClick={leaveAgentsList}
+              size="icon-xs"
+              type="button"
+              variant="ghost"
+            >
+              <ChevronLeft aria-hidden="true" size={16} />
+            </OctantButton>
+            <span aria-hidden="true" className="composer-model-picker__agents-title">
+              {AGENTS_LIST_TITLE}
+            </span>
+          </div>
+        ) : null}
         <label className="composer-model-picker__search">
           <Search aria-hidden="true" size={16} />
           <OctantInput
@@ -1602,15 +1763,15 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           </OctantListbox>
         </div>
         <p className="sr-only">↓ Browse · Enter select · Esc close</p>
-        {/* Keep the footer out of the way when the model has no settings. */}
-        {settingRows.length === 0 ? null : (
+        {/* Keep the footer out of the way when it has no row to show. */}
+        {footerRows.length === 0 ? null : (
           <div
-            aria-label="Model settings"
+            aria-label={agentsList ? `${AGENTS_LIST_TITLE} settings` : "Model settings"}
             aria-busy={selectionPending}
             className="composer-model-picker__settings"
             role="group"
           >
-            {settingRows}
+            {footerRows}
           </div>
         )}
       </OctantPopover>

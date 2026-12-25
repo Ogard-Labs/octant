@@ -189,11 +189,11 @@ const START_OR_HERE = "Try again, or do it here.";
 const REFUSAL_SENTENCES: ReadonlyMap<string, string> = new Map([
   [
     "creation-posture-off",
-    "Agents are turned off. Turn them on in Settings → Agents & coordinators → Agents, or do it here.",
+    "Agents are turned off. Turn them on in Settings → Orchestration → Agents, or do it here.",
   ],
   [
     "posture-rejected",
-    "Agents are turned off. Turn them on in Settings → Agents & coordinators → Agents, or do it here.",
+    "Agents are turned off. Turn them on in Settings → Orchestration → Agents, or do it here.",
   ],
   ["session-paused", "This thread is paused, so it starts no agent. Resume it, then start again."],
   ["helper-runs-refused", "This thread's provider or profile does not start agents. Do it here."],
@@ -240,6 +240,10 @@ const REFUSAL_SENTENCES: ReadonlyMap<string, string> = new Map([
   [
     "delegate-target-unavailable",
     "The model for this thread's agents is not available at this thread's level. Check the provider in Settings, or do it here.",
+  ],
+  [
+    "delegate-picked-model-unavailable",
+    "The model you picked for this thread's agents cannot run one right now. Pick another in the model picker, or do it here.",
   ],
   [
     "limit-reached",

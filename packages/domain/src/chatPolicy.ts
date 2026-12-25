@@ -108,6 +108,8 @@ export interface CreateChatThreadInput {
   readonly branchedFrom?: ChatThreadBranchOrigin;
   /** The connectors marked for every new thread when this one is created. */
   readonly offeredExtensionIds?: ChatThread["offeredExtensionIds"];
+  /** The person's choice for the thread's helpers, already checked by the host. */
+  readonly helperModel?: ChatThread["helperModel"];
   readonly createdAt: UtcTimestamp;
 }
 
@@ -132,6 +134,7 @@ export function createChatThread(input: CreateChatThreadInput): ChatThread {
     ...(input.offeredExtensionIds === undefined || input.offeredExtensionIds.length === 0
       ? {}
       : { offeredExtensionIds: input.offeredExtensionIds }),
+    ...(input.helperModel === undefined ? {} : { helperModel: input.helperModel }),
     version: 1 as AggregateVersion,
     createdAt: input.createdAt,
     updatedAt: input.createdAt,

@@ -5,20 +5,7 @@ import type { PickerGroup } from "@octant/domain";
 import { findPickerModel, isDraftSelectionSelectable } from "@octant/domain";
 import type { FirstRunReadinessOverall } from "./firstRunReadinessModel";
 
-/**
- * The three facts the end of first run has to report, and the one next action
- * they produce.
- *
- * This model is the handoff after the setup steps: whether a real task can
- * start in the selected mode, and if not, which exact surface still has to be
- * opened. Skipping is not modelled here — skip records skip and does not
- * invent any of these facts.
- */
-
-/**
- * The modes a first task can start in. First run asks for a folder, and a
- * Chat Project has none, so Chat is reached from the shell rather than here.
- */
+/** New drafts use Code unless a chosen folder already has a Work binding. */
 export type FirstRunTaskMode = Extract<OctantMode, "work" | "code">;
 
 export type FirstRunHandoffSetupTarget = "providers" | "project";
@@ -49,7 +36,7 @@ export type FirstRunHandoffPrimary =
   | {
       readonly kind: "start-thread";
       readonly label: string;
-      readonly projectId: ProjectId;
+      readonly projectId: ProjectId | undefined;
     }
   | {
       readonly kind: "setup";
@@ -71,7 +58,8 @@ export interface FirstRunHandoffInput {
   readonly providerOverall: FirstRunReadinessOverall;
   readonly providerHeadline: string;
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
-  /** The Project picked on the Project step, when there was more than one. */
+  /** The local host can create a private folder on the first send. */
+  readonly allowNoProject?: boolean | undefined;
   readonly preferredProjectId?: ProjectId | undefined;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly preferredDefault?: {
@@ -132,18 +120,12 @@ export function projectsForMode(
   return projects.filter((project) => project.type === mode && project.lifecycle === "active");
 }
 
-/**
- * The Project a first task starts in: the one the user picked, while it is
- * still an active Project of this mode, otherwise the first one that is.
- */
-export function projectForMode(
-  projects: ReadonlyArray<FirstRunHandoffProject>,
-  mode: FirstRunTaskMode,
-  preferredProjectId?: ProjectId,
-): FirstRunHandoffProject | undefined {
-  const candidates = projectsForMode(projects, mode);
+/** Do not silently bind a folder when a private draft is available. */
+function projectForMode(input: FirstRunHandoffInput): FirstRunHandoffProject | undefined {
+  const candidates = projectsForMode(input.projects, input.mode);
   return (
-    candidates.find((project) => String(project.id) === String(preferredProjectId)) ?? candidates[0]
+    candidates.find((project) => project.id === input.preferredProjectId) ??
+    (input.allowNoProject ? undefined : candidates[0])
   );
 }
 
@@ -181,21 +163,15 @@ function providerFact(input: FirstRunHandoffInput): FirstRunHandoffFact {
   };
 }
 
-function projectFact(project: FirstRunHandoffProject | undefined): FirstRunHandoffFact {
-  if (project !== undefined) {
-    return {
-      id: "project",
-      label: "Project",
-      ready: true,
-      detail: project.name,
-    };
-  }
+function projectFact(
+  project: FirstRunHandoffProject | undefined,
+  allowNoProject: boolean,
+): FirstRunHandoffFact {
   return {
     id: "project",
     label: "Project",
-    ready: false,
-    // One line, as its neighbours are: two sentences wrapped the row to two.
-    detail: "No folder selected yet.",
+    ready: project !== undefined || allowNoProject,
+    detail: project?.name ?? (allowNoProject ? "No Project" : "No folder selected yet."),
   };
 }
 
@@ -216,38 +192,22 @@ function modelFact(model: FirstRunHandoffModelChoice | undefined): FirstRunHando
   };
 }
 
-function primaryAction(
-  providerReady: boolean,
-  project: FirstRunHandoffProject | undefined,
-  model: FirstRunHandoffModelChoice | undefined,
-): FirstRunHandoffPrimary {
-  if (!providerReady) {
-    return { kind: "setup", target: "providers", label: "Set up a provider" };
-  }
-  if (project === undefined) {
-    // The same words, and the same create surface, as the empty Work and Code
-    // pages, so the folder chosen here is chosen the way it is chosen later.
-    return { kind: "setup", target: "project", label: "Choose a folder…" };
-  }
-  if (model === undefined) {
-    // Any usable model would already have been taken as the fallback, so none
-    // being there is a provider-setup problem the model step cannot answer.
-    return { kind: "setup", target: "providers", label: "Set up a provider" };
-  }
-  return { kind: "start-thread", label: "Start a thread", projectId: project.id };
-}
-
 export function resolveFirstRunHandoff(input: FirstRunHandoffInput): FirstRunHandoff {
-  const project = projectForMode(input.projects, input.mode, input.preferredProjectId);
+  const project = projectForMode(input);
   const provider = providerFact(input);
   const model = provider.ready ? resolveModeModel(input.groups, input.preferredDefault) : undefined;
-  const facts = [provider, projectFact(project), modelFact(model)] as const;
-  const ready = facts.every((fact) => fact.ready);
+  const destination = projectFact(project, input.allowNoProject === true);
+  const primary: FirstRunHandoffPrimary =
+    model === undefined
+      ? { kind: "setup", target: "providers", label: "Set up a provider" }
+      : !destination.ready
+        ? { kind: "setup", target: "project", label: "Choose a folder…" }
+        : { kind: "start-thread", label: "Start a thread", projectId: project?.id };
   return {
     mode: input.mode,
-    facts,
-    ready,
-    primary: primaryAction(provider.ready, project, model),
+    facts: [provider, destination, modelFact(model)],
+    ready: primary.kind === "start-thread",
+    primary,
     project,
     model,
   };

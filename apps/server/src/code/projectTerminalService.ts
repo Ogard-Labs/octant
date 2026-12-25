@@ -1237,7 +1237,7 @@ export class ProjectTerminalService {
     const providerTask = command.program === "provider" ? command.workThreadId : undefined;
     if (providerTask !== undefined && workThread !== undefined) {
       if (workThread.executionPolicy === "plan")
-        return refused("unavailable", "Plan does not open a provider terminal.");
+        return refused("unavailable", "Plan access does not open a provider terminal.");
       const launch = this.#options.providerTerminal?.({
         workThreadId: providerTask,
         shell,

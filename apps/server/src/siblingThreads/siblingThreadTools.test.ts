@@ -1278,6 +1278,34 @@ describe("starting workers through the threads tool", () => {
     expect(started).toEqual([{ operation: "start", title: "Fix it", prompt: "Go." }]);
   });
 
+  it("offers a coordinator flow on start, says in help what it does, and hands the name to the host as written", async () => {
+    const started: unknown[] = [];
+    const fixture = harness({
+      coordinator: {
+        levelOf: () => "approval-gated",
+        start: async (input) => {
+          started.push(input.fields);
+          return { result: { status: "started", flow: "Security" }, isError: false };
+        },
+      },
+    });
+    const schema = fixture.tools.definitions[0]?.inputSchema as {
+      readonly properties: Record<string, { readonly type?: string; readonly maxLength?: number }>;
+    };
+    expect(schema.properties.flow).toMatchObject({ type: "string", maxLength: 200 });
+    const help = (await fixture.call({ operation: "help" })).result as { readonly help: string };
+    expect(help.help).toContain(
+      "pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why",
+    );
+    expect(help.help).toContain("A review and a linked worker take no flow.");
+    const call = { operation: "start", title: "Fix it", prompt: "Go.", flow: " security " };
+    expect(await fixture.call(call)).toEqual({
+      result: { status: "started", flow: "Security" },
+      isError: false,
+    });
+    expect(started).toEqual([call]);
+  });
+
   it("only accepts linked targets on an authorized coordinator turn and never falls back to a local start", async () => {
     const starts: Parameters<CoordinatorToolPort["start"]>[0][] = [];
     const options: HarnessOptions = {
@@ -1557,7 +1585,7 @@ describe("moving the caller's own thread into a worktree through the threads too
     const plan = harness({ worktreeMove: { request }, readPosture: () => "plan" });
     const refused = await plan.call({ operation: "move-to-worktree" });
     expect(refused.isError).toBe(true);
-    expect(JSON.stringify(refused.result)).toContain("Plan mode is read-only");
+    expect(JSON.stringify(refused.result)).toContain("Plan access is read-only");
     expect(request).not.toHaveBeenCalled();
   });
 });

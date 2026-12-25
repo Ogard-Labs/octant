@@ -1,7 +1,7 @@
 import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import { postWithTypedClaim } from "./typedClaim";
 import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
-import { decidesCodeEffectsByApproval } from "@octant/domain";
+import { decidesCodeEffectsByApproval, newTestSkips, type NewTestSkip } from "@octant/domain";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
@@ -37,6 +37,7 @@ import {
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { fetchMobileCodeSettings } from "./mobileHostSettings";
+import { iterateNdjsonLines } from "./ndjsonStream";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
 import type {
   CoordinatorProposalDecisionPort,
@@ -263,6 +264,29 @@ export interface MobilePullRequestTarget {
   readonly number: number;
 }
 
+export interface MobileTestSkips {
+  readonly skips: ReadonlyArray<NewTestSkip>;
+  readonly truncated: boolean;
+}
+
+/** Use only the patch that came with this head, never an earlier review or a saved page. */
+export function mobilePullRequestTestSkips(
+  view: CodeProjectPullRequestDetailView,
+): MobileTestSkips | undefined {
+  const { detail } = view;
+  if (
+    view.freshness.status !== "fresh" ||
+    detail.state !== "observed" ||
+    detail.freshness !== "fresh" ||
+    detail.ambiguous ||
+    detail.staleSections.includes("diff") ||
+    !detail.headSha ||
+    !detail.diff
+  )
+    return undefined;
+  return { skips: newTestSkips(detail.diff), truncated: detail.diffTruncated };
+}
+
 /** What the phone shows before it offers to merge. */
 export interface MobilePullRequestMergeState {
   /** The head the phone will name when the person confirms. */
@@ -270,6 +294,7 @@ export interface MobilePullRequestMergeState {
   /** Open, fresh, and mergeable: the same bar the desktop review sets. */
   readonly mergeable: boolean;
   readonly mergeWhenReady: CodeProjectPullRequestSwitchesView["mergeWhenReady"] | undefined;
+  readonly testSkips: MobileTestSkips | undefined;
 }
 
 function projectTarget(target: MobilePullRequestTarget) {
@@ -372,6 +397,7 @@ export async function loadMobilePullRequestMergeState(
   ).catch(() => undefined);
   return {
     headSha: detail.headSha,
+    testSkips: mobilePullRequestTestSkips(view),
     mergeable:
       (target.forge === undefined ||
         (detail.mergeOptions !== undefined &&
@@ -1031,7 +1057,7 @@ export async function createMobilePullRequest(input: {
   if (input.thread.executionPolicy === "plan") {
     return {
       status: "refused",
-      message: "Plan mode is read-only; creating a pull request is unavailable.",
+      message: "Plan access is read-only; creating a pull request is unavailable.",
     };
   }
   const asks = decidesCodeEffectsByApproval(input.thread.executionPolicy);
@@ -1183,7 +1209,7 @@ export async function pullMobileCodeBranch(input: {
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
 }): Promise<MobilePullBranchOutcome> {
   if (input.thread.executionPolicy === "plan") {
-    return { status: "refused", message: "Plan mode is read-only; pulling is unavailable." };
+    return { status: "refused", message: "Plan access is read-only; pulling is unavailable." };
   }
   try {
     const observed = await executeMobileCodeOperation(
@@ -1335,7 +1361,8 @@ export type MobileCodeOperationFollow =
  * nothing). An operation that has ended answers at once. A reply that grows
  * costs these frames and not the conversation window with every turn's text
  * behind it. The caller polls again on its own cadence from the returned
- * cursor.
+ * cursor. `onHeard` is told each time more of the answer arrives, so a caller
+ * can tell a long download from a connection that went silent.
  */
 export async function followMobileCodeOperation(
   transport: MobileRemoteTransport,
@@ -1343,6 +1370,7 @@ export async function followMobileCodeOperation(
   operationId: string,
   afterCursor: number,
   signal?: AbortSignal,
+  onHeard?: () => void,
 ): Promise<MobileCodeOperationFollow> {
   const response = await transport.authenticatedFetch({
     method: "GET",
@@ -1363,8 +1391,13 @@ export async function followMobileCodeOperation(
     await import("@octant/contracts/code-operation-events");
   const frames: CodeOperationStreamFrame[] = [];
   let cursor = afterCursor;
+  onHeard?.();
   try {
-    for (const line of (await response.text()).split("\n")) {
+    // The phone's own Response, which the demo answers with, has no body to follow.
+    const lines = response.body
+      ? iterateNdjsonLines(response.body, onHeard === undefined ? {} : { onBytes: onHeard })
+      : (await response.text()).split("\n");
+    for await (const line of lines) {
       if (line.length === 0) continue;
       const frame = decodeCodeOperationStreamFrame(JSON.parse(line));
       if (

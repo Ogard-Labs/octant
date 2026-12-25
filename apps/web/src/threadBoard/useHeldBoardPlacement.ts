@@ -26,7 +26,8 @@ interface HeldColumn<TCard extends HeldCard> {
  * so status lines, request rows, and buttons stay live. A card the host no
  * longer lists keeps its slot with its last content, and a card it newly lists
  * joins the end of its column, so nothing already on screen shifts. Leaving the
- * board applies the host's placement.
+ * board applies the host's placement. A card the person settled here is the
+ * exception: they sent it away, so it goes as soon as the host stops listing it.
  *
  * Each slot also keeps at least the height it had when the pointer arrived:
  * an answered card loses its request row on the next read, and a card that
@@ -38,6 +39,7 @@ interface HeldColumn<TCard extends HeldCard> {
  */
 export function useHeldBoardPlacement<TCard extends HeldCard, TColumn extends HeldColumn<TCard>>(
   columns: ReadonlyArray<TColumn>,
+  settledHere?: ReadonlySet<string>,
 ): {
   readonly columns: ReadonlyArray<TColumn>;
   readonly pointerHandlers: {
@@ -47,7 +49,7 @@ export function useHeldBoardPlacement<TCard extends HeldCard, TColumn extends He
 } {
   const [held, setHeld] = useState<ReadonlyArray<TColumn> | undefined>(undefined);
   return {
-    columns: held === undefined ? columns : holdPlacement(held, columns),
+    columns: held === undefined ? columns : holdPlacement(held, columns, settledHere),
     pointerHandlers: {
       onPointerEnter: (event) => {
         if (event.pointerType === "touch") return;
@@ -65,6 +67,7 @@ export function useHeldBoardPlacement<TCard extends HeldCard, TColumn extends He
 function holdPlacement<TCard extends HeldCard, TColumn extends HeldColumn<TCard>>(
   held: ReadonlyArray<TColumn>,
   live: ReadonlyArray<TColumn>,
+  settledHere: ReadonlySet<string> | undefined,
 ): ReadonlyArray<TColumn> {
   const newest = new Map<string, TCard>();
   for (const column of live) {
@@ -80,7 +83,11 @@ function holdPlacement<TCard extends HeldCard, TColumn extends HeldColumn<TCard>
   const placed = held.map((column) => ({
     ...column,
     cards: [
-      ...column.cards.map((card) => newest.get(String(card.threadId)) ?? card),
+      ...column.cards.flatMap((card) => {
+        const id = String(card.threadId);
+        const shown = newest.get(id) ?? (settledHere?.has(id) === true ? undefined : card);
+        return shown === undefined ? [] : [shown];
+      }),
       ...arrivals(column.key),
     ],
   }));

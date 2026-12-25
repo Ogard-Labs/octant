@@ -356,6 +356,10 @@ describe("SidebarThreadRowContent counted marks", () => {
     const chip = screen.getByRole("img", { name: "issue OCT-1001 and 3 issues" });
     expect(chip).toHaveTextContent(/^OCT-1001\+3$/);
     expect(chip.querySelectorAll("svg")).toHaveLength(1);
+    // The key and the count are one part, so a row too narrow for both keeps
+    // the ticket and never a key without its count.
+    expect(chip.children).toHaveLength(2);
+    expect(chip.lastElementChild).toHaveTextContent(/^OCT-1001\+3$/);
     expect(chip).toHaveAttribute(
       "title",
       "Linear issue OCT-1001, Phone app, In Progress · Wrote to 3 issues besides OCT-1001",

@@ -1,3 +1,4 @@
+import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
 import { useOctantCommands } from "../palette/CommandRegistry";
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
 import type { AccessActivitySettings } from "../host/AccessActivitySection";
@@ -23,8 +24,6 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import type { BenchmarksClient, ChatClient } from "@octant/client-runtime";
-import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { settleSettingsRail } from "./settingsRailScroll";
 import type { SkillRootStatus } from "@octant/contracts/extension-rpc";
 import { ArrowLeft, Check, Search, X } from "../ui/icons";
@@ -53,6 +52,7 @@ import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
 import type { RemoteProviderControllers } from "../settings/RemoteComputerProviders";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import { createReviewFlowsClient } from "@octant/client-runtime/review-flows-client";
 import { ProviderRuntimeSettings } from "../settings/ComputerPreferences";
 import type { ProviderController } from "../providers/useProviderController";
 import type { DiscoveryController, LocateBinaryOutcome } from "../providers/useDiscoveryController";
@@ -100,7 +100,6 @@ import { CodeWorktreeSettingsSection } from "../code/CodeWorktreeSettingsSection
 import { UsageDashboard } from "../usage/UsageDashboard";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
-import { BenchmarksWorkspace } from "../usage/benchmarks/BenchmarksWorkspace";
 import type { ProviderCliInstallDriverKind, ProviderInstance } from "@octant/contracts";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -232,6 +231,7 @@ import { SettingsSearchResults, searchResultLink } from "../settings/SettingsSea
 import { isApplePlatform, thisComputerName, useHostPlatform } from "../platform";
 import { settingsPageScope } from "../settings/pageScope";
 import { useSettingsRoute } from "../settings/useSettingsRoute";
+import { CloudDocumentSettings } from "../settings/CloudDocumentSettings";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
 import { ProviderToolingPanel } from "../extensions/ProviderToolingPanel";
 import type { ThemeController } from "../theme/useThemeController";
@@ -240,6 +240,8 @@ import {
   AgentRunSettingsPanel,
   CoordinatorPlaybookSettings,
 } from "../agents/AgentRunSettingsPanel";
+import { OrchestrationRolesAndFlows } from "../reviewFlows/OrchestrationRolesAndFlows";
+import type { ReviewFlowsRecordClient } from "../reviewFlows/useReviewFlowsRecord";
 import {
   NativeHarnessRoutingPanel,
   nativeHarnessSlotsUsing,
@@ -296,14 +298,15 @@ import "../settings/computers-settings.css";
 // view's own parts, and a second lazy entry over the same parts splits them
 // into more chunks and grows the first load.
 import {
-  RemoteAgentSettings,
   RemoteComputerPreferences,
-  RemoteHarnessSettings,
+  RemoteNavigatorSettings,
+  RemoteOrchestrationSettings,
 } from "../remote/RemoteHostParitySections";
 export { RemoteComputerPreferences };
 export { RemoteHostPermissions } from "../remote/RemoteHostPermissions";
 export {
   RemoteHostAutomaticModels,
+  RemoteHostOrchestration,
   RemoteHostSyncAndMirror,
 } from "../remote/RemoteHostParitySections";
 export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
@@ -317,6 +320,7 @@ const LazyRemoteComputerProviderScope = lazy(async () => ({
 }));
 
 export interface SettingsViewProps {
+  readonly cloudDocumentSetupClient?: CloudDocumentSetupClient;
   readonly offerEnvFileCloning?: boolean;
   readonly pickSkillFolder?: () => Promise<string | undefined>;
   readonly pickWorktreeFolder?: () => Promise<string | undefined>;
@@ -354,8 +358,6 @@ export interface SettingsViewProps {
   readonly providerController?: ProviderController;
   readonly discoveryController?: DiscoveryController;
   readonly usageClient?: UsageClient;
-  readonly benchmarksClient?: BenchmarksClient;
-  readonly chatClient?: Pick<ChatClient, "thread">;
   readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly providerUsageLimitsClient?: ProviderUsageLimitsClient;
   readonly localUsageHistoryClient?: LocalUsageHistoryClient;
@@ -450,6 +452,8 @@ export interface SettingsViewProps {
   readonly backgroundImageLibrary?: BackgroundImageLibrary;
   readonly agentRunSettingsClient?: AgentRunSettingsClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
+  /** Stands in for this computer's review flows client, which the page otherwise makes itself. */
+  readonly reviewFlowsClient?: ReviewFlowsRecordClient;
   readonly automationNotificationClient?: AutomationNotificationClient;
   /**
    * Stand-in override for first-party plugin effectiveness. Production uses
@@ -473,12 +477,12 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
   providers: "Accounts, API providers and model endpoints, and the models each offers.",
-  harness: "Which model does each job.",
+  navigator: "The models for Navigator and for Octant's background tasks.",
   voice: "Speech, text-to-speech, image and video providers.",
-  usage: "What your threads used, how turns went, and model benchmarks.",
+  usage: "What your threads used and how turns went.",
   code: "How a new thread starts, what sending does, and when a thread settles.",
   "chat-work": "Guidance for agents across threads.",
-  coordinators: "How threads split work between agents, and when one has gone quiet.",
+  orchestration: "How threads split work between agents, and the checks a change gets.",
   compaction: "How a long thread's history is summarized to make room.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   editor: "Where files open, how changes are drawn, and what terminals keep.",
@@ -519,6 +523,10 @@ export function SettingsView(props: SettingsViewProps) {
       props.offerEnvFileCloning === true && (props.codeProjects?.length ?? 0) > 0,
     worktreeListsAvailable: props.archivedWorktreesClient !== undefined,
     diskCleanupAvailable: props.diskCleanupClient !== undefined,
+    cloudDocumentsAvailable:
+      props.extensionClient !== undefined &&
+      props.cloudDocumentSetupClient !== undefined &&
+      props.hostBridge?.openBrowserExternal !== undefined,
   };
   const hostEffectivePlugins = useFirstPartyPluginsEffective();
   const effectivePlugins = props.effectivePlugins ?? hostEffectivePlugins;
@@ -1125,17 +1133,22 @@ function SettingsSearchField(props: {
 const COMPUTER_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
   "code",
   "providers",
-  "harness",
-  "coordinators",
+  "orchestration",
+  "navigator",
   "compaction",
 ]);
 
-const REMOTE_AGENT_SETTINGS: ReadonlySet<string> = new Set([
-  "coordinators-computer",
-  "stalled-turn-limit",
-  "full-access-stalled-turn-limit",
-  "provider-tool-call-pause-limit",
-  "background-session-idle-limit",
+/**
+ * Orchestration's rows that are set on the computer they run on. Coordinators
+ * and playbooks are too: a paired computer's playbook limits need routes it
+ * does not offer.
+ */
+const OWN_COMPUTER_AGENT_SETTINGS: ReadonlySet<string> = new Set([
+  "coordinators-per-project",
+  "child-run-wait-limit",
+  "sibling-thread-wait-limit",
+  "agent-routines-start-active",
+  "agent-in-thread-routines-card",
 ]);
 
 /** A link to a row a paired computer's page lacks goes to this computer's page. */
@@ -1148,12 +1161,16 @@ function supportsRemoteSetting(section: SettingsSectionId, id: string): boolean 
         id === "keep-with-open-pr" ||
         id === "completed-thread-archive"
       );
-    case "coordinators":
-      return id.startsWith("subagent-") || REMOTE_AGENT_SETTINGS.has(id);
+    case "orchestration":
+      return (
+        !id.startsWith("playbook-") &&
+        !id.startsWith("code-coordinator-") &&
+        !OWN_COMPUTER_AGENT_SETTINGS.has(id)
+      );
     case "providers":
       return id !== "opencode-managed-update";
     default:
-      return section === "harness" || section === "compaction";
+      return section === "navigator" || section === "compaction";
   }
 }
 
@@ -1196,6 +1213,14 @@ function ActiveSectionContent({
   // Add endpoint can assign Octant Harness roles; the roles panel then reads
   // them again rather than keep a table whose version the host has moved past.
   const [rolesRevision, setRolesRevision] = useState(0);
+  // Review flows load with the page from this computer, as the playbook
+  // limits do; a stand-in is handed in by a test or a drawn scene.
+  const reviewFlowsHost = props.agentRunSettingsClient?.playbookHost;
+  const hostReviewFlowsClient = useMemo(
+    () => (reviewFlowsHost === undefined ? undefined : createReviewFlowsClient(reviewFlowsHost)),
+    [reviewFlowsHost],
+  );
+  const reviewFlowsClient = props.reviewFlowsClient ?? hostReviewFlowsClient;
   // Voice, image sources, and the harness model roles all run on model
   // endpoints, so their "connect one" actions land on the add-endpoint row,
   // which is on Providers & Models with every other provider.
@@ -1335,59 +1360,6 @@ function ActiveSectionContent({
           )}
         </div>
       );
-    case "coordinators": {
-      const limits = {
-        focusedSetting,
-        onSettingsChange: props.onSettingsChange,
-        settings: props.settings,
-      };
-      const computer = computerPicker("coordinators-computer", "agent settings");
-      if (selectedRemoteProviderHost !== undefined) {
-        return (
-          <div className="settings-section-stack" id="settings-coordinators">
-            {computer}
-            <Suspense fallback={null}>
-              <LazyRemoteComputerProviderScope slot={selectedRemoteProviderHost} settingsOnly>
-                {({ port }) => <RemoteAgentSettings port={port} focusedSetting={focusedSetting} />}
-              </LazyRemoteComputerProviderScope>
-            </Suspense>
-          </div>
-        );
-      }
-      return (
-        <div className="settings-section-stack" id="settings-coordinators">
-          {computer}
-          {props.agentRunSettingsClient === undefined ? null : (
-            <AgentRunSettingsPanel
-              client={props.agentRunSettingsClient}
-              focused={focusedSetting === settingId("subagent-creation-posture")}
-            />
-          )}
-          <AgentWaitSettings {...limits} />
-          {props.codeController?.bootstrap === undefined ? (
-            <SettingsSection title="Coordinators">
-              <div className="setgroup">
-                <CoordinatorsPerProjectSetting {...limits} />
-              </div>
-            </SettingsSection>
-          ) : (
-            <CodeSettingsView
-              focusedSetting={focusedSetting}
-              onUpdate={props.codeController.updateSettings}
-              part="coordinators"
-              settings={props.codeController.bootstrap.settings}
-            >
-              <CoordinatorsPerProjectSetting {...limits} />
-            </CodeSettingsView>
-          )}
-          {props.agentRunSettingsClient === undefined ? null : (
-            <CoordinatorPlaybookSettings client={props.agentRunSettingsClient} />
-          )}
-          <StalledTurnSettings {...limits} />
-          <AgentAutomationSettings {...limits} />
-        </div>
-      );
-    }
     case "editor":
       return (
         <div className="settings-section-stack" id="settings-editor">
@@ -1512,6 +1484,22 @@ function ActiveSectionContent({
         return noProviderAccess;
       }
       const addEndpoint = () => setAddEndpointRequest((request) => request + 1);
+      const endpointAdded = hasModelEndpoint(props.providerController?.instances ?? []);
+      // The Advisor is the one role only the built-in harness has, so it sits
+      // under the endpoints that harness calls, in Advanced until there is one.
+      const advisor =
+        props.nativeHarnessClient === undefined || props.providerController === undefined ? null : (
+          <NativeHarnessRoutingPanel
+            client={props.nativeHarnessClient}
+            focused={focusedSetting === settingId("advisor")}
+            groups={modelRolePickerGroups(props.providerController)}
+            hostId={LOCAL_HOST_ID}
+            key={rolesRevision}
+            part="advisor"
+            providers={modelRoleProviderOptions(props.providerController)}
+            onVerifyTools={props.providerController.verifyModelTools}
+          />
+        );
       const scrollToProviders = () =>
         // The list is on this page; once the catalog's setup closes,
         // bring the providers to the top of the view.
@@ -1571,7 +1559,7 @@ function ActiveSectionContent({
                 />
               </div>
               <div
-                hidden={catalogEntryOpen || !hasModelEndpoint(props.providerController.instances)}
+                hidden={catalogEntryOpen || !endpointAdded}
                 id="settings-model-endpoints-section"
               >
                 <ModelEndpointSettingsView
@@ -1614,6 +1602,7 @@ function ActiveSectionContent({
                 />
               </div>
               {/* An endpoint's detail page stands alone, without what is under it. */}
+              {endpointAdded ? <div hidden={harnessEndpointOpen}>{advisor}</div> : null}
               <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
                 <ProviderAdvancedSettings
                   {...providerSettingsViewProps(props.providerController, props.hostBridge)}
@@ -1636,6 +1625,7 @@ function ActiveSectionContent({
                   catalogEntryOpen={catalogEntryOpen}
                   onAddEndpoint={addEndpoint}
                 >
+                  {endpointAdded ? null : advisor}
                   <ProviderRuntimeSettings
                     focusedSetting={focusedSetting}
                     onSettingsChange={props.onSettingsChange}
@@ -1685,13 +1675,22 @@ function ActiveSectionContent({
           )}
         </div>
       );
-    case "harness":
-      // Which model does which job. The model endpoints those jobs call are
-      // providers, so they are on Providers & Models; how agents run is on
-      // Agents & coordinators.
+    case "orchestration":
+    case "coordinators":
+    case "harness": {
+      const limits = {
+        focusedSetting,
+        onSettingsChange: props.onSettingsChange,
+        settings: props.settings,
+      };
+      // What every provider's threads share when work is handed out: how
+      // coordinators start workers, which model does which job, the checks a
+      // change gets, and how far agents run on their own. The built-in
+      // harness's own settings are with its model endpoints on Providers &
+      // Models.
       return (
-        <div className="settings-section-stack" id="settings-harness">
-          {computerPicker("harness-computer", "model jobs")}
+        <div className="settings-section-stack" id="settings-orchestration">
+          {computerPicker("orchestration-computer", "orchestration settings")}
           {selectedRemoteProviderHost !== undefined ? (
             <Suspense fallback={null}>
               <LazyRemoteComputerProviderScope
@@ -1699,7 +1698,82 @@ function ActiveSectionContent({
                 externalUrlHost={undefined}
               >
                 {(remote) => (
-                  <RemoteHarnessSettings
+                  <RemoteOrchestrationSettings
+                    port={remote.port}
+                    providerController={remote.providerController}
+                    focusedSetting={focusedSetting}
+                    onOpenProviders={openModelEndpoints}
+                  />
+                )}
+              </LazyRemoteComputerProviderScope>
+            </Suspense>
+          ) : (
+            <>
+              {props.codeController?.bootstrap === undefined ? (
+                <SettingsSection title="Coordinators">
+                  <div className="setgroup">
+                    <CoordinatorsPerProjectSetting {...limits} />
+                  </div>
+                </SettingsSection>
+              ) : (
+                <CodeSettingsView
+                  focusedSetting={focusedSetting}
+                  onOpenSettings={onApplyDeepLink}
+                  onUpdate={props.codeController.updateSettings}
+                  part="coordinators"
+                  settings={props.codeController.bootstrap.settings}
+                >
+                  <CoordinatorsPerProjectSetting {...limits} />
+                </CodeSettingsView>
+              )}
+              {props.nativeHarnessClient === undefined ? (
+                props.agentRunSettingsClient === undefined ? null : (
+                  <AgentRunSettingsPanel
+                    client={props.agentRunSettingsClient}
+                    focused={focusedSetting === settingId("subagent-creation-posture")}
+                  />
+                )
+              ) : (
+                <OrchestrationRolesAndFlows
+                  agentRunSettingsClient={props.agentRunSettingsClient}
+                  focusedSetting={focusedSetting}
+                  groups={modelRolePickerGroups(props.providerController)}
+                  hostId={LOCAL_HOST_ID}
+                  key={rolesRevision}
+                  onOpenModelEndpoints={openModelEndpoints}
+                  providers={modelRoleProviderOptions(props.providerController)}
+                  reviewFlowsClient={reviewFlowsClient}
+                  routingClient={props.nativeHarnessClient}
+                  {...(props.providerController === undefined
+                    ? {}
+                    : { onVerifyTools: props.providerController.verifyModelTools })}
+                />
+              )}
+              <AgentWaitSettings {...limits} />
+              {props.agentRunSettingsClient === undefined ? null : (
+                <CoordinatorPlaybookSettings client={props.agentRunSettingsClient} />
+              )}
+              <StalledTurnSettings {...limits} />
+              <AgentAutomationSettings {...limits} />
+            </>
+          )}
+        </div>
+      );
+    }
+    case "navigator":
+      // The models Octant itself talks on: Navigator's, and the jobs it runs
+      // on a model without being asked. Neither is the built-in harness's.
+      return (
+        <div className="settings-section-stack" id="settings-navigator">
+          {computerPicker("navigator-computer", "Navigator and background task settings")}
+          {selectedRemoteProviderHost !== undefined ? (
+            <Suspense fallback={null}>
+              <LazyRemoteComputerProviderScope
+                slot={selectedRemoteProviderHost}
+                externalUrlHost={undefined}
+              >
+                {(remote) => (
+                  <RemoteNavigatorSettings
                     port={remote.port}
                     codeClient={remote.code}
                     providerController={remote.providerController}
@@ -1711,39 +1785,17 @@ function ActiveSectionContent({
             </Suspense>
           ) : (
             <>
-              {props.nativeHarnessClient === undefined ? null : (
-                <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-                  <NativeHarnessRoutingPanel
-                    client={props.nativeHarnessClient}
-                    focused={focusedSetting === settingId("model-roles")}
-                    groups={modelRolePickerGroups(props.providerController)}
-                    key={rolesRevision}
-                    hostId={LOCAL_HOST_ID}
-                    onOpenModelEndpoints={openModelEndpoints}
-                    providers={modelRoleProviderOptions(props.providerController)}
-                    {...(props.providerController === undefined
-                      ? {}
-                      : { onVerifyTools: props.providerController.verifyModelTools })}
-                  />
-                </div>
-              )}
-              {/* Navigator's models are one more job a model does, so they sit
-              with the roles rather than on a page of their own. */}
-              <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-                <NavigatorAssistantSettingsView
-                  focusedSetting={focusedSetting}
-                  onOpenProviders={openProviders}
-                  onSettingsChange={props.onSettingsChange}
-                  {...(props.providerController?.snapshot === undefined
-                    ? {}
-                    : { providerSnapshot: props.providerController.snapshot })}
-                  settings={props.settings.navigatorAssistant}
-                />
-              </div>
-              {/* The jobs Octant runs on a model by itself are more jobs a
-                  model does, so they sit with the roles. */}
+              <NavigatorAssistantSettingsView
+                focusedSetting={focusedSetting}
+                onOpenProviders={openProviders}
+                onSettingsChange={props.onSettingsChange}
+                {...(props.providerController?.snapshot === undefined
+                  ? {}
+                  : { providerSnapshot: props.providerController.snapshot })}
+                settings={props.settings.navigatorAssistant}
+              />
               {props.providerController === undefined ? null : (
-                <div hidden={harnessEndpointOpen} id="settings-automatic-models">
+                <div id="settings-automatic-models">
                   <AutomaticModelSettings
                     codeSettings={props.codeController?.bootstrap?.settings}
                     onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
@@ -1766,14 +1818,6 @@ function ActiveSectionContent({
       return props.usageClient !== undefined ? (
         <UsageSettingsSection
           client={props.usageClient}
-          {...(props.benchmarksClient === undefined
-            ? {}
-            : { benchmarksClient: props.benchmarksClient })}
-          {...(props.chatClient === undefined ? {} : { chatClient: props.chatClient })}
-          {...(props.codeProjects === undefined ? {} : { codeProjects: props.codeProjects })}
-          {...(props.providerController?.snapshot === undefined
-            ? {}
-            : { providerSnapshot: props.providerController.snapshot })}
           focusedSetting={focusedSetting}
           onOpenProviders={openProviders}
           settings={props.settings}
@@ -2178,6 +2222,17 @@ export function RemoteProviderSetup(
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: "start" }));
   const hasEndpoint = hasModelEndpoint(remote.providerController.instances);
   const addEndpoint = () => setAddEndpointRequest((request) => request + 1);
+  const advisor = (
+    <NativeHarnessRoutingPanel
+      client={routing}
+      focused={focusedSetting === settingId("advisor")}
+      groups={modelRolePickerGroups(remote.providerController)}
+      hostId={LOCAL_HOST_ID}
+      part="advisor"
+      providers={modelRoleProviderOptions(remote.providerController)}
+      onVerifyTools={remote.providerController.verifyModelTools}
+    />
+  );
   const viewProps = providerSettingsViewProps(
     remote.providerController,
     remote.keyHost,
@@ -2228,6 +2283,7 @@ export function RemoteProviderSetup(
           onCheckModelTools={remote.providerController.checkModelTools}
         />
       </div>
+      {hasEndpoint ? <div hidden={harnessEndpointOpen}>{advisor}</div> : null}
       <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
         <ProviderAdvancedSettings
           {...viewProps}
@@ -2252,6 +2308,7 @@ export function RemoteProviderSetup(
           onAddEndpoint={addEndpoint}
           showManagedOpenCodeUpdate={false}
         >
+          {hasEndpoint ? null : advisor}
           <RemoteComputerPreferences
             section="providers"
             port={remote.port}
@@ -2765,6 +2822,19 @@ function SkillsSection({
           sourcesLinked={
             focusedSetting !== undefined && SKILL_SOURCE_SETTINGS.has(String(focusedSetting))
           }
+          {...(props.cloudDocumentSetupClient === undefined ||
+          props.hostBridge?.openBrowserExternal === undefined
+            ? {}
+            : {
+                focusCloudDocuments: focusedSetting === "cloud-documents",
+                cloudDocuments: (
+                  <CloudDocumentSettings
+                    client={props.cloudDocumentSetupClient}
+                    openBrowserExternal={props.hostBridge.openBrowserExternal}
+                    focused={focusedSetting === "cloud-documents"}
+                  />
+                ),
+              })}
           {...(otherComputers === undefined ? {} : { otherComputers })}
           marketplaceFetchesEnabled={props.settings.marketplaceFetchesEnabled}
           skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}
@@ -3481,10 +3551,6 @@ interface DiagnosticsReportsSectionProps extends SectionProps {
  */
 function UsageSettingsSection(props: {
   readonly client: UsageClient;
-  readonly benchmarksClient?: BenchmarksClient;
-  readonly chatClient?: Pick<ChatClient, "thread">;
-  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-  readonly providerSnapshot?: ProviderRegistrySnapshot | undefined;
   readonly historyClient?: LocalUsageHistoryClient;
   readonly limits?: ReactNode;
   readonly providers?: ReadonlyArray<ProviderInstance>;
@@ -3498,9 +3564,7 @@ function UsageSettingsSection(props: {
   // sit under Spending (under Requests where this host has no Spending), and a
   // search that lands on one opens that tab.
   const preferencesSource = props.historyClient === undefined ? "octant" : "provider";
-  const [source, setSource] = useState<"provider" | "octant" | "diagnostics" | "benchmarks">(
-    preferencesSource,
-  );
+  const [source, setSource] = useState<"provider" | "octant" | "diagnostics">(preferencesSource);
   const focusedPreference =
     props.focusedSetting !== undefined && USAGE_PREFERENCE_IDS.has(String(props.focusedSetting));
   useEffect(() => {
@@ -3508,7 +3572,7 @@ function UsageSettingsSection(props: {
   }, [focusedPreference, preferencesSource]);
   // Diagnostics reads the same host as Octant records, so it is always offered.
   const sourceControl = (
-    <OctantToggleGroup<"provider" | "octant" | "diagnostics" | "benchmarks">
+    <OctantToggleGroup<"provider" | "octant" | "diagnostics">
       aria-label="Usage source"
       className="usage-source"
       value={[source]}
@@ -3522,9 +3586,6 @@ function UsageSettingsSection(props: {
       )}
       <OctantToggleGroupItem value="octant">Requests</OctantToggleGroupItem>
       <OctantToggleGroupItem value="diagnostics">Turn health</OctantToggleGroupItem>
-      {props.benchmarksClient === undefined ? null : (
-        <OctantToggleGroupItem value="benchmarks">Benchmarks</OctantToggleGroupItem>
-      )}
     </OctantToggleGroup>
   );
   return (
@@ -3535,20 +3596,6 @@ function UsageSettingsSection(props: {
           embedded
           sourceControl={sourceControl}
           {...(props.providers === undefined ? {} : { providers: props.providers })}
-          {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
-        />
-      ) : source === "benchmarks" && props.benchmarksClient !== undefined ? (
-        <BenchmarksWorkspace
-          client={props.benchmarksClient}
-          diagnosticsClient={props.client}
-          embedded
-          sourceControl={sourceControl}
-          {...(props.chatClient === undefined ? {} : { chatClient: props.chatClient })}
-          {...(props.codeProjects === undefined ? {} : { codeProjects: props.codeProjects })}
-          {...(props.providers === undefined ? {} : { providers: props.providers })}
-          {...(props.providerSnapshot === undefined
-            ? {}
-            : { providerSnapshot: props.providerSnapshot })}
           {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
         />
       ) : source === "provider" && props.historyClient !== undefined ? (

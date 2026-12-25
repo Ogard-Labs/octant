@@ -14,16 +14,18 @@ const projectC = decodeProjectId("33333333-3333-4333-8333-333333333333");
 
 function target(
   projectId: typeof projectA,
-  overrides: Partial<CheckoutFetchTarget> = {},
-): CheckoutFetchTarget {
+  overrides: Partial<Pick<CheckoutFetchTarget, "autoPull" | "git" | "checkoutId">> = {},
+) {
   return {
     projectId,
     checkoutRoot: `/repos/${String(projectId)}`,
-    checkoutId: `checkout-${String(projectId)}`,
     remote: "origin",
-    git: "host" as const,
-    autoPull: false,
-    ...overrides,
+    prepare: () => ({
+      checkoutId: `checkout-${String(projectId)}`,
+      git: "host" as const,
+      autoPull: false,
+      ...overrides,
+    }),
   };
 }
 
@@ -83,6 +85,54 @@ describe("CodeCheckoutFetchCadence", () => {
     await off.instance.settled();
     expect(off.fetch).not.toHaveBeenCalled();
     expect(off.instance.stopReason(projectA)).toBe("off");
+  });
+
+  it("resolves current access only for due remotes with a free slot", async () => {
+    const prepare = vi.fn(target(projectA).prepare);
+    const { instance, fetch, now } = cadence({
+      targets: () => [target(projectB), target(projectC), { ...target(projectA), prepare }],
+    });
+    await instance.pass();
+    await instance.settled();
+    expect(prepare).not.toHaveBeenCalled();
+    await instance.pass();
+    await instance.settled();
+    expect(prepare).toHaveBeenCalledOnce();
+    now.ms += 5_000;
+    await instance.pass();
+    expect(prepare).toHaveBeenCalledOnce();
+    prepare.mockReturnValue({ checkoutId: "current", git: "confined", autoPull: false });
+    now.ms += 25_000;
+    await instance.pass();
+    await instance.settled();
+    await instance.pass();
+    await instance.settled();
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: projectA, git: "confined", checkoutId: "current" }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("never fetches a remote whose access check failed", async () => {
+    const { instance, fetch } = cadence({
+      targets: () => [
+        {
+          ...target(projectA),
+          prepare: () => {
+            throw new Error("No access decision");
+          },
+        },
+        target(projectB),
+      ],
+    });
+    await instance.pass();
+    await instance.settled();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: projectB }),
+      expect.any(AbortSignal),
+    );
   });
 
   it("runs at most two fetches at once across the host", async () => {

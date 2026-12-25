@@ -107,7 +107,7 @@ export interface NativeHarnessCompositionOptions {
   /** Where the lead's task list is kept; absent, the lead has no `todo-write`. */
   readonly tasks?: Pick<NativeHarnessSessionStore, "replaceTasks">;
   /** The thread goal a lead reads and checks; absent on a host without goals. */
-  readonly goals?: Pick<GoalService, "read" | "execute">;
+  readonly goals?: Pick<GoalService, "read" | "execute" | "codeFileChangeSequence">;
   /** Work and Code: the sandboxed shell. */
   readonly shell?: NativeHarnessShellPort;
   /**

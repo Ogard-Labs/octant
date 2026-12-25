@@ -119,7 +119,7 @@ const REFUSAL_TEXT: Readonly<Record<CodeLanguageRefusalReason, string>> = {
   "no-language-server": "no language server reads this file",
   "confinement-unavailable": "this computer cannot confine a language server",
   "unsupported-platform": "this computer's platform is not supported",
-  "plan-read-only": "Plan threads are read-only",
+  "plan-read-only": "Plan access is read-only",
   "local-host-required": "only windows on this computer can start this server",
   "approval-required": "this server needs an approval first",
 };

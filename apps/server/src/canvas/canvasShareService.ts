@@ -275,7 +275,7 @@ export class CanvasShareService {
       return denied("unauthorized", "Canvas sharing is not authorized in this workspace.");
     }
     if (this.#planMode?.(entry.currentVersion) === true) {
-      return denied("unauthorized", "A Plan thread's Canvas cannot be shared.");
+      return denied("unauthorized", "The Canvas of a thread with Plan access cannot be shared.");
     }
     // A repeated snapshot id replays its admitted share rather than minting a
     // second one; a reused id pointed at a different Canvas fails closed.

@@ -87,10 +87,6 @@ interface ThreadReceiptRecord {
   version: number;
 }
 
-interface PendingWriteCall {
-  readonly threadId: string;
-}
-
 /**
  * Journal-backed store of host-built finished receipts across Work and Code
  * threads. Ordering and staleness come strictly from journal event sequence
@@ -111,8 +107,7 @@ export class ThreadFinishedReceiptStore {
   readonly #workThreadsWithReceipts = new Set<string>();
   /** Retained folder scope per Work artifact id from created/revised/in-app-exported frames so deletes and exports stay folder-accurate. */
   readonly #workArtifactFolders = new Map<string, WorkFolderScope>();
-  /** In-flight file-writing tool calls keyed by `${threadId}:${toolCallId}` until settled. */
-  readonly #pendingWriteCalls = new Map<string, PendingWriteCall>();
+  readonly #fileChanges = new ThreadFileChanges();
 
   constructor(options: {
     readonly journal: JournalPort;
@@ -236,7 +231,6 @@ export class ThreadFinishedReceiptStore {
       this.#workThreadFolders.clear();
       this.#workThreadsWithReceipts.clear();
       this.#workArtifactFolders.clear();
-      this.#pendingWriteCalls.clear();
       for (const envelope of replayAggregateTypesInOrder(this.#journal, [
         "project",
         THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
@@ -391,29 +385,18 @@ export class ThreadFinishedReceiptStore {
       return;
     }
 
-    if (
-      envelope.aggregateType === "code-operation" &&
-      envelope.eventName === "code.operation-event-recorded@1" &&
-      envelope.eventVersion === 1
-    ) {
-      const classified = classifyCodeOperationEvent(envelope.payload);
-      if (classified !== undefined) {
-        this.#recordFileChange(classified.threadId, {
+    const change = this.#fileChanges.observe(envelope);
+    if (change !== undefined) {
+      if (
+        envelope.aggregateType === TOOL_EFFECT_AGGREGATE_TYPE &&
+        this.#workThreadFolders.has(change.threadId)
+      ) {
+        this.#recordWorkFolderFileChange(change.threadId, { sequence: envelope.globalSequence });
+      } else {
+        this.#recordFileChange(change.threadId, {
           sequence: envelope.globalSequence,
-          ...(classified.turnId === undefined ? {} : { turnId: classified.turnId }),
+          turnId: change.turnId,
         });
-      }
-      return;
-    }
-
-    if (
-      envelope.aggregateType === "code-file" &&
-      envelope.eventName === "code.file-reference-updated@1" &&
-      envelope.eventVersion === 1
-    ) {
-      const classified = classifyCodeFileReferenceUpdated(envelope.payload);
-      if (classified !== undefined) {
-        this.#recordFileChange(classified.threadId, { sequence: envelope.globalSequence });
       }
       return;
     }
@@ -481,42 +464,48 @@ export class ThreadFinishedReceiptStore {
       }
       return;
     }
+  }
+}
 
-    if (envelope.aggregateType === TOOL_EFFECT_AGGREGATE_TYPE && envelope.eventVersion === 1) {
-      if (envelope.eventName === TOOL_EFFECT_EVENT_NAMES.intended) {
-        const threadId = readStringField(envelope.payload, "threadId");
-        const toolCallId = readStringField(envelope.payload, "toolCallId");
-        const toolName = readStringField(envelope.payload, "toolName");
-        if (
-          threadId !== undefined &&
-          toolCallId !== undefined &&
-          toolName !== undefined &&
-          FILE_WRITE_TOOL_NAMES.has(toolName)
-        ) {
-          this.#pendingWriteCalls.set(`${threadId}:${toolCallId}`, { threadId });
-        }
-        return;
-      }
-      if (envelope.eventName === TOOL_EFFECT_EVENT_NAMES.settled) {
-        const threadId = readStringField(envelope.payload, "threadId");
-        const toolCallId = readStringField(envelope.payload, "toolCallId");
-        const outcome = readStringField(envelope.payload, "outcome");
-        if (threadId !== undefined && toolCallId !== undefined) {
-          const key = `${threadId}:${toolCallId}`;
-          const pending = this.#pendingWriteCalls.get(key);
-          this.#pendingWriteCalls.delete(key);
-          if (pending !== undefined && outcome === "succeeded") {
-            if (this.#workThreadFolders.has(pending.threadId)) {
-              this.#recordWorkFolderFileChange(pending.threadId, {
-                sequence: envelope.globalSequence,
-              });
-            } else {
-              this.#recordFileChange(pending.threadId, { sequence: envelope.globalSequence });
-            }
-          }
-        }
-      }
+/**
+ * Journal signals shared by finished receipts and Code goal checks. A tool
+ * intent alone proves no write. Pair its result on the same turn and call.
+ */
+export class ThreadFileChanges {
+  readonly #pendingWrites = new Set<string>();
+
+  observe(
+    envelope: EventEnvelope,
+  ): { readonly threadId: string; readonly turnId?: string } | undefined {
+    if (envelope.eventVersion !== 1) return undefined;
+    if (
+      envelope.aggregateType === "code-operation" &&
+      envelope.eventName === "code.operation-event-recorded@1"
+    ) {
+      return classifyCodeOperationEvent(envelope.payload);
     }
+    if (
+      envelope.aggregateType === "code-file" &&
+      envelope.eventName === "code.file-reference-updated@1"
+    ) {
+      return classifyCodeFileReferenceUpdated(envelope.payload);
+    }
+    if (envelope.aggregateType !== TOOL_EFFECT_AGGREGATE_TYPE) return undefined;
+    const threadId = readStringField(envelope.payload, "threadId");
+    const toolCallId = readStringField(envelope.payload, "toolCallId");
+    if (threadId === undefined || toolCallId === undefined) return undefined;
+    const key = `${threadId}:${envelope.aggregateId}:${toolCallId}`;
+    if (envelope.eventName === TOOL_EFFECT_EVENT_NAMES.intended) {
+      const name = readStringField(envelope.payload, "toolName");
+      if (name !== undefined && FILE_WRITE_TOOL_NAMES.has(name)) this.#pendingWrites.add(key);
+    } else if (
+      envelope.eventName === TOOL_EFFECT_EVENT_NAMES.settled &&
+      this.#pendingWrites.delete(key) &&
+      readStringField(envelope.payload, "outcome") === "succeeded"
+    ) {
+      return { threadId };
+    }
+    return undefined;
   }
 }
 

@@ -171,6 +171,78 @@ describe("MCP application identity setup", () => {
     });
     expect(mcpServerSignIn.mock.calls.some(([request]) => request.kind === "begin")).toBe(false);
   });
+  it("explains creator-only Personal setup and keeps an existing Desktop client separate from file consent", async () => {
+    const user = userEvent.setup();
+    const { mcpServerSignIn, mask } = setup({
+      view: {
+        ...prepared,
+        resource: "https://drivemcp.googleapis.com/mcp/v1",
+        issuer: "https://accounts.google.com",
+        tokenEndpoint: "https://oauth2.googleapis.com/token",
+        suggestedGoogleClientId: "123-existing.apps.googleusercontent.com",
+        authenticationMethods: ["none"],
+        secretStoreAvailable: false,
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Client setup" }));
+    expect(await screen.findByLabelText("Desktop client ID")).toHaveValue(
+      "123-existing.apps.googleusercontent.com",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Client setup" })).toHaveFocus(),
+    );
+    expect(screen.getByText(/Personal mode.*creator/)).toBeVisible();
+    expect(screen.getByText(/Internal or External.*organization/)).toBeVisible();
+    expect(screen.getByText(/drive.readonly.*drive.file/)).toBeVisible();
+    expect(screen.getByText(/Choose files.*Cloud documents/)).toBeVisible();
+    mask(true);
+    expect(document.body.innerHTML).not.toMatch(/123-existing|127\.0\.0\.1|43125/);
+    expect(screen.getByLabelText("Desktop client ID")).toHaveAttribute("readonly");
+    expect(screen.getByRole("link", { name: "Google Desktop client setup" })).toHaveAttribute(
+      "href",
+      "https://developers.google.com/workspace/guides/configure-mcp-servers",
+    );
+    mask(false);
+    expect(screen.getByLabelText("Desktop client ID")).toHaveValue(
+      "123-existing.apps.googleusercontent.com",
+    );
+    await user.keyboard("{Escape}");
+    expect(mcpServerSignIn.mock.calls.map(([request]) => request.kind)).toEqual([
+      "status",
+      "prepare-client",
+    ]);
+  });
+
+  it.each([
+    ["docs", "documents"],
+    ["sheets", "spreadsheets"],
+    ["slides", "presentations"],
+  ])("shows both %s scope choices without starting sign-in", async (service, scope) => {
+    const { mcpServerSignIn } = setup({
+      view: {
+        ...prepared,
+        resource: "https://" + service + "mcp.googleapis.com/mcp/v1",
+        issuer: "https://accounts.google.com",
+        tokenEndpoint: "https://oauth2.googleapis.com/token",
+        authenticationMethods: ["none"],
+        secretStoreAvailable: false,
+      },
+    });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Client setup" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Read-only access requests " + scope + ".readonly");
+    expect(dialog).toHaveTextContent("Editing requests " + scope + ".");
+    expect(screen.getByRole("link", { name: "Google Desktop client setup" })).toHaveAttribute(
+      "href",
+      "https://developers.google.com/workspace/" + service + "/api/guides/configure-mcp-server",
+    );
+    expect(screen.queryByLabelText("Client secret item reference")).toBeNull();
+    expect(mcpServerSignIn.mock.calls.map(([request]) => request.kind)).toEqual([
+      "status",
+      "prepare-client",
+    ]);
+  });
+
   it("selects the only advertised confidential method and saves the exact displayed localhost callback separately from consent", async () => {
     const user = userEvent.setup();
     const slack = {

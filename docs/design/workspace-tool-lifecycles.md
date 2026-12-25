@@ -16,9 +16,9 @@ confirmation does not bypass ordinary approvals. Plan may inspect these
 comparisons but cannot mutate. Unsupported binary, rename, conflict or
 unavailable bytes are explicit. After applying, Review rereads the index and
 working tree. Stale selections require a new comparison; captured run and Git
-History views do not offer mutations. When a Code thread is in Plan mode, its
+History views do not offer mutations. When a Code thread has Plan access, its
 read-only Git, Pull request, Terminal, and Tests panes offer a **Change access**
-button beside the Plan-mode notice that opens the composer's Access menu so the
+button beside the Plan access notice that opens the composer's Access menu so the
 person can choose a level themselves; nothing switches automatically. The
 authority, native preflight and writer
 rules are in [Architecture: Code](../architecture.md#modes-chat-work-and-code).
@@ -779,7 +779,7 @@ Dock visibility and responsive presentation follow [Right dock and bottom panel]
 In Chat, Work and Code, the Environment **Automations** row shows the count
 of active and paused routines for the thread's Project, and is not drawn while
 there are none. The panel's **Add…** menu offers **New automation**, **Follow up
-later** and **Follow up when a thread finishes**; choosing one opens its form in
+later** and **Wait for another thread**; choosing one opens its form in
 the row and gives it the keyboard. Open the row to see this
 thread's pending follow-ups, then routines created from this thread, then the
 rest of the Project's routines (another thread's follow-up among them); within

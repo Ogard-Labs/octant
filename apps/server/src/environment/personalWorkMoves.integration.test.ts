@@ -1265,10 +1265,6 @@ async function moveWork(
             title: "Later",
           }),
         ).rejects.toThrow();
-        expect(await source.service.settleFinishedThread(threadId)).toEqual({
-          status: "skipped",
-          reason: "busy",
-        });
         expect(
           await source.service.settleInactiveThread(threadId, {
             afterDays: 1,

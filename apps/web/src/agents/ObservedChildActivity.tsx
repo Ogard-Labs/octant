@@ -8,11 +8,9 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
 import { observedChildUsageLine } from "./agentRunGraphFacts";
 import { subagentElapsedLabel, subagentStatusWord, SubagentStatusIcon } from "./subagentStatus";
+import { observedChildSelectionId } from "./subagentRows";
 
-/** Selection keys never enter the managed run identifier or command paths. */
-export function observedChildSelectionId(child: Pick<AgentObservedChild, "observationId">): string {
-  return `observation:${child.observationId}`;
-}
+export { observedChildSelectionId };
 
 /** The controls a subagent a provider started can take, each optional on the client. */
 export type ObservedChildClient = Pick<

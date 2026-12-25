@@ -308,6 +308,34 @@ describe("search across modes", () => {
     expect(await status(`/api/search?q=a&${projects(32)}`)).toBe(200);
   });
 
+  it("returns both the Canvas and its opening turn when a visual matches", async () => {
+    const canvasId = "86000000-0000-4000-8000-000000000021";
+    const operationId = "86000000-0000-4000-8000-000000000022";
+    const route = fixture({
+      search: () => ({
+        truncated: false,
+        matches: [
+          {
+            mode: "code",
+            threadId: codeThread,
+            anchorId: canvasId,
+            visualTurnId: operationId,
+            field: "canvas",
+            snippet: "Sales",
+            matchRanges: [],
+          },
+        ],
+      }),
+      code: async () => [
+        { id: codeThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
+      ],
+    });
+    const response = await route(request(`/api/search?q=Sales&thread=code:${codeThread}`));
+    expect(await response?.json()).toMatchObject({
+      hits: [{ field: "canvas", canvasId, operationId }],
+    });
+  });
+
   it("finds every match in one listed thread, past the cap of a search across threads", async () => {
     const turns = Array.from(
       { length: 120 },

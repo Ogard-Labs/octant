@@ -257,8 +257,7 @@
   gap: 0.75rem;
 }
 
-.agent-run-settings-panel__message,
-.agent-run-settings-panel__error {
+.agent-run-settings-panel__message {
   font-size: var(--oct-text-sm);
   opacity: 0.9;
 }

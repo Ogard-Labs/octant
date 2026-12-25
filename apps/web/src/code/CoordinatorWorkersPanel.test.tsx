@@ -7,17 +7,54 @@ import {
   CoordinatorWorkersPanelSlot,
   CoordinatorWorkersToggle,
   WorkerOfStrip,
+  type CoordinatorModelRoutingSource,
 } from "./CoordinatorWorkersPanel";
 import CoordinatorWorkersPanel from "./CoordinatorWorkersSidePanel";
 import type { CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 
 const NOW = Date.parse("2026-11-15T12:00:00.000Z");
+/** What the Model routing dialog reads: Settings with one Builder model, no Project choice, no flows. */
+const modelRouting = (): CoordinatorModelRoutingSource => ({
+  choices: undefined,
+  client: {
+    routing: async () => ({
+      configuration: {
+        slots: [
+          {
+            id: "default",
+            candidates: [{ hostId: "h", providerInstanceId: "p", modelId: "scribe-1" }],
+          },
+        ],
+        jobSlots: [],
+      },
+      version: 1,
+      updatedAt: "2026-11-15T11:00:00.000Z",
+    }),
+    updateRouting: vi.fn(),
+    projectRoutingState: async () => ({ override: null, version: 0 }),
+  } as never,
+  groups: [],
+  hostId: "h",
+  onEditInSettings: vi.fn(),
+  onSave: vi.fn(async () => ({ status: "ok" as const })),
+  projectId: "p",
+  projectReviewFlowsOff: false,
+  reviewFlowsClient: {
+    read: async () =>
+      ({
+        kind: "review-flows",
+        document: { flows: [], otherChecks: [] },
+        version: 1,
+        canChange: true,
+      }) as never,
+  },
+});
 const menuProps = {
   thread: { threadId: "c", title: "Backlog", coordinator: true, messageWake: true },
   actions: {},
   serverUrl: "http://127.0.0.1:1",
   windowCapability: "cap",
-  onOpenModelRouting: vi.fn(),
+  modelRouting,
 };
 
 function row(id: string, state: CoordinatorWorkerRow["state"], extra = {}): CoordinatorWorkerRow {
@@ -41,8 +78,8 @@ describe("the coordinator's Workers panel", () => {
     row("pr", "in-review", {
       pullRequest: { identity: { number: 12 }, state: "open", checks: "passing" },
     }),
-    row("d1", "done"),
-    row("d2", "done"),
+    row("d1", "settled"),
+    row("d2", "settled"),
   ];
 
   it("puts decisions first and names the state once above each group's titles, models and times", async () => {
@@ -68,7 +105,7 @@ describe("the coordinator's Workers panel", () => {
       "Finished · 1",
       "Idle · 1",
       "In review · 1",
-      "Done · 2",
+      "Settled · 2",
     ]);
     // The heading is the only place a state is named.
     expect(within(panel).getByRole("button", { name: /Worker quiet/ })).not.toHaveTextContent(
@@ -81,7 +118,7 @@ describe("the coordinator's Workers panel", () => {
     expect(askRow).toHaveTextContent("1h ago");
     await userEvent.click(within(panel).getByRole("button", { name: "Pull request #12 · Open" }));
     expect(onSelectPullRequest).toHaveBeenCalledWith(expect.objectContaining({ threadId: "pr" }));
-    // Done is folded until asked for.
+    // Settled is folded until asked for.
     expect(within(panel).queryByRole("button", { name: /Worker d1/ })).toBeNull();
 
     await userEvent.click(within(panel).getByRole("button", { name: "Show more" }));
@@ -89,11 +126,31 @@ describe("the coordinator's Workers panel", () => {
     expect(onOpenWorker).toHaveBeenCalledWith("d1");
   });
 
+  it("shows the review flow a worker was started with on its row, after the model, and nothing on a row without one", () => {
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{
+          rows: [row("flow", "working", { flow: "Security" }), row("plain", "working")],
+          onOpenWorker: vi.fn(),
+        }}
+      />,
+    );
+    const panel = screen.getByRole("complementary", { name: "Workers of Backlog" });
+    const withFlow = within(panel).getByRole("button", { name: /Worker flow/ });
+    expect(withFlow).toHaveTextContent("Sonnet 5.5Review flow: Security1h ago");
+    expect(within(withFlow).getByTitle("Review flow: Security")).toHaveTextContent("Security");
+    const plain = within(panel).getByRole("button", { name: /Worker plain/ });
+    expect(plain).not.toHaveTextContent("Review flow");
+    expect(plain).toHaveTextContent("Sonnet 5.51h ago");
+  });
+
   it("keeps Workers visible and offers conditions, limits, wake and model routing in the Coordinator menu", async () => {
     const user = userEvent.setup();
     const onEditCoordinatorBounds = vi.fn();
     const onSetMessageWake = vi.fn();
-    const onOpenModelRouting = vi.fn();
     render(
       <>
         <CoordinatorWorkersToggle coordinatorThreadId="c" needsYouCount={1} workerCount={3} />
@@ -101,7 +158,6 @@ describe("the coordinator's Workers panel", () => {
           {...menuProps}
           actions={{ onEditCoordinatorBounds, onSetMessageWake }}
           doneWhenCount={2}
-          onOpenModelRouting={onOpenModelRouting}
         />
       </>,
     );
@@ -123,8 +179,80 @@ describe("the coordinator's Workers panel", () => {
     expect(wake).toBeChecked();
     await user.click(wake);
     expect(onSetMessageWake).toHaveBeenCalledWith("c", false);
-    await user.click(await screen.findByRole("menuitem", { name: /Model routing/ }));
-    expect(onOpenModelRouting).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("menuitem", { name: "Model routing…" })).toBeVisible();
+  });
+
+  it("opens Model routing for this coordinator from the menu and gives focus back to Coordinator when the dialog closes", async () => {
+    const user = userEvent.setup();
+    render(<CoordinatorMenu {...menuProps} />);
+    const trigger = screen.getByRole("button", { name: "Coordinator" });
+    trigger.focus();
+    await user.keyboard("{ArrowDown}");
+    const item = await screen.findByRole("menuitem", { name: "Model routing…" });
+    item.focus();
+    await user.keyboard("{Enter}");
+    // The dialog loads on first open, as Playbooks does.
+    const dialog = await screen.findByRole(
+      "dialog",
+      { name: "Model routing" },
+      { timeout: 10_000 },
+    );
+    expect(dialog).toHaveAccessibleDescription(
+      "The models and review flows Backlog and its workers use.",
+    );
+    expect(await within(dialog).findByRole("group", { name: "Builder" })).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Model routing" })).toBeNull();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("drops the menu, its Model routing item and an open dialog once the thread stops coordinating", async () => {
+    const user = userEvent.setup();
+    // A pane header draws the menu only while the thread's row says coordinator.
+    const header = (coordinator: boolean) =>
+      coordinator ? <CoordinatorMenu {...menuProps} /> : null;
+    const { rerender } = render(header(true));
+    await user.click(screen.getByRole("button", { name: "Coordinator" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Model routing…" }));
+    await screen.findByRole("dialog", { name: "Model routing" }, { timeout: 10_000 });
+
+    rerender(header(false));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Model routing" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Coordinator" })).toBeNull();
+    expect(screen.queryByText(/Model routing/)).toBeNull();
+  });
+
+  it("offers Model routing alone on the Project conversation, where the dialog only shows what is in force", async () => {
+    const user = userEvent.setup();
+    render(
+      <CoordinatorMenu
+        {...menuProps}
+        actions={{ onEditCoordinatorBounds: vi.fn(), onSetMessageWake: vi.fn() }}
+        modelRouting={() => ({ ...modelRouting(), keepsNone: "project-conversation" })}
+        routingOnly
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Coordinator" }));
+    const menu = await screen.findByRole("menu", { name: "Coordinator" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Model routing…"]);
+    expect(within(menu).queryByRole("menuitemcheckbox")).toBeNull();
+    await user.click(within(menu).getByRole("menuitem", { name: "Model routing…" }));
+    const dialog = await screen.findByRole(
+      "dialog",
+      { name: "Model routing" },
+      { timeout: 10_000 },
+    );
+    expect(dialog).toHaveAccessibleDescription(
+      "The Project conversation uses the Project's models and review flows.",
+    );
+    expect(await within(dialog).findByRole("group", { name: "Builder" })).toBeVisible();
+    expect(
+      within(dialog).queryByRole("combobox", { name: /^Builder for this coordinator/ }),
+    ).toBeNull();
   });
 
   it("keeps the board designation's Playbooks and wake switch without offering personal limits or conditions", async () => {

@@ -1,3 +1,4 @@
+import { ReviewTestSkips } from "./NewTestSkipNotice";
 import {
   ownerMergeUnlockCopy,
   type OwnerUnlockNotGiven,
@@ -253,6 +254,7 @@ export function PullRequestSwitches(props: {
               </p>
             </>
           )}
+          {props.freshness.status === "fresh" ? <ReviewTestSkips detail={detail} /> : null}
           <div className="code-pr-review__actions">
             <OctantButton
               autoFocus

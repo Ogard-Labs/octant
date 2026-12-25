@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   accountMenuName,
   assertFixedFolderStageReceipt,
@@ -16,6 +16,7 @@ import {
   noProjectPickerReady,
   ownedProjectBindingEvidence,
   projectFolderOptionShown,
+  waitForStartupControls,
   windowButtonsOnly,
 } from "./smoke-packaged-browser-owner-native";
 
@@ -123,14 +124,60 @@ describe("packaged Browser owner native smoke", () => {
     );
   });
 
-  it("recognizes only the three anonymous window buttons as a missing renderer after Skip setup", () => {
-    const windowRows = Array<string>(3).fill("AXButton |  |  | ").join("\n");
+  const windowRows = Array<string>(3).fill("AXButton |  |  | ").join("\n");
+  it("recognizes only the three anonymous window buttons as a missing renderer", () => {
     expect(windowButtonsOnly(windowRows)).toBe(true);
     expect(accountMenuName(windowRows)).toBeUndefined();
     expect(windowButtonsOnly("")).toBe(false);
     expect(windowButtonsOnly(`${windowRows}\nAXButton | Skip setup |  | `)).toBe(false);
     expect(windowButtonsOnly(`${windowRows}\nAXPopUpButton |  | Account menu, Ada | `)).toBe(false);
     expect(windowButtonsOnly(windowRows.replace("AXButton |  |", "AXButton | Home |"))).toBe(false);
+  });
+
+  it.each([
+    ["onboarding", "AXButton | Skip setup |  | "],
+    ["restarted-window", "AXPopUpButton |  | Account menu, Ada | "],
+  ] as const)(
+    "requests AX again only for a stable window without %s controls",
+    async (stage, control) => {
+      const initialize = vi.fn(async () => "initialized");
+      const wait = vi.fn(
+        async (name: string, ready: (s: string) => boolean, bound: number, settleMs: number) => {
+          expect(name).toBe(stage);
+          expect(settleMs).toBe(500);
+          expect(bound).toBeLessThanOrEqual(45_000);
+          expect(ready("")).toBe(false);
+          expect(ready(control)).toBe(true);
+          if (ready(windowRows)) return windowRows;
+          expect(initialize).toHaveBeenCalledOnce();
+          return control;
+        },
+      );
+      await waitForStartupControls(stage, wait, initialize);
+      expect(wait).toHaveBeenCalledTimes(2);
+      expect(initialize).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("leaves a ready renderer alone and fails if the window buttons persist after recovery", async () => {
+    const initialize = vi.fn(async () => "initialized");
+    await waitForStartupControls(
+      "onboarding",
+      async () => "AXButton | Skip setup |  | ",
+      initialize,
+    );
+    expect(initialize).not.toHaveBeenCalled();
+    await expect(
+      waitForStartupControls(
+        "onboarding",
+        async (_, ready) => {
+          if (ready(windowRows)) return windowRows;
+          throw Error("Native onboarding did not settle.");
+        },
+        initialize,
+      ),
+    ).rejects.toThrow("Native onboarding did not settle.");
+    expect(initialize).toHaveBeenCalledOnce();
   });
 
   it("reads one name from a row whether it is the title, the description, or both", () => {

@@ -42,6 +42,11 @@ import {
   type PlatformToolResult,
   type PlatformToolSet,
 } from "@octant/plugin-api/platform-tools";
+import { SELECTED_DOCUMENT_TOOL_NAME } from "./selectedDocumentTool";
+export {
+  builtinSelectedDocumentToolPlugin,
+  SELECTED_DOCUMENT_TOOL_NAME,
+} from "./selectedDocumentTool";
 
 export const PROJECTS_TOOL_NAME = "octant_projects" as const;
 export const ENVIRONMENT_TOOL_NAME = "octant_environment" as const;
@@ -67,6 +72,7 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   PROPOSE_PLAN_TOOL_NAME,
   ORGANIZE_THREADS_TOOL_NAME,
   FILE_THREADS_TOOL_NAME,
+  SELECTED_DOCUMENT_TOOL_NAME,
 ] as const;
 
 const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
@@ -314,7 +320,7 @@ export const THEME_TOOL_HELP = [
 export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
   name: HTML_VISUAL_TOOL_NAME,
   description:
-    "Preview and render interactive self-contained HTML visuals (charts, comparisons with tabs/toggles, mockups) inline above your reply. Call preview first (PNG, contentHeight, warnings; Plan-safe), then render. Call help for theme CSS variables and layout rules.",
+    "Show interactive HTML above your reply when controls help. Preview first (PNG, contentHeight, warnings), then render a self-contained page. Call help for themes, images and layout.",
   inputSchema: {
     type: "object",
     properties: {
@@ -325,6 +331,12 @@ export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
       width: { type: "integer", minimum: MIN_HTML_WIDTH, maximum: MAX_HTML_WIDTH },
       height: { type: "integer", minimum: MIN_HTML_HEIGHT, maximum: MAX_HTML_HEIGHT },
       appearance: { type: "string", enum: ["dark", "light"] },
+      publicAssets: {
+        type: "array",
+        maxItems: 8,
+        items: { type: "string", maxLength: 512 },
+        description: "Preview only. Request approval for exact public HTTPS asset URLs.",
+      },
     },
     required: ["operation"],
     additionalProperties: false,
@@ -332,7 +344,7 @@ export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export const HTML_VISUAL_TOOL_HELP = [
-  "preview { html or path, width? (240-1600, default 728; ~390 for mobile), appearance? (dark|light, default dark) }: renders self-contained HTML offline in Octant's themed headless previewer and returns PNG, measured contentHeight, console output, and overflow/layout warnings (Plan-safe). Inline <style> and <script>; in Work and Code, local workspace image paths are resolved offline.",
+  "preview { html or path, width? (240-1600, default 728; ~390 for mobile), appearance? (dark|light, default dark) }: renders self-contained HTML offline in Octant's themed headless previewer and returns PNG, measured contentHeight, console output, and overflow/layout warnings (Plan-safe). Inline styles and scripts. In Work and Code, Full access can use workspace image paths. Otherwise embed data URIs. Optional publicAssets lists exact public HTTPS files to request for one preview with approval. Keep the published page self-contained.",
   "render { title, height (80-2000; pass contentHeight from preview), html or path }: displays the finished HTML visual live and interactive inline in this thread above your final reply, on the thread background (auto-sizing up to 12000px as tabs/controls toggle). Do not announce or restate its contents.",
   "Layout rules: leave html, body, and outer wrapper with no background color, outer card border, banner title, or side padding (Octant adds an overridable 8px html gutter for focus rings/shadows). Use fluid widths, give boxes needing a card surface 16px padding and var(--radius) corners, give charts fixed pixel heights, and never use vh units or height:100% on html/body.",
   "Injected :root theme CSS variables (both dark and light): --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --border, --ring, --primary, --primary-foreground, --accent, --accent-foreground, --accent-surface, --destructive, --destructive-foreground, --destructive-surface, --warning, --warning-foreground, --warning-surface, --success, --success-foreground, --success-surface, --info, --info-foreground, --info-surface, --code-background, --chart-1 to --chart-6, --radius, --font-sans, --font-mono (plus --oct-* tokens).",
@@ -377,7 +389,7 @@ export const SEND_TO_USER_TOOL_DEFINITION: ProviderToolDefinition = {
 export const PROPOSE_PLAN_TOOL_DEFINITION: ProviderToolDefinition = {
   name: PROPOSE_PLAN_TOOL_NAME,
   description:
-    "Propose a structured thread plan while in Plan mode and put it before the person for review and approval. The thread stays in Plan (read-only) until the person approves the plan; if they request changes, refine the plan and propose it again.",
+    "While the thread has Plan access, propose a structured thread plan and put it before the person for review and approval. The thread stays in Plan (read-only) until the person approves the plan; if they request changes, refine the plan and propose it again.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -699,6 +711,10 @@ export function platformToolResultTaintsThread(call: {
   readonly name: string;
   readonly inputJson: string;
 }): boolean {
+  if (call.name === SELECTED_DOCUMENT_TOOL_NAME) {
+    const request = parseObjectInput(call.inputJson);
+    return !request.ok || request.fields.operation !== "replace";
+  }
   if (
     call.name === SUBMIT_OUTPUT_TOOL_NAME ||
     call.name === SEND_TO_USER_TOOL_NAME ||
@@ -745,7 +761,7 @@ function canAuthorizeMutations(port: PlatformToolHostPort): boolean {
 
 function unavailableMutationGate(port: PlatformToolHostPort): PlatformToolResult | undefined {
   if (port.turn.inPlan()) {
-    return fail("plan-mode-read-only", "Plan mode is read-only.");
+    return fail("plan-mode-read-only", "Plan access is read-only.");
   }
   if (mutationAsks(port) && port.confirm === undefined) {
     return fail("approval-unavailable", "Human confirmation is required for this change.");
@@ -1284,6 +1300,10 @@ export const builtinHtmlVisualToolPlugin: PlatformToolPluginDefinition = {
         if (textEncoder.encode(source.html).byteLength > MAX_HTML_BYTES) {
           return fail("html-too-large", `HTML exceeds ${MAX_HTML_BYTES} bytes.`);
         }
+        const page = {
+          html: source.html,
+          ...(source.baseDir === undefined ? {} : { baseDir: source.baseDir }),
+        };
         const layoutIssues = detectHtmlInlineLayoutIssues(source.html);
         if (operation === "preview") {
           const width =
@@ -1291,7 +1311,27 @@ export const builtinHtmlVisualToolPlugin: PlatformToolPluginDefinition = {
               ? Math.min(MAX_HTML_WIDTH, Math.max(MIN_HTML_WIDTH, fields.width))
               : DEFAULT_HTML_WIDTH;
           const appearance = fields.appearance === "light" ? "light" : "dark";
-          const preview = await htmlPort.preview({ html: source.html, width, appearance }, signal);
+          const assets = fields.publicAssets;
+          if (
+            assets !== undefined &&
+            (!Array.isArray(assets) ||
+              assets.length > 8 ||
+              !assets.every((url): url is string => typeof url === "string" && url.length <= 512))
+          ) {
+            return fail(
+              "invalid-input",
+              "publicAssets accepts up to eight public HTTPS asset URLs.",
+            );
+          }
+          const preview = await htmlPort.preview(
+            {
+              ...page,
+              width,
+              appearance,
+              ...(assets === undefined ? {} : { publicAssets: assets }),
+            },
+            signal,
+          );
           if (preview.status === "unavailable") {
             return fail("preview-unavailable", preview.message);
           }
@@ -1331,7 +1371,7 @@ export const builtinHtmlVisualToolPlugin: PlatformToolPluginDefinition = {
         const rendered = await htmlPort.render(
           {
             title: fields.title.trim(),
-            html: source.html,
+            ...page,
             height: fields.height,
           },
           signal,
@@ -1553,7 +1593,7 @@ export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
             }),
           );
         }
-        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan mode is read-only.");
+        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan access is read-only.");
         const playbookRunId = playbookText(fields.playbookRunId);
         const step = playbookStepNumber(fields.step);
         switch (operation) {
@@ -1838,7 +1878,7 @@ export const builtinWorkflowsToolPlugin: PlatformToolPluginDefinition = {
             `Unknown operation. Use one of: ${WORKFLOW_OPERATIONS.join(", ")}.`,
           );
         }
-        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan mode is read-only.");
+        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan access is read-only.");
         if (operation === "start") {
           const workflow = workflowsText(fields.workflow);
           const key = workflowsText(fields.key);
@@ -1959,7 +1999,7 @@ export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
             isError: true,
             result: {
               status: "refused",
-              message: "Plan proposals are only accepted while the thread is in Plan mode.",
+              message: "Plan proposals are only accepted while the thread has Plan access.",
             },
           };
         }
@@ -2000,7 +2040,7 @@ export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
                 planId: outcome.planId,
                 revisionId: outcome.revisionId,
                 message:
-                  "The person chose to keep planning. Stay in Plan mode, refine the plan with them, and propose it again when ready.",
+                  "The person chose to keep planning. Keep Plan access, refine the plan with them, and propose it again when ready.",
               },
             };
           case "cancelled":
@@ -2228,6 +2268,7 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
+// The selected document plugin receives its own port in a dedicated composition.
 export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefinition> = [
   builtinSubmitOutputToolPlugin,
   builtinSendToUserToolPlugin,

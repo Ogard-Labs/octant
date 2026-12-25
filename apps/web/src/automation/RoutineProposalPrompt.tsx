@@ -19,7 +19,7 @@ import {
   automationModeLabel,
   formatAutomationInstant,
 } from "./automationCenterModel";
-import { routineScheduleLabel } from "./routinePresentation";
+import { routineScheduleLabel, threadWaitPhrase } from "./routinePresentation";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
 const IDLE_PROPOSAL_POLL_MS = 5_000;
@@ -196,7 +196,7 @@ export function RoutineProposalPrompt(props: {
         <>
           <p className="oct-row-detail">
             {followUp
-              ? `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread${levelClause}, and is skipped if the thread is busy, ${pending.mode === "chat" ? "or archived" : "done, or archived"} by then.`
+              ? `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread${levelClause}, and is skipped if the thread is busy, settled, or archived by then.`
               : inThisThread
                 ? `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run is a new turn in this thread${pending.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.${pending.playbookName === undefined ? "" : ` Each run first starts the playbook ${pending.playbookName}.`}`
                 : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new ${automationModeLabel(pending.mode)} thread in this Project with this prompt${levelClause}.`}
@@ -232,13 +232,13 @@ function RoutineFinishWaitCard(
   const watchedRef = `thread ${String(proposal.targetThreadId).slice(0, 8)}${
     proposal.targetMemberId === undefined ? "" : " on another computer"
   }`;
-  const conditionText = proposal.condition === "done" ? "is marked done" : "finishes its turn";
+  const conditionText = threadWaitPhrase(proposal.condition);
   const kindLabel =
     proposal.action === "same-thread"
-      ? "Follow-up when thread finishes"
+      ? `Follow up when the thread ${conditionText}`
       : proposal.action === "run-routine"
-        ? "Run automation when thread finishes"
-        : "New thread when thread finishes";
+        ? `Run automation when the thread ${conditionText}`
+        : `Start a new thread when the watched thread ${conditionText}`;
   const effectText =
     proposal.action === "same-thread"
       ? proposal.mode === "chat"
@@ -276,7 +276,7 @@ function RoutineFinishWaitCard(
       detail={kindLabel}
       error={props.error}
       kind="proposal"
-      label="Thread-finish follow-up proposal"
+      label="Follow-up proposal for another thread"
       summary={proposal.displayName}
     />
   );

@@ -32,11 +32,13 @@ export interface UseContextControllerOptions {
    * opened on for the rest of the session.
    */
   readonly revision?: number;
+  /** Stop inspection and retry work while keeping any command in flight. */
+  readonly paused?: boolean;
   readonly subject: ContextSubjectRef | undefined;
 }
 
 export function useContextController(options: UseContextControllerOptions): ContextController {
-  const { client, revision } = options;
+  const { client, revision, paused = false } = options;
   const aggregateType = options.subject?.aggregateType;
   const aggregateId = options.subject?.aggregateId;
   const subject = useMemo<ContextSubjectRef | undefined>(
@@ -49,32 +51,45 @@ export function useContextController(options: UseContextControllerOptions): Cont
   const [status, setStatus] = useState<ContextControllerStatus>(
     subject === undefined ? "idle" : "loading",
   );
-  const [snapshot, setSnapshot] = useState<ContextInspectorSnapshot | undefined>(undefined);
+  // The project health cache sees this render before effects can clear the old
+  // reading. Only offer a snapshot for the subject and client that requested it.
+  const [reading, setReading] = useState<{
+    readonly client: ContextClient;
+    readonly subject: ContextSubjectRef | undefined;
+    readonly snapshot: ContextInspectorSnapshot;
+  }>();
+  const snapshot =
+    reading?.client === client && reading.subject === subject ? reading.snapshot : undefined;
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
   const snapshotRef = useRef<ContextInspectorSnapshot | undefined>(undefined);
   const requestRef = useRef<AbortController | undefined>(undefined);
-  const inFlightRef = useRef(false);
+  const inFlightRef = useRef<"inspect" | "execute" | undefined>(undefined);
+  const pausedRef = useRef(paused);
+  const refreshAfterCommand = useRef(false);
 
-  const accept = useCallback((next: ContextInspectorSnapshot) => {
-    snapshotRef.current = next;
-    setSnapshot(next);
-    setErrorMessage(undefined);
-    setStatus("ready");
-  }, []);
+  const accept = useCallback(
+    (next: ContextInspectorSnapshot) => {
+      snapshotRef.current = next;
+      setReading({ client, subject, snapshot: next });
+      setErrorMessage(undefined);
+      setStatus("ready");
+    },
+    [client, subject],
+  );
 
   const reload = useCallback(
     async (afterSequence?: ContextInspectorSnapshot["sequence"]) => {
-      requestRef.current?.abort();
-      if (subject === undefined) {
-        snapshotRef.current = undefined;
-        setSnapshot(undefined);
-        setErrorMessage(undefined);
-        setStatus("idle");
+      if (subject === undefined || pausedRef.current) return;
+      // A compaction may settle or the pane may reappear during an edit.
+      // Reinspect once the command has supplied its new sequence.
+      if (inFlightRef.current === "execute") {
+        refreshAfterCommand.current = true;
         return;
       }
+      requestRef.current?.abort();
       const controller = new AbortController();
       requestRef.current = controller;
-      inFlightRef.current = true;
+      inFlightRef.current = "inspect";
       setStatus(snapshotRef.current === undefined ? "loading" : "updating");
       setErrorMessage(undefined);
       let backoffMs = MIN_CONTEXT_RETRY_MS;
@@ -88,7 +103,7 @@ export function useContextController(options: UseContextControllerOptions): Cont
               },
               controller.signal,
             );
-            if (requestRef.current === controller) inFlightRef.current = false;
+            if (requestRef.current === controller) inFlightRef.current = undefined;
             if (!controller.signal.aborted) accept(next);
             return;
           } catch (error) {
@@ -97,7 +112,7 @@ export function useContextController(options: UseContextControllerOptions): Cont
             // replied, so it must not raise an alert or offer a retry that cannot
             // change anything.
             if (error instanceof ContextClientFailure && error.category === "not-planned") {
-              if (requestRef.current === controller) inFlightRef.current = false;
+              if (requestRef.current === controller) inFlightRef.current = undefined;
               setStatus("not-planned");
               setErrorMessage(undefined);
               return;
@@ -118,7 +133,7 @@ export function useContextController(options: UseContextControllerOptions): Cont
           }
         }
       } finally {
-        if (requestRef.current === controller) inFlightRef.current = false;
+        if (requestRef.current === controller) inFlightRef.current = undefined;
       }
     },
     [accept, client, subject],
@@ -126,15 +141,14 @@ export function useContextController(options: UseContextControllerOptions): Cont
 
   useEffect(() => {
     snapshotRef.current = undefined;
-    setSnapshot(undefined);
-    if (subject === undefined) {
+    setReading(undefined);
+    setErrorMessage(undefined);
+    setStatus("idle");
+    return () => {
       requestRef.current?.abort();
-      setErrorMessage(undefined);
-      setStatus("idle");
-      return () => requestRef.current?.abort();
-    }
-    void reload();
-    return () => requestRef.current?.abort();
+      inFlightRef.current = undefined;
+      refreshAfterCommand.current = false;
+    };
   }, [reload, subject]);
 
   const observedRevision = useRef(revision);
@@ -144,19 +158,25 @@ export function useContextController(options: UseContextControllerOptions): Cont
   const lastRevisionReloadAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   useEffect(() => {
+    pausedRef.current = paused;
     lastRevisionReloadAtRef.current = Number.NEGATIVE_INFINITY;
+    if (!paused && subject !== undefined) {
+      observedRevision.current = revisionRef.current;
+      void reload(snapshotRef.current?.sequence);
+    }
     return () => {
+      if (inFlightRef.current === "inspect") requestRef.current?.abort();
       if (revisionTimerRef.current !== undefined) {
         clearTimeout(revisionTimerRef.current);
         revisionTimerRef.current = undefined;
       }
     };
-  }, [reload, subject]);
+  }, [paused, reload, subject]);
 
   useEffect(() => {
     // A caller without a change revision cannot advance this reading using
     // the revision left behind by a previously focused subject.
-    if (revision === undefined || observedRevision.current === revision) return;
+    if (paused || revision === undefined || observedRevision.current === revision) return;
     const measured = snapshotRef.current;
     if (subject === undefined) return;
     // A completed empty reading is different from an in-flight first load:
@@ -183,7 +203,7 @@ export function useContextController(options: UseContextControllerOptions): Cont
       observedRevision.current = latest;
       void reload(snapshotRef.current?.sequence);
     }, delayMs);
-  }, [reload, revision, snapshot, status, subject]);
+  }, [paused, reload, revision, snapshot, status, subject]);
 
   const execute = useCallback(
     async (command: ContextCommand) => {
@@ -191,26 +211,31 @@ export function useContextController(options: UseContextControllerOptions): Cont
       requestRef.current?.abort();
       const controller = new AbortController();
       requestRef.current = controller;
-      inFlightRef.current = true;
+      inFlightRef.current = "execute";
       setStatus("updating");
       setErrorMessage(undefined);
       try {
         const result = await client.execute(command, controller.signal);
-        if (requestRef.current === controller) inFlightRef.current = false;
         if (controller.signal.aborted) return;
-        if (result.kind === "compaction-started") await reload(snapshotRef.current?.sequence);
+        if (result.kind === "compaction-started") refreshAfterCommand.current = true;
         else accept(result.snapshot);
       } catch (error) {
-        if (requestRef.current === controller) inFlightRef.current = false;
         if (controller.signal.aborted) return;
         if (error instanceof ContextClientFailure && error.category === "stale") {
-          await reload(snapshotRef.current?.sequence);
-          return;
+          refreshAfterCommand.current = true;
+        } else {
+          setStatus("disconnected");
+          setErrorMessage(publicError(error));
         }
-        setStatus("disconnected");
-        setErrorMessage(publicError(error));
       } finally {
-        if (requestRef.current === controller) inFlightRef.current = false;
+        if (requestRef.current === controller && !controller.signal.aborted) {
+          inFlightRef.current = undefined;
+          if (refreshAfterCommand.current) {
+            refreshAfterCommand.current = false;
+            observedRevision.current = revisionRef.current;
+            await reload(snapshotRef.current?.sequence);
+          }
+        }
       }
     },
     [accept, client, reload, subject],

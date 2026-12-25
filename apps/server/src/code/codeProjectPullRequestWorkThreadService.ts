@@ -397,7 +397,7 @@ export class CodeProjectPullRequestWorkThreadService {
           remoteName,
           proposedBaseRepository: baseRepository,
           proposedBaseBranch: summary.baseBranch,
-          outcomeKind: "opened-pr",
+          outcomeKind: "local-implementation",
           confirmedAt: decodeUtcTimestamp(this.#deps.clock()),
         },
         sourceBranch: summary.baseBranch,

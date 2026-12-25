@@ -12,7 +12,6 @@ import { useContext, useMemo, useState } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
-import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
 import { revealRows } from "../threadBoard/revealRows";
 import {
   threadBoardGroupLabel,
@@ -20,11 +19,11 @@ import {
   threadBoardReasonBesideGroup,
 } from "../threadBoard/threadBoardGrouping";
 import { ThreadGroupHeading } from "../threadBoard/ThreadGroupHeading";
+import { SettleThread, type SettleListed } from "../threadBoard/SettleThread";
 import { StatusMark } from "../ui/StatusMark";
 import { Bot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { activeWorkMarkDoneTarget } from "./openActiveWork";
 import { useActiveWork, type ActiveWorkHost, type ActiveWorkReading } from "./useActiveWork";
 
 /** Rows a section shows before Show all, so a long idle list stays below what needs the person. */
@@ -49,40 +48,31 @@ export interface ActiveWorkViewProps {
   /** Whether this window can open a thread of that kind on that computer. */
   readonly canOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => boolean;
   readonly onOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => void;
-  /** Sends Mark done for a finished thread of this computer; absent where the window cannot. */
-  readonly onMarkDone?: MarkThreadDone | undefined;
   readonly onStartThread?: () => void;
+  /** Settle on this computer's finished threads; absent where the window cannot send it. */
+  readonly settleListed?: SettleListed;
 }
 
 /**
- * The work that is not Done on every computer this window reaches, in the
+ * The work that is not settled on every computer this window reaches, in the
  * Board's groups and words. Each computer answers for itself; one that does not answer is
  * named as that, with no rows.
  */
 export function ActiveWorkView(props: ActiveWorkViewProps) {
-  // Marking a thread Done here asks its computer again, as its change signal does.
-  const [marked, setMarked] = useState(0);
+  // Settling a thread here asks its computer again, as its change signal does.
+  const [settled, setSettled] = useState(0);
   const hosts = useMemo(
     () =>
-      marked === 0
+      settled === 0
         ? props.hosts
         : props.hosts.map((host) =>
-            host.hostId === String(LOCAL_HOST_ID)
-              ? { ...host, revision: `${String(host.revision)}:${String(marked)}` }
+            isThisComputer(host)
+              ? { ...host, revision: `${String(host.revision)}:${String(settled)}` }
               : host,
           ),
-    [marked, props.hosts],
+    [props.hosts, settled],
   );
   const readings = useActiveWork(hosts);
-  const { onMarkDone } = props;
-  const markDone = (host: ActiveWorkHost, row: ActiveWorkRow) => {
-    const target = activeWorkMarkDoneTarget(host, row);
-    if (onMarkDone === undefined || target === undefined) return undefined;
-    const read = () => setMarked((count) => count + 1);
-    return async () => {
-      if (await onMarkDone(target, read)) read();
-    };
-  };
   const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
   const listed = props.hosts.flatMap((host): ListedRow[] => {
@@ -103,9 +93,10 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
           canOpen={props.canOpen}
           group={group}
           key={group}
-          markDone={markDone}
           now={now}
           onOpen={props.onOpen}
+          onSettled={() => setSettled((count) => count + 1)}
+          settleListed={props.settleListed}
           rows={listed
             .filter(({ row }) => threadBoardGroup(row.board) === group)
             .toSorted((left, right) => right.at.localeCompare(left.at))}
@@ -159,16 +150,18 @@ export function ageAt(row: ActiveWorkRow, listedAt: ReadonlyMap<string, string>)
   return listed ?? row.updatedAt;
 }
 
+function isThisComputer(host: ActiveWorkHost): boolean {
+  return host.hostId === String(LOCAL_HOST_ID);
+}
+
 function ActiveWorkSection(props: {
   readonly group: ThreadBoardGroup;
   readonly rows: ReadonlyArray<ListedRow>;
   readonly now: number;
   readonly canOpen: ActiveWorkViewProps["canOpen"];
   readonly onOpen: ActiveWorkViewProps["onOpen"];
-  readonly markDone: (
-    host: ActiveWorkHost,
-    row: ActiveWorkRow,
-  ) => (() => Promise<unknown>) | undefined;
+  readonly settleListed: SettleListed | undefined;
+  readonly onSettled: () => void;
 }) {
   const [all, setAll] = useState(false);
   if (props.rows.length === 0) return null;
@@ -188,21 +181,31 @@ function ActiveWorkSection(props: {
       <ul className="active-work__rows">
         {shown.map(({ host, row, at }) => {
           const onOpen = props.canOpen(host, row) ? () => props.onOpen(host, row) : undefined;
-          const onMarkDone = props.markDone(host, row);
           const item = (
             <ActiveWorkRowItem at={at} host={host} now={props.now} row={row} onOpen={onOpen} />
           );
+          // A paired computer's thread is settled there, as in the sidebar, and
+          // a subagent's or a routine's row stands for a run, not for a thread.
+          const settleable =
+            props.group === "finished" && isThisComputer(host) && row.kind === "thread";
           return (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
-              {onMarkDone === undefined ? (
+              {props.settleListed === undefined || !settleable || row.mode === "chat" ? (
                 item
               ) : (
-                <MarkDoneMenu onMarkDone={onMarkDone} onOpenThread={onOpen}>
-                  <div className="active-work__finished">
-                    {item}
-                    <MarkDoneButton onMarkDone={onMarkDone} title={row.title ?? "Thread"} />
-                  </div>
-                </MarkDoneMenu>
+                <SettleThread
+                  onListChanged={props.onSettled}
+                  onOpenThread={onOpen}
+                  onSettle={props.settleListed({ mode: row.mode, threadId: row.threadId })}
+                  title={row.title ?? "Thread"}
+                >
+                  {(settle) => (
+                    <div className="active-work__finished">
+                      {item}
+                      {settle}
+                    </div>
+                  )}
+                </SettleThread>
               )}
             </li>
           );
@@ -244,7 +247,7 @@ export function ActiveWorkRowItem(props: {
     KIND_LABEL[row.kind],
     row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
     // A row nothing opens already says which computer to open it on.
-    host.hostId === String(LOCAL_HOST_ID) || props.onOpen === undefined ? undefined : host.name,
+    isThisComputer(host) || props.onOpen === undefined ? undefined : host.name,
   ].filter((fact) => fact !== undefined);
   const details = [
     row.repository,

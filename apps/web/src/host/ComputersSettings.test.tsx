@@ -834,7 +834,7 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
 
     await screen.findByText("Phone");
-    const disable = screen.getByRole("button", { name: "Disable listener" });
+    const disable = screen.getByRole("button", { name: "Disable listener…" });
     expect(disable).toHaveAttribute("data-variant", "destructive");
     await user.click(disable);
     const confirm = screen.getByRole("dialog", { name: "Disable the remote listener?" });
@@ -863,7 +863,7 @@ describe("Settings › Computers & devices", () => {
     });
     render(<ComputersSettingsWith administration={host} />);
 
-    await user.click(await screen.findByRole("button", { name: "Disable listener" }));
+    await user.click(await screen.findByRole("button", { name: "Disable listener…" }));
     expect(screen.getByRole("dialog")).toHaveTextContent(
       "Paired devices stay paired but cannot reach this computer until you enable the listener again.",
     );
@@ -1032,7 +1032,9 @@ describe("Settings › Computers & devices", () => {
     expect(await screen.findByText("Approved Safari on iPad.")).toBeInTheDocument();
 
     const devices = screen.getByRole("group", { name: "Living room laptop setting" });
-    await user.click(within(devices).getByRole("button", { name: "Revoke Living room laptop" }));
+    const revoke = within(devices).getByRole("button", { name: "Revoke Living room laptop" });
+    expect(revoke).toHaveTextContent("Revoke…");
+    await user.click(revoke);
     const revokeDialog = await screen.findByRole("dialog", { name: "Revoke Living room laptop?" });
     await user.click(within(revokeDialog).getByRole("button", { name: "Revoke device" }));
     await waitFor(() => expect(host.revokeRemoteDevice).toHaveBeenCalledWith(deviceId));
@@ -1242,7 +1244,7 @@ describe("Settings › Computers & devices", () => {
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing link" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing code" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Disable listener" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Disable listener…" })).not.toBeInTheDocument();
     expect(screen.getByText(/Enable the remote listener before pairing/i)).toBeInTheDocument();
   });
 

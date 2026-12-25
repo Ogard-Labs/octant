@@ -103,10 +103,11 @@ describe("the workflow run detail", () => {
   });
 
   it("drops a message that only repeats the pause, and keeps one that says more", () => {
-    const paused = workflowPausedRunFixture("step-failed");
-    const { unmount } = render(<WorkflowRunDetail {...baseProps(paused)} />);
-    expect(screen.queryByText("The step failed.")).toBeNull();
+    const repeats = workflowPausedRunFixture("turn-refused");
+    const { unmount } = render(<WorkflowRunDetail {...baseProps(repeats)} />);
+    expect(screen.queryByText("The step's turn was refused.")).toBeNull();
     unmount();
+    const paused = workflowPausedRunFixture("step-failed");
     const pause = paused.run.pause;
     if (pause === undefined) throw new Error("Expected a paused run");
     renderDetail({
@@ -325,6 +326,13 @@ describe("the workflow run detail", () => {
     const question = onAnswer.mock.calls[0]?.[0] as ScriptedWorkflowRouteQuestion;
     expect(question.requestId).toBe("ask-1");
     expect(onAnswer.mock.calls[0]?.[1]).toBe("send");
+  });
+
+  it("a signal wait is named by its step and never by its id", () => {
+    renderDetail(workflowRunFixture("signal-open"));
+    const wait = screen.getByRole("region", { name: "Signal wait wait for the review" });
+    expect(wait).toHaveTextContent("Waiting for a signal, until");
+    expect(wait).not.toHaveTextContent("4:1");
   });
 
   it("a signal whose answer was lost says so and can be sent again", async () => {

@@ -76,8 +76,8 @@ function matchesPullRequest(card: WorkBoardCard, query: CodeBoardQuery): boolean
 }
 
 /**
- * Whether the window lists a thread the host answered with. A coordinator has
- * no delivery target and is never Done, so it is never listed
+ * Whether the window lists a thread the host answered with. A coordinator is
+ * read on its own pages and never Finished, so it is never listed
  * (docs/design/workspace.md#coordinators): the host leaves it out, and an
  * older host that does not is held to the same rule here. A worker shows only
  * where Show workers asks for it. The Board and the Inbox both ask this, so

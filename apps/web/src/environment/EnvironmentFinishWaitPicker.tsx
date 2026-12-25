@@ -22,7 +22,7 @@ const TARGET_STATUS_LABEL: Record<AutomationFinishWaitTargetCandidate["status"],
   working: "working",
   waiting: "waiting for you",
   idle: "idle",
-  done: "done",
+  done: "settled",
   unavailable: "unavailable",
 };
 
@@ -250,7 +250,7 @@ export function EnvironmentFinishWaitPicker(props: {
 
   return (
     <form
-      aria-label="Follow up when a thread finishes"
+      aria-label="Wait for another thread"
       className="environment-follow-up-picker"
       noValidate
       onSubmit={(event) => {
@@ -314,7 +314,7 @@ export function EnvironmentFinishWaitPicker(props: {
           onValueChange={(value) => setCondition(value === "done" ? "done" : "turn-finished")}
           options={[
             { id: "turn-finished", label: "Its next turn finishes" },
-            { id: "done", label: "It is marked done" },
+            { id: "done", label: "It is settled" },
           ]}
           value={condition}
         />
@@ -324,7 +324,7 @@ export function EnvironmentFinishWaitPicker(props: {
         <OctantAlert tone="neutral">
           <span>
             {condition === "done"
-              ? "That thread is already marked done. Arming waits for a future completion, or you can act now."
+              ? "That thread is already settled. Wait for it to settle again, or act now."
               : "That thread already finished its last turn. Arming waits for its next finished turn, or you can act now."}
           </span>
           {action === "run-routine" &&

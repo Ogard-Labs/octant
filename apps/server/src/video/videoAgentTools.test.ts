@@ -546,7 +546,7 @@ describe("octant_create_video on the host", () => {
         options: { durationSeconds: 10, resolution: "720p", aspectRatio: "16:9", audio: true },
         rememberForThread: false,
       },
-      refusal: () => (plan ? "Plan mode cannot make videos." : undefined),
+      refusal: () => (plan ? "Plan access cannot make videos." : undefined),
       frameRead: async () => {
         // The thread's standing dropped while the frame loaded.
         plan = true;
@@ -558,7 +558,7 @@ describe("octant_create_video on the host", () => {
       firstFrame: { kind: "attachment", name: "photo.png" },
     });
     expect(outcome.isError).toBe(true);
-    expect(outcome.result).toMatchObject({ error: "Plan mode cannot make videos." });
+    expect(outcome.result).toMatchObject({ error: "Plan access cannot make videos." });
     expect(enqueue).not.toHaveBeenCalled();
   });
 });

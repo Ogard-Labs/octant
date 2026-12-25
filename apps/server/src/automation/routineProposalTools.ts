@@ -371,7 +371,7 @@ export function createRoutineProposalTools(input: {
           startActiveAtFullAccess: input.startsActiveAtFullAccess?.() === true,
         });
         if (decided === "refused-in-plan")
-          return refused("plan-mode-read-only", "Plan mode cannot create a routine.");
+          return refused("plan-mode-read-only", "Plan access cannot create a routine.");
         // The routine stores the level of the turn that created it, read
         // from the turn and never from the agent's input.
         const runLevel = turnRunLevel();
@@ -422,7 +422,7 @@ export function createRoutineProposalTools(input: {
           }
           if (signal?.aborted) return refused("tool-interrupted", "The turn was cancelled.");
           if (input.readPosture?.() === "plan")
-            return refused("plan-mode-read-only", "Plan mode cannot create a routine.");
+            return refused("plan-mode-read-only", "Plan access cannot create a routine.");
           active = true;
         }
         const outcome = await input.proposals.createEventRoutine({
@@ -463,7 +463,7 @@ export function createRoutineProposalTools(input: {
           );
         }
         if (input.readPosture?.() === "plan") {
-          return refused("plan-mode-read-only", "Plan mode cannot create a webhook routine.");
+          return refused("plan-mode-read-only", "Plan access cannot create a webhook routine.");
         }
         if (input.proposals.createWebhook === undefined) {
           return refused(
@@ -509,7 +509,7 @@ export function createRoutineProposalTools(input: {
           readOutsideContent,
         });
         if (decided === "refused-in-plan")
-          return refused("plan-mode-read-only", "Plan mode cannot create a webhook routine.");
+          return refused("plan-mode-read-only", "Plan access cannot create a webhook routine.");
         // Like any routine an agent sets up, it runs at this turn's level,
         // read from the turn and never from the agent's input.
         const webhookRunLevel = turnRunLevel();
@@ -589,7 +589,7 @@ export function createRoutineProposalTools(input: {
             return refused("tool-interrupted", "The turn was cancelled.");
           }
           if (input.readPosture?.() === "plan") {
-            return refused("plan-mode-read-only", "Plan mode cannot create a webhook routine.");
+            return refused("plan-mode-read-only", "Plan access cannot create a webhook routine.");
           }
           // A card shown only because Strict asks before a secret is replaced
           // confirms the replacement; a routine Strict creates paused stays so.
@@ -843,7 +843,7 @@ export function createRoutineProposalTools(input: {
       if (decided === "refused-in-plan") {
         return refused(
           "plan-mode-read-only",
-          "Plan mode cannot set up a routine that runs in this thread. Propose it with inThread: false to start new threads, which waits for the person's card, or mention it in your reply.",
+          "Plan access cannot set up a routine that runs in this thread. Propose it with inThread: false to start new threads, which waits for the person's card, or mention it in your reply.",
         );
       }
       const askedAndBelieved = parsed.requestedByPerson && !strict && !readOutsideContent;

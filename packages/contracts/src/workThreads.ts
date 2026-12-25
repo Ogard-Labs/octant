@@ -29,6 +29,7 @@ import {
 import { ProviderNativeSessionId } from "./providerNativeSession";
 import { UsageResumeThreadState } from "./usageResume";
 import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
+import { ThreadHelperModel } from "./threadHelperModel";
 import { BrowserProfileChoice } from "./projectBrowser";
 import { OfferedExtensionIds } from "./extensionIdentity";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
@@ -198,6 +199,12 @@ export const WorkThread = Schema.Struct({
    */
   usageLimitHandoff: Schema.optional(ThreadUsageLimitHandoff),
   /**
+   * The person's choice of which model this thread's helpers run on; see
+   * {@link ThreadHelperModel}. Absent, the thread follows Settings. Never set
+   * on a coordinator or a worker.
+   */
+  helperModel: Schema.optional(ThreadHelperModel),
+  /**
    * How this thread delivers documents: absent until the person chooses (it
    * delivers Canvases meanwhile). `native-artifacts` is the person's choice to
    * publish with the provider's own artifact tool instead; see
@@ -293,6 +300,12 @@ export const CreateWorkThreadCommand = Schema.Struct({
   strict: Schema.optional(Schema.Boolean),
   /** The person passed the per-run `octant agent --full-access` flag. */
   fullAccessRunFlag: Schema.optional(Schema.Literal(true)),
+  /**
+   * The person's choice for this thread's helpers, made on the start screen
+   * beside its model. Only a person may send it, and the host checks it as a
+   * later change.
+   */
+  helperModel: Schema.optional(ThreadHelperModel),
 });
 export type CreateWorkThreadCommand = typeof CreateWorkThreadCommand.Type;
 
@@ -392,7 +405,7 @@ export type SnoozeWorkThreadAtUsageResetCommand = typeof SnoozeWorkThreadAtUsage
 export const ConfirmWorkThreadCompletionCommand = Schema.Struct({
   kind: Schema.Literal("confirm-work-thread-completion"),
   ...WorkThreadCommandFields,
-  /** Must exactly identify the authoritative current delivery target. */
+  /** The thread title at the time of the legacy action. */
   deliveryTarget: NonEmptyTrimmedString,
   /**
    * An optional note on what was delivered. Clients before the mark became
@@ -632,6 +645,19 @@ export const SetWorkThreadMessageWakeCommand = Schema.Struct({
 });
 export type SetWorkThreadMessageWakeCommand = typeof SetWorkThreadMessageWakeCommand.Type;
 
+/**
+ * The person's choice of which model this thread's helpers run on. Leaving
+ * `helperModel` out returns the thread to Settings. Only a person sends it,
+ * at a window or on a device they paired; no agent does. Refused on a
+ * coordinator and on a worker.
+ */
+export const SetWorkThreadHelperModelCommand = Schema.Struct({
+  kind: Schema.Literal("set-work-thread-helper-model"),
+  ...WorkThreadCommandFields,
+  helperModel: Schema.optional(ThreadHelperModel),
+});
+export type SetWorkThreadHelperModelCommand = typeof SetWorkThreadHelperModelCommand.Type;
+
 /** A worker thread's Wake for coordinator switch; only a person at a local window or paired device. */
 export const SetWorkThreadCoordinatorWakeCommand = Schema.Struct({
   kind: Schema.Literal("set-work-thread-coordinator-wake"),
@@ -665,6 +691,7 @@ export const WorkThreadCommand = Schema.Union([
   CancelWorkUsageResumeCommand,
   SetWorkThreadRestartContinuationCommand,
   SetWorkThreadMessageWakeCommand,
+  SetWorkThreadHelperModelCommand,
   SetWorkThreadCoordinatorWakeCommand,
   UpdateWorkSettingsCommand,
 ]);

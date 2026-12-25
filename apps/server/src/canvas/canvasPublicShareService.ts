@@ -261,7 +261,7 @@ export class CanvasPublicShareService {
       return {
         kind: "refused",
         code: "refused",
-        message: "A Plan thread's Canvas cannot be published as a public link.",
+        message: "The Canvas of a thread with Plan access cannot be published as a public link.",
       };
     }
     if (!this.#settings.enabled) {

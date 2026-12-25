@@ -642,6 +642,14 @@ import {
 import { registerArtifactMirrorEvents } from "../canvas/artifactMirrorEventStore";
 import { registerGoalLoopEvents } from "../goal/goalLoopEventStore";
 import { registerCoordinatorWakeEvents } from "../coordinator/coordinatorWakeJournal";
+import {
+  CLOUD_DOCUMENT_CONNECTIONS_UPDATED,
+  CloudDocumentConnectionsUpdated,
+} from "../documents/cloudDocumentConnections";
+import {
+  CLOUD_DOCUMENT_OPERATION_RECORDED,
+  CloudDocumentOperationRecord,
+} from "../documents/cloudDocumentJournal";
 import { registerFollowUpSuggestionEvents } from "../followUps/threadFollowUpSuggestionStore";
 import { registerTerminalSessionEvents } from "../terminalSessions/terminalSessionImports";
 import { registerComputerLinkEvents } from "../environment/computerLinkJournal";
@@ -665,6 +673,7 @@ import { registerPersonMemoryEvents } from "../personMemory/personMemoryStore";
 import { registerSandboxRestrictionsEvents } from "../sandboxRestrictionsService";
 import { registerTodoEvents } from "../todos/todoStore";
 import { registerOctantInstructionsEvents } from "../octantInstructions/octantInstructionsStore";
+import { registerReviewFlowsEvents } from "../reviewFlows/reviewFlowsStore";
 import { registerProtectedFilesEvents } from "../protectedFilesService";
 import { registerMcpPlanReadOnlyEvents } from "../providers/mcpPlanReadOnlyService";
 import {
@@ -690,14 +699,12 @@ import {
 } from "./githubCloneProjection";
 import { ImageJobProjection } from "../image/imageJobProjection";
 import { VideoJobProjection } from "../video/videoJobProjection";
-import { registerBenchmarkEvents } from "../benchmarks/benchmarkEventStore";
 import { registerBotIdentityEvents } from "../bots/botFoundation";
 import { registerBotAssignmentEvents } from "../bots/botAssignmentStore";
 import { registerScriptedWorkflowEvents } from "../scriptedWorkflows/scriptedWorkflowEventStore";
 import { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { registerPullRequestReviewEvents } from "../pullRequestReviewers/pullRequestReviewService";
 import { registerPullRequestGuideEvents } from "../pullRequestGuides/pullRequestGuideService";
-import { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
 import {
   DesktopLeaseProjection,
   registerDesktopLeaseEvents,
@@ -724,7 +731,6 @@ export interface Phase1RuntimeRegistries {
   readonly imageJobProjection: ImageJobProjection;
   readonly videoJobProjection: VideoJobProjection;
   readonly scriptedWorkflowProjection: ScriptedWorkflowProjection;
-  readonly benchmarkProjection: BenchmarkProjection;
   readonly desktopLeaseProjection: DesktopLeaseProjection;
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
   readonly replicaArtifactProjection: ReplicaArtifactProjection;
@@ -868,6 +874,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("provider.catalog-updated@1", 1, ProviderCatalogUpdated)
     .register(PROVIDER_ACP_AGENT_INSTALL_SCRIPTS_RAN, 1, ProviderAcpAgentInstallScriptsRan)
     .register("host-oauth.recorded@1", 1, HostOAuthJournalRecord)
+    .register(CLOUD_DOCUMENT_OPERATION_RECORDED, 1, CloudDocumentOperationRecord)
+    .register(CLOUD_DOCUMENT_CONNECTIONS_UPDATED, 1, CloudDocumentConnectionsUpdated)
     .register("provider-key.recorded@1", 1, ProviderKeyJournalRecord)
     .register("pending-question.deferred@1", 1, PendingQuestionDeferral)
     .register("decision.resolved@1", 1, DecisionResolved)
@@ -1294,6 +1302,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerPersonMemoryEvents(events);
   registerTodoEvents(events);
   registerOctantInstructionsEvents(events);
+  registerReviewFlowsEvents(events);
   registerCanvasExportFolderEvents(events);
   registerCanvasNetworkAccessEvents(events);
   registerCanvasOutsideContentEvents(events);
@@ -1322,7 +1331,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerReplicaMembershipEvents(events);
   registerReplicaStoreSettingsEvents(events);
   registerDesktopLeaseEvents(events);
-  registerBenchmarkEvents(events);
   registerScriptedWorkflowEvents(events);
   registerPullRequestReviewEvents(events);
   registerPullRequestGuideEvents(events);
@@ -1337,7 +1345,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   const imageJobProjection = new ImageJobProjection();
   const videoJobProjection = new VideoJobProjection();
   const scriptedWorkflowProjection = new ScriptedWorkflowProjection();
-  const benchmarkProjection = new BenchmarkProjection();
   const desktopLeaseProjection = new DesktopLeaseProjection();
   const replicaMembershipProjection = new ReplicaMembershipProjection();
   const replicaArtifactProjection = new ReplicaArtifactProjection();
@@ -1352,7 +1359,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     imageJobProjection,
     videoJobProjection,
     scriptedWorkflowProjection,
-    benchmarkProjection,
     desktopLeaseProjection,
     replicaMembershipProjection,
     replicaArtifactProjection,
@@ -1376,7 +1382,6 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(imageJobProjection)
       .register(videoJobProjection)
       .register(scriptedWorkflowProjection)
-      .register(benchmarkProjection)
       .register(desktopLeaseProjection)
       .register(new ZenProjection())
       .register(new AgentProfileProjection())

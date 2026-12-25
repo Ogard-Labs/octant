@@ -50,7 +50,7 @@ export const WORKFLOW_PAUSE_WORDS: Readonly<
   },
   "plan-mode": {
     heading: PAUSE_HEADINGS.answer,
-    explanation: "A thread this run works in is in plan mode, so it cannot act.",
+    explanation: "A thread this run works in has Plan access, so it cannot act.",
   },
   "authority-changed": {
     heading: PAUSE_HEADINGS.permission,

@@ -2531,7 +2531,7 @@ export class ScriptedWorkflowRunDriver {
         });
         return "again";
       case "pause":
-        return this.#pause(run.runId, action.reason, `The step's turn was refused (${reason}).`, {
+        return this.#pause(run.runId, action.reason, "The step's turn was refused.", {
           seq: step.seq,
           attempt: attempt.attempt,
           slot: latest.slot,
@@ -2741,7 +2741,7 @@ export class ScriptedWorkflowRunDriver {
             facts === "authority"
               ? "A fact the workflow was approved with no longer holds."
               : facts === "plan-mode"
-                ? "The step's thread is in Plan."
+                ? "The step's thread has Plan access."
                 : "The step's thread changed since the workflow was approved.",
           );
           return;
@@ -3056,7 +3056,7 @@ export class ScriptedWorkflowRunDriver {
               (message === undefined
                 ? undefined
                 : fitRedactedText(message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES)) ??
-              `The step's turn was refused (${reason}).`,
+              "The step's turn was refused.",
             ...(remainingMs === undefined ? {} : { remainingMs }),
           },
         });

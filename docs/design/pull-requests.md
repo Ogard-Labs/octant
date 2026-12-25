@@ -26,6 +26,22 @@ lost reply during submission leaves the outcome unconfirmed. Read again
 before deciding whether to retry. No automatic retry, forwarded device
 session, credentials, local paths or raw forge response crosses the link.
 
+### Newly skipped tests
+
+Review and merge confirmation name possible new test skips in the available
+diff for the reviewed revision, as one warning
+[notice row](../../DESIGN.md#octantalert) in the panel or the confirmation it
+stands in. Show the file and line alongside each name.
+Look for added, literal JavaScript and TypeScript test or suite declarations
+with `.skip` or an `x` prefix. Discount matching removals in the same file,
+including moves across hunks. Ignore stale evidence. Apply the review's
+display masking before showing names and paths.
+
+This is a hint for the reviewer. Dynamic names, other test frameworks,
+omitted changes and other forms of weakened coverage can go unnoticed.
+Silence gives no assurance about coverage. A notice never changes readiness,
+the confirmed revision or the authority needed to merge.
+
 ### Pull request descriptions
 
 For GitHub, **Suggest title and description** uses the first single-file
@@ -81,13 +97,13 @@ hold for every action in it:
 - **Where.** Only the repository the thread's Project binds, and only a base
   inside that repository.
 - **Whose branch.** A thread owns the branch its checkout works on, the head
-  of its delivery target. It never acts on another thread's branch, and acts
+  of its Git binding. It never acts on another thread's branch, and acts
   on the default or a protected branch only through a merge under the rule below
   or a force-push the person asked for (the forge's own protection still
   applies); a stacked pull
   request may only target
   the branch of the thread or linked thread it stacks on.
-- **Refusals.** Plan mode allows `read`, `list`, `list-linked`, `template`, `unwatch`
+- **Refusals.** Plan access allows `read`, `list`, `list-linked`, `template`, `unwatch`
   and `guide`, and revoked
   forge access refuses every action that reaches the forge. `guide` only reads
   a review guide the host already holds, so Plan allows it. `unwatch` stops the thread's own watch,
@@ -918,7 +934,7 @@ hold for every action in it:
   or body change, a close or a reopen asks the person; outside Strict none
   asks, as Octant's own tools show no card outside Strict (maintainer decision, 2026-12-07). It asks the person in the thread with the exact repository, base, head, draft
   state, title, and body; the answer becomes a one-use approval bound to that
-  command and the delivery target. The prompt shows the whole title and body or
+  command and the Git binding. The prompt shows the whole title and body or
   none of it: text too long for the approval prompt (the 2 KB summary bound) is
   refused rather than shown cut, because an approval never covers text the
   person could not read.
@@ -1652,9 +1668,10 @@ CI or reviewers should be woken, not left polling; maintainer request,
   thread with one provider turn, through the same host path a routine
   follow-up takes, so the thread's own access level and approvals apply. The
   turn states Octant's rules first (never force-push, never rewrite pushed
-  history, merge the base branch instead of rebasing; after a fix the agent
-  may reply to the review thread and resolve it with its ordinary tools) and
-  then the forge's text inside an outside-content block. Before the turn
+  history, never skip, delete or weaken tests to make a check pass, and
+  merge the base branch instead of rebasing). After a fix the agent
+  may reply to the review thread and resolve it with its ordinary tools.
+  The forge's text follows inside an outside-content block. Before the turn
   starts the host records `thread.external-content-ingested@1` on the thread
   (label `pull-request-auto-fix`), so the taint rules apply; when that mark is
   refused, no turn is sent.
@@ -2141,7 +2158,7 @@ activation.
 repository its Project delivers to through one read-only family, offered to
 Code threads on a provider that carries app-managed tools while the GitHub
 integration is effective and the thread's tool constraints allow it. The host
-fixes the repository to the thread's delivery target; no input names a
+fixes the repository to the thread's Git binding; no input names a
 repository, host, endpoint, or flag, and an input field an operation does not
 take is refused rather than ignored.
 

@@ -34,7 +34,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProjectSettingRowSlotContext } from "../projects/ProjectOverviewInspector";
-import { THREAD_DELIVERY_WORDS, threadBoardCardGroup } from "../threadBoard/threadBoardGrouping";
+import { threadBoardCardGroup } from "../threadBoard/threadBoardGrouping";
 import { threadRowState, threadStatusCount } from "../projects/threadRowState";
 import { codeThreadActivity, threadRest } from "../shell/shellModeRouting";
 import { ThreadRenameField } from "../projects/ThreadRenameField";
@@ -192,7 +192,7 @@ export function CodeOverview(props: CodeOverviewProps) {
       <section aria-label="Thread status summary" className="code-overview__summary">
         <article className="code-overview__card code-overview__card--delivery">
           <div>
-            <span className="code-overview__eyebrow">Delivery</span>
+            <span className="code-overview__eyebrow">Branch</span>
             <h2>
               <GitBranch aria-hidden="true" size={16} />
               {thread.deliveryTarget.branchIntent}
@@ -236,7 +236,7 @@ export function CodeOverview(props: CodeOverviewProps) {
             <GitPullRequest aria-hidden="true" size={16} />
             <div>
               <span>Approvals</span>
-              <strong>Review before delivery</strong>
+              <strong>Review requests</strong>
               <p>Approval requests appear when the provider asks.</p>
             </div>
           </article>
@@ -279,7 +279,7 @@ export function CodeOverview(props: CodeOverviewProps) {
                 variant="secondary"
               >
                 <GitBranch aria-hidden="true" size={16} />
-                <span>Open Git delivery</span>
+                <span>Open Git</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   className="code-overview__action-arrow"
@@ -703,7 +703,7 @@ function CodeProjectThreadRow(props: {
  * A thread the navigation carries reads as its sidebar row does
  * (`threadRowState`), so one thread has one word in both places. With no state
  * to show there, the row says the card's group on the Board (Working, Finished,
- * Paused, Done) but never its wait, which is the thread's own live state. A card
+ * Paused, Settled) but never its wait, which is the thread's own live state. A card
  * whose thread the navigation does not carry keeps the Board's reading. Every
  * fact is server-reported, never invented, and every mark, tone and word is the
  * shared state table's.
@@ -821,8 +821,7 @@ function threadAge(
 /**
  * The disclosure carries the facts that are true but rarely the reason to
  * glance at the board: the branch, the full change count, checks, review, why
- * a thread is blocked, paths, the confirmed delivery target and trailing
- * activity.
+ * a thread is blocked, paths and trailing activity.
  * Everything here is still host-reported, only tucked away.
  */
 function detailThreadFacts(
@@ -874,16 +873,12 @@ function detailThreadFacts(
   if (card.recovery.kind === "recovering") {
     facts.push({ label: "Recovery", value: card.recovery.reasons.join(", ") });
   }
-  if (card.blockingReason !== undefined) {
+  if (card.blockingReason !== undefined && card.statusReason !== "delivery-waiting") {
     facts.push({ label: "Blocked", value: card.blockingReason });
   }
   if (card.worktree.kind === "available") {
     facts.push({ label: "Worktree", value: String(card.worktree.path) });
   }
-  facts.push({
-    label: "Delivery",
-    value: `${deliveryOutcomeLabel(card.outcomeKind)} · ${capitalize(THREAD_DELIVERY_WORDS[card.deliverySatisfaction])}`,
-  });
   if (card.childAgents.latestSummary !== undefined) {
     facts.push({ label: "Latest agent", value: card.childAgents.latestSummary });
   }
@@ -1033,19 +1028,6 @@ function CodeProjectQuickStart(props: {
       )}
     </section>
   );
-}
-
-function deliveryOutcomeLabel(kind: CodeBoardCard["outcomeKind"]): string {
-  switch (kind) {
-    case "investigation-result":
-      return "Investigation result";
-    case "local-implementation":
-      return "Local implementation";
-    case "opened-pr":
-      return "Opened pull request";
-    case "merged-pr":
-      return "Merged pull request";
-  }
 }
 
 function capitalize(value: string): string {

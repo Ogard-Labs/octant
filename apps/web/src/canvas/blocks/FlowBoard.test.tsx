@@ -306,9 +306,19 @@ describe("linking flow screens on the board", () => {
     );
     const link = screen.getByRole("button", { name: "Link from Search to Results" });
     expect(link).toHaveAttribute("aria-pressed", "false");
+    // The head its line ends in, by the tone it is painted with.
+    const arrowhead = () => {
+      const marker = link.querySelector("[marker-end]")?.getAttribute("marker-end") ?? "";
+      const id = /url\(#(.+)\)/.exec(marker)?.[1] ?? "";
+      return window.document.querySelector(`marker[id="${id}"]`);
+    };
+    expect(arrowhead()).toHaveAttribute("data-tone", "neutral");
     // A link is chosen from the keyboard as from the pointer.
     fireEvent.keyDown(link, { key: "Enter" });
     expect(link).toHaveAttribute("aria-pressed", "true");
+    // Chosen, its head takes the accent with its line and keeps its size.
+    expect(arrowhead()).toHaveAttribute("data-tone", "accent");
+    expect(arrowhead()).toHaveAttribute("markerUnits", "userSpaceOnUse");
     const panel = screen.getByRole("group", { name: "Link from Search to Results" });
     await user.click(within(panel).getByRole("combobox", { name: "How Play moves to Results" }));
     await user.click(await screen.findByRole("option", { name: "Cut" }));

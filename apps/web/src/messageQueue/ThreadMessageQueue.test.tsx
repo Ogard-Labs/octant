@@ -763,9 +763,7 @@ describe("message queue controls", () => {
           <textarea
             aria-label="Follow-up message"
             defaultValue="Draft"
-            onKeyDown={(event) =>
-              void keys.takeKey(event, { connectionLost: false, sendNow: async () => undefined })
-            }
+            onKeyDown={(event) => void keys.takeKey(event, false)}
           />
           <ThreadMessageQueue queue={queue} onRegisterEditLast={keys.registerEditLast} />
         </>

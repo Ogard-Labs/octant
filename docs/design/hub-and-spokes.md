@@ -807,12 +807,13 @@ otherwise.
   owed as a maintainer check.
   The window also lists every directly paired computer's active Code threads
   under "On your other computers" in the Code sidebar, and what those
-  computers hold for the person in the Code start screen's Needs you card,
+  computers hold for the person in the Inbox and under Needs you on Home,
   each read over that computer's session every 15 seconds while the window
   is visible (slice 15). A row opens its thread in that computer's Code start
-  screen, where it is answered; a computer that stops answering keeps its
-  last rows, marked not connected and not openable, and the Environments
-  filter decides which computers are listed.
+  screen, where it is answered. A computer that stops answering keeps its
+  last rows in the sidebar, marked not connected and not openable, and only
+  its cached titles in the [Inbox](decision-inbox.md#finding-a-decision). The
+  Computer filter decides which computers the sidebar lists.
 
 - **Connections map and watching threads before direct pairing**
   ([decision H37](#decisions); built, maintainer decision 2026-11-28).
@@ -2267,8 +2268,9 @@ outside the agent's data frame. It tells the helper that the sending agent can
 read the reply. The message grants no permission to call tools or share
 private information.
 
-A delegated thread on B belongs to B: it appears in B's sidebar and board, and
-only a person can mark it Done there. A's thread shows the remote child's
+A delegated thread on B belongs to B. It appears in B's sidebar and optional
+Board. B applies its own [settlement rules](workspace.md#thread-visibility-and-completion)
+and retains person-only authority over legacy Done marks. A's thread shows the remote child's
 state as read through B, and cancelling the parent asks B to interrupt the
 child. A's agent reads the child through `octant_agents`: `status` lists the
 helpers its own thread sent, and `wait` on a request id reads B and returns the
@@ -2410,7 +2412,7 @@ checked again immediately before the provider turn starts. The delegating member
 is told the changes are on the thread's own branch on this computer; the
 thread's text stays here. Every active Code Project takes delegated Code work
 (maintainer decision, 2026-12-07). One its person marked as accepting it keeps
-the delivery target they confirmed (the remote, base branch and outcome); any
+the Git remote and base branch; any
 other delivers the delegated branch itself (`local-implementation`), made
 from the checkout's `origin` (else its only remote) and that remote's default
 branch as the clone recorded it, and is refused (`project-unavailable`) when
@@ -2808,7 +2810,7 @@ A peer without note support receives the usual conversation alone.
 Chat keeps its existing import.
 
 On confirmation, build the note locally at no model cost. Include the
-objective and available delivery target, up to 4,000 characters each of
+objective and available Git binding, up to 4,000 characters each of
 the latest instructions and answer, and the current plan. For Code include
 up to 200 distinct changed paths from the reviewed changes and commits
 and the last recorded test verdict. Count new files left behind, running
@@ -3703,7 +3705,7 @@ over instead**, the source offers a handover:
 
 1. **Freeze**, as for a move, journaled as `thread.handover-started@1`.
 2. **Write the note.** The host composes it from the journal: the thread's
-   title and objective or delivery target, the person's latest instructions,
+   title and objective or Git binding, the person's latest instructions,
    the agent's latest answer, the plan or task list, the files changed against
    the branch's base, the last recorded check or test result, the approvals and
    questions the freeze cancelled, and what stays behind (ignored files,
@@ -3713,7 +3715,7 @@ over instead**, the source offers a handover:
    runs past two minutes, the note goes without it. The note is at most
    32 KiB, passes the Secret guard and redaction, and names no absolute path.
    The turn is sent the way a thread hand-off document is: a fresh single-use
-   session on the thread's provider and model, in plan mode, with no tools
+   session on the thread's provider and model, with Plan access, no tools
    and an empty scratch folder, reading the thread's export cut in its prompt,
    so it can change nothing. It runs on Commit and push only, never for the
    preview, and only when the window's request says so; a request that does

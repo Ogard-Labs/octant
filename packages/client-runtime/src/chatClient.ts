@@ -106,7 +106,7 @@ export interface ChatClient {
 
 export class ChatClientFailure extends Error {
   readonly category: ChatFailure["category"];
-  /** The HTTP status when the host answered with one the client could not read as a failure. */
+  /** The HTTP status the host answered with; absent when it gave no answer the client could read. */
   readonly status: number | undefined;
 
   constructor(failure: ChatFailure, status?: number) {
@@ -413,7 +413,7 @@ async function readResponse<T>(response: Response, decode: (value: unknown) => T
   }
   if (!response.ok) {
     try {
-      throw new ChatClientFailure(decodeHostAnswer(ChatFailure)(body));
+      throw new ChatClientFailure(decodeHostAnswer(ChatFailure)(body), response.status);
     } catch (error) {
       if (error instanceof ChatClientFailure) throw error;
       throw malformedResponse();
@@ -442,7 +442,7 @@ async function rejectFailure(response: Response): Promise<never> {
   let body: unknown;
   try {
     body = await response.json();
-    throw new ChatClientFailure(decodeHostAnswer(ChatFailure)(body));
+    throw new ChatClientFailure(decodeHostAnswer(ChatFailure)(body), response.status);
   } catch (error) {
     if (error instanceof ChatClientFailure) throw error;
     throw malformedResponse();

@@ -43,9 +43,7 @@ export function workflowTriggerLabel(trigger: Choice["trigger"]): string {
     case "integration-event":
       return trigger.sourceLabel ?? trigger.integrationId;
     case "thread-finished":
-      return trigger.condition === "done"
-        ? "When a thread is marked Done"
-        : "When a thread finishes";
+      return trigger.condition === "done" ? "When a thread is settled" : "When a turn finishes";
   }
 }
 
@@ -344,8 +342,8 @@ export function WorkflowTriggerFields(props: {
                 aria-label="Finish condition"
                 onValueChange={setCondition}
                 options={[
-                  { id: "turn-finished", label: "Finishes working" },
-                  { id: "done", label: "Marked Done" },
+                  { id: "turn-finished", label: "Turn finishes" },
+                  { id: "done", label: "Thread settles" },
                 ]}
                 value={condition}
               />

@@ -3738,7 +3738,7 @@ describe("Codex execution authority and approvals", () => {
     await Effect.runPromise(Scope.close(scope, Exit.void));
     expect(Exit.isFailure(started)).toBe(true);
     expect(String(Exit.isFailure(started) ? Cause.pretty(started.cause) : "")).toContain(
-      "Plan can't run Codex on devbox",
+      "Plan access can't run Codex on devbox",
     );
     expect(f.calls.find(({ method }) => method === "thread/start")).toBeUndefined();
   });

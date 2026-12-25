@@ -360,9 +360,9 @@ it("starts in the chosen repository through the shared picker with no mode switc
         )
         ?.click(),
     );
-    // Where it starts and what it works toward stand on the page, before Send.
     expect(element("mobile-new-thread-workspace")?.textContent).toContain("New worktree");
-    expect(element("mobile-new-thread-outcome")?.textContent).toContain("Outcome from message");
+    expect(element("mobile-new-thread-outcome")).toBeNull();
+    expect(element("mobile-new-thread-check")).not.toBeNull();
 
     const input = element("mobile-composer-input") as HTMLTextAreaElement;
     await act(async () => {
@@ -378,28 +378,24 @@ it("starts in the chosen repository through the shared picker with no mode switc
     const sent = createCode.mock.calls[0]?.[0] as {
       readonly workspace?: string;
       readonly outcomeKind?: string;
-      readonly confirmDeliveryTarget: (proposal: object) => Promise<object | undefined>;
+      readonly reviewCheckout: (proposal: object) => Promise<object | undefined>;
     };
-    // The Project's own habit and an outcome read from the message stand
-    // until the person chooses otherwise.
     expect(sent.workspace).toBeUndefined();
     expect(sent.outcomeKind).toBeUndefined();
     await expect(
-      sent.confirmDeliveryTarget({
+      sent.reviewCheckout({
         branchIntent: "mobile-60000000",
         remoteName: "origin",
         proposedBaseRepository: "octocat/octant",
         proposedBaseBranch: "main",
-        suggestedOutcomeKind: "local-implementation",
         workspace: "managed-worktree",
         boundRoot: "/repos/octant",
       }),
     ).resolves.toMatchObject({
       branchIntent: "mobile-60000000",
       proposedBaseRepository: "octocat/octant",
-      outcomeKind: "local-implementation",
     });
-    expect(element("mobile-code-delivery-confirm")).toBeNull();
+    expect(element("mobile-code-checkout-confirm")).toBeNull();
     expect(opened).toHaveBeenCalledWith(made);
   } finally {
     act(() => root.unmount());

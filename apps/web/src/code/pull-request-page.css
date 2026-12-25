@@ -926,6 +926,11 @@
   margin-top: var(--oct-space-3);
 }
 
+/* A code block's own zero margin has the same weight and loads later. */
+.pr-detail__prose > * + .code-block {
+  margin-top: var(--oct-space-3);
+}
+
 .pr-detail__prose :is(ul, ol) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

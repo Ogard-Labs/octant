@@ -126,7 +126,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { Check, FileText, Folder, X } from "../ui/icons";
+import { FileText, Folder, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -148,12 +148,6 @@ import {
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
-import {
-  declineWaitingApprovals,
-  textOnlyPrompt,
-  type ApprovalDecline,
-  type WaitingApprovalsDeclined,
-} from "@octant/client-runtime";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "../code/ThreadBackgroundWork";
 import {
@@ -1114,6 +1108,8 @@ async function consumeWorkTurnStream(input: {
   readonly afterSequence: number;
   readonly signal: AbortSignal;
   readonly active: () => boolean;
+  readonly officeOpen: () => boolean;
+  readonly recovering: (lost: boolean) => void;
   readonly apply: (frame: WorkTurnStreamFrame) => void;
   readonly replace: (snapshot: WorkNewestTurns) => void;
 }): Promise<void> {
@@ -1152,24 +1148,49 @@ async function consumeWorkTurnStream(input: {
       text: delta.text,
     });
   };
+  let interrupted = false;
+  const interrupt = () => {
+    if (!input.officeOpen()) return;
+    interrupted = true;
+    input.recovering(true);
+  };
+  const resume = () => {
+    if (!interrupted) return;
+    interrupted = false;
+    input.recovering(false);
+  };
+  const recover = async () => {
+    const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
+    if (!input.active() || input.signal.aborted) return false;
+    // The replaced snapshot is the authority. Pending deltas belong to the
+    // stream it replaces.
+    pending = undefined;
+    clearBeat();
+    input.replace(snapshot);
+    cursor = snapshot.liveCursor;
+    resume();
+    return true;
+  };
   try {
     while (input.active() && !input.signal.aborted) {
+      let replaced = false;
       try {
+        // Resuming at the current cursor on an idle thread yields no frame.
+        // Only the local Office editor needs a snapshot after a dropped stream.
+        // Other consumers can keep resuming from their last live cursor.
+        if (interrupted && !input.officeOpen()) resume();
+        if (interrupted && !(await recover())) return;
         let received = false;
         for await (const frame of input.client.subscribe(input.threadId, cursor, input.signal)) {
           if (!input.active() || input.signal.aborted) return;
-          received = true;
           if (frame.kind === "snapshot-required") {
-            const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
-            if (!input.active() || input.signal.aborted) return;
-            // The replaced snapshot is the authority; pending deltas belong
-            // to the stream it replaces.
-            pending = undefined;
-            clearBeat();
-            input.replace(snapshot);
-            cursor = snapshot.liveCursor;
+            interrupt();
+            if (!(await recover())) return;
+            replaced = true;
+            received = true;
             break;
           }
+          received = true;
           cursor = frame.sequence;
           if (frame.kind === "response-delta") {
             if (String(frame.requestId) !== streamedRequest) {
@@ -1219,6 +1240,7 @@ async function consumeWorkTurnStream(input: {
         if (!input.active() || input.signal.aborted) return;
         retryMs = Math.min(retryMs * 2, 2_000);
       }
+      if (!replaced && input.active() && !input.signal.aborted) interrupt();
       await waitForWorkStreamReconnect(input.signal, retryMs);
     }
   } finally {
@@ -1264,16 +1286,6 @@ function withoutHostTools(props: WorkThreadWorkspaceProps): WorkThreadWorkspaceP
     providerGroups: serverCodeThreadProviderGroups(props.providerGroups ?? [], "work"),
   };
 }
-
-/** Shown when a message sent now could not decline the approvals it found. */
-const APPROVALS_NOT_DECLINED =
-  "A waiting approval could not be declined, or a new one arrived, so this message was not sent. It is kept here.";
-/** Shown when the draft changed while the waiting approvals were declined. */
-const DRAFT_CHANGED_WHILE_DECLINING =
-  "The waiting approvals were declined, but the message changed meanwhile, so it was not sent. Send it again when it is ready.";
-/** Shown when a queued message the agent took as a reason could not leave the queue. */
-const DELIVERED_STILL_QUEUED =
-  "The agent already has this message as its reason. Remove it from the queue so it is not sent again.";
 
 export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
@@ -1412,6 +1424,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const officeOpen = useRef(false);
+  // Other reads share errorMessage. Only a fresh transcript snapshot can
+  // establish recovery for an open local document.
+  const [recoveringTranscript, setRecoveringTranscript] = useState<WorkThreadId>();
   // Retry now restarts the transcript read instead of waiting out its back-off.
   const [reloadToken, setReloadToken] = useState(0);
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
@@ -1948,75 +1964,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     return true;
   };
 
-  // A message sent now declines the approvals the stack shows, read again
-  // after its declines to see whether a new one arrived. Held in a ref so the
-  // send path reads the requests as they are when it runs.
-  const pendingRequestsRef = useRef(pendingRequests);
-  pendingRequestsRef.current = pendingRequests;
-  const declineForMessageRef = useRef<
-    (reason: string | undefined) => Promise<WaitingApprovalsDeclined>
-  >(async () => "none");
-  declineForMessageRef.current = (reason) =>
-    declineWaitingApprovals({
-      waiting: () =>
-        readOnly || props.requestClient === undefined
-          ? []
-          : pendingRequestsRef.current.flatMap((request) =>
-              request.status === "pending" && request.detail.kind === "approval"
-                ? [
-                    {
-                      id: String(request.requestId),
-                      takesReason: request.detail.answers?.reason === true,
-                    },
-                  ]
-                : [],
-            ),
-      reason,
-      decline: async (approval, declineReason): Promise<ApprovalDecline> => {
-        const request = pendingRequestsRef.current.find(
-          (candidate) => String(candidate.requestId) === approval.id,
-        );
-        // Answered meanwhile, here or elsewhere: nothing is left to decline.
-        if (request === undefined) return "not-delivered";
-        const answered = await resolveWorkRequest(
-          request,
-          { kind: "approval", approved: false },
-          declineReason === undefined ? {} : { declineReason },
-        );
-        if (answered === false) return false;
-        return answered.declineReason === "delivered" ? "delivered" : "not-delivered";
-      },
-    });
-  // Send now on a queued message declines the waiting approvals first, as a
-  // message sent now from the composer does; one the agent took as its
-  // reason leaves the queue instead of being sent again.
-  const sendingQueuedNow = useRef(false);
-  const sendQueuedNow = async (messageId: string) => {
-    // One Send now at a time: a second press would decline the same
-    // approvals again.
-    if (sendingQueuedNow.current) return;
-    sendingQueuedNow.current = true;
-    try {
-      const item = messageQueue.snapshot?.items.find((entry) => entry.messageId === messageId);
-      const declined = await declineForMessageRef.current(
-        item?.payload === undefined ? undefined : textOnlyPrompt(item.payload),
-      );
-      if (declined === "refused") {
-        setStatus(APPROVALS_NOT_DECLINED);
-        return;
-      }
-      const changed = await messageQueue.change(
-        declined === "delivered" ? { kind: "remove", messageId } : { kind: "send-now", messageId },
-      );
-      // The agent has the words already; left queued, they would reach it twice.
-      if (declined === "delivered" && changed === "refused") {
-        setStatus(DELIVERED_STILL_QUEUED);
-      }
-    } finally {
-      sendingQueuedNow.current = false;
-    }
-  };
-
   const dismissWorkRequest = useCallback(
     async (request: WorkRequest) => {
       const requestClient = props.requestClient;
@@ -2513,6 +2460,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               const permanentlyRefused =
                 error instanceof WorkTurnClientFailure && error.status >= 400 && error.status < 500;
               if (!changeDriven || permanentlyRefused) throw error;
+              setRecoveringTranscript(props.threadId);
               setErrorMessage(WORK_TRANSCRIPT_RECONNECTING_MESSAGE);
               await waitUntilDocumentVisible(streamAbort.signal);
               if (streamAbort.signal.aborted) return;
@@ -2521,6 +2469,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             }
           }
           if (cancelled || requestGeneration !== transcriptGeneration.current) return;
+          setRecoveringTranscript(undefined);
           setErrorMessage((current) =>
             current === WORK_TRANSCRIPT_RECONNECTING_MESSAGE ? undefined : current,
           );
@@ -2533,6 +2482,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               afterSequence: transcript.liveCursor,
               signal: streamAbort.signal,
               active: () => !cancelled && requestGeneration === transcriptGeneration.current,
+              officeOpen: () => officeOpen.current,
+              recovering: (lost) => setRecoveringTranscript(lost ? props.threadId : undefined),
               apply: (frame) => {
                 setTurns((current) => applyWorkTurnStreamFrame(current, frame));
                 setRetries((current) => applyWorkRetryFrame(current, frame));
@@ -2769,6 +2720,33 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       setBrowserApprovalBusy(false);
     }
   };
+
+  /** Save the thread's choice of its agents' model under its current version. */
+  const changeHelperModel = useCallback(
+    async (helperModel: WorkThread["helperModel"]) => {
+      if (thread === undefined) return;
+      setErrorMessage(undefined);
+      try {
+        const result = await props.threadClient.execute({
+          kind: "set-work-thread-helper-model",
+          threadId: thread.id,
+          expectedVersion: thread.version,
+          ...(helperModel === undefined ? {} : { helperModel }),
+        });
+        if (!("kind" in result) || result.kind !== "thread-updated") {
+          setErrorMessage("The agents' model could not be saved.");
+          return;
+        }
+        setThread(result.thread);
+        props.onThreadUpdated?.(result.thread);
+      } catch (error) {
+        setErrorMessage(
+          error instanceof Error ? error.message : "The agents' model could not be saved.",
+        );
+      }
+    },
+    [props.threadClient, thread],
+  );
 
   const changeProvider = useCallback(
     async (selection: {
@@ -3076,46 +3054,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             await discardUploadedAttachments();
             return false;
           }
-          // A message going into a paused or held queue is not sent now: the
-          // queue keeps it, so it declines nothing.
-          const queueHeld =
-            messageQueue.snapshot?.paused === true ||
-            messageQueue.snapshot?.holdReason !== undefined;
-          if (timing !== "next-turn" && !queueHeld) {
-            const textOnly =
-              orderedAttachmentIds.length === 0 &&
-              threadMentionIds.length === 0 &&
-              fileMentionPaths.length === 0 &&
-              sideChatReturns.length === 0 &&
-              extensionSelections.length === 0 &&
-              desktopDestination.selectionForSend === undefined &&
-              continuation.policy !== "text-only";
-            const declined = await declineForMessageRef.current(textOnly ? promptText : undefined);
-            if (currentThreadKeyRef.current !== sendingThreadId) {
-              await discardUploadedAttachments();
-              return false;
-            }
-            const unchanged = composerDraft.revisionFor(sendingThreadId) === draftRevision;
-            if (declined === "delivered") {
-              // The host journaled the message on the asking turn already.
-              retireStashRecovery?.();
-              continuation.reset();
-              if (unchanged) {
-                composerDraft.clear();
-                threadMentions.clear();
-                fileMentions.clear();
-                extensionDraft.clear();
-              }
-              return true;
-            }
-            if (declined === "refused" || (declined === "declined" && !unchanged)) {
-              await discardUploadedAttachments();
-              setStatus(
-                declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
-              );
-              return false;
-            }
-          }
           const result = await messageQueue.enqueue(
             {
               mode: "work",
@@ -3353,39 +3291,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     ],
   );
 
-  const confirmCompletion = useCallback(async () => {
-    if (
-      thread === undefined ||
-      completing ||
-      thread.lifecycle !== "active" ||
-      thread.completionConfirmed === true
-    ) {
-      return;
-    }
-    setCompleting(true);
-    setErrorMessage(undefined);
-    setToolCatalogHandoffRequired(false);
-    setStatus(undefined);
-    try {
-      const result = await props.threadClient.execute({
-        kind: "confirm-work-thread-completion",
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        deliveryTarget: thread.title,
-      });
-      if (!("kind" in result) || result.kind !== "thread-completion-confirmed") {
-        setErrorMessage("This thread could not be marked Done.");
-        return;
-      }
-      setThread(result.thread);
-      props.onThreadUpdated?.(result.thread);
-    } catch {
-      setErrorMessage("This thread could not be marked Done. Try again.");
-    } finally {
-      setCompleting(false);
-    }
-  }, [completing, props.threadClient, thread]);
-
   const reopenCompleted = useCallback(async () => {
     if (thread === undefined || completing) return;
     if (thread.completionConfirmed !== true && thread.completedAt === undefined) return;
@@ -3478,7 +3383,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     if (mention.handleKeyDown(event)) return;
     if (fileMentions.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
-    if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    if (queueKeys.takeKey(event, connectionLost)) return;
     if (sendKeys.sendsAndGoesNext(event)) {
       event.preventDefault();
       // Only once the host has accepted the message: a refusal keeps the
@@ -3621,35 +3526,26 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     canvasesByRow: canvasesByTurnRow(canvasPlacement),
   });
 
-  // What the old "Task actions" menu offered, now a group of the add menu.
   const taskActions: ReadonlyArray<ComposerThreadAction> =
-    thread?.lifecycle === "active" && !completionLocked
-      ? [
-          {
-            label: "Mark done",
-            icon: <Check aria-hidden="true" size={16} />,
-            disabled: completing || providerChanging || creating,
-            onSelect: () => void confirmCompletion(),
-          },
-          ...(thread.documentDelivery === "native-artifacts"
-            ? [
-                {
-                  label: "Use Canvas instead of Claude artifacts",
-                  disabled: deliveryChanging,
-                  onSelect: () => void changeDocumentDelivery("canvas"),
-                },
-              ]
-            : artifactsChoosable
-              ? [
-                  {
-                    label: "Use Claude artifacts instead of Canvas",
-                    disabled: deliveryChanging,
-                    onSelect: () => setConfirmArtifacts(true),
-                  },
-                ]
-              : []),
-        ]
-      : [];
+    thread?.lifecycle !== "active" || completionLocked
+      ? []
+      : thread.documentDelivery === "native-artifacts"
+        ? [
+            {
+              label: "Use Canvas instead of Claude artifacts",
+              disabled: deliveryChanging,
+              onSelect: () => void changeDocumentDelivery("canvas"),
+            },
+          ]
+        : artifactsChoosable
+          ? [
+              {
+                label: "Use Claude artifacts instead of Canvas",
+                disabled: deliveryChanging,
+                onSelect: () => setConfirmArtifacts(true),
+              },
+            ]
+          : [];
 
   const sideChatNotice = sideChatDraftNotice({
     count: composerDraft.sideChatReturns.length,
@@ -3859,10 +3755,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     input: textareaRef,
     projectId: thread?.projectId,
     checkoutId: undefined,
+    reconnecting: recoveringTranscript === props.threadId,
+    // A running turn keeps its admitted level even when the next turn's
+    // default changes. Plan records both shell and Git as denied.
+    canEditOffice: thread?.access !== "plan" && stoppableTurn?.capabilities.shell !== "denied",
+    officeOpen,
     enabled:
       !readOnly &&
       !completionLocked &&
-      !connectionLost &&
       !anotherComputer &&
       !serverWorkProject &&
       thread?.id === props.threadId &&
@@ -4660,7 +4560,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   connectionLost={connectionLost}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
-                  sendNow={sendQueuedNow}
                   showUnavailable={queueFollowUp}
                 />
               </>
@@ -4917,7 +4816,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             }
             row={{
               attach:
-                props.turnClient === undefined && taskActions.length === 0 ? undefined : (
+                // Thread info registers its own menu action even without a file client.
+                props.turnClient === undefined &&
+                (thread?.lifecycle !== "active" || completionLocked) ? undefined : (
                   <ComposerAttachButton
                     busy={creating || completionLocked}
                     refusedReason={
@@ -4993,11 +4894,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 thread === undefined ? null : (
                   <ComposerModelPicker
                     threadId={String(thread.id)}
-                    benchmarkScope={
-                      thread.projectId === undefined
-                        ? undefined
-                        : { kind: "work", projectId: thread.projectId }
-                    }
+                    projectScope={{ mode: "work", projectId: thread.projectId }}
                     ariaLabel="Provider and model"
                     disabled={providerChanging || creating}
                     locked={completionLocked}
@@ -5027,6 +4924,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       });
                     }}
                     onSelect={changeProvider}
+                    // A coordinator and a worker keep no choice of their
+                    // own: their agents follow model roles. Worker cards
+                    // are given only to a coordinator's thread.
+                    agentsChoice={
+                      thread.coordinatorThreadId !== undefined ||
+                      props.coordinatorWorkers !== undefined
+                        ? undefined
+                        : { choice: thread.helperModel, onChange: changeHelperModel }
+                    }
                     {...(props.onOpenSettings === undefined
                       ? {}
                       : { onOpenSettings: props.onOpenSettings })}

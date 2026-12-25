@@ -1354,6 +1354,9 @@
 }
 
 .canvas-block__chart-data summary {
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding: var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
   cursor: default;
 }
 
@@ -2440,6 +2443,12 @@
   margin-bottom: var(--oct-space-2);
 }
 
+/* Copy data stands on the fields' line: the row keeps to its top for the
+   opened Columns list, and a shorter button's words stood above theirs. */
+.canvas-block__table-toolbar > button {
+  min-height: round(2rem, 2px);
+}
+
 .canvas-block__table-filter {
   flex: 1 1 160px;
   min-width: 0;
@@ -2969,6 +2978,12 @@
   margin: 0;
   color: var(--oct-danger-fg);
   font-size: var(--oct-text-xs);
+}
+
+/* A plan has no inset of its own, so its row alerts start at its edge. */
+
+.canvas-plan .callout--row {
+  padding: 0;
 }
 
 .canvas-plan [data-status="doing"] .canvas-plan__task-mark {
@@ -4640,9 +4655,15 @@
   stroke-dasharray: 4 3;
 }
 
+/* A name keeps the edge label's halo, so a line that crosses it never strikes
+   out a letter. */
+
 .canvas-block__diagram-group text {
   fill: var(--oct-muted);
   font-size: var(--oct-text-xs);
+  stroke: var(--oct-bg);
+  stroke-width: 3;
+  paint-order: stroke;
 }
 
 /* A toned group is a region: a faint wash of its tone inside a solid edge,
@@ -4656,6 +4677,7 @@
 
 .canvas-block__diagram-group[data-tone] text {
   fill: var(--oct-fg-2);
+  stroke: color-mix(in oklab, var(--canvas-diagram-tone) 9%, var(--oct-bg));
 }
 
 .canvas-block__diagram-group[data-tone="neutral"] {
@@ -8803,10 +8825,22 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
    bar's tint ran under the digits ("-8.0%" read through it) and a long value
    ran into its bar. The track is faint, so a short bar still reads against
    the room it could fill, and a bar below zero runs left of zero's place in
-   it; the bar's colour comes inline from the shared scale roles. */
+   it; the bar's colour comes inline from the shared scale roles. The value
+   keeps the room of its column's longest one, so the tracks of a column are
+   one length and its bars one scale; a column too narrow for that keeps the
+   bar's own least room first. */
 .canvas-spreadsheet__barred {
+  --canvas-sheet-bar-least: var(--oct-space-4);
   display: grid;
-  grid-template-columns: minmax(var(--oct-space-4), 1fr) auto;
+  grid-template-columns:
+    minmax(var(--canvas-sheet-bar-least), 1fr)
+    minmax(
+      min(
+        var(--canvas-sheet-bar-value, 0px),
+        100% - var(--canvas-sheet-bar-least) - var(--oct-space-2)
+      ),
+      auto
+    );
   align-items: center;
   gap: var(--oct-space-2);
 }

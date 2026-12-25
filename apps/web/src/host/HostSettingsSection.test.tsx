@@ -649,6 +649,7 @@ describe("HostSettingsSection", () => {
 
     const stop = await screen.findByRole("button", { name: "Stop service" });
     expect(stop).toHaveAttribute("data-variant", "destructive");
+    expect(stop).toHaveTextContent("Stop…");
     await user.click(stop);
     const dialog = screen.getByRole("dialog", { name: "Stop the background service?" });
     expect(dialog).toHaveTextContent(
@@ -935,6 +936,7 @@ describe("HostSettingsSection", () => {
     );
     const purge = await screen.findByRole("button", { name: "Purge thread history" });
     expect(purge).toHaveAttribute("data-variant", "destructive");
+    expect(purge).toHaveTextContent("Purge…");
     await user.click(purge);
     const computer = screen.getByRole("dialog", {
       name: "Purge expired threads on this computer?",

@@ -7,6 +7,7 @@ import type { HostUpdateManagementSnapshot } from "@octant/contracts/host-update
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { HostUpdateManagementPanel } from "./HostUpdateManagementPanel";
 import { makeSnapshot } from "./hostUpdateManagement.test-support";
 
@@ -41,6 +42,65 @@ function makeClient(snapshot: HostUpdateManagementSnapshot): HostUpdateClient {
 }
 
 describe("HostUpdateManagementPanel", () => {
+  it("masks host details across inspection, history and a refused update without changing requests", async () => {
+    const base = makeSnapshot();
+    const snapshot = makeSnapshot({
+      availableVersion: "0.3.0",
+      capabilities: { ...base.capabilities, skipReason: "Managed by Hawthorn." },
+      rollbackCandidate: {
+        version: "0.1.0",
+        storeVersion: 1,
+        compatible: false,
+        reason: "Restore the backup on Willow.",
+      },
+      history: base.history.map((entry) => ({ ...entry, fromVersion: "person@example.test" })),
+    });
+    const client = makeClient(snapshot);
+    const detail = "Hawthorn reported a failure on Willow at 192.0.2.77.";
+    vi.mocked(client.update).mockResolvedValueOnce({
+      state: "refused",
+      hostKind: "headless",
+      fromVersion: "0.2.0",
+      message: detail,
+    });
+    const panel = (enabled: boolean) => (
+      <SettingsDisplayMaskContext.Provider value={{ enabled }}>
+        <HostUpdateManagementPanel client={client} hostId="private-host-id" hostLabel="Hawthorn" />
+      </SettingsDisplayMaskContext.Provider>
+    );
+    const { container, rerender } = render(panel(true));
+    const privateText = /private-host-id|Hawthorn|Willow|person@|192\.0\.2/;
+    expect(container.innerHTML).not.toMatch(privateText);
+    const apply = await screen.findByRole("button", { name: "Update to 0.3.0" });
+    expect(
+      screen.getByRole("group", { name: "Paired computer setting" }),
+    ).toHaveAccessibleDescription(/Octant 0\.2\.0/);
+    expect(container.innerHTML).not.toMatch(privateText);
+    fireEvent.click(screen.getByText("Recent update history (1)"));
+    expect(screen.getByRole("listitem")).toHaveTextContent("•••• → 0.2.0");
+    fireEvent.click(apply);
+    await screen.findByText("Could not start update.");
+    expect(client.update).toHaveBeenCalledWith({
+      action: "start",
+      requestId: expect.any(String),
+      expectedCurrentVersion: "0.2.0",
+      targetVersion: "0.3.0",
+      ring: "stable",
+      drain: { kind: "wait", minutes: 10 },
+    });
+    expect(container.innerHTML).not.toMatch(privateText);
+    rerender(panel(false));
+    expect(screen.getByRole("group", { name: "Hawthorn setting" })).toBeVisible();
+    expect(screen.getByText(detail)).toBeVisible();
+    expect(screen.getByText("Managed by Hawthorn.")).toBeVisible();
+    expect(screen.getByText("Restore the backup on Willow.")).toBeVisible();
+    expect(screen.getByRole("listitem")).toHaveTextContent("person@example.test → 0.2.0");
+    rerender(panel(true));
+    expect(container.innerHTML).not.toMatch(privateText);
+    expect(client.inspect).toHaveBeenCalledTimes(2);
+    expect(client.update).toHaveBeenCalledOnce();
+  });
+
   it("loads snapshot, saves policy changes, and triggers update and rollback", async () => {
     const user = userEvent.setup();
     const client = makeClient(makeSnapshot());

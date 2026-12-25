@@ -1150,7 +1150,8 @@ and the envelope, refused every sheet with a cell.
   negative value runs back from the zero line in the diverging colour; a range
   with no two different values draws none. A bar has a faint track of its own
   beside its value, which stays set to the right at full contrast: no bar ever
-  covers a number.
+  covers a number. The track keeps room for the column's longest value, so
+  every bar in a column is drawn at one scale.
 - **Cell formats.** From Canvas schema version 55 a sheet's `cellFormats` (up
   to 32) each read a range of its own sheet, such as `B2` or `B2:D9`, within
   the 52 columns and 1,000 rows a sheet holds, in a
@@ -1288,8 +1289,7 @@ are typed values — a clipped label, callouts drawn over each other, a legend
 over its row, an empty series, and ink below its contrast target — so a
 build reports them whether or not a browser rendered the picture. The picture is
 a screenshot of the web app's own Canvas renderer: the host's headless Chromium,
-found through the same executable list the browser runtime and the Canvas
-browser smokes use, loads the Canvas preview page built with the web assets
+shared with the Browser runtime, loads the Canvas preview page built with the web assets
 (`apps/web/canvas-preview.html`, built into `dist/canvas-preview/`), which draws
 the version with the same blocks and stylesheet the thread uses, in the chosen
 theme and at the chosen width. The host writes the document into that page as
@@ -1368,9 +1368,11 @@ nothing arrives. Whether a model
 accepts images is read from its own input modalities, the same signal the
 computer-use screenshots use; there is no separate provider capability for
 images in a tool result.
-The signed desktop app bundles the `playwright-core` driver but no browser
-binary, so it resolves Chromium from the host's installed browsers. On a host
-with none, `preview` is warnings-only, and the user guide says so.
+The desktop app and headless host bundle the Playwright driver. Preview,
+visual publication and picture export use the same
+[on-demand Chromium setup](browser-agent-tool.md#headless-chromium-setup)
+as headless tabs. The host finishes setup before starting the drawing timer.
+If Chromium is unavailable, `preview` still returns layout warnings.
 
 `read` and `preview` reach any Canvas of the reader's Project by id, so both
 carry its outside-content mark to the reader. After the Canvas is read or the
@@ -1386,6 +1388,11 @@ carry no marker, so a thread that reads one with its own file tools is not
 marked, as for any file a marked thread writes; this residual is kept on
 purpose, because a file tool cannot tell a mirror from any other file.
 Chat marks a reader by this same rule, not on every Canvas tool result.
+The dock and transcript share a reference card read while open on the same
+client, mode, Project and thread. A settled turn refreshes both, even if the
+opening read is still in flight. The latest read wins. Release the result
+when the last reader leaves.
+
 A thread reference card reports the effective presentation and the first
 version's time (`canvasCreatedAt`). A Canvas that has outgrown the bound, by a
 revision or a person's edit, is listed as `sidebar`.
@@ -2029,15 +2036,16 @@ carries a link handle just past its right side, at the height its links
 leave from. It is hidden until the pointer is over its screen or the screen
 holds focus, stays while its Link here choice is open, and always shows on
 a device whose pointer cannot hover, such as a touch screen
-(`hover: none`). Dragged onto another screen and released, it
+(`hover: none`). While a link is being drawn, every screen it could end on
+carries a dashed mark and its own handle is hidden. Dragged onto another screen and released, it
 writes a link from one to the other; pressed, or reached from the keyboard,
 it offers Link here on every other screen, focus moves to the first, and Esc
 ends the choice and returns to the handle. The board writes a screen-level
 edge named by the first free `link-<n>`, or chooses the flow's own plain
 link between the two screens rather than writing a second; a hotspot's link
 is written where the hotspot lives, in its mockup or design frame. Each link
-is a control: chosen with a click or Enter, it draws in the accent, and a row
-under the board names it and offers **Moves in with** Cut, Fade, or Push (a
+is a control: chosen with a click or Enter, its line and arrowhead draw in
+the accent, and a row under the board names it and offers **Moves in with** Cut, Fade, or Push (a
 cut writes no `transition`) and Remove link; Esc lets it go. The write is the
 person's whole-document revision (`canvas-document-revise`), which the
 policy admits as any person's edit and refuses whole, before anything is
@@ -2706,8 +2714,11 @@ Checklist, Board, Timeline and Gantt. It does not change the saved view.
 Opening it refreshes version history. The block ID, full version ID and
 sequence identify the selection. Only a saved version matching the current
 ID and sequence can show readiness. Pending edits, an unverified history
-or an older version withhold it. Following a different version ends the
-preview until the person selects it again.
+or an older version withhold it. Following a different version or losing
+the verified checkout ends the preview until the person selects it again.
+An older version, an unverified history, a changed plan and a plan over the
+limits are each said in a row alert that asks for attention, not in the red
+of a failure. The unverified history carries **Check again**.
 
 The preview uses the Canvas graph check and dependency order. It also rejects
 repeated prerequisites and applies the [reviewed plan limits](agent-runs.md#delegate-or-run-a-reviewed-plan)
@@ -2719,10 +2730,19 @@ the excess and asks for a smaller plan. Canvas still accepts 256 tasks and
 Each row shows its task ID, title, owner when given, dependencies and readiness.
 Only a to-do task whose prerequisites are all done counts as ready. A blocked
 task holds dependent to-do tasks, including through other blocked tasks.
-Doing and done stay distinct and never count as new starts. The estimate of
-how many could start together assumes three workers. It checks no provider,
-access, spend or capacity, starts no work and records no run. The checklist's
-**Start** still opens a draft.
+Doing and done stay distinct and never count as new starts.
+
+**Agents at once** estimates how many ready tasks could start together.
+Each preview opens at three. Choose one to eight with the keyboard or pointer.
+The first ready tasks in the displayed dependency order fit the limit. The
+remaining ready tasks would queue for an Agent. A task waiting on unfinished
+prerequisites names them and takes no slot. Changing the limit updates the
+rows and announces the new counts. The choice belongs only to this preview
+of this block and version. It changes no saved data or settings.
+
+The estimate checks no provider, access, spend or live capacity. It starts
+no work, incurs no charges and records no run. The checklist's **Start**
+still opens a draft.
 
 ## Choice block
 
@@ -3893,8 +3913,8 @@ that version and block, as one asset named `image`, under the window
 authorization `get` runs and the version's own provenance. A generated image
 resolves only when the image job's thread belongs to the Canvas's Project, or
 is the Canvas's own thread when a Chat thread owns it. A kept copy and a
-capture are refused in Chat (`image-source-refused`), and a design never names
-a kept copy (`design-asset-refused`). The definition holds only the reference,
+capture are refused in Chat (`image-source-refused`). Among designs, only a
+published inline document can name a kept copy (`design-asset-refused`). The definition holds only the reference,
 so a replayed version keeps it and a reader is asked again each time the block
 is drawn. The image is named on the block rather than in the source manifest
 because a manifest entry names a Project, and a Canvas its Chat thread owns
@@ -4358,7 +4378,7 @@ requests as `{ request }` payloads of six kinds: `read-resource` (from
 `save-files` (`ui/download-file`, embedded text or bytes or a resource
 address per file), `open-link` (`ui/open-link`) and `display-mode`
 (`ui/request-display-mode`); its `ui/initialize` names the matching host
-capabilities, and offers only the inline mode on the phone. The wire method
+capabilities and offers inline and full-screen modes on every client. The wire method
 names stop at the adapter. It answers every other request "not
 supported". The host decides each call
 ([Connectors: connector apps](connectors.md#connector-apps)). Its policy is the running policy with
@@ -5323,6 +5343,74 @@ with the Canvas client, not with the window
 ([Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets)).
 This changes loading only, not Canvas authority or validation.
 
+## Choosing a visual reply
+
+Use a chart or diagram to explain a result inline. For a comparison with
+controls, a calculator or a mockup, preview and render self-contained HTML
+with `octant_html` when available. An interactive connector app stays with
+its tool result and uses the [connector rules](connectors.md). It has no
+implicit authority to call tools or save files. A document, design or other
+deliverable the person will revise belongs in a versioned Artifact.
+
+### Preview and publication
+
+`octant_html` accepts a self-contained page or a confined HTML file up to
+256 KiB. In Work and Code a local image path needs Full access outside Strict,
+both for a preview and when the host publishes the visual. The ordinary
+Project boundary, protected-file checks, raster formats and design image
+budgets still apply. Otherwise use embedded data URIs. At publication the
+host keeps a verified copy of each picture with the Project, outside the
+journal, as it does for an image block. The visual names it by digest and
+length. Renaming a file, editing it or removing a checkout leaves the reply
+intact. The sweep counts design references in every retained version.
+
+Previews run offline by default. For a preview that uses a public CDN the
+agent can list up to eight exact HTTPS URLs from the page in `publicAssets`.
+Outside Strict an attended turn asks once with the whole list. No remembered
+decision authorizes a new preview. This protects the rule that nothing
+leaves without the person's choice. The host rechecks authority and uses
+the [Canvas network proxy](#allow-network) for anonymous GETs, pinned to
+public addresses. A private or mixed DNS answer, this host, redirects and
+unlisted requests are refused. Only JavaScript, CSS, images and web fonts
+up to 5 MiB total reach the preview, served from memory. Chromium retains
+its network isolation. Approval grants no access to the published page.
+Inline dependencies or use a supported bundled library for publication.
+
+At creation the host renders the imported page with its kept pictures and
+records up to 16,384 characters of visible text for
+[thread search](host-reads-and-commands.md). This snapshot includes labels
+created by scripts. A host without Chromium can still publish a visual.
+Replaying the journal never executes a page, and editing a visual retires
+its snapshot. Earlier replies without a snapshot retain ordinary Canvas search.
+
+On phones the controls for an inline HTML reply sit outside its web view.
+The visual starts automatically. **Stop** cancels a pending load or closes
+the running visual. Changing the theme or scrolling away and back does not
+restart a stopped visual. **Run** requests a fresh preview. If a load fails,
+show the reason and **Run again**. Ignore late results from a previous run.
+
+### Visual reply acceptance
+
+For each tool-enabled provider in Chat, Work and Code, ask for an interactive
+cost comparison and verify the controls, theme, mobile width, and **Stop**.
+Search for a label created by a script, open the hit from another thread,
+and check the outlined visual after reopening the thread. In Work and Code
+verify a screenshot survives moving its source and that a path is refused
+below Full access. Verify denial and approval for a public preview asset
+and that the published answer makes no outside request.
+
+On desktop, in a paired browser and on a phone, open a connector result,
+change a value, expand and return, and confirm that the same value remains.
+Exercise a read, a declined write, a permitted write, a message and a save.
+An approval must be visible immediately. Check the phone's link confirmation,
+navigation away, and a disconnected connector. Keep the saved result viewable.
+The Chromium fixtures are `htmlVisualBrowser.smoke.ts` and
+`canvasConnectorAppBrowser.smoke.ts` under `apps/server/src/canvas/`.
+The paired Canvas CI job runs both fixtures in Chromium. They exercise
+one-time asset approval, visible search text, connector calls, retained input
+and a disconnect using local fixtures. Live provider and native device checks
+remain separate.
+
 ## Unified Artifacts, rich documents, spreadsheets, and interactive design
 
 At schema version 31 (and share schema version 19), user-facing surfaces unify
@@ -5416,7 +5504,7 @@ agent co-editing cues without widening frame isolation.
      refused, streamed response-size cap, `wOF2` verified, cached under
      `<dataDir>/canvas-fonts/`). `resolveDesignFonts` reads cached Google Fonts
      locally only and never makes outbound network calls or writes cache files
-     during reads, previews, exports, or Plan mode.
+     during reads, previews, exports, or Plan access.
 - **Direct Figma-like Design Studio for static `design` frames.** Design Studio
   is a specialized editing surface over Artifacts rather than a separate library
   or store. When every block of an Artifact is a visual `design` block
@@ -5428,7 +5516,8 @@ agent co-editing cues without widening frame isolation.
   width and starts at its top; zoom reaches down to 15%, and each frame's
   caption (its name and size, in the ordinary face) stays at the app's
   caption size at every zoom, where scaled with the canvas it fell to about
-  6px; with Layers and Inspector starting collapsed as floating
+  6px, and ends where its frame does, leaving out the size and then cutting the
+  name, so two captions never run together; with Layers and Inspector starting collapsed as floating
   drawers in narrow side docks, and in any window 760px wide or under, and
   expandable to a full-viewport modal); mixed
   Artifacts and `size: "document"` articles keep their document view and offer
@@ -5854,10 +5943,10 @@ third party and makes a core capability depend on one vendor.
   rename) and journals every outcome as a receipt, including skipped and
   refused, with the refusal reason; a write failure never unwinds the
   version. Creating a missing mirror folder counts as a write. Check Plan
-  mode and folder approval before creating it and again before writing
+  access and folder approval before creating it and again before writing
   the bundle. The mirror settings read (`GET /api/artifacts/mirror`) returns the
   settings with each Project's latest outcome for the destination it uses
-  now, rebuilt from the receipts at startup. A Plan-mode refusal, which says
+  now, rebuilt from the receipts at startup. A Plan access refusal, which says
   nothing about the destination, and a receipt for a destination the Project
   no longer uses are not reported, so choosing a folder again clears a
   refusal at once. Mirror Settings shows each refused or failed Project with
@@ -5876,7 +5965,8 @@ third party and makes a core capability depend on one vendor.
   `/api/artifacts/mirror` route answers a local window or a paired device
   (maintainer decision, 2026-11-12): the server admits a device the host's own
   person paired and refuses a hub-introduced or restricted one; the paired
-  clients do not offer it yet.
+  clients do not offer it yet. [Artifact format](artifact-format.md) states
+  the bytes of the bundle the mirror writes.
 
 ## Canvas export destinations
 
@@ -6049,26 +6139,43 @@ file can never include text or links the person did not review. Report that
 the download was requested and ask the reader to check Downloads if the
 browser handoff is uncertain.
 
-For **Save as PowerPoint (.pptx)…**, choose one active **Deck** and review
-the outgoing slide text before **Download PPTX**. Number multiple choices
-in document order. Pin the preview and request to the version shown, even
-when a new head arrives. The `pptx` download requires `pptx: { blockId }`.
-Refuse a missing or ambiguous deck or slide source in this version.
+**Save as PowerPoint (.pptx)…** saves pending edits first. If the save
+fails or the reader picks a different version during the save, stop before
+opening the review. Choose one active **Deck** from the selected version.
+Number the choices in document order, since titles can repeat. Show the
+file name, size, slide count and all outgoing slide text and table cells
+in a keyboard-scrollable preview. Recheck the file name for paths and secrets
+after replacing punctuation and use `canvas.pptx` if unsafe.
+
+Pin the deck choices, preview and **Download PPTX** request to that version
+even when a new head arrives. Cancel or Escape sends no download request.
+Close the review if the Canvas becomes unavailable. The `pptx` download
+requires `pptx: { blockId }`. Refuse a missing or ambiguous deck or slide
+source in this version.
 
 Write editable titles, headers, footers, positions and takeaways on 16:9
 slides. Support short prose and simple bullet lists in rich text, small
 plain tables as native tables, and big-number metrics with their displayed
 format and unit. Prose and tables use headline or split layouts. Keep up to
-eight lines of text and six data rows, with up to six columns or three in a
-split layout. Leave out speaker notes, transitions, builds and other blocks.
-Replace detected paths and secrets with `[redacted]` in the preview and file.
+eight lines of text and six data rows. Headline allows 480 characters of
+prose or six table columns. Split allows 320 characters or three columns.
+Leave out speaker notes, transitions, builds, discarded directions and other
+blocks. Check the original text and outgoing paragraphs for paths and
+secrets and replace detected values with `[redacted]` in the preview and file.
 Fonts and layout may differ. For unsupported content, including design
 frames, sheet-backed data or content too large for the layout, identify the
 first affected slide and disable the download. Offer **Print / Save PDF**
 for a fixed copy of the Canvas. Never silently substitute pictures or skip a
-slide. The host reopens the generated presentation and checks the slide
-count and absence of pictures before returning it. Report that the download
-was requested. The window cannot verify whether the browser saved the file.
+slide.
+
+The host reopens the generated presentation and checks the slide count and
+absence of pictures. The window builds the same file locally from the
+reviewed deck, paper look and version creation time. Both enforce the 7 MiB
+limit. Before handing the download to the browser, verify the Canvas,
+version, PowerPoint file type, name, size and every byte, including slide
+order, relationships and document properties. Refuse a mismatch even when
+another deck has the same title and size. Report that the download was
+requested. The window cannot verify whether the browser saved the file.
 On an uncertain handoff, ask the reader to check Downloads before retrying.
 
 For Excel and CSV, choose a **Workbook** from the selected version. Number
@@ -6078,13 +6185,30 @@ the dialog. If the Canvas becomes unavailable, close the dialog so that a
 later reload cannot substitute another workbook. Both downloads include
 rows hidden by a filter.
 
-**Save as Excel (.xlsx)…** lists every worksheet in the chosen workbook
-under its exported name, with column and data row counts. **Download XLSX**
-keeps all those sheets together, including supported formulas and formatting.
-Show that detected paths and secrets are redacted and that other workbooks,
-summaries and the rest of the Canvas stay out. Omit a validation list, tone
-rule or range name that would expose a detected path or secret. Replace a
-formula with literal `[redacted]` when its source or evaluated text is unsafe,
+**Save as Excel (.xlsx)…** saves pending edits first. If a different version
+is selected during that save, stop and let the reader review it afresh. Show
+the file name, size and every worksheet under its exported name, with full
+column and data row counts. In one keyboard-scrollable preview, sample the
+first three columns and three data rows of each sheet, keeping the header
+even for empty sheets. Show how much is sampled. Use unformatted values
+calculated with the whole workbook. Apply the writer’s redaction to labels,
+cells and formulas before shortening long text to 48 characters plus an
+ellipsis. Redact unsafe workbook titles in the picker too. Recheck names
+after replacing punctuation. If the suggested file name now contains a
+detected path or secret, show and download it as `canvas.xlsx`.
+
+**Download XLSX** keeps all sheets together, including filtered rows, totals,
+supported formulas and formatting. Explain that unsupported formulas become
+values or errors, detected paths and secrets are redacted, and other workbooks,
+summaries, discarded directions and the rest of the Canvas stay out. The
+window and host enforce the 7 MiB limit. Before handing the file to the
+browser, check the Canvas, version, Excel file type, name, size and every
+workbook part against the review, including cells outside the sample. Report
+that the download was requested.
+
+Omit a validation list, tone rule or range name that would expose a detected
+path or secret. Replace a formula with literal `[redacted]` when its source
+or evaluated text is unsafe,
 so recalculation cannot restore the text. Write only the displayed value or
 error for unsupported formulas. Resolve a sheet reference by name first and
 then by exact sheet ID, writing its exported name into the formula. A hidden,
@@ -6093,13 +6217,24 @@ so reopening preserves its labels and zero rows. A lone row of text in an
 unmarked workbook still counts as data.
 
 **Save as CSV…** also asks for a **Worksheet**. Changing workbooks selects
-the new workbook’s first worksheet. Before **Download CSV**, show the row and
-column counts, a sample of the outgoing CSV and what it leaves out. Explain that
-Octant replaces detected paths and secrets with `[redacted]`. The UTF-8 file
+the new workbook’s first worksheet. If the person switches versions during
+the save, stop before opening the review. Once open, keep the review on its
+chosen version. Before **Download CSV**, show the filename, size, row and
+column counts, a sample of the outgoing CSV and what it leaves out. Show up
+to three data rows and their header, capped at 512 characters. A quoted
+line break stays inside its record. Explain that Octant replaces detected
+paths and secrets with `[redacted]`. The UTF-8 file
 carries column labels and all data rows, including rows hidden by a filter.
 Formulas use values calculated with the full workbook and formula-like text
 is marked as text. Other worksheets, formatting, generated totals, summaries
 and other Canvas blocks stay out.
+
+Both the window and the host enforce the 7 MiB limit on the escaped UTF-8
+records, including the final CRLF. Check the filename again after replacing
+punctuation and use `canvas.csv` if the title or filename is unsafe. Before
+handing the file to the browser, check its Canvas, version, media type, name
+and every byte against the local review. On a mismatch, require a new
+review. Report a download request only after handing off the verified file.
 
 Only the `xlsx` form accepts `xlsx: { blockId }` and only the `csv` form
 accepts `csv: { blockId, sheetId }`. The host resolves the workbook among the

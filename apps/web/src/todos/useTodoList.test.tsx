@@ -11,6 +11,65 @@ const view = decodeTodoListView({
 });
 
 describe("a list on another computer", () => {
+  it("pauses list and change reads until needed and checks a saved draft on demand", async () => {
+    const client = { read: vi.fn(async () => view), change: vi.fn(async () => view) };
+    const waitForChange = vi.fn(
+      (_cursor: unknown, _signal: AbortSignal) => new Promise<never>(() => {}),
+    );
+    const { result, rerender, unmount } = renderHook(
+      (active: boolean) => useTodoList(client, 0, { key: "other", waitForChange, active }),
+      { initialProps: false },
+    );
+    expect(client.read).not.toHaveBeenCalled();
+    expect(waitForChange).not.toHaveBeenCalled();
+    await expect(
+      result.current.canRestore({ listHostId: view.hostId, todoId: "gone", title: "Draft" }),
+    ).resolves.toBe(false);
+    expect(client.read).toHaveBeenCalledTimes(1);
+    expect(waitForChange).not.toHaveBeenCalled();
+    rerender(true);
+    await waitFor(() => expect(result.current.read.status).toBe("ready"));
+    expect(client.read).toHaveBeenCalledTimes(2);
+    expect(waitForChange).toHaveBeenCalledTimes(1);
+    rerender(false);
+    expect(waitForChange.mock.calls[0]?.[1].aborted).toBe(true);
+    window.dispatchEvent(new Event("online"));
+    expect(client.read).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it("clears a cached list when a saved draft check loses authorization", async () => {
+    const client = createTodoClient({
+      baseUrl: "http://127.0.0.1",
+      windowCapability: "window",
+      fetch: vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(Response.json(view))
+        .mockResolvedValueOnce(
+          Response.json(
+            { kind: "todo-refused", reason: "unauthorized", message: "Pair again." },
+            { status: 403 },
+          ),
+        ),
+    });
+    const { result, rerender } = renderHook(
+      (active: boolean) => useTodoList(client, 0, { key: "studio", active }),
+      { initialProps: true },
+    );
+    await waitFor(() => expect(result.current.read.status).toBe("ready"));
+    rerender(false);
+    await act(async () => {
+      expect(
+        await result.current.canRestore({
+          listHostId: view.hostId,
+          todoId: "gone",
+          title: "Draft",
+        }),
+      ).toBe(false);
+    });
+    expect(result.current.read).toEqual({ status: "failed", message: "Pair again." });
+  });
+
   it("reads again when the other computer reports a change", async () => {
     const read = vi.fn(async () => view);
     let notify:

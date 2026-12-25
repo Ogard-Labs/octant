@@ -978,6 +978,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
    * still pick another one here.
    */
   readonly initialThreadId?: CodeThreadId;
+  readonly onActiveThreadChange?: ((threadId: CodeThreadId | undefined) => void) | undefined;
   /**
    * Counts each time the desktop asks for `initialThreadId`. Picking the same
    * thread again after the person moved to another one here must still open
@@ -1014,7 +1015,11 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
     const link = readContinuationLink(globalThis.location?.href ?? "");
     return link?.mode === "code" ? decodeCodeThreadId(link.threadId) : undefined;
   });
-  const { initialThreadId, initialThreadRequest } = props;
+  const { initialThreadId, initialThreadRequest, onActiveThreadChange } = props;
+  useEffect(() => {
+    onActiveThreadChange?.(activeThreadId);
+    return () => onActiveThreadChange?.(undefined);
+  }, [activeThreadId, onActiveThreadChange]);
   const requestedCode =
     props.initialThread?.mode === "code" ? props.initialThread.threadId : undefined;
   useEffect(() => {

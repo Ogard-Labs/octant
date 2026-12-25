@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { publicLinkMenuLabel, showsServiceAddress } from "./smoke-packaged-canvas-native";
+import {
+  publicLinkMenuLabel,
+  showsFixtureCanvasTab,
+  showsServiceAddress,
+} from "./smoke-packaged-canvas-native";
 
 describe("packaged Canvas service address in Settings", () => {
   const publicUrl = "http://127.0.0.1:49570";
@@ -24,19 +28,21 @@ describe("packaged Canvas service address in Settings", () => {
 });
 
 describe("packaged Canvas export destination", () => {
-  it.each(["Public link — Ready", "Public link - Ready", "Pubic link - Ready"])(
-    "keeps the observed label %s for the exact native click",
-    (text) => {
-      expect(
-        publicLinkMenuLabel([
-          { text: "sharehtml.org - Ready" },
-          { text: "GitHub Gist — Not connected" },
-          { text },
-          { text: "Review export" },
-        ]),
-      ).toBe(text);
-    },
-  );
+  it.each([
+    "Public link — Ready",
+    "Public link - Ready",
+    "Pubic link - Ready",
+    "publi link - Ready",
+  ])("keeps the observed label %s for the exact native click", (text) => {
+    expect(
+      publicLinkMenuLabel([
+        { text: "sharehtml.org - Ready" },
+        { text: "GitHub Gist — Not connected" },
+        { text },
+        { text: "Review export" },
+      ]),
+    ).toBe(text);
+  });
 
   it("rejects a status list, disconnected destinations and partial matches", () => {
     expect(
@@ -44,14 +50,33 @@ describe("packaged Canvas export destination", () => {
         { text: "Public link" },
         { text: "Ready" },
         { text: "Public link — Not connected" },
+        { text: "publi link - Not connected" },
         { text: "Other Public link - Ready" },
       ]),
     ).toBeUndefined();
   });
 
-  it("rejects ambiguous rows even when Vision reads them differently", () => {
-    expect(
-      publicLinkMenuLabel([{ text: "Public link — Ready" }, { text: "Pubic link - Ready" }]),
-    ).toBeUndefined();
+  it.each(["Pubic link - Ready", "publi link - Ready"])(
+    "rejects a second row read as %s",
+    (text) => {
+      expect(publicLinkMenuLabel([{ text: "Public link — Ready" }, { text }])).toBeUndefined();
+    },
+  );
+});
+
+describe("the packaged Canvas tab", () => {
+  const heading = { text: "Signups this week" };
+  const reading = { text: "Reading view" };
+
+  it("recognizes the fixture and its version picker", () => {
+    expect(showsFixtureCanvasTab([{ text: "v1" }, heading])).toBe(true);
+    expect(showsFixtureCanvasTab([{ text: "y1 v" }, reading, heading])).toBe(true);
+  });
+
+  it("rejects the inline fixture, another version and an unrelated open tab", () => {
+    expect(showsFixtureCanvasTab([heading])).toBe(false);
+    expect(showsFixtureCanvasTab([{ text: "y1 v" }, heading])).toBe(false);
+    expect(showsFixtureCanvasTab([{ text: "v10" }, reading, heading])).toBe(false);
+    expect(showsFixtureCanvasTab([{ text: "v1" }, reading])).toBe(false);
   });
 });

@@ -37,7 +37,18 @@ describe("MachineChangeFeed", () => {
         kind: "changed",
         sequence: 1,
         topics: ["work-navigation", "code-navigation"],
+        workSettingsChanged: false,
       },
+    });
+    feed.publishCommitted({
+      events: [{ aggregateType: "work-settings" }, { aggregateType: "work-thread" }],
+    });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { sequence: 2, topics: ["work-navigation"], workSettingsChanged: true },
+    });
+    feed.publish(["work-navigation"]);
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { sequence: 3, topics: ["work-navigation"], workSettingsChanged: false },
     });
     controller.abort();
     await expect(stream.next()).resolves.toMatchObject({ done: true });
@@ -547,6 +558,22 @@ describe("MachineChangeFeed", () => {
     });
     controller.abort();
   });
+
+  it.each(["approval-answered", "owner-approval-settled", "input-settled"])(
+    "invalidates Code navigation when an ask stops waiting (%s)",
+    async (kind) => {
+      const feed = new MachineChangeFeed();
+      const controller = new AbortController();
+      const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+      feed.publishCommitted({
+        events: [{ aggregateType: "code-operation", payload: { event: { kind } } }],
+      });
+      await expect(stream.next()).resolves.toMatchObject({
+        value: { kind: "changed", sequence: 1, topics: ["code-navigation"] },
+      });
+      controller.abort();
+    },
+  );
 
   it("maps each durable auxiliary aggregate to its own metadata topic", async () => {
     const feed = new MachineChangeFeed();

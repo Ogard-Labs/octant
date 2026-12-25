@@ -10,10 +10,13 @@ import type {
 } from "@octant/contracts";
 import type { AppUpdateState } from "@octant/contracts/app-updates";
 import type { MemberInstallCommand, MemberInstallResult } from "@octant/contracts/shield-servers";
+import { UPDATE_CLIENT_MESSAGE } from "@octant/domain";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { FleetUpdateDialog } from "./FleetUpdateDialog";
 import type { FleetUpdateSources } from "./fleetUpdateEngine";
+import { makeSnapshot } from "./hostUpdateManagement.test-support";
 
 const SERVER_ID = "70000000-0000-4000-8000-000000000001" as AggregateId;
 const MEMBER_ID = "70000000-0000-4000-8000-000000000011" as HubMemberId;
@@ -185,6 +188,146 @@ function makeSources(overrides: Partial<FleetUpdateSources> = {}): {
 }
 
 describe("FleetUpdateDialog", () => {
+  it.each(["pinned", "externally-managed", "private note"] as const)(
+    "preserves only fixed Octant explanations when just the provider updates (%s)",
+    async (reason) => {
+      const base = makeSnapshot();
+      const managed = "This computer is managed by a package manager, container, or desktop app.";
+      const privateNote = "This installation runs in a container on Meadow.";
+      const snapshot = makeSnapshot({
+        policy: reason === "pinned" ? { ...base.policy, mode: "pinned" } : base.policy,
+        capabilities: {
+          ...base.capabilities,
+          canSelfUpdate: reason === "pinned",
+          ...(reason === "private note" ? { skipReason: privateNote } : {}),
+        },
+      });
+      const { sources } = makeSources({
+        localApp: { displayName: "Browser", state: undefined },
+        servingHostUpdateClient: { inspect: async () => snapshot, update: vi.fn() },
+      });
+      const dialog = (enabled: boolean) => (
+        <SettingsDisplayMaskContext.Provider value={{ enabled }}>
+          <FleetUpdateDialog onClose={vi.fn()} open sources={sources} />
+        </SettingsDisplayMaskContext.Provider>
+      );
+      const { rerender } = render(dialog(true));
+      expect(await screen.findByText(/Provider CLIs: Claude Code/)).toBeVisible();
+      expect(
+        screen.getByText(
+          reason === "pinned" ? "This computer is pinned to a specific version." : managed,
+        ),
+      ).toBeVisible();
+      if (reason === "private note") {
+        expect(document.body.innerHTML).not.toContain("Meadow");
+        rerender(dialog(false));
+        expect(screen.getByText(privateNote)).toBeVisible();
+      }
+    },
+  );
+
+  it("preserves fixed compatibility guidance and masks inventory failures", async () => {
+    const detail = "Meadow reports an issue with support@example.test";
+    const list = vi
+      .fn()
+      .mockReturnValueOnce([
+        {
+          hostId: "fixture",
+          kind: "remote",
+          displayName: "Meadow",
+          state: "incompatible",
+          reason: UPDATE_CLIENT_MESSAGE,
+        },
+      ])
+      .mockImplementation(() => {
+        throw new Error(detail);
+      });
+    const sources = {
+      localApp: { displayName: "Browser", state: undefined },
+      hostFederationLifecycle: { list },
+    };
+    const dialog = (enabled: boolean, open = true) => (
+      <SettingsDisplayMaskContext.Provider value={{ enabled }}>
+        <FleetUpdateDialog onClose={vi.fn()} open={open} sources={sources} />
+      </SettingsDisplayMaskContext.Provider>
+    );
+    const { rerender } = render(dialog(true));
+    expect(await screen.findByText(UPDATE_CLIENT_MESSAGE)).toBeVisible();
+    expect(document.body.innerHTML).not.toContain("Meadow");
+    rerender(dialog(true, false));
+    rerender(dialog(true));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Octant could not check connected computers.");
+    expect(document.body.innerHTML).not.toMatch(/Meadow|support@/);
+    rerender(dialog(false));
+    expect(alert).toHaveTextContent(detail);
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the reviewed aliases for progress and retries the original SSH plan while masked", async () => {
+    const base = makeSources();
+    const shield = base.sources.shieldServersClient;
+    if (!shield) throw new Error("Expected a server fixture");
+    const detail = "devbox01 could not reach Orchard at deploy@example.test";
+    let refuse = true;
+    const memberInstall = vi.fn(
+      async (command: MemberInstallCommand): Promise<MemberInstallResult> => {
+        if (command.kind === "confirm-member-update" && refuse) {
+          refuse = false;
+          return { kind: "member-install-refused", reason: "server-unreachable", message: detail };
+        }
+        return shield.memberInstall(command);
+      },
+    );
+    const sources = {
+      ...base.sources,
+      localApp: { ...base.sources.localApp, displayName: "Orchard" },
+      shieldServersClient: { ...shield, memberInstall },
+    };
+    const dialog = (enabled: boolean) => (
+      <SettingsDisplayMaskContext.Provider value={{ enabled }}>
+        <FleetUpdateDialog onClose={vi.fn()} open sources={sources} />
+      </SettingsDisplayMaskContext.Provider>
+    );
+    const { rerender } = render(dialog(false));
+    await screen.findByText("devbox01");
+    rerender(dialog(true));
+    const machines = screen.getByRole("list", { name: "Connected computers" });
+    const privateText = /devbox01|Orchard|Offline Box|deploy@/;
+    expect(document.body.innerHTML).not.toMatch(privateText);
+    expect(machines).toHaveTextContent("Computer 1");
+    expect(machines).toHaveTextContent("Computer 2");
+    expect(machines).toHaveTextContent("This computer is offline.");
+    fireEvent.click(screen.getByRole("radio", { name: "Stop now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update 2 computers" }));
+    const progress = screen.getByRole("list", { name: "Update progress" });
+    const retry = await within(progress).findByRole("button", { name: "Retry" });
+    expect(progress).toHaveTextContent("Computer 2 · Octant 0.1.0 → 0.2.0");
+    expect(progress).toHaveTextContent("Failed");
+    expect(progress).toHaveTextContent("Held");
+    expect(document.body.innerHTML).not.toMatch(privateText);
+    rerender(dialog(false));
+    expect(progress).toHaveTextContent(detail);
+    rerender(dialog(true));
+    fireEvent.click(retry);
+    await waitFor(() => expect(within(progress).queryByText("Failed")).toBeNull());
+    await waitFor(() => expect(within(progress).getAllByText("Done")).toHaveLength(2));
+    expect(memberInstall).toHaveBeenLastCalledWith({
+      kind: "confirm-member-update",
+      planId: PLAN_ID,
+      drain: { kind: "stop-now" },
+    });
+    expect(base.providerExecute).toHaveBeenCalledWith({
+      kind: "update-provider-cli",
+      instanceId: LOCAL_CLAUDE_ID,
+    });
+    expect(base.installAppUpdate).not.toHaveBeenCalled();
+    expect(document.body.innerHTML).not.toMatch(privateText);
+    rerender(dialog(false));
+    expect(progress).toHaveTextContent("devbox01 runs Octant 0.2.0.");
+    expect(shield.read).toHaveBeenCalledOnce();
+  });
+
   it("does not claim that an unchecked computer is up to date", async () => {
     render(
       <FleetUpdateDialog

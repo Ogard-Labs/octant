@@ -139,7 +139,6 @@ export function homeSources(overrides: Partial<HomeReadSources> = {}): HomeReadS
       projectNames: new Map(),
       onOpenThread: vi.fn(),
       onReview: vi.fn(),
-      onMarkDone: vi.fn(async () => true),
       onOpenAll: vi.fn(),
     },
     recentWork: {

@@ -406,6 +406,7 @@ export function guardAgentRequest(input: {
   const kind = body["kind"];
   if (path === "/api/chat/commands") {
     if (kind === "create-chat-thread") {
+      if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
       if (!scope.modes.includes("chat")) return refused("This agent's grant has no Chat.");
       const projectId = body["projectId"];
       if (projectId !== undefined && !projectAllowed(grant, projectId)) {
@@ -451,6 +452,7 @@ export function guardAgentRequest(input: {
     if (kind === "create-work-thread") {
       if (body["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
+      if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
       if (body["access"] !== undefined && !workAccessAllowed(scope.highestLevel, body["access"]))
         return refused(`This agent's grant allows at most ${scope.highestLevel}.`);
       if (!scope.modes.includes("work")) return refused("This agent's grant has no Work.");
@@ -503,6 +505,7 @@ export function guardAgentRequest(input: {
       const created = (body["thread"] ?? {}) as Readonly<Record<string, unknown>>;
       if (created["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
+      if (created["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
       if (!scope.modes.includes("code")) return refused("This agent's grant has no Code.");
       if (!projectAllowed(grant, created["projectId"])) {
         return refused("That Project is not in this agent's grant.");
@@ -543,6 +546,8 @@ export function guardAgentRequest(input: {
 }
 
 const STRICT_STAYS_WITH_PERSON = "Turning Strict off stays with the person.";
+/** A thread's choice of the model its agents run on is the person's, so no grant carries it. */
+const HELPER_MODEL_STAYS_WITH_PERSON = "The model a thread's agents run on stays with the person.";
 
 /**
  * Whether a thread's Strict choice in a request could turn Strict off: an

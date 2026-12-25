@@ -77,7 +77,8 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
         "docs/architecture.md",
         "docs/design/agent-tools.md",
         "docs/design/provider-capabilities.md",
-      ].includes(path)
+      ].includes(path) ||
+      path.startsWith("docs/design/fixtures/artifact-format/")
     )
       jobs.add("server");
     if (path === "docs/design/provider-confinement.md") jobs.add("server-process");
@@ -211,6 +212,14 @@ export function selectVisualScope(files: ReadonlyArray<string>) {
       (path) =>
         path.startsWith("apps/web/src/remote/") ||
         path.startsWith("apps/web/src/canvas/") ||
+        /^apps\/server\/src\/canvas\/(htmlVisual|canvas(ConnectorApp|DesignPage|NetworkProxy|PreviewRenderer))/.test(
+          path,
+        ) ||
+        path === "apps/server/src/browser/hostChromium.ts" ||
+        path === "packages/client-runtime/src/connectorAppCalls.ts" ||
+        path === "packages/contracts/src/connectorApps.ts" ||
+        path === "packages/domain/src/canvasHtmlImport.ts" ||
+        path === "packages/domain/src/canvasNetworkPolicy.ts" ||
         path === "packages/client-runtime/src/canvasClient.ts",
     );
   const baselineOnly =

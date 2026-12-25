@@ -1287,9 +1287,6 @@ html {
 .callout--row .callout__actions {
   margin-inline-start: 0;
 }
-.callout .callout__second {
-  color: var(--oct-fg-2);
-}
 
 /* ─── thread column ─────────────────────────────────────────────────────
    The centered column a conversation surface lays its pieces in. Header
@@ -4839,17 +4836,20 @@ octant-composer-input.composer-input[disabled] {
   border-radius: var(--oct-radius-sm);
   box-shadow: none;
 }
+/* The plus is named by its cell: as a menu's trigger it carries no variant,
+   and the wash missed it. */
 .composer-field
-  :is(.composer-field__attach, .composer-field__actions)
-  :is(button, [role="button"])[data-variant="ghost"]:is(
-    :hover:not(:disabled),
-    [aria-expanded="true"]
-  ) {
+  :is(
+    .composer-field__attach :is(button, [role="button"]),
+    .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]
+  ):is(:hover:not(:disabled), [aria-expanded="true"]) {
   background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
 }
 .composer-field
-  :is(.composer-field__attach, .composer-field__actions)
-  :is(button, [role="button"])[data-variant="ghost"]:active:not(:disabled) {
+  :is(
+    .composer-field__attach :is(button, [role="button"]),
+    .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]
+  ):active:not(:disabled) {
   background: var(--oct-fill-1);
 }
 .composer-field__actions button[data-variant="default"] {

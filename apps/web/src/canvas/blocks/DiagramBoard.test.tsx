@@ -54,13 +54,20 @@ describe("DiagramBoard", () => {
     expect(orders.querySelector('[data-icon="database"] path')).not.toBeNull();
     expect(screen.getByText("Postgres 16")).toBeTruthy();
     expect(nodeElement("API").querySelector('[data-icon="service"]')).not.toBeNull();
-    const frames = [...container.querySelectorAll(".canvas-block__diagram-group")];
+    const frames = [...container.querySelectorAll(".canvas-block__diagram-group[data-group-id]")];
     expect(frames.map((frame) => frame.getAttribute("data-depth"))).toEqual(["1", "2"]);
     const [outer, inner] = frames.map((frame) => frame.querySelector("rect"));
     expect(Number(inner?.getAttribute("x"))).toBeGreaterThan(Number(outer?.getAttribute("x")));
     expect(Number(inner?.getAttribute("y")) + Number(inner?.getAttribute("height"))).toBeLessThan(
       Number(outer?.getAttribute("y")) + Number(outer?.getAttribute("height")),
     );
+    // A group's name is drawn after the edges, so an edge into the group never
+    // strikes it out.
+    const edge = container.querySelector('[data-edge-id="api-db"]');
+    if (edge === null) throw new Error("expected the edge");
+    expect(
+      edge.compareDocumentPosition(screen.getByText("Data")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("zooms in, out, and fits from the controls and the keyboard", async () => {

@@ -33,7 +33,6 @@ import type { ContextWiring } from "./context";
 import type { WorkFilesWiring } from "./workFiles";
 import type { CanvasWiring } from "./canvas";
 import type { AutomationWiring } from "./automation";
-import type { BenchmarksWiring } from "./benchmarks";
 import type { WorkRequestsWiring } from "./workRequests";
 
 export type RoutesDependencies = {
@@ -50,6 +49,7 @@ export type RoutesDependencies = {
   readonly threadSecretRoutes: (request: Request) => Promise<Response | undefined>;
   readonly pairedThreadSecretRoutes: (request: Request) => Promise<Response | undefined>;
   readonly providerCloudSessionRoutes: (request: Request) => Promise<Response | undefined>;
+  readonly cloudDocumentRoutes: (request: Request) => Promise<Response | undefined>;
   /** The workflow service once the host has attached the engine; routes answer `workflows-unavailable` until then. */
   readonly scriptedWorkflowService?: () => ScriptedWorkflowRouteService | undefined;
 } & Pick<ServerStart, "latencyStats" | "persistence"> &
@@ -176,7 +176,6 @@ export type RoutesDependencies = {
     "artifactLibraryRoutes" | "artifactMirrorRoutes" | "canvasRoutes" | "snapshotCanvas"
   > &
   Pick<AutomationWiring, "automationNotificationRoutes" | "automationRoutes"> &
-  Pick<BenchmarksWiring, "benchmarkRoutes"> &
   Pick<
     WorkRequestsWiring,
     | "activeWorkRoutes"
@@ -206,6 +205,7 @@ export type RoutesDependencies = {
     | "windowAuthorityStore"
     | "todoRoutes"
     | "octantInstructionsRoutes"
+    | "reviewFlowsRoutes"
   > & {
     readonly threadWaitsRoutes: (request: Request) => Promise<Response | undefined>;
   };
@@ -236,7 +236,6 @@ export function wireRoutes(deps: RoutesDependencies) {
     artifactMirrorRoutes,
     automationNotificationRoutes,
     automationRoutes,
-    benchmarkRoutes,
     browserAutomationRoutes,
     canvasRoutes,
     chatRoutes,
@@ -295,6 +294,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     projectHookRoutes,
     personMemoryRoutes,
     octantInstructionsRoutes,
+    reviewFlowsRoutes,
     protectedFilesRoutes,
     sandboxRestrictionsRoutes,
     todoRoutes,
@@ -472,13 +472,13 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["image"], handle: imageRoutes },
     { segments: ["video"], handle: videoRoutes },
     { segments: ["provider-cloud"], handle: providerCloudSessionRoutes },
+    { segments: ["cloud-documents"], handle: deps.cloudDocumentRoutes },
     { segments: ["speech"], handle: speechRoutes },
     { segments: ["reply-detail"], handle: replyDetailRoutes },
     { segments: ["artifacts"], handle: artifactLibraryRoutes },
     { segments: ["artifacts"], handle: artifactMirrorRoutes },
     { segments: ["artifacts"], handle: syncedArtifactRoutes },
     { segments: ["automations"], handle: automationRoutes },
-    { segments: ["benchmarks"], handle: benchmarkRoutes },
     { segments: ["automation-notifications"], handle: automationNotificationRoutes },
     { segments: ["work"], handle: workPromotionRoutes },
     { segments: ["work"], handle: workRequestRoutes },
@@ -504,6 +504,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["person-memory"], handle: personMemoryRoutes },
     { segments: ["todos"], handle: todoRoutes },
     { segments: ["octant-instructions"], handle: octantInstructionsRoutes },
+    { segments: ["review-flows"], handle: reviewFlowsRoutes },
     { segments: ["usage"], handle: usageDashboardRoutes },
     { segments: ["usage"], handle: localUsageHistoryRoutes },
     { segments: ["terminal-sessions"], handle: terminalSessionRoutes },

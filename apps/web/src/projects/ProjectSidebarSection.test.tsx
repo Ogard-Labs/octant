@@ -1978,7 +1978,7 @@ describe("ProjectSidebarSection activity view", () => {
           screen.getByRole("button", { name: /Approve access.*Needs you: permission/ }),
         ).getByText("Permission"),
       ).toBeVisible();
-      // Finished, not Done: Done is the Board's word for a thread the person confirmed.
+      // Finished, never Settled: nobody has put the thread aside.
       expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
       for (const name of [/Pick one/, /Check work/]) {
         const row = screen.getByRole("button", { name });

@@ -2,12 +2,30 @@ import { homeDateLabel } from "./homeDate";
 
 /** What the window's own thread lists count, read from the rail's own counts. */
 export interface HomeThreadCounts {
-  /** Threads waiting on the person: the rail Inbox's own count of them. */
+  /** The rail Inbox's own count: the threads that wait on the person, on any computer. */
   readonly needYou: number;
+  /** The Inbox count holds more than threads: a workflow's question or unseen assigned work. */
+  readonly includesNonThreads?: boolean;
   /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
   readonly working: number;
   /** The threads the sidebar counts as Finished. */
   readonly finished: number;
+}
+
+/** What the Inbox count is of, after its figure in New thread's foot line. */
+export function attentionLabel(
+  counts: Pick<HomeThreadCounts, "needYou" | "includesNonThreads">,
+): string {
+  if (counts.includesNonThreads === true) return "in Inbox";
+  return counts.needYou === 1 ? "thread needs you" : "threads need you";
+}
+
+/**
+ * How many rows Needs you can hold a place for before its own list answers.
+ * None once the count holds assigned work, which that section never lists.
+ */
+export function promisedRequests(counts: HomeThreadCounts): number {
+  return counts.includesNonThreads === true ? 0 : counts.needYou;
 }
 
 const FINISHED_SINCE = "finished since you looked";
@@ -31,11 +49,11 @@ const WORDS = [
  * and three finished since you looked." It says only what the window counts,
  * and a count of none is left out.
  *
- * `requests` is how many requests the window's own list holds, undefined
- * until that list has answered. The count of threads leaves out what no
- * listed thread is waiting on (a workflow's question, another computer's
- * request), so with no thread to name the sentence counts those, and it says
- * nothing needs the person only once the list has said so too.
+ * What needs the person is the Inbox count, said as items in Inbox once it
+ * holds more than threads. `requests` is how many requests the window's own
+ * list holds, undefined until that list has answered. With an Inbox count of
+ * none the sentence counts those, and it says nothing needs the person only
+ * once the list has said so too.
  */
 function countsSentence(
   counts: HomeThreadCounts,
@@ -52,7 +70,9 @@ function countsSentence(
     const word = clauses.length === 0 ? number : number.toLowerCase();
     clauses.push(`${word}${what} ${count === 1 ? one : many}`);
   };
-  if (counts.needYou > 0) say(counts.needYou, "thread", "needs you", "need you");
+  if (counts.needYou > 0 && counts.includesNonThreads === true) {
+    say(counts.needYou, "item", "is in Inbox", "are in Inbox");
+  } else if (counts.needYou > 0) say(counts.needYou, "thread", "needs you", "need you");
   else say(requests ?? 0, "request", "needs you", "need you");
   say(counts.working, "thread", "is working", "are working");
   say(counts.finished, "thread", FINISHED_SINCE, FINISHED_SINCE);

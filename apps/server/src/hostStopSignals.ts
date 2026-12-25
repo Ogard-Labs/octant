@@ -4,14 +4,17 @@ export function installHostStopSignals(
   source: NodeJS.EventEmitter & { readonly platform: NodeJS.Platform },
   mode: ServerLaunchConfig["hostServiceMode"],
   stop: () => void,
-): () => void {
+): (stopRequested: boolean) => void {
+  const linuxService = source.platform === "linux" && mode === "service";
   source.once("SIGINT", stop);
   // An upgrade can leave the previous systemd unit in place. It sends
   // SIGTERM to the host as well as the supervisor that forwards it.
-  if (source.platform === "linux" && mode === "service") source.on("SIGTERM", stop);
+  if (linuxService) source.on("SIGTERM", stop);
   else source.once("SIGTERM", stop);
-  return () => {
+  return (stopRequested) => {
     source.removeListener("SIGINT", stop);
-    source.removeListener("SIGTERM", stop);
+    // The upgrade runner can stop the supervisor after the owner releases its
+    // socket. Keep handling its forwarded SIGTERM until the service child exits.
+    if (!linuxService || !stopRequested) source.removeListener("SIGTERM", stop);
   };
 }

@@ -1,7 +1,7 @@
 import "./parallel-runs.css";
 import type { ParallelRunComparison, ParallelRunComparisonEntry } from "@octant/domain";
 import { GitMerge } from "../ui/icons";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export interface ParallelRunComparisonPanelProps {
@@ -14,10 +14,58 @@ export interface ParallelRunComparisonPanelProps {
 
 const STATE_TEXT: Record<ParallelRunComparisonEntry["state"], string> = {
   "no-outcome": "Not reviewed yet",
+  uncommitted: "A merge would leave uncommitted changes behind",
   empty: "Nothing to bring home",
   conflicts: "Conflicts with the base branch",
+  unknown: "Git could not verify a clean merge",
   ready: "Ready to bring home",
 };
+
+const FILE_TEXT = {
+  committed: "Committed",
+  uncommitted: "Uncommitted",
+  both: "Committed and uncommitted",
+};
+const VISIBLE_FILES = 5;
+
+function RunFiles({ entry }: { readonly entry: ParallelRunComparisonEntry }) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const more = entry.files.length - VISIBLE_FILES;
+  const shared = new Set(entry.overlappingPaths);
+  const files = expanded ? entry.files : entry.files.slice(0, VISIBLE_FILES);
+  return (
+    <>
+      <ul aria-label={`Files changed by ${entry.label}`} className="parallel-runs__files" id={id}>
+        {files.map(({ path, kind }) => (
+          <li key={path}>
+            <code>{path}</code>
+            <span>
+              {FILE_TEXT[kind]}
+              {shared.has(path) ? " · Shared" : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {more > 0 ? (
+        <OctantButton
+          aria-controls={id}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          size="sm"
+          type="button"
+          variant="link"
+        >
+          {expanded
+            ? "Show fewer files"
+            : more === 1
+              ? "Show 1 more file"
+              : `Show ${more} more files`}
+        </OctantButton>
+      ) : null}
+    </>
+  );
+}
 
 /**
  * The attempts on one task, side by side, and the one gesture that takes one.
@@ -28,7 +76,7 @@ const STATE_TEXT: Record<ParallelRunComparisonEntry["state"], string> = {
  * always an explicit choice, and the host decides whether it may happen.
  */
 export function ParallelRunComparisonPanel(props: ParallelRunComparisonPanelProps) {
-  const [confirming, setConfirming] = useState<string>();
+  const [confirming, setConfirming] = useState<ParallelRunComparisonEntry>();
 
   return (
     <section aria-label="Parallel run outcomes" className="parallel-runs">
@@ -51,25 +99,35 @@ export function ParallelRunComparisonPanel(props: ParallelRunComparisonPanelProp
             ? "1 file was changed by more than one attempt"
             : `${String(props.comparison.contestedPaths.length)} files were changed by more than one attempt`}
           : {props.comparison.contestedPaths.slice(0, 6).join(", ")}
-          {props.comparison.contestedPaths.length > 6 ? "…" : ""}
+          {props.comparison.contestedPaths.length > 6
+            ? ` and ${props.comparison.contestedPaths.length - 6} more`
+            : ""}
         </p>
       )}
 
       <ul className="parallel-runs__list">
         {props.comparison.entries.map((entry) => (
-          <li className="parallel-runs__entry" data-state={entry.state} key={entry.threadId}>
+          <li
+            aria-label={entry.label}
+            className="parallel-runs__entry"
+            data-state={entry.state}
+            key={entry.threadId}
+          >
             <div className="parallel-runs__entry-header">
               <span className="parallel-runs__entry-label">{entry.label}</span>
               <span className="parallel-runs__entry-state">{STATE_TEXT[entry.state]}</span>
             </div>
-            <p className="parallel-runs__entry-facts">
-              {entry.commits === 1 ? "1 commit" : `${String(entry.commits)} commits`} ·{" "}
-              {entry.changedPaths === 1 ? "1 file" : `${String(entry.changedPaths)} files`}
-              {entry.overlappingPaths.length === 0
-                ? ""
-                : ` · ${String(entry.overlappingPaths.length)} also changed elsewhere`}
-            </p>
-            {entry.state !== "ready" ? null : confirming === entry.threadId ? (
+            {entry.state === "no-outcome" ? null : (
+              <p className="parallel-runs__entry-facts">
+                {entry.commits === 1 ? "1 commit" : `${String(entry.commits)} commits`} ·{" "}
+                {entry.changedPaths === 1 ? "1 file" : `${String(entry.changedPaths)} files`}
+                {entry.overlappingPaths.length === 0
+                  ? ""
+                  : ` · ${String(entry.overlappingPaths.length)} also changed elsewhere`}
+              </p>
+            )}
+            {entry.files.length > 0 ? <RunFiles entry={entry} /> : null}
+            {entry.state !== "ready" ? null : confirming === entry ? (
               <div className="parallel-runs__confirm">
                 <span>Merge this attempt into the Project&rsquo;s checkout?</span>
                 <OctantButton
@@ -97,7 +155,7 @@ export function ParallelRunComparisonPanel(props: ParallelRunComparisonPanelProp
             ) : (
               <OctantButton
                 disabled={props.busy}
-                onClick={() => setConfirming(entry.threadId)}
+                onClick={() => setConfirming(entry)}
                 size="sm"
                 type="button"
                 variant="ghost"

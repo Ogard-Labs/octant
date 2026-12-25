@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   chooseWorkerModel,
   nextWorkerFallback,
+  requestedWorkerRole,
   workerModelHandles,
   workerRolesConfigured,
   type WorkerCandidateFacts,
@@ -358,6 +359,69 @@ describe("chooseWorkerModel", () => {
       request({ retries: { role: "default" }, role: "quick-edit", why: "cheap" }),
     );
     expect(down).toMatchObject({ kind: "refused", reason: "policy" });
+  });
+
+  it("starts in a flow's Build role in place of the role size picks, with no why", () => {
+    for (const [size, flowBuildRole] of [
+      ["quick", "deep"],
+      ["hard", "quick"],
+      ["normal", "default"],
+    ] as const) {
+      const choice = picked(chooseWorkerModel(standard, facts(), request({ size, flowBuildRole })));
+      expect(choice.kind).toBe("start");
+      expect(choice.role).toBe(flowBuildRole);
+      expect(choice.rank).toBe("main");
+    }
+    expect(requestedWorkerRole({ task: "feature", size: "quick", flowBuildRole: "deep" })).toBe(
+      "deep",
+    );
+  });
+
+  it("starts a retry one tier above the worker it retries and never below the flow's Build role", () => {
+    const retry = (flowBuildRole: "quick" | "default" | "deep", role: "quick" | "default") =>
+      picked(
+        chooseWorkerModel(
+          standard,
+          facts(),
+          request({ size: "quick", flowBuildRole, retries: { role } }),
+        ),
+      ).role;
+    // One tier above the retried worker where that is higher than the Build role.
+    expect(retry("quick", "quick")).toBe("default");
+    expect(retry("quick", "default")).toBe("deep");
+    expect(retry("default", "default")).toBe("deep");
+    // The Build role where it is higher: the retry never starts below it.
+    expect(retry("deep", "quick")).toBe("deep");
+    expect(retry("default", "quick")).toBe("default");
+  });
+
+  it("lets an explicit role or model override a flow's Build role, with its why", () => {
+    const refused = chooseWorkerModel(
+      standard,
+      facts(),
+      request({ flowBuildRole: "deep", role: "quick-edit" }),
+    );
+    expect(refused).toMatchObject({ kind: "refused", reason: "policy" });
+    expect(
+      picked(
+        chooseWorkerModel(
+          standard,
+          facts(),
+          request({ flowBuildRole: "deep", role: "quick-edit", why: "a one-line change" }),
+        ),
+      ).role,
+    ).toBe("quick");
+  });
+
+  it("turns a start whose flow's Build role asks first into a proposal", () => {
+    const asking = roles([
+      slot("quick", [haiku]),
+      slot("default", [sonnet]),
+      slot("deep", [opus], { askBeforeUsing: true }),
+    ]);
+    expect(
+      chooseWorkerModel(asking, facts(), request({ size: "quick", flowBuildRole: "deep" })).kind,
+    ).toBe("propose");
   });
 
   it("borrows the next tier when the whole list is unavailable", () => {

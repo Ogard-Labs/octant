@@ -7,6 +7,8 @@ import {
   createMachineChangeClient,
   createRemoteProductFetch,
   createRemoteSessionBridge,
+  createShellClient,
+  type ShellClient,
   type MachineChangeClient,
   openAppPairingCode,
 } from "@octant/client-runtime";
@@ -20,7 +22,12 @@ import { openSqlite } from "../persistence/sqlitePort";
 import { resolvePrivateListenerHostIdentity } from "../remote/privateListenerHostIdentity";
 import { createSelfMadeListenerCertificateStore } from "../remote/selfMadeListenerCertificate";
 import { startOctantServer, type ServeOptions } from "../server";
-import { seedScaleStore, SCALE_FIXTURE, type ScaleFixtureSummary } from "./scaleFixture";
+import {
+  seedScaleStore,
+  SCALE_FIXTURE,
+  type ScaleFixtureOptions,
+  type ScaleFixtureSummary,
+} from "./scaleFixture";
 import type { StatementCounter } from "./statementCounter.test-support";
 
 const address = "100.101.102.103";
@@ -70,6 +77,7 @@ export interface ScaleHost {
   readonly databasePath: string;
   /** A GET as the host's own person's paired phone sends it. */
   readonly get: (path: string) => Promise<Response>;
+  readonly windowShell: ShellClient;
   readonly windowGet: (path: string) => Promise<Response>;
   readonly windowChanges: MachineChangeClient;
   readonly phoneChanges: MachineChangeClient;
@@ -90,6 +98,7 @@ export interface ScaleHost {
 export async function withScaleHost<A>(input: {
   readonly directory: string;
   readonly counter: StatementCounter;
+  readonly fixture?: ScaleFixtureOptions;
   readonly body: (host: ScaleHost) => Promise<A>;
 }): Promise<A> {
   const { directory, counter } = input;
@@ -111,7 +120,7 @@ export async function withScaleHost<A>(input: {
     Effect.scoped(
       Effect.gen(function* () {
         const persistence = yield* Persistence;
-        const summary = seedScaleStore(persistence, SCALE_FIXTURE);
+        const summary = seedScaleStore(persistence, input.fixture ?? SCALE_FIXTURE);
         // A host start applies the search views' backlog in catch-up before it
         // serves. Seeding in place skips that start, so the backlog is applied
         // here; left to the timer, its chunks ran between the reads being timed
@@ -241,7 +250,12 @@ export async function withScaleHost<A>(input: {
             });
           };
           const windowFetch: typeof fetch = Object.assign(
-            async (...args: Parameters<typeof fetch>) => dispatchLocal(new Request(...args)),
+            async (...args: Parameters<typeof fetch>) => {
+              const request = new Request(...args);
+              if (new URL(request.url).pathname.startsWith("/api/shell/"))
+                request.headers.set("origin", localOrigin);
+              return dispatchLocal(request);
+            },
             { preconnect() {} },
           );
           outcome = {
@@ -250,6 +264,11 @@ export async function withScaleHost<A>(input: {
               summary,
               databasePath: join(directory, "octant.sqlite3"),
               get,
+              windowShell: createShellClient({
+                baseUrl: localOrigin,
+                windowCapability: capability,
+                fetch: windowFetch,
+              }),
               windowGet: (path) =>
                 windowFetch(new URL(path, localOrigin), {
                   headers: { "x-octant-window-capability": capability },

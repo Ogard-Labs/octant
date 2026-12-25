@@ -26,7 +26,7 @@ import {
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { activityRangeLabel } from "../ActivityRangeField";
-import type { HomeThreadCounts } from "../homeCounts";
+import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
 import { HomeColumns } from "../HomeColumns";
 import { PROMISED_ROWS } from "../homeOutline";
 import { HomeCanvasBlockSection } from "./HomeCanvasBlockSection";
@@ -314,10 +314,11 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         // One reason stands once however many sections it leaves empty.
         const said = new Set<string>();
         const note = (id: string, reading: HomeWidgetReading): ReactNode => {
-          const action = noteAction(reading);
+          const partial = reading.status === "ready" ? reading.partial : undefined;
+          const action = partial?.action ?? noteAction(reading);
           const sentence =
             reading.status === "ready"
-              ? reading.empty?.sentence
+              ? (partial ?? reading.empty)?.sentence
               : reading.status === "loading"
                 ? undefined
                 : reading.sentence;
@@ -356,7 +357,9 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             read === "activity" ? props.arranging?.activitySource : undefined,
           );
           const promised =
-            read === "waiting-requests" ? Math.min(props.counts.needYou, PROMISED_ROWS) : 0;
+            read === "waiting-requests"
+              ? Math.min(promisedRequests(props.counts), PROMISED_ROWS)
+              : 0;
           if (arrange === undefined) {
             if (state === "loading" && promised === 0) return null;
             if (recentStandsAside) return null;
@@ -392,13 +395,15 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               {...(input.pluginName === undefined ? {} : { pluginName: input.pluginName })}
             />
           );
-          const failure = arrange === undefined && told.status === "failed" ? note(id, told) : null;
-          return failure === null ? (
+          const shortfall =
+            told.status === "failed" || (told.status === "ready" && told.partial !== undefined);
+          const under = arrange === undefined && shortfall ? note(id, told) : null;
+          return under === null ? (
             section
           ) : (
             <Fragment key={id}>
               {section}
-              {failure}
+              {under}
             </Fragment>
           );
         };

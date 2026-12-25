@@ -1,0 +1,425 @@
+/* The model roles, wherever they are read or changed: Settings › Orchestration,
+   a review flow's stage, a coordinator's Model routing, a Project's page and a
+   paired browser. It loads with those places, not with the window. */
+.native-harness-roles__notice,
+.native-harness-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.native-harness-roles__notice {
+  padding: var(--oct-space-3) var(--oct-settings-row-inset, 0px) 0;
+}
+
+.native-harness-panel__message {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset, 0px);
+}
+
+/* The roles stack by the width of the place that lists them, not the window's. */
+.native-harness-panel,
+.project-model-roles__role,
+.review-flow__role {
+  container: model-roles / inline-size;
+}
+
+/* A role is a row of its group: its hairline runs the group's width, and the
+   rows' own inset is inside it, so its name starts and its chooser ends where
+   the rows under it do. */
+.model-roles-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.model-roles-table tr > * {
+  padding-inline: var(--oct-settings-row-inset, 0px) var(--oct-space-3);
+}
+
+.model-roles-table tr > :last-child {
+  padding-inline: 0 var(--oct-settings-row-inset, 0px);
+}
+
+.model-roles-table thead th {
+  padding-block: var(--oct-space-3) var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  text-align: start;
+}
+
+/* The model column is the chooser's own 288px and the role takes the rest,
+   so its line of meaning is not wrapped into a narrow column. As 40% of the
+   table it was 282px in Other roles' fold, a step narrower than the table
+   above it, and the 288px chooser ran 6px past the content edge. Where the
+   choice came from sits under its models. */
+.model-roles-table thead th:last-child {
+  width: calc(1.6 * var(--oct-settings-control, 180px) + var(--oct-settings-row-inset, 0px));
+  text-align: end;
+}
+
+.model-role-row > * {
+  padding-block: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+  text-align: start;
+  vertical-align: top;
+}
+
+/* An empty role's choice is the row's control, at the column's trailing edge
+   as on every other Settings page. A held choice says why under it, and so
+   does where a choice came from. */
+.model-role-row .model-role__empty {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--oct-space-1);
+}
+
+.model-role-row :is(.model-role__held-reason, .model-role__source) {
+  text-align: end;
+}
+
+.model-role-row > th {
+  font-weight: inherit;
+}
+
+/* A role's name and its sentence are a Settings row's label and hint. */
+.model-role__name {
+  display: block;
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-label);
+}
+
+.model-role__meaning {
+  display: block;
+  margin-top: 2px;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-detail);
+  text-wrap: pretty;
+}
+
+.model-role__source {
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* On a narrow window a row stacks: the role, its models, then the note, all on
+   the rows' leading edge. The group's own hairline stands over the first. */
+@container model-roles (max-width: 640px) {
+  .model-roles-table thead {
+    display: none;
+  }
+
+  .model-roles-table,
+  .model-roles-table tbody,
+  .model-role-row,
+  .model-role-row > * {
+    display: block;
+    width: auto;
+  }
+
+  .model-role-row > * {
+    border-top: 0;
+  }
+
+  .model-roles-table .model-role-row > :is(th, td) {
+    padding-inline: var(--oct-settings-row-inset, 0px);
+  }
+
+  .model-role-row + .model-role-row {
+    border-top: 1px solid var(--oct-hairline);
+  }
+
+  .model-role-row > th {
+    padding-block: var(--oct-space-3) var(--oct-space-1);
+  }
+
+  .model-role-row > td {
+    padding-block: var(--oct-space-1) var(--oct-space-3);
+  }
+
+  .model-role-row .model-role__empty {
+    align-items: flex-start;
+  }
+
+  .model-role-row :is(.model-role__held-reason, .model-role__source) {
+    text-align: start;
+  }
+}
+
+.model-role {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+/* A role above its own models (a coordinator's Model routing, a Project's
+   page) has a Settings row for its head: the sentence under the name, whatever
+   its length, and whose models it uses at the trailing edge. */
+.model-role__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-4);
+}
+
+.model-role__words {
+  min-width: 0;
+}
+
+.model-role__head-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  min-width: 0;
+}
+
+@container model-roles (max-width: 520px) {
+  .model-role__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .model-role__head-action {
+    justify-content: flex-start;
+  }
+}
+
+/* The Advisor is one row of its section. Once it has a model the control is a
+   list, so the row's words stay at its top beside the first model. */
+.setrow:has(> .setrow-control > .model-role > .model-role__chips) {
+  grid-template-rows: auto 1fr;
+  align-items: start;
+}
+
+.setrow-control > .model-role {
+  width: calc(1.6 * var(--oct-settings-control, 180px));
+  max-width: 100%;
+}
+
+.project-model-roles {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.project-model-roles__role {
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.project-model-roles__choice {
+  width: 16rem;
+}
+
+.model-role__empty,
+.model-role__add,
+.model-role__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.model-role__chips {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A model in the role: its place in the order, the model, and what Octant
+   knows about it. Hairline-bordered, never tinted. */
+.model-role__chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  min-width: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+}
+
+.model-role__rank {
+  flex: 0 0 5.5rem;
+  font-size: var(--oct-text-detail);
+  color: var(--color-muted-foreground);
+}
+
+.model-role__tags {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  min-width: 0;
+}
+
+.model-role__tag {
+  font-size: var(--oct-text-detail);
+  color: var(--color-muted-foreground);
+}
+
+.model-role__reasoning {
+  flex: 0 0 auto;
+  width: 14rem;
+  max-width: 100%;
+}
+
+.model-role__actions {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.model-role__checks {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.model-role__check {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-height: 28px;
+}
+
+/* A role's chooser looks as a Settings row's does wherever a role is edited:
+   Settings' table, a review flow's stage and its new role, a coordinator's
+   Model routing, a Project's page and a paired browser. It is the shared
+   select's box with its muted chevron, and no provider mark or letter badge,
+   whose 'A' read as a provider. */
+.model-role .model-role__empty > .composer-model-picker,
+.model-role .model-role__held {
+  width: calc(1.6 * var(--oct-settings-control, 180px));
+  max-width: 100%;
+  margin-inline-start: 0;
+}
+
+/* On a model's line the chooser gives way before the line breaks, so the
+   three actions keep the line's end on a Project's page too. */
+.model-role .model-role__chip > .composer-model-picker,
+.model-role .model-role__chip .model-role__held {
+  flex: 1 1 var(--oct-settings-control, 180px);
+  width: auto;
+  max-width: calc(1.6 * var(--oct-settings-control, 180px));
+  margin-inline-start: 0;
+}
+
+:is(.model-role, .review-flow__new-role) .composer-model-picker .composer-model-picker__trigger {
+  width: 100%;
+  justify-content: space-between;
+  padding-inline: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+}
+
+:is(.model-role, .review-flow__new-role)
+  .composer-model-picker
+  .composer-model-picker__trigger:not(:disabled) {
+  height: var(--oct-settings-control-height, 28px);
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-4);
+}
+
+:is(.model-role, .review-flow__new-role)
+  .composer-model-picker
+  .composer-model-picker__trigger:not(:disabled):hover {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
+}
+
+:is(.model-role, .review-flow__new-role)
+  .composer-model-picker
+  .composer-model-picker__trigger-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: start;
+}
+
+:is(.model-role, .review-flow__new-role)
+  .composer-model-picker
+  .composer-model-picker__trigger-glyph {
+  display: none;
+}
+
+:is(.model-role, .review-flow__new-role) .composer-model-picker .composer-model-picker__chevron {
+  color: var(--muted-foreground);
+}
+
+@container model-roles (max-width: 640px) {
+  .model-role__rank {
+    flex-basis: 100%;
+  }
+}
+
+/* One endpoint and no Builder: the offer sits where the person looks first. */
+.native-harness-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset, 0px);
+}
+
+.native-harness-suggestion__copy {
+  display: grid;
+  gap: var(--oct-space-1);
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.native-harness-suggestion__copy .setrow-hint {
+  margin: 0;
+}
+
+/* The fold already holds the row inset, so a table inside it (Other roles)
+   keeps the roles above it on the same edges instead of 16px further in. */
+.native-harness-jobs .model-roles-table {
+  --oct-settings-row-inset: 0px;
+}
+
+.native-harness-job {
+  min-height: 44px;
+  padding-block: var(--oct-space-2);
+}
+
+.native-harness-job + .native-harness-job {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+/* Which job uses which role: its rows start at the fold's title, where Other
+   roles' rows do, and its selects take the 288px of the model choosers above
+   them, since 180px selects at the group's edge read as another table. */
+.native-harness-job > .settings-view__select,
+.native-harness-job > .contents > [data-slot="select-trigger"] {
+  width: calc(1.6 * var(--oct-settings-control, 180px));
+}
+
+.role-suggestion {
+  display: grid;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.role-suggestion__role {
+  display: grid;
+  gap: 2px;
+}
+
+.role-suggestion__line {
+  display: block;
+  overflow-wrap: anywhere;
+}

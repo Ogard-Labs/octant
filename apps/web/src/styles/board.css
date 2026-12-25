@@ -894,19 +894,23 @@ ul.board-col-body {
   gap: var(--oct-space-1);
 }
 
-/* Mark done keeps a column of its own beside the row's facts. */
-.code-board__list .mark-done-menu > .issuerow {
+/* Settle stands at the end of a finished row's title line; what follows keeps
+   the row's whole width. */
+.code-board__list .issuerow:has(> .settle-thread) {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.code-board__list .mark-done-menu > .issuerow > * {
+.code-board__list .issuerow:has(> .settle-thread) > * {
+  grid-column: 1 / -1;
+}
+
+.code-board__list .issuerow:has(> .settle-thread) > .issuerow-main {
   grid-column: 1;
 }
 
-.code-board__list .mark-done-menu > .issuerow > .mark-done {
+.code-board__list .issuerow:has(> .settle-thread) > .settle-thread {
   grid-column: 2;
   grid-row: 1;
-  align-self: start;
 }
 
 .code-board__list .issuerow .issuerow-title,

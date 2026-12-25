@@ -1,0 +1,174 @@
+import "./cloudDocuments.css";
+import type { CloudDocumentEntry } from "@octant/contracts/cloud-documents";
+import { useState, type ReactNode } from "react";
+import { MaskedIdentity } from "../privacy/MaskedIdentity";
+import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
+import { PaneBar } from "../shell/PaneBar";
+import { OctantButton } from "../ui/base/OctantButton";
+import { Cloud, Mail, Plus } from "../ui/icons";
+import { CloudPane } from "./CloudPane";
+import { CloudDocumentReader } from "./CloudDocumentReader";
+import { CloudFolder } from "./CloudFolder";
+import { CloudDocumentCreate, useCloudCreations } from "./CloudDocumentDestination";
+import type { CloudDocuments, CloudRoot } from "./cloudDocuments";
+
+interface BrowseLocation {
+  readonly entry: CloudDocumentEntry;
+  readonly query: string;
+}
+
+/** A root is a choice, never an implicit request to the first account. */
+export function CloudDocumentsView(props: {
+  readonly documents: CloudDocuments;
+  readonly localKey: string | undefined;
+  readonly children: ReactNode;
+}) {
+  const { documents, localKey } = props;
+  const hiding = useHideAccountIdentities();
+  const [showCloud, setShowCloud] = useState<string>();
+  const [selected, setSelected] = useState<string>();
+  const [creating, setCreating] = useState(false);
+  const creations = useCloudCreations(documents);
+  const root = documents.roots.find((item) => item.opaqueRef === selected);
+  // A later host refresh must not reopen a retired account on its own.
+  if (selected !== undefined && !root) setSelected(undefined);
+  if (creating && !creations.available.length) setCreating(false);
+  const local = localKey !== undefined && showCloud !== localKey;
+
+  return (
+    <>
+      {local && (
+        <div className="dock-document-tool cloud-document">
+          <PaneBar title="Local document">
+            <OctantButton variant="ghost" onClick={() => setShowCloud(localKey)}>
+              <Cloud size={16} aria-hidden="true" />
+              Cloud documents
+            </OctantButton>
+          </PaneBar>
+          {props.children}
+        </div>
+      )}
+      {/* Opening a local file while editing must not discard an unsaved cloud edit. */}
+      <div className="h-full min-w-0" hidden={local}>
+        {root ? (
+          <CloudBrowser
+            key={root.opaqueRef}
+            documents={documents}
+            root={root}
+            onBack={() => setSelected(undefined)}
+          />
+        ) : creating && creations.available.length ? (
+          <CloudDocumentCreate
+            documents={documents}
+            creations={creations}
+            onBack={() => setCreating(false)}
+          />
+        ) : (
+          <section className="dock-document-tool cloud-document" aria-label="Cloud documents">
+            <PaneBar title="Cloud documents">
+              {localKey !== undefined && (
+                <OctantButton variant="ghost" onClick={() => setShowCloud(undefined)}>
+                  Local document
+                </OctantButton>
+              )}
+            </PaneBar>
+            <div className="cloud-document-body">
+              <h3 className="oct-meta">Choose an account</h3>
+              <ul className="cloud-document-list">
+                {documents.roots.map((location, index) => (
+                  <li key={location.opaqueRef}>
+                    <OctantButton
+                      variant="ghost"
+                      className="cloud-document-row"
+                      onClick={() => setSelected(location.opaqueRef)}
+                    >
+                      {location.service === "mail" ? (
+                        <Mail size={16} aria-hidden="true" />
+                      ) : (
+                        <Cloud size={16} aria-hidden="true" />
+                      )}
+                      <span className="min-w-0">
+                        <span>
+                          {location.label} · {hiding ? "Account " + (index + 1) : location.account}
+                        </span>
+                        <span className="oct-meta block">{rootDetail(location)}</span>
+                      </span>
+                    </OctantButton>
+                    {hiding && <MaskedIdentity kind="account" value={location.account} />}
+                  </li>
+                ))}
+              </ul>
+              {creations.available.length > 0 && (
+                <div>
+                  <OctantButton variant="outline" onClick={() => setCreating(true)}>
+                    <Plus size={16} aria-hidden="true" />
+                    New document…
+                  </OctantButton>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+    </>
+  );
+}
+
+function rootDetail(root: CloudRoot) {
+  return (
+    root.route +
+    " · " +
+    (root.service === "mail" || root.access === "read-only" ? "Read only" : "Read and write")
+  );
+}
+
+function CloudBrowser(props: {
+  readonly documents: CloudDocuments;
+  readonly root: CloudRoot;
+  readonly onBack: () => void;
+}) {
+  const { root, documents } = props;
+  const [path, setPath] = useState<ReadonlyArray<BrowseLocation>>([]);
+  const current = path.at(-1);
+  const entry = current?.entry;
+  const back = () => (path.length ? setPath(path.slice(0, -1)) : props.onBack());
+  const choose = (next: CloudDocumentEntry) => setPath([...path, { entry: next, query: "" }]);
+  const [rootQuery, setRootQuery] = useState("");
+  const detail = (
+    <>
+      {root.label} · <MaskedIdentity kind="account" value={root.account} /> · {rootDetail(root)}
+    </>
+  );
+  if (entry && entry.kind !== "folder") {
+    return (
+      <CloudDocumentReader
+        key={entry.opaqueRef}
+        documents={documents}
+        root={root}
+        entry={entry}
+        detail={detail}
+        onChoose={choose}
+        onBack={back}
+      />
+    );
+  }
+  return (
+    <CloudPane
+      key={entry?.opaqueRef ?? root.opaqueRef}
+      title={entry?.title ?? root.label}
+      onBack={back}
+    >
+      <p className="oct-meta">{detail}</p>
+      <CloudFolder
+        client={documents.client}
+        root={root}
+        opaqueRef={entry?.opaqueRef ?? root.opaqueRef}
+        query={current?.query ?? rootQuery}
+        onQuery={(query) =>
+          current ? setPath([...path.slice(0, -1), { ...current, query }]) : setRootQuery(query)
+        }
+        onChoose={choose}
+      />
+    </CloudPane>
+  );
+}

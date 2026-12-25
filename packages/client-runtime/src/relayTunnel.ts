@@ -79,12 +79,7 @@ export async function openRelayTunnel(
     send: (bytes) => {
       if (stage === "carrying" && socket.readyState === socket.OPEN) socket.send(bytes);
     },
-    close: () => {
-      if (socket.readyState === socket.OPEN || socket.readyState === socket.CONNECTING) {
-        socket.close(1000);
-      }
-      finish();
-    },
+    close: () => close(1000),
   };
   let settle: ((value: RelayTunnel | undefined) => void) | undefined;
   const finish = (): void => {
@@ -96,12 +91,16 @@ export async function openRelayTunnel(
     settle = undefined;
     if (wasCarrying) events.end();
   };
-  const fail = (): void => {
-    if (socket.readyState === socket.OPEN || socket.readyState === socket.CONNECTING) {
-      socket.close();
-    }
+  const close = (code?: number): void => {
+    if (stage === "ended") return;
+    // Ended first: closing a socket that is still connecting can say "error"
+    // before it returns, and that comes back here.
     finish();
+    if (socket.readyState === socket.OPEN || socket.readyState === socket.CONNECTING) {
+      socket.close(code);
+    }
   };
+  const fail = (): void => close();
   const timer = setTimeout(fail, route.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   return await new Promise<RelayTunnel | undefined>((resolve) => {
     settle = resolve;

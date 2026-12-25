@@ -24,6 +24,7 @@ import {
   type AggregateVersion,
   type WorkSettings,
   type WorkThread,
+  type ThreadHelperModel,
   type WorkThreadAdoptedSession,
   type WorkArchivedThreads,
   type WorkThreadBootstrap,
@@ -65,7 +66,6 @@ import {
   personalSignInRefusals,
   type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
-import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import {
   clipTranscriptSearchSnippet,
@@ -113,6 +113,11 @@ import {
   currentUsageLimitStop,
   limitedThreadFact,
 } from "@octant/domain";
+import {
+  sameThreadHelperModel,
+  THREAD_HELPER_MODEL_REFUSALS,
+  threadHelperModelRefusal,
+} from "@octant/domain/thread-helper-model-policy";
 import {
   completedThreadArchiveDue,
   inactiveSettleDue,
@@ -357,6 +362,11 @@ export interface WorkThreadServiceDependencies {
   readonly runningTerminalCounts?: () => ReadonlyMap<string, number>;
   /** Active designated Work coordinator thread ids, included in bootstrap and navigation. */
   readonly coordinatorThreadIds?: () => ReadonlyArray<WorkThreadId>;
+  /**
+   * Whether model roles are set up for helpers, read when a thread's helper
+   * choice names them. Absent, none are.
+   */
+  readonly helperModelRolesSetUp?: () => boolean;
 }
 
 /**
@@ -399,6 +409,13 @@ export interface WorkThreadExecutionContext {
    * thread. No wire command carries it.
    */
   readonly coordinatorThreadId?: WorkThreadId;
+  /**
+   * Set only by the route, on a command that sets a thread's helper choice,
+   * once it resolved the caller as the person: a window on this host or a
+   * device they paired. The choice is accepted only with it, so no routine,
+   * automation or agent tool sets one. No wire command carries it.
+   */
+  readonly fromPerson?: true;
   /**
    * Set only by the host's usage-limit defaults when the person's "Resume at
    * reset by default" setting arms a resume: the record says so. No wire
@@ -448,6 +465,7 @@ export class WorkThreadService {
   readonly #runningSubagentCounts: WorkThreadServiceDependencies["runningSubagentCounts"];
   readonly #runningTerminalCounts: WorkThreadServiceDependencies["runningTerminalCounts"];
   readonly #coordinatorThreadIds: WorkThreadServiceDependencies["coordinatorThreadIds"];
+  readonly #helperModelRolesSetUp: WorkThreadServiceDependencies["helperModelRolesSetUp"];
 
   constructor(dependencies: WorkThreadServiceDependencies) {
     this.#moveHeld = dependencies.moveHeld;
@@ -459,6 +477,7 @@ export class WorkThreadService {
     this.#runningSubagentCounts = dependencies.runningSubagentCounts;
     this.#runningTerminalCounts = dependencies.runningTerminalCounts;
     this.#coordinatorThreadIds = dependencies.coordinatorThreadIds;
+    this.#helperModelRolesSetUp = dependencies.helperModelRolesSetUp;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
     this.#projection = dependencies.projection;
@@ -1229,60 +1248,6 @@ export class WorkThreadService {
   }
 
   /**
-   * Settle a thread on the host's behalf because the turn in which its agent
-   * filed a finished report completed; the caller has read the person's
-   * Settle threads when they're done switch. Decides from the runtime the host observes, as a
-   * person's Settle does; a turn still running or waiting answers busy, so the
-   * caller may try again shortly. A pending decision is the caller's to rule
-   * out first.
-   */
-  async settleFinishedThread(threadId: WorkThreadId): Promise<FinishedReportSettleOutcome> {
-    this.#assertReady();
-    const current = this.#projection.read(threadId);
-    if (current === undefined) return { status: "skipped", reason: "not-found" };
-    if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
-    if (current.completedAt !== undefined) return { status: "skipped", reason: "already-settled" };
-    if (current.autoSettle === "never") return { status: "skipped", reason: "never" };
-    const decision = decideCompleteThread({
-      lifecycle: current.lifecycle,
-      ...(await this.#restSignals(current.id)),
-      unfinishedWork: this.#unfinishedWork?.(String(current.id)),
-    });
-    if (decision.status === "refused") {
-      return {
-        status: "skipped",
-        reason: decision.reason === "unfinished-work" ? "child-work" : "busy",
-      };
-    }
-    if (this.#openFollowUps?.(String(current.id)) === true) {
-      return { status: "skipped", reason: "follow-ups-open" };
-    }
-    // The read above awaited the runtime; a person's change meanwhile wins.
-    const latest = this.#projection.read(threadId);
-    if (latest === undefined || latest.version !== current.version || this.#moveHeld?.(threadId)) {
-      return { status: "skipped", reason: "busy" };
-    }
-    const updatedAt = decodeTimestamp(this.#clock());
-    const settled = decodeWorkThread({
-      // Settling drops the pin, whoever settles.
-      ...withoutThreadPin(withoutThreadRest(latest)),
-      completedAt: updatedAt,
-      settledBy: "finished-report",
-      version: latest.version + 1,
-      updatedAt,
-    });
-    this.#append(
-      latest.id,
-      latest.version,
-      "work.thread-updated@1",
-      { kind: "thread-updated", thread: settled },
-      "system",
-    );
-    this.#projection.apply({ kind: "thread-updated", thread: settled });
-    return { status: "settled" };
-  }
-
-  /**
    * Settle a quiet thread on the host's behalf, for the inactivity rule. It
    * re-decides from the thread's record and the runtime, so a thread the person
    * brought back, snoozed or set to Never since the sweep read its list, one
@@ -1501,6 +1466,11 @@ export class WorkThreadService {
           project,
           settings,
         });
+        this.#requireHelperModel({
+          authenticatedWindowId,
+          executionContext,
+          choice: command.helperModel,
+        });
         await this.#requireProviderModel(
           command.providerInstanceId,
           command.modelId,
@@ -1637,6 +1607,7 @@ export class WorkThreadService {
           ...(executionContext?.coordinatorThreadId === undefined
             ? {}
             : { coordinatorThreadId: executionContext.coordinatorThreadId }),
+          ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
           ...this.#offeredAtCreation(),
           version: 1,
           createdAt: decodeTimestamp(this.#clock()),
@@ -1774,7 +1745,7 @@ export class WorkThreadService {
         if (command.deliveryTarget !== current.title) {
           throw this.#failure(
             "invalid",
-            "Work completion must identify the current delivery target.",
+            "The thread title has changed. Refresh the thread and try again.",
           );
         }
         // No note, no evidence record: an older paired phone decodes the
@@ -2048,6 +2019,34 @@ export class WorkThreadService {
             kind: "thread-updated",
             thread: updated,
           },
+          actor,
+        );
+        this.#projection.apply({ kind: "thread-updated", thread: updated });
+        return { kind: "thread-updated", thread: updated };
+      }
+      if (command.kind === "set-work-thread-helper-model") {
+        this.#requireHelperModel({
+          authenticatedWindowId,
+          executionContext,
+          thread: current,
+          choice: command.helperModel,
+          changes: true,
+        });
+        if (sameThreadHelperModel(current.helperModel, command.helperModel)) {
+          return { kind: "thread-updated", thread: current };
+        }
+        const { helperModel: _previous, ...rest } = current;
+        const updated = decodeWorkThread({
+          ...rest,
+          ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
+          version: command.expectedVersion + 1,
+          updatedAt: decodeTimestamp(this.#clock()),
+        });
+        this.#append(
+          current.id,
+          command.expectedVersion,
+          "work.thread-updated@1",
+          { kind: "thread-updated", thread: updated },
           actor,
         );
         this.#projection.apply({ kind: "thread-updated", thread: updated });
@@ -2626,6 +2625,11 @@ export class WorkThreadService {
         "A thread in a Project on a server starts without an issue or a terminal session.",
       );
     }
+    this.#requireHelperModel({
+      authenticatedWindowId,
+      executionContext,
+      choice: command.helperModel,
+    });
     await this.#requireProviderModel(
       command.providerInstanceId,
       command.modelId,
@@ -2655,6 +2659,7 @@ export class WorkThreadService {
         : {}),
       ...(command.fullAccessRunFlag === true ? { fullAccessRunFlag: true } : {}),
       ...(command.strict === undefined ? {} : { strict: command.strict }),
+      ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
       // A server thread's turns place only the hosted connectors among these.
       ...this.#offeredAtCreation(),
       version: 1,
@@ -2698,6 +2703,46 @@ export class WorkThreadService {
     const provider = this.#persistence.readProviderInstance(thread.providerInstanceId);
     if (provider === undefined || !fullAccessSandboxSupported(provider.driverKind)) {
       throw this.#failure("unsupported", "This provider cannot keep the sandbox at Full access.");
+    }
+  }
+
+  /**
+   * Refuses a helper choice the thread may not keep, checked the same way at
+   * creation and at a later change. A creation that carries none passes: a
+   * thread starts at Use Settings.
+   */
+  #requireHelperModel(input: {
+    readonly authenticatedWindowId: WindowId;
+    readonly executionContext: WorkThreadExecutionContext | undefined;
+    /** The thread being changed; absent while it is being created. */
+    readonly thread?: WorkThread;
+    readonly choice: ThreadHelperModel | undefined;
+    /** A change command, which is checked even when it clears the choice. */
+    readonly changes?: true;
+  }): void {
+    if (input.choice === undefined && input.changes !== true) return;
+    const refusal = threadHelperModelRefusal({
+      fromPerson:
+        input.executionContext?.fromPerson === true &&
+        !isRoutineHostScope(input.authenticatedWindowId),
+      coordinator:
+        input.thread !== undefined &&
+        (this.#coordinatorThreadIds?.() ?? []).some(
+          (id) => String(id) === String(input.thread?.id),
+        ),
+      worker:
+        (input.thread?.coordinatorThreadId ?? input.executionContext?.coordinatorThreadId) !==
+        undefined,
+      choice: input.choice,
+      rolesSetUp: this.#helperModelRolesSetUp?.() === true,
+      providerKnown: (providerInstanceId) =>
+        this.#persistence.readProviderInstance(providerInstanceId) !== undefined,
+    });
+    if (refusal !== undefined) {
+      throw this.#failure(
+        refusal === "not-a-person" ? "unauthorized" : "invalid",
+        THREAD_HELPER_MODEL_REFUSALS[refusal],
+      );
     }
   }
 

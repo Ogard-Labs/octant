@@ -78,6 +78,8 @@ export interface CommandCredentialBindingsOptions {
   ) => Promise<Outcome>;
   readonly record: (record: CommandCredentialJournalRecord, actor?: EventActor) => void;
   readonly records: ReadonlyArray<CommandCredentialJournalRecord>;
+  /** Told when a run's card appears, changes state or goes away. */
+  readonly onChanged?: () => void;
 }
 const refused = (
   reason: Extract<CommandCredentialResult, { kind: "command-credential-refused" }>["reason"],
@@ -248,7 +250,7 @@ export class CommandCredentialBindings {
     if (!commandCredentialPostureAllowed(context.executionPolicy))
       return refused(
         "posture-unsupported",
-        "Credential commands are unavailable in Plan or an unsupported access posture.",
+        "Credential commands are unavailable with Plan access or an unsupported access posture.",
       );
     if (
       this.#pending.size >= 64 ||
@@ -290,6 +292,7 @@ export class CommandCredentialBindings {
       wait,
       finish,
     });
+    this.#options.onChanged?.();
     return this.view(windowId, context.projectId);
   }
   async approve(
@@ -313,6 +316,7 @@ export class CommandCredentialBindings {
       });
     entry.actor = actor;
     entry.state = "running";
+    this.#options.onChanged?.();
     const epoch = this.#linkEpoch;
     const current = () => this.#current(entry) && this.#linkEpoch === epoch;
     try {
@@ -485,6 +489,7 @@ export class CommandCredentialBindings {
       };
     }
     entry.finish(entry.receipt);
+    this.#options.onChanged?.();
     return entry.receipt;
   }
   #sweep(): void {
@@ -495,8 +500,10 @@ export class CommandCredentialBindings {
         entry.state === "settled" &&
         entry.settledAt !== undefined &&
         this.#options.now() > entry.settledAt + 60000
-      )
+      ) {
         this.#pending.delete(id);
+        this.#options.onChanged?.();
+      }
     }
   }
 }

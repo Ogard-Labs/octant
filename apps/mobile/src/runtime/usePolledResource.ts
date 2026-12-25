@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { createPollGuard, samePolledValue } from "./pollGuard";
-import { pollWhileActive, type AppActivity } from "./pollWhileActive";
+import { pollWhileActive, type AppActivity, type PollFollow } from "./pollWhileActive";
 
 export { samePolledValue };
 
@@ -38,6 +38,11 @@ export interface PolledResource<T> {
  * tick is soon, and following every slow read with another would keep a slow
  * host busy. `trailingRead` owes one read instead, started when the running
  * one settles, for a resource whose late answer matters more than that.
+ *
+ * `follow` names a stream that tells when the answer may have moved. While it
+ * is open the timer reads only after a quiet stretch or a failed read, and a
+ * notice reads at once; while it is not, the timer reads as it does without
+ * one. Opening or dropping it leaves the value as it stands.
  */
 export function usePolledResource<T>(
   load: () => Promise<T>,
@@ -45,27 +50,30 @@ export function usePolledResource<T>(
     readonly intervalMs: number;
     readonly enabled?: boolean;
     readonly trailingRead?: boolean;
+    readonly follow?: PollFollow;
   },
 ): PolledResource<T> {
-  const { intervalMs, enabled = true, trailingRead = false } = options;
+  const { intervalMs, enabled = true, trailingRead = false, follow } = options;
   const [state, setState] = useState<{ readonly value: T | undefined; readonly error: unknown }>({
     value: undefined,
     error: undefined,
   });
   // The guard and the runner live inside the effect so a remount (or a new
   // `load`) starts clean instead of inheriting a disposed guard.
-  const runner = useRef<((force: boolean) => Promise<void>) | undefined>(undefined);
+  const runner = useRef<((force: boolean, owed?: boolean) => Promise<void>) | undefined>(undefined);
+  const failing = useRef(false);
 
   useEffect(() => {
     // A new load (another thread or host) must not show the old one's value.
     setState({ value: undefined, error: undefined });
+    failing.current = false;
     if (!enabled) return;
     const guard = createPollGuard();
     let readAgain = false;
-    const run = async (force: boolean) => {
+    const run = async (force: boolean, owed = false) => {
       const ticket = guard.start({ force });
       if (ticket === undefined) {
-        readAgain = trailingRead;
+        readAgain ||= trailingRead || owed;
         return;
       }
       // Every wake and tick so far is answered by this read.
@@ -75,6 +83,7 @@ export function usePolledResource<T>(
         const value = await load();
         landed = guard.finish(ticket);
         if (landed) {
+          failing.current = false;
           setState((previous) =>
             previous.error === undefined && samePolledValue(previous.value, value)
               ? previous
@@ -83,7 +92,10 @@ export function usePolledResource<T>(
         }
       } catch (error) {
         landed = guard.finish(ticket);
-        if (landed) setState((previous) => ({ value: previous.value, error }));
+        if (landed) {
+          failing.current = true;
+          setState((previous) => ({ value: previous.value, error }));
+        }
       }
       // A superseded or disposed read owes nothing, and in the background the
       // wake that follows reads anyway.
@@ -100,11 +112,13 @@ export function usePolledResource<T>(
   useEffect(() => {
     if (!enabled) return;
     return pollWhileActive({
-      run: () => void runner.current?.(false),
+      run: (owed) => void runner.current?.(false, owed),
       intervalMs,
       activity: nativeAppActivity,
+      follow,
+      failing: () => failing.current,
     });
-  }, [enabled, intervalMs]);
+  }, [enabled, follow, intervalMs]);
 
   const reload = useCallback(async () => {
     await runner.current?.(true);

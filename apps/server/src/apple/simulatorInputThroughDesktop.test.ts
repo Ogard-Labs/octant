@@ -123,6 +123,13 @@ describe("Simulator input through the desktop's device helper", () => {
 
     expect(result).toMatchObject({ termination: "exited", exitCode: 0 });
     expect(deliver.mock.calls[0]?.[0]).toEqual({ kind: "describe-ui", udid, budgetMs: 30_000 });
+    await inject({ ...request({ kind: "describe-ui" }), feedback: true }, context, 4_000);
+    expect(deliver.mock.calls[1]?.[0]).toEqual({
+      kind: "describe-ui",
+      udid,
+      budgetMs: 4_000,
+      feedback: true,
+    });
     expect(JSON.parse(text(result.stdout))).toEqual(ui);
   });
 

@@ -1,6 +1,7 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { google } from "../../../../docs/design/fixtures/cloud-document-access.json";
+import { readGoogleMcpForm } from "./googleMcpForm";
 import { MCP_APP_PAGE_MAX_BYTES, connectAgentPluginMcpSession } from "./agentPluginMcpClient";
 
 type Reply = (params: Readonly<Record<string, unknown>>) => unknown;
@@ -35,36 +36,139 @@ async function connect(replies: Readonly<Record<string, Reply>>) {
   return { session, requests: server.requests };
 }
 
-it("uses Drive discovery and sends Google metadata on every catalogue page without calling a tool", async () => {
+const driveLaunch = {
+  transport: "streamable-http",
+  name: "Drive",
+  url: google.resource,
+  headers: {},
+} as const;
+
+it("keeps discovery, each page, the wire name, confirmation and cancellation in sync", async () => {
+  const stop = new AbortController();
   const posts: unknown[] = [];
   const fetchImpl = (async (url, init) => {
     expect(url).toBe(google.resource);
     expect(init?.redirect).toBe("error");
     expect(init?.method).toBe("POST");
-    expect(new Headers(init?.headers).get("mcp-protocol-version")).toBe(
-      google.metadata["io.modelcontextprotocol/protocolVersion"],
+    const headers = new Headers(init?.headers);
+    const message = JSON.parse(String(init?.body)) as { id?: number };
+    posts.push({ headers: Object.fromEntries(headers.entries()), message });
+    if (message.id === undefined) return new Response(null, { status: 202 });
+    if (message.id === 5) {
+      stop.abort();
+      throw new DOMException("Interrupted", "AbortError");
+    }
+    return Response.json(
+      { jsonrpc: "2.0", id: message.id, result: google.posts[message.id - 1]?.result },
+      { headers: { "mcp-session-id": "ignored-by-stateless-profile" } },
     );
-    const message = JSON.parse(String(init?.body)) as { id: number };
-    posts.push(message);
-    const step = google.posts[posts.length - 1];
-    return Response.json({ jsonrpc: "2.0", id: message.id, result: step?.result });
   }) as typeof fetch;
-  const session = await connectAgentPluginMcpSession(
-    { transport: "streamable-http", name: "Drive", url: google.resource, headers: {} },
-    { fetch: fetchImpl },
-  );
-  await session.close();
-  expect(posts).toEqual([
-    expect.objectContaining({ jsonrpc: "2.0", id: 1, method: "server/discover" }),
-    { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: google.metadata } },
-    {
-      jsonrpc: "2.0",
-      id: 3,
-      method: "tools/list",
-      params: { _meta: google.metadata, cursor: "page-2" },
-    },
-  ]);
+  const session = await connectAgentPluginMcpSession(driveLaunch, { fetch: fetchImpl });
   expect(session.tools).toEqual([{ name: "fixture_edit", inputSchema: { type: "object" } }]);
+  await expect(session.callTool("mcp_drive_fixture_edit", {})).rejects.toThrow(/listed/);
+  const args = { item: "doc-A", revision: "v1" };
+  const result = await session.callTool("fixture_edit", args);
+  const form = readGoogleMcpForm(result);
+  if (!form) throw new Error("Missing Google confirmation.");
+  await expect(
+    session.callTool("fixture_edit", args, stop.signal, {
+      requestState: form.requestState,
+      choice: "ALLOW_ONCE",
+    }),
+  ).rejects.toThrow(/Interrupted/);
+  await session.close();
+  expect(posts).toEqual(
+    google.posts.map((step) => ({
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+        "mcp-method": step.headers["Mcp-Method"],
+        "mcp-protocol-version": google.metadata["io.modelcontextprotocol/protocolVersion"],
+        ...("Mcp-Name" in step.headers ? { "mcp-name": step.headers["Mcp-Name"] } : {}),
+      },
+      message: {
+        jsonrpc: "2.0",
+        ...(step.id === undefined ? {} : { id: step.id }),
+        method: step.method,
+        params: { ...step.params, _meta: google.metadata },
+      },
+    })),
+  );
+});
+
+it.each(["Gå", "=?base64?literal?=", "bad\nname"])(
+  "quotes %j in the header and preserves the listed name on the wire",
+  async (name) => {
+    const seen: string[] = [];
+    const fetchImpl = (async (_input, init) => {
+      const message = JSON.parse(String(init?.body));
+      const result =
+        message.method === "server/discover"
+          ? google.posts[0]?.result
+          : message.method === "tools/list"
+            ? { tools: [{ name, inputSchema: { type: "object" } }] }
+            : { content: [] };
+      if (message.method === "tools/call") {
+        seen.push(message.params.name);
+        expect(new Headers(init?.headers).get("mcp-name")).toBe(
+          `=?base64?${Buffer.from(name).toString("base64")}?=`,
+        );
+      }
+      return Response.json({ jsonrpc: "2.0", id: message.id, result });
+    }) as typeof fetch;
+    const session = await connectAgentPluginMcpSession(driveLaunch, { fetch: fetchImpl });
+    await session.callTool(name, {});
+    expect(seen).toEqual([name]);
+    await session.close();
+  },
+);
+
+it("rejects ambiguous names and pre-cancelled calls without blocking unrelated tools", async () => {
+  const tools = ["edit", "read", "edit"].map((name) => ({ name, inputSchema: { type: "object" } }));
+  const server = fakeServer({
+    "server/discover": () => google.posts[0]?.result,
+    "tools/list": () => ({ tools }),
+    "tools/call": () => ({ content: [] }),
+  });
+  const session = await connectAgentPluginMcpSession(driveLaunch, { fetch: server.fetchImpl });
+  await expect(session.callTool("edit", {})).rejects.toThrow(/listed exactly once/);
+  await expect(session.callTool("read", {}, AbortSignal.abort())).rejects.toThrow(/interrupted/);
+  await expect(session.callTool("read", {})).resolves.toEqual({ content: [] });
+  expect(server.requests.map(({ method }) => method)).toEqual([
+    "server/discover",
+    "tools/list",
+    "tools/call",
+  ]);
+  await session.close();
+});
+
+it("does not fall back to initialize when the Google discovery request fails", async () => {
+  const requests: string[] = [];
+  const fetchImpl = (async (_input, init) => {
+    requests.push(JSON.parse(String(init?.body)).method);
+    return new Response(null, { status: 400 });
+  }) as typeof fetch;
+  await expect(connectAgentPluginMcpSession(driveLaunch, { fetch: fetchImpl })).rejects.toThrow(
+    /400/,
+  );
+  expect(requests).toEqual(["server/discover"]);
+});
+
+it("rejects a mismatched Google call reply and retires the session without replay", async () => {
+  const ids: number[] = [];
+  const fetchImpl = (async (_input, init) => {
+    const { id } = JSON.parse(String(init?.body)) as { id: number };
+    ids.push(id);
+    return Response.json({
+      jsonrpc: "2.0",
+      id: id === 4 ? 3 : id,
+      result: google.posts[id - 1]?.result,
+    });
+  }) as typeof fetch;
+  const session = await connectAgentPluginMcpSession(driveLaunch, { fetch: fetchImpl });
+  await expect(session.callTool("fixture_edit", {})).rejects.toThrow(/reply/);
+  await expect(session.callTool("fixture_edit", {})).rejects.toThrow(/closed/);
+  expect(ids).toEqual([1, 2, 3, 4]);
 });
 
 const appTools = {

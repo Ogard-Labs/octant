@@ -38,6 +38,25 @@ describe("useMachineChangeFeed", () => {
     await waitFor(() => expect(result.current.workNavigation).toBe(1));
     expect(result.current.codeNavigation).toBe(1);
     expect(result.current.chatNavigation).toBe(0);
+    // This host predates the distinction between defaults and activity.
+    expect(result.current.workSettings).toBe(1);
+  });
+
+  it("skips unrelated Work activity but keeps a save inside a navigation burst", async () => {
+    const client: MachineChangeClient = {
+      subscribe: async function* (afterSequence) {
+        if (afterSequence > 0) return;
+        const topics = ["work-navigation"] as const;
+        yield { kind: "changed", sequence: 1, topics, workSettingsChanged: false };
+        yield { kind: "changed", sequence: 2, topics, workSettingsChanged: true };
+        yield { kind: "changed", sequence: 3, topics, workSettingsChanged: false };
+      },
+    };
+    const { result } = renderHook(() => useMachineChangeFeed(client));
+    await waitFor(() => expect(result.current.workNavigation).toBe(1));
+    expect(result.current.workSettings).toBe(0);
+    await waitFor(() => expect(result.current.workNavigation).toBe(2));
+    expect(result.current.workSettings).toBe(1);
   });
 
   it("lets the first notice of a burst through at once and merges the rest into one revision", async () => {
@@ -151,6 +170,7 @@ describe("useMachineChangeFeed", () => {
     expect(result.current.toolApprovals).toBe(1);
     expect(result.current.threadFollowUps).toBe(1);
     expect(result.current.threadMessageQueue).toBe(1);
+    expect(result.current.workSettings).toBe(1);
     expect(result.current.chatNavigation).toBe(1);
     expect(result.current.imageJobs).toBe(1);
     expect(result.current.canvasChoiceAnswers).toBe(1);

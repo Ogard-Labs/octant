@@ -313,6 +313,8 @@ export const CodeTerminalLiveFrame = Schema.Struct({
   terminalId: CodeTerminalId,
   text: boundedText(MAX_CODE_TERMINAL_LIVE_FRAME_BYTES),
   replace: Schema.Boolean,
+  /** Only new output observed while running. Catch-up can also append, even across many frames. */
+  live: Schema.optional(Schema.Literal(true)),
   characters: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   state: Schema.Literals(["running", "exited", "interrupted"]),
   exitCode: Schema.optional(Schema.NullOr(Schema.Int)),
@@ -1861,9 +1863,7 @@ export const MAX_CODE_PULL_REQUEST_REVIEW_ITEMS = 500;
 
 /**
  * The seven read-only sections of the linked-PR review window. When GitHub could
- * not refresh a section its identifier appears in `staleSections`; a stale
- * section is labeled in the UI and can never independently satisfy a delivery
- * target (see the delivery-target policy).
+ * not refresh a section its identifier appears in `staleSections` for display.
  */
 export const CodePullRequestReviewSection = Schema.Literals([
   "description",
@@ -2755,8 +2755,7 @@ export const MAX_CODE_THREAD_METADATA_RECOVERY_REASONS = 8;
 /**
  * Whether a piece of derived Code-thread metadata reflects a successful live
  * observation (`fresh`) or a last-known value that could not be refreshed
- * (`stale`). Stale GitHub metadata is surfaced to the user but can never
- * independently satisfy a delivery target (see the delivery-target policy).
+ * (`stale`). Cached observations retain that distinction on replay.
  */
 export const CodeMetadataFreshness = Schema.Literals(["fresh", "stale"]);
 export type CodeMetadataFreshness = typeof CodeMetadataFreshness.Type;
@@ -2784,7 +2783,7 @@ export type CodeThreadWorktreeMetadata = typeof CodeThreadWorktreeMetadata.Type;
 /**
  * Changed-file state for the thread's worktree. `observed` carries the path
  * counts, insertion and deletion totals, and the committed-ahead/working-tree
- * signals the delivery-target policy needs to classify a local implementation.
+ * signals from the latest observation.
  * `unavailable` means the worktree could not be observed and therefore carries
  * no counts.
  */
@@ -2811,8 +2810,7 @@ export type CodeThreadPullRequestState = typeof CodeThreadPullRequestState.Type;
 /**
  * The pull request linked to the thread's delivery branch, or `none` when no
  * matching pull request was observed. `freshness` reflects whether the GitHub
- * observation succeeded; a `stale` linked PR is shown but cannot satisfy a
- * delivery target on its own.
+ * observation succeeded or the projection used cached evidence.
  */
 export const CodeThreadLinkedPullRequest = Schema.Union([
   Schema.Struct({
@@ -2907,9 +2905,8 @@ export const CodeThreadMetadataRecovery = Schema.Union([
 export type CodeThreadMetadataRecovery = typeof CodeThreadMetadataRecovery.Type;
 
 /**
- * The server-authoritative satisfaction of a thread's confirmed delivery
- * target. Mirrors the delivery-target policy's `pending`/`waiting`/`done`:
- * ambiguous or stale evidence resolves to `waiting`, never `done`.
+ * Compatibility field for earlier clients. Only a recorded human mark yields
+ * `done`. Older snapshots may still contain `waiting`.
  */
 export const CodeThreadDeliverySatisfaction = Schema.Literals(["pending", "waiting", "done"]);
 export type CodeThreadDeliverySatisfaction = typeof CodeThreadDeliverySatisfaction.Type;
@@ -2918,7 +2915,7 @@ export type CodeThreadDeliverySatisfaction = typeof CodeThreadDeliverySatisfacti
  * The journal-rebuildable operational metadata projection for a single
  * non-archived Code thread: worktree/branch, changed-file state, linked pull
  * request, checks, review state, active child-agent summary, and last
- * meaningful activity, plus the derived delivery satisfaction and recovery
+ * meaningful activity, plus the legacy completion mark and recovery
  * status. Every field is a projection over the operation journal, the Git
  * observation, the GitHub observation, and managed-worktree receipts; nothing
  * here is independently mutable.

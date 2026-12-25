@@ -20,7 +20,7 @@ import {
 } from "@octant/contracts/octant-connect-circle";
 import { connectRoleMay } from "@octant/domain/octant-connect-policy";
 import type { ServerWebSocket, WebSocketHandler } from "bun";
-import type { Clock } from "./limits.ts";
+import { type Clock, signInSockets, type WindowCounter } from "./limits.ts";
 import type { Proofs } from "./proofs.ts";
 import type { ConnectStore, StoredEntry } from "./store.ts";
 
@@ -42,6 +42,8 @@ type SocketPath =
 
 export interface SocketState {
   readonly path: SocketPath;
+  /** Says that a sign-in stands behind it, so its network address is not held to it. */
+  readonly isKnown: () => void;
   stage: "hello" | "contact" | "waiting" | "joined" | "closed";
   timer?: ReturnType<typeof setTimeout>;
   entryId?: string;
@@ -91,6 +93,7 @@ export class ConnectRelay {
   readonly #store: ConnectStore;
   readonly #proofs: Proofs;
   readonly #clock: Clock;
+  readonly #asked: WindowCounter;
   readonly #contacts = new Map<string, Contact>();
   readonly #connections = new Map<string, Connection>();
   readonly #introductions = new Map<string, Introduction>();
@@ -106,6 +109,7 @@ export class ConnectRelay {
     this.#store = options.store;
     this.#proofs = options.proofs;
     this.#clock = options.clock;
+    this.#asked = signInSockets(options.clock);
     this.#beat = setInterval(() => {
       for (const { socket } of this.#contacts.values()) this.#tell(socket, { kind: "beat" });
     }, options.beatMs ?? CONNECT_BEAT_MS);
@@ -295,6 +299,11 @@ export class ConnectRelay {
     this.#strangers -= 1;
     clearTimeout(data.timer);
     data.stage = "waiting";
+    // A computer opens one for each that a device asked for, and that one was counted.
+    if (data.path !== CONNECT_ROUTES.serve) {
+      if (this.#asked.take(entry.entryId) > 0) return this.#close(socket, CONNECT_CLOSE.tooMany);
+      data.isKnown();
+    }
     try {
       if (data.path === CONNECT_ROUTES.contact) this.#admitContact(socket, entry, body);
       else if (data.path === CONNECT_ROUTES.open) this.#admitDevice(socket, entry, body);
@@ -414,6 +423,7 @@ export class ConnectRelay {
     ) {
       return this.#close(socket, CONNECT_CLOSE.offline);
     }
+    socket.data.isKnown();
     connection.computer = socket;
     socket.data.connection = connection;
     clearTimeout(connection.device.data.timer);

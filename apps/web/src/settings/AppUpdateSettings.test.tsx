@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppUpdateSettings } from "./AppUpdateSettings";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { resetWhatsNewAcknowledgement } from "./whatsNewAcknowledgement";
 import type { AppUpdateChannel } from "@octant/contracts/shell";
 import type { AppUpdateState, OctantHostBridge } from "../shell/hostBridge";
@@ -88,6 +89,125 @@ function view(
 
 describe("AppUpdateSettings", () => {
   beforeEach(resetWhatsNewAcknowledgement);
+
+  it("selects the original paired host and keeps its accessible label on a read-only row", async () => {
+    const user = userEvent.setup();
+    const hostId = decodeHostId("azalea-private-id");
+    const get = vi.fn().mockReturnValue({ bridge: { connection: () => undefined } });
+    const remoteTransportFor = vi.fn();
+    const settings = (
+      <AppUpdateSettings
+        automaticChecks={false}
+        onAutomaticChecksChange={vi.fn()}
+        onUpdateChannelChange={vi.fn()}
+        fleetUpdate={{
+          localDisplayName: "Local",
+          hostFederationTransports: { get, remoteTransportFor },
+          hostFederationLifecycle: {
+            list: () => [
+              {
+                hostId,
+                displayName: "Azalea",
+                kind: "remote",
+                state: "unavailable",
+                health: "unavailable",
+                actions: { canReconnect: true, canRevoke: false, canRemove: true },
+              },
+            ],
+          },
+        }}
+      />
+    );
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext.Provider value={{ enabled }}>
+        {settings}
+      </SettingsDisplayMaskContext.Provider>
+    );
+    const { rerender } = render(view(true));
+    await user.click(screen.getByText("Paired computers (1)"));
+    await user.click(screen.getByRole("combobox", { name: "Paired computer for updates" }));
+    await user.click(await screen.findByRole("option", { name: "Computer 1 (unavailable)" }));
+    expect(get).toHaveBeenCalledWith(hostId);
+    const row = screen.getByRole("group", { name: "Computer 1 setting" });
+    expect(within(row).getByRole("button", { name: "Check for updates" })).toBeDisabled();
+    expect(document.body.innerHTML).not.toMatch(/azalea/i);
+    rerender(view(false));
+    expect(row).toHaveAccessibleName("Azalea setting");
+    rerender(view(true));
+    expect(document.body.innerHTML).not.toMatch(/azalea/i);
+    expect(remoteTransportFor).not.toHaveBeenCalled();
+  });
+
+  it("masks a paired desktop's update error without repeating the check", async () => {
+    const message = "Cedar could not reach updates.example.test";
+    const checkForAppUpdate = vi.fn().mockRejectedValue(new Error(message));
+    const client = bridge({ checkForAppUpdate });
+    const settings = (enabled: boolean) => (
+      <SettingsDisplayMaskContext.Provider value={{ enabled }}>
+        <AppUpdateSettings pairedClient={client} />
+      </SettingsDisplayMaskContext.Provider>
+    );
+    const { rerender } = render(settings(true));
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).not.toHaveTextContent(/Cedar|example\.test/);
+    rerender(settings(false));
+    expect(alert).toHaveTextContent(message);
+    expect(checkForAppUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the selected computer's number through reordering and fleet review", async () => {
+    const user = userEvent.setup();
+    const first = {
+      hostId: decodeHostId("70000000-0000-4000-8000-000000000011"),
+      kind: "remote",
+      displayName: "Orchid",
+      state: "incompatible",
+      health: "incompatible",
+      reason: "Orchid at 192.0.2.13 needs attention.",
+      actions: { canReconnect: true, canRevoke: false, canRemove: true },
+    } as const;
+    const second = {
+      ...first,
+      hostId: decodeHostId("70000000-0000-4000-8000-000000000012"),
+      displayName: "Juniper",
+      reason: "Juniper is unreachable for operator@example.test.",
+    };
+    const settings = (enabled: boolean, reversed = false) => (
+      <SettingsDisplayMaskContext.Provider value={{ enabled }}>
+        <AppUpdateSettings
+          automaticChecks={false}
+          onAutomaticChecksChange={vi.fn()}
+          onUpdateChannelChange={vi.fn()}
+          fleetUpdate={{
+            localDisplayName: "Cedar",
+            hostFederationLifecycle: { list: () => (reversed ? [second, first] : [first, second]) },
+          }}
+        />
+      </SettingsDisplayMaskContext.Provider>
+    );
+    const { rerender } = render(settings(true));
+    await user.click(screen.getByText("Paired computers (2)"));
+    const picker = screen.getByRole("combobox", { name: "Paired computer for updates" });
+    await user.click(picker);
+    expect(await screen.findByRole("option", { name: "Computer 1 (incompatible)" })).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/Orchid|Juniper/);
+    await user.click(screen.getByRole("option", { name: "Computer 2 (incompatible)" }));
+    rerender(settings(true, true));
+    expect(picker).toHaveTextContent("Computer 2 (incompatible)");
+    expect(document.body.innerHTML).not.toContain(second.hostId);
+    await user.click(screen.getByRole("button", { name: "Update all computers…" }));
+    const computers = await screen.findByRole("list", { name: "Connected computers" });
+    const rows = within(computers).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Computer 2");
+    expect(rows[1]).toHaveTextContent("Computer 1");
+    expect(document.body.innerHTML).not.toMatch(/Orchid|Juniper|Cedar|192\.0\.2|operator@/);
+    rerender(settings(false, true));
+    expect(picker).toHaveTextContent("Juniper (incompatible)");
+    expect(rows[0]).toHaveTextContent(second.reason);
+    expect(rows[1]).toHaveTextContent(first.reason);
+    expect(screen.getAllByText(second.reason)).toHaveLength(2);
+  });
 
   it("shows the refused connection’s guidance without an authenticated update client", async () => {
     const user = userEvent.setup();

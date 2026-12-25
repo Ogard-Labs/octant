@@ -17,7 +17,7 @@ Core built foundation:
 
 - **Chat, Work, and Code** — server-enforced modes, No-project scratch folders,
   checkout-bound Code Projects and multi-repo worktree sets, read-only Plan
-  mode, Work and Code coordinators, Ship `git-branch` delivery, Git/PR
+  access, Work and Code coordinators, Ship `git-branch` delivery, Git/PR
   workflows, and host-local routines.
 - **Durable local-first host** — authoritative SQLite journal, rebuildable
   projections, automatic startup projection recovery, retention/purge with
@@ -44,11 +44,33 @@ Core built foundation:
   computers. The source stays read-only after release. Prepare several
   moves before shutting down or send a separate Git handover.
 
+## Cleanup after the interface refresh
+
+Recheck the refreshed shell before extracting components. Preserve the locked
+composer, focus behavior and documented keyboard shortcuts.
+
+1. Exercise opening and closing every page over a draft, a thread and a split
+   pane, including Archive and the libraries. Confirm that the drawer closes,
+   covered panes leave keyboard navigation and the correct dock returns.
+   Check the shared page selection against Home's launch and focus behavior.
+2. Exercise the thread pane actions and draft session across mode switches,
+   delayed saves, reopened drafts and restored windows. Recheck the [shared attention counts and paired reads](design/decision-inbox.md#finding-a-decision)
+   against the refreshed panes. Keep the Inbox and run monitors live. Confirm
+   that a covered pane releases optional work as well as a hidden window does.
+3. Verify [turn ownership](design/thread-lifecycle.md#modes-chat-work-and-code)
+   across queue dispatch, Stop and retried checkout commands during live
+   sessions. Retire compatibility fields only after old journals and
+   paired clients have a verified upgrade path.
+4. Evaluate the same tasks on a clean install and a large existing store.
+   Compare startup reads, interaction delays and UI evidence with the
+   refreshed baseline. Revisit styling only after this review.
+
 ## Planned tracks (in Linear)
 
 Active planned and remaining tracks live in Linear:
 
-- **Bots** — expand beyond Navigator (built today as the lead bot) to the full
+- **Bots** stay blocked until the maintainer accepts the first usable dogfood
+  version. Then expand beyond Navigator (built today as the lead bot) to the full
   bot registry, per-bot home Projects, unattended bot jobs, and channel bots
   ([Bots](design/bots.md)).
 - **One kind of thread** — verify the shared list, Project picker and older

@@ -11,8 +11,12 @@ interface Column {
   readonly cards: ReadonlyArray<Card>;
 }
 
-function Board(props: { readonly columns: ReadonlyArray<Column>; readonly listClass?: string }) {
-  const held = useHeldBoardPlacement<Card, Column>(props.columns);
+function Board(props: {
+  readonly columns: ReadonlyArray<Column>;
+  readonly listClass?: string;
+  readonly settledHere?: ReadonlySet<string>;
+}) {
+  const held = useHeldBoardPlacement<Card, Column>(props.columns, props.settledHere);
   return (
     <div data-testid="board" {...held.pointerHandlers}>
       {held.columns.map((column) => (
@@ -71,6 +75,20 @@ describe("useHeldBoardPlacement", () => {
 
     fireEvent.pointerLeave(screen.getByTestId("board"), { pointerType: "mouse" });
     expect(listed("waiting")).toEqual(["b: asking"]);
+  });
+
+  it("lets a card settled on the board go once the host stops listing it, and back on its Undo", () => {
+    const both = [waiting(card("a"), card("b"), card("c"))];
+    const { rerender } = render(<Board columns={both} />);
+    fireEvent.pointerEnter(screen.getByTestId("board"), { pointerType: "mouse" });
+    const settledHere = new Set(["b"]);
+
+    rerender(<Board columns={both} settledHere={settledHere} />);
+    expect(listed("waiting")).toEqual(["a: asking", "b: asking", "c: asking"]);
+    rerender(<Board columns={[waiting(card("c"), card("a"))]} settledHere={settledHere} />);
+    expect(listed("waiting")).toEqual(["a: asking", "c: asking"]);
+    rerender(<Board columns={both} settledHere={settledHere} />);
+    expect(listed("waiting")).toEqual(["a: asking", "b: asking", "c: asking"]);
   });
 
   it.each([

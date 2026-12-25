@@ -13,6 +13,7 @@ import {
   type CoordinatorBounds,
   type CoordinatorDoneWhen,
   type CoordinatorStartInput,
+  type CoordinatorChoices,
   type CoordinatorWorkerChoice,
   type CoordinatorWorkerNotice,
   type CoordinatorWorkerRole,
@@ -29,8 +30,10 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import type { PlaybookRun } from "@octant/contracts/playbook";
+import type { ReviewFlow, ReviewFlowsDocument } from "@octant/contracts/review-flows";
 import {
   chooseWorkerModel,
+  coordinatorChoicesInForce,
   coordinatorDoneWhenKey,
   coordinatorDoneWhenPullRequestKey,
   coordinatorDoneWhenWakePrompt,
@@ -67,6 +70,13 @@ import {
   type WorkerRoles,
 } from "@octant/domain";
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
+import {
+  findReviewFlow,
+  REVIEW_FLOW_START_UNAVAILABLE_MESSAGES,
+  reviewFlowBuildRole,
+  reviewFlowsOffForProject,
+  reviewFlowStartUnavailable,
+} from "@octant/domain/review-flows-policy";
 import type { EventEnvelope } from "@octant/contracts";
 import { coordinatorSender } from "../messageSender/messageSender";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
@@ -104,6 +114,7 @@ export interface CoordinatorServicePorts {
   readonly readAssignmentProposal?: (id: string) => CodePlannerWorkProposal | undefined;
   readonly isProjectConversation?: (thread: CodeThread) => boolean;
   readonly readThread: (threadId: string) => CodeThread | undefined;
+  /** Includes coordinators, designated planners and all workers, even archived workers. */
   readonly readThreads: () => ReadonlyArray<CodeThread>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readSettings: () => CodeSettings | undefined;
@@ -143,8 +154,15 @@ export interface CoordinatorServicePorts {
       readonly coordinatorThreadId?: CodeThreadId;
       /** How the host chose the worker's model; journaled on its record. */
       readonly coordinatorChoice?: CoordinatorWorkerChoice;
+      /** The review flow the start named; journaled on the worker's record. */
+      readonly coordinatorFlow?: string;
     },
   ) => Promise<CodeCommandResult>;
+  /**
+   * The review flows as Settings has them now. Absent, the host has none and
+   * a `start` that names one is answered `flow-unknown`.
+   */
+  readonly readReviewFlows?: () => ReviewFlowsDocument;
   /**
    * Settings' model roles and this Project's own choice. Absent, or with no
    * Builder model, workers start on the coordinator's own model as before.
@@ -198,6 +216,8 @@ export interface CoordinatorServicePorts {
       readonly executionPolicy: string;
       readonly choice?: CoordinatorWorkerChoice;
       readonly modelName?: string;
+      /** The review flow the start named, by the name Settings holds for it. */
+      readonly flow?: string;
     },
     assignmentId?: string,
   ) =>
@@ -225,12 +245,6 @@ export interface CoordinatorServicePorts {
     },
     options: { readonly requiredChecks: boolean },
   ) => Promise<CoordinatorDoneWhenPullRequestFact>;
-  /**
-   * Whether a Code thread in the coordinator's Project is currently Done
-   * (person's Done mark or objectively satisfied delivery target). Absent,
-   * falls back to the thread's own `markedDoneAt` record.
-   */
-  readonly isThreadDone?: (thread: CodeThread) => boolean | Promise<boolean>;
   /** Backoff bounds for done-when checks; absent uses the domain defaults. */
   readonly doneWhenSchedule?: {
     readonly initialDelayMs: number;
@@ -384,6 +398,17 @@ export class CoordinatorService {
   }
 
   /**
+   * A coordinator's own choices in force for a thread: a coordinator's own
+   * while its record holds the role, and for a worker those of the coordinator
+   * that started it, by recorded lineage. The Project conversation and a
+   * designated planner keep none, and neither does any other thread.
+   */
+  choicesInForce(threadId: string): CoordinatorChoices | undefined {
+    const thread = this.#ports.readThread(threadId);
+    return thread === undefined ? undefined : this.#choicesInForce(thread);
+  }
+
+  /**
    * The workers a thread started, while that thread reads as a coordinator;
    * `undefined` for any other thread, so a caller that asks about a thread
    * that never coordinated, or stopped, learns nothing about its lineage.
@@ -516,6 +541,14 @@ export class CoordinatorService {
     if (project?.type !== "code" || project.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Code Project is not active.");
     }
+    const named = this.#flowNamed(call, {
+      projectId: String(caller.projectId),
+      settings,
+      linked: input.linked !== undefined,
+      coordinatorOff: this.#choicesInForce(caller)?.reviewFlows === "off",
+    });
+    if (named.status === "refused") return named.answer;
+    const flow = named.flow;
     if (input.linked !== undefined) {
       const linked = input.linked;
       const workersPort = this.#ports.linkedWorkers?.();
@@ -585,12 +618,18 @@ export class CoordinatorService {
         ...(call.options === undefined ? {} : { options: call.options }),
       });
     }
-    const roles = this.#ports.readRoles?.(caller.projectId);
+    const roles = this.#rolesFor(caller);
     let resolved: ResolvedWorkerModel;
     let request: WorkerChoiceRequest | undefined;
     let asksFirst = false;
     if (roles !== undefined && workerRolesConfigured(roles)) {
-      const chosen = this.#chooseFromRoles(caller, project, roles, call);
+      const chosen = this.#chooseFromRoles(
+        caller,
+        project,
+        roles,
+        call,
+        flow === undefined ? undefined : reviewFlowBuildRole(flow),
+      );
       if (chosen.status === "refused") return chosen.answer;
       resolved = chosen.resolved;
       request = chosen.request;
@@ -667,7 +706,7 @@ export class CoordinatorService {
     }
     this.#ports.counts.recordStart(input.callerThreadId, now);
     if (decision.status === "propose" || asksFirst) {
-      const named =
+      const modelNamed =
         resolved.choice !== undefined ||
         call.providerInstanceId !== undefined ||
         resolved.modelOptionValues !== undefined;
@@ -675,7 +714,7 @@ export class CoordinatorService {
         caller.id,
         { title: call.title, intent: call.prompt },
         {
-          ...(named
+          ...(modelNamed
             ? { providerInstanceId: resolved.providerInstanceId, modelId: resolved.modelId }
             : {}),
           ...(resolved.modelOptionValues === undefined
@@ -688,6 +727,7 @@ export class CoordinatorService {
           ...(request?.reviewedProviderKind === undefined
             ? {}
             : { reviewedProviderKind: request.reviewedProviderKind }),
+          ...(flow === undefined ? {} : { flow: flow.name }),
         },
         input.assignmentId,
       );
@@ -713,7 +753,63 @@ export class CoordinatorService {
       resolved,
       request,
       input.assignmentId,
+      flow?.name,
     );
+  }
+
+  /**
+   * The review flow a `start` names, or why it cannot take one. The cases
+   * that make a flow unavailable are decided by the pure
+   * `reviewFlowStartUnavailable`, before the name is looked up. Left out, the
+   * worker gets no flow.
+   */
+  #flowNamed(
+    call: CoordinatorStartInput,
+    facts: {
+      readonly projectId: string;
+      readonly settings: CodeSettings | undefined;
+      readonly linked: boolean;
+      /** The calling coordinator keeps its own Review flows choice of Off. */
+      readonly coordinatorOff: boolean;
+    },
+  ):
+    | { readonly status: "resolved"; readonly flow: ReviewFlow | undefined }
+    | { readonly status: "refused"; readonly answer: ToolAnswer } {
+    if (call.flow === undefined) return { status: "resolved", flow: undefined };
+    const unavailable = reviewFlowStartUnavailable({
+      projectOff: reviewFlowsOffForProject(facts.settings?.reviewFlowsByProject, facts.projectId),
+      coordinatorOff: facts.coordinatorOff,
+      task: call.task,
+      linked: facts.linked,
+    });
+    if (unavailable !== undefined) {
+      return {
+        status: "refused",
+        answer: refusedAnswer(
+          "flow-unavailable",
+          REVIEW_FLOW_START_UNAVAILABLE_MESSAGES[unavailable],
+        ),
+      };
+    }
+    const document = this.#ports.readReviewFlows?.();
+    const flow = document === undefined ? undefined : findReviewFlow(document, call.flow);
+    if (flow !== undefined) return { status: "resolved", flow };
+    const flows = document?.flows.map((entry) => entry.name) ?? [];
+    return {
+      status: "refused",
+      answer: {
+        result: {
+          status: "refused",
+          reason: "flow-unknown",
+          message:
+            flows.length === 0
+              ? "This host has no review flows. Start the worker without flow."
+              : `No review flow has that name. Name one of: ${flows.join(", ")}.`,
+          flows,
+        },
+        isError: true,
+      },
+    };
   }
 
   /**
@@ -729,7 +825,7 @@ export class CoordinatorService {
     | { readonly status: "refused"; readonly message: string } {
     const caller = this.#ports.readThread(coordinatorThreadId);
     const project = caller === undefined ? undefined : this.#ports.readProject(caller.projectId);
-    const roles = caller === undefined ? undefined : this.#ports.readRoles?.(caller.projectId);
+    const roles = caller === undefined ? undefined : this.#rolesFor(caller);
     if (caller === undefined || project === undefined || roles === undefined) {
       return { status: "refused", message: "This proposal's roles are unavailable." };
     }
@@ -762,6 +858,8 @@ export class CoordinatorService {
     project: Project,
     roles: WorkerRoles,
     call: CoordinatorStartInput,
+    /** The Build role of the flow the start names; it stands in for the role `size` picks. */
+    flowBuildRole: CoordinatorWorkerRole | undefined,
   ):
     | {
         readonly status: "chosen";
@@ -920,6 +1018,7 @@ export class CoordinatorService {
         task: call.task ?? "feature",
         size: call.size ?? "normal",
         risk: call.risk,
+        flowBuildRole,
       });
       const retryFloor =
         retried === undefined ? undefined : workerRoleAbove(retried.coordinatorChoice?.role);
@@ -985,6 +1084,7 @@ export class CoordinatorService {
         ...(call.risk === undefined ? {} : { risk: call.risk }),
         ...(call.role === undefined ? {} : { role: call.role }),
         ...(call.needsImages === undefined ? {} : { needsImages: call.needsImages }),
+        ...(flowBuildRole === undefined ? {} : { flowBuildRole }),
       };
       return {
         status: "chosen",
@@ -1031,6 +1131,7 @@ export class CoordinatorService {
       ...(call.model === undefined ? {} : { model: call.model }),
       ...(call.needsImages === undefined ? {} : { needsImages: call.needsImages }),
       ...(call.why === undefined ? {} : { why: call.why }),
+      ...(flowBuildRole === undefined ? {} : { flowBuildRole }),
     };
     const choice = chooseWorkerModel(roles, this.#choiceFacts(project, roles), request);
     if (choice.kind === "refused") {
@@ -1209,7 +1310,7 @@ export class CoordinatorService {
           ]
             .map(
               ([handle, entry]) =>
-                `${handle} ${String(entry.started)} started, ${String(entry.done)} Done, ${String(entry.closed)} closed without Done`,
+                `${handle} ${String(entry.started)} started, ${String(entry.done)} settled, ${String(entry.closed)} archived before settling`,
             )
             .join(" · ")}`,
     );
@@ -1227,7 +1328,7 @@ export class CoordinatorService {
     const workers = this.#rosterOf(coordinator);
     const rows = workers.slice(0, MAX_COORDINATOR_ROSTER_ROWS).map((worker) => {
       const state = this.#workerState(worker);
-      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state ?? "unknown"} (updated ${worker.updatedAt})`;
+      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")} (updated ${worker.updatedAt})`;
     });
     const linked = this.#ports.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(threadId);
@@ -1235,7 +1336,7 @@ export class CoordinatorService {
     const changes = [...(notices?.entries() ?? [])].map(([key, notice]) =>
       notice.state === "continued-on-fallback"
         ? `- ${notice.worker ?? key}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`
-        : `- ${key}@${String(coordinator.projectId)} became ${notice.state} at ${notice.at}`,
+        : `- ${key}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state} at ${notice.at}`,
     );
     const unmetDoneWhen =
       coordinator.coordinator === true && coordinator.coordinatorDoneWhen !== undefined
@@ -1306,7 +1407,7 @@ export class CoordinatorService {
   }
 
   #roleCardFor(coordinator: CodeThread): ReadonlyArray<string> {
-    const roles = this.#ports.readRoles?.(coordinator.projectId);
+    const roles = this.#rolesFor(coordinator);
     const project = this.#ports.readProject(coordinator.projectId);
     if (roles === undefined || project === undefined || !workerRolesConfigured(roles)) return [];
     return this.#roleCard(coordinator, project, roles);
@@ -1400,7 +1501,9 @@ export class CoordinatorService {
     await this.#watchFirstTurns();
     const threads = this.#ports.readThreads();
     for (const coordinator of threads) {
-      if (!this.#readsAsCoordinator(coordinator)) continue;
+      // Workers never coordinate. Avoid a planner lookup for every past start.
+      if (coordinator.coordinatorThreadId !== undefined || !this.#readsAsCoordinator(coordinator))
+        continue;
       let noticed: { readonly worker: string; readonly hop: number } | undefined;
       for (const worker of threads) {
         if (String(worker.coordinatorThreadId) !== String(coordinator.id)) continue;
@@ -1543,10 +1646,7 @@ export class CoordinatorService {
         // Coordinators and designated planners have no Done state.
         threadFacts.set(id, "not-done");
       } else {
-        const done =
-          this.#ports.isThreadDone !== undefined
-            ? await Promise.resolve(this.#ports.isThreadDone(target)).catch(() => false)
-            : target.markedDoneAt !== undefined;
+        const done = target.completedAt !== undefined || target.markedDoneAt !== undefined;
         threadFacts.set(id, done ? "done" : "not-done");
       }
     }
@@ -1673,6 +1773,8 @@ export class CoordinatorService {
     resolved: ResolvedWorkerModel,
     request: WorkerChoiceRequest | undefined,
     assignmentId?: string,
+    /** The review flow the start named, by the name Settings holds for it. */
+    flow?: string,
   ): Promise<ToolAnswer> {
     const hop = this.#hopFrom(String(caller.id));
     let workerId: CodeThreadId;
@@ -1754,6 +1856,7 @@ export class CoordinatorService {
       const created = await this.#ports.executeCode(windowId, command, {
         coordinatorThreadId: caller.id,
         ...(resolved.choice === undefined ? {} : { coordinatorChoice: resolved.choice }),
+        ...(flow === undefined ? {} : { coordinatorFlow: flow }),
         ...(marked
           ? {
               inheritedMark: {
@@ -1811,6 +1914,7 @@ export class CoordinatorService {
               role: WORKER_ROLE_NAMES[resolved.choice.role],
               ...(resolved.choice.reason === undefined ? {} : { choice: resolved.choice.reason }),
             }),
+        ...(flow === undefined ? {} : { flow }),
         firstTurn: turn.status === "started" ? "started" : "not-started",
         ...(turn.status === "refused"
           ? { message: `The worker was created; its first message did not start: ${turn.message}` }
@@ -1870,7 +1974,7 @@ export class CoordinatorService {
         ? undefined
         : this.#ports.readThread(String(worker.coordinatorThreadId));
     const project = this.#ports.readProject(worker.projectId);
-    const roles = this.#ports.readRoles?.(worker.projectId);
+    const roles = this.#rolesFor(worker);
     if (
       coordinator === undefined ||
       !this.#readsAsCoordinator(coordinator) ||
@@ -1986,7 +2090,7 @@ export class CoordinatorService {
     }
     const coordinator = this.#ports.readThread(String(worker.coordinatorThreadId));
     const project = this.#ports.readProject(worker.projectId);
-    const roles = this.#ports.readRoles?.(worker.projectId);
+    const roles = this.#rolesFor(worker);
     if (
       coordinator === undefined ||
       !this.#readsAsCoordinator(coordinator) ||
@@ -2356,6 +2460,27 @@ export class CoordinatorService {
 
   #isPlanner(thread: CodeThread): boolean {
     return this.#ports.isDesignatedPlanner(String(thread.id));
+  }
+
+  #choicesInForce(thread: CodeThread): CoordinatorChoices | undefined {
+    return coordinatorChoicesInForce({
+      thread,
+      readThread: (threadId) => this.#ports.readThread(threadId),
+      keepsNone: (holder) =>
+        this.#isPlanner(holder) || this.#ports.isProjectConversation?.(holder) === true,
+    });
+  }
+
+  /**
+   * The roles a worker's model is chosen from, for a coordinator or for a
+   * worker it started: Settings', the Project's own choice, and the
+   * coordinator's own in force for the thread, which is read first.
+   */
+  #rolesFor(thread: CodeThread): WorkerRoles | undefined {
+    const roles = this.#ports.readRoles?.(thread.projectId);
+    if (roles === undefined) return undefined;
+    const coordinator = this.#choicesInForce(thread)?.modelRoles;
+    return coordinator === undefined ? roles : { ...roles, coordinator };
   }
 
   #readsAsCoordinator(thread: CodeThread): boolean {

@@ -16,10 +16,7 @@ export function useQueueComposerKeys(queue: ThreadMessageQueue): {
   /** Answers whether the key press was a queue chord that acted. */
   readonly takeKey: (
     event: KeyboardEvent<ComposerInputElement>,
-    thread: {
-      readonly connectionLost: boolean;
-      readonly sendNow: (messageId: string) => Promise<unknown>;
-    },
+    connectionLost: boolean,
   ) => boolean;
   readonly registerEditLast: (editLast: (() => boolean) | undefined) => void;
 } {
@@ -30,13 +27,7 @@ export function useQueueComposerKeys(queue: ThreadMessageQueue): {
   }, []);
   const takeKey = (
     event: KeyboardEvent<ComposerInputElement>,
-    {
-      connectionLost,
-      sendNow,
-    }: {
-      readonly connectionLost: boolean;
-      readonly sendNow: (messageId: string) => Promise<unknown>;
-    },
+    connectionLost: boolean,
   ): boolean => {
     if (event.nativeEvent.isComposing || event.repeat) return false;
     const apple = isApplePlatform();
@@ -53,7 +44,7 @@ export function useQueueComposerKeys(queue: ThreadMessageQueue): {
       const messageId = queuedMessageToSendNow(queue, connectionLost);
       if (messageId === undefined) return false;
       event.preventDefault();
-      void sendNow(messageId);
+      void queue.change({ kind: "send-now", messageId });
       return true;
     }
     if (runs("composer-edit-queued")) {

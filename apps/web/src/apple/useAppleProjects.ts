@@ -1,7 +1,8 @@
 import type { CodeCheckoutId, CodeCheckoutIdentity, CodeThreadId } from "@octant/contracts";
 import { decodeAppleProjectPath } from "@octant/contracts/apple-toolchain";
 import type { CodeFileListingClient } from "@octant/client-runtime";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { documentIsVisible } from "../polling/documentVisibility";
 import { useCodeFileListingController } from "../code/useCodeFileListingController";
 
 export interface AppleProjectEntry {
@@ -12,7 +13,16 @@ export interface AppleProjectEntry {
 
 const APPLE_PROJECT_SUFFIXES = [".xcodeproj", ".xcworkspace"] as const;
 
+function subscribeVisibility(change: () => void): () => void {
+  document.addEventListener("visibilitychange", change);
+  return () => document.removeEventListener("visibilitychange", change);
+}
+
+const inactive = () => () => undefined;
+
 export interface UseAppleProjectsOptions {
+  /** A page over the workspace keeps the thread mounted but hides its tools. */
+  readonly covered?: boolean;
   readonly client?: CodeFileListingClient;
   readonly threadId?: CodeThreadId | undefined;
   readonly checkoutId?: CodeCheckoutId | undefined;
@@ -30,22 +40,28 @@ export interface UseAppleProjectsOptions {
 /**
  * The Apple projects at the root of a Code thread's checkout.
  *
- * Read from the host's own bounded listing rather than guessed from the
- * Project name: a thread whose checkout holds no Xcode project reports none,
- * and the workbench entry point simply does not appear. The listing follows the
- * host's file-change notices, so a project file added while the thread is open
- * shows up without reloading the window.
+ * Read the host's root listing so a project added while the thread is open
+ * enables the Simulator. Hidden windows release their watch and refresh when
+ * visible again, keeping the current Simulator mounted in the meantime.
  */
 export function useAppleProjects(
   options: UseAppleProjectsOptions,
 ): ReadonlyArray<AppleProjectEntry> {
+  const enabled = options.threadId !== undefined && options.checkoutId !== undefined;
+  const visible = useSyncExternalStore(
+    enabled && !options.covered ? subscribeVisibility : inactive,
+    documentIsVisible,
+    documentIsVisible,
+  );
   const controller = useCodeFileListingController({
-    enabled: options.threadId !== undefined && options.checkoutId !== undefined,
+    enabled,
+    paused: !visible || options.covered === true,
+    rootOnly: true,
     watch: true,
-    // Only reload the checkout listing when a root-level Xcode project or
-    // workspace changes (or when the watcher drops paths), instead of walking
-    // the full repository on every source edit.
+    // A truncated notice might have omitted a new project. Named changes
+    // outside a root-level project or workspace need no refresh.
     shouldReloadOnChange: (notice) =>
+      notice.truncated ||
       notice.paths.length === 0 ||
       notice.paths.some((path) => {
         const raw = String(path);

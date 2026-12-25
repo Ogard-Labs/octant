@@ -114,8 +114,8 @@ on a task-owned Simulator, then repeats entry/reply with larger system text.
 It also opens **Settings → Linux Studio → Updates**, loses the start reply,
 backgrounds the app, reconnects to the unavailable computer on return
 and follows the same request through rollback, then
-repeats with a newer release that succeeds. Only the Simulator test build
-stages the alternate demo factory. Only the host-update test launches it
+repeats with a newer release that succeeds. The Simulator test build
+stages an alternate demo factory. Only the host-update test launches it
 with `-OctantHostUpdates linux`. The host and request store stay in memory.
 Its XCTest target is added only to the generated native project. It uses no
 store signing, account or paired computer, and retains screenshot protection.
@@ -135,6 +135,51 @@ See the [native connection preflight](../../docs/mobile-testflight.md#native-con
 Native remote requests use the session bridge's explicit proof-bound cookie,
 without merging the shared iOS cookie jar. Redirects are refused. Browser
 sessions keep normal browser-managed cookies.
+
+### Android offline host update rehearsal
+
+From the repository root after `bun install --frozen-lockfile`, run the
+portable checks with Bun 1.4.4 and Node 24. The last command generates a
+temporary Expo project and checks the Android Hermes bundle for the simulated
+Linux transport. These commands require no emulator.
+
+```sh
+bun run --cwd apps/mobile test src/demo/fixtures/hostUpdates.test.ts src/hosts/HostsScreen.test.ts
+bun run --cwd scripts test mobile-android-native/run.test.ts
+bun scripts/mobile-android-native/run.ts --bundle-only
+```
+
+For an installed run, use an approved, task-owned Android emulator already
+running and unlocked in portrait, at most 412 dp wide with font scale at
+least 1.5. Use JDK 21, `ANDROID_HOME` pointing to the SDK with the NDK
+matching the pinned Expo project, `adb` and `apkanalyzer` on `PATH`, and a
+populated Gradle wrapper and Release dependency cache. The runner uses the
+exact Gradle distribution in the wrapper cache and fails locally if it is missing.
+Substitute the emulator serial and exact AVD name in this command.
+
+```sh
+bun scripts/mobile-android-native/run.ts emulator-5554 OctantOffline
+```
+
+The [runner](../../scripts/mobile-android-native/run.ts) checks the emulator
+identity and refuses an existing rehearsal package. Only the temporary
+Release APK includes the Android factory and instrumentation. It uses the
+template debug key, a separate application ID (`app.octant.mobile.rehearsal`)
+and no Internet permission. The runner removes its own install and temporary
+build tree, leaving the emulator and its settings as supplied.
+
+The test enters the offline demo and opens **Settings → Linux Studio →
+Updates**. It checks the computer name on Updates and Reconnect and scrolls
+the last policy choice above the tab bar and floating New button. It taps
+each update twice and loses the start reply. The next inspection simulates a session change
+that pauses polling. **Retry status** must trigger a fresh inspection before
+the app goes into the background and reconnects on return. The in-memory host requires
+one start and status reads for that request. It rolls 2.0.0 back to 1.0.0 with data restored,
+then updates to 2.0.1. Save the instrumentation output with the emulator
+and Android version. A pass reports the screen width, font scale,
+`octant=passed` and code `-1`. It checks the rendered message layout and
+host-named polite live regions. Actual TalkBack speech, visual inspection,
+physical phones and updates on a paired Linux host still require live checks.
 
 ## Mock UI review
 

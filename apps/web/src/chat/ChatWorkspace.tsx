@@ -1520,6 +1520,19 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
     }).catch(() => undefined);
   }
 
+  /** Save the thread's choice of its agents' model behind the same queue. */
+  function changeHelperModel(helperModel: ChatThread["helperModel"]) {
+    return enqueueThreadCommand(async (previous) => {
+      const result = await props.controller.execute({
+        kind: "set-chat-thread-helper-model",
+        threadId: thread.id,
+        expectedVersion: queuedVersion(previous),
+        ...(helperModel === undefined ? {} : { helperModel }),
+      });
+      return { value: undefined, base: baseFromResult(result) };
+    }).catch(() => undefined);
+  }
+
   async function changeResearch(input: {
     readonly enabled: boolean;
     readonly routing: ChatResearchRouting;
@@ -2500,7 +2513,6 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             )}
             stash={stash}
             readOnly={readOnly}
-            benchmarkProjectId={view.thread.projectId}
             notices={[
               ...paneNotices,
               archivedThreadNotice({
@@ -2634,12 +2646,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               : { onCaretIndexChange: props.controller.setPendingDraftCaret })}
             isSending={isSending}
             {...(turnRunning ? { whileTurnRuns: turnSendPreference } : {})}
-            onQueueKey={(event) =>
-              queueKeys.takeKey(event, {
-                connectionLost,
-                sendNow: (messageId) => messageQueue.change({ kind: "send-now", messageId }),
-              })
-            }
+            onQueueKey={(event) => queueKeys.takeKey(event, connectionLost)}
             queueing={queueFollowUp}
             threadBusy={threadBusy}
             queue={
@@ -2701,6 +2708,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             }}
             modelOptions={providerState.declaredModelOptions}
             onModelOptionChange={changeModelOption}
+            agentsChoice={{ choice: view.thread.helperModel, onChange: changeHelperModel }}
             {...(props.providerGroups === undefined
               ? {}
               : {

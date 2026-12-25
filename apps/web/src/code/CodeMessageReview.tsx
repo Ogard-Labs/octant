@@ -28,7 +28,7 @@ export function CodeMessageReview({ client, view, request, onFullReview }: Props
       : checkoutId !== view.checkout.id || checkoutId !== view.thread.checkoutId
         ? "This message belongs to a different checkout. Its checkpoint cannot be compared here."
         : view.thread.executionPolicy === "plan"
-          ? "Plan cannot capture a new checkout snapshot. You can still review saved turn captures."
+          ? "Plan access cannot capture a new checkout snapshot. You can still review saved turn captures."
           : client.readChangesSinceMessage === undefined
             ? "This version of Octant cannot show changes since a message."
             : undefined;

@@ -1,5 +1,8 @@
 import { decodeCanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
+import { CANVAS_PPTX_MIME_TYPE } from "@octant/contracts/canvas-export";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
+import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -28,7 +31,15 @@ import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { HomePinningContext, useHomePinningPort } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
 import { DesignStudio } from "./studio/DesignStudio";
-import { canvasFixture, earlierWordDocument } from "./test-fixtures";
+import { buildCanvasSpreadsheetXlsx, parseCanvasSpreadsheetXlsx } from "@octant/domain";
+import { bytesToBase64 } from "../preview/renderedFileKind";
+import {
+  budgetWorkbook as budget,
+  canvasFixture,
+  earlierPowerPointDocument,
+  earlierSpreadsheetDocument,
+  earlierWordDocument,
+} from "./test-fixtures";
 import { earlierVersionId, copyPath, folderCopyFixture } from "./folderCopyFixture";
 import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAsk";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
@@ -2311,6 +2322,7 @@ describe("CanvasWorkspaceTab templates", () => {
 
 describe("Code Canvas plan preview", () => {
   const preview = { name: "Preview task execution" };
+  const workers = { name: "Agents at once" };
 
   it("reads only the selected plan in dependency order and leaves the draft and status actions alone", async () => {
     const user = userEvent.setup();
@@ -2332,13 +2344,43 @@ describe("Code Canvas plan preview", () => {
     expect(region).toHaveTextContent(
       `Plan ranges · v2 · ${quarterlyInventoryEntry.currentVersionId} · Current v2`,
     );
-    expect(region).toHaveTextContent("2 ready · 2 could start together");
-    expect(region).toHaveTextContent("up to 3 Agents");
+    const summary = within(region).getByRole("status");
+    expect(summary).toHaveTextContent(
+      "2 ready · 2 could start together · 1 waiting on prerequisites",
+    );
+    const limit = within(region).getByRole("combobox", workers);
+    expect(limit).toHaveTextContent("3");
+    expect(limit).toHaveAccessibleDescription(/Preview starts no work and incurs no charges/);
     const rows = within(region).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Ready · Parse ranges (parse)");
     expect(rows[0]).toHaveTextContent("Parser team");
     expect(rows[1]).toHaveTextContent("Ready · Format ranges (format)");
     expect(rows[2]).toHaveTextContent("Waiting · Add examples (docs)");
+    expect(rows[2]).toHaveTextContent("Waits on parse, format");
+    await user.click(limit);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+    ]);
+    await user.click(screen.getByRole("option", { name: "1" }));
+    expect(summary).toHaveTextContent(
+      "2 ready · 1 could start · 1 would queue · 1 waiting on prerequisites",
+    );
+    expect(rows[0]).toHaveTextContent("Ready · Parse ranges");
+    expect(rows[1]).toHaveTextContent("Would queue for an Agent · Format ranges");
+    expect(rows[2]).toHaveTextContent("Waits on parse, format");
+    await user.click(limit);
+    await user.click(await screen.findByRole("option", { name: "8" }));
+    expect(summary).toHaveTextContent(
+      "2 ready · 2 could start together · 1 waiting on prerequisites",
+    );
+    expect(rows[1]).toHaveTextContent("Ready · Format ranges");
     expect(rows[2]).toHaveTextContent("Waits on parse, format");
     expect(screen.queryByRole("region", { name: "Execution preview for Other plan" })).toBeNull();
     expect(
@@ -2365,6 +2407,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
     await user.click(await screen.findByRole("button", preview));
     expect(await screen.findByText(/This version is out of date/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Jump to current" }));
     expect(await screen.findByText(/Choose Preview again to check v2/)).toBeInTheDocument();
@@ -2384,6 +2427,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
     await user.click(await screen.findByRole("button", preview));
     await screen.findByText(/verify the current version/);
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByText(/could start together/)).toBeInTheDocument();
@@ -2403,10 +2447,11 @@ describe("Code Canvas plan preview", () => {
     await user.click(await screen.findByRole("menuitemradio", { name: "Done" }));
     await user.click(screen.getByRole("button", preview));
     expect(await screen.findByText(/Wait for the plan changes to save/)).toBeVisible();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     saving.reject(new Error("offline"));
     expect(await screen.findByText("Waits on parse, format")).toBeVisible();
-    expect(screen.getByText("2 ready · 2 could start together")).toBeVisible();
+    expect(screen.getByText(/2 ready · 2 could start together/)).toBeVisible();
   });
 
   it("keeps the saved checklist intact when one task lists the same prerequisite twice", async () => {
@@ -2420,6 +2465,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={createCanvasClient(codeCanvas([plan]))} />);
     await user.click(await screen.findByRole("button", preview));
     expect(await screen.findByText(/docs lists parse twice/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Checklist" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
@@ -2434,6 +2480,35 @@ describe("Code Canvas plan preview", () => {
     );
     await screen.findByText("Range syntax");
     expect(screen.queryByRole("button", preview)).toBeNull();
+  });
+
+  it("drops the selection when the checkout loses verification, even if the same version returns", async () => {
+    const user = userEvent.setup();
+    const current = codeCanvas();
+    const client = createCanvasClient(current, undefined, {
+      get: vi
+        .fn<CanvasClient["get"]>()
+        .mockResolvedValueOnce(current)
+        .mockResolvedValueOnce(codeCanvas([codePlan], false))
+        .mockResolvedValue(current),
+    });
+    const view = (revisionKey: string) => (
+      <CanvasWorkspaceTab client={client} tab={codeTab} revisionKey={revisionKey} />
+    );
+    const { rerender } = render(view("verified"));
+    await user.click(await screen.findByRole("button", preview));
+    await user.click(await screen.findByRole("combobox", workers));
+    await user.click(await screen.findByRole("option", { name: "1" }));
+    expect(screen.getByText(/1 would queue/)).toBeVisible();
+
+    rerender(view("unverified"));
+    await waitFor(() => expect(screen.queryByRole("button", preview)).toBeNull());
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
+    rerender(view("verified-again"));
+    const reopen = await screen.findByRole("button", preview);
+    expect(reopen).toHaveAttribute("aria-pressed", "false");
+    await user.click(reopen);
+    expect(await screen.findByRole("combobox", workers)).toHaveTextContent("3");
   });
 
   it("keeps a dependency cycle behind the existing Canvas safety check", async () => {
@@ -2499,11 +2574,29 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
     await user.keyboard("{ArrowRight}{Enter}");
     expect(button).toHaveFocus();
     expect(await sheet.findByText(/could start together/)).toBeInTheDocument();
+    const limit = sheet.getByRole("combobox", { name: "Agents at once" });
+    await user.tab();
+    expect(limit).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "1" });
+    await user.keyboard("{Home}{Enter}");
+    await waitFor(() => expect(limit).toHaveFocus());
+    expect(limit).toHaveTextContent("1");
+    expect(sheet.getByText(/1 would queue/)).toBeVisible();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "8" });
+    await user.keyboard("{End}{Enter}");
+    await waitFor(() => expect(limit).toHaveFocus());
+    expect(limit).toHaveTextContent("8");
+    expect(sheet.queryByText(/would queue/i)).toBeNull();
+    expect(sheet.getByText("Waits on parse, format")).toBeVisible();
     expect(cssDeclarations(".canvas-plan__views")).toMatchObject({
       "max-width": "100%",
       "flex-wrap": "wrap",
     });
     expect(cssDeclarations(".canvas-plan__preview")["overflow-wrap"]).toBe("anywhere");
+    expect(limit).toHaveClass("w-auto", "max-w-full");
+    expect(cssDeclarations(".canvas-plan__head")["flex-wrap"]).toBe("wrap");
   });
 
   /** A layer as a number: written out, or one of the stylesheet's named layers. */
@@ -4724,26 +4817,6 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     return { client, reviseDocument };
   }
 
-  const budget = decodeCanvasBlock({
-    blockId: "budget",
-    schemaVersion: CANVAS_SCHEMA_VERSION,
-    kind: "spreadsheet",
-    title: "Budget",
-    sheets: [
-      {
-        sheetId: "costs",
-        name: "Costs",
-        columns: [
-          { id: "team", label: "Team", type: "text" },
-          { id: "cost", label: "Cost", type: "number" },
-        ],
-        rows: [
-          { id: "r1", cells: ["Design", 120] },
-          { id: "r2", cells: ["Platform", 80] },
-        ],
-      },
-    ],
-  });
   it.each([true, false])(
     "offers spreadsheet downloads only for an active workbook (discarded %s)",
     async (discarded) => {
@@ -4848,58 +4921,78 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(client.reviseDocument).not.toHaveBeenCalled();
   });
 
-  it("retires a requested Word review when a different version starts loading during the save", async () => {
-    const { client: base } = editable(canvasFixture);
-    const saved = Promise.withResolvers<void>();
-    const earlier = Promise.withResolvers<ReadyGetOutcome>();
-    const client = createCanvasClient(readyVersion, undefined, {
-      ...base,
-      get: vi.fn<CanvasClient["get"]>(async (_id, version) =>
-        version === earlierVersionId ? earlier.promise : base.get(),
-      ),
-      history: vi
-        .fn<CanvasClient["history"]>(base.history)
-        .mockResolvedValueOnce(twoVersionHistory(earlierVersionId)),
-      reviseDocument: vi.fn(async (request: ReviseRequest) => {
-        await saved.promise;
-        return base.reviseDocument(request);
-      }),
-      htmlFile: vi.fn(),
-    });
-    const user = userEvent.setup();
-    const { container } = render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
-    const grip = await waitFor(() => {
-      const button = container.querySelector<HTMLElement>('[data-grip-for="heading-1"]');
-      if (!button) throw new Error("Waiting for the heading's grip");
-      return button;
-    });
-    await user.click(grip);
-    await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
-    await openCanvasTool("Save as Word (.docx)…");
-    expect(client.reviseDocument).toHaveBeenCalledOnce();
-    await openVersionHistory();
-    fireEvent.click(await screen.findByTestId("canvas-version-1"));
-    expect(client.get).toHaveBeenLastCalledWith(quarterlyCanvasId, earlierVersionId);
-    await act(async () => saved.resolve());
-    expect(base.reviseDocument).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull();
-    await act(async () =>
-      earlier.resolve({
-        ...readyVersion,
-        version: {
-          ...readyVersion.version,
-          versionId: earlierVersionId,
-          sequence: 1,
-          definition: earlierWordDocument(),
-        },
-      }),
-    );
-    expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent(
-      "You are viewing version 1, an older version",
-    );
-    expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull();
-    expect(client.htmlFile).not.toHaveBeenCalled();
-  });
+  it.each(["Word (.docx)", "Excel (.xlsx)", "PowerPoint (.pptx)", "CSV"])(
+    "retires a requested %s review when a different version starts loading during the save",
+    async (format) => {
+      const title = `Save as ${format.split(" ")[0]}`;
+      const { client: base } = editable({
+        ...canvasFixture,
+        blocks: [
+          ...canvasFixture.blocks,
+          budget,
+          decodeCanvasBlock({
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "deck",
+            blockId: "results",
+            title: "Results",
+            slides: [
+              { slideId: "a", blockId: "metric-1" },
+              { slideId: "b", blockId: "table-1" },
+            ],
+          }),
+        ],
+      });
+      const saved = Promise.withResolvers<void>();
+      const earlier = Promise.withResolvers<ReadyGetOutcome>();
+      const client = createCanvasClient(readyVersion, undefined, {
+        ...base,
+        get: vi.fn<CanvasClient["get"]>(async (_id, version) =>
+          version === earlierVersionId ? earlier.promise : base.get(),
+        ),
+        history: vi
+          .fn<CanvasClient["history"]>(base.history)
+          .mockResolvedValueOnce(twoVersionHistory(earlierVersionId)),
+        reviseDocument: vi.fn(async (request: ReviseRequest) => {
+          await saved.promise;
+          return base.reviseDocument(request);
+        }),
+        htmlFile: vi.fn(),
+      });
+      const user = userEvent.setup();
+      const { container } = render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+      const grip = await waitFor(() => {
+        const button = container.querySelector<HTMLElement>('[data-grip-for="heading-1"]');
+        if (!button) throw new Error("Waiting for the heading's grip");
+        return button;
+      });
+      await user.click(grip);
+      await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+      await openCanvasTool(`Save as ${format}…`);
+      expect(client.reviseDocument).toHaveBeenCalledOnce();
+      await openVersionHistory();
+      fireEvent.click(await screen.findByTestId("canvas-version-1"));
+      expect(client.get).toHaveBeenLastCalledWith(quarterlyCanvasId, earlierVersionId);
+      await act(async () => saved.resolve());
+      expect(base.reviseDocument).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("dialog", { name: title })).toBeNull();
+      await act(async () =>
+        earlier.resolve({
+          ...readyVersion,
+          version: {
+            ...readyVersion.version,
+            versionId: earlierVersionId,
+            sequence: 1,
+            definition: earlierWordDocument(),
+          },
+        }),
+      );
+      expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent(
+        "You are viewing version 1, an older version",
+      );
+      expect(screen.queryByRole("dialog", { name: title })).toBeNull();
+      expect(client.htmlFile).not.toHaveBeenCalled();
+    },
+  );
 
   it("closes a pinned Word review when the host denies the history refresh", async () => {
     const source = {
@@ -5032,36 +5125,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
 
   it("previews an older editable deck by keyboard and blocks a mixed deck without sending it", async () => {
     const older = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
-    const schemaVersion = CANVAS_SCHEMA_VERSION;
-    const definition = decodeCanvasDefinition({
-      ...canvasFixture,
-      blocks: [
-        { schemaVersion, kind: "rich-text", blockId: "intro", text: "First slide" },
-        { schemaVersion, kind: "metric", blockId: "ratio", label: "Volume", value: 45 },
-        { schemaVersion, kind: "rich-text", blockId: "end", text: "Last slide" },
-        { schemaVersion, kind: "progress", blockId: "progress", label: "Tracker", value: 0.2 },
-        {
-          schemaVersion,
-          kind: "deck",
-          blockId: "mixed",
-          title: "Report",
-          slides: [
-            { slideId: "a", blockId: "end" },
-            { slideId: "b", blockId: "progress" },
-          ],
-        },
-        {
-          schemaVersion,
-          kind: "deck",
-          blockId: "review",
-          title: "Report",
-          slides: [
-            { slideId: "c", blockId: "intro", title: "Highlights", notes: "My own notes" },
-            { slideId: "d", blockId: "ratio", takeaway: "/private/details.txt" },
-          ],
-        },
-      ],
-    });
+    const { definition, createdAt } = earlierPowerPointDocument();
     const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>(async () => ({
       kind: "refused",
       code: "unauthorized",
@@ -5072,7 +5136,13 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
         selected === older
           ? {
               ...readyVersion,
-              version: { ...readyVersion.version, versionId: older, sequence: 1, definition },
+              version: {
+                ...readyVersion.version,
+                versionId: older,
+                sequence: 1,
+                definition,
+                createdAt,
+              },
             }
           : readyVersion,
       ),
@@ -5081,6 +5151,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     });
     render(<CanvasWorkspaceTab tab={{ ...canvasTab, initialVersionId: older }} client={client} />);
     const user = userEvent.setup();
+    expect(await screen.findByRole("article", { name: "Earlier report" })).toBeVisible();
     await openCanvasTool("Save as PowerPoint (.pptx)…");
     const dialog = within(await screen.findByRole("dialog", { name: "Save as PowerPoint" }));
     expect(dialog.getByText(/Version 1/)).toBeInTheDocument();
@@ -5091,17 +5162,28 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(download).toHaveAccessibleDescription(/Slide 2.*PDF/);
     await waitFor(() => expect(picker).toHaveFocus());
     await user.keyboard("{Enter}");
-    await screen.findByRole("option", { name: "2. Report" });
-    await user.keyboard("{End}{Enter}");
+    const report = await screen.findByRole("option", { name: "2. Report" });
+    expect(screen.queryByRole("option", { name: /Discarded deck/ })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("option", { selected: true })).toHaveFocus());
+    await user.keyboard("{End}");
+    await waitFor(() => expect(report).toHaveFocus());
+    await user.keyboard("{Enter}");
     await waitFor(() => expect(picker).toHaveFocus());
+    expect(dialog.getByRole("status")).toHaveTextContent(
+      /Earlier report.pptx · \d+ KB · 3 editable slides/,
+    );
     const preview = dialog.getByRole("region", { name: "PowerPoint preview" });
-    expect(preview).toHaveTextContent("Highlights");
-    expect(preview).toHaveTextContent("First slide");
-    expect(preview).toHaveTextContent("45");
-    expect(preview).toHaveTextContent("[redacted]");
+    expect(preview).toHaveTextContent("Quarterly review Highlights First slide");
+    expect(preview).toHaveTextContent("Volume 45% [redacted]");
+    expect(preview).toHaveTextContent(
+      "Budget Team · Cost Design · 150 [redacted] · 80 Operations 3 / 3",
+    );
     expect(preview).not.toHaveTextContent(/private|My own notes|Last slide/);
+    expect(dialog.getByText(/Speaker notes/)).toHaveTextContent(/discarded directions/);
+    expect(dialog.getByText(/Print \/ Save PDF/)).toHaveTextContent("version 1");
     expect(htmlFile).not.toHaveBeenCalled();
     await user.tab();
+    expect(preview).toHaveFocus();
     await user.tab();
     await user.tab();
     expect(download).toHaveFocus();
@@ -5120,50 +5202,106 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(client.prepareExport).not.toHaveBeenCalled();
   });
 
+  it("cancels, reopens and downloads the reviewed slides even after the head changes", async () => {
+    const { definition, createdAt, bytes } = earlierPowerPointDocument();
+    const source = { ...readyVersion.version, definition, createdAt };
+    let current = source;
+    const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>(async () => ({
+      kind: "ready-binary",
+      canvasId: source.canvasId,
+      versionId: source.versionId,
+      fileName: "Earlier report.pptx",
+      mimeType: CANVAS_PPTX_MIME_TYPE,
+      base64: bytesToBase64(bytes),
+    }));
+    const client = createCanvasClient(readyVersion, undefined, {
+      get: vi.fn<CanvasClient["get"]>(async () => ({ ...readyVersion, version: current })),
+      history: vi.fn<CanvasClient["history"]>(async () => ({
+        kind: "ready",
+        history: { canvasId: quarterlyCanvasId, currentVersionId: current.versionId, entries: [] },
+      })),
+      htmlFile,
+      prepareExport: vi.fn(),
+    });
+    const user = userEvent.setup();
+    const view = () => (
+      <CanvasWorkspaceTab tab={canvasTab} client={client} revisionKey={current.versionId} />
+    );
+    const { rerender } = render(view());
+    const choose = async () => {
+      await openCanvasTool("Save as PowerPoint (.pptx)…");
+      const dialog = within(await screen.findByRole("dialog", { name: "Save as PowerPoint" }));
+      expect(dialog.getByRole("button", { name: "Download PPTX" })).toBeDisabled();
+      await user.click(dialog.getByRole("combobox", { name: "Deck" }));
+      await user.click(await screen.findByRole("option", { name: "2. Report" }));
+      expect(dialog.getByRole("region")).toHaveTextContent("First slide");
+      return dialog;
+    };
+    for (const action of ["Cancel", "Escape"]) {
+      const review = await choose();
+      if (action === "Cancel") await user.click(review.getByRole("button", { name: "Cancel" }));
+      else await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(htmlFile).not.toHaveBeenCalled();
+    }
+    const dialog = await choose();
+    current = {
+      ...source,
+      sequence: source.sequence + 1,
+      versionId: decodeCanvasVersionId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+      createdAt: decodeUtcTimestamp("2026-09-06T05:06:07.000Z"),
+      definition: canvasFixture,
+    };
+    rerender(view());
+    expect(await dialog.findByText(/A newer version is available/)).toHaveTextContent("Version 2");
+    expect(dialog.getByRole("status")).toHaveTextContent("Earlier report.pptx");
+    expect(dialog.getByRole("region")).toHaveTextContent("Design · 150");
+    const create = vi.fn((_blob: Blob) => "blob:pptx");
+    const original = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = vi.fn();
+    try {
+      await user.click(dialog.getByRole("button", { name: "Download PPTX" }));
+      expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
+        schemaVersion: 1,
+        kind: "canvas-html-file",
+        canvasId: source.canvasId,
+        versionId: source.versionId,
+        form: "pptx",
+        pptx: { blockId: "review" },
+      });
+      expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
+        "Download requested for Earlier report.pptx.",
+      );
+      expect(click).toHaveBeenCalledOnce();
+      expect(click.mock.contexts[0]).toMatchObject({ download: "Earlier report.pptx" });
+      const blob = create.mock.calls[0]?.[0];
+      if (blob === undefined) throw new Error("Missing presentation");
+      const reopened = readCanvasPowerPointImport(
+        new Uint8Array(await blob.arrayBuffer()),
+        undefined,
+      );
+      expect(reopened.ok && reopened.parts.find((part) => part.kind === "table")).toMatchObject({
+        header: ["Team", "Cost"],
+        rows: [
+          ["Design", "150"],
+          ["[redacted]", "80"],
+        ],
+      });
+      expect(client.prepareExport).not.toHaveBeenCalled();
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = original;
+      URL.revokeObjectURL = revoke;
+    }
+  });
+
   function historicalSpreadsheetDownload(format: "csv" | "xlsx") {
     const excel = format === "xlsx";
     const older = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
-    const inputs = {
-      sheetId: "inputs",
-      name: "Inputs",
-      columns: [{ id: "net", label: "Net", type: "number" }],
-      rows: [{ id: "value", cells: [25] }],
-    };
-    const definition = decodeCanvasDefinition({
-      ...canvasFixture,
-      blocks: [
-        ...canvasFixture.blocks,
-        { ...budget, title: "Old budget", blockId: "old" },
-        budget,
-        {
-          ...budget,
-          title: excel ? "Budget" : "Forecast",
-          blockId: "forecast",
-          sheets: [
-            inputs,
-            {
-              ...inputs,
-              sheetId: "costs",
-              name: excel ? "Inputs?" : "Projected costs",
-              rows: [{ id: "result", cells: [{ formula: "=Inputs!A1*2" }] }],
-            },
-            ...(excel
-              ? [{ ...inputs, sheetId: "private", name: "/private/plan.txt", rows: [] }]
-              : []),
-          ],
-        },
-      ],
-      directions: [
-        {
-          directionId: "discarded",
-          name: "Old plan",
-          status: "discarded",
-          origin: { versionId: older, sequence: 1, blockId: "budget" },
-          blockIds: ["old"],
-          createdAt: readyVersion.version.createdAt,
-        },
-      ],
-    });
+    const { definition, forecast } = earlierSpreadsheetDocument(format);
     const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>(async () => ({
       kind: "ready-binary",
       canvasId: quarterlyCanvasId,
@@ -5172,7 +5310,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       mimeType: excel
         ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         : "text/csv;charset=utf-8",
-      base64: btoa(excel ? "workbook" : "Net\r\n50\r\n"),
+      base64: excel ? bytesToBase64(buildCanvasSpreadsheetXlsx(forecast)) : btoa("Net\r\n50\r\n"),
     }));
     const client = createCanvasClient(readyVersion, undefined, {
       get: vi.fn<CanvasClient["get"]>(async (_id, selected) =>
@@ -5186,9 +5324,49 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       htmlFile,
       prepareExport: vi.fn(),
     });
-    render(<CanvasWorkspaceTab tab={{ ...canvasTab, initialVersionId: older }} client={client} />);
-    return { older, htmlFile, client };
+    const view = (revisionKey: string) => (
+      <CanvasWorkspaceTab
+        tab={{ ...canvasTab, initialVersionId: older }}
+        client={client}
+        revisionKey={revisionKey}
+      />
+    );
+    const { rerender } = render(view("initial"));
+    return {
+      older,
+      htmlFile,
+      client,
+      refresh: (revisionKey: string) => rerender(view(revisionKey)),
+    };
   }
+
+  it("clears a pinned Excel review when history becomes unavailable and restores only the head", async () => {
+    const { older, htmlFile, client, refresh } = historicalSpreadsheetDownload("xlsx");
+    await openCanvasTool("Save as Excel (.xlsx)…");
+    const dialog = within(await screen.findByRole("dialog", { name: "Save as Excel" }));
+    expect(dialog.getByText(/Version 1/)).toBeInTheDocument();
+    expect(dialog.getByRole("region", { name: "Excel preview" })).toHaveTextContent("Design");
+    expect(dialog.getByRole("button", { name: "Download XLSX" })).toBeEnabled();
+
+    vi.mocked(client.history).mockResolvedValueOnce({
+      kind: "unavailable",
+      canvasId: quarterlyCanvasId,
+      reason: "The Canvas Project is unavailable.",
+    });
+    refresh("unavailable");
+    await screen.findByText("Canvas unavailable");
+    expect(screen.getByText("The Canvas Project is unavailable.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Save as Excel" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Excel preview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download XLSX" })).toBeNull();
+    expect(client.get).toHaveBeenCalledExactlyOnceWith(quarterlyCanvasId, older);
+
+    refresh("restored");
+    await screen.findByRole("heading", { name: "Signed Q3 report" });
+    expect(client.get).toHaveBeenLastCalledWith(quarterlyCanvasId, undefined);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(htmlFile).not.toHaveBeenCalled();
+  });
 
   it("previews every sheet and downloads the chosen historical Excel workbook by keyboard", async () => {
     const { older, htmlFile, client } = historicalSpreadsheetDownload("xlsx");
@@ -5200,18 +5378,42 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(workbook).toHaveTextContent("1. Budget");
     expect(dialog.queryByRole("combobox", { name: "Worksheet" })).toBeNull();
     expect(dialog.getByRole("status")).toHaveTextContent("1 worksheet");
-    expect(dialog.getByText("Costs")).toBeInTheDocument();
+    const costs = dialog.getByRole("table", { name: "Costs" });
+    expect(costs).toHaveTextContent("Design");
+    // A column of numbers and its name are both set from the right.
+    const fromTheRight = (role: "columnheader" | "cell", count: number) =>
+      within(costs)
+        .getAllByRole(role)
+        .slice(0, count)
+        .map((cell) => cell.classList.contains("text-right"));
+    expect(fromTheRight("columnheader", 2)).toEqual([false, true]);
+    expect(fromTheRight("cell", 2)).toEqual([false, true]);
+    // The review scrolls between its title and its answers.
+    expect(screen.getByRole("dialog", { name: "Save as Excel" })).toHaveClass("octant-form-dialog");
+    expect(dialog.getByRole("status")).toHaveTextContent("Earlier report.xlsx");
     await waitFor(() => expect(workbook).toHaveFocus());
     await user.keyboard("{Enter}");
-    await screen.findByRole("option", { name: "2. Budget" });
+    const forecast = await screen.findByRole("option", { name: "2. Budget" });
     expect(screen.queryByRole("option", { name: /Old budget/ })).toBeNull();
-    await user.keyboard("{End}{Enter}");
+    await waitFor(() => expect(screen.getByRole("option", { selected: true })).toHaveFocus());
+    await user.keyboard("{End}");
+    await waitFor(() => expect(forecast).toHaveFocus());
+    await user.keyboard("{Enter}");
     await waitFor(() => expect(workbook).toHaveFocus());
     expect(workbook).toHaveTextContent("2. Budget");
     expect(dialog.getByRole("status")).toHaveTextContent("3 worksheets");
     const preview = dialog.getByRole("list", { name: "Worksheets in the Excel file" });
-    expect(preview).toHaveTextContent("Inputs");
-    expect(preview).toHaveTextContent("Inputs (2)");
+    const inputs = within(preview).getByRole("table", { name: "Inputs" });
+    expect(inputs).toHaveTextContent("Net");
+    expect(inputs).toHaveTextContent("25");
+    expect(inputs).toHaveTextContent("[redacted]");
+    expect(inputs).toHaveTextContent("false");
+    expect(inputs).toHaveTextContent("…");
+    expect(preview).toHaveTextContent("3 of 4 columns");
+    expect(preview).toHaveTextContent("3 of 4 data rows");
+    expect(within(preview).getByRole("table", { name: "Inputs (2)" })).toHaveTextContent("50");
+    expect(preview).not.toHaveTextContent(/Outside|Design|sk-|Inputs!|cached|Signed Q3/);
+    expect(dialog.getByText(/filtered rows/)).toHaveTextContent(/all rows/);
     expect(preview).toHaveTextContent("0 data rows");
     expect(preview).toHaveTextContent("redacted");
     expect(preview).not.toHaveTextContent("/private/");
@@ -5226,6 +5428,8 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     URL.revokeObjectURL = vi.fn();
     try {
       await user.tab();
+      expect(dialog.getByRole("region", { name: "Excel preview" })).toHaveFocus();
+      await user.tab();
       expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
       await user.tab();
       expect(dialog.getByRole("button", { name: "Download XLSX" })).toHaveFocus();
@@ -5239,9 +5443,25 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
         xlsx: { blockId: "forecast" },
       });
       expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
-        "Saved Earlier report.xlsx.",
+        "Download requested for Earlier report.xlsx.",
       );
-      expect(await create.mock.calls[0]?.[0].text()).toBe("workbook");
+      const blob = create.mock.calls[0]?.[0];
+      if (blob === undefined) throw new Error("Missing workbook");
+      const reopened = parseCanvasSpreadsheetXlsx(new Uint8Array(await blob.arrayBuffer()), {
+        blockId: "fresh",
+        title: "Report",
+      });
+      if (!reopened.ok) throw new Error(reopened.message);
+      expect(reopened.block.sheets.map((item) => item.name)).toEqual([
+        "Inputs",
+        "Inputs (2)",
+        "redacted",
+      ]);
+      expect(reopened.block.sheets[0].rows[3]?.cells[1]).toBe("Outside sample");
+      expect(reopened.block.sheets[1]?.rows[0]?.cells[0]).toEqual({
+        formula: "=Inputs!A1*2",
+        cached: 50,
+      });
       expect(click).toHaveBeenCalledOnce();
       expect(client.prepareExport).not.toHaveBeenCalled();
     } finally {
@@ -5285,6 +5505,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     await user.tab();
     await choose(worksheet, "End", /Projected costs/);
     expect(dialog.getByText(/Net 50/)).toBeInTheDocument();
+    expect(dialog.getByRole("status")).toHaveTextContent("Earlier report.csv · 9 B");
     expect(dialog.queryByText(/Design,120/)).toBeNull();
     // Moving to a one-sheet workbook clears the previous second sheet, even
     // when both workbooks reuse the same sheet ID.
@@ -5321,7 +5542,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
         csv: { blockId: "forecast", sheetId: "costs" },
       });
       expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
-        "Saved Earlier report.csv.",
+        "Download requested for Earlier report.csv.",
       );
       expect(await create.mock.calls[0]?.[0].text()).toBe("Net\r\n50\r\n");
       expect(click).toHaveBeenCalledOnce();
@@ -5397,6 +5618,8 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       );
       expect(dialog.getByRole("combobox", { name: "Workbook" })).toHaveTextContent("Budget");
       expect(dialog.getByText("Costs")).toBeInTheDocument();
+      if (choice.xlsx)
+        expect(dialog.getByRole("region", { name: "Excel preview" })).toHaveTextContent("Design");
       await user.click(dialog.getByRole("button", { name: action }));
       expect(htmlFile).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
@@ -5413,16 +5636,26 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     },
   );
 
-  it.each(["Save as Excel (.xlsx)…", "Save as CSV…", "Save as Word (.docx)…"])(
-    "closes %s when access is lost and never reopens with different content",
-    async (menu) => {
+  it.each(["Excel (.xlsx)", "CSV", "Word (.docx)", "PowerPoint (.pptx)"])(
+    "closes Save as %s when access is lost and never reopens with different content",
+    async (format) => {
+      const menu = `Save as ${format}…`;
       const user = userEvent.setup();
       const source = {
         ...readyVersion.version,
-        definition: decodeCanvasDefinition({
-          ...canvasFixture,
-          blocks: [budget, { ...budget, blockId: "other", title: "Other" }],
-        }),
+        definition: menu.includes("PowerPoint")
+          ? earlierPowerPointDocument().definition
+          : decodeCanvasDefinition({
+              ...canvasFixture,
+              blocks: [
+                budget,
+                {
+                  ...budget,
+                  blockId: "other",
+                  title: menu.includes("Excel") ? "/private/plan.txt" : "Other",
+                },
+              ],
+            }),
       };
       const htmlFile = vi.fn();
       let available = true;
@@ -5441,14 +5674,21 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       await openCanvasTool(menu);
       if (menu === "Save as Word (.docx)…") {
         await screen.findByRole("region", { name: "Word preview" });
+      } else if (menu.includes("PowerPoint")) {
+        await user.click(await screen.findByRole("combobox", { name: "Deck" }));
+        await user.click(await screen.findByRole("option", { name: "2. Report" }));
+        await screen.findByRole("region", { name: "PowerPoint preview" });
       } else {
         await user.click(await screen.findByRole("combobox", { name: "Workbook" }));
-        await user.click(await screen.findByRole("option", { name: "2. Other" }));
-        expect(screen.getByRole("combobox", { name: "Workbook" })).toHaveTextContent("2. Other");
+        const title = menu.includes("Excel") ? "2. [redacted]" : "2. Other";
+        await user.click(await screen.findByRole("option", { name: title }));
+        expect(screen.getByRole("combobox", { name: "Workbook" })).toHaveTextContent(title);
       }
       available = false;
       rerender(view("unavailable"));
       await screen.findByText("Canvas unavailable");
+      expect(screen.queryByRole("region", { name: "Excel preview" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "PowerPoint preview" })).toBeNull();
       available = true;
       rerender(view("restored"));
       await screen.findByRole("button", { name: "More Canvas actions" });

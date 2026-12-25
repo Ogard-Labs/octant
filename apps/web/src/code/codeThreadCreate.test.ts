@@ -316,6 +316,40 @@ describe("planCodeThreadCreate", () => {
     }
   });
 
+  it("carries the start screen's choice of the agents' model into either creation command, and none when none was made", () => {
+    const helperModel = {
+      kind: "model",
+      providerInstanceId: ids.provider,
+      modelId: "qwen-3.6",
+      reasoning: "high",
+    } as never;
+    for (const workspace of ["managed-worktree", "current-checkout"] as const) {
+      const input = {
+        modelId: "qwen-3.6" as never,
+        prepared: prepared() as never,
+        projectId: ids.project as never,
+        providerInstanceId: ids.provider as never,
+        threadId: ids.thread,
+        timestamp: now,
+        title: "Fix search",
+      };
+      const chosen = planCodeThreadCreate({
+        ...input,
+        composer: composer(workspace, { helperModel }),
+      });
+      expect(chosen).toMatchObject(
+        workspace === "managed-worktree"
+          ? { kind: "command", command: { helperModel } }
+          : { kind: "command", command: { thread: { helperModel } } },
+      );
+      const plain = planCodeThreadCreate({ ...input, composer: composer(workspace) });
+      if (plain.kind !== "command") throw new Error("Expected a creation command.");
+      const carrier =
+        plain.command.kind === "create-code-thread" ? plain.command.thread : plain.command;
+      expect("helperModel" in carrier).toBe(false);
+    }
+  });
+
   function planPlainFolder(input: CodeComposerSubmitInput) {
     return planCodeThreadCreate({
       composer: input,
@@ -402,7 +436,7 @@ describe("planCodeThreadCreate", () => {
     });
   });
 
-  it("carries the user-confirmed delivery outcome and access policy unchanged", () => {
+  it("carries the access policy and fixed wire outcome unchanged", () => {
     const result = planCodeThreadCreate({
       composer: composer("current-checkout", {
         executionPolicy: "full-access",
@@ -412,7 +446,7 @@ describe("planCodeThreadCreate", () => {
           remoteName: "origin",
           proposedBaseRepository: "octocat/octant",
           proposedBaseBranch: "development",
-          outcomeKind: "merged-pr",
+          outcomeKind: "local-implementation",
         },
       }),
       modelId: "qwen-3.6" as never,
@@ -430,7 +464,7 @@ describe("planCodeThreadCreate", () => {
         thread: {
           executionPolicy: "full-access",
           permissionPersistence: "project-default",
-          deliveryTarget: { outcomeKind: "merged-pr" },
+          deliveryTarget: { outcomeKind: "local-implementation" },
         },
       },
     });

@@ -9,7 +9,9 @@ import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
 import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
 import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
+import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
+import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -143,6 +145,19 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".rail-usage-ring[data-fit='logo']",
     hover: ".composer-model-picker__rail-item[aria-label^='Claude Team']",
   },
+  // The picker of a thread a person started with Choose agent models per
+  // thread on: the Agents row above the model's own settings, its menu open.
+  {
+    id: "thread-model-picker-agents",
+    narrow: true,
+    open: '.composer-model-picker__setting-row[aria-label^="Agents"]',
+    waitFor: '[role="menuitemradio"]',
+  },
+  // The comparison's setup: two models chosen, the same model chosen twice, and
+  // a Project with one ready model, which has nothing to compare yet.
+  { id: "code-comparison", narrow: true },
+  { id: "code-comparison-twice", narrow: true },
+  { id: "code-comparison-too-few" },
   // New thread's list of Projects over the window, and a draft with its one
   // tool, Environment, open.
   { id: "new-thread-projects" },
@@ -158,10 +173,17 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
+  // A Word paragraph edited beside its thread, refused because the file changed.
+  { id: "office-edit-conflict", narrow: true, waitFor: ".octant-form-dialog .callout" },
   // A coordinator's pane header (Workers and the Coordinator menu) over its Workers
   // panel, and the Playbooks dialog with one run waiting at its second step.
   { id: "coordinator-header-workers" },
   { id: "coordinator-playbooks", narrow: true },
+  // A coordinator's Model routing dialog scrolled to its end: a role on the
+  // Project's list, a role on the coordinator's own, and its two flows choices.
+  { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },
+  // The same dialog as the Project conversation's own, which keeps no choices.
+  { id: "coordinator-model-routing-read-only", waitFor: ".coordinator-model-routing__row" },
   { id: "settings-appearance", narrow: true },
   {
     id: "settings-disabled-switches",
@@ -174,6 +196,21 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
+  // Orchestration scrolled to its review flows: the four example flows as
+  // strips, with the last flow's last stage pressed open under its strip.
+  {
+    id: "settings-review-flows",
+    narrow: true,
+    open: '[data-stage="flow-3-2-0"]',
+    waitFor: ".review-flow__stage",
+  },
+  // The same roles and flows as a paired browser's page draws them.
+  { id: "remote-review-flows", narrow: true, waitFor: "[data-stage='flow-0-0-0']" },
+  // The Advisor's row among the model endpoints it belongs to.
+  { id: "settings-advisor", scrollTo: '[data-setting-id="advisor"]' },
+  // A Project's own Models opened: the roles it can choose for itself, then
+  // whether its threads follow the review flows.
+  { id: "project-page-models", narrow: true },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",
@@ -208,6 +245,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-usage-history", narrow: true },
   { id: "dock-artifacts" },
   { id: "dock-artifacts-tiled" },
+  // Documents a cloud service keeps, in the side panel and in Settings.
+  ...CLOUD_DOCUMENT_SCENES,
   { id: "agents-table", narrow: true },
   { id: "artifacts-table", narrow: true },
   { id: "automations-table", narrow: true },
@@ -226,6 +265,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The chart types that show change: a waterfall, a bullet, and a slope.
   ...CANVAS_CHART_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
+  // The Board, the Inbox and Active work, each with finished threads to settle.
+  ...FINISHED_THREAD_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },
   { id: "routine-webhook-detail" },
@@ -406,6 +447,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
   // The widget gallery: what Home does not show first, a line for each, search.
   { id: "home-widget-gallery" },
+  // The Inbox when a paired computer's requests cannot be read: the computer
+  // and Try again, then the threads there that still wait and what for.
+  { id: "inbox-other-computers", narrow: true },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",
@@ -425,6 +469,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     scrollTo: ".pr-redraft",
   },
   { id: "pull-request-menu", open: 'button[aria-label="More pull request actions"]' },
+  // A pull request that newly skips tests: its page and the merge that names
+  // them.
+  { id: "pull-request-test-skips", narrow: true },
+  {
+    id: "pull-request-test-skips-merge",
+    narrow: true,
+    open: 'button[aria-label^="Merge "]',
+    waitFor: '[role="dialog"] .new-test-skips',
+  },
   // A pull request on the Project's Enterprise host, with the menu that opens
   // it in a browser and copies its link.
   {
@@ -440,6 +493,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-requests-gitlab", narrow: true },
   { id: "pull-request-gitlab-detail", narrow: true },
   { id: "pull-request-gitlab-merge-train" },
+  // A connector call's app running under its step, and filling the window.
+  { id: "connector-app", narrow: true },
+  {
+    id: "connector-app-full-screen",
+    open: ".connector-app__bar button",
+    waitFor: ".connector-app--full-screen",
+  },
   { id: "browser-pane", narrow: true },
   { id: "browser-find", narrow: true },
   // One started page in the side panel: no page row, so New page stands in the toolbar.

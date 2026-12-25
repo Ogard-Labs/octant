@@ -282,11 +282,12 @@
 .ask-card .ask-card__tail .oct-field {
   min-height: round(2rem, 2px);
 }
-/* Its placeholder is a hint, 4.5:1 to about 5:1 on the card's well, as
-   every field's is on its wash (ui/shadcn/field-paint.ts). The card restates
-   the meta ink as its own, the reading ink in dark, so the shared hint read
-   as typed text there: the page's muted ink, a step toward the secondary for
-   the darker well, is resolved on the root before the card restates it. */
+/* A placeholder in any of the card's fields is a hint, 4.5:1 to about 5:1 on
+   the card's well, as every field's is on its wash (ui/shadcn/field-paint.ts).
+   The card restates the meta ink as its own, the reading ink in dark, so the
+   shared hint read as typed text there: the page's muted ink, a step toward
+   the secondary for the darker well, is resolved on the root before the card
+   restates it. A Canvas form restates nothing and keeps the shared hint. */
 :root {
   --oct-ask-field-hint: color-mix(
     in srgb,
@@ -294,7 +295,7 @@
     var(--octant-text-secondary)
   );
 }
-.ask-card__tail .oct-field::placeholder {
+.ask-card:not(.canvas-choice *) .oct-field::placeholder {
   color: var(--oct-ask-field-hint);
 }
 .ask-card__tail .thread-message-queue {

@@ -1,9 +1,13 @@
+import { CloudDocumentsView } from "../cloudDocuments/CloudDocumentsView";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { useFileDisplay } from "../privacy/displayMask";
 import { unavailable } from "./moduleState";
 import { DockDocumentTool } from "../shell/DockDocumentTool";
 import { decodeCodeThreadId } from "@octant/contracts";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { PreviewManifest } from "@octant/contracts/previews";
+import { DocumentComposerContext } from "../preview/documentComposer";
+import { OfficeEditorScope } from "../preview/OfficeEditor";
 import { DocumentQuoteScope } from "../preview/DocumentQuote";
 import { PreviewShell } from "../preview/PreviewShell";
 import { usePreviewController } from "../preview/usePreviewController";
@@ -13,6 +17,7 @@ import type { LocalDocument } from "../shell/writtenDocuments";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
+  | "cloudDocuments"
   | "codeClient"
   | "onOpenFile"
   | "serverUrl"
@@ -25,7 +30,99 @@ type Props = Pick<
   | "onOpenPreview"
 >;
 
+type OfficePreview = {
+  readonly manifest: PreviewManifest | undefined;
+  readonly denied: boolean;
+  readonly canRetry: boolean;
+  readonly refresh: () => void;
+};
+type ViewProps = Props & {
+  readonly publishOfficePreview: ((preview: OfficePreview | undefined) => void) | undefined;
+};
+
+// A grant refresh can replace the wrapper around the local viewer. Keep the
+// edit and its authority bound to the selected local file above that wrapper.
 export default function DocumentModule(props: Props) {
+  const [preview, publish] = useState<OfficePreview>();
+  const display = useFileDisplay();
+  const composer = useContext(DocumentComposerContext);
+  const target = props.localDocuments?.[0]?.target;
+  const editor =
+    !display.enabled &&
+    props.subject.mode === "work" &&
+    composer?.mode === "work" &&
+    composer.canEditOffice !== false &&
+    target?.kind === "file" &&
+    target.boundCodeThreadId === undefined &&
+    target.projectId === props.subject.projectId &&
+    composer.projectId === target.projectId &&
+    composer.threadId === props.subject.threadId &&
+    /\.(docx|xlsx|pptx)$/i.test(target.displayName)
+      ? props.previewClient?.text
+      : undefined;
+  const officeOpen = composer?.officeOpen;
+  const localOffice = editor !== undefined && preview !== undefined && !preview.denied;
+  useLayoutEffect(() => {
+    if (!officeOpen || !localOffice) return;
+    officeOpen.current = true;
+    return () => {
+      officeOpen.current = false;
+    };
+  }, [officeOpen, localOffice]);
+  return (
+    <OfficeEditorScope
+      text={preview?.denied ? undefined : editor}
+      scope={JSON.stringify([
+        composer?.scope,
+        props.subject.threadId,
+        props.subject.hostId,
+        target?.hostId,
+        target?.projectId,
+        target?.targetId,
+        target?.opaqueRef,
+      ])}
+      reconnecting={composer?.reconnecting === true}
+      manifest={preview?.manifest}
+      canRetry={preview?.canRetry === true}
+      refresh={preview?.refresh}
+    >
+      <DocumentViews {...props} publishOfficePreview={editor ? publish : undefined} />
+    </OfficeEditorScope>
+  );
+}
+
+function DocumentViews(props: ViewProps) {
+  const { subject, cloudDocuments } = props;
+  if (
+    cloudDocuments?.roots.length &&
+    subject.projectId &&
+    subject.threadId &&
+    (subject.mode === "work" || (subject.mode === "code" && subject.checkoutId))
+  ) {
+    const local = props.localDocuments?.[0]?.target;
+    const localKey =
+      local?.targetId ?? (subject.mode === "code" ? props.writtenDocumentPath : undefined);
+    return (
+      <CloudDocumentsView
+        key={JSON.stringify([
+          cloudDocuments.scopeKey,
+          subject.mode,
+          subject.projectId,
+          subject.threadId,
+          subject.checkoutId,
+          subject.hostId,
+        ])}
+        documents={cloudDocuments}
+        localKey={localKey}
+      >
+        <LocalDocumentView {...props} />
+      </CloudDocumentsView>
+    );
+  }
+  return <LocalDocumentView {...props} />;
+}
+
+function LocalDocumentView(props: ViewProps) {
   const selected = props.localDocuments?.[0];
   if (selected !== undefined) {
     const { target } = selected;
@@ -39,7 +136,19 @@ export default function DocumentModule(props: Props) {
     ) {
       return unavailable("document", "This thread can't show the document.");
     }
-    return <LocalFileDocument key={target.targetId} {...props} selected={selected} />;
+    return (
+      <LocalFileDocument
+        key={JSON.stringify([
+          props.subject.threadId,
+          target.hostId,
+          target.projectId,
+          target.targetId,
+          target.opaqueRef,
+        ])}
+        {...props}
+        selected={selected}
+      />
+    );
   }
   if (props.subject.mode !== "code" || props.codeClient === undefined) {
     return unavailable("document", "This thread can't show the document.");
@@ -71,7 +180,7 @@ export default function DocumentModule(props: Props) {
   );
 }
 
-function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) {
+function LocalFileDocument(props: ViewProps & { readonly selected: LocalDocument }) {
   const { target, origin, checkoutPath } = props.selected;
   const preview = usePreviewController({
     client: props.previewClient,
@@ -96,6 +205,15 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
     },
   });
   const display = useFileDisplay();
+  const publish = props.publishOfficePreview;
+  const manifest = ready ? preview.model.manifest : undefined;
+  const denied = preview.model.status === "unauthorized";
+  const canRetry = preview.model.canRetry;
+  useLayoutEffect(() => {
+    if (!publish) return;
+    publish({ manifest, denied, canRetry, refresh: preview.retry });
+    return () => publish(undefined);
+  }, [publish, manifest, denied, canRetry, preview.retry]);
   const choices = props.localDocuments ?? [];
   const heading = (
     <div className="preview-shell__document">
@@ -116,7 +234,10 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
       ) : (
         <h2 title={display.text(target.displayName)}>{display.text(target.displayName)}</h2>
       )}
-      <span className="oct-meta">{choices.length === 1 ? origin + " · " : ""}Read only</span>
+      <span className="oct-meta">
+        {choices.length === 1 ? origin + " · " : ""}
+        {publish && !denied ? "Preview" : "Read only"}
+      </span>
     </div>
   );
   return (

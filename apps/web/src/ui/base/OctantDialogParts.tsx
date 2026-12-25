@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { X } from "../icons";
 import { cn } from "../shadcn/utils";
 import { OctantIconButton } from "./OctantButton";
@@ -7,6 +7,8 @@ export interface OctantDialogHeaderProps {
   readonly title: ReactNode;
   /** Pass the same id to the dialog's `labelledBy`. */
   readonly titleId: string;
+  /** Lets the dialog start at its title, where there is something to read before the first field. */
+  readonly titleRef?: Ref<HTMLHeadingElement>;
   /** At most one line under the title saying what the dialog is for. */
   readonly description?: ReactNode;
   /** Pass the same id to the dialog's `describedBy`. */
@@ -31,7 +33,11 @@ export function OctantDialogHeader(props: OctantDialogHeaderProps) {
   return (
     <div className={cn("octant-dialog__header", props.className)}>
       <div className="octant-dialog__head">
-        <h2 className="octant-dialog__title" id={props.titleId}>
+        <h2
+          className="octant-dialog__title"
+          id={props.titleId}
+          {...(props.titleRef === undefined ? {} : { ref: props.titleRef, tabIndex: -1 })}
+        >
           {props.title}
         </h2>
         {props.onClose === undefined ? null : (

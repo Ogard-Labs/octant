@@ -649,7 +649,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
     try {
       expect((await f.start()).result).toMatchObject({
         kind: "project-terminal-refused",
-        message: "Plan cannot launch a server action.",
+        message: "Plan access cannot launch a server action.",
       });
       expect(f.localStart).not.toHaveBeenCalled();
       f.store.remove({ projectId: String(f.project.id), principal: "local-window" });

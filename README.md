@@ -20,24 +20,19 @@ requires a specific vendor or an Octant-operated cloud service.
 
 ## Modes
 
-The app shows two modes, switched by two icon buttons at the top of the
-sidebar:
+**New thread** opens one draft. Choose a Project or start without one on
+hosts that support private folders. The shared list opens existing conversations
+with their original files, permissions and history.
 
-- **Work** — conversations and knowledge work. Its composer starts either a
-  **Chat** (no folder: virtual Projects with scoped memory and no implicit
-  filesystem or shell authority) or a thread **In a folder** (confined to one
-  user-approved folder: research with citations, artifacts, previews, and
-  Goals).
-- **Code** — engineering confined to one user-approved folder: approval-gated
-  access, managed worktrees, terminals, an editor, tests, and a thread board.
+The server enforces Chat, Work and Code authority for each thread. Chat has
+no implicit filesystem access. Work and Code bind approved roots. Code adds
+checkout selection, managed worktrees and pull request tools. Moving Work
+into a linked Code thread requires explicit approval.
 
-Modes are enforced on the server, not toggled in the renderer. Chat and Work
-stay separate server modes with their own authority, and a thread never
-converts between them. Work and Code
-are meant to do the same things under the same guardrail level; they differ
-in focus, with Work hiding Git and other developer tools unless you turn them
-on (the shared capability set is not built yet). Work never silently becomes
-Code; moving to a linked Code thread requires explicit approval.
+Use **Inbox** for requests across computers. **Settle** puts work aside,
+**Snooze** brings it back later and **Archive** keeps it out of use until
+restored. A finished turn can include proof from checks. To-dos and the
+Board are optional sidebar destinations.
 
 ## Key features
 
@@ -59,7 +54,7 @@ Code; moving to a linked Code thread requires explicit approval.
   model slots so a strong model can lead and review while cheaper ones read and
   implement, an advisor that can redirect or pause a run, and the same session
   view in the app, on the phone, and in `octant agent`.
-- Approval-gated Code threads with a read-only Plan mode, repository test
+- Approval-gated Code threads with read-only Plan access, repository test
   discovery, Git worktrees, PR view, and a runtime-derived Code board.
 - Plugin and skill marketplace: packages are quarantined on install, disabled
   by default, and contribute no context until enabled.
@@ -192,12 +187,10 @@ is out of scope for this dogfood path.
 Local data uses the XDG layout (`~/.local/share/octant/` by default; override
 with `OCTANT_DATA_DIR`).
 
-On first run, the welcome surface offers an optional name and workspace
-choices. Skip setup is available from the first step. The readiness view
-reports provider, Project, and a mode-valid default model
-separately. One action starts a real thread when those facts are true; a
-missing prerequisite opens its exact setup surface and returns to the same
-draft.
+With a ready agent, first run goes straight to your draft choices. Otherwise
+set up a provider or skip setup. You can choose a folder, review permissions
+and import earlier sessions. Starting a draft sends nothing. Where private
+folders are supported, Octant creates one only when you send.
 
 ## Quick start (developers)
 

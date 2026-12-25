@@ -28,7 +28,6 @@ import type { CodeThreadOpenTarget, CodeThreadBoardProps } from "../code/CodeThr
 import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
 import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
 import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
-import type { MarkThreadDone } from "../threadBoard/MarkDone";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { InboxAttentionItem } from "../inbox/inboxModel";
@@ -40,6 +39,7 @@ import type { BoardPendingRequestSource } from "../threadBoard/useBoardPendingRe
 import type { WorkThreadBoardProps, WorkThreadOpenTarget } from "../work/WorkThreadBoard";
 import type { ReviewPageProps } from "../review/ReviewPage";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
+import type { SettleListed } from "../threadBoard/SettleThread";
 import type { TodosPageProps } from "../todos/TodosView";
 import type { ArchivedThreadEntry, ArchiveProject, ArchiveViewProps } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
@@ -130,9 +130,9 @@ export interface WorkspaceRailLayersProps {
     readonly setEnabled: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   };
   readonly agentForgeChoices?: CodeProjectPullRequestsProps["agentForgeChoices"];
-  /** Mark done from a finished thread on the Board or in the Inbox. */
-  readonly onMarkThreadDone?: MarkThreadDone;
   readonly onSelectBoardPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
+  /** Settle for the finished threads the Board and the Inbox list. */
+  readonly settleListed?: SettleListed;
   readonly selectedProjectPullRequestKey?: string;
   readonly unreadThreadIds?: ReadonlySet<string>;
   /** Coordinators to leave off the Code board, and each worker's coordinator. */
@@ -252,7 +252,8 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { decisionAccess: props.decisionAccess })}
               {...(props.inboxDecisions === undefined ? {} : { decisions: props.inboxDecisions })}
-              finished={{ ...boards, onMarkDone: props.onMarkThreadDone }}
+              finished={boards}
+              settleListed={props.settleListed}
               onOpenThread={props.onOpenInboxThread}
               {...(props.loadAssignedGithubWork === undefined
                 ? {}
@@ -360,7 +361,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               projects={props.boardProjects}
               onStartThread={props.onStartThread}
               onOpenThread={props.onOpenCodeBoardThread}
-              onMarkDone={props.onMarkThreadDone}
+              settleListed={props.settleListed}
               {...(props.onSelectBoardPullRequest === undefined
                 ? {}
                 : { onSelectPullRequest: props.onSelectBoardPullRequest })}

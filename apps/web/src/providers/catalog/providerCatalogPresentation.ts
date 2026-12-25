@@ -130,7 +130,7 @@ export function agentLoopLabel(
         case "octant":
           return "Runs its own agent loop. Octant's sandbox confines it and approvals gate it, except on Full access";
         case "octant-in-plan":
-          return "Runs its own agent loop. Octant's sandbox confines it in Plan only; elsewhere its own sandbox applies, which Full access turns off";
+          return "Runs its own agent loop. Octant's sandbox confines it with Plan access only; elsewhere its own sandbox applies, which Full access turns off";
         case "runtime":
         case "not-applicable":
           return "Runs its own agent loop under its own sandbox, which Full access turns off. Octant does not confine it";

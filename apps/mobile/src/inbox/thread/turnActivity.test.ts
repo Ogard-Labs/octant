@@ -3,6 +3,7 @@ import type { ChatAttempt, WorkTurnState } from "@octant/contracts";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import {
   connectorAppAllowsLoad,
+  connectorAppFrame,
   connectorAppOpening,
   connectorAppPageUrl,
   connectorAppWebViewGrants,
@@ -217,6 +218,29 @@ describe("what a turn did", () => {
     expect(codeActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
     expect(connectorAppOpening({ strict: false })).toBe("run");
     expect(connectorAppOpening({ strict: true })).toBe("wait");
+  });
+
+  it("clips a scrolling app below the header and above the composer, retaining its page size", () => {
+    const stage = { pageX: 300, pageY: 20, width: 420, height: 900 };
+    const viewport = { ...stage, pageY: 90, height: 600 };
+    const slot = { pageX: 315, pageY: 40, width: 390, height: 360 };
+    expect(connectorAppFrame(stage, viewport, slot)).toEqual({
+      left: 15,
+      top: 70,
+      width: 390,
+      height: 310,
+      pageTop: -50,
+      pageLeft: 0,
+      pageHeight: 360,
+      pageWidth: 390,
+    });
+    expect(connectorAppFrame(stage, viewport, { ...slot, pageY: 660 })).toMatchObject({
+      top: 640,
+      height: 30,
+      pageTop: 0,
+      pageHeight: 360,
+    });
+    expect(connectorAppFrame(stage, viewport, { ...slot, pageY: 760 }).height).toBe(0);
   });
 
   it("loads only the ticketed page on the paired computer's address, and refuses any other", () => {

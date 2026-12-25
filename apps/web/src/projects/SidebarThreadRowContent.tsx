@@ -720,16 +720,12 @@ export function SidebarThreadRowContent(props: {
         {props.issueKey === undefined ? (
           <span aria-hidden="true">{String(issueCount)}</span>
         ) : (
-          <>
-            <span aria-hidden="true" className="sidebar-navigation__thread-issue-key">
-              {props.issueKey.reference}
-            </span>
+          <span aria-hidden="true" className="sidebar-navigation__thread-issue">
+            <span className="sidebar-navigation__thread-issue-key">{props.issueKey.reference}</span>
             {issueCount <= 0 ? null : (
-              <span aria-hidden="true" className="sidebar-navigation__thread-issue-more">
-                +{String(issueCount)}
-              </span>
+              <span className="sidebar-navigation__thread-issue-more">+{String(issueCount)}</span>
             )}
-          </>
+          </span>
         )}
       </span>
     );

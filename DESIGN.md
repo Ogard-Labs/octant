@@ -96,8 +96,7 @@ about the host says "this Mac" and "Keychain" only when the host reports macOS,
 `Project`, `thread`, `Agents`, `Automations`, `checkout`, `worktree`, `base
 branch`, `Environment`, `access` (Plan / Ask first / Accept edits / Auto / Full
 access: what an agent may do without asking; `mode` is Chat, Work or Code and
-nothing else), `delivery` (Investigation / Local implementation / Pull request /
-Merged), and the state words in the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
+nothing else), and the state words in the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
 `this computer` (or `this Mac` on macOS, or `that computer` / `paired computer`
 from a paired browser) rather than "host", "machine", or "server" (keeping
 network hosts and SSH host aliases, cloud machines and state machines, and
@@ -311,7 +310,7 @@ system symbol `symbols.ts` names for it. There are five tones:
 | ----------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Held        | Something waits until the person acts: an ask, an approval, a question, a reached limit | `--octant-warning-text`; `--oct-held-wash` (10%) where it needs a ground  |
 | In progress | Work under way: a turn, a run, an agent, checks, a busy device                          | `--oct-in-progress`, the palette's blue; the accent swatch never moves it |
-| Positive    | Open, passed, approved, added, finished, done                                           | `--oct-success-fg`                                                        |
+| Positive    | Open, passed, approved, added, finished, settled                                        | `--oct-success-fg`                                                        |
 | Negative    | Closed, failed, changes requested, removed, cannot run                                  | `--oct-danger-fg`                                                         |
 | Neutral     | Everything else: paused, waiting on something, queued, draft, modified, stale           | The text inks                                                             |
 
@@ -327,20 +326,21 @@ worker, a workflow run and an automation run (maintainer decision, 2026-12-23):
 | Finished   | It came to an end. For a list of threads, see below the table             | check circle  | Positive    |
 | Waiting    | On something that is not the person: a watch, a restart, another thread   | fading clock  | Neutral     |
 | Paused     | Stopped before it was finished, with nothing under way                    | pause         | Neutral     |
-| Done       | The person said so. Only a thread is ever Done, and only a person says it | check circle  | Positive    |
+| Settled    | Put aside until something happens in it. Said of a thread, never of a run | check circle  | Positive    |
 | Failed     | It stopped on an error                                                    | cross circle  | Negative    |
 | Limited    | A provider's usage limit holds it                                         | alert         | Held        |
 
 Of a thread, **Finished** is what is new to the person in the sidebar, on Home
 and in the menu bar (it ended and they have not opened it since) and what is not
-marked done yet on the Board and in the Inbox, whose heading says so
+settled yet on the Board and in the Inbox, whose heading says so
 ([what Finished means](docs/design/workspace.md#what-finished-means)).
 
 A run adds words a thread has no use for: Queued, Starting, Interrupted,
-Cancelled, Stopped and Skipped, and a worker adds Idle, In review and Settled.
+Cancelled, Stopped and Skipped, and a worker adds Idle and In review, and shows
+Settled with a plain check in the neutral tone.
 A run the host paused until the person answers keeps the pause glyph in the held
 tone. A list cut into groups draws them in the domain policy's order, Needs you,
-Working, Finished, Waiting, Paused, Done, and leaves out a group with nothing in
+Working, Finished, Waiting, Paused, Settled, and leaves out a group with nothing in
 it. A group's heading says once what its items share, so no row or card under it
 repeats the state.
 
@@ -592,7 +592,8 @@ transparent desktop window can skip that blur.
   dock, say) takes the same uniform veil. On a destination page over a ground
   the meta ink takes the secondary ink, as it does under Glass: a dark picture
   greys a light page as far as `#cfcfce`, where the muted ink read 3.4:1 and
-  the secondary ink holds 4.9:1.
+  the secondary ink holds 4.9:1. The sidebar and the rail do the same while a
+  ground runs under them.
 - **A float's edge is the card's hairline.** Every floating surface wears the
   in-page card's one outline, 1px of `--oct-hairline` drawn inside the edge so
   it follows the corner (`--octant-border-strong` under increased contrast),
@@ -909,9 +910,10 @@ interface size.
   selection is the accent at 12% over the ground and the active cell an accent
   frame, with the shared focus edge over it under the keyboard. A band is the
   foreground at 3% over the ground. The totals row is strong over a firmer rule
-  and stays at the foot of the grid. A data bar sits behind its value at 35%,
-  in the fourth of the sequential scale's five steps, or the diverging scale's
-  first for a negative value. A value outside its column's rule takes a 3px edge in
+  and stays at the foot of the grid. A data bar has a faint track of its own
+  beside its value, one length down the column, and is drawn in the fourth of
+  the sequential scale's five steps, or the diverging scale's first for a
+  negative value. A value outside its column's rule takes a 3px edge in
   the warning tone at its leading side and keeps its own text. Under forced
   colours each mark is drawn in system colours
   ([Canvas](docs/design/canvas.md#working-a-sheet)).
@@ -1099,8 +1101,8 @@ exports register the same drawing:
 - Commits waiting to be pushed, and the row that opens Commit or push: the
   upload arrow (`Upload`). The family has no commit glyph, and the branch
   glyph already means a branch.
-- To-dos: a tick in a square (`SquareCheck`), apart from Done today's tick in a
-  circle.
+- To-dos: a tick in a square (`SquareCheck`), apart from the tick in a circle
+  that says Finished or Settled.
 - File tree toggle: indented tree list (`ListTree`, Filled while the tree
   shows), apart from the panel glyphs beside it.
 - A side panel tab's moves (Open to the side, Move to bottom panel) have no
@@ -1681,7 +1683,8 @@ keeps the title and time together above the details. Saved custom layouts keep t
   glyph, as is every glyph on the line, each with its words in a tooltip and the row's
   name, the worktree or branch chip in the mono face one step under the line
   (12px), folded in the middle when long, and the provider's 12px mark at the
-  line's end. In a narrow sidebar the issue key truncates first. Who started
+  line's end. In a narrow sidebar the issue key truncates first, and where even
+  its short form does not fit, the list keeps the ticket alone. Who started
   the thread and a worker's coordinator are said on a line of their own, and a
   layout that carries the live step says on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts),
@@ -2000,6 +2003,8 @@ is costly to render mounts only while open.
 - **Words.** The title is a question that names the object ("Remove
   Storefront?", "Revoke access to Office?"), and the type refuses one with no
   question mark (`ConfirmQuestion`). The body says what is lost and what stays.
+  The button that opens it ends in an ellipsis ("Revoke…"), since it asks
+  before it acts; one that acts at once, and the answer itself, have none.
   The answer repeats the verb and its noun ("Remove worktree", "Rotate key"),
   never Confirm, OK or Yes; `ui:check` refuses the label Confirm everywhere but
   GitHub's sign-out, which keeps a second word of its own
@@ -2083,11 +2088,15 @@ is costly to render mounts only while open.
 - **Anatomy.** `title` (a name or a phrase, never a question), a sentence as
   children, `details` for the fields, `confirmLabel`, `cancelLabel` ("Close"
   once the work is done or under way), `pending`, `confirmDisabled`,
-  `restoreFocus`, `onCancel`, `onConfirm`; the shared header and footer.
+  `confirmReason` (why the answer is held, in one line at the footer's leading
+  edge), `restoreFocus`, `onCancel`, `onConfirm`; the shared header and footer.
 - **Tokens.** 560px wide. The fields scroll between the title and the answers,
-  12px apart, and both stay in view.
+  12px apart, and both stay in view. While they scroll, a hairline stands over
+  the answers and the rows still below fade into it; a form that fits has
+  neither. A review of what is about to be saved keeps its sample in a
+  [well](#depth) among the fields.
 - **Accessibility.** Focus starts in the first field, not on Cancel as a
-  question's does.
+  question's does. A held answer is described by its reason.
 
 ### OctantEmpty
 
@@ -2144,12 +2153,12 @@ is costly to render mounts only while open.
   apart from every other field. _Why:_
   the faint ink measured 1.9:1 (dark) and 2.4:1 (light) on the wash, so an
   example was hard to read at rest; a search field in the secondary ink and an
-  empty chooser in the reading ink read as values already typed. The note
-  field in a card above the composer sits on the card's darker well, and the
-  card restates the meta ink as the reading ink in dark: its hint is the
+  empty chooser in the reading ink read as values already typed. The fields
+  of a card above the composer sit on the card's darker well, and the
+  card restates the meta ink as the reading ink in dark: their hint is the
   page's muted ink a step toward the secondary, resolved on the root, so it
   stays 4.5–5.3:1 on the well (`ask-cards.css`). _Why:_ in dark it took the
-  card's reading ink and read as a note already typed.
+  card's reading ink and read as a value already typed.
 - **States.** Hover steps the fill and the hairline up once; focus keeps the
   resting wash and the placeholder's ink and takes the input edge (keyboard)
   or ink 30% (pointer), with no 2px focus edge round it. A focused field once took the
@@ -2291,8 +2300,9 @@ is costly to render mounts only while open.
 - **Purpose.** A select for forms and filters.
 - **Anatomy.** `options` (id, label, disabled, disabledReason, group), `value` or
   `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`, `aria-describedby`,
-  `className`, `triggerClassName`; parts Root, Group, GroupLabel, Item, Popup,
-  Portal, Positioner, Trigger, Value. The empty value is `octant-select:empty`.
+  `aria-invalid`, `triggerRef`, `className`, `triggerClassName`; parts Root,
+  Group, GroupLabel, Item, Popup, Portal, Positioner, Trigger, Value. The empty
+  value is `octant-select:empty`.
 - **Tokens.** Trigger 28px with the field paint, 8px gap, 14px, a 12px chevron
   never dimmed while enabled. Popup at most 18rem tall, at least the trigger's
   width, `--oct-radius-lg`, 4px padding, the float and `--octant-shadow-pop`,
@@ -2522,7 +2532,8 @@ is costly to render mounts only while open.
 - **Purpose.** An inline notice: mark, tone, live region, message, optional
   title and actions.
 - **Anatomy.** `children`, `title`, `action`, `onRetry`, `retryDisabled`, `tone`
-  (neutral, accent, success, warning, danger), `role`, `label`, `id`.
+  (neutral, accent, success, warning, danger), `role`, `label`, `id`. `role` is
+  `note` for a remark on what stands beside it, which nothing announces.
 - **Tone.** What the notice means picks it:
 
   | Tone      | When                                                              | Example                                                   |
@@ -2545,10 +2556,9 @@ is costly to render mounts only while open.
   basis) and wrap there, so a long sentence in a narrow column never drops
   under its icon. The tone is one property, `--callout-tone`: the
   16px icon in the tone's ink and nothing else, with no dot behind it, so no
-  tone tints the fill or the edge. A second part of the
-  message (a reset time) is the secondary ink (`.callout__second`); the action is
-  a small secondary button at the trailing edge. What a composer has to say is
-  not an alert but [the composer's pill](#the-composers-pill).
+  tone tints the fill or the edge. The action is a small secondary button at the
+  trailing edge. What a composer has to say is not an alert but
+  [the composer's pill](#the-composers-pill).
 - **Row layout.** `layout="row"` is a notice inside a dock tool or pane: one
   quiet line at the panel's 12px inset with no fill, no outline and no card. The
   tone's 16px icon is the only colour, the sentence is the secondary ink, and an
@@ -3281,7 +3291,8 @@ The kit is `settings/primitives.tsx`; contents are in
   other fold's does, and its head takes the row hover wash over its whole
   rail, as a row a person presses does. A compact row is
   36px, one line, and a name that opens its detail reads as the name, with no
-  fill until the pointer is on it. The detail is one sentence, and only where the label and the
+  fill until the pointer is on it. A row with no detail keeps no empty second
+  line: its label stands on the middle of the control beside it. The detail is one sentence, and only where the label and the
   control do not already say it, wrapped so no word stands alone
   on its last line (with More beside it the sentence is inline and the page's
   paragraph rule did not reach it); what the row has to say beyond it
@@ -3306,6 +3317,32 @@ The kit is `settings/primitives.tsx`; contents are in
   ("Default: Never.") and its select led by "Use default" (named in the select,
   "Use default (Runtime decides)" needed a 288px select beside the page's 180). A grid of every account by every rule is not used, and a
   filled pill per account read as a second fold look.
+- **Review flows**: a flow is one block of the section's group at the rows'
+  own inset, 12px above and below, divided from the next by the group's hairline: its name at
+  the row label's size, **Default** as a row's badge, its "when" line in the
+  secondary ink, a **More actions** menu at the trailing edge, then the strip
+  of its stages. A stage is a box 44px tall (the two-line row) and as wide as its lines
+  need, from 168px to 240px, with the boxes of one step at one width,
+  12px sides, `--oct-radius-sm`, one `--oct-hairline-strong` edge and no fill:
+  the stage's name (`--oct-text-detail`, medium) over what does it
+  (`--oct-type-meta`, secondary: the main model's provider mark at 12px, its
+  name, its reasoning level in the meta ink), each line cut with an ellipsis
+  at the box's width. The edge is a `border`, since the keyboard's focus ring
+  is the `outline`. Build takes `--oct-fill-4` so the work reads apart from
+  its checks (a 2% fill could not be told from no fill). A check the lead thread does itself has a dashed edge and reads "By
+  the lead thread". The pointer's wash is `--oct-wash-hover`
+  (`--oct-fill-2` over Build), and the opened box is selected with
+  `--oct-wash-selected` and keeps its edge. Steps follow one another with a
+  16px chevron in the meta ink, 8px either side, at the middle of the step's
+  first box; the stages of one step stack in one column 4px apart. **Add
+  stage** ends the strip as a 28px secondary button. The strip wraps onto
+  further lines 8px apart and never scrolls sideways; a wrapped line begins
+  with its chevron. The opened stage follows its strip under a hairline with
+  no fill of its own: its fields, the role's models as Model roles draws
+  them, then its actions as 28px secondary buttons with **Close** at the
+  trailing edge. Checks outside the flows are a second group that opens with
+  its label and one sentence; each check is a stage box with its "when" line
+  beside it.
 - **Long pages**: long lists draw as compact rows (the name opening the row's
   detail of paths, permissions and secondary actions, a short state in the
   meta ink, the one main control trailing), and only reference or empty
@@ -3527,8 +3564,11 @@ pass or redesign leaves these rules intact. If the lock in
 [AGENTS.md](AGENTS.md#building-within-the-product-rules) requires.
 
 - **Stack.** Show one complete decision at a time, 24px above the composer's
-  box and centred over it. The stack uses at most 60% of the pane
-  height. Long commands, options and fields scroll between the question
+  box and centred over it. The stack uses at most 60% of the pane height. Its
+  padding is the room the card's shadow fades out in, 16px at each side (what
+  the pane leaves beside the composer when that is less) and 32px under it over
+  a composer, taken back so it never moves or resizes the card. Long commands,
+  options and fields scroll between the question
   and its answers. If the pane cannot hold even those fixed rows, the whole
   decision scrolls together. An empty stack takes no room.
 - **Width.** The card is narrower than the composer: `--oct-foot-width`,
@@ -3681,7 +3721,7 @@ pass or redesign leaves these rules intact. If the lock in
   Keep 44pt and 48dp touch targets respectively and wrap as text grows. A
   simple permission pairs **Deny** and **Allow once** when they fit. With
   more choices, keep the reading order above and give each its own row. See
-  [Phone questions and approvals](docs/design/thread-view.md#plan-mode-asks).
+  [Phone questions and approvals](docs/design/thread-view.md#plan-access-asks).
 - **Once answered.** A sign-in leaves one quiet line at the end of the
   conversation (Saved securely, Declined) until its turn ends; an answered
   question leaves its summary in the transcript.
@@ -4034,7 +4074,7 @@ on a soft wash of the page's colour (maintainer decision, 2026-12-23).
   and 5 million pixels, waits for idle time and fades in over
   `--oct-motion-ground-in`. Text never sits on it bare: the composer has a
   neutral tint, Home masks or dims behind its text, lifts the
-  lines it sets on the ground (question, hint, context tray, list headers) with
+  lines it sets on the ground (question, hint, the composer's strip, list headers) with
   a stroke-wide glow in the page's colour and holds its list on cards, a tool's pane (a dock tile, the bottom panel) is solid wherever
   a ground is on, the Environment card keeps its dense fill, and a thread and every
   other page lie under the veil. The Home ground fades to the stage colour over the lower 45% in both modes. Reduced
@@ -4120,15 +4160,16 @@ runner, scenes, fixtures and baselines still trigger drawing. If only known
 baseline PNGs change, the [selector](scripts/ci-visual-scope.ts) uses the scene
 list to run every shard that compares one of those pictures. Another input,
 an unknown picture, an uncertain diff or the `design change` label selects
-all ten shards. The required `Visual check` accepts a skip only when the
-selector explicitly omits drawing, including in the merge queue where the PR
-already compared the change.
+all ten shards. The required `Visual check` waits for each selected suite.
+It accepts a skip only when the selector omits that suite, including in the
+merge queue where the pull request already ran the checks.
 
-The same workflow runs the paired Canvas check separately on pull requests
-that touch the remote or Canvas renderer, the Canvas client or the workflow
-and its selectors. It checks public links at desktop and narrow widths in
-Chrome and keeps the `paired-canvas-rendered` artifact for 14 days. This job
-is independent of the required screen comparison. Manual runs can select
+The workflow selects paired Canvas separately on pull requests that touch
+the remote or Canvas renderer, Canvas client, visual replies, connector apps
+or the workflow and its selectors. It tests public links at desktop and narrow
+widths, visual replies and interactive apps in Chromium. It keeps the
+`paired-canvas-rendered` artifact for 14 days. A paired Canvas failure blocks
+the required check even when no screens need drawing. Manual runs can select
 the screens (default), paired Canvas or both.
 
 The scenes (`apps/web/visual-check.html`, source in

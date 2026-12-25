@@ -1,3 +1,4 @@
+import type { PairedWaitingRow } from "../notifications/nextWaitingThread";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -78,7 +79,6 @@ export interface HomeStartInput {
     | "openCanvas"
     | "openCodeSurface"
     | "openDraftThread"
-    | "markThreadDone"
     | "openInbox"
     | "openProject"
     | "openProjectCreate"
@@ -159,6 +159,8 @@ export interface HomeStartInput {
   readonly needsYouAskClients: WaitingAskAnswerClients;
   /** What the person's other computers hold for them, each opened on its own computer. */
   readonly otherComputerAsks: ReadonlyArray<OtherComputerAsk>;
+  readonly pairedWaiting?: readonly PairedWaitingRow[];
+  readonly pairedRequestsUnavailable?: boolean;
   readonly onOpenOtherComputerAsk: (hostId: string, threadId: string) => void;
   readonly now: number;
   /** The shell's safe door for a link the records point at; absent leaves anchors. */
@@ -524,6 +526,7 @@ function buildHomeReadSources(
       ...(threadRowActivity(thread) === "working" ? { executing: true } : {}),
       ...(thread.awaitingKind === undefined ? {} : { awaitingKind: thread.awaitingKind }),
       ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+      ...(thread.workDone === true ? { markedDone: true } : {}),
       ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
     }));
   const pinnedCodeThreads: ReadonlyArray<PinnedThreadEntry> = (input.codeNavigation ?? []).map(
@@ -599,6 +602,8 @@ function buildHomeReadSources(
             now,
             onOpenInbox: actions.openInbox,
             otherComputerAsks,
+            ...(input.pairedWaiting === undefined ? {} : { pairedWaiting: input.pairedWaiting }),
+            pairedRequestsUnavailable: input.pairedRequestsUnavailable === true,
             onOpenOtherComputerAsk,
             onOpenThread: (request) => {
               if (isChildPendingRequest(request)) {
@@ -642,7 +647,6 @@ function buildHomeReadSources(
         input.onOpenBoardEntry(entry);
         actions.openReviewForThread(String(entry.card.threadId));
       },
-      onMarkDone: actions.markThreadDone,
       onOpenAll: actions.openInbox,
     },
     recentWork: {

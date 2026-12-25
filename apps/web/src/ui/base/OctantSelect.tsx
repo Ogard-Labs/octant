@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Select as AuthoredSelect,
   SelectGroup,
@@ -38,6 +38,8 @@ export interface OctantSelectOption {
 
 export interface OctantSelectFieldProps {
   readonly "aria-describedby"?: string;
+  /** The choice is wrong: the red edge, with the reason in a field error under it. */
+  readonly "aria-invalid"?: true | undefined;
   readonly "aria-label"?: string;
   readonly "data-testid"?: string;
   readonly className?: string;
@@ -55,6 +57,8 @@ export interface OctantSelectFieldProps {
    */
   readonly popupAlign?: "start" | "center" | "end";
   readonly triggerClassName?: string;
+  /** The button that opens the list, for a dialog that starts in this field. */
+  readonly triggerRef?: Ref<HTMLButtonElement> | undefined;
   readonly value?: string;
   readonly variant?: "default" | "bare";
 }
@@ -132,9 +136,11 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
       >
         <SelectTrigger
           aria-describedby={props["aria-describedby"]}
+          aria-invalid={props["aria-invalid"]}
           {...(props["aria-label"] === undefined ? {} : { "aria-label": props["aria-label"] })}
           {...(props["data-testid"] === undefined ? {} : { "data-testid": props["data-testid"] })}
           className={cn("window-no-drag", props.triggerClassName, props.className)}
+          ref={props.triggerRef}
           {...(props.id === undefined ? {} : { id: props.id })}
           {...(props.variant === undefined ? {} : { variant: props.variant })}
         >

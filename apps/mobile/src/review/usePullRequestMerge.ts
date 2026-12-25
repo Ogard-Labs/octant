@@ -4,6 +4,7 @@ import {
   loadMobilePullRequestMergeState,
   mergeMobilePullRequest,
   mergeMobilePullRequestStack,
+  mobilePullRequestTestSkips,
   setMobileMergeWhenReady,
   type MobilePullRequestSwitchTarget,
   type MobilePullRequestTarget,
@@ -20,6 +21,7 @@ import {
   mergeWhenReadyOutcomeCopy,
   reviewMobileStack,
   stackMergeOutcomeCopy,
+  testSkipNotice,
   type ReviewedMobileStack,
 } from "./pullRequestMergePresentation";
 import { createExpoPhoneUnlockKey } from "../hosts/expoOwnerUnlockPorts";
@@ -32,7 +34,8 @@ export type PullRequestMergeStep =
   | {
       readonly kind: "confirm";
       readonly mode: "merge" | "when-ready";
-      readonly reviewed?: CodeProjectPullRequestDetailObserved;
+      readonly skipNotice: string | undefined;
+      readonly reviewed: CodeProjectPullRequestDetailObserved | undefined;
       readonly state: {
         readonly headSha: string;
         readonly baseBranch?: string;
@@ -41,6 +44,7 @@ export type PullRequestMergeStep =
     }
   | {
       readonly kind: "confirm-stack";
+      readonly skipNotice: string | undefined;
       readonly reviewed: CodeProjectPullRequestDetailObserved | undefined;
       readonly bottom: MobilePullRequestSwitchTarget;
       readonly stack: Extract<ReviewedMobileStack, { readonly status: "ready" }>;
@@ -83,7 +87,7 @@ export function usePullRequestMerge(input: {
   const { transport, target, onMerged, onMergeWhenReady } = input;
   const gitlab = target?.forge === "gitlab";
   const reviewedDetail =
-    gitlab && input.reviewed?.detail.state === "observed" ? input.reviewed.detail : undefined;
+    input.reviewed?.detail.state === "observed" ? input.reviewed.detail : undefined;
   // A refresh can replace the reviewed head or the permitted methods while
   // the confirmation (or its preflight read) is still open.
   const step =
@@ -91,7 +95,7 @@ export function usePullRequestMerge(input: {
     pending.reviewed !== reviewedDetail
       ? undefined
       : pending;
-  const methods = reviewedDetail?.mergeOptions?.methods;
+  const methods = gitlab ? reviewedDetail?.mergeOptions?.methods : undefined;
   const method = methods && !methods.includes(choice) ? (methods[0] ?? choice) : choice;
 
   async function begin(mode: "merge" | "when-ready"): Promise<void> {
@@ -107,14 +111,11 @@ export function usePullRequestMerge(input: {
         const read = await loadMobilePullRequestDetail(transport, input.reviewed.query, {
           refresh: true,
         });
-        const detail =
-          read.status === "ready" &&
-          read.view.detail.state === "observed" &&
-          read.view.freshness.status === "fresh"
-            ? read.view.detail
-            : undefined;
+        const view = read.status === "ready" ? read.view : undefined;
+        const detail = view?.detail;
         if (
-          !detail ||
+          detail?.state !== "observed" ||
+          view?.freshness.status !== "fresh" ||
           detail.url !== reviewedDetail.url ||
           detail.headSha !== reviewedDetail.headSha ||
           detail.baseBranch !== reviewedDetail.baseBranch ||
@@ -131,6 +132,7 @@ export function usePullRequestMerge(input: {
         setStep({
           kind: "confirm",
           mode,
+          skipNotice: testSkipNotice(mobilePullRequestTestSkips(view)),
           reviewed: reviewedDetail,
           state: {
             headSha: detail.headSha,
@@ -146,7 +148,13 @@ export function usePullRequestMerge(input: {
         setNotice("Not ready to merge here: the pull request must be open, fresh, and mergeable.");
         return;
       }
-      setStep({ kind: "confirm", mode, state });
+      setStep({
+        kind: "confirm",
+        mode,
+        reviewed: reviewedDetail,
+        state: { headSha: state.headSha },
+        skipNotice: testSkipNotice(state.testSkips),
+      });
     } catch {
       setStep(undefined);
       setNotice(
@@ -200,7 +208,19 @@ export function usePullRequestMerge(input: {
         setNotice("The bottom merge request changed. Refresh and review it before merging.");
         return;
       }
-      setStep({ kind: "confirm-stack", stack: reviewed, bottom, reviewed: reviewedDetail });
+      const skipNotice = testSkipNotice(
+        ...views.map((view) => {
+          const evidence = mobilePullRequestTestSkips(view);
+          return evidence && { ...evidence, layer: `${gitlab ? "!" : "#"}${view.query.number}` };
+        }),
+      );
+      setStep({
+        kind: "confirm-stack",
+        stack: reviewed,
+        bottom,
+        reviewed: reviewedDetail,
+        skipNotice,
+      });
     } catch {
       setStep(undefined);
       setNotice("The stack could not be read from the host. Try again.");

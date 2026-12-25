@@ -1051,18 +1051,6 @@
   margin: var(--oct-space-3) 0;
 }
 
-/* A list before its data arrives: rows at a Settings row's height. */
-.settings-skeleton__rows {
-  display: grid;
-  gap: var(--oct-space-2);
-}
-
-.settings-skeleton__row {
-  display: block;
-  height: 52px;
-  border-radius: var(--oct-radius-sm);
-}
-
 /* A command's own words: collapsed, then a code well of one fixed height that
    scrolls, so a long answer never grows the page. */
 .settings-output-well {

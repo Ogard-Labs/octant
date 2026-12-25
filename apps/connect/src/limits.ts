@@ -47,6 +47,13 @@ export class WindowCounter {
     this.#windows.set(key, { start: window.start, count: window.count + 1 });
     return 0;
   }
+
+  /** Takes one counted before off again. */
+  giveBack(key: string): void {
+    const held = this.#windows.get(key);
+    if (held === undefined || held.count === 0) return;
+    this.#windows.set(key, { start: held.start, count: held.count - 1 });
+  }
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -83,6 +90,7 @@ export class AddressLimits {
 /** Calls one network address may make. */
 const NETWORK_LIMITS = {
   read: { windowMs: 60_000, limit: 600 },
+  // Those that showed no sign-in: one that does is given back, and counted for its sign-in.
   socket: { windowMs: 60_000, limit: 240 },
   "sign-in": { windowMs: 10 * 60_000, limit: 20 },
   code: { windowMs: 10 * 60_000, limit: 40 },
@@ -106,6 +114,19 @@ export class NetworkLimits {
   take(bucket: NetworkBucket, address: string): number {
     return this.#counters[bucket].take(networkKey(address));
   }
+
+  giveBack(bucket: NetworkBucket, address: string): void {
+    this.#counters[bucket].giveBack(networkKey(address));
+  }
+}
+
+/**
+ * Connections one signed-in device or computer may ask for. Every request an
+ * app sends from away is a connection of its own, and an open thread sends
+ * several a second at its busiest.
+ */
+export function signInSockets(clock: Clock): WindowCounter {
+  return new WindowCounter({ clock, windowMs: 60_000, limit: 1_200, capacity: STRANGERS });
 }
 
 /** An IPv6 caller usually holds a whole /64, so that is what is counted. */

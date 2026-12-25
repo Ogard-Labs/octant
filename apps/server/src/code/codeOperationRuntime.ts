@@ -9,6 +9,7 @@ import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/pr
 import { strictKeptForLaunch } from "../strictResolution";
 import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/turnBudget";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
+import type { ReviewFlowsBlock } from "../reviewFlows/reviewFlowsBlock";
 import type { DesignSystemTurnContext } from "../designSystems/designSystemContext";
 import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import type {
@@ -50,6 +51,7 @@ import { conversationInputReceiptBlock } from "../attachments/conversationInputs
 import type { ProviderAttachmentInput, ProviderInstance } from "@octant/contracts";
 import { type Questionnaire } from "@octant/contracts";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
+import { checkoutWriters, CodeTurnOwnership } from "./codeTurnOwnership";
 import { CodeTurnReviewCaptureScheduler } from "./codeTurnReviewCaptureScheduler";
 import { boundReviewText } from "./codeReviewComparison";
 import type { ExternalLinkedWorktreeDiscoveryResult } from "./externalLinkedWorktreeDiscovery";
@@ -80,7 +82,6 @@ import {
   decodeCodeOperationCommand,
   decodeCodeTurnReviewCapture,
   decodeCodeOperationId,
-  CodeGitOperationId,
   decodeCodeThreadId,
   decodeCodeEvidenceBatchResponse,
   decodeCodeRelativePath,
@@ -153,9 +154,8 @@ import {
   MAX_QUESTION_OPTIONS,
 } from "@octant/contracts";
 import { shieldCallFromProviderRequest } from "@octant/domain/shield-judge-policy";
-import { hostSandboxRefusal } from "@octant/domain/guardrail-policy";
 import type { ShieldReviewPort } from "../shield/octantShield";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import type {
   ProviderAcquireInput,
   ProviderConnection,
@@ -198,11 +198,9 @@ import {
   type CodeForkMergeBackReader,
   type ForkContextDelivered,
 } from "./codeForkMergeBack";
+import { createCodeCheckoutCommands } from "./codeCheckoutCommands";
 import {
   CodeRuntimeWorkRecorder,
-  codeRuntimeWorkObserved,
-  codeRuntimeWorkStarted,
-  codeRuntimeWorkStateFrom,
   type CodeRuntimeWorkRecordFailure,
   type CodeRuntimeWorkRecordOutcome,
 } from "./codeRuntimeWorkRecorder";
@@ -223,7 +221,6 @@ import {
   harnessAutoReviewEffective,
   mayWriteToRepository,
   projectExtraFoldersInstructions,
-  turnBlocksInPlaceRestore,
   unsupportedModelOptionValues,
   createTurnActivityTiming,
   type TurnActivityTimingTracker,
@@ -264,7 +261,7 @@ import type {
   NativeHarnessTurnScope,
 } from "../harness/nativeHarnessTurnObserver";
 import type { TurnAcceptance } from "../hostDrain";
-import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
+import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import { WorkTurnFileObserver, type WorkTurnObservation } from "../work/workTurnFileObserver";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
@@ -1190,6 +1187,16 @@ export interface CodeOperationRuntimeOptions {
     readonly orchestrates: boolean;
   }) => ReadonlyArray<OctantInstructionsBlock>;
   /**
+   * The review flows this thread reads, as one standing block placed after
+   * the person's texts, or undefined when it reads none. Every turn of such a
+   * thread gets it, whoever started the turn: it grants nothing.
+   */
+  readonly reviewFlowsBlock?: (input: {
+    readonly thread: CodeThread;
+    /** Whether the thread reads as a coordinator now. */
+    readonly coordinates: boolean;
+  }) => ReviewFlowsBlock | undefined;
+  /**
    * The background tasks a restart cut off on a thread, named once in the
    * next turn that launches on it. Absent, no turn carries the note.
    */
@@ -1234,8 +1241,6 @@ export interface CodeOperationRuntimeOptions {
     readonly hostRequestedInput?: (threadId: string) => boolean | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
-    /** The host's keyed prompt digest; absent when the host has no key. */
-    readonly promptDigest?: (text: string) => string;
     readonly titleFirstTurn?: ThreadTitleRequest;
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
@@ -1733,8 +1738,7 @@ export interface CodeOperationRuntime {
   turnInProgress?(threadId: string): boolean;
   /**
    * True when the thread currently runs a host-scope turn that is NOT an
-   * admitted local coordinator/worker turn (e.g. a routine, peer-member action,
-   * or benchmark), so Browser's service layer keeps it unattended.
+   * admitted local coordinator/worker turn (e.g. a routine or peer-member action), so Browser's service layer keeps it unattended.
    */
   hasUnattendedHostTurn?(threadId: string): boolean;
   /**
@@ -2099,16 +2103,9 @@ export function createCodeOperationRuntime(
     uuid: options.uuid,
     clock: options.clock,
   });
-  const startingTurns = new Map<string, number>();
-  const holdStartingTurn = (threadId: string) => {
-    startingTurns.set(threadId, (startingTurns.get(threadId) ?? 0) + 1);
-  };
-  const releaseStartingTurn = (threadId: string) => {
-    const remaining = (startingTurns.get(threadId) ?? 1) - 1;
-    if (remaining === 0) startingTurns.delete(threadId);
-    else startingTurns.set(threadId, remaining);
-  };
+  const ownership = new CodeTurnOwnership<ActiveTurn>(options.activeTurns);
   const turns = new RuntimeTurnController({
+    ownership,
     options,
     events,
     roots,
@@ -2125,22 +2122,20 @@ export function createCodeOperationRuntime(
       return turns.threadWithActiveTurnPosture(session);
     },
   };
-  const operationAccess = (
-    windowId: WindowId,
-    command: CodeOperationCommand,
-  ): {
-    readonly access: Pick<CodeThread, "executionPolicy" | "fullAccessSandbox" | "strict">;
-    readonly strict: boolean;
-  } => {
-    const stored =
-      "threadId" in command ? options.persistence.readCodeThread(command.threadId) : undefined;
-    if (stored === undefined) return { access: { executionPolicy: "plan" }, strict: true };
-    return {
-      access: authorityForTurn.effectiveThread?.(windowId, stored) ?? stored,
-      strict: options.resolveStrict?.(stored.id) ?? true,
-    };
-  };
-  const readRuntimeWorks = options.persistence.readCodeRuntimeWorks;
+  const checkoutCommands = createCodeCheckoutCommands({
+    platform: options.platform,
+    readAccess: (windowId, threadId) => {
+      const stored = options.persistence.readCodeThread(threadId);
+      if (stored === undefined) return undefined;
+      return {
+        access: authorityForTurn.effectiveThread?.(windowId, stored) ?? stored,
+        strict: options.resolveStrict?.(stored.id) ?? true,
+      };
+    },
+    readRuntimeWorks: options.persistence.readCodeRuntimeWorks,
+    runtimeWork,
+    observeRuntimeWorkOutcome,
+  });
   const service = new CodeOperationService({
     authority: authorityForTurn,
     stoppedTurn: (threadId) => {
@@ -2173,42 +2168,9 @@ export function createCodeOperationRuntime(
           providerSignIn: (thread: CodeThread) =>
             options.readProviderInstance?.(thread.providerInstanceId),
         }),
-    ...(readRuntimeWorks === undefined
+    ...(checkoutCommands.unconfirmedSteps === undefined
       ? {}
-      : {
-          unconfirmedSteps: {
-            list: (threadId: CodeThreadId) =>
-              readRuntimeWorks(threadId)
-                .map((entry) => entry.work)
-                .filter((work) => work.state === "ambiguous"),
-            settle: (work: CodeRuntimeWork, state: "completed" | "failed" | "interrupted") => {
-              const outcome = runtimeWork.settleOrphaned({
-                // A push is recorded under its Git operation, a pull request
-                // step under its own operation.
-                id:
-                  work.kind === "git"
-                    ? decodeCodeGitOperationId(String(work.id))
-                    : decodeCodeOperationId(String(work.id)),
-                threadId: work.threadId,
-                kind: work.kind,
-                state,
-              });
-              observeRuntimeWorkOutcome(outcome);
-              return outcome.status === "recorded" || outcome.status === "unchanged"
-                ? "settled"
-                : "not-recorded";
-            },
-            describe: (threadId, operationId, remoteStep) =>
-              observeRuntimeWorkOutcome(
-                runtimeWork.describeRemoteStep({
-                  id: operationId,
-                  threadId,
-                  kind: "delivery",
-                  remoteStep,
-                }),
-              ),
-          },
-        }),
+      : { unconfirmedSteps: checkoutCommands.unconfirmedSteps }),
     ...(options.holdsServerThread === undefined
       ? {}
       : { holdsServerThread: options.holdsServerThread }),
@@ -2239,10 +2201,10 @@ export function createCodeOperationRuntime(
       ? {}
       : { onSideTaskReportAdmitted: options.onSideTaskReportAdmitted }),
     onScopedOperation: ({ windowId, command, executeOptions }) => {
-      // The service invokes this only after its authoritative scope check and
-      // replay lookup, but before approval or the operation side effect. That
-      // keeps inaccessible commands out of the durable runtime-work journal
-      // while still recording work that waits on approval.
+      if (command.kind !== "start-provider-turn") {
+        checkoutCommands.onScopedOperation(command, executeOptions);
+        return;
+      }
       // Bringing the thread back comes before any runtime-work record: a
       // reset that fails must leave no "running" record behind for a turn
       // that never starts.
@@ -2253,7 +2215,6 @@ export function createCodeOperationRuntime(
       // is not the person either, and one the thread cannot take yet is
       // retried, so it changes the rest only once admitted.
       if (
-        command.kind === "start-provider-turn" &&
         executeOptions?.limitRecovery !== true &&
         command.delivery?.kind !== "side-task-report" &&
         command.delivery?.kind !== "delegation-result" &&
@@ -2262,16 +2223,6 @@ export function createCodeOperationRuntime(
         options.onProviderTurnRequested?.(command.threadId);
         if (!isRoutineHostScope(windowId)) options.onPersonTurnRequested?.(command.threadId);
       }
-      const started = codeRuntimeWorkStarted(command);
-      if (started !== undefined)
-        observeRuntimeWorkOutcome(
-          runtimeWork.open({
-            id: started.id,
-            threadId: command.threadId,
-            kind: started.kind,
-            remoteStep: started.remoteStep,
-          }),
-        );
     },
     ...(approvalValidator === undefined ? {} : { approvals: approvalValidator }),
     ...(options.inspectMovedTurn === undefined
@@ -2526,8 +2477,7 @@ export function createCodeOperationRuntime(
       adopted !== undefined ||
       recovered.priorTurn ||
       recovered.session !== undefined ||
-      startingTurns.has(String(thread.id)) ||
-      turns.holdsTurn(String(thread.id))
+      ownership.turnUnderWay(thread.id)
     )
       return {
         message: "Only a thread with no messages yet can continue a session started elsewhere.",
@@ -2594,9 +2544,7 @@ export function createCodeOperationRuntime(
     extraFoldersForThread,
     harnessAutoReview: (thread) => turns.resolveHarnessAutoReview(thread),
     busy: (threadId) =>
-      startingTurns.has(threadId) ||
-      turns.holdsTurn(threadId) ||
-      options.compactionRunning?.(threadId) === true,
+      ownership.turnUnderWay(threadId) || options.compactionRunning?.(threadId) === true,
     leases: fileReviewLeases,
   });
 
@@ -3289,231 +3237,180 @@ export function createCodeOperationRuntime(
     revokeApprovals: (windowId) => approvalStore?.revokeWindow(windowId),
     pullProjectFolder: (input, signal) => service.pullProjectFolder(input, signal),
     execute: async (windowId, rawCommand, executeOptions) => {
+      const command = decodeCodeOperationCommand(rawCommand);
+      if (command.kind !== "start-provider-turn") {
+        return checkoutCommands.execute(service, windowId, command, executeOptions);
+      }
       // A turn counts as running for a compaction from the moment it passes the
       // compaction check until it is launched or refused, because it reads the
       // session it resumes while it is prepared.
-      let heldStart: string | undefined;
+      let releaseAdmission: (() => void) | undefined;
       /** Whether this call took the operation's spend reservation, and so gives it back. */
       let ownsReservation = false;
       try {
-        const command = decodeCodeOperationCommand(rawCommand);
-        // A thread's terminals, tests and other operations run on a host
-        // without Octant's sandbox outside Strict, at the posture a live turn
-        // narrows it to, and refuse under Strict or a kept sandbox. An
-        // operation that names no thread has no Strict value to read, so it
-        // refuses there. A provider turn is judged by its own rule at its own
-        // clamped level when it starts.
-        const sandboxRefusal =
-          command.kind === "start-provider-turn"
-            ? undefined
-            : hostSandboxRefusal({
-                platform: options.platform ?? process.platform,
-                ...operationAccess(windowId, command),
-              });
-        if (sandboxRefusal !== undefined)
+        const thread = options.persistence.readCodeThread(command.threadId);
+        // The pause state is the thread's own; a window without Open
+        // authority over its Project learns nothing here, not even "paused".
+        if (
+          thread !== undefined &&
+          !(await options.windowAccess.canAccessProject(windowId, thread.projectId))
+        ) {
           throw new CodeServiceError(
-            decodeCodeFailure({ category: "unavailable", message: sandboxRefusal }),
+            decodeCodeFailure({
+              category: "unauthorized",
+              message: "Code operation is unauthorized.",
+            }),
           );
-        if (command.kind === "start-provider-turn") {
-          const thread = options.persistence.readCodeThread(command.threadId);
-          // The pause state is the thread's own; a window without Open
-          // authority over its Project learns nothing here, not even "paused".
-          if (
-            thread !== undefined &&
-            !(await options.windowAccess.canAccessProject(windowId, thread.projectId))
-          ) {
-            throw new CodeServiceError(
-              decodeCodeFailure({
-                category: "unauthorized",
-                message: "Code operation is unauthorized.",
-              }),
-            );
-          }
-          // Refused rather than held: the adoption may wait on the provider for
-          // a long time, and the message would otherwise run before the session
-          // it was meant to continue exists. This check and the hold below run
-          // in one synchronous step, so an adoption that starts later sees
-          // this turn.
-          if (thread !== undefined && adoptingThreads.has(String(thread.id))) {
-            throw new CodeServiceError(
-              decodeCodeFailure({
-                category: "waiting",
-                message:
-                  "This thread is taking up a session started elsewhere. Send again when it finishes.",
-              }),
-            );
-          }
-          if (
-            thread !== undefined &&
-            (options.compactionRunning?.(thread.id) === true ||
-              fileReviewLeases.has(String(thread.id)))
-          ) {
-            throw new CodeServiceError(
-              decodeCodeFailure({
-                category: "waiting",
-                message:
-                  options.compactionRunning?.(thread.id) === true
-                    ? "This session is being compacted. Send again when it finishes."
-                    : "This session's checkpoint is being read. Send again when it finishes.",
-              }),
-            );
-          }
-          if (thread !== undefined) {
-            heldStart = String(thread.id);
-            holdStartingTurn(heldStart);
-          }
-          if (thread !== undefined && options.isProviderModelAllowed?.(thread) === false) {
-            throw new CodeServiceError(
-              decodeCodeFailure({
-                category: "unauthorized",
-                message:
-                  "This provider or model is not allowed by this Code Project's provider policy.",
-              }),
-            );
-          }
-          if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {
-            const probe = await options
-              .probeProvider?.(thread.providerInstanceId)
-              .catch(() => undefined);
-            const model = probe?.models.find(
-              (candidate) => String(candidate.id) === String(thread.modelId),
-            );
-            if (
-              probe === undefined ||
-              (probe.readiness !== "ready" && probe.readiness !== "degraded")
-            ) {
-              throw new CodeServiceError(
-                decodeCodeFailure({
-                  category: "unavailable",
-                  message:
-                    "Selected Code model options cannot be verified. Check the provider before sending.",
-                }),
-              );
-            }
-            if (
-              model === undefined ||
-              unsupportedModelOptionValues(thread.modelOptionValues, model.options).length > 0
-            ) {
-              throw new CodeServiceError(
-                decodeCodeFailure({
-                  category: "unsupported",
-                  message:
-                    "Selected Code model no longer offers these options. Choose an available option before sending.",
-                }),
-              );
-            }
-          }
-          const admission =
-            thread === undefined
-              ? undefined
-              : options.nativeHarness?.admitTurn?.({
-                  threadId: String(thread.id),
-                  mode: "code",
-                  providerInstanceId: thread.providerInstanceId,
-                  modelId: thread.modelId,
-                  projectId: thread.projectId,
-                });
-          if (admission?.kind === "draining") {
-            throw new CodeServiceError(
-              decodeCodeFailure({ category: "unavailable", message: admission.detail }),
-            );
-          }
-          if (admission?.kind === "paused") {
-            throw new CodeServiceError(
-              decodeCodeFailure({
-                category: "waiting",
-                message: `${admission.status === "paused-by-advisor" ? "The advisor paused this thread" : "This thread is paused"}: ${admission.detail} Resume the harness session to continue.`,
-              }),
-            );
-          }
-          // A retry of an operation that still holds its reservation (its first
-          // call still preparing, or its turn still live) reserves nothing more;
-          // a second reservation under the same operation would replace the
-          // first, which then was never given back.
-          if (
-            thread !== undefined &&
-            options.spendCeiling !== undefined &&
-            !spendReservations.has(String(command.operationId))
-          ) {
-            const spendReservationId = decodeSpendCeilingReservationId(options.uuid());
-            const spendAdmission = options.spendCeiling.admit({
-              reservationId: spendReservationId,
-              threadId: String(thread.id),
-              threadType: "code-thread",
-              projectId: String(thread.projectId),
-              turnUpperBoundTokens: WORK_TURN_SAFE_INPUT_TOKENS,
-            });
-            if (spendAdmission.status === "refused") {
-              // The caller journals the refusal before this call answers, so
-              // a crash between the two still reads as a spend refusal.
-              executeOptions?.recordSpendRefusal?.();
-              throw new CodeServiceError(
-                decodeCodeFailure({
-                  category: "unavailable",
-                  message: spendAdmission.refusal.message,
-                  cause: "spend-ceiling",
-                }),
-              );
-            }
-            spendReservations.set(String(command.operationId), spendReservationId);
-            ownsReservation = true;
-          }
-          turns.noteStart(command);
         }
-        // Runtime work is opened by the service after its authoritative scope
-        // check, while provider turns outlive this call and are opened by the
-        // turn controller itself.
-        const observed = codeRuntimeWorkObserved(command);
+        // Refused rather than held: the adoption may wait on the provider for
+        // a long time, and the message would otherwise run before the session
+        // it was meant to continue exists. This check and the hold below run
+        // in one synchronous step, so an adoption that starts later sees
+        // this turn.
+        if (thread !== undefined && adoptingThreads.has(String(thread.id))) {
+          throw new CodeServiceError(
+            decodeCodeFailure({
+              category: "waiting",
+              message:
+                "This thread is taking up a session started elsewhere. Send again when it finishes.",
+            }),
+          );
+        }
+        if (
+          thread !== undefined &&
+          (options.compactionRunning?.(thread.id) === true ||
+            fileReviewLeases.has(String(thread.id)))
+        ) {
+          throw new CodeServiceError(
+            decodeCodeFailure({
+              category: "waiting",
+              message:
+                options.compactionRunning?.(thread.id) === true
+                  ? "This session is being compacted. Send again when it finishes."
+                  : "This session's checkpoint is being read. Send again when it finishes.",
+            }),
+          );
+        }
+        if (thread !== undefined) releaseAdmission = ownership.holdAdmission(thread.id);
+        if (thread !== undefined && options.isProviderModelAllowed?.(thread) === false) {
+          throw new CodeServiceError(
+            decodeCodeFailure({
+              category: "unauthorized",
+              message:
+                "This provider or model is not allowed by this Code Project's provider policy.",
+            }),
+          );
+        }
+        if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {
+          const probe = await options
+            .probeProvider?.(thread.providerInstanceId)
+            .catch(() => undefined);
+          const model = probe?.models.find(
+            (candidate) => String(candidate.id) === String(thread.modelId),
+          );
+          if (
+            probe === undefined ||
+            (probe.readiness !== "ready" && probe.readiness !== "degraded")
+          ) {
+            throw new CodeServiceError(
+              decodeCodeFailure({
+                category: "unavailable",
+                message:
+                  "Selected Code model options cannot be verified. Check the provider before sending.",
+              }),
+            );
+          }
+          if (
+            model === undefined ||
+            unsupportedModelOptionValues(thread.modelOptionValues, model.options).length > 0
+          ) {
+            throw new CodeServiceError(
+              decodeCodeFailure({
+                category: "unsupported",
+                message:
+                  "Selected Code model no longer offers these options. Choose an available option before sending.",
+              }),
+            );
+          }
+        }
+        const admission =
+          thread === undefined
+            ? undefined
+            : options.nativeHarness?.admitTurn?.({
+                threadId: String(thread.id),
+                mode: "code",
+                providerInstanceId: thread.providerInstanceId,
+                modelId: thread.modelId,
+                projectId: thread.projectId,
+              });
+        if (admission?.kind === "draining") {
+          throw new CodeServiceError(
+            decodeCodeFailure({ category: "unavailable", message: admission.detail }),
+          );
+        }
+        if (admission?.kind === "paused") {
+          throw new CodeServiceError(
+            decodeCodeFailure({
+              category: "waiting",
+              message: `${admission.status === "paused-by-advisor" ? "The advisor paused this thread" : "This thread is paused"}: ${admission.detail} Resume the harness session to continue.`,
+            }),
+          );
+        }
+        // A retry of an operation that still holds its reservation (its first
+        // call still preparing, or its turn still live) reserves nothing more;
+        // a second reservation under the same operation would replace the
+        // first, which then was never given back.
+        if (
+          thread !== undefined &&
+          options.spendCeiling !== undefined &&
+          !spendReservations.has(String(command.operationId))
+        ) {
+          const spendReservationId = decodeSpendCeilingReservationId(options.uuid());
+          const spendAdmission = options.spendCeiling.admit({
+            reservationId: spendReservationId,
+            threadId: String(thread.id),
+            threadType: "code-thread",
+            projectId: String(thread.projectId),
+            turnUpperBoundTokens: WORK_TURN_SAFE_INPUT_TOKENS,
+          });
+          if (spendAdmission.status === "refused") {
+            // The caller journals the refusal before this call answers, so
+            // a crash between the two still reads as a spend refusal.
+            executeOptions?.recordSpendRefusal?.();
+            throw new CodeServiceError(
+              decodeCodeFailure({
+                category: "unavailable",
+                message: spendAdmission.refusal.message,
+                cause: "spend-ceiling",
+              }),
+            );
+          }
+          spendReservations.set(String(command.operationId), spendReservationId);
+          ownsReservation = true;
+        }
+        ownership.noteStart(command);
         try {
           const result = await service.execute(windowId, command, executeOptions);
-          if (command.kind === "start-provider-turn") {
-            if (result.kind === "provider-turn-state" && result.state === "running") {
-              turns.launch(command.threadId);
-              // A `running` answered from the journal, for a turn that already
-              // ended, leaves no live turn to give back what this call reserved.
-              if (ownsReservation && !turns.runsOperation(command.operationId))
-                turns.settleSpendReservation(command.operationId);
-            } else {
-              turns.abandonUnlaunched(command.threadId, command.operationId);
-              if (ownsReservation) turns.settleSpendReservation(command.operationId);
-            }
-          }
-          if (observed !== undefined) {
-            const state = codeRuntimeWorkStateFrom(command, result);
-            if (state !== undefined)
-              observeRuntimeWorkOutcome(
-                runtimeWork.settle({
-                  id: observed.id,
-                  threadId: command.threadId,
-                  kind: observed.kind,
-                  state,
-                }),
-              );
+          if (result.kind === "provider-turn-state" && result.state === "running") {
+            ownership.takeUnlaunched(command.threadId, command.operationId)?.launch();
+            // A `running` answered from the journal, for a turn that already
+            // ended, leaves no live turn to give back what this call reserved.
+            if (ownsReservation && ownership.running(command.operationId) === undefined)
+              turns.settleSpendReservation(command.operationId);
+          } else {
+            turns.abandonUnlaunched(command.threadId, command.operationId);
+            if (ownsReservation) turns.settleSpendReservation(command.operationId);
           }
           return result;
         } catch (error) {
-          // A throw is the service refusing or breaking, not the work finishing.
-          // The record closes rather than staying open for a unit that will never
-          // report again.
-          if (command.kind === "start-provider-turn") {
-            turns.abandonUnlaunched(command.threadId, command.operationId, "result-unrecorded");
-            if (ownsReservation) turns.settleSpendReservation(command.operationId);
-          }
-          if (observed !== undefined)
-            observeRuntimeWorkOutcome(
-              runtimeWork.settle({
-                id: observed.id,
-                threadId: command.threadId,
-                kind: observed.kind,
-                state: "failed",
-              }),
-            );
+          turns.abandonUnlaunched(command.threadId, command.operationId, "result-unrecorded");
+          if (ownsReservation) turns.settleSpendReservation(command.operationId);
           throw error;
         } finally {
-          if (command.kind === "start-provider-turn") turns.clearStart(command);
+          ownership.clearStart(command);
         }
       } finally {
-        if (heldStart !== undefined) releaseStartingTurn(heldStart);
+        releaseAdmission?.();
       }
     },
     inspectTerminal: async (windowId, input) => {
@@ -3539,10 +3436,10 @@ export function createCodeOperationRuntime(
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
     settleCutOffOperation: async (threadId, operationId) =>
       turns.settleCutOffOperation(threadId, operationId),
-    operationLive: (operationId) => turns.operationLive(operationId),
+    operationLive: (operationId) => ownership.operationLive(operationId),
     observeOperation: (operationId) => service.observeOperation(operationId),
     interruptOperation: (input) => service.interruptOperation(input),
-    turnUnderWay: (threadId) => startingTurns.has(threadId) || turns.holdsTurn(threadId),
+    turnUnderWay: (threadId) => ownership.turnUnderWay(threadId),
     settleUnconfirmedSteps: async (
       scopeId,
       { signal, stepTimeoutMs = UNCONFIRMED_STEP_TIMEOUT_MS },
@@ -3574,7 +3471,7 @@ export function createCodeOperationRuntime(
     },
     threadWithActiveTurnPosture: (thread) => turns.threadWithActiveTurnPosture(thread),
     turnInProgress: (threadId) =>
-      startingTurns.has(threadId) || turns.holdsTurn(threadId) || fileReviewLeases.has(threadId),
+      ownership.turnUnderWay(threadId) || fileReviewLeases.has(threadId),
     hasUnattendedHostTurn: (threadId) => turns.hasUnattendedHostTurn(threadId),
     terminalRunning: (threadId) => service.threadTerminalRunning(threadId),
     runningTerminalCounts: () => service.runningTerminalCounts(),
@@ -3612,7 +3509,7 @@ export function createCodeOperationRuntime(
         // never write the same native history, and the next turn must resume
         // what the compaction left rather than a handle from before it.
         const key = String(stored.id);
-        if (startingTurns.has(key) || turns.holdsTurn(key)) return undefined;
+        if (ownership.turnUnderWay(key)) return undefined;
         const thread = options.sessionAuthority?.effectiveThread(windowId, stored) ?? stored;
         let serverPlacement: ProviderServerPlacement | undefined;
         if (isRemoteRoot) {
@@ -3634,7 +3531,7 @@ export function createCodeOperationRuntime(
           }
         }
         await options.outlivingSessions?.stopThread(codeSessionKey(stored.id));
-        if (startingTurns.has(key) || turns.holdsTurn(key)) return undefined;
+        if (ownership.turnUnderWay(key)) return undefined;
         return {
           acquire: {
             instanceId: thread.providerInstanceId,
@@ -4672,8 +4569,7 @@ interface ActiveTurn {
   readonly routineRun?: AutomationRunReference;
   /**
    * True only for local host-owned coordinator/worker turn starts, wakes, and
-   * continuations (never routines, peer-member actions, PR review wakes, or
-   * benchmarks).
+   * continuations (never routines, peer-member actions or PR review wakes).
    */
   readonly coordinatorHostTurn?: true;
   /**
@@ -4999,16 +4895,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   readonly #observeRuntimeWorkOutcome: (outcome: CodeRuntimeWorkRecordOutcome) => void;
   #service: CodeOperationService | undefined;
   readonly #runner: CodeTurnRunner;
-  /**
-   * Starts noted before the service prepares them, under each start's own
-   * operation. A stopped start can still be preparing when the next one on
-   * its thread is sent, and when it finally settles it clears only its own.
-   */
-  readonly #pending = new Map<
-    string,
-    Extract<CodeOperationCommand, { kind: "start-provider-turn" }>
-  >();
-  readonly #active: CodeActiveTurns;
+  readonly #ownership: CodeTurnOwnership<ActiveTurn>;
   // Full access may open without approval, but recovery still needs the
   // original controller identity. Keeping this separate never manufactures a grant.
   readonly #boundBrowserContexts = new Set<string>();
@@ -5019,6 +4906,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   constructor(input: {
     options: CodeOperationRuntimeOptions;
+    ownership: CodeTurnOwnership<ActiveTurn>;
     events: CodeOperationEventStore;
     roots: Map<string, Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>;
     gitService: GitService;
@@ -5042,7 +4930,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         ? {}
         : { connectorAppNotes: input.options.connectorAppNotes }),
     });
-    this.#active = input.options.activeTurns ?? new Map();
+    this.#ownership = input.ownership;
     this.#approvalStore = input.approvalStore;
     this.#spendReservations = input.spendReservations;
     this.#events = input.events;
@@ -5056,67 +4944,21 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     this.#service = service;
   }
 
-  /** Whether a turn on the thread was noted, runs, or waits on the person. */
   holdsTurn(threadId: string): boolean {
-    if (this.#active.has(threadId)) return true;
-    for (const command of this.#pending.values())
-      if (String(command.threadId) === threadId) return true;
-    return false;
+    return this.#ownership.holdsTurn(threadId);
+  }
+
+  holdsOperation(operationId: CodeOperationId): boolean {
+    return this.#ownership.holdsOperation(operationId);
   }
 
   hasUnattendedHostTurn(threadId: string): boolean {
-    const active = this.#active.get(threadId);
+    const active = this.#ownership.active.get(threadId);
     if (active === undefined) return false;
     return (
       isRoutineHostScope(active.windowId) &&
       !(active.coordinatorHostTurn === true && active.routineRun === undefined)
     );
-  }
-
-  noteStart(command: Extract<CodeOperationCommand, { kind: "start-provider-turn" }>): void {
-    this.#pending.set(String(command.operationId), command);
-  }
-
-  clearStart(command: Extract<CodeOperationCommand, { kind: "start-provider-turn" }>): void {
-    // A retry of the same operation noted its own command meanwhile.
-    if (this.#pending.get(String(command.operationId)) === command)
-      this.#pending.delete(String(command.operationId));
-  }
-
-  /** Whether this process runs the operation's turn or prepares its start. */
-  operationLive(operationId: string): boolean {
-    if (this.#pending.has(operationId)) return true;
-    for (const active of this.#active.values())
-      if (String(active.operationId) === operationId) return true;
-    return false;
-  }
-
-  /** Whether a live turn runs under this operation. */
-  runsOperation(operationId: CodeOperationId): boolean {
-    for (const active of this.#active.values())
-      if (String(active.operationId) === String(operationId)) return true;
-    return false;
-  }
-
-  /**
-   * Whether a turn under this operation was noted, or runs (an open ask
-   * included), and has not journaled how it ended. A journaled `waiting` is an
-   * end too: the provider's waiting event stops the turn's event collection,
-   * and the person's reply starts a new turn. A turn that journaled its end can
-   * spend a while stopping its provider session, but no reply follows.
-   */
-  holdsOperation(operationId: CodeOperationId): boolean {
-    for (const active of this.#active.values())
-      if (String(active.operationId) === String(operationId))
-        return active.lastPersistedState === undefined || active.lastPersistedState === "running";
-    return this.#pending.has(String(operationId));
-  }
-
-  launch(threadId: CodeThreadId): void {
-    const active = this.#active.get(String(threadId));
-    const launch = active?.launch;
-    if (active !== undefined) delete active.launch;
-    launch?.();
   }
 
   /**
@@ -5135,27 +4977,23 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     operationId: CodeOperationId,
     result?: "result-unrecorded",
   ): void {
-    const key = String(threadId);
-    const active = this.#active.get(key);
-    if (
-      active === undefined ||
-      String(active.operationId) !== String(operationId) ||
-      active.launch === undefined
-    ) {
-      return;
-    }
-    delete active.launch;
+    const active = this.#ownership.takeUnlaunched(threadId, operationId)?.turn;
+    if (active === undefined) return;
+    const ended = active.state === "interrupted" ? "interrupted" : "failed";
+    this.#releaseUnstarted(active, ended);
+    if (result === "result-unrecorded") this.#journalUnstartedEnd(threadId, operationId, ended);
+  }
+
+  #releaseUnstarted(active: ActiveTurn, ended: "interrupted" | "failed" | "waiting"): void {
+    this.#ownership.release(active);
     const releaseDrain = active.releaseDrain;
     delete active.releaseDrain;
-    this.#active.delete(key);
     releaseDrain?.();
     // The runner closes these when a turn ends, and no runner ever starts.
     void active.serverTools?.close?.().catch(() => undefined);
     void active.extensionTools?.close?.().catch(() => undefined);
     active.hookFileObservation?.finish();
-    const ended = active.state === "interrupted" ? "interrupted" : "failed";
     this.#persistRuntimeWork(active, ended);
-    if (result === "result-unrecorded") this.#journalUnstartedEnd(threadId, operationId, ended);
   }
 
   #journalUnstartedEnd(
@@ -5197,9 +5035,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   async start(input: Parameters<CodeOperationTurnPort["start"]>[0]) {
     const key = String(input.thread.id);
-    const existing = this.#active.get(key);
+    const existing = this.#ownership.active.get(key);
     if (
       existing !== undefined &&
+      existing.operationId === input.operationId &&
       existing.requestedSessionId === input.sessionId &&
       existing.checkoutRoot === input.checkoutRoot
     ) {
@@ -5245,15 +5084,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     await this.#options
       .verifyModelToolsOnFirstUse?.(input.thread.providerInstanceId, input.thread.modelId)
       .catch(() => undefined);
-    const command = this.#pending.get(String(input.operationId));
+    const command = input.command;
     const root = this.#roots.get(key);
     if (
-      command === undefined ||
-      String(command.threadId) !== key ||
+      !this.#ownership.pending(input.thread.id, input.operationId) ||
       root === undefined ||
       root === null ||
       root.checkoutRoot !== input.checkoutRoot ||
-      this.#active.has(key)
+      this.#ownership.active.has(key)
     )
       return failStart();
     if (command.toolCatalogHandoff === true && input.routineRun !== undefined) {
@@ -5990,7 +5828,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       await serverTools?.close?.().catch(() => undefined);
       return refuseRevokedAdmission();
     }
-    if (this.#active.has(key)) {
+    if (this.#ownership.active.has(key)) {
       await serverTools?.close?.().catch(() => undefined);
       await input.extensionTools?.close?.().catch(() => undefined);
       return failStart();
@@ -6236,14 +6074,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       cursor: 0,
       state: "running",
     };
-    active.launch = () =>
+    this.#ownership.accept(active, () =>
       this.#launch(
         active,
         input.prompt,
         context.length === 0 ? undefined : context,
         attachments.length === 0 ? undefined : attachments,
-      );
-    this.#active.set(key, active);
+      ),
+    );
     // The turn is the unit of work, so the operation it runs under is the
     // record's identity. It opens here rather than in `#launch`, because a turn
     // that never reaches its launch still holds the thread until something
@@ -6919,7 +6757,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     readonly prompt: string;
     readonly options: ReadonlyArray<string>;
   }): boolean {
-    const active = this.#active.get(input.threadId);
+    const active = this.#ownership.active.get(input.threadId);
     if (active === undefined || active.state !== "running") return false;
     active.questions.add(input.questionId);
     active.harnessQuestions.add(input.questionId);
@@ -6943,7 +6781,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * question with the same id is left alone.
    */
   withdrawHarnessQuestion(input: { readonly threadId: string; readonly questionId: string }): void {
-    const active = this.#active.get(input.threadId);
+    const active = this.#ownership.active.get(input.threadId);
     if (active === undefined || !active.harnessQuestions.has(input.questionId)) return;
     active.harnessQuestions.delete(input.questionId);
     active.questions.delete(input.questionId);
@@ -6960,7 +6798,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     readonly summary: string;
     readonly decision: ShieldDecision;
   }): void {
-    const active = this.#active.get(input.threadId);
+    const active = this.#ownership.active.get(input.threadId);
     if (active === undefined || (active.state !== "running" && active.state !== "waiting")) return;
     const summary = boundProviderSummary(input.summary) ?? "Tool call";
     try {
@@ -7041,7 +6879,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         };
         if (this.#options.planService === undefined) {
           await declineStructuredPlan(
-            "Structured thread plan storage is unavailable; stay in Plan mode.",
+            "Structured thread plan storage is unavailable; keep Plan access.",
           );
           return;
         }
@@ -7137,7 +6975,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   /** The approval or question this thread's running turn still waits on, if any. */
   awaiting(threadId: string): "approval" | "user-input" | undefined {
-    const active = this.#active.get(threadId);
+    const active = this.#ownership.active.get(threadId);
     if (active === undefined || (active.state !== "running" && active.state !== "waiting"))
       return undefined;
     if (active.approvals.size > 0 || active.toolApprovals.size > 0 || active.levelChanges.size > 0)
@@ -7155,7 +6993,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    */
   pendingRequests(): ReadonlyArray<CodeTurnPendingRequest> {
     const pending: CodeTurnPendingRequest[] = [];
-    for (const active of this.#active.values()) {
+    for (const active of this.#ownership.active.values()) {
       if (active.state !== "running" && active.state !== "waiting") continue;
       const approvals = new Set([
         ...active.approvals.keys(),
@@ -7209,7 +7047,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    */
   /** Whether any turn, at any level, is running or waiting in this checkout root. */
   turnRunningIn(checkoutRoot: string): boolean {
-    for (const active of this.#active.values()) {
+    for (const active of this.#ownership.active.values()) {
       if (
         active.checkoutRoot === checkoutRoot &&
         (active.state === "running" || active.state === "waiting")
@@ -7220,23 +7058,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   threadsWritingIn(checkoutRoot: string, exceptThreadId: CodeThreadId): ReadonlyArray<CodeThread> {
-    const writing: CodeThread[] = [];
-    for (const active of this.#active.values()) {
-      if (
-        turnBlocksInPlaceRestore(
-          {
-            threadId: String(active.thread.id),
-            checkoutRoot: active.checkoutRoot,
-            state: active.state,
-            posture: active.thread.executionPolicy,
-          },
-          { threadId: String(exceptThreadId), checkoutRoot },
-        )
-      ) {
-        writing.push(active.thread);
-      }
-    }
-    return writing;
+    return checkoutWriters(this.#ownership.active.values(), checkoutRoot, exceptThreadId);
   }
 
   #operationFrames(active: ActiveTurn): ReadonlyArray<CodeOperationEventFrame> {
@@ -7922,7 +7744,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   withdrawThreadAsks(threadId: string): void {
-    for (const active of this.#active.values()) {
+    for (const active of this.#ownership.active.values()) {
       if (String(active.thread.id) !== threadId) continue;
       for (const ask of active.toolApprovals.values()) ask.finish("cancelled");
       for (const ask of active.levelChanges.values()) {
@@ -7933,7 +7755,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   ownerApprovals(): ReadonlyArray<RuntimeApprovalRecovery> {
     const pending: RuntimeApprovalRecovery[] = [];
-    for (const active of this.#active.values()) {
+    for (const active of this.#ownership.active.values()) {
       if (active.abort.signal.aborted || (active.state !== "running" && active.state !== "waiting"))
         continue;
       for (const requestId of active.toolApprovals.keys()) {
@@ -7972,7 +7794,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             }
           },
           current: () =>
-            this.#active.get(active.thread.id) === active &&
+            this.#ownership.active.get(active.thread.id) === active &&
             active.approvals.get(requestId) === callback &&
             !active.abort.signal.aborted &&
             (active.state === "running" || active.state === "waiting"),
@@ -8509,7 +8331,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       message: kind === "approval" ? APPROVAL_NOT_WAITING_MESSAGE : QUESTION_NOT_WAITING_MESSAGE,
     });
     const history = this.#events.historyForThread(thread.id);
-    const liveOperationId = this.#active.get(String(thread.id))?.operationId;
+    const liveOperationId = this.#ownership.active.get(String(thread.id))?.operationId;
     if (history.status !== "ok") {
       // Too long to read whole: only the newest turn can still be waiting.
       const latest = this.#latestCutOffTurn(thread.id, liveOperationId);
@@ -8588,12 +8410,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   settleCutOffTurns(threadIdInput: string): void {
     const threadId = decodeCodeThreadId(threadIdInput);
     const history = this.#events.historyForThread(threadId);
-    const liveOperationId = this.#active.get(threadIdInput)?.operationId;
+    const liveOperationId = this.#ownership.active.get(threadIdInput)?.operationId;
     if (history.status !== "ok") {
       const latest = this.#latestCutOffTurn(threadId, liveOperationId);
       if (
         latest !== undefined &&
-        !this.#pending.has(String(latest.operationId)) &&
+        !this.#ownership.liveInThread(threadId, latest.operationId) &&
         !this.#ownedElsewhere(threadId, latest.operationId)
       )
         this.#interruptOwner(threadId, latest, RESTART_FAILURE);
@@ -8605,7 +8427,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     >();
     for (const frame of history.frames) {
       const key = String(frame.operationId);
-      if (key === String(liveOperationId) || this.#pending.has(key)) continue;
+      if (this.#ownership.liveInThread(threadId, frame.operationId)) continue;
       const event = frame.event;
       if (event.kind === "conversation-turn-started") {
         turns.set(key, { operationId: frame.operationId, cursor: frame.cursor, unsettled: true });
@@ -8666,7 +8488,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     } catch {
       return { status: "read-failed" };
     }
-    if (this.operationLive(operationIdInput)) return { status: "live" };
+    if (this.#ownership.operationLive(operationIdInput)) return { status: "live" };
     const turn = this.#operationAsks(threadId, operationId);
     if (turn === undefined) return { status: "read-failed" };
     const last = turn.last;
@@ -8998,9 +8820,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   async closeAll(): Promise<void> {
-    const activeTurns = [...this.#active.values()];
-    this.#active.clear();
-    this.#pending.clear();
+    const activeTurns = this.#ownership.detachAll();
     await Promise.all(
       activeTurns.map(async (active) => {
         active.reviewCapture?.close();
@@ -9603,7 +9423,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   #owned(thread: CodeThread, checkoutRoot: string): ActiveTurn | undefined {
-    const active = this.#active.get(String(thread.id));
+    const active = this.#ownership.active.get(String(thread.id));
     return active !== undefined &&
       active.checkoutRoot === checkoutRoot &&
       active.thread.checkoutId === thread.checkoutId &&
@@ -9618,21 +9438,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     context: Parameters<CodeOperationTurnPort["start"]>[0]["context"],
     attachments: Parameters<CodeOperationTurnPort["start"]>[0]["attachments"],
   ): void {
-    const replay = this.#events.replay({
-      threadId: active.thread.id,
-      operationId: active.operationId,
-      afterCursor: 0,
-      limit: 256,
-    });
+    // The service has journaled its result, but until the rows are readable
+    // no runner owns cleanup. Release the turn just as for a refused start.
+    let replay: ReturnType<CodeOperationEventStore["replay"]>;
+    try {
+      replay = this.#events.replay({
+        threadId: active.thread.id,
+        operationId: active.operationId,
+        afterCursor: 0,
+        limit: 256,
+      });
+    } catch (error) {
+      this.#releaseUnstarted(active, "failed");
+      throw error;
+    }
     if (replay.status !== "ok") {
-      active.state = "waiting";
-      const releaseDrain = active.releaseDrain;
-      delete active.releaseDrain;
-      releaseDrain?.();
-      // Nothing downstream reports an outcome for a turn that never reached the
-      // provider, so the record it opened has to be closed here or the board
-      // would read the thread as executing until the next restart.
-      this.#persistRuntimeWork(active, "waiting");
+      this.#releaseUnstarted(active, "waiting");
       return;
     }
     active.cursor = replay.nextCursor;
@@ -9715,11 +9536,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // with Octant's instructions as person memory is.
     // The role is decided again on every turn, so Stop coordinating takes the
     // orchestration text away at the next turn.
-    const instructionBlocks =
-      this.#options.octantInstructionBlocks?.({
+    const coordinates = this.#options.isCoordinatorThread?.(String(active.thread.id)) === true;
+    // Review flows follow everything the person wrote in words, and are
+    // counted with Octant's instructions as those texts are.
+    const reviewFlows = this.#options.reviewFlowsBlock?.({ thread: active.thread, coordinates });
+    const instructionBlocks = [
+      ...(this.#options.octantInstructionBlocks?.({
         thread: active.thread,
-        orchestrates: this.#options.isCoordinatorThread?.(String(active.thread.id)) === true,
-      }) ?? [];
+        orchestrates: coordinates,
+      }) ?? []),
+      ...(reviewFlows === undefined ? [] : [reviewFlows]),
+    ];
     const personMemoryText = this.#options.personMemoryBlock?.({
       thread: active.thread,
       windowId: active.windowId,
@@ -9961,9 +9788,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             active.hostAsked = true;
           },
           onTurnEnded: (ended) => {
-            endedTurn = withPromptDigest(ended, this.#options.nativeHarness?.promptDigest, prompt, {
-              firstTurn: active.firstTurn,
-            });
+            endedTurn = ended;
           },
           ...(this.#options.liveTurns === undefined
             ? {}
@@ -10337,8 +10162,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           // closed, and that refused append surfaced as an unhandled
           // rejection while the rest of this settlement was left undone.
         }
-        if (this.#active.get(String(active.thread.id)) === active)
-          this.#active.delete(String(active.thread.id));
+        this.#ownership.release(active);
         if (this.#options.onProjectHookTurnSettled !== undefined && active.state !== "waiting") {
           const changed =
             (active.changedFilesObserved === true || (observedFiles?.paths.length ?? 0) > 0) &&
@@ -10413,7 +10237,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   /** The durable thread as its running turn may use it, from this runtime's own turns. */
   threadWithActiveTurnPosture(thread: CodeThread): CodeThread {
-    return threadWithActiveTurnPosture(thread, this.#active);
+    return threadWithActiveTurnPosture(thread, this.#ownership.active);
   }
 
   /**
@@ -10862,7 +10686,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (input.admissionCurrent?.() === false) return undefined;
     const source = this.#reviewSource(input.thread.id, input.operationId);
     if (source === undefined || source.checkoutId !== input.thread.checkoutId) return undefined;
-    const active = this.#active.get(String(input.thread.id));
+    const active = this.#ownership.active.get(String(input.thread.id));
     if (input.refresh) {
       if (
         active === undefined ||
@@ -10911,7 +10735,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const thread = this.#effectiveThread(active.windowId, active.thread.id);
     const checkout = this.#options.persistence.readCodeCheckout(active.thread.checkoutId);
     return (
-      this.#active.get(String(active.thread.id)) === active &&
+      this.#ownership.active.get(String(active.thread.id)) === active &&
       active.serverTools === undefined &&
       active.serverPlacement === undefined &&
       thread?.lifecycle === "active" &&
@@ -12067,8 +11891,6 @@ function baseCheckoutResolver(
     };
   };
 }
-
-const decodeCodeGitOperationId = Schema.decodeUnknownSync(CodeGitOperationId);
 
 function codeOperationGitPort(git: GitService): CodeOperationGitPort {
   return {

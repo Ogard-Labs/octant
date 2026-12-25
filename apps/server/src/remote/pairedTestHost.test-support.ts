@@ -8,6 +8,7 @@ import {
   openPairingTicket,
 } from "@octant/client-runtime";
 import { testOnlyListenerTls } from "@octant/client-runtime/remote-listener-tls-node";
+import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import { buildPairingCode } from "@octant/domain";
 import { nodeServe } from "../nodeServe";
 import { Persistence } from "../persistence/persistenceService";
@@ -125,7 +126,7 @@ export function startPairedTestHost(directory: string, useTls = false) {
           },
         );
 
-      async function pair(kind: "phone" | "browser", accessLevel?: "full" | "read-only") {
+      async function pair(kind: "phone" | "browser", accessLevel?: DeviceAccessLevel) {
         const ticketResponse = await admin("pairing-tickets", { sourceClass: "tailscale" });
         expect(ticketResponse.status).toBe(201);
         const { ticket } = await ticketResponse.json();

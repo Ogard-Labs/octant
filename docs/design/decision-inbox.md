@@ -24,17 +24,44 @@ across all threads, alongside other requests for attention.
   questions and suggestions. Keep snoozed cards under **Later** in All.
 - Opening either surface clears nothing. The Inbox badge counts each waiting
   thread once per computer, plus questions without a thread and unseen assigned
-  work. Keep the usual suppression of ordinary attention for the watched
-  thread. Open decisions and suggestions still count there. Within Inbox the
+  work. Home and New thread use this same count. When it includes items
+  outside threads the label is “in Inbox”. Keep the usual suppression of
+  ordinary attention for the watched thread on its own computer, including
+  a paired thread whose request details are temporarily unavailable. A matching
+  thread ID on another computer still counts. Open decisions and suggestions
+  still count in the watched thread. Within Inbox the
   filters count individual items. A paired computer must be connected for
   its requests to count.
+- The window derives attention, failure and stop notices from one reading
+  of the navigation lists. Keep modes distinct even when thread ids match.
+  An unanswered request takes priority over an unread turn. A deferred
+  question stays out of the jump and badge until due. The dock and browser
+  tab use the thread portion of the Inbox count. When the window loses focus,
+  its open thread can count again. A page covering the thread also ends the
+  suppression. A change in the count alone never causes another notification.
 - Read once for the window, with its enabled modes, Projects and host authority.
   Reuse that read in the panel. If a limit is reached, say so and fetch the
   thread directly with the same checks before applying the limit. Counts then
   cover the returned cards. A paired computer's thread cannot borrow local
   records. Show paired computers’ current Code requests from the same
   feed as Home. Opening one goes to the owning computer. A disconnected
-  computer keeps only the cached title, with no answer or count. A failed read offers retry and cannot imply everything is clear.
+  computer keeps only the cached title, with no answer or count.
+- When only a paired computer's request read fails, keep its current thread
+  list. Name the computer and offer a retry for that computer. A current
+  thread that still needs input counts once and can be opened, even on a
+  first read without cached requests. It says **Permission** or **Input**, or
+  **Needs you** when its computer does not say which. Respect a known question deferral
+  unless the current thread reports a new approval. A denied request read
+  cannot supply a wait, a cached title or a retry action. Cached requests
+  provide neither an answer action nor an extra count. On recovery
+  replace the warning and the temporary thread link with the current results.
+  Home uses the same live thread links and reports a partial read even
+  when local requests are available.
+- Refresh each paired computer independently. The sidebar and To-dos can
+  each use a Code navigation response once within five seconds in the same
+  session. The sidebar still asks for pending requests. Command refreshes need a fresh read.
+  Reconnecting replaces the reader and late replies from the previous
+  connection cannot change the current list.
 - Selecting a thread title opens that conversation in its Project. In Inbox,
   selecting a folded question expands its choices in place. These are separate
   keyboard controls. A disconnected computer's cached title stays plain.

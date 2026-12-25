@@ -355,9 +355,12 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       if (thread === undefined || thread.lifecycle !== "active") return false;
       return windowAdmitsProject(workspace, "work", thread.projectId);
     };
-    const goalService = new GoalService({
-      store: new JournalGoalStore({ journal: persistence.journal, uuid: randomUUID }),
-    });
+    const goalStore = new JournalGoalStore({ journal: persistence.journal, uuid: randomUUID });
+    const stopGoalChanges = persistence.journal.subscribeCommitted(({ events }) =>
+      goalStore.onCommittedEvents(events),
+    );
+    yield* Effect.addFinalizer(() => Effect.sync(stopGoalChanges));
+    const goalService = new GoalService({ store: goalStore });
     // A Code thread's plan or goal is reached only from a window currently in
     // Code on the Project that owns the thread: read the window's own
     // workspace, never a scope the caller supplied.

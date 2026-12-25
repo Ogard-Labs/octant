@@ -279,7 +279,7 @@ describe("rebuilding each Project's mirror outcome at startup", () => {
           paths: [],
           outcome: "refused",
           commit: { status: "not-requested" },
-          detail: "Plan mode does not write files.",
+          detail: "Plan access does not write files.",
           observedAt: now,
         },
       },

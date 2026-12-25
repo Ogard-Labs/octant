@@ -14,7 +14,6 @@ import type {
   CodeCheckoutIdentity,
   CodeCommand,
   CodeCommandResult,
-  CodeDeliveryOutcomeKind,
   CodeEnvironmentObservation,
   CodeOperationId,
   CodeProjectPullRequestRow,
@@ -47,7 +46,6 @@ import {
   Paperclip,
   Plus,
   RefreshCw,
-  Target,
   Truck,
   Upload,
   Worktree,
@@ -57,13 +55,7 @@ import type { CodeAttachmentReference, CodeProjectPullRequestView } from "@octan
 import { projectFreshnessFor } from "../code/CodeProjectPullRequests";
 import { CodeCheckoutProvider, type CodeCheckoutFacts } from "./CodeCheckoutContext";
 import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
-import {
-  EnvironmentGroup,
-  EnvironmentItem,
-  EnvironmentMenuMark,
-  EnvironmentRow,
-  EnvironmentTile,
-} from "./EnvironmentGroup";
+import { EnvironmentGroup, EnvironmentItem, EnvironmentRow } from "./EnvironmentGroup";
 import type { EnvironmentAddItem } from "./EnvironmentAddMenu";
 import { EnvironmentPathButton } from "./EnvironmentPathButton";
 import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
@@ -110,7 +102,6 @@ const ShipPanel = lazy(() =>
 );
 import type { PullCodeBranchOutcome } from "../code/pullCodeBranch";
 import type { CodeBranchPreviewOutcome, SwitchCodeBranchOutcome } from "../code/switchCodeBranch";
-import { CODE_DELIVERY_OUTCOME_OPTIONS } from "../code/composer/CodeDeliveryOutcomeSelector";
 
 type CodeThreadWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }> & {
   readonly threadId: CodeThreadId;
@@ -256,11 +247,6 @@ export interface CodeThreadEnvironmentProps {
   readonly goalClient?: GoalClient;
   /** Configures and runs delivery to a user-owned Git branch destination. */
   readonly shipClient?: ShipClient;
-  /**
-   * What this thread has to produce before it may be called Done. Absent when
-   * the caller has no thread record to read it from.
-   */
-  readonly deliveryOutcome?: CodeDeliveryOutcomeKind;
   /** Opens the Agents tool; with a run id, on that subagent. */
   readonly onOpenAgents?: (runId?: string) => void;
   readonly automationClient?: AutomationClient;
@@ -502,7 +488,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   // checkout is read-only, so both stay off.
   const checkoutHeld =
     props.threadPolicy === "plan"
-      ? { disabled: true, description: "Plan mode is read-only." }
+      ? { disabled: true, description: "Plan access is read-only." }
       : props.threadBusy === true
         ? { disabled: true, description: "Available when the current turn finishes." }
         : {};
@@ -803,45 +789,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
         key="repositories"
         label="Thread folders and repositories"
         onClick={() => setRepositoryThread(props.tab.threadId)}
-      />
-    ),
-    !showGit ||
-    props.deliveryOutcome === undefined ||
-    gitThreadVersion === undefined ||
-    props.onExecute === undefined ? null : (
-      <OctantMenu
-        items={CODE_DELIVERY_OUTCOME_OPTIONS.map((option) => ({
-          value: option.id,
-          label: option.label,
-          description: option.detail,
-          icon: <option.icon aria-hidden="true" size={16} />,
-        }))}
-        key="delivers"
-        onValueChange={(value) => {
-          const outcomeKind = CODE_DELIVERY_OUTCOME_OPTIONS.find(
-            (option) => option.id === value,
-          )?.id;
-          if (outcomeKind === undefined) return;
-          void props.onExecute?.({
-            kind: "confirm-code-delivery-outcome",
-            threadId: props.tab.threadId,
-            expectedVersion: gitThreadVersion,
-            outcomeKind,
-          });
-        }}
-        trigger={
-          <>
-            <EnvironmentTile icon={Target} />
-            <span className="environment-row__title">Delivers</span>
-            <span className="environment-row__detail">
-              {deliveryOutcomeLabel(props.deliveryOutcome)}
-            </span>
-            <EnvironmentMenuMark />
-          </>
-        }
-        triggerClassName="environment-row environment-link"
-        triggerLabel={`Delivers, ${deliveryOutcomeLabel(props.deliveryOutcome)}`}
-        value={props.deliveryOutcome}
       />
     ),
   ].filter((row) => row !== null);
@@ -1304,13 +1251,6 @@ function CheckoutPath({
         <EnvironmentPathButton key={path} label={action} path={path} />
       </dd>
     </div>
-  );
-}
-
-/** The product name for an outcome, for a header that states it without opening. */
-function deliveryOutcomeLabel(outcome: CodeDeliveryOutcomeKind): string {
-  return (
-    CODE_DELIVERY_OUTCOME_OPTIONS.find((option) => option.id === outcome)?.label ?? String(outcome)
   );
 }
 

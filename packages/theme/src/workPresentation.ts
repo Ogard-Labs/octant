@@ -24,7 +24,7 @@ export const WORK_GROUP_PRESENTATION = {
 
 /**
  * Where a run stands. A run ends Finished, Failed, Cancelled, Interrupted,
- * Stopped or Skipped; it is never Done, which only a person says of a thread.
+ * Stopped or Skipped; it is never Settled, which is said of a thread.
  */
 export const RUN_STATUS_PRESENTATION = {
   // Nothing runs yet: it waits for its turn, not for the person.
@@ -47,8 +47,8 @@ export type RunPresentationState = keyof typeof RUN_STATUS_PRESENTATION;
 
 /**
  * Where a coordinator's worker stands. It is a thread, so it says what a thread
- * says, and beside it that its pull request is open, that it was settled
- * without being Done, or that nothing runs and nothing is new.
+ * says, and beside it that its pull request is open, that it was settled, or
+ * that nothing runs and nothing is new.
  */
 export const WORKER_STATE_PRESENTATION = {
   "needs-you": WORK_GROUP_PRESENTATION["needs-you"],
@@ -56,7 +56,6 @@ export const WORKER_STATE_PRESENTATION = {
   finished: WORK_GROUP_PRESENTATION.finished,
   idle: { tone: "neutral", glyph: "dot", label: "Idle" },
   "in-review": { tone: "neutral", glyph: "pull-request", label: "In review" },
-  done: WORK_GROUP_PRESENTATION.done,
-  "put-away": { tone: "neutral", glyph: "check", label: "Settled" },
+  settled: { tone: "neutral", glyph: "check", label: "Settled" },
 } as const satisfies Readonly<Record<string, StatusPresentation>>;
 export type WorkerPresentationState = keyof typeof WORKER_STATE_PRESENTATION;

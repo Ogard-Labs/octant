@@ -8,6 +8,7 @@ import {
   type NativeHarnessSlotCandidate,
   type Project,
 } from "@octant/contracts";
+import { decodeReviewFlowsDocument } from "@octant/contracts/review-flows";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -105,6 +106,7 @@ function harness(
     readonly seesImagesAvailable?: () => boolean;
     readonly providerModels?: CoordinatorServicePorts["providerModels"];
     readonly readModelOptions?: CoordinatorServicePorts["readModelOptions"];
+    readonly reviewFlows?: CoordinatorServicePorts["readReviewFlows"];
   } = {},
 ) {
   const threads = new Map<string, CodeThread>([
@@ -144,6 +146,7 @@ function harness(
     ...(options.readModelOptions === undefined
       ? {}
       : { readModelOptions: options.readModelOptions }),
+    ...(options.reviewFlows === undefined ? {} : { readReviewFlows: options.reviewFlows }),
     executeCode: async (_window, command, context) => {
       executed.push({ command, context });
       if (command.kind === "prepare-code-project-checkout") {
@@ -468,7 +471,7 @@ describe("choosing a worker's model from the roles", () => {
       "Quick edit (quick-edit): b3 haiku name (Anthropic) 200k images:yes at limit until 14:00 UTC",
     );
     expect(context).toContain(
-      "Track record (this coordinator, last 20): b1 1 started, 0 Done, 0 closed without Done",
+      "Track record (this coordinator, last 20): b1 1 started, 0 settled, 0 archived before settling",
     );
     expect(context).not.toContain("A title an agent wrote");
     expect(context).not.toContain(PROMPT);
@@ -662,6 +665,215 @@ describe("choosing a worker's model from the roles", () => {
     );
     expect(allowedViaSeesImages.isError).toBe(false);
     expect(allowedViaSeesImages.result).toMatchObject({ status: "started" });
+  });
+});
+
+describe("naming a review flow on a start", () => {
+  const build = (modelRole: string) => ({ kind: "build", modelRole });
+  const diffReview = { kind: "role-check", name: "Diff review", modelRole: "slow" };
+  const flows = decodeReviewFlowsDocument({
+    flows: [
+      { name: "Normal", when: "Most changes.", default: true, steps: [[build("default")]] },
+      { name: "Security", when: "Rights, money or data.", steps: [[build("deep")], [diffReview]] },
+      { name: "Typo", when: "One-line fixes.", steps: [[build("quick")]] },
+    ],
+    otherChecks: [],
+  });
+  const withFlows = (slots: ReadonlyArray<NativeHarnessSlot> = standardRoles) =>
+    harness(slots, { reviewFlows: () => flows });
+
+  it("starts the worker in the flow's Build role with no why, and journals the flow's name on it with the model choice", async () => {
+    const h = withFlows();
+    const answer = await h.service.start(
+      start({ task: "feature", size: "quick", flow: "  security " }),
+    );
+    expect(answer.result).toMatchObject({
+      status: "started",
+      role: "Hard problems",
+      model: "opus name",
+      flow: "Security",
+    });
+    expect(created(h)?.command).toMatchObject({ providerInstanceId: ANTHROPIC, modelId: "opus" });
+    // The name as Settings holds it, never the agent's spelling.
+    expect(created(h)?.context).toMatchObject({
+      coordinatorThreadId: COORDINATOR,
+      coordinatorChoice: { role: "deep", rank: "main" },
+      coordinatorFlow: "Security",
+    });
+    expect(JSON.stringify(created(h)?.context)).not.toContain("why");
+  });
+
+  it("gives a worker started without a flow none", async () => {
+    const h = withFlows();
+    const answer = await h.service.start(start({ task: "feature", size: "quick" }));
+    expect(answer.result).toMatchObject({ status: "started", role: "Quick edit" });
+    expect(answer.result).not.toHaveProperty("flow");
+    expect(created(h)?.context).not.toHaveProperty("coordinatorFlow");
+  });
+
+  it("lets an explicit role still override the flow's Build role with its why, and keeps the flow", async () => {
+    const h = withFlows();
+    const missing = await h.service.start(
+      start({ task: "feature", size: "normal", flow: "Security", role: "quick-edit" }),
+    );
+    expect(missing.result).toMatchObject({ status: "refused", reason: "policy" });
+    await h.service.start(
+      start({
+        task: "feature",
+        size: "normal",
+        flow: "Security",
+        role: "quick-edit",
+        why: "a one-line change",
+      }),
+    );
+    expect(created(h)?.context).toMatchObject({
+      coordinatorChoice: { role: "quick", why: "a one-line change" },
+      coordinatorFlow: "Security",
+    });
+  });
+
+  it("starts a retry one tier above the worker it retries and never below the flow's Build role", async () => {
+    const retryOf = async (retriedRole: string, flow: string) => {
+      const h = withFlows();
+      h.threads.set(
+        EARLIER,
+        codeThread(EARLIER, {
+          coordinatorThreadId: COORDINATOR,
+          coordinatorChoice: { role: retriedRole, rank: "main" },
+        }),
+      );
+      await h.service.start(start({ task: "feature", size: "quick", retries: EARLIER, flow }));
+      return created(h)?.context;
+    };
+    // One tier above the retried worker, where that is above the Build role.
+    expect(await retryOf("quick", "Typo")).toMatchObject({
+      coordinatorChoice: { role: "default" },
+      coordinatorFlow: "Typo",
+    });
+    expect(await retryOf("default", "Normal")).toMatchObject({
+      coordinatorChoice: { role: "deep" },
+    });
+    // The Build role where it is higher: the retry never starts below it.
+    expect(await retryOf("quick", "Security")).toMatchObject({
+      coordinatorChoice: { role: "deep" },
+      coordinatorFlow: "Security",
+    });
+  });
+
+  it("carries the flow on a proposal, which starts nothing until a person approves", async () => {
+    const asking = withFlows([
+      slot("quick", [haiku]),
+      slot("default", [sonnet]),
+      slot("deep", [opus], true),
+    ]);
+    const asked = await asking.service.start(
+      start({ task: "feature", size: "quick", flow: "Security" }),
+    );
+    expect(asked.result).toMatchObject({ status: "proposed" });
+    expect(created(asking)).toBeUndefined();
+    expect(asking.proposals[0]?.workerOptions).toMatchObject({
+      modelId: "opus",
+      choice: { role: "deep", rank: "main" },
+      flow: "Security",
+    });
+
+    const proposing = withFlows();
+    proposing.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    await proposing.service.start(start({ task: "feature", size: "normal", flow: "normal" }));
+    expect(created(proposing)).toBeUndefined();
+    expect(proposing.proposals[0]?.workerOptions).toMatchObject({ flow: "Normal" });
+    // A proposal for a start that named none carries none.
+    await proposing.service.start(start({ task: "feature", size: "normal" }));
+    expect(proposing.proposals[1]?.workerOptions).not.toHaveProperty("flow");
+  });
+
+  it("answers a name that matches no flow with the flows, and an empty list on a host with none", async () => {
+    const h = withFlows();
+    const unknown = await h.service.start(
+      start({ task: "feature", size: "normal", flow: "Thorough" }),
+    );
+    expect(unknown).toMatchObject({
+      isError: true,
+      result: {
+        status: "refused",
+        reason: "flow-unknown",
+        flows: ["Normal", "Security", "Typo"],
+      },
+    });
+    const empty = await h.service.start(start({ task: "feature", size: "normal", flow: "" }));
+    expect(empty.result).toMatchObject({ reason: "flow-unknown" });
+
+    const none = harness(standardRoles);
+    const answer = await none.service.start(
+      start({ task: "feature", size: "normal", flow: "Normal" }),
+    );
+    expect(answer.result).toMatchObject({ status: "refused", reason: "flow-unknown", flows: [] });
+    expect(created(h)).toBeUndefined();
+    expect(created(none)).toBeUndefined();
+    expect(h.proposals).toEqual([]);
+  });
+
+  it("answers flow-unavailable for a Project with flows off, for a review and for a linked worker, each saying which", async () => {
+    const off = withFlows();
+    off.settings = { reviewFlowsByProject: { [PROJECT]: "off" } } as unknown as CodeSettings;
+    const projectOff = await off.service.start(
+      start({ task: "feature", size: "normal", flow: "Normal" }),
+    );
+    expect(projectOff.result).toMatchObject({
+      status: "refused",
+      reason: "flow-unavailable",
+      message: expect.stringContaining("off for this Project"),
+    });
+    // The same start without the flow still starts there.
+    expect(
+      (await off.service.start(start({ task: "feature", size: "normal" }))).result,
+    ).toMatchObject({ status: "started" });
+    expect(created(off)?.context).not.toHaveProperty("coordinatorFlow");
+
+    const h = withFlows();
+    h.threads.set(EARLIER, codeThread(EARLIER, { coordinatorThreadId: COORDINATOR }));
+    const review = await h.service.start(
+      start({ task: "review", size: "normal", reviews: EARLIER, flow: "Normal" }),
+    );
+    expect(review.result).toMatchObject({
+      status: "refused",
+      reason: "flow-unavailable",
+      message: expect.stringContaining("review is itself a check"),
+    });
+    const linked = await h.service.start({
+      ...start({ flow: "Normal" }),
+      linked: { targets: [], current: () => true },
+    });
+    expect(linked.result).toMatchObject({
+      status: "refused",
+      reason: "flow-unavailable",
+      message: expect.stringContaining("flows are kept on this host"),
+    });
+    expect(created(h)).toBeUndefined();
+    expect(h.proposals).toEqual([]);
+  });
+
+  it("records the flow on a host with no model roles, where the worker runs on the coordinator's own model", async () => {
+    const h = harness([], { reviewFlows: () => flows });
+    const answer = await h.service.start(start({ flow: "Security" }));
+    expect(answer.result).toMatchObject({ status: "started", flow: "Security" });
+    expect(created(h)?.command).toMatchObject({ modelId: "coordinator-model" });
+    expect(created(h)?.context).toMatchObject({ coordinatorFlow: "Security" });
+    expect(created(h)?.context).not.toHaveProperty("coordinatorChoice");
+  });
+
+  it("keeps the flow's Build role when a worker's first request fails and it starts on the next model", async () => {
+    const h = withFlows();
+    await h.service.start(start({ task: "feature", size: "quick", flow: "Security" }));
+    expect(created(h)?.command).toMatchObject({ modelId: "opus" });
+    h.failedFirstTurns.add("turn-1");
+    await h.service.sweep();
+    // Hard problems' next model, never Quick edit's, which size alone would pick.
+    expect(h.moves[0]).toMatchObject({
+      workerId: NEW_WORKER,
+      model: { providerInstanceId: OPENAI, modelId: "astra" },
+      choice: { role: "deep" },
+    });
   });
 });
 

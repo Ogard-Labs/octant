@@ -23,6 +23,7 @@ import {
   THREADS_TOOL_SEND_ALLOWLIST_ENTRY,
   THREADS_TOOL_START_ALLOWLIST_ENTRY,
   MAX_CODE_OPERATION_TEXT_BYTES,
+  MAX_COORDINATOR_START_FLOW_LENGTH,
   MAX_COORDINATOR_START_WHY_LENGTH,
   MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
   MAX_COORDINATOR_WORKER_TITLE_LENGTH,
@@ -1064,7 +1065,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   move: "move suggests moving only this thread to another of the person's computers. Give a reason and optionally the computer id as member. Finish this turn normally. The person reviews and confirms any move or next turn.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
-  start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
+  start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
 };
 
 const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
@@ -1324,6 +1325,12 @@ export function threadsToolDefinition(
                   maxLength: MAX_COORDINATOR_START_WHY_LENGTH,
                   description: "For start: why you override the role or model.",
                 },
+                flow: {
+                  type: "string",
+                  maxLength: MAX_COORDINATOR_START_FLOW_LENGTH,
+                  description:
+                    "For start: a review flow's name, from this turn's review flows. Not for a review or a linked worker.",
+                },
                 providerInstanceId: {
                   type: "string",
                   description:
@@ -1429,10 +1436,10 @@ export function threadsToolDefinition(
 }
 
 const NOT_MESSAGING = "This thread cannot message other threads.";
-const PLAN_REFUSAL = "Plan mode is read-only; this thread cannot send an agent message.";
+const PLAN_REFUSAL = "Plan access is read-only; this thread cannot send an agent message.";
 const NOT_PLANNER = "Only the Project's designated planner thread may read the board.";
 const NOT_COORDINATOR = "Only a coordinator thread may start workers.";
-const PLAN_REFUSAL_MOVE = "Plan mode is read-only; this thread cannot move into a worktree.";
+const PLAN_REFUSAL_MOVE = "Plan access is read-only; this thread cannot move into a worktree.";
 
 /**
  * What the threads tool needs from the host's coordinator start. `levelOf`
@@ -2193,7 +2200,7 @@ export function createThreadsTools(input: {
           (operation === "pending-requests" &&
             (fields.action === "list" || fields.action === "read"));
         if (posture === "plan" && !isReadOnlySubAction) {
-          return policy(`Plan mode is read-only; operation "${operation}" is refused.`);
+          return policy(`Plan access is read-only; operation "${operation}" is refused.`);
         }
         if (
           operation === "attach" ||

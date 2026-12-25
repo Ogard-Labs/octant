@@ -801,13 +801,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   white-space: nowrap;
 }
 
-.sidebar__application-identity {
-  display: flex;
-  flex: 0 0 var(--oct-space-6);
-  align-items: center;
-  padding: 0 var(--oct-space-3);
-}
-
 /* An outline button rests clear on the list's ground, as on a float: the
    page's ground drew it as a black slab on the dark sidebar. */
 .sidebar__primary {
@@ -1556,8 +1549,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 /* The provider's mark is what every row ends with, so it does not come and go
    with how much a row carries. Where it ends a line that wraps this way it
    stands out of the wrapping run, on the line's end, and the line keeps its
-   room (the mark's slot and the gap before it), so the chips before it are the
-   ones that leave. Last in the run, it left first: the fullest row read
+   room (the mark's slot and the line's own gap before it), so the chips before
+   it are the ones that leave. Last in the run, it left first: the fullest row read
    "PLATFORM-… · +1 · #1205 · +2 · 3" and no provider. The slot is the mark's
    width, or the trailing column it ends (below). Out of the run the mark no
    longer gives the line its height, so a line with nothing else on it keeps
@@ -1569,7 +1562,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   position: relative;
   min-block-size: var(--thread-provider-mark);
   padding-inline-end: calc(
-    var(--thread-provider-slot, var(--thread-provider-mark)) + var(--oct-space-2)
+    var(--thread-provider-slot, var(--thread-provider-mark)) + var(--feed-gap, var(--oct-space-2))
   );
 }
 
@@ -1646,8 +1639,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 :is(
   .sidebar-navigation__thread-project,
   .sidebar-navigation__thread-checkout,
-  .sidebar-navigation__thread-environment,
-  .sidebar-navigation__thread-count[data-count="issue-key"]
+  .sidebar-navigation__thread-environment
 )[data-floor="none"] {
   grid-template-columns: auto;
 }
@@ -2170,10 +2162,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   margin-inline-start: calc(-1 * var(--feed-gap));
 }
 
-/* In a crowded feed keep the local monitor and wrap the name out of sight
-   as a unit when even its short form cannot fit. A server keeps its name. */
+/* In a crowded feed keep the local monitor and the issue's ticket, and wrap
+   the name, or the key with its "+N", out of sight as a unit when even its
+   short form cannot fit. A server keeps its name. */
 .project-nav[data-activity-feed]
-  .sidebar-navigation__thread-environment[data-kind="local"][data-display="icon-and-name"] {
+  :is(
+    .sidebar-navigation__thread-environment[data-kind="local"][data-display="icon-and-name"],
+    .sidebar-navigation__thread-count[data-count="issue-key"]
+  ) {
   display: inline-flex;
   flex-wrap: wrap;
   align-content: flex-start;
@@ -2185,14 +2181,30 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     margin-block: calc((var(--thread-line-context) - var(--oct-icon-md)) / 2);
   }
 
-  > .sidebar-navigation__thread-environment-label {
+  > :is(.sidebar-navigation__thread-environment-label, .sidebar-navigation__thread-issue) {
     flex: 1 1 0;
+  }
+
+  > .sidebar-navigation__thread-environment-label {
     min-width: 5ch;
   }
 
-  &[data-floor="none"] > .sidebar-navigation__thread-environment-label {
+  &[data-floor="none"] > * {
     flex: none;
     min-width: auto;
+  }
+}
+
+/* The issue fills out before this computer's name. Its key and count ask for
+   more than a name's floor, so beside a server an even share would fold a key
+   that both floors have room for. */
+.project-nav[data-activity-feed] .sidebar-navigation__thread-detail {
+  > .sidebar-navigation__thread-environment[data-kind="local"] {
+    flex-grow: 100;
+  }
+
+  > .sidebar-navigation__thread-count[data-count="issue-key"] {
+    flex-grow: 1500;
   }
 }
 
@@ -3279,7 +3291,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
    ways to make one, so the two read as separate groups. */
 .composer-folder-selector__divider {
   height: 1px;
-  margin: var(--oct-space-1) var(--oct-menu-row-inset);
+  margin: var(--oct-space-1) 0;
   background: var(--oct-hairline);
 }
 
@@ -3989,15 +4001,24 @@ form > .attachment-strip.work-composer-adapter__attachments {
 }
 
 /* An issue key can be long (a team prefix and five digits), so it is the one
-   mark that gives way in a narrow sidebar: the key truncates, and its "+N" and
-   the counts after it stay whole. Its tooltip and name keep the full key. */
+   mark that gives way in a narrow sidebar: the key truncates, down to a short
+   team prefix, and its "+N" and the counts after it stay whole. Its tooltip
+   and name keep the full key. */
 .sidebar-navigation__thread-count[data-count="issue-key"] {
+  min-width: auto;
+  flex: 0 1 auto;
+}
+
+.sidebar-navigation__thread-issue {
   display: inline-grid;
   grid-auto-columns: auto;
   grid-auto-flow: column;
-  grid-template-columns: auto minmax(5ch, max-content);
-  min-width: auto;
-  flex: 0 1 auto;
+  grid-template-columns: minmax(4ch, max-content);
+  gap: var(--oct-space-1);
+}
+
+[data-floor="none"] > .sidebar-navigation__thread-issue {
+  grid-template-columns: auto;
 }
 
 .sidebar-navigation__thread-issue-key {

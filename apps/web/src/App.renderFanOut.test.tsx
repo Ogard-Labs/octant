@@ -325,6 +325,7 @@ function layOutSidebar() {
  */
 async function renderOverListedThreads() {
   const base = codes();
+  const chatClient = chats();
   // The shared list also includes the one thread from chats().
   const rows = await codeThreadRows(base, LISTED_THREADS - 1);
   const listed = rows();
@@ -340,7 +341,7 @@ async function renderOverListedThreads() {
   layOutSidebar();
   const { container } = render(
     <App
-      chatClient={chats()}
+      chatClient={chatClient}
       codeClient={api}
       isNarrow={false}
       launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -367,6 +368,8 @@ async function renderOverListedThreads() {
   expect(drawn.length).toBeGreaterThan(0);
   expect(drawn.length).toBeLessThan(LISTED_THREADS);
   expect(drawn[0]).toHaveAttribute("aria-setsize", String(LISTED_THREADS));
+  expect(chatClient.navigation).toHaveBeenCalledOnce();
+  expect(chatClient.bootstrap).not.toHaveBeenCalled();
   return {
     api,
     rows,

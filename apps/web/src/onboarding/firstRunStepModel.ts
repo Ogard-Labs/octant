@@ -1,94 +1,39 @@
 import type { HostPlatform } from "@octant/contracts/host";
 import { thisComputerName } from "../platform";
 
-/**
- * The shape of first run.
- *
- * Up to four steps, in the order a first task needs them: what the host can reach,
- * the folder the task works in, the model it starts with, and the mode it
- * starts in. The mode comes after the model because Auto depends on whether
- * that provider has a reviewer of its own. Providers come
- * first because the model is picked from what the provider step found —
- * offering a model list before the host has looked would offer an empty one.
- * Profile, appearance, and Navigator are not prerequisites for a task, so
- * they live in Settings rather than in front of it.
- *
- * Every step is skippable. The readiness view after them does not invent a
- * provider, Project, or model they did not give: skip leaves first run
- * answered as skipped, and a missing fact opens that setup surface.
- */
-export const FIRST_RUN_STEP_IDS = ["providers", "project", "model", "mode"] as const;
-export type FirstRunStepId = (typeof FIRST_RUN_STEP_IDS)[number];
+export type FirstRunStepId = "first-thread" | "providers" | "project" | "model";
 
-export interface FirstRunStepDescriptor {
+interface FirstRunSection {
   readonly id: FirstRunStepId;
   readonly title: string;
   readonly summary: string;
-  /**
-   * Whether the host holds a real answer for this step. Not "visited": walking
-   * past a step without choosing anything leaves it unconfigured, and the rail
-   * says so.
-   */
-  readonly configured: boolean;
-  /**
-   * What the rail's mark shows. A check means the person moved past the step
-   * and the host holds its answer: a Project that already existed is no check
-   * on a step nobody has reached.
-   */
-  readonly progress: "current" | "completed" | "pending";
 }
 
-export interface FirstRunStepInputs {
-  /** Absent on the readiness view, where no counted step is current. */
-  readonly current: FirstRunStepId | undefined;
-  /** The steps the person has moved forward from. */
-  readonly passed?: ReadonlySet<FirstRunStepId>;
-  readonly providersReady: boolean;
-  readonly projectReady: boolean;
-  readonly modelAvailable: boolean;
-  readonly modelChosen: boolean;
-  /** Whether the host holds a default mode the person chose. */
-  readonly modeChosen?: boolean;
-  /** The platform the host reports, which names the computer the providers step searches. */
-  readonly hostPlatform?: HostPlatform | undefined;
-}
-
-const TITLES: Record<FirstRunStepId, string> = {
-  providers: "Providers",
-  project: "Project",
-  model: "Model",
-  mode: "Access",
-};
-
-function summaries(hostPlatform: HostPlatform | undefined): Record<FirstRunStepId, string> {
-  return {
-    providers: `What ${thisComputerName(hostPlatform)} can actually reach.`,
-    project: "The folder your first thread works in.",
-    model: "The model your first thread starts with.",
-    mode: "How much agents may do before they ask.",
-  };
+/** The initial probe can finish after the dialog opens. Leave an explicit
+ * destination alone unless its model list has disappeared. */
+export function firstRunStep(
+  selected: FirstRunStepId | undefined,
+  modelAvailable: boolean,
+): FirstRunStepId {
+  if (selected === "model" && !modelAvailable) return "providers";
+  return selected ?? (modelAvailable ? "first-thread" : "providers");
 }
 
 export function buildFirstRunSteps(
-  inputs: FirstRunStepInputs,
-): ReadonlyArray<FirstRunStepDescriptor> {
-  const summary = summaries(inputs.hostPlatform);
-  const configured: Record<FirstRunStepId, boolean> = {
-    providers: inputs.providersReady,
-    project: inputs.projectReady,
-    model: inputs.modelChosen,
-    mode: inputs.modeChosen === true,
-  };
-  return FIRST_RUN_STEP_IDS.filter((id) => id !== "model" || inputs.modelAvailable).map((id) => ({
-    id,
-    title: TITLES[id],
-    summary: summary[id],
-    configured: configured[id],
-    progress:
-      id === inputs.current
-        ? "current"
-        : configured[id] && inputs.passed?.has(id) === true
-          ? "completed"
-          : "pending",
-  }));
+  hostPlatform: HostPlatform | undefined,
+  modelAvailable: boolean,
+): ReadonlyArray<FirstRunSection> {
+  const sections: FirstRunSection[] = [
+    { id: "first-thread", title: "First thread", summary: "Review your starting choices." },
+    {
+      id: "providers",
+      title: "Providers",
+      summary: `What ${thisComputerName(hostPlatform)} can actually reach.`,
+    },
+    { id: "project", title: "Project", summary: "Choose or import a folder." },
+  ];
+  if (modelAvailable) {
+    sections.push({ id: "model", title: "Model", summary: "Choose a starting model." });
+  }
+  return sections;
 }

@@ -2,6 +2,7 @@ import type { ContextClient } from "@octant/client-runtime/context-client";
 import { ContextClientFailure } from "@octant/client-runtime/context-client";
 import type { ContextCommand } from "@octant/contracts";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   compactionStateFixture,
@@ -232,6 +233,74 @@ describe("useContextController", () => {
       expect.any(AbortSignal),
     );
   });
+
+  it("never publishes the old snapshot to the next project during a covered switch", async () => {
+    const client = fakeClient();
+    const cached = vi.fn();
+    const { rerender, result } = renderHook(
+      ({ activeSubject, paused }) => {
+        const controller = useContextController({ client, subject: activeSubject, paused });
+        useEffect(() => {
+          if (controller.snapshot !== undefined) cached(activeSubject, controller.snapshot);
+        }, [activeSubject, controller.snapshot]);
+        return controller;
+      },
+      { initialProps: { activeSubject: subject, paused: false } },
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const other = {
+      ...subject,
+      aggregateId: "10000000-0000-4000-8000-000000000002",
+    } as typeof subject;
+    rerender({ activeSubject: other, paused: true });
+    expect(cached).toHaveBeenCalledOnce();
+    expect(result.current.snapshot).toBeUndefined();
+    expect(client.inspect).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])(
+    "defers inspection during a command, still covered at completion: %s",
+    async (stillCovered) => {
+      const pending = Promise.withResolvers<Awaited<ReturnType<ContextClient["execute"]>>>();
+      const execute = vi.fn<ContextClient["execute"]>(() => pending.promise);
+      const inspect = vi
+        .fn<ContextClient["inspect"]>()
+        .mockResolvedValueOnce(contextFixture())
+        .mockResolvedValue(contextReconnectFixture());
+      const client = fakeClient({ execute, inspect });
+      const { result, rerender } = renderHook(
+        (paused) => useContextController({ client, subject, paused }),
+        { initialProps: false },
+      );
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      let command: Promise<void> | undefined;
+      act(() => {
+        command = result.current.rebuild();
+      });
+      rerender(true);
+      rerender(false);
+      // A compaction settled during the edit, just as the pane came back.
+      await act(() => result.current.retry());
+      expect(execute.mock.calls[0]?.[1]?.aborted).toBe(false);
+      expect(inspect).toHaveBeenCalledOnce();
+      rerender(stillCovered);
+      await act(async () => {
+        pending.resolve({ kind: "context-rebuilt", snapshot: contextReplayFixture() });
+        await command;
+      });
+      if (stillCovered) {
+        expect(inspect).toHaveBeenCalledOnce();
+        expect(result.current.snapshot?.sequence).toBe(10);
+        rerender(false);
+      }
+      await waitFor(() => expect(result.current.snapshot?.sequence).toBe(12));
+      expect(inspect).toHaveBeenCalledTimes(2);
+      expect(inspect).toHaveBeenLastCalledWith(
+        { subject, afterSequence: 10 },
+        expect.any(AbortSignal),
+      );
+    },
+  );
 
   it("reloads authoritative state after a stale command", async () => {
     const inspect = vi

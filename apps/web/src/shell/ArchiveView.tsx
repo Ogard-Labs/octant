@@ -363,7 +363,7 @@ export function ArchiveView(props: ArchiveViewProps) {
             archiveUnreadable
               ? "Some of the archive could not be read for now."
               : !narrowed
-                ? "Threads you archive are kept here, and so are threads marked done once the time set in Settings has passed. Restore brings one back."
+                ? "Threads you archive are kept here, and so are settled threads once the time set in Settings has passed. Restore brings one back."
                 : searching
                   ? olderArchived
                     ? "None of the archived threads shown so far match the search."

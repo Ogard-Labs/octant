@@ -8,7 +8,7 @@
 .settings-view #settings-navigator-assistant,
 .settings-view #settings-computer-use,
 .settings-view .agent-run-settings-panel,
-.settings-view #settings-harness,
+.settings-view #settings-orchestration,
 .settings-view .extensions-settings,
 .settings-view .host-settings,
 .settings-view #settings-usage,
@@ -34,7 +34,6 @@
 .settings-view .image-generation-settings > .settings-state,
 .settings-view .agent-run-settings-panel__message,
 .settings-view .native-harness-panel__message,
-.settings-view .native-harness-panel__empty,
 .settings-view .extensions-settings__state,
 .settings-view .host-settings__note,
 .settings-view .linear-settings__note {
@@ -49,7 +48,6 @@
 .settings-view .provider-settings__field-guidance,
 .settings-view .agent-run-settings-panel__message,
 .settings-view .native-harness-panel__message,
-.settings-view .native-harness-panel__empty,
 .settings-view .extensions-settings__state {
   margin: 0;
 }
@@ -208,24 +206,14 @@
   line-height: 1.45;
 }
 
-/* Agent policy */
-.settings-view .agent-run-settings-panel__error {
-  margin: 0;
-  padding: var(--oct-space-3) 12px;
-  border: 1px solid color-mix(in oklab, var(--oct-danger) 45%, transparent);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-danger) 9%, transparent);
-  color: var(--octant-danger-text);
-}
-
 /* Harness routes and jobs are lists; each route gets a line instead of a
    nested tile so the model role stays easy to scan. */
-.settings-view #settings-harness .native-harness-panel {
+.settings-view #settings-orchestration .native-harness-panel {
   display: grid;
   gap: 0;
 }
 
-.settings-view #settings-harness .native-harness-panel > .settings-card-section {
+.settings-view #settings-orchestration .native-harness-panel > .settings-card-section {
   gap: 0;
 }
 
@@ -445,6 +433,13 @@
   margin-top: var(--oct-space-3);
 }
 
+/* Connecting a cloud account is a review of what the service grants, and its
+   IDs are long: at the question's width the acting answer dropped under
+   Cancel. */
+.settings-form-dialog:has(.cloud-document-access) {
+  --octant-dialog-width: var(--oct-dialog-md);
+}
+
 /* Keybindings: the search leads the list it filters. */
 .settings-view .keybinding-settings__search {
   width: 100%;
@@ -608,15 +603,12 @@
    ended at its own x (196, 280). Its value starts at the left, as a
    select's does; spread across the trigger it sat in the middle. */
 .settings-view .setrow[data-setting-id^="automatic-model-"] .settings-view__select,
-.settings-view :is(.setrow-control, .model-role) .composer-model-picker,
-.settings-view .model-role > [data-slot="select-trigger"],
-.settings-view .model-role > .contents > [data-slot="select-trigger"],
-.settings-view .model-role [data-slot="select-trigger"].model-role__held {
+.settings-view .setrow-control .composer-model-picker {
   width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
 }
 
-.settings-view :is(.setrow-control, .model-role) .composer-model-picker__trigger-label {
+.settings-view .setrow-control .composer-model-picker__trigger-label {
   flex: 1 1 auto;
   min-width: 0;
   text-align: start;

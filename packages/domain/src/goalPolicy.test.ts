@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyThreadGoalCommand,
+  invalidateCodeGoalChecks,
   GoalPolicyRejection,
   threadGoalCriteriaMet,
   type GoalAggregate,
@@ -284,6 +285,39 @@ describe("thread goal policy", () => {
       // Meeting the criteria is a fact about the goal, not a transition: only
       // a completion command moves it to complete.
       expect(both.goal?.status).toBe("active");
+    });
+
+    it("requires a new pass after a Code edit while retaining confirmations and past evidence", () => {
+      const both = check(check(created(), "c1", "met"), "c2", "met");
+      if (both.goal === null) throw new Error("Missing goal");
+      const changed = invalidateCodeGoalChecks(both.goal);
+      expect(changed.criteria?.map((criterion) => criterion.status)).toEqual(["unmet", "met"]);
+      expect(changed.evidence).toEqual(both.goal.evidence);
+      expect(threadGoalCriteriaMet(changed)).toBe(false);
+      expect(invalidateCodeGoalChecks(changed)).toBe(changed);
+      expect(threadGoalCriteriaMet(both.goal)).toBe(true);
+      const complete = {
+        kind: "complete-thread-goal",
+        threadId: ids.thread,
+        goalId: ids.goal,
+        expectedVersion: changed.version,
+      } as const;
+      const stale = { ...both, goal: changed };
+      expect(() => applyThreadGoalCommand(stale, complete, later, "code")).toThrow(
+        "Every Code goal criterion",
+      );
+      // A person's explicit Work completion is independent of Code checks.
+      expect(applyThreadGoalCommand(stale, complete, later, "work").goal?.status).toBe("complete");
+      const passed = check(stale, "c1", "met");
+      const finished = applyThreadGoalCommand(
+        passed,
+        { ...complete, expectedVersion: passed.goal?.version ?? changed.version },
+        later,
+        "code",
+      ).goal;
+      if (finished === null) throw new Error("Missing completed goal");
+      expect(finished.status).toBe("complete");
+      expect(invalidateCodeGoalChecks(finished)).toBe(finished);
     });
 
     it("keeps a passed check when a revision only adds a criterion", () => {

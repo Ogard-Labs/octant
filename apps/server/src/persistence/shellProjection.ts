@@ -190,6 +190,19 @@ function sameIdentity(left: string, right: string): boolean {
   return left === right;
 }
 
+/** The one-time settle default needs only existence, even on a large store. */
+export function hasChatOrCodeThreads(connection: SqliteConnection): boolean {
+  return (
+    connection
+      .prepare(`
+      SELECT 1 FROM chat_thread_projection WHERE lifecycle != 'deleted'
+      UNION ALL SELECT 1 FROM code_thread_projection
+      LIMIT 1
+    `)
+      .get() !== undefined
+  );
+}
+
 // Navigation and background eligibility reads can ask for the same settings
 // thousands of times. Always read SQLite, including after a replay at the
 // same version, and share just the last exactly matching decode per store.

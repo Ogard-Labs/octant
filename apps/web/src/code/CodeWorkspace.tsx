@@ -2117,7 +2117,7 @@ function TerminalWorkspaceSurface(
       reason={
         (failure === undefined ? undefined : checkoutUnreadableReason(failure)) ??
         (props.threadPolicy === "plan"
-          ? "Plan mode is read-only, so it can't start a terminal."
+          ? "Plan access is read-only, so it can't start a terminal."
           : "Octant never restarts a terminal on its own.")
       }
       failed={failure !== undefined}

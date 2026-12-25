@@ -58,7 +58,7 @@ export interface WorkTurnRouteService {
   readonly startFirstTurn: (
     windowId: WindowId,
     command: unknown,
-    options?: Pick<WorkTurnStartOptions, "admissionCurrent">,
+    options?: Pick<WorkTurnStartOptions, "admissionCurrent" | "waitForDispatch">,
   ) => Promise<WorkTurnLookupResult>;
   readonly lookupFirstTurn: (
     windowId: WindowId,
@@ -313,6 +313,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
       return undefined;
 
     let authenticatedWindowId: WindowId;
+    let waitForDispatch: boolean;
     let admissionCurrent: () => boolean;
     try {
       if (url.searchParams.has("windowId")) {
@@ -324,6 +325,9 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         now: now(),
       });
       authenticatedWindowId = principalContext.scopeId;
+      waitForDispatch =
+        principalContext.principal.kind === "local-window" &&
+        request.headers.get("x-octant-wait-for-dispatch") === "1";
       admissionCurrent = retainRouteAdmissionCurrent({
         request,
         context: principalContext,
@@ -494,6 +498,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
           await dependencies.service.startFirstTurn(authenticatedWindowId, value, {
             admissionCurrent,
             ...boundMessageSender(request),
+            ...(waitForDispatch ? { waitForDispatch: true } : {}),
             // Believed only from the person's own window or paired device.
             ...(isRecord(value) &&
             value["typedByPerson"] === true &&

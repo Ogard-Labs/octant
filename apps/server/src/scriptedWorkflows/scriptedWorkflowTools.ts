@@ -83,7 +83,8 @@ const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   "workflows-off": "Workflows is switched off on this host.",
   "unsupported-platform": "Workflows are not supported on this platform.",
   "runtime-unavailable": "The workflow runtime is not available on this host.",
-  "plan-mode-read-only": "Plan mode is read-only. Leave Plan to start, signal or cancel.",
+  "plan-mode-read-only":
+    "Plan access is read-only. Change the access level to start, signal or cancel.",
   "not-enabled": "No enabled workflow has that name in this Project.",
   "level-exceeds-thread": "That workflow's level is above this thread's level.",
   revoked: "The run's authorization was revoked.",

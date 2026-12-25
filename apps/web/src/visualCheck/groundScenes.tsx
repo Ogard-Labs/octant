@@ -482,7 +482,11 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
         ],
         onUnpin: noop,
       }}
-      settings={{ ...defaultShellSettings(), userProfile: PROFILE }}
+      settings={{
+        ...defaultShellSettings(),
+        userProfile: PROFILE,
+        sidebarDestinations: { order: [], visibility: [{ id: "board", visibility: "shown" }] },
+      }}
       settingsShortcut="⌘,"
       threadSearch={IDLE_SEARCH}
       workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}

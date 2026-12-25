@@ -105,6 +105,13 @@ export class WorkThreadProjection {
     this.#usageResumeByThread.delete(String(threadId));
   }
 
+  hasThreads(): boolean {
+    for (const thread of this.#threads.values()) {
+      if (thread.lifecycle !== "deleted") return true;
+    }
+    return false;
+  }
+
   list(): ReadonlyArray<WorkThread> {
     // Live progress and turn events don't change the order of the durable rows.
     // Project visibility and live state are still checked by each reader.

@@ -1,14 +1,4 @@
-/**
- * Shared Work and Code thread-board policy. Status is always derived from
- * authoritative runtime, recovery, and delivery-target evidence, and cards are
- * never dragged between columns. The one status a person sets is Done on a
- * Work thread: marking it Done satisfies its delivery target upstream.
- *
- * Unread and follow-up are deliberately excluded: they are independent of
- * runtime status. Unread is a client overlay; follow-up is a durable obligation
- * that may sit on a Done card.
- */
-
+/** Live work and unanswered requests take priority over historical marks. */
 export type ThreadBoardStatus = "ready" | "in-progress" | "waiting" | "done";
 
 /**
@@ -32,16 +22,16 @@ export interface ThreadBoardDerivation {
 
 /**
  * What a person sees a thread as. The status is the wire value a host derives;
- * its Waiting holds three different things (an ask, a finished turn nobody has
- * confirmed, and a wait on something else), so every view reads the group.
+ * its Waiting holds three different things (an ask, a turn that ended, and a
+ * wait on something else), so every view reads the group.
  */
 export type ThreadBoardGroup = "needs-you" | "working" | "finished" | "waiting" | "paused" | "done";
 
 /**
  * The one order every view of threads by state uses, most pressing first: what
  * the person has to answer, what runs, what is finished and waits to be looked
- * at, what waits on something else, what stopped before it was finished, and
- * what is done.
+ * at, what waits on something else, what stopped or has not run yet, and what
+ * carries an old Done mark. Clients show that last group only when it has cards.
  */
 export const THREAD_BOARD_GROUP_ORDER = [
   "needs-you",
@@ -52,7 +42,7 @@ export const THREAD_BOARD_GROUP_ORDER = [
   "done",
 ] as const satisfies ReadonlyArray<ThreadBoardGroup>;
 
-/** The groups of work that is not Done, in the same order. */
+/** The groups without an old Done mark, in the same order. */
 export const THREAD_BOARD_OPEN_GROUP_ORDER = [
   "needs-you",
   "working",
@@ -84,12 +74,8 @@ export const THREAD_BOARD_GROUP_STATUSES: Readonly<
  */
 export interface ThreadBoardStatusInput {
   /**
-   * Server-authoritative delivery-target satisfaction. For Code, ambiguous or
-   * stale evidence has already been collapsed to `waiting` upstream, so this is
-   * only `done` when the confirmed target is objectively satisfied. For Work it
-   * is `done` once a person marked the thread Done, and `waiting` while a turn
-   * that ran to its end waits on that mark. A completed model turn is never
-   * enough on its own.
+   * `done` for an older thread with a manual completion mark, `waiting` once
+   * the latest turn ran to its end. Neither says that the work is complete.
    */
   readonly deliverySatisfaction: "pending" | "waiting" | "done";
   /** A provider turn, tool, or subagent is actively executing. */
@@ -112,17 +98,9 @@ export interface ThreadBoardStatusInput {
 }
 
 /**
- * Derive board status from authoritative evidence. Precedence is Done → In
- * Progress → Waiting → Ready. Waiting picks the most specific reason that still
- * applies: recovering, then awaiting input, then an open decision, then an
- * interrupted turn, then a waiting delivery target. A live provider request
- * outranks a decision because it holds an open turn; a decision never moves a
- * thread out of Done.
+ * Current work and requests for input take precedence over legacy Done marks.
  */
 export function deriveThreadBoardStatus(input: ThreadBoardStatusInput): ThreadBoardDerivation {
-  if (input.deliverySatisfaction === "done") {
-    return { status: "done", reason: "delivery-satisfied" };
-  }
   if (input.executing) {
     return { status: "in-progress", reason: "executing" };
   }
@@ -137,6 +115,9 @@ export function deriveThreadBoardStatus(input: ThreadBoardStatusInput): ThreadBo
   }
   if (input.interrupted) {
     return { status: "waiting", reason: "interrupted" };
+  }
+  if (input.deliverySatisfaction === "done") {
+    return { status: "done", reason: "delivery-satisfied" };
   }
   if (input.deliverySatisfaction === "waiting") {
     return { status: "waiting", reason: "delivery-waiting" };

@@ -10,6 +10,7 @@ import type {
 } from "@octant/contracts/artifact-library";
 import type { CanvasId } from "@octant/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 
 export interface SyncedArtifactsOptions {
   readonly serverUrl?: string;
@@ -170,7 +171,7 @@ export function useSyncedArtifacts(options: SyncedArtifactsOptions): SyncedArtif
     if (selected === undefined || !publicationRunning || busy) return;
     let disposed = false;
     let pending = false;
-    const timer = setInterval(() => {
+    const stop = scheduleVisibleInterval(() => {
       if (pending) return;
       pending = true;
       const request = latest.current;
@@ -190,7 +191,7 @@ export function useSyncedArtifacts(options: SyncedArtifactsOptions): SyncedArtif
     }, 1_000);
     return () => {
       disposed = true;
-      clearInterval(timer);
+      stop();
     };
   }, [busy, publicationRunning, selected, send]);
 

@@ -23,14 +23,23 @@ import type {
   ChatThreadWindow,
   ChatTurnId,
 } from "@octant/contracts/chat";
-import { decodeChatSubmissionId } from "@octant/contracts/chat";
+import { decodeChatSubmissionId, MAX_CHAT_NAVIGATION_THREADS } from "@octant/contracts/chat";
 import type { SideChatDraftReturnReference } from "@octant/contracts";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
 import type { PreviewContextSelection } from "@octant/contracts/previews";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { MentionableThreadId } from "@octant/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { samePollingData } from "../polling/samePollingData";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { applyChatAttemptFrame } from "@octant/client-runtime/chat-stream-frames";
@@ -66,6 +75,12 @@ import {
   threadActivityTime,
 } from "@octant/domain/thread-completion-policy";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+
+/** Told why a command failed; `status` is absent when the host gave no readable answer. */
+export type ChatFailureListener = (
+  category: ChatClientFailure["category"],
+  status: number | undefined,
+) => void;
 
 export type ChatControllerStatus = "loading" | "ready" | "disconnected" | "conflict-reload";
 
@@ -220,9 +235,13 @@ function submissionIntentKey(
   ]);
 }
 
+type ChatNavigationRows = ReadonlyArray<ChatNavigationThread>;
+
 export interface ChatControllerOptions {
   readonly activeThreadId?: ChatThreadId;
   readonly client?: ChatClient;
+  /** The shell follows navigation even before a surface needs full Chat details. */
+  readonly navigationOnly?: boolean;
   readonly navigationRefreshMs?: number;
   readonly changeRevision?: number;
   readonly reconnectDelayMs?: number;
@@ -329,6 +348,10 @@ export function useChatController(options: ChatControllerOptions) {
   );
   const [status, setStatus] = useState<ChatControllerStatus>("loading");
   const [bootstrap, setBootstrap] = useState<ChatBootstrap | undefined>(undefined);
+  const [sidebarThreads, setSidebarThreads] = useState<ChatNavigationRows>();
+  const shellNavigation = options.navigationOnly !== undefined;
+  const navigationOnly = options.navigationOnly === true && options.activeThreadId === undefined;
+  const needsBootstrap = !navigationOnly || sidebarThreads?.length === MAX_CHAT_NAVIGATION_THREADS;
   // A settings write carries the version it expects, and callers build that
   // command from a render. Two of them started before the first returns would
   // both claim the same version, and the server would reject the second — so
@@ -497,7 +520,7 @@ export function useChatController(options: ChatControllerOptions) {
   // A host that shares its person's read state sends it on every row; one that
   // does not leaves this device's own cursors in charge.
   const applyHostRead = useCallback(
-    (threads: ReadonlyArray<ChatNavigationThread>) => {
+    (threads: ChatNavigationRows) => {
       if (threads.length === 0) return;
       readSync?.observe(threads.some((thread) => thread.readThrough !== undefined));
       const reported = hostReadStates(
@@ -519,7 +542,7 @@ export function useChatController(options: ChatControllerOptions) {
     },
     [readCursorStore, readSync],
   );
-  const applyNavigation = useCallback((threads: ReadonlyArray<ChatNavigationThread>) => {
+  const applyNavigation = useCallback((threads: ChatNavigationRows, fresh: boolean) => {
     setSequenceByThread((current) => {
       let changed = false;
       const next = new Map(current);
@@ -648,6 +671,9 @@ export function useChatController(options: ChatControllerOptions) {
       }
       return changed ? next : current;
     });
+    // A bootstrap requested after this read owns the row fields. Its answer
+    // omits the live activity above, which still comes from navigation.
+    if (!fresh) return;
     setUpdatedAtByThread((current) => {
       let changed = false;
       const next = new Map(current);
@@ -913,6 +939,7 @@ export function useChatController(options: ChatControllerOptions) {
       bootstrapped.current = true;
       settingsVersion.current = next.settings.version;
       setBootstrap(next);
+      setSidebarThreads(undefined);
       reconcileDrafts(next.threads.map((thread) => String(thread.id)));
       setStatus("ready");
       return true;
@@ -925,14 +952,10 @@ export function useChatController(options: ChatControllerOptions) {
   }, [client, reconcileDrafts]);
 
   /**
-   * The host decides whether a web search backend is ready from the saved
-   * SearXNG address and its backend list, and the settings result carries only
-   * the settings, so readiness is read back after a save. Before a backend
-   * list is saved, adding or clearing the address changes it; without this the
-   * composer kept the readiness it loaded until a full reload. A failed read
-   * keeps the saved settings and the readiness already shown.
+   * Older hosts report web search readiness only on bootstrap. Keep the
+   * saved settings if that read fails or another save has overtaken it.
    */
-  const refreshWebSearchReady = useCallback(
+  const refreshLegacyWebSearchReady = useCallback(
     async (savedVersion: number) => {
       let next: ChatBootstrap;
       try {
@@ -940,11 +963,9 @@ export function useChatController(options: ChatControllerOptions) {
       } catch {
         return;
       }
-      if (!mounted.current || next.settings.version < savedVersion) return;
+      if (!mounted.current || next.settings.version !== savedVersion) return;
       setBootstrap((current) => {
-        if (current === undefined || next.settings.version < current.settings.version) {
-          return current;
-        }
+        if (current?.settings.version !== savedVersion) return current;
         const { webSearchReady: _stale, ...rest } = current;
         return next.webSearchReady === undefined
           ? rest
@@ -1109,7 +1130,11 @@ export function useChatController(options: ChatControllerOptions) {
 
   useEffect(() => {
     mounted.current = true;
-    void loadBootstrap();
+    bootstrapped.current = false;
+    setBootstrap(undefined);
+    setSidebarThreads(undefined);
+    setStatus("loading");
+    setErrorMessage(undefined);
     return () => {
       mounted.current = false;
       bootstrapGeneration.current += 1;
@@ -1117,9 +1142,37 @@ export function useChatController(options: ChatControllerOptions) {
       cancelReplyBeat();
       streamAbort.current?.abort();
     };
-  }, [cancelReplyBeat, loadBootstrap]);
+  }, [cancelReplyBeat, client]);
 
-  const navigationReady = bootstrap !== undefined;
+  useEffect(() => {
+    if (needsBootstrap && !bootstrapped.current) void loadBootstrap();
+  }, [loadBootstrap, needsBootstrap]);
+
+  const acceptSidebar = useEffectEvent((threads: ChatNavigationRows) => {
+    if (!navigationOnly) return;
+    if (threads.length === MAX_CHAT_NAVIGATION_THREADS) {
+      if (!bootstrapped.current) setSidebarThreads(threads);
+      return;
+    }
+    // A host change while Chat is closed can replace the list or its settings.
+    // Keep the new rows and read those details afresh the next time they matter.
+    bootstrapGeneration.current += 1;
+    bootstrapped.current = false;
+    setBootstrap(undefined);
+    setSidebarThreads((previous) => (samePollingData(previous, threads) ? previous : threads));
+    if (status === "disconnected") setErrorMessage(undefined);
+    setStatus("ready");
+  });
+  const failSidebar = useEffectEvent((error: unknown) => {
+    if (!navigationOnly || bootstrapped.current || sidebarThreads !== undefined) return;
+    setStatus("disconnected");
+    setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
+  });
+
+  // Keep one subscription across a switch into Chat. The first navigation
+  // answer can populate the whole sidebar unless it reached the SQL page
+  // limit, when only a bootstrap can rule out missing older threads.
+  const navigationReady = shellNavigation || bootstrap !== undefined;
   useEffect(() => {
     if (!navigationReady) return;
     const lifetime = new AbortController();
@@ -1132,6 +1185,7 @@ export function useChatController(options: ChatControllerOptions) {
         while (pending && !lifetime.signal.aborted && documentIsVisible()) {
           pending = false;
           try {
+            const generation = bootstrapGeneration.current;
             const next = await client.navigation(
               AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]),
             );
@@ -1139,7 +1193,9 @@ export function useChatController(options: ChatControllerOptions) {
             // Reads finish in order. A notice during this read asks for one
             // fresh snapshot afterwards, without multiplying decodes of the
             // coordinator's shared response or starving a long-running turn.
-            applyNavigation(next.threads);
+            const fresh = generation === bootstrapGeneration.current;
+            if (fresh) acceptSidebar(next.threads);
+            applyNavigation(next.threads, fresh);
             applyHostRead(next.threads);
             // A first look at this host starts with nothing to review: its
             // threads already read as read. The store ignores this once the
@@ -1149,8 +1205,10 @@ export function useChatController(options: ChatControllerOptions) {
             readCursorStore.seedBaseline(
               Math.max(0, ...next.threads.map((thread) => thread.lastSequence)),
             );
-          } catch {
+          } catch (error) {
             // Retain the last authoritative facts; a later notice or tick retries.
+            if (lifetime.signal.aborted || !mounted.current) return;
+            failSidebar(error);
           }
         }
       } finally {
@@ -1189,15 +1247,15 @@ export function useChatController(options: ChatControllerOptions) {
   ]);
 
   useEffect(() => {
-    if (options.changeRevision === undefined || !navigationReady) return;
+    if (!navigationReady || (!shellNavigation && options.changeRevision === undefined)) return;
     // A controller that follows the change feed also reads the list once it is
     // ready. A host that has just started has no change to announce, and a
     // window opened then showed every thread as read, with its own stale Mark
     // as unread winning over what its person had read elsewhere. An interval
     // makes its own first read.
-    if (options.changeRevision <= 0 && navigationRefreshMs > 0) return;
+    if ((options.changeRevision ?? 0) <= 0 && navigationRefreshMs > 0) return;
     requestNavigation.current?.();
-  }, [client, navigationReady, navigationRefreshMs, options.changeRevision]);
+  }, [client, navigationReady, navigationRefreshMs, options.changeRevision, shellNavigation]);
 
   useEffect(() => {
     activeThreadIdRef.current = options.activeThreadId;
@@ -1228,10 +1286,9 @@ export function useChatController(options: ChatControllerOptions) {
   }, [activateThread, applyWindowState, cancelReplyBeat, client, options.activeThreadId]);
 
   const navigation = useMemo((): ReadonlyArray<ChatThreadNavigationItem> => {
-    if (bootstrap === undefined) return [];
     const items = [];
-    for (const thread of bootstrap.threads) {
-      if (thread.lifecycle === "active") {
+    for (const thread of bootstrap?.threads ?? sidebarThreads ?? []) {
+      if (!("lifecycle" in thread) || thread.lifecycle === "active") {
         const awaitingKind = awaitingKindByThread.get(String(thread.id));
         items.push({
           ...(executingByThread.get(String(thread.id)) === true ? { executing: true } : {}),
@@ -1297,6 +1354,7 @@ export function useChatController(options: ChatControllerOptions) {
   }, [
     awaitingKindByThread,
     bootstrap,
+    sidebarThreads,
     executingByThread,
     failedThreads,
     stopIdByThread,
@@ -1335,7 +1393,7 @@ export function useChatController(options: ChatControllerOptions) {
       command: ChatRouteCommand,
       options?: {
         readonly silent?: boolean;
-        readonly onFailure?: (category: ChatClientFailure["category"]) => void;
+        readonly onFailure?: ChatFailureListener;
       },
     ): Promise<ChatCommandResult | undefined> => {
       const silent = options?.silent === true;
@@ -1376,14 +1434,23 @@ export function useChatController(options: ChatControllerOptions) {
           recordFollowUp(result.followUp.threadId, result.followUp.state === "open");
         }
         if (result.kind === "settings-updated") {
+          if (result.settings.version < (settingsVersion.current ?? 0)) return result;
           settingsVersion.current = result.settings.version;
           setBootstrap((current) =>
             current === undefined || result.settings.version < current.settings.version
               ? current
-              : { ...current, settings: result.settings },
+              : {
+                  ...current,
+                  settings: result.settings,
+                  ...(result.webSearchReady === undefined
+                    ? {}
+                    : { webSearchReady: result.webSearchReady }),
+                },
           );
           setStatus("ready");
-          void refreshWebSearchReady(result.settings.version);
+          if (result.webSearchReady === undefined) {
+            void refreshLegacyWebSearchReady(result.settings.version);
+          }
           return result;
         }
         const currentThreadId = activeThreadIdRef.current;
@@ -1453,7 +1520,7 @@ export function useChatController(options: ChatControllerOptions) {
       } catch (error) {
         if (!mounted.current) return undefined;
         lastExecuteError.current = failureMessage(error, CHAT_UNAVAILABLE);
-        if (error instanceof ChatClientFailure) options?.onFailure?.(error.category);
+        if (error instanceof ChatClientFailure) options?.onFailure?.(error.category, error.status);
         if (silent) return undefined;
         if (
           commandThreadId !== undefined &&
@@ -1494,12 +1561,16 @@ export function useChatController(options: ChatControllerOptions) {
       localWindow,
       loadBootstrap,
       recordFollowUp,
-      refreshWebSearchReady,
+      refreshLegacyWebSearchReady,
     ],
   );
 
   const updateSettings = useCallback(
-    async (command: Extract<ChatCommand, { kind: "update-chat-settings" }>): Promise<boolean> => {
+    async (
+      command: Extract<ChatCommand, { kind: "update-chat-settings" }>,
+      /** The window's own write: it stands down once the settings are newer than it is. */
+      automatic?: { readonly onFailure: ChatFailureListener },
+    ): Promise<boolean> => {
       const startedAt = settingsConflicts.current;
       const started = settingsQueue.current;
       const write = started
@@ -1507,7 +1578,10 @@ export function useChatController(options: ChatControllerOptions) {
         .then(async () => {
           if (settingsConflicts.current !== startedAt) return false;
           const expectedVersion = settingsVersion.current ?? command.expectedVersion;
-          const result = await execute({ ...command, expectedVersion });
+          // Queued behind the person's own write, it would put the settings it
+          // was composed from back over theirs.
+          if (automatic !== undefined && expectedVersion > command.expectedVersion) return false;
+          const result = await execute({ ...command, expectedVersion }, automatic);
           return result?.kind === "settings-updated";
         });
       settingsQueue.current = write;
@@ -1930,10 +2004,12 @@ export function useChatController(options: ChatControllerOptions) {
       const listed = bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(threadId),
       );
-      if (listed === undefined) {
+      const row =
+        listed ?? navigationRef.current.find((item) => item.threadId === String(threadId));
+      if (row === undefined) {
         return { status: "refused", message: "This thread is no longer in the list." };
       }
-      if (listed.toolsOff) return { status: "refused", message: TOOLS_OFF_REFUSAL };
+      if (row.toolsOff) return { status: "refused", message: TOOLS_OFF_REFUSAL };
       const current = await client.thread(threadId).catch(() => undefined);
       if (current?.thread.toolsOff) return { status: "refused", message: TOOLS_OFF_REFUSAL };
       // Read before the command: the row carries no unread mark, and this
@@ -1951,6 +2027,9 @@ export function useChatController(options: ChatControllerOptions) {
         current.lastSequence <= heard &&
         navigationRef.current.find((item) => item.threadId === String(threadId))?.unread === false;
       const thread = current?.thread ?? listed;
+      if (thread === undefined) {
+        return { status: "refused", message: "This thread could not be read." };
+      }
       const request = command(thread.version, thread);
       const tracksPin =
         request.kind === "pin-chat-thread" ||

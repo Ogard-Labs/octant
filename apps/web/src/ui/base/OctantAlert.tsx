@@ -21,7 +21,8 @@ export interface OctantAlertProps {
    * `success` when it worked, `neutral` for a fact.
    */
   readonly tone?: "neutral" | "accent" | "success" | "warning" | "danger";
-  readonly role?: "alert" | "status";
+  /** "note" for a remark on what stands beside it, which nothing has to announce. */
+  readonly role?: "alert" | "status" | "note";
   /**
    * "card" is the floating notice; "row" is a quiet line inside a panel: the
    * tone's icon, one sentence and an action, no fill, no outline and no card.

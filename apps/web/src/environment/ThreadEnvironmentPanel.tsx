@@ -140,6 +140,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   // Environment arrive on different renders. Follow whatever host the document
   // currently holds without re-rendering when the same element stays mounted.
   const knownHost = useRef<Element | null>(null);
+  const knownFoot = useRef<Element | null>(null);
   // While a host is known, the panel renders into one container of its own
   // that moves from host to host. Portalled straight into each host, a
   // narrowed window (which floats the Environment in another host) remounted
@@ -155,6 +156,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   useEffect(() => {
     if (!shown) {
       knownHost.current = null;
+      knownFoot.current = null;
       setDockHost(null);
       setFootHost(null);
       setDocked(false);
@@ -164,10 +166,13 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     const sync = () => {
       const next = document.querySelector("[data-octant-environment-dock]");
       // Pinning the card takes its foot away and leaves the host in place.
-      setFootHost(
+      const foot =
         next?.closest(".floating-environment")?.querySelector("[data-octant-environment-foot]") ??
-          null,
-      );
+        null;
+      if (knownFoot.current !== foot) {
+        knownFoot.current = foot;
+        setFootHost(foot);
+      }
       if (knownHost.current === next) return;
       knownHost.current = next;
       setDockHost(next);

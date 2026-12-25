@@ -24,37 +24,6 @@
   margin-inline-start: var(--oct-space-1);
 }
 
-/* A finished row and its Mark done are two targets on one line. The action
-   takes the age's place, as on a Board card, so every group's ages stand in
-   one column; the row's words end before it, so it never covers them. */
-.active-work__finished {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.active-work__finished > .active-work__row {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-@media (hover: hover) {
-  .active-work__finished > .mark-done {
-    position: absolute;
-    inset-inline-end: var(--oct-space-2);
-  }
-
-  .active-work__finished :is(.active-work__title, .active-work__facts-text) {
-    padding-inline-end: 84px;
-  }
-
-  .mark-done-menu:is(:hover, :focus-within) .active-work__facts time,
-  .mark-done-menu[aria-expanded="true"] .active-work__facts time {
-    visibility: hidden;
-  }
-}
-
 .active-work__rows,
 .active-work__notes {
   display: grid;
@@ -86,6 +55,48 @@
 
 button.active-work__row:hover {
   background: var(--oct-wash-hover);
+}
+
+/* A finished row and its Settle are two targets on one line. Under a pointer
+   the action takes the age's place, as on a Board card, so every group's ages
+   stand in one column; the row's words end before it, so it never covers them. */
+.active-work__finished {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.active-work__finished > .active-work__row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The row's own inset, so its end stands under the ages of every other row. */
+.active-work__finished > .settle-thread {
+  margin-inline-end: calc(var(--oct-space-2) + 1px);
+}
+
+@media (hover: hover) {
+  .active-work__finished > .settle-thread {
+    position: absolute;
+    inset-inline-end: 0;
+  }
+
+  .active-work__finished:has(> .settle-thread) .active-work__title {
+    padding-inline-end: 6rem;
+  }
+
+  .active-work__finished:has(> .settle-thread) time {
+    min-width: 5.5rem;
+    text-align: end;
+  }
+
+  .settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
+    > .active-work__finished:has(> .settle-thread)
+    time {
+    visibility: hidden;
+  }
 }
 
 .active-work__title {

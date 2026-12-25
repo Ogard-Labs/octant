@@ -403,6 +403,19 @@ describe("adding one of the person's own computers through Octant Connect", () =
     expect(pins.list().map(({ origin }) => origin)).toEqual([NEW_ORIGIN]);
   });
 
+  it("leaves a computer off that the person took off while it was asked again", async () => {
+    const pins = freshPins();
+    await addComputerThroughConnect({ request: asked, pins, ask: async () => added() });
+    const ask = async () => {
+      pins.forget(ORIGIN);
+      return added();
+    };
+    expect(await addComputerThroughConnect({ request: asked, pins, ask })).toMatchObject({
+      status: "refused",
+    });
+    expect(pins.list()).toEqual([]);
+  });
+
   it("records nothing for a refusal, another computer's answer or an address that is not private", async () => {
     const pins = freshPins();
     const answer = (value: never) =>

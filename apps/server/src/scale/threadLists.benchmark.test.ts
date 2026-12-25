@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeCodeThreadId, decodeWorkspaceTabId } from "@octant/contracts";
 import { afterAll, expect, it } from "vitest";
+import { SCALE_FIXTURE } from "./scaleFixture";
 import { scaleReads, withScaleHost } from "./scaleHarness.test-support";
 import { createStatementCounter } from "./statementCounter.test-support";
 
@@ -14,6 +17,12 @@ import { createStatementCounter } from "./statementCounter.test-support";
 // folder that receives scale-benchmark.json and a copy of the seeded store
 // (data/octant.sqlite3) for scripts/benchmark-server-start.ts --data-folder.
 const enabled = process.env.OCTANT_SCALE_BENCHMARK === "1";
+// Use exactly the same transcript distribution and Projects at both sizes.
+// The smaller store also has a live turn to switch back to.
+const fixture =
+  process.env.OCTANT_SCALE_SMALL === "1"
+    ? { ...SCALE_FIXTURE, threadsPerMode: 40, liveRunsPerMode: 1 }
+    : SCALE_FIXTURE;
 const WARM_UP_RUNS = 1;
 const MEASURED_RUNS = 9;
 const directory = mkdtempSync(join(tmpdir(), "octant-scale-benchmark-"));
@@ -27,14 +36,15 @@ function percentile(sorted: ReadonlyArray<number>, fraction: number): number {
 }
 
 it.skipIf(!enabled)(
-  "reports the time of each host read over the seeded 6,000-thread store without asserting it",
+  "reports the time of each host read over a seeded store without asserting it",
   { timeout: 1_800_000 },
   async () => {
     const out = process.env.OCTANT_SCALE_BENCHMARK_OUT ?? directory;
     const report = await withScaleHost({
       directory,
       counter: createStatementCounter(),
-      body: async ({ persistence, summary, databasePath, get }) => {
+      fixture,
+      body: async ({ persistence, summary, databasePath, get, windowGet, windowShell }) => {
         persistence.connection.pragma("wal_checkpoint(TRUNCATE)");
         mkdirSync(join(out, "data"), { recursive: true });
         copyFileSync(databasePath, join(out, "data", "octant.sqlite3"));
@@ -58,8 +68,67 @@ it.skipIf(!enabled)(
             runs: times.length,
           };
         }
+        // Alternate targets so a repeat read of the current thread cannot stand
+        // in for a switch. The local window and paired session each fetch the
+        // thread and last page through their own authority, including body delivery.
+        const targets = [summary.liveCode.threadId, summary.sampledCode.threadId];
+        expect(targets[0]).not.toEqual(targets[1]);
+        async function switches(read: typeof get, open?: (threadId: string) => Promise<void>) {
+          const times: number[] = [];
+          for (let round = 0; round < WARM_UP_RUNS + MEASURED_RUNS; round += 1) {
+            for (const id of targets) {
+              const started = performance.now();
+              if (open) await open(id);
+              const thread = `/api/code/threads/${id}`;
+              for (const path of [thread, `${thread}/conversation/window?limit=30`]) {
+                const response = await read(path);
+                if (response.status !== 200) throw new Error(`${path} answered ${response.status}`);
+                await response.arrayBuffer();
+              }
+              if (round >= WARM_UP_RUNS) times.push(performance.now() - started);
+            }
+          }
+          times.sort((a, b) => a - b);
+          return {
+            medianMs: percentile(times, 0.5),
+            p90Ms: percentile(times, 0.9),
+            runs: times.length,
+          };
+        }
+        const pairedCodeSwitch = await switches(get);
+        // Only an open pane gives a local window authority for that Project.
+        // Include the normal shell switch in the local measurement. The paired
+        // session already has access and has no local workspace to persist.
+        const { workspace, workspaceVersion } = await windowShell.bootstrap();
+        let version = workspaceVersion;
+        const localCodeSwitch = await switches(windowGet, async (threadId) => {
+          const opened = await windowShell.execute({
+            kind: "apply-workspace-operation",
+            windowId: workspace.windowId,
+            expectedVersion: version,
+            operation: {
+              kind: "switch-project-surface",
+              mode: "code",
+              surface: {
+                kind: "code-overview",
+                mode: "code",
+                threadId: decodeCodeThreadId(threadId),
+                id: decodeWorkspaceTabId(randomUUID()),
+                title: "Measured thread",
+              },
+            },
+          });
+          if (opened.kind !== "workspace-replaced") throw new Error("Thread did not open");
+          version = opened.version;
+        });
         stalls.disable();
-        return { reads, longestEventLoopStallMs: stalls.max / 1e6 };
+        return {
+          threads: summary.threads,
+          reads,
+          pairedCodeSwitch,
+          localCodeSwitch,
+          longestEventLoopStallMs: stalls.max / 1e6,
+        };
       },
     });
     mkdirSync(out, { recursive: true });

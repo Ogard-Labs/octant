@@ -85,6 +85,11 @@ describe("a running coordinator's limits", () => {
     await user.click(screen.getByRole("button", { name: "Add condition" }));
     expect(screen.getByText("Pull request Ogard-Labs/octant#42 is merged")).toBeInTheDocument();
 
+    await user.click(screen.getByRole("combobox", { name: "Done-when condition kind" }));
+    await user.click(await screen.findByRole("option", { name: "Thread settled" }));
+    await user.click(screen.getByRole("button", { name: "Add condition" }));
+    expect(screen.getByText("Thread Fix login flow is settled")).toBeInTheDocument();
+
     // Remove the existing item and save.
     await user.click(
       screen.getByRole("button", {
@@ -102,6 +107,7 @@ describe("a running coordinator's limits", () => {
             repositoryName: "octant",
             number: 42,
           },
+          { kind: "thread-done", threadId: WORKER_ID },
         ],
       },
     );

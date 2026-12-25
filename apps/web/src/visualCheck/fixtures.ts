@@ -11,6 +11,7 @@ import {
   decodeCodeThreadId,
   decodeLocalUsageHistoryResponse,
   decodeProjectId,
+  decodeProjectMemoryView,
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeProviderUsageLimitsSnapshot,
@@ -574,12 +575,32 @@ export const CODE_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
     hiddenCount: 0,
   });
 
+/** What the Code Project remembers: one decision the person wrote. */
+const CODE_PROJECT_MEMORY = decodeProjectMemoryView({
+  projectId: CODE_PROJECT_ID,
+  active: [
+    {
+      id: "00000000-0000-4000-8000-000000000911",
+      projectId: CODE_PROJECT_ID,
+      kind: "decision",
+      content: "Keep composer focus after a message is sent.",
+      provenance: { kind: "user-authored" },
+      author: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000919" },
+      status: "active",
+      version: 1,
+      createdAt: "2026-08-17T09:00:00.000Z",
+      updatedAt: "2026-08-17T09:00:00.000Z",
+    },
+  ],
+  history: [],
+});
+
 export function codeProjectClient(): ProjectClient {
   return {
     bootstrap: never,
     search: never,
     executeProject: never,
-    memory: never,
+    memory: async () => CODE_PROJECT_MEMORY,
     environment: async () => CODE_OBSERVATION,
     environmentForThread: async () => CODE_OBSERVATION,
     executeMemory: never,

@@ -8,7 +8,7 @@ import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { ArrowLeft, ArrowRight, Check } from "../ui/icons";
+import { ArrowRight, Bot, FolderOpen, Plug, SquarePen } from "../ui/icons";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -43,7 +43,7 @@ import {
   type FirstRunCapabilityChecksProps,
 } from "./FirstRunCapabilityChecks";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
-import { buildFirstRunSteps, FIRST_RUN_STEP_IDS, type FirstRunStepId } from "./firstRunStepModel";
+import { buildFirstRunSteps, firstRunStep, type FirstRunStepId } from "./firstRunStepModel";
 import type { FirstRunOnboardingController } from "./useFirstRunOnboardingController";
 // The blocks this surface is built from — the section object, the group, the
 // row — are defined in this sheet, and it ships with Settings, a lazy route
@@ -63,7 +63,14 @@ const STEP_HEADING: Record<FirstRunStepId, string> = {
   providers: "Choose your providers",
   project: "Choose a project folder",
   model: "Pick a starting model",
-  mode: "Set the default access",
+  "first-thread": "Your first thread",
+};
+
+const SECTION_ICON = {
+  "first-thread": SquarePen,
+  providers: Plug,
+  project: FolderOpen,
+  model: Bot,
 };
 
 export interface FirstRunOnboardingProps {
@@ -117,6 +124,8 @@ export interface FirstRunOnboardingProps {
   readonly onSetUpdateChecks?: ((allowed: boolean) => Promise<boolean>) | undefined;
 
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
+  /** Mirrors the local Code composer's ability to create a private folder on Send. */
+  readonly allowNoProject?: boolean;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
   /**
@@ -127,23 +136,17 @@ export interface FirstRunOnboardingProps {
   readonly sessionImport?: FirstRunSessionImportClient | undefined;
   /** Open the Project create surface — the same Choose a folder flow the shell uses. */
   readonly onCreateProject: (mode: FirstRunTaskMode) => void;
-  /** Open the new-task composer for this Project. It creates no thread by itself. */
+  /** Opens a draft. No folder or thread is created here. */
   readonly onStartThread: (input: {
     readonly mode: FirstRunTaskMode;
-    readonly projectId: ProjectId;
+    readonly projectId: ProjectId | undefined;
     readonly prompt?: string;
   }) => void;
 }
 
 /**
- * Octant's first-run surface.
- *
- * It exists to get a new user from a clean launch to a real task without a
- * hidden prerequisite. Up to four setup steps — providers, a Project folder, a
- * model, the mode new threads start in — then a readiness view that reports provider, Project, and a
- * mode-valid model separately, and one primary action, Start a thread, that
- * opens the new-thread composer in that Project. Every step can be walked past;
- * the handoff does not invent readiness they skipped.
+ * A usable provider and model open the draft choices directly. Providers,
+ * Project and Model remain accessible without walking through them in order.
  *
  * Answers are recorded as they are made, so quitting mid-way keeps what was
  * already chosen; only the first-run *outcome* is recorded at the end.
@@ -161,17 +164,13 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   const [capabilitiesDismissed, setCapabilitiesDismissed] = useState(false);
   const hostPlatform = useHostPlatform();
   const { controller } = props;
-  const [step, setStep] = useState<FirstRunStepId>("providers");
-  const [passedSteps, setPassedSteps] = useState<ReadonlySet<FirstRunStepId>>(() => new Set());
+  const [selectedStep, setSelectedStep] = useState<FirstRunStepId | undefined>(
+    props.capabilities?.computerUse?.setupPending === true ? "first-thread" : undefined,
+  );
   const [chosenMode, setChosenMode] = useState<PermissionMode>();
-  const [modeRecorded, setModeRecorded] = useState(false);
-  const [modeRefused, setModeRefused] = useState(false);
   // Off until the person answers: first run is where the question is asked,
   // so nothing earlier can have turned checks on.
   const [updateChecksAllowed, setUpdateChecksAllowed] = useState(false);
-  const [handoffOpen, setHandoffOpen] = useState(
-    props.capabilities?.computerUse?.setupPending === true,
-  );
   const dataFolderMove = useDataFolderMove(props.dataFolder, controller.visible);
   const [dataFolderOpen, setDataFolderOpen] = useState(false);
   const [dataFolderAnswered, setDataFolderAnswered] = useState(false);
@@ -198,7 +197,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     ...projectsForMode(props.projects, "code"),
     ...(props.workEnabled ? projectsForMode(props.projects, "work") : []),
   ];
-  const selectedFolder = folders.find((project) => project.id === chosenProjectId) ?? folders[0];
+  const selectedFolder =
+    folders.find((project) => project.id === chosenProjectId) ??
+    (props.allowNoProject ? undefined : folders[0]);
   const mode: FirstRunTaskMode = selectedFolder?.type === "work" ? "work" : "code";
 
   // A folder chosen through Project create arrives as a new Project while this
@@ -211,7 +212,8 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     const added = projectsForMode(props.projects, "code").find(
       (project) => !known.has(String(project.id)),
     );
-    if (added !== undefined) setChosenProjectId(added.id);
+    if (added !== undefined && (selectedStep === "project" || !props.allowNoProject))
+      setChosenProjectId(added.id);
   }
 
   // A move relaunches Octant before first run is answered, and the folder it
@@ -225,10 +227,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     if (
       dataFolderMove.state.status === "available" &&
       dataFolderMove.state.previous !== undefined &&
-      step === "providers" &&
-      passedSteps.size === 0
+      selectedStep === undefined
     ) {
-      setHandoffOpen(true);
+      setSelectedStep("first-thread");
       setDataFolderOpen(true);
     }
   }
@@ -243,6 +244,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
         providerOverall: props.readiness.overall,
         providerHeadline: props.readiness.headline,
         projects: props.projects,
+        allowNoProject: props.allowNoProject,
         preferredProjectId: chosenProjectId,
         groups: modeGroups,
         ...(modeModel === undefined ? {} : { preferredDefault: modeModel }),
@@ -253,10 +255,16 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       modeModel,
       chosenProjectId,
       props.projects,
+      props.allowNoProject,
       props.readiness.headline,
       props.readiness.overall,
     ],
   );
+
+  const step = firstRunStep(selectedStep, handoff.model !== undefined);
+  const handoffOpen = step === "first-thread";
+  // When a rescan empties the picker, stay on Providers even when it fills again.
+  if (selectedStep === "model" && step === "providers") setSelectedStep(step);
 
   const prompt =
     firstTask &&
@@ -284,15 +292,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     };
   }, [handoffOpen, handoff.primary, mode, prompt]);
 
-  // A rescan or a trip to Settings can withdraw the last usable model while
-  // its step is open. Return to the workspace choice without writing a default.
-  if (step === "model" && handoff.model === undefined) setStep("project");
-
   // The dialog is one scroller shared by every step, so a step opened after a
   // long one started scrolled past its own header.
   useLayoutEffect(() => {
     body.current?.scrollTo?.({ top: 0, behavior: "instant" });
-  }, [step, handoffOpen]);
+  }, [step]);
 
   const selectedModel =
     modeModel !== undefined &&
@@ -300,20 +304,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     modeModel.modelId === handoff.model.modelId
       ? modeModel
       : undefined;
-  const steps = buildFirstRunSteps({
-    current: handoffOpen ? undefined : step,
-    passed: passedSteps,
-    hostPlatform,
-    providersReady: props.readiness.overall === "ready",
-    projectReady: handoff.project !== undefined,
-    modelAvailable: handoff.model !== undefined,
-    modelChosen: selectedModel !== undefined,
-    modeChosen: modeRecorded && !modeRefused,
-  });
-  const currentStepIndex = Math.max(
-    0,
-    steps.findIndex((descriptor) => descriptor.id === step),
-  );
+  const steps = buildFirstRunSteps(hostPlatform, handoff.model !== undefined);
 
   // Enabling a provider is an answer like any other, so first run waits for
   // it before recording its outcome; a discarded promise let the wizard close
@@ -374,33 +365,21 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       : (group?.appManagedTools ?? "unknown");
   const autoSupported =
     modeProviderId !== undefined && props.autoSupportedFor?.(modeProviderId) === true;
-  const permissionMode: PermissionMode = chosenMode ?? (autoSupported ? "auto" : "ask-first");
+  const permissionMode: PermissionMode =
+    chosenMode === "auto" && !autoSupported
+      ? "ask-first"
+      : (chosenMode ?? (autoSupported ? "auto" : "ask-first"));
 
-  /** The pre-selected mode is an answer too, so leaving the step records it. */
   function recordMode(mode: PermissionMode) {
-    const write = props.onSetDefaultMode;
-    if (write === undefined) return;
-    setModeRecorded(true);
-    setModeRefused(false);
-    const landed = write(mode).catch(() => false);
-    void landed.then((accepted) => setModeRefused(!accepted));
-    track(landed);
+    if (!props.onSetDefaultMode) return;
+    setChosenMode(mode);
+    track(props.onSetDefaultMode(mode));
   }
 
   function goTo(target: FirstRunStepId) {
     if (importingProjects) return;
-    setFirstTask(undefined);
-    if (step === "mode" && !modeRecorded) recordMode(permissionMode);
-    // Going back, or opening a step from the readiness view, moves past nothing.
-    if (!handoffOpen && FIRST_RUN_STEP_IDS.indexOf(target) > FIRST_RUN_STEP_IDS.indexOf(step)) {
-      markPassed(step);
-    }
-    setHandoffOpen(false);
-    setStep(target);
-  }
-
-  function markPassed(passed: FirstRunStepId) {
-    setPassedSteps((current) => new Set(current).add(passed));
+    if (target !== step) setFirstTask(undefined);
+    setSelectedStep(target);
   }
 
   // The outcome is recorded last, and only once every answer has been
@@ -413,18 +392,17 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   // long as the host kept refusing, with no way out and no reason given.
   function finish() {
     if (importingProjects) return;
-    if (!handoffOpen) {
-      setHandoffOpen(true);
-      return;
-    }
     const primary = handoff.primary;
     if (primary.kind === "setup") {
       openSetup(primary.target);
       return;
     }
+    // Only Start accepts the visible default. Skip never changes permissions.
+    if (permissionMode !== chosenMode) recordMode(permissionMode);
     void resolveWith(() => {
       const draft = currentDraft.current;
-      if (draft?.projectId !== primary.projectId || draft.mode !== mode) return;
+      if (draft === undefined || draft.projectId !== primary.projectId || draft.mode !== mode)
+        return;
       controller.complete();
       props.onStartThread(draft);
     });
@@ -460,31 +438,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     props.onCreateProject("code");
   }
 
-  // Setting up a provider is the providers step's answer: coming back from it
-  // continues at the next step rather than on the one that sent the person away.
-  function continuePastProviders() {
-    if (handoffOpen || step !== "providers") return;
-    markPassed("providers");
-    setStep("project");
-  }
-
   function leaveForProviderSettings() {
     openSetup("providers");
-    continuePastProviders();
-  }
-
-  const back = steps[currentStepIndex - 1]?.id;
-  const forward = steps[currentStepIndex + 1]?.id;
-  // Your first thread is the last step, counted with the others.
-  const stepCount = steps.length + 1;
-
-  function openHandoff() {
-    if (importingProjects) return;
-    if (!handoffOpen) {
-      if (step === "mode" && !modeRecorded) recordMode(permissionMode);
-      markPassed(step);
-    }
-    setHandoffOpen(true);
+    goTo("first-thread");
   }
 
   return (
@@ -507,49 +463,29 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             </span>
           </h2>
           <ol className="first-run__rail-list">
-            {steps.map((descriptor, index) => (
-              <li key={descriptor.id}>
-                <OctantButton
-                  aria-current={descriptor.progress === "current" ? "step" : undefined}
-                  className="first-run__rail-step"
-                  data-progress={descriptor.progress}
-                  disabled={importingProjects}
-                  onClick={() => goTo(descriptor.id)}
-                  type="button"
-                  variant={descriptor.progress === "current" ? "secondary" : "ghost"}
-                >
-                  <span className="first-run__rail-marker" aria-hidden>
-                    {descriptor.progress === "completed" ? (
-                      <Check size={12} weight="fill" />
-                    ) : (
-                      String(index + 1)
-                    )}
-                  </span>
-                  <span className="first-run__rail-title">{descriptor.title}</span>
-                  <span className="sr-only">{descriptor.summary}</span>
-                  {descriptor.progress === "completed" ? (
-                    <span className="sr-only">Configured</span>
-                  ) : null}
-                </OctantButton>
-              </li>
-            ))}
-            <li>
-              <OctantButton
-                aria-current={handoffOpen ? "step" : undefined}
-                className="first-run__rail-step"
-                data-progress={handoffOpen ? "current" : "pending"}
-                disabled={importingProjects}
-                onClick={openHandoff}
-                type="button"
-                variant={handoffOpen ? "secondary" : "ghost"}
-              >
-                <span className="first-run__rail-marker" aria-hidden>
-                  {String(stepCount)}
-                </span>
-                <span className="first-run__rail-title">First thread</span>
-                <span className="sr-only">What your first thread starts with.</span>
-              </OctantButton>
-            </li>
+            {steps.map((descriptor) => {
+              const Icon = SECTION_ICON[descriptor.id];
+              const current = descriptor.id === step;
+              return (
+                <li key={descriptor.id}>
+                  <OctantButton
+                    aria-current={current ? "page" : undefined}
+                    aria-label={`${descriptor.title} ${descriptor.summary}`}
+                    className="first-run__rail-step"
+                    data-progress={current ? "current" : "pending"}
+                    disabled={importingProjects}
+                    onClick={() => goTo(descriptor.id)}
+                    type="button"
+                    variant={current ? "secondary" : "ghost"}
+                  >
+                    <span className="first-run__rail-marker" aria-hidden>
+                      <Icon size={16} />
+                    </span>
+                    <span className="first-run__rail-title">{descriptor.title}</span>
+                  </OctantButton>
+                </li>
+              );
+            })}
           </ol>
           <svg
             className="first-run__landscape"
@@ -569,17 +505,31 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           </svg>
         </nav>
 
-        <div className="first-run__panel">
+        <div
+          className="first-run__panel"
+          onFocusCapture={(event) => {
+            // A late provider probe can choose the initial page until a person
+            // works in it. Keep an open account form or setup choice in place.
+            if (selectedStep === undefined && event.target !== stepHeading.current)
+              setSelectedStep(step);
+          }}
+        >
           <header className="first-run__step-header">
             <h3 className="first-run__step-title" ref={stepHeading} tabIndex={-1}>
-              {handoffOpen ? "Your first thread" : STEP_HEADING[step]}
+              {STEP_HEADING[step]}
             </h3>
-            <span className="first-run__step-count">
-              Step {String(handoffOpen ? stepCount : currentStepIndex + 1)} of {String(stepCount)}
-            </span>
           </header>
           {handoffOpen ? (
             <FirstRunReadinessStep
+              permissions={
+                handoff.model !== undefined && props.onSetDefaultMode ? (
+                  <FirstRunModeStep
+                    autoSupported={autoSupported}
+                    onSelect={recordMode}
+                    value={permissionMode}
+                  />
+                ) : null
+              }
               options={
                 <>
                   {props.appearance && <FirstRunAppearance {...props.appearance} track={track} />}
@@ -649,6 +599,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               }
               handoff={handoff}
               onSetup={openSetup}
+              onChange={goTo}
               updateChecks={
                 props.onSetUpdateChecks === undefined
                   ? undefined
@@ -675,12 +626,12 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             </FirstRunReadinessStep>
           ) : null}
 
-          {handoffOpen || step !== "providers" ? null : (
+          {step !== "providers" ? null : (
             <FirstRunProviderStep
               setup={props.providerSetup}
               onOpenProviderSettings={leaveForProviderSettings}
               onSetupClosed={() => {
-                if (props.readiness.overall === "ready") continuePastProviders();
+                if (props.readiness.overall === "ready") goTo("first-thread");
               }}
               onRescan={props.onRescan}
               readiness={props.readiness}
@@ -702,8 +653,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             />
           )}
 
-          {handoffOpen || step !== "project" ? null : (
+          {step !== "project" ? null : (
             <FirstRunProjectStep
+              allowNoProject={props.allowNoProject}
               mode={mode}
               onChooseFolder={() => openSetup("project")}
               onImportingChange={setImportingProjects}
@@ -716,18 +668,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             />
           )}
 
-          {handoffOpen || step !== "mode" ? null : (
-            <FirstRunModeStep
-              autoSupported={autoSupported}
-              onSelect={(mode) => {
-                setChosenMode(mode);
-                recordMode(mode);
-              }}
-              value={permissionMode}
-            />
-          )}
-
-          {handoffOpen || step !== "model" ? null : (
+          {step !== "model" ? null : (
             <FirstRunModelStep
               ariaLabel="Model for new threads"
               groups={modeGroups}
@@ -764,29 +705,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           does.
         </OctantAlert>
       )}
-      {/* Outside the scroller, so Back, Skip setup and Continue stay in view
-          on a step taller than the dialog. */}
+      {/* Keep the actions visible while optional setup scrolls. */}
       <footer className="first-run__actions">
         <div className="first-run__buttons" data-handoff={handoffOpen || undefined}>
-          {handoffOpen || back !== undefined ? (
-            <OctantButton
-              className="first-run__back"
-              disabled={importingProjects}
-              onClick={() => {
-                if (importingProjects) return;
-                if (handoffOpen) {
-                  setFirstTask(undefined);
-                  setHandoffOpen(false);
-                  return;
-                }
-                if (back !== undefined) goTo(back);
-              }}
-              type="button"
-              variant="outline"
-            >
-              <ArrowLeft aria-hidden="true" size={16} /> Back
-            </OctantButton>
-          ) : null}
           <OctantButton
             data-launch-control="setup"
             disabled={busy || blocked || importingProjects}
@@ -807,14 +728,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           ) : (
             <OctantButton
               disabled={importingProjects}
-              onClick={() => {
-                if (importingProjects) return;
-                if (forward !== undefined) {
-                  goTo(forward);
-                  return;
-                }
-                openHandoff();
-              }}
+              onClick={() => goTo("first-thread")}
               type="button"
               // Until a provider is ready, setting one up is this step's lead.
               variant={

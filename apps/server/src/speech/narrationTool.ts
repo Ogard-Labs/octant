@@ -100,7 +100,7 @@ export class ThreadNarration {
         const allowed = () =>
           signal?.aborted !== true && input.posture() !== "refuse" && input.allowed();
         if (input.posture() === "refuse") {
-          return { status: "refused", reason: "Plan mode cannot create audio files." };
+          return { status: "refused", reason: "Plan access cannot create audio files." };
         }
         if (!allowed()) {
           return { status: "refused", reason: "Narration is unavailable for this turn." };
@@ -143,7 +143,7 @@ export class ThreadNarration {
 
         const posture = input.posture();
         if (posture === "refuse") {
-          return { status: "refused", reason: "Plan mode cannot create audio files." };
+          return { status: "refused", reason: "Plan access cannot create audio files." };
         }
         if (!(await current(true))) {
           return {

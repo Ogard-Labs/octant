@@ -79,6 +79,7 @@ const PICTURE_PROPERTIES = [
   "stroke-linecap",
   "stroke-linejoin",
   "stroke-opacity",
+  "paint-order",
   "opacity",
   "font-family",
   "font-size",
