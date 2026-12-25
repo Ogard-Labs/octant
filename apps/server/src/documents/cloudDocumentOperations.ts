@@ -562,18 +562,25 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     if (authorizeDispatch && !(await boundedOperation(() => authorizeDispatch(operationId))))
       return finish(change, refused);
     if (!request.authorized()) return finish(change, refused);
+    let hasDispatched: (() => boolean) | undefined;
     const receipt = await boundedOperation((signal) =>
       adapter.write(
         {
           ...request,
           edit: copyEdit(change.edit),
           authorized: () => !signal.aborted && request.authorized(),
+          observeDispatch: (check) => {
+            hasDispatched = check;
+          },
         },
         signal,
       ),
     );
     try {
-      if (!request.authorized()) return finish(change, unconfirmed);
+      // A timeout aborts the adapter before we inspect its dispatch state.
+      // Release both claims only with positive proof that no write could have left.
+      if (!receipt || !request.authorized())
+        return finish(change, hasDispatched?.() === false ? refused : unconfirmed);
       const result = await verify(scope, ref, request.target, change, receipt, request.authorized);
       return finish(change, result, receipt);
     } catch {

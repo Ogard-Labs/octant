@@ -92,6 +92,8 @@ export type CloudDocumentMutation = {
   readonly edit: CloudDocumentEdit;
   /** Recheck after any provider wait and immediately before the actual commit. */
   readonly authorized: () => boolean;
+  /** Register a live dispatch check only if abort prevents any later send. */
+  readonly observeDispatch?: (hasDispatched: () => boolean) => void;
 } & (
   | {
       readonly kind: "replace";
