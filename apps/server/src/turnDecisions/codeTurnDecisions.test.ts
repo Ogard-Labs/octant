@@ -10,7 +10,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
-import { DecisionHistory, type DecisionHistoryRead } from "./decisionHistory";
+import { DecisionHistory, decisionKey, type DecisionHistoryRead } from "./decisionHistory";
 import { CodeTurnDecisions } from "./codeTurnDecisions";
 
 const now = "2026-10-09T09:00:00.000Z";
@@ -131,6 +131,40 @@ describe("Code turn decisions", () => {
     expect(sources.replay).not.toHaveBeenCalled();
   });
 
+  it("keeps older unanswered Code choices visible after a quiet routine and honors resolutions and rewinds", () => {
+    const { sources } = fixture({ message: [decisionBlock], newerTurn: "completed" });
+    const rewound = new Set<string>();
+    const decisions = new CodeTurnDecisions({ ...sources, rewoundTurnIds: () => rewound });
+    const history = new DecisionHistory();
+    const resolved = new Set<string>();
+    const clear = () =>
+      history.clearForSettlement(
+        (read) => decisions.historyForThread(thread(), read),
+        (key) => resolved.has(key),
+      );
+    expect(decisions.forThread(thread())).toBeUndefined();
+    expect(clear()).toBe(false);
+    resolved.add(decisionKey("code", threadId, asking));
+    expect(clear()).toBe(true);
+    resolved.clear();
+    rewound.add(asking);
+    expect(clear()).toBe(true);
+  });
+
+  it("refuses quiet settlement when an earlier Code reply cannot be read", () => {
+    const { decisions } = fixture({
+      message: [decisionBlock],
+      newerTurn: "completed",
+      unreadable: true,
+    });
+    expect(
+      new DecisionHistory().clearForSettlement(
+        (read) => decisions.historyForThread(thread(), read),
+        () => false,
+      ),
+    ).toBe(false);
+  });
+
   it("keeps older asks and excludes private reasoning from suggested questions", async () => {
     const question = "Should I update the guide?";
     const { decisions } = fixture({
@@ -223,7 +257,7 @@ function fixture(options: {
   readonly message: ReadonlyArray<string>;
   readonly reasoning?: string;
   readonly thread?: Partial<Record<string, unknown>>;
-  readonly newerTurn?: "running";
+  readonly newerTurn?: "running" | "completed";
   readonly unreadable?: boolean;
   readonly admitted?: boolean;
   /** The model the turn recorded at its start; the turn records none when null. */
@@ -304,8 +338,12 @@ function fixture(options: {
     threads: vi.fn(async () => [thread(options.thread)]),
     admitsTurn: vi.fn(async () => options.admitted ?? true),
     runtimeWorks: vi.fn(() => works),
-    replay: vi.fn((input: { readonly afterCursor: number }) =>
-      frames.filter((frame) => frame.cursor > input.afterCursor),
+    replay: vi.fn((input: { readonly afterCursor: number; readonly operationId: string }) =>
+      frames.filter(
+        (frame) =>
+          frame.cursor > input.afterCursor &&
+          (input.operationId === asking || frame.event.kind !== "provider-content"),
+      ),
     ),
     readEvidence: vi.fn((content: CodeEvidenceReference) =>
       options.unreadable === true ? undefined : texts.get(String(content.contentId)),

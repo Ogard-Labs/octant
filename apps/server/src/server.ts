@@ -845,6 +845,7 @@ export function startOctantServer(
     });
     installRememberComputerUseApp(shellService);
     const {
+      decisionAttention,
       runningWorkTurnAccess,
       runningWorkTurnSandbox,
       runningWorkTurns,
@@ -2893,6 +2894,7 @@ export function startOctantServer(
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
+      decisionResolved: decisionAttention.resolved,
       workflowEngine: scriptedWorkflowEngine,
       codeRepository,
       windowHoldsProject,
@@ -2992,6 +2994,7 @@ export function startOctantServer(
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
+      decisionAttention,
       scriptedWorkflowQuestions: (reader) =>
         scriptedWorkflowEngine?.service.questions(reader) ?? [],
       threadReadPositionService,

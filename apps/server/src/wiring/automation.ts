@@ -103,7 +103,8 @@ import type { CoordinatorService } from "../coordinator/coordinatorService";
 import type { PlaybookService } from "../playbook/playbookService";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import type { CodeTurnDecisions } from "../turnDecisions/codeTurnDecisions";
-import { workTurnDecision } from "../turnDecisions/workTurnDecisions";
+import { workTurnDecision, workTurnDecisionHistory } from "../turnDecisions/workTurnDecisions";
+import { DecisionHistory } from "../turnDecisions/decisionHistory";
 import type { WorkRequestService } from "../work/workRequestService";
 import type { ThreadRoutineDraftInput } from "../automation/threadRoutineDraft";
 import {
@@ -238,8 +239,8 @@ export type AutomationDependencies = {
   /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
-  readonly codeTurnDecisions?: Pick<CodeTurnDecisions, "forThread"> &
-    Partial<Pick<CodeTurnDecisions, "replyOf">>;
+  readonly decisionResolved: (key: string) => boolean;
+  readonly codeTurnDecisions?: Pick<CodeTurnDecisions, "forThread" | "historyForThread">;
   readonly isCodeThreadFollowUpOpen?: CodeRuntimeWiring["isCodeThreadFollowUpOpen"];
   readonly observeWorkThreadRuntime?: WorkWiring["observeWorkThreadRuntime"];
   readonly threadAwaitsHarnessQuestion?: (threadId: string) => boolean;
@@ -569,11 +570,15 @@ export function wireAutomation(deps: AutomationDependencies) {
     preferences: automationNotificationPreferencesStore,
     delivery: automationNotificationDelivery,
   });
-  const readFinishWaitTarget = (input: {
-    readonly threadId: string;
-    readonly mode: AutomationMode;
-    readonly projectId: string;
-  }): ThreadFinishTargetFacts => {
+  const quietDecisions = new DecisionHistory();
+  const readFinishWaitTarget = (
+    input: {
+      readonly threadId: string;
+      readonly mode: AutomationMode;
+      readonly projectId: string;
+    },
+    checkDecisionHistory = false,
+  ): ThreadFinishTargetFacts => {
     const queued =
       deps.threadMessageQueue?.hasQueued(
         decodeThreadMessageQueueScope({ mode: input.mode, threadId: input.threadId }),
@@ -664,7 +669,12 @@ export function wireAutomation(deps: AutomationDependencies) {
         deps.workRequestService
           ?.listForThread(thread.projectId, thread.id)
           .some((request) => request.status === "pending") === true;
-      const pendingDecision = workTurnDecision(thread, turns) !== undefined;
+      const pendingDecision = checkDecisionHistory
+        ? !quietDecisions.clearForSettlement(
+            (history) => workTurnDecisionHistory(thread, turns, history),
+            deps.decisionResolved,
+          )
+        : workTurnDecision(thread, turns) !== undefined;
       const doneAt = thread.markedDoneAt ?? thread.completedAt;
       return {
         kind: "present",
@@ -719,7 +729,12 @@ export function wireAutomation(deps: AutomationDependencies) {
       projectId: String(thread.projectId),
       working: liveTurns.read(String(thread.id)) !== undefined,
       hasOpenRequest: deps.codeTurnAwaitsPerson?.(String(thread.id)) === true || harnessWaiting,
-      hasPendingDecision: deps.codeTurnDecisions?.forThread(thread) !== undefined,
+      hasPendingDecision: checkDecisionHistory
+        ? !quietDecisions.clearForSettlement(
+            (history) => deps.codeTurnDecisions?.historyForThread(thread, history),
+            deps.decisionResolved,
+          )
+        : deps.codeTurnDecisions?.forThread(thread) !== undefined,
       hasQueuedMessage: queued,
       done: doneAt !== undefined,
       ...(doneAt === undefined ? {} : { doneAt }),
@@ -1182,7 +1197,17 @@ export function wireAutomation(deps: AutomationDependencies) {
     );
     if (turn === undefined) return undefined;
     const prompt = codeEvidence.read(turn.prompt);
-    return prompt === undefined ? undefined : { thread, turn, prompt };
+    if (prompt === undefined) return undefined;
+    const runtimeState =
+      run.definitionSnapshot.quietWhenNothingToDo === true && turn.status === "completed"
+        ? persistence
+            .readCodeRuntimeWorks(threadId)
+            .find(
+              ({ work }) =>
+                work.kind === "provider-turn" && String(work.id) === String(turn.operationId),
+            )?.work.state
+        : undefined;
+    return { thread, turn, prompt, runtimeState };
   }
   function routineEventActivity(definition: {
     readonly id: AutomationRun["automationId"];
@@ -1700,7 +1725,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         liveTurns.hasQuestion(threadId)
       )
         return false;
-      const facts = readFinishWaitTarget({ threadId, mode, projectId: String(projectId) });
+      const facts = readFinishWaitTarget({ threadId, mode, projectId: String(projectId) }, true);
       const turnId = mode === "work" ? automationWorkTurnId(run) : automationCodeOperationId(run);
       if (!quietRoutineTargetIsClear(facts, turnId)) return false;
       if (mode === "work") {
@@ -1723,8 +1748,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         latest?.work.state !== "completed" ||
         String(latest.work.id) !== String(operationId) ||
         deps.isCodeThreadFollowUpOpen?.(id) !== false ||
-        codeThreadKeptForOpenPullRequest(threadId) ||
-        deps.codeTurnDecisions?.replyOf?.(id, operationId) === undefined
+        codeThreadKeptForOpenPullRequest(threadId)
       )
         return false;
       return codeService.settleQuietRoutineThread(id, run.claimedAt);

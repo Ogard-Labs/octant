@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   deriveAutomationOccurrenceKey,
   decodeAutomationThreadDefinition,
+  decodeAutomationId,
   decodeCodeThread,
   CodeConversationTurn,
   decodeChatSubmissionId,
@@ -42,6 +43,7 @@ import {
   automationChatSubmissionId,
   automationRunIdForOccurrence,
   automationCodeOperationId,
+  automationWorkTurnId,
 } from "./automationRunIdentity";
 import { automationCodeEvidenceFromText } from "./automationCodeDispatchPort";
 import { AutomationSchedulerService } from "./automationSchedulerService";
@@ -940,7 +942,8 @@ describe("AutomationDispatchService", () => {
     session.connection.close();
   });
 
-  it.each(["clean", "missing", "changed"])("checks Code evidence (%s)", async (evidence) => {
+  const observations = ["clean", "missing", "changed", "missing runtime"];
+  it.each(observations)("checks Code evidence (%s)", async (evidence) => {
     const session = openSession();
     const definition = codeDefinition({ quietWhenNothingToDo: true });
     const run = claimQueuedRun(session, definition);
@@ -1001,6 +1004,7 @@ describe("AutomationDispatchService", () => {
     reportResult(session, run, "nothing-to-do");
     const settle = vi.fn(() => true);
     const notify = vi.fn();
+    let runtimeState: "running" | "completed" | undefined = "running";
     let prompt = "Different retained task";
     const scheduler = new AutomationSchedulerService({
       store: session.store,
@@ -1009,7 +1013,7 @@ describe("AutomationDispatchService", () => {
       now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
       settleQuietRun: settle,
       onRunStatusChanged: notify,
-      readCodeTurn: () => ({ thread, turn, prompt }),
+      readCodeTurn: () => ({ thread, turn, prompt, runtimeState }),
     });
     scheduler.runPass();
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
@@ -1031,6 +1035,17 @@ describe("AutomationDispatchService", () => {
             },
           }),
     };
+    // A periodic pass sees the final provider message while Code still
+    // awaits cleanup. It must leave the completion available to the runtime.
+    scheduler.runPass();
+    expect(session.projection.activeRun(definition.id)?.id).toBe(run.id);
+    expect(notify).toHaveBeenCalledOnce();
+    expect(settle).not.toHaveBeenCalled();
+    runtimeState = evidence === "missing runtime" ? undefined : "completed";
+    const threadAlert = vi.fn();
+    expect(scheduler.holdThreadCompletion(thread.id, operationId, threadAlert)).toBe(true);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(threadAlert).toHaveBeenCalledTimes(evidence === "clean" ? 0 : 1);
     scheduler.runPass();
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("completed");
     expect(session.projection.activeRun(definition.id)).toBeUndefined();
@@ -3166,6 +3181,57 @@ describe("recurring routines in their own thread", () => {
       },
     };
   }
+
+  it("holds the exact quiet completion when two routines claimed together continue the same thread", async () => {
+    const h = harness(inThreadDefinition({ quietWhenNothingToDo: true }));
+    const { store, projection } = h.session;
+    try {
+      const other = inThreadDefinition({
+        id: decodeAutomationId(nextUuid()),
+        quietWhenNothingToDo: true,
+      });
+      store.appendDefinitionCreated({ automation: other });
+      const [firstId, secondId] = h.pass().claimedRunIds;
+      if (firstId === undefined || secondId === undefined) throw new Error("Expected two claims");
+      const first = projection.getThreadRun(firstId);
+      const second = projection.getThreadRun(secondId);
+      if (!first || !second) throw new Error("Missing claims");
+      expect(first.createdAt).toBe(second.createdAt);
+      await h.dispatcher.dispatchNow(first.automationId, first.id);
+      h.settle(first.id);
+      await h.dispatcher.dispatchNow(second.automationId, second.id);
+      reportResult(h.session, second, "nothing-to-do");
+      expect(hydrateAutomationProjection({ store, projection })).toBe("ok");
+      expect(projection.getThreadRun(first.id)).toMatchObject({
+        threadId: ORIGIN,
+        lifecycle: "completed",
+      });
+      expect(projection.getThreadRun(second.id)).toMatchObject({
+        threadId: ORIGIN,
+        lifecycle: "running",
+      });
+      const scheduler = new AutomationSchedulerService({
+        store,
+        projection,
+        dispatch: { offer: () => undefined },
+        settleQuietRun: () => true,
+        now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
+      });
+      const alert = vi.fn();
+      expect(scheduler.holdThreadCompletion(ORIGIN, automationWorkTurnId(first), alert)).toBe(
+        false,
+      );
+      expect(scheduler.holdThreadCompletion(ORIGIN, automationWorkTurnId(second), alert)).toBe(
+        true,
+      );
+      expect(alert).not.toHaveBeenCalled();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      // No turn reader here. Unknown evidence must release the held alert.
+      expect(alert).toHaveBeenCalledOnce();
+    } finally {
+      h.session.connection.close();
+    }
+  });
 
   it("sends each occurrence as a new turn in the origin thread and creates no thread", async () => {
     const h = harness();

@@ -19,6 +19,7 @@ import {
   type ChatSubmissionId,
   type ChatThreadId,
   type CodeConversationTurn,
+  type CodeRuntimeWork,
   type CodeThread,
   type ProjectId,
   type UtcTimestamp,
@@ -146,6 +147,8 @@ export interface AutomationSchedulerServiceOptions {
     | {
         readonly thread: CodeThread;
         readonly turn: CodeConversationTurn;
+        /** The matching provider turn's runtime work outlives its final transcript frame. */
+        readonly runtimeState?: CodeRuntimeWork["state"] | undefined;
         readonly prompt: string;
       }
     | undefined;
@@ -541,14 +544,18 @@ export class AutomationSchedulerService {
    */
   holdThreadCompletion(threadId: string, turnId: string, deliver: () => void): boolean {
     if (this.#settleQuietRun === undefined) return false;
-    const run = this.#projection.runForThread(threadId);
-    if (run === undefined || !quietResult(run) || !isAutomationRunLifecycleActive(run.lifecycle))
-      return false;
-    const expected =
-      run.definitionSnapshot.mode === "work"
-        ? automationWorkTurnId(run)
-        : automationCodeOperationId(run);
-    if (turnId !== String(expected)) return false;
+    // Claims in the same pass share createdAt, even for different routines
+    // continuing one thread. Match the dispatched turn before choosing a run.
+    const run = this.#projection.runForThread(threadId, (candidate) => {
+      if (!isAutomationRunLifecycleActive(candidate.lifecycle) || !quietResult(candidate))
+        return false;
+      const expected =
+        candidate.definitionSnapshot.mode === "work"
+          ? automationWorkTurnId(candidate)
+          : automationCodeOperationId(candidate);
+      return turnId === String(expected);
+    });
+    if (run === undefined) return false;
     if (this.#heldCompletions.has(run.id)) return true;
     const hold = { settled: false };
     this.#heldCompletions.set(run.id, hold);
@@ -656,7 +663,13 @@ export class AutomationSchedulerService {
     )
       return;
     const lifecycle = turn.status === "incomplete" ? "running" : turn.status;
+    // Code journals provider completion before cleanup. A cleanup failure
+    // can still replace it with waiting. Leave this run observable until
+    // its own runtime work ends and the completion alert can be held.
+    if (lifecycle === "completed" && quietResult(run) && observed.runtimeState === "running")
+      return;
     const unchanged =
+      observed.runtimeState === "completed" &&
       turn.failure === undefined &&
       turn.changedFiles?.truncated === false &&
       turn.changedFiles.total === 0 &&
