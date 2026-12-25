@@ -313,17 +313,32 @@ export function CodeProjectWork(props: {
           await dispatchCodeTurnPrompt(props.client, target, message, { typedByPerson: true });
         }
       : undefined);
+  const hasActiveOwnerCoordinator = (workerId: CodeThreadId): boolean => {
+    const ownerId = byId.get(workerId)?.coordinatorThreadId;
+    if (ownerId === undefined) return false;
+    if (ownerId === conversationId) return true;
+    const ownerSummary = byId.get(ownerId);
+    return ownerSummary !== undefined && ownerSummary.coordinator === true;
+  };
+  const reviewCoordinatorFor = (workerId: CodeThreadId): CodeThread | undefined => {
+    if (!hasActiveOwnerCoordinator(workerId)) return undefined;
+    const ownerId = byId.get(workerId)?.coordinatorThreadId;
+    if (ownerId === undefined) return undefined;
+    return props.codeThreads?.find(
+      (candidate) => String(candidate.id) === String(ownerId) && candidate.lifecycle === "active",
+    );
+  };
   const requestReview =
     props.onRequestReview ??
     (props.codeThreads !== undefined
       ? async (workerId: CodeThreadId, title: string) => {
-          const conversation = props.codeThreads?.find(
-            (candidate) => String(candidate.id) === String(props.conversationId),
-          );
-          if (conversation === undefined) return;
+          const owner = reviewCoordinatorFor(workerId);
+          if (owner === undefined) {
+            throw new Error("This worker's coordinator is unavailable to start a review.");
+          }
           await dispatchCodeTurnPrompt(
             props.client,
-            conversation,
+            owner,
             `Start a cross-provider Reviewer worker reviewing "${String(workerId)}@${String(props.projectId)}" for "${title}" and report findings back here.`,
           );
         }
@@ -497,7 +512,10 @@ export function CodeProjectWork(props: {
                 requestReview !== undefined &&
                 worker !== undefined &&
                 worker.executing !== true &&
-                report.state === "completed";
+                report.state === "completed" &&
+                (props.onRequestReview !== undefined
+                  ? hasActiveOwnerCoordinator(report.workerId)
+                  : reviewCoordinatorFor(report.workerId) !== undefined);
               const diffParts: string[] = [];
               if (report.evidence?.changedFiles !== undefined && report.evidence.changedFiles > 0) {
                 diffParts.push(

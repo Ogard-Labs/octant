@@ -2193,6 +2193,78 @@ describe("coordinator playbook runs", () => {
     ).toBe(true);
   });
 
+  it("reuses the existing queued staged start when replayed with the same deterministic assignmentId", async () => {
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    const replayAssignmentId = "90000000-0000-4000-8000-000000000099";
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+    });
+    h.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorOpenWorkerLimit: 2,
+    } as unknown as CodeSettings;
+    h.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, {
+        coordinator: true,
+        coordinatorBounds: { startsPerHour: 1 },
+      }),
+    );
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        createdAt: "2026-11-10T09:00:00.000Z",
+      }),
+    );
+    h.states.set(WORKER, "working");
+
+    const call = {
+      ...startCall({
+        title: "Staged replay worker",
+        prompt: "Wait for prerequisite.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+      assignmentId: replayAssignmentId,
+    };
+    const first = await h.service.start(call);
+    expect(first.isError).toBe(false);
+    expect(first.result).toMatchObject({ status: "queued" });
+    expect(openStaged.size).toBe(1);
+
+    // Replaying the same assignmentId while the single hourly and open-worker slots are
+    // already held reuses the original queued start instead of duplicating or refusing it.
+    const replayed = await h.service.start(call);
+    expect(replayed.isError).toBe(false);
+    expect(replayed.result).toEqual(first.result);
+    expect(openStaged.size).toBe(1);
+  });
+
   it("retains a staged start in durable storage until worker creation finishes and recovers idempotently after restart", async () => {
     const openStaged = new Map<string, QueuedCoordinatorStart>();
     let releaseFirstCreate: (() => void) | undefined;

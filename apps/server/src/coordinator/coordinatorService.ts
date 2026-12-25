@@ -661,6 +661,33 @@ export class CoordinatorService {
             ? refusedAnswer("policy", "This assignment was declined.")
             : { result: { status: "proposed", proposalId: proposal.id }, isError: false };
       }
+      const queued =
+        dispatchingStagedStartId !== undefined
+          ? undefined
+          : this.#openStagedFor(input.callerThreadId).find(
+              (entry) =>
+                entry.assignmentId === input.assignmentId &&
+                entry.projectId === String(caller.projectId),
+            );
+      if (queued !== undefined) {
+        const pendingIds = queued.after.filter((id) => {
+          const dependency = this.#ports.readThread(id);
+          return (
+            dependency === undefined ||
+            (dependency.completedAt === undefined && dependency.lifecycle !== "archived")
+          );
+        });
+        return {
+          result: {
+            status: "queued",
+            stagedStartId: queued.stagedStartId,
+            waitingFor: (pendingIds.length > 0 ? pendingIds : queued.after).map(
+              (id) => `${id}@${String(caller.projectId)}`,
+            ),
+          },
+          isError: false,
+        };
+      }
     }
     const settings = this.#ports.readSettings();
     const now = this.#ports.now();

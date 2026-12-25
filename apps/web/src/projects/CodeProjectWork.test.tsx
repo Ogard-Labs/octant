@@ -408,4 +408,108 @@ describe("the Project report", () => {
       "Keep this draft on refusal.",
     );
   });
+
+  it("routes review requests to the worker's owning coordinator and hides review for former coordinators", async () => {
+    const { props, worker } = await projectReportFixture();
+    const { threads } = await props.client.bootstrap();
+    const otherCoordinatorId =
+      "10000000-0000-4000-8000-000000000088" as typeof props.conversationId;
+    const formerCoordinatorId =
+      "10000000-0000-4000-8000-000000000089" as typeof props.conversationId;
+    const formerWorkerId = "10000000-0000-4000-8000-000000000090" as typeof worker.threadId;
+    const baseThread = threads[0]!;
+    const codeThreads = [
+      ...threads,
+      { ...baseThread, id: otherCoordinatorId, title: "Focused coordinator", coordinator: true },
+      {
+        ...baseThread,
+        id: formerCoordinatorId,
+        title: "Former coordinator",
+        coordinator: undefined,
+      },
+      {
+        ...baseThread,
+        id: formerWorkerId,
+        title: "Former worker",
+        coordinatorThreadId: formerCoordinatorId,
+      },
+    ];
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [
+        decodeCodeProjectReport({
+          workerId: worker.threadId,
+          operationId: "00000000-0000-4000-8000-000000000041",
+          sequence: 41,
+          reportedAt: "2026-11-10T00:05:00.000Z",
+          title: worker.title,
+          state: "completed",
+          summary: "Finished under focused coordinator.",
+        }),
+        decodeCodeProjectReport({
+          workerId: formerWorkerId,
+          operationId: "00000000-0000-4000-8000-000000000042",
+          sequence: 42,
+          reportedAt: "2026-11-10T00:04:00.000Z",
+          title: "Former worker",
+          state: "completed",
+          summary: "Finished under former coordinator.",
+        }),
+      ],
+    });
+    const putEvidence = vi.fn().mockResolvedValue({
+      contentId: "60000000-0000-4000-8000-000000000041",
+      digest: "a".repeat(64),
+      byteLength: 42,
+    });
+    const executeOperation = vi.fn().mockResolvedValue({
+      kind: "provider-turn-state",
+      operationId: "70000000-0000-4000-8000-000000000041",
+      state: "running",
+    });
+    const client = { ...props.client, putEvidence, executeOperation } as typeof props.client;
+
+    render(
+      <CodeProjectWork
+        {...props}
+        client={client}
+        codeThreads={codeThreads}
+        threads={[
+          {
+            ...worker,
+            threadId: otherCoordinatorId,
+            title: "Focused coordinator",
+            coordinator: true,
+            coordinatorThreadId: undefined,
+          },
+          {
+            ...worker,
+            threadId: formerCoordinatorId,
+            title: "Former coordinator",
+            coordinator: false,
+            coordinatorThreadId: undefined,
+          },
+          { ...worker, coordinatorThreadId: otherCoordinatorId },
+          {
+            ...worker,
+            threadId: formerWorkerId,
+            title: "Former worker",
+            coordinatorThreadId: formerCoordinatorId,
+          },
+        ]}
+      />,
+    );
+
+    expect(await screen.findByText("Finished under focused coordinator.")).toBeVisible();
+    const reviewButtons = screen.getAllByRole("button", { name: "Request review" });
+    // Only the report under the active owning coordinator offers Request review.
+    expect(reviewButtons).toHaveLength(1);
+    fireEvent.click(reviewButtons[0]!);
+    await waitFor(() => expect(executeOperation).toHaveBeenCalledTimes(1));
+    expect(executeOperation.mock.calls[0]?.[0]).toMatchObject({
+      kind: "start-provider-turn",
+      threadId: otherCoordinatorId,
+    });
+    expect(putEvidence).toHaveBeenCalledWith(otherCoordinatorId, expect.any(String));
+  });
 });
