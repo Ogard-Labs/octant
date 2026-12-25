@@ -487,8 +487,10 @@ out.
   Waking the app, learning a new address or changing networks leaves the
   refusal in place. The person can try again. If the phone cannot reach the
   computer during that attempt, automatic retries stay off for that pairing
-  until the computer accepts it. Reconnecting never repeats a write whose
-  answer was lost.
+  until the computer accepts it. Locking the phone closes live connections.
+  During the same app run, unlocking keeps the refusal for the same pairing.
+  The phone forgets the refusal on removal or replacement of that pairing.
+  Reconnecting never repeats a write whose answer was lost.
 - **A computer away from its own address stays reachable.** A laptop that starts
   on another network has no address to listen on. Remote access stays on and
   waits for it, so the laptop is reached through Connect meanwhile, and listens

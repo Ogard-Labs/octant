@@ -34,6 +34,11 @@ import {
 /** Connecting/resume label until the remote hello supplies the host's name. */
 const UNKNOWN_REMOTE_HOST_DISPLAY_NAME = "Remote host";
 
+const REFUSAL_REASONS = {
+  incompatible: "Remote protocol is incompatible.",
+  unauthorized: "Remote device is not authorized.",
+} as const;
+
 export type RemoteSessionBridgeState =
   | { readonly kind: "idle" }
   | { readonly kind: "connecting"; readonly hostId: string; readonly displayName: string }
@@ -69,6 +74,8 @@ export type RemoteSessionBridgeState =
     };
 
 export interface RemoteSessionBridgeOptions {
+  /** Preserve a refusal when reopening the same pairing without retaining its session. */
+  readonly previousRefusal?: keyof typeof REFUSAL_REASONS;
   readonly fetch?: typeof globalThis.fetch;
   readonly webBuildVersion?: string;
   readonly deviceKeyStore?: RemoteDeviceKeyStore;
@@ -148,7 +155,10 @@ export function createRemoteSessionBridge(
       ? options.requestTimeoutMs
       : DEFAULT_HELLO_TIMEOUT_MS;
 
-  let state: RemoteSessionBridgeState = { kind: "idle" };
+  let state: RemoteSessionBridgeState =
+    options.previousRefusal === undefined
+      ? { kind: "idle" }
+      : { kind: options.previousRefusal, reason: REFUSAL_REASONS[options.previousRefusal] };
   let activeConnection: RemoteConnection | undefined;
   let unsubscribeActiveConnection: (() => void) | undefined;
   let activeDeviceKeyId: string | undefined;
@@ -212,9 +222,8 @@ export function createRemoteSessionBridge(
       case "reconnecting":
         return { kind: "reconnecting", ...facts };
       case "incompatible":
-        return { kind: "incompatible", reason: "Remote protocol is incompatible.", ...facts };
       case "unauthorized":
-        return { kind: "unauthorized", reason: "Remote device is not authorized.", ...facts };
+        return { kind: connectionState, reason: REFUSAL_REASONS[connectionState], ...facts };
       case "unavailable":
         return { kind: "unavailable", reason: "Remote host is unavailable.", ...facts };
       case "disconnected":

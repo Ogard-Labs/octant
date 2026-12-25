@@ -152,7 +152,8 @@ export function createConnectionSupervisor(
     }
     cancelPendingRetry();
     try {
-      if (options.bridge.connection() === undefined) {
+      // A refused renewal can leave a connection without any device identity.
+      if (refusal !== undefined || options.bridge.connection() === undefined) {
         options.bridge.resume(options.origin);
       } else {
         options.bridge.reconnect();

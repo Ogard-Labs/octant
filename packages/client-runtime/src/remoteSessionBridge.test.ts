@@ -367,6 +367,30 @@ describe("RemoteSessionBridge", () => {
     },
   );
 
+  it("resumes the saved pairing on the first manual retry after an in-place renewal refusal", async () => {
+    const config = { revoked: false };
+    const { bridge, server } = await resumePairedDevice(config);
+    await waitUntil(() => bridge.getState().kind === "ready");
+    const supervisor = createConnectionSupervisor({ bridge, origin: ORIGIN });
+    supervisor.start();
+    try {
+      config.revoked = true;
+      await expect(bridge.connection()?.refresh()).rejects.toMatchObject({
+        category: "unauthorized",
+      });
+      expect(supervisor.status().kind).toBe("blocked");
+      expect(bridge.connection()?.deviceIdentity()).toBeUndefined();
+      config.revoked = false;
+      vi.mocked(server.fetch).mockClear();
+      supervisor.retryNow();
+      await vi.waitFor(() => expect(server.fetch).toHaveBeenCalled());
+      await waitUntil(() => supervisor.status().kind === "connected");
+    } finally {
+      supervisor.stop();
+      bridge.disconnect();
+    }
+  });
+
   it("refuses a host whose hello signature does not verify and keeps the pairing", async () => {
     const forger = createTestHostKey();
     const { server, pairingStore, deviceKeyId, bridge } = await resumePairedDevice({
