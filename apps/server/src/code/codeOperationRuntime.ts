@@ -1,3 +1,8 @@
+import {
+  acquireGithubLaunch,
+  githubLaunchFailure,
+  projectGithubLaunch,
+} from "../github/projectGithubLaunch";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
@@ -160,10 +165,7 @@ import { shieldCallFromProviderRequest } from "@octant/domain/shield-judge-polic
 import type { ShieldReviewPort } from "../shield/octantShield";
 import { Effect } from "effect";
 import type { GithubProfileRef } from "@octant/contracts";
-import {
-  GITHUB_LOGIN_UNAVAILABLE,
-  type ProjectGithubAccounts,
-} from "../github/projectGithubAccounts";
+import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import {
   DEFAULT_PROVIDER_OWN_CHANNELS,
   providerSwitchesApply,
@@ -1950,16 +1952,11 @@ export function createCodeOperationRuntime(
   const terminalProcessPort = options.terminalProcessPort ?? new TerminalProcessPort();
   const terminal = new TerminalService({
     port: terminalProcessPort,
-    githubLaunch: async (projectId) => {
-      const project = options.readProject?.(projectId);
-      if (project?.type !== "code" || !project.githubProfile) return undefined;
-      const launch = await options.githubAccounts?.launch(
-        project.githubProfile,
-        AbortSignal.timeout(12_000),
-      );
-      if (!launch) throw new Error(GITHUB_LOGIN_UNAVAILABLE);
-      return launch;
-    },
+    githubLaunch: (projectId) =>
+      projectGithubLaunch(() => {
+        const project = options.readProject?.(projectId);
+        return project?.type === "code" ? project.githubProfile : undefined;
+      }, options.githubAccounts)(new AbortController().signal),
     inheritedEnvironment: options.inheritedEnvironment ?? process.env,
     credentials: {
       resolve: async (reference) => {
@@ -9898,27 +9895,27 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               // start uses; it is the host's, never the driver's.
               const { credentialPosture, ...driverInput } = acquireInput;
               const profile = active.githubProfile;
+              // Host-owned conversations choose their shell at command time.
+              const prepare =
+                profile &&
+                providerSwitchesApply(active.driver.kind, credentialPosture) &&
+                active.driver.conversationOwnership === "provider" &&
+                driverInput.serverPlacement === undefined
+                  ? projectGithubLaunch(
+                      () => {
+                        const project = this.#options.readProject?.(active.thread.projectId);
+                        return project?.type === "code" ? project.githubProfile : undefined;
+                      },
+                      this.#options.githubAccounts,
+                      profile,
+                    )
+                  : undefined;
               const open =
-                profile === undefined ||
-                !providerSwitchesApply(active.driver.kind, credentialPosture) ||
-                active.driver.conversationOwnership !== "provider" ||
-                driverInput.serverPlacement !== undefined
+                prepare === undefined
                   ? active.driver.acquire(driverInput)
-                  : Effect.acquireRelease(
-                      Effect.promise(async (signal) =>
-                        this.#options.githubAccounts?.launch(
-                          profile,
-                          AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
-                        ),
-                      ),
-                      (launch) => Effect.sync(() => launch?.cleanup()),
-                    ).pipe(
+                  : acquireGithubLaunch(prepare).pipe(
                       Effect.flatMap((launch): ReturnType<ProviderDriver["acquire"]> => {
-                        if (!launch)
-                          return Effect.fail({
-                            category: "unavailable" as const,
-                            message: GITHUB_LOGIN_UNAVAILABLE,
-                          });
+                        if (!launch) return Effect.fail(githubLaunchFailure);
                         return withProviderOwnChannels(active.driver, () => ({
                           ...(this.#options.githubProviderChannels?.(active.driver.kind) ??
                             DEFAULT_PROVIDER_OWN_CHANNELS),
@@ -9945,6 +9942,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                       active.sessionTerms,
                       credentialPosture,
                       active.runtimeTurn,
+                      prepare && Effect.scoped(Effect.asVoid(acquireGithubLaunch(prepare))),
                     )
               ).pipe(
                 Effect.tap((connection) =>

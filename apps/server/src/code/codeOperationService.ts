@@ -1,3 +1,4 @@
+import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import {
   cleanedUpWorktreeSentence,
   type CleanedUpWorktreeStanding,
@@ -5721,7 +5722,10 @@ export class CodeOperationService {
         } catch (error) {
           this.#terminalOwners.delete(command.terminalId);
           this.#options.terminalBrowserGrants?.abandon(command.terminalId);
-          if (error instanceof ServerTerminalRefusalError) {
+          if (
+            error instanceof ProjectGithubLoginUnavailable ||
+            error instanceof ServerTerminalRefusalError
+          ) {
             return this.#failed(command.operationId, "unavailable", error.message);
           }
           // A host without bubblewrap refuses every terminal. The person can

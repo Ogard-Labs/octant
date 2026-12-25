@@ -1,3 +1,4 @@
+import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectId } from "@octant/contracts";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { delimiter, win32 } from "node:path";
@@ -181,6 +182,7 @@ interface TerminalServiceOptions {
     | {
         readonly github: { readonly host: string; readonly configDirectory: string };
         readonly cleanup: () => void;
+        readonly current?: () => boolean;
       }
     | undefined
   >;
@@ -311,6 +313,11 @@ export class TerminalService {
         return await this.#launchSerialized(
           {
             ...request,
+            admit: () => {
+              if (request.admit?.() === false) return false;
+              if (launch.current?.() === false) throw new ProjectGithubLoginUnavailable();
+              return true;
+            },
             onClosed: async () => {
               launch.cleanup();
               await request.onClosed?.();

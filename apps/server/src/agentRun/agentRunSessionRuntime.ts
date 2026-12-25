@@ -1,4 +1,10 @@
 import {
+  acquireGithubLaunch,
+  githubLaunchFailure,
+  type PrepareGithubLaunch,
+} from "../github/projectGithubLaunch";
+import { DEFAULT_PROVIDER_OWN_CHANNELS } from "../providers/providerOwnChannels";
+import {
   activeSandboxPolicy,
   beginSandboxTurn,
   outsideSandboxToolCall,
@@ -50,6 +56,7 @@ import {
 import { LEAD_STEER_PREFIX, MAX_STEER_DELIVERED_LENGTH } from "./agentRunDelegation";
 import type {
   ProviderConnection,
+  ProviderOwnChannels,
   ProviderDriver,
   ProviderRuntimeScratch,
 } from "@octant/provider-sdk/driver";
@@ -272,6 +279,10 @@ export interface AgentRunSessionInteractions {
 }
 
 export interface AgentRunSessionRuntimeOptions {
+  readonly githubLaunch?: (run: AgentRun) => PrepareGithubLaunch;
+  readonly githubProviderChannels?: (
+    kind: ProviderDriver["kind"],
+  ) => ProviderOwnChannels | undefined;
   /**
    * Strict for the child's session, resolved from its parent thread: a helper
    * of a thread outside Strict runs as that thread's own provider does, and a
@@ -1233,6 +1244,8 @@ export function createAgentRunSessionRuntime(
             requireResumeCursor: options.supportsResume?.(target.providerInstanceId) === true,
             timeoutMs: workingTimeLimitMs,
             strict: safeStrict(options, run),
+            githubLaunch: options.githubLaunch,
+            githubProviderChannels: options.githubProviderChannels,
             shutdownTimeoutMs,
             shutdown,
             onTextDelta: options.onTextDelta,
@@ -1633,6 +1646,8 @@ interface ManagedSessionInput {
   readonly interactions: AgentRunSessionRuntimeOptions["interactions"];
   /** See {@link AgentRunSessionRuntimeOptions.strict}. */
   readonly strict: boolean;
+  readonly githubLaunch: AgentRunSessionRuntimeOptions["githubLaunch"];
+  readonly githubProviderChannels: AgentRunSessionRuntimeOptions["githubProviderChannels"];
   /** See {@link AgentRunSessionRuntimeOptions.asksSecretQuestions}. */
   readonly asksSecretQuestions: boolean;
   readonly onConnectionReady: (
@@ -1986,6 +2001,17 @@ function runSessionTurn(
       );
     const sandboxPolicy = sandboxTurn?.selection;
     const runtimeScratch = yield* Effect.promise(input.runtimeScratch);
+    // Child runs have their own process scope, including on a continuation.
+    // Native commands select at shell launch instead of widening the model's environment.
+    const github =
+      sandboxMode === "code" &&
+      input.run.workspaceReceipt.kind === "code-worktree" &&
+      !input.strict &&
+      !sandboxPolicy &&
+      input.driver.conversationOwnership === "provider" &&
+      input.githubLaunch
+        ? yield* acquireGithubLaunch(input.githubLaunch(input.run))
+        : undefined;
     input.onSessionReady();
     const connection = yield* input.driver
       .acquire({
@@ -2021,6 +2047,15 @@ function runSessionTurn(
       }),
     );
 
+    if (github && !github.current()) return yield* Effect.fail(githubLaunchFailure);
+    const ownChannels = github
+      ? {
+          ownChannels: {
+            ...(input.githubProviderChannels?.(input.driver.kind) ?? DEFAULT_PROVIDER_OWN_CHANNELS),
+            github: github.github,
+          },
+        }
+      : {};
     const startup =
       input.resumeCursor === undefined
         ? connection.start({
@@ -2033,6 +2068,7 @@ function runSessionTurn(
             // may widen it, and no parent-thread policy is consulted.
             executionPolicy: input.authority.executionPolicy,
             strict: input.strict,
+            ...ownChannels,
             // Under Strict every approval a helper gets holds for that one
             // call. Outside it the person's answer is kept as their
             // persistence setting says, as on the parent thread.
@@ -2050,6 +2086,7 @@ function runSessionTurn(
               : { modelOptionValues: input.modelOptionValues }),
             executionPolicy: input.authority.executionPolicy,
             strict: input.strict,
+            ...ownChannels,
             ...(input.strict ? { answersOncePerCall: true } : {}),
             ...(sandboxPolicy === undefined ? {} : { fullAccessSandbox: true }),
             ...(input.asksSecretQuestions ? { asksSecretQuestions: true } : {}),

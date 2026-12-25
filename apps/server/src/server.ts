@@ -594,6 +594,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      projectGithubAccounts: () => projectGithubAccounts,
       workCoordinatorProjection,
       threadRuntimeScratch,
       hostDrain,
@@ -1134,6 +1135,7 @@ export function startOctantServer(
       observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      projectGithubAccounts,
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,

@@ -20,8 +20,10 @@ describe("TerminalService", () => {
         }),
     };
     const cleanup = vi.fn();
+    const current = vi.fn(() => true);
     const githubLaunch = vi.fn(async () => ({
       github: { host: "github.com", configDirectory: "/isolated" },
+      current,
       cleanup,
     }));
     const service = new TerminalService({
@@ -61,6 +63,10 @@ describe("TerminalService", () => {
       "authority changed",
     );
     expect(githubLaunch).toHaveBeenCalledTimes(2);
+    current.mockReturnValue(false);
+    await expect(service.launch({ ...request, terminalId: "stale" })).rejects.toThrow("signed out");
+    expect(port.start).toHaveBeenCalledTimes(2);
+    expect(cleanup).toHaveBeenCalledTimes(3);
   });
 
   it("keeps the shell a terminal launched with and a run's command still running, until it is launched again", async () => {

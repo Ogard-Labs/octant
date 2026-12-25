@@ -1,3 +1,4 @@
+import { projectGithubLaunch } from "../github/projectGithubLaunch";
 import { decodeConversationInputManifest } from "@octant/contracts/conversation-inputs";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -697,6 +698,60 @@ describe("createAgentRunSessionRuntime", () => {
       kind: "completed",
       responseText: "Hello world\nline 2",
     });
+  });
+
+  it("scopes a Code helper to the selected login, releases it on stop, and refuses a signed-out launch before acquiring the driver", async () => {
+    const run = agentRun({
+      workspaceReceipt: {
+        kind: "code-worktree",
+        mode: "code",
+        projectId: "88888888-8888-4888-8888-888888888888" as never,
+        checkoutRoot: "/repo",
+        worktreeRoot: "/child",
+        verified: true,
+      },
+    });
+    const profile = { host: "github.com", login: "work" };
+    const github = { host: profile.host, configDirectory: "/private/selected" };
+    const cleanup = vi.fn();
+    const launch = vi.fn(async () => ({ github, cleanup }));
+    const startChild = (strict: boolean) => {
+      const provider = fakeProvider();
+      const runtime = createAgentRunSessionRuntime(
+        runtimeOptions(provider, {
+          strict: () => strict,
+          verifyCodeWorkspace: async () => ({ status: "verified", identity: "child" }),
+          githubLaunch: () => projectGithubLaunch(() => profile, { launch }),
+          githubProviderChannels: () => ({ telemetry: true, selfUpdate: false }),
+        }),
+      );
+      return { provider, outcome: settled(runtime.start(run)) };
+    };
+    const first = startChild(false);
+    await vi.waitFor(() => expect(first.provider.turns.length).toBe(1));
+    expect(launch).toHaveBeenCalledWith(profile, expect.any(AbortSignal));
+    expect(first.provider.starts[0]).toMatchObject({
+      ownChannels: { github, telemetry: true, selfUpdate: false },
+    });
+    expect(cleanup).not.toHaveBeenCalled();
+    await first.provider.emit({ kind: "text-delta", sessionId, text: "Done", occurredAt: now });
+    await first.provider.emit({ kind: "completed", sessionId });
+    await expect(first.outcome).resolves.toMatchObject({ kind: "completed" });
+    expect(cleanup).toHaveBeenCalledOnce();
+    launch.mockRejectedValueOnce(new Error("private diagnostic"));
+    const signedOut = startChild(false);
+    await expect(signedOut.outcome).resolves.toMatchObject({
+      kind: "failed",
+      failure: { category: "unavailable", message: expect.stringContaining("signed out") },
+    });
+    expect(signedOut.provider.acquired).toHaveLength(0);
+    const strict = startChild(true);
+    await vi.waitFor(() => expect(strict.provider.turns.length).toBe(1));
+    expect(strict.provider.starts[0]).not.toHaveProperty("ownChannels.github");
+    expect(launch).toHaveBeenCalledTimes(2);
+    await strict.provider.emit({ kind: "text-delta", sessionId, text: "Done", occurredAt: now });
+    await strict.provider.emit({ kind: "completed", sessionId });
+    await expect(strict.outcome).resolves.toMatchObject({ kind: "completed" });
   });
 
   it("does not report running for a child whose workspace cannot be verified", async () => {
@@ -2730,9 +2785,13 @@ describe("durable child provider identity", () => {
     connection.close();
   });
 
-  it.each(["chat", "code"] as const)(
-    "continues the same %s child session after runtime restart without replaying its original task",
-    async (mode) => {
+  it.each([
+    ["chat", true],
+    ["code", true],
+    ["code", false],
+  ] as const)(
+    "continues the same %s child session after runtime restart without replaying its original task (Strict %s)",
+    async (mode, strict) => {
       const path = databasePath();
       let connection = openSqlite(path);
       applyMigrations(connection, MIGRATIONS, () => now);
@@ -2772,10 +2831,15 @@ describe("durable child provider identity", () => {
       connection.close();
       connection = openSqlite(path);
       const restored = new AgentRunSessionStore({ connection, getById: () => run });
+      const github = { host: "github.com", configDirectory: "/private/resumed" };
+      const launch = vi.fn(async () => ({ github, cleanup: vi.fn() }));
       const second = createAgentRunSessionRuntime(
         runtimeOptions(provider, {
           sessionStore: restored.sessions,
           supportsResume: () => true,
+          strict: () => strict,
+          githubLaunch: () =>
+            projectGithubLaunch(() => ({ host: github.host, login: "work" }), { launch }),
           resolveModelOptionValues: () => modelOptionValues,
           verifyCodeWorkspace: async () => ({ status: "verified", identity: "original-directory" }),
         }),
@@ -2804,10 +2868,13 @@ describe("durable child provider identity", () => {
           sessionId,
           resumeCursor: recorded?.resumeCursor,
           modelOptionValues,
-          strict: true,
-          answersOncePerCall: true,
+          strict,
+          ...(strict
+            ? { answersOncePerCall: true }
+            : { ownChannels: expect.objectContaining({ github }) }),
         }),
       ]);
+      expect(launch).toHaveBeenCalledTimes(strict ? 0 : 1);
       expect(provider.turns[1]?.prompt).toBe("Add the regression evidence");
       expect(provider.turns[1]?.context).toEqual([]);
       await second.stop(run.id);

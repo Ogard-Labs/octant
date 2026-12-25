@@ -973,9 +973,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     named keys out): a script or a test the agent runs calls those services
     as it does from the person's shell. A saved
     [Project GitHub login](pull-requests.md) takes precedence in new local
-    Code provider sessions that inherit the host environment and in new
-    local Project and thread terminals. Replace inherited GitHub host,
-    repository, configuration and token overrides with the verified
+    Code provider sessions that inherit the host environment, including
+    delegated sessions, and in new local Project and thread terminals.
+    Verify the login again before reusing a provider process. Native Code
+    agents verify the login for each unconfined local shell command. Replace
+    inherited GitHub host, repository, configuration and token overrides with the verified
     `GH_HOST` and a temporary token-free `GH_CONFIG_DIR`. Release the
     directory with the process or on failed launch. A different login
     requires a new session. A launch that needs the selector stops if it

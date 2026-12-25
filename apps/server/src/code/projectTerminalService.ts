@@ -1,3 +1,4 @@
+import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import { win32 } from "node:path";
 import type { ChildWorktreeSourceService } from "./childWorktreeSourceService";
 import { prepareProjectTerminalProtections } from "./projectTerminalProtections";
@@ -1468,6 +1469,8 @@ export class ProjectTerminalService {
           undefined,
           device?.actor,
         );
+      if (error instanceof ProjectGithubLoginUnavailable)
+        return refused("unavailable", error.message);
       console.warn(
         `Octant Project terminal could not start: ${error instanceof Error ? error.message : String(error)}`,
       );
