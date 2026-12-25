@@ -7460,7 +7460,10 @@ describe("CodeOperationRuntime", () => {
         observedAt: now,
       }),
     });
-    const observe = vi.spyOn(WorkTurnFileObserver.prototype, "observe").mockReturnValue({ finish });
+    const observe = vi.spyOn(WorkTurnFileObserver.prototype, "observe").mockReturnValue({
+      finish,
+      finishQuietly: vi.fn(async () => undefined),
+    });
     try {
       const startOperation = operationId(27);
       await fixture.runtime.execute(windowId, {
