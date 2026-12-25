@@ -329,10 +329,13 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   // seamlessly through PlaceSplitHost's calibrated veil; overlaid drawers stay
   // opaque so stage text cannot bleed behind them.
   const translucentSidebar = hasPicture && !props.sidebar.overlays;
+  // The sidebar and trailing controls always start at y = 0 behind the status
+  // bar (any demo/mock banner sits inside the stage column), so they always
+  // clear the top safe area directly.
   const topInset = workbenchTopInset({
     insetsTop: insets.top,
     height,
-    isMock: environment.kind === "mock",
+    isMock: false,
     isIos: Platform.OS === "ios",
   });
   const sidebarTheme = useMemo(

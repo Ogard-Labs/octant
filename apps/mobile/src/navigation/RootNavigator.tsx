@@ -161,6 +161,12 @@ export interface RootNavigatorProps {
   /** Bumped when Android opens bare `octant://share`. */
   readonly pendingShareSignal?: number | undefined;
   readonly onShareSignalConsumed?: (() => void) | undefined;
+  /**
+   * Optional demo/mock banner rendered at the top of the wide stage column so
+   * the docked sidebar, its divider hairline, and the trailing controls extend
+   * unbroken all the way to the top edge (`y = 0`).
+   */
+  readonly stageBanner?: ReactNode | undefined;
 }
 
 type PadStageParams = MobileStackParams & { readonly stageRoot: undefined };
@@ -925,6 +931,7 @@ function PadShell(props: {
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
   readonly page: string | undefined;
+  readonly stageBanner?: ReactNode | undefined;
 }) {
   const shell = useShell();
   const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
@@ -1046,7 +1053,7 @@ function PadShell(props: {
   const topInset = workbenchTopInset({
     insetsTop: insets.top,
     height,
-    isMock: environment.kind === "mock",
+    isMock: props.stageBanner !== undefined || environment.kind === "mock",
     isIos: Platform.OS === "ios",
   });
   const stageBar = useMemo<StageBarControls>(
@@ -1154,6 +1161,7 @@ function PadShell(props: {
           showInspector={showInspector && !conversationOnly}
           sidebarOpen={stageBar.sidebarOpen}
           sidebar={sidebar}
+          stageBanner={props.stageBanner}
           stageState={stageState}
           width={props.width}
         />
@@ -1202,6 +1210,7 @@ function PadShellInner(props: {
   readonly searchFocusNonce: number;
   readonly inspector: ReactNode;
   readonly showInspector: boolean;
+  readonly stageBanner?: ReactNode | undefined;
   readonly stageState: PadStageState;
 }) {
   const dispatchShortcut = useKeyboardShortcutDispatch();
@@ -1237,7 +1246,18 @@ function PadShellInner(props: {
             showInspector={props.showInspector}
             sidebarOpen={props.sidebarOpen}
             sidebar={props.sidebar}
-            stage={<PadStageStack />}
+            stage={
+              props.stageBanner === undefined ? (
+                <PadStageStack />
+              ) : (
+                <View style={styles.fill}>
+                  {props.stageBanner}
+                  <View style={styles.fill}>
+                    <PadStageStack />
+                  </View>
+                </View>
+              )
+            }
             width={props.width}
           />
         </PadStageContext.Provider>
@@ -2048,6 +2068,7 @@ function MobileNavigator(
                         openPullRequest={padPullRequest}
                         openThread={padThread}
                         page={padPage}
+                        stageBanner={props.stageBanner}
                         width={width}
                       />
                     ) : (

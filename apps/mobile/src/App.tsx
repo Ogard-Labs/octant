@@ -135,45 +135,46 @@ function ThemedShell(props: {
     [colors, hasPicture, rootGround, topStripBackground],
   );
 
+  const mockBanner =
+    props.mockScenario === undefined ? undefined : (
+      <SafeAreaView edges={["top"]} style={wide ? undefined : styles.mockBannerSafeArea}>
+        <View accessibilityRole="text" style={styles.mockBannerWrap}>
+          <LiquidGlassSurface
+            contentStyle={styles.mockBanner}
+            interactive
+            radius={999}
+            testID="mobile-mock-banner"
+          >
+            <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
+              {props.onLeaveDemo === undefined
+                ? `Mock data · ${props.mockScenario.label}`
+                : "Offline demo · sample data"}
+            </Text>
+            {props.onLeaveDemo === undefined ? null : (
+              <Pressable
+                accessibilityRole="button"
+                onPress={props.onLeaveDemo}
+                style={styles.demoLeave}
+                testID="mobile-demo-leave"
+              >
+                <Text maxFontSizeMultiplier={1.3} style={[styles.mockBannerText, styles.demoExit]}>
+                  Leave demo
+                </Text>
+              </Pressable>
+            )}
+          </LiquidGlassSurface>
+        </View>
+      </SafeAreaView>
+    );
+
   const shellContent = (
     <View style={styles.safeArea}>
       <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
-      {props.mockScenario !== undefined ? (
-        <SafeAreaView edges={["top"]} style={styles.mockBannerSafeArea}>
-          <View accessibilityRole="text" style={styles.mockBannerWrap}>
-            <LiquidGlassSurface
-              contentStyle={styles.mockBanner}
-              interactive
-              radius={999}
-              testID="mobile-mock-banner"
-            >
-              <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
-                {props.onLeaveDemo === undefined
-                  ? `Mock data · ${props.mockScenario.label}`
-                  : "Offline demo · sample data"}
-              </Text>
-              {props.onLeaveDemo === undefined ? null : (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={props.onLeaveDemo}
-                  style={styles.demoLeave}
-                  testID="mobile-demo-leave"
-                >
-                  <Text
-                    maxFontSizeMultiplier={1.3}
-                    style={[styles.mockBannerText, styles.demoExit]}
-                  >
-                    Leave demo
-                  </Text>
-                </Pressable>
-              )}
-            </LiquidGlassSurface>
-          </View>
-        </SafeAreaView>
-      ) : null}
+      {wide ? null : mockBanner}
       <RootNavigator
         unlockLocation={props.unlockLocation}
         onDeepLinkConsumed={props.onDeepLinkConsumed}
+        {...(wide && mockBanner !== undefined ? { stageBanner: mockBanner } : {})}
         {...(props.pendingDeepLinkRow === undefined
           ? {}
           : { pendingDeepLinkRow: props.pendingDeepLinkRow })}
