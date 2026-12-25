@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
+import { supportsMergeTreeStrategy } from "./gitCheckoutFixture.test-support";
 import { GitObservationPort, type GitObservation } from "./gitObservationPort";
 import {
   GITHUB_PULL_REQUEST_TEMPLATE_PATHS,
@@ -100,6 +101,25 @@ describe("GitObservationPort", () => {
       ],
     });
     expect(await preview(first, second, conflict)).toEqual({ kind: "conflict", step: 3 });
+    const repair = (step: number, ...commits: string[]) =>
+      port.previewBranchOrder(linked, base, commits, signal, { step, favor: "ours" });
+    expect(await repair(1, first, conflict)).toBeUndefined();
+    expect(await repair(2, first, first, conflict)).toBeUndefined();
+    expect(await repair(3, first, conflict, second)).toEqual({ kind: "conflict", step: 2 });
+    if (supportsMergeTreeStrategy(options.gitExecutable)) {
+      const clean = await preview(first, second, third);
+      if (clean?.kind !== "checked") throw new Error("Expected a clean order");
+      expect(await repair(2, first, conflict, conflict, second, third)).toEqual({
+        kind: "resolved",
+        resolution: { step: 2, favor: "ours" },
+        steps: [
+          clean.steps[0],
+          { state: "clean", commit: conflict, tree: firstTree, dependsOn: [] },
+          { state: "included", commit: conflict, dependsOn: [] },
+          ...clean.steps.slice(1),
+        ],
+      });
+    }
     expect(await preview(first, "0".repeat(40))).toBeUndefined();
     expect(allObjectNames(root)).toEqual(objects);
     expect(gitOutput(root, "show-ref")).toBe(refs);
@@ -109,6 +129,46 @@ describe("GitObservationPort", () => {
     for (const [launch] of prepare.mock.calls) expect(launch.networkEgress).toBe("none");
     expect(gitOutput(root, "status", "--porcelain")).toBe("");
   });
+
+  it.each(["cancelled", "truncated", "conflict", "unavailable"])(
+    "never advances past a %s resolution even when Git prints a tree",
+    async (outcome) => {
+      const root = createRepository();
+      const base = gitOutput(root, "rev-parse", "HEAD").trim();
+      const controller = new AbortController();
+      const tree = "d".repeat(40);
+      const commands: string[] = [];
+      const port = recordingPort(
+        () => {},
+        (args) => {
+          if (args.includes("merge-base")) return { exitCode: 0, stdout: base };
+          if (args.includes("commit-tree")) commands.push("commit-tree");
+          if (!args.includes("merge-tree")) return undefined;
+          if (!args.includes("-Xtheirs")) {
+            commands.push("conflict");
+            return { exitCode: 1, stdout: tree + "\0shared\0" };
+          }
+          commands.push("resolution");
+          if (outcome === "cancelled") controller.abort();
+          const stdout = tree + "\0";
+          if (outcome === "truncated") return { exitCode: 0, stdout, truncatedStdout: stdout };
+          return {
+            exitCode: outcome === "conflict" ? 1 : outcome === "unavailable" ? 129 : 0,
+            stdout,
+          };
+        },
+      );
+      const result = await port.previewBranchOrder(
+        root,
+        base,
+        ["a".repeat(40), "b".repeat(40)],
+        controller.signal,
+        { step: 1, favor: "theirs" },
+      );
+      expect(result).toEqual(outcome === "conflict" ? { kind: "conflict", step: 1 } : undefined);
+      expect(commands).toEqual(["conflict", "resolution"]);
+    },
+  );
 
   it.each(["cancelled", "truncated"])(
     "discards a %s order even when Git has printed a result tree",

@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   decodeCodeRelativePath,
   decodeCodeCheckoutIdentity,
@@ -7,13 +10,17 @@ import {
   decodeWindowId,
 } from "@octant/contracts";
 import {
+  type CodeBranchPreview,
   decodeCodeBranchPreview,
   decodeCodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
 import { assessBranchIntegrationProgress, type BranchIntegrationProgress } from "@octant/domain";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { boardBranchConflicts } from "./boardBranchConflicts";
 import { previewBoardBranches, reviewBoardBranches } from "./boardBranchPreview";
+import { supportsMergeTreeStrategy } from "./gitCheckoutFixture.test-support";
+import { GitObservationPort } from "./gitObservationPort";
 
 const id = (number: number) => `10000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 const now = "2026-07-20T22:00:00.000Z";
@@ -104,7 +111,251 @@ function fixture() {
   return { access, resolve, current, observeIntegrationSource, previewBranchOrder };
 }
 
+const gitExecutable = "/usr/bin/git";
+
+function conflictingBranches(format: string) {
+  const { root, confinement, temporaryDirectory } = createFakeSandboxConfinement();
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const git = (branch: string, ...args: string[]) =>
+    execFileSync(gitExecutable, ["-C", join(root, branch), ...args], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_OPTIONAL_LOCKS: "0",
+      },
+    }).trim();
+  for (const dir of ["main", "expected"])
+    git(".", "init", "-q", "--initial-branch=main", `--object-format=${format}`, dir);
+  git("main", "config", "user.name", "Octant Test");
+  git("main", "config", "user.email", "test@octant.local");
+  const edit = (dir: string, branch: string) => {
+    writeFileSync(join(root, dir, "shared"), branch);
+    if (branch !== "main") writeFileSync(join(root, dir, branch), branch);
+    git(dir, "add", ".");
+  };
+  // Both sides change "shared" and add a file. The last source edits the
+  // formatter's version again. Build the expected trees in an unrelated repo.
+  const expected: string[] = [];
+  for (const branch of ["main", "parser", "formatter", "examples"]) {
+    if (branch !== "main")
+      git(
+        "main",
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        branch,
+        join(root, branch),
+        branch === "examples" ? "formatter" : "main",
+      );
+    edit(branch, branch);
+    git(branch, "commit", "-qm", branch);
+    if (branch !== "main") {
+      edit("expected", branch);
+      expected.push(git("expected", "write-tree"));
+    }
+  }
+  function restart() {
+    const { access, resolve } = fixture();
+    return {
+      ...access,
+      git: new GitObservationPort({
+        confinement,
+        temporaryDirectory,
+        gitExecutable,
+      }),
+      resolve: async (thread: (typeof threads)[number]) => ({
+        ...(await resolve(thread)),
+        rootPath: join(root, thread.title),
+      }),
+    };
+  }
+  const snapshot = () => ({
+    refs: git("main", "show-ref"),
+    objects: git("main", "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"),
+    worktrees: git("main", "worktree", "list", "--porcelain"),
+    checkouts: ["main", "parser", "formatter", "examples"].map((branch) => ({
+      index: readFileSync(
+        git(branch, "rev-parse", "--path-format=absolute", "--git-path", "index"),
+      ),
+      status: git(branch, "status", "--porcelain", "--untracked-files=all"),
+    })),
+    temporary: readdirSync(temporaryDirectory),
+  });
+  return { restart, snapshot, expected };
+}
+
+function progressAt(
+  { revision, repositoryId }: Extract<CodeBranchPreview, { kind: "preview" }>,
+  oid: string,
+  steps: BranchIntegrationProgress["steps"],
+): BranchIntegrationProgress {
+  const destination = {
+    checkoutId: decodeCodeCheckoutId(id(70)),
+    receiptId: decodeWorktreeReceiptId(id(71)),
+    branch: "integration",
+  };
+  return {
+    revision,
+    destination,
+    steps,
+    clean: true,
+    control: "active",
+    checkout: decodeCodeCheckoutIdentity({
+      id: destination.checkoutId,
+      repositoryId,
+      kind: "managed-worktree",
+      availability: "available",
+      head: { kind: "branch", name: destination.branch, oid },
+      ownershipReceiptId: destination.receiptId,
+      observedAt: now,
+    }),
+  };
+}
+
 describe("Board branch preview", () => {
+  it.skipIf(!supportsMergeTreeStrategy(gitExecutable)).each(["sha1", "sha256"])(
+    "rebuilds a reviewed %s resolution and its dependent tree after a restart without changing Git",
+    async (format) => {
+      const { restart, snapshot, expected } = conflictingBranches(format);
+      const before = snapshot();
+      const [parser, formatter, examples] = query.sources;
+      const [firstTree, resolvedTree, finalTree] = expected;
+      if (!parser || !formatter || !examples || !firstTree || !resolvedTree || !finalTree)
+        throw new Error("Missing source or expected tree");
+      const parent = "1".repeat(firstTree.length);
+      const repair = { threadId: formatter.threadId, parent, attempt: 2, favor: "theirs" } as const;
+      expect(await previewBoardBranches(query, restart())).toMatchObject({
+        kind: "refused",
+        step: 2,
+      });
+      expect(
+        await reviewBoardBranches(query, restart(), { ...repair, favor: "ours" }),
+      ).toMatchObject({
+        kind: "refused",
+        step: 3,
+      });
+      const reviewed = await reviewBoardBranches(query, restart(), repair);
+      if (reviewed.kind !== "checked") throw new Error(reviewed.message);
+      const { revision } = reviewed.preview;
+      expect([...reviewed.trees]).toEqual([
+        [parser.threadId, { kind: "simulated", tree: firstTree, previousTree: undefined }],
+        [
+          formatter.threadId,
+          { kind: "resolution", tree: resolvedTree, revision, parent, attempt: 2 },
+        ],
+        [examples.threadId, { kind: "simulated", tree: finalTree, previousTree: resolvedTree }],
+      ]);
+      expect(reviewed.preview.sources[2]?.dependsOn).toEqual([2]);
+      let head = reviewed.preview.base.commit;
+      const steps = reviewed.preview.sources.map((source, index) => {
+        const tree = expected[index];
+        if (!tree) throw new Error("Missing expected tree");
+        const commit = String(index + 1).repeat(firstTree.length);
+        const parents = [head, source.commit];
+        head = commit;
+        const attempt = index === 1 ? 2 : 1;
+        return {
+          kind: "merged" as const,
+          threadId: source.threadId,
+          commit,
+          parents,
+          tree,
+          attempt,
+          check: { attempt, commit, revision, result: "passed" as const },
+        };
+      });
+      const [first, resolved, last] = steps;
+      if (!first || !resolved || !last) throw new Error("Missing observations");
+      for (let replay = 0; replay < 2; replay++) {
+        const fresh = await reviewBoardBranches(
+          { ...query, expectedRevision: revision },
+          restart(),
+          repair,
+        );
+        expect(fresh).toEqual(reviewed);
+        const assess = (evidence: BranchIntegrationProgress["steps"], oid = last.commit) =>
+          assessBranchIntegrationProgress(fresh, progressAt(reviewed.preview, oid, evidence));
+        expect(assess([], reviewed.preview.base.commit)).toEqual({
+          kind: "refused",
+          reason: "selection",
+        });
+        expect(assess([first], parent)).toEqual({ kind: "remaining", step: 2, head: parent });
+        expect(
+          assess(
+            [first, { ...resolved, check: { ...resolved.check, result: "interrupted" } }],
+            resolved.commit,
+          ),
+        ).toMatchObject({ kind: "held", reason: "interrupted", step: 2 });
+        expect(assess([first, { ...resolved, tree: firstTree }, last])).toMatchObject({
+          kind: "refused",
+          step: 2,
+        });
+        expect(assess([first, resolved, { ...last, tree: resolvedTree }])).toMatchObject({
+          kind: "refused",
+          step: 3,
+        });
+        expect(assess(steps)).toEqual({ kind: "verified", head: last.commit });
+      }
+      expect(snapshot()).toEqual(before);
+    },
+  );
+
+  it("requires the same conflict choice, parent, attempt and complete replay on recheck", async () => {
+    const { access, previewBranchOrder } = fixture();
+    const [first, second] = query.sources;
+    if (!first || !second) throw new Error("Missing source");
+    const choice = {
+      threadId: second.threadId,
+      parent: "e".repeat(40),
+      attempt: 2,
+      favor: "ours",
+    } as const;
+    const { steps } = await previewBranchOrder();
+    const resolved = { kind: "resolved", resolution: { step: 2, favor: "ours" }, steps } as const;
+    const simulate = vi.fn<typeof access.git.previewBranchOrder>(async () => resolved);
+    const host = { ...access, git: { ...access.git, previewBranchOrder: simulate } };
+    const review = await reviewBoardBranches(query, host, choice);
+    if (review.kind !== "checked") throw new Error(review.message);
+    const recheck = { ...query, expectedRevision: review.preview.revision };
+    for (const changed of [
+      undefined,
+      { ...choice, threadId: first.threadId },
+      { ...choice, parent: "9".repeat(40) },
+      { ...choice, attempt: 3 },
+      { ...choice, favor: "theirs" as const },
+    ])
+      expect(await reviewBoardBranches(recheck, host, changed)).toMatchObject({ kind: "refused" });
+    for (const invalid of [
+      { attempt: 0 },
+      { parent: "" },
+      { parent: "0".repeat(40) },
+      { parent: "b".repeat(64) },
+    ])
+      expect(await reviewBoardBranches(query, host, { ...choice, ...invalid })).toMatchObject({
+        kind: "refused",
+      });
+    expect(simulate).toHaveBeenCalledOnce();
+    for (const index of [0, 1, 2]) {
+      simulate.mockResolvedValueOnce({
+        ...resolved,
+        steps: steps.map((step, i) => (i === index ? { ...step, tree: "9".repeat(40) } : step)),
+      });
+      expect(await reviewBoardBranches(recheck, host, choice)).toMatchObject({ kind: "refused" });
+    }
+    for (const resolution of [
+      { step: 3, favor: "ours" },
+      { step: 2, favor: "theirs" },
+    ] as const) {
+      simulate.mockResolvedValueOnce({ ...resolved, resolution });
+      expect(await reviewBoardBranches(query, host, choice)).toMatchObject({ kind: "refused" });
+    }
+    expect(await reviewBoardBranches(query, access, choice)).toMatchObject({ kind: "refused" });
+    expect(await previewBoardBranches(query, host)).toMatchObject({ kind: "refused" });
+  });
+
   it("pins fresh local commits in the chosen order and rechecks all sources after the simulation", async () => {
     const { access, observeIntegrationSource, previewBranchOrder } = fixture();
     const result = decodeCodeBranchPreview(await previewBoardBranches(query, access));
@@ -336,39 +587,19 @@ describe("Board branch preview", () => {
     if (reviewed.kind !== "preview") throw new Error(reviewed.message);
     const first = reviewed.sources[0];
     if (!first) throw new Error("Missing fixture source");
-    const destination = {
-      checkoutId: decodeCodeCheckoutId(id(70)),
-      receiptId: decodeWorktreeReceiptId(id(71)),
-      branch: "integration",
-    };
     const commit = "e".repeat(40);
     const tree = "1".repeat(40);
-    const progress: BranchIntegrationProgress = {
-      revision: reviewed.revision,
-      destination,
-      checkout: decodeCodeCheckoutIdentity({
-        id: destination.checkoutId,
-        repositoryId: reviewed.repositoryId,
-        kind: "managed-worktree",
-        availability: "available",
-        head: { kind: "branch", name: destination.branch, oid: commit },
-        ownershipReceiptId: destination.receiptId,
-        observedAt: now,
-      }),
-      clean: true,
-      control: "active",
-      steps: [
-        {
-          kind: "merged",
-          threadId: first.threadId,
-          commit,
-          parents: [reviewed.base.commit, first.commit],
-          tree,
-          attempt: 1,
-          check: { attempt: 1, commit, revision: reviewed.revision, result: "passed" },
-        },
-      ],
-    };
+    const progress = progressAt(reviewed, commit, [
+      {
+        kind: "merged",
+        threadId: first.threadId,
+        commit,
+        parents: [reviewed.base.commit, first.commit],
+        tree,
+        attempt: 1,
+        check: { attempt: 1, commit, revision: reviewed.revision, result: "passed" },
+      },
+    ]);
     const recheck = { ...query, expectedRevision: reviewed.revision };
     const recover = async (access: Parameters<typeof previewBoardBranches>[1]) =>
       assessBranchIntegrationProgress(
