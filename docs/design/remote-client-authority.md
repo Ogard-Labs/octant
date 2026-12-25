@@ -1766,38 +1766,76 @@ needs explicit trust review. Keep existing clients' policies intact.
 
 ### Offline checks
 
-Reproduce the certificate split without starting a listener. The first suite
-checks admission with and without a pin. The second checks which pairing
-link Settings offers in each case.
+Run the [compatibility harness](../../scripts/hosted-browser-compatibility.test.ts)
+and [signed request control](../../apps/server/src/remote/remoteHttpAuthentication.test.ts)
+from the repository root after the normal workspace install. They use in-process
+requests, synthetic keys and disposable storage. They start no browser or
+listener and need no address, account, certificate or running service.
 
 ```sh
-bun run --cwd apps/server test src/connect/connectCircleKeeper.test.ts
-bun run --cwd apps/web test src/host/RemoteAccessSettingsSection.test.tsx
+export OCTANT_DATA_DIR="$(mktemp -d)"
+bun run --cwd scripts test hosted-browser-compatibility --reporter=verbose
+bun run --cwd apps/server test src/remote/remoteHttpAuthentication.test.ts -t "hosted browser"
 ```
 
-For preflights, use the [route fixture](../../apps/server/src/remoteRoutePolicy.test.ts)
-with `OPTIONS`, matching Host, and the requested method and headers below.
-Route inspection admitted all three with the listener's Origin and
-`Sec-Fetch-Site: same-origin`. Changing just the requested headers to also
-include a candidate `x-octant-hosted-session` gave 403. Independently,
-changing only the caller to `https://app.example` and `cross-site` gave 403.
-These are policy inputs, never headers for browser code to set.
+Each command exits nonzero on a failed assertion. A pass confirms the
+**current boundaries** held, including the expected refusals. No live
+browser result follows from these checks.
 
-| Requested operation                       | Requested headers                                                                                    |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `GET /api/remote/auth/device`             | `x-octant-device-proof`                                                                              |
-| `POST /api/browser/remote-control/stream` | Device proof, content type, `x-octant-csrf` and `x-octant-command-id`                                |
-| `PUT /api/code/files/content`             | Device proof, CSRF, command id and all six `x-octant-code-*` headers declared on the file save route |
+- The [route policy](../../apps/server/src/remoteRoutePolicy.ts) admits
+  same-origin hello and device reads and refuses the cross-site versions
+  with 403. For pairing, status, challenge, negotiation, session, device,
+  Browser streaming, attachment upload and download and Code file save, the
+  harness inspects synthetic `OPTIONS` requests. The control must name the
+  listener origin, method and requested headers in its answer. Changing
+  the caller to `https://app.example` and `cross-site` must give 403.
+  Independently, adding `x-octant-hosted-session` to the same-origin
+  preflight must give 403. These are policy inputs. Browser code cannot
+  choose Host, Origin or fetch metadata.
+- With a test session, a signed same-origin read carrying its id in
+  that candidate header passes route inspection but gets 401 before
+  dispatch. The same proof with the session cookie succeeds once. Replay
+  gets 401.
+- The [Connect API](../../apps/connect/src/api.ts) has no handler for
+  `OPTIONS /v1/account` requesting GET with `octant-connect-proof`. The
+  unsigned GET itself gets 401.
+- The pairing client claims a ticket on each of two fake hosts
+  with separate non-exportable keys. The session bridge switches between
+  them, reads the selected device's level again after narrowing, stops on
+  refusal and can still resume the other pairing. The fake transport accepts
+  the client's cookie header. This checks the current session logic only.
 
-On Connect, pass `OPTIONS /v1/account` requesting GET and `octant-connect-proof`
-to [handleApi](../../apps/connect/src/api.ts) with a stub network limiter
-returning zero. The API returns `undefined`. It has no route for that
-preflight.
+For the certificate split and more host-served controls, run the following
+suites. They cover the native pin and browser link, saved pairing, wrong
+identity, older hosts, lost keys, stale connections and restricted actions.
+
+```sh
+bun run --cwd apps/server test src/connect/connectCircleKeeper.test.ts src/remoteRoutePolicy.test.ts src/remote/remoteHttpAuthentication.test.ts --maxWorkers=1
+bun run --cwd packages/client-runtime test src/remotePairingClient.test.ts src/remoteSessionBridge.test.ts src/remoteSurfaceMatrix.test.ts --maxWorkers=1
+bun run --cwd apps/web test src/host/ComputersSettings.test.tsx src/remote/useRemotePairing.test.tsx --maxWorkers=1
+```
 
 ### Synthetic browser and route matrix
 
-First add failing tests for pairing, isolation and permission changes beside
-[useRemotePairing](../../apps/web/src/remote/useRemotePairing.test.tsx),
+Generate a fresh [tab-separated evidence sheet](../../scripts/hosted-browser-matrix.ts)
+outside the checkout. The command writes a blank template to stdout.
+
+```sh
+evidence="$(mktemp -d)"
+bun --no-install scripts/hosted-browser-matrix.ts > "$evidence/browser-routes.tsv"
+```
+
+All 36 combinations start `unverified`. Keep that status for unrun checks.
+Use `blocked` with the prerequisite for a route awaiting approval or setup.
+Use `unmet` for an observed failure, giving the last confirmed step and
+recovery tried. Record `pass` only with redacted evidence for all applicable
+checks below, including host-served controls at every access level. Duplicate
+the Connect row for each endpoint class tested through discovery. Record
+endpoint classes and synthetic labels only. Omit addresses, URL queries,
+header values, keys, tickets, user data and raw network captures.
+
+Before implementing hosted behavior, add failing tests for the intended
+changes beside [useRemotePairing](../../apps/web/src/remote/useRemotePairing.test.tsx),
 [route policy](../../apps/server/src/remoteRoutePolicy.test.ts) and
 [session authentication](../../apps/server/src/remote/remoteHttpAuthentication.test.ts).
 Run every row separately in current desktop Chrome, Edge, Firefox and Safari,
