@@ -1774,7 +1774,7 @@ function LaunchedShell(
       ...(hit.canvasId === undefined ? {} : { focusVisualId: hit.canvasId }),
       ...(message ? { message } : {}),
     };
-    // A measured visual opens in its turn with Find. Other Canvas hits
+    // A visual with a known turn opens there with Find. Other Canvas hits
     // open the Canvas, in its thread's mode and Project (none
     // for a Chat Canvas owned by a thread outside a Project), through the same
     // open every Canvas card uses.

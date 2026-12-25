@@ -121,9 +121,7 @@ import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRo
 import {
   CANVAS_DESIGN_FRAME_MAX_HEIGHT,
   CANVAS_DESIGN_FRAME_MIN_HEIGHT,
-  CANVAS_SCHEMA_VERSION,
   LOCAL_HOST_ID,
-  decodeCanvasActor,
   decodeThreadMessageQueueScope,
   type DiagnosticLanguageServers,
   type ProviderExecutionPolicy,
@@ -1995,6 +1993,7 @@ export function startOctantServer(
     };
     type PreviewLead = Pick<NativeHarnessSlotCandidate, "providerInstanceId" | "modelId">;
     const buildInlineHtmlToolDeps = (input: {
+      readonly turnId?: string;
       readonly mode: "code" | "work" | "chat";
       readonly threadId: string;
       readonly projectId: string | null;
@@ -2128,28 +2127,6 @@ export function startOctantServer(
           }
           const created = canvasService.createInlineVisual(
             {
-              schemaVersion: CANVAS_SCHEMA_VERSION,
-              kind: "canvas-create",
-              requestId: randomUUID(),
-              intent: "blank",
-              hostId: LOCAL_HOST_ID,
-              mode: input.mode,
-              workspace,
-              originThreadId: input.threadId,
-              title,
-              sourceManifest: [],
-              requestedAuthority: {
-                filesystem: false,
-                shell: false,
-                git: false,
-                network: false,
-                tools: false,
-                subagents: false,
-                executionPolicy: "plan",
-                permissionPersistence: "current-session",
-              },
-            },
-            {
               mode: input.mode,
               projectId: input.projectId,
               hostId: String(LOCAL_HOST_ID),
@@ -2157,11 +2134,7 @@ export function startOctantServer(
               originThreadId: input.threadId,
             },
             project,
-            {
-              block,
-              authoredBy: decodeCanvasActor({ kind: "agent", actorId: randomUUID() }),
-              renderedText,
-            },
+            { title, block, renderedText, visualTurnId: input.turnId },
           );
           if (created.kind !== "accepted") {
             return { status: "refused", message: created.message };
@@ -2215,6 +2188,7 @@ export function startOctantServer(
           tools: createHtmlVisualTools({
             ...buildInlineHtmlToolDeps({
               mode: "work",
+              turnId: input.turnId,
               fullAccess: input.fullAccess,
               allowed: input.allowed,
               previewLead: input.previewLead,
@@ -3211,7 +3185,7 @@ export function startOctantServer(
       ) => Promise<MidTurnMessageDeliveryResult> | MidTurnMessageDeliveryResult;
       readonly toolConstraints?: ReadonlyArray<string>;
       readonly profileDisplayName?: string;
-      /** The turn the tools serve: a Code turn's operation id, so a claim's output hold reaches only its own turn. */
+      /** The Chat turn or Code operation that owns a visual. Only Code uses it for a claim's output hold. */
       readonly turnId?: string;
       /** A Code turn's workflows tool: the turn's live reads, and whether the host runs the turn as itself. */
       readonly workflows?: {
@@ -3224,7 +3198,7 @@ export function startOctantServer(
       const structuredOutput = createStructuredOutputHostPort(
         input.threadId,
         structuredOutputs,
-        input.turnId === undefined ? undefined : { turnId: input.turnId },
+        input.mode === "code" && input.turnId !== undefined ? { turnId: input.turnId } : undefined,
       );
       // Only a Code thread that coordinates now gets its playbooks.
       const playbooks = playbookService.portForTurn({
@@ -3564,10 +3538,11 @@ export function startOctantServer(
     // receipts clean), so { results: "host-answers" } avoids double-tainting in
     // wiring/chat.ts.
     contributeChatTools(
-      (windowId, thread) =>
+      (windowId, thread, turnId) =>
         buildPlatformTools({
           windowId,
           mode: "chat",
+          ...(turnId === undefined ? {} : { turnId }),
           threadId: String(thread.id),
           previewLead: thread,
           visualAllowed: () =>

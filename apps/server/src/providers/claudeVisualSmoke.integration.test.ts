@@ -12,7 +12,13 @@ it.skipIf(process.env.OCTANT_CLAUDE_VISUAL_SMOKE !== "1").each(modes)(
     const harness = await createClaudeSmokeHarness("subscription", instanceId);
     try {
       await harness.prepareRepository();
-      await verifySavedVisualReply(harness.driver, instanceId, harness.projectRoot, mode);
+      await verifySavedVisualReply(
+        harness.driver,
+        instanceId,
+        harness.projectRoot,
+        mode,
+        process.env.OCTANT_BROWSER_EXECUTABLE,
+      );
     } finally {
       try {
         await harness.cleanupOwnedResources();

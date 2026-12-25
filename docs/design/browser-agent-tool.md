@@ -2115,8 +2115,10 @@ hold either way.
   with the installed, signed-in CLI in a temporary Project. A natural request
   asks for an interactive comparison. Each case saves the HTML tool's reply
   in a disposable thread, reopens the store and finds the visual by title.
-  The separate Chromium check searches for text produced by a script after
-  reopening the store and renders the saved visual again. Physical device
+  Set `OCTANT_BROWSER_EXECUTABLE` to an installed Chromium to exercise each
+  reopened slider and check for a visible update at phone and desktop widths.
+  The paired Canvas job always runs this interaction on a local fixture after
+  searching for a script-generated label in a reopened store. Physical device
   checks remain separate. Run the provider checks from the repository root
   with either of the following commands.
 

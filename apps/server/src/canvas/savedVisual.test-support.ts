@@ -4,7 +4,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCanvasActor,
   decodeCanvasWorkspaceScope,
   decodeChatThreadId,
   decodeCodeThreadId,
@@ -69,6 +68,16 @@ export async function reopenSavedVisual(
       liveRunsPerMode: 1,
     });
     const threadId = firstThreadIds[mode];
+    // Deliberately publish for the earliest prompt in the fixture. Its turn
+    // must survive a reopen even if later prompts preceded publication.
+    const prompt = searchThreads(
+      store.connection,
+      mode === "chat" ? "Chat" : "prompt",
+      [{ mode, threadId, updatedAt: new Date().toISOString() }],
+      50,
+      "turn",
+    ).matches.find((hit) => hit.field === "prompt");
+    assert.ok(prompt?.anchorId, "Fixture must include a turn for the visual");
     const workspace = workspaceFor(store, mode, threadId);
     const projectId = workspace.projectId;
     const project = projectId === null ? undefined : store.readProject(projectId);
@@ -91,42 +100,14 @@ export async function reopenSavedVisual(
       },
     );
     let saved: CanvasId | undefined;
-    let measured = false;
     await run((title, block, renderedText) => {
       const result = service.createInlineVisual(
-        {
-          schemaVersion: 1,
-          kind: "canvas-create",
-          requestId: randomUUID(),
-          intent: "blank",
-          hostId: "local",
-          mode,
-          workspace,
-          originThreadId: threadId,
-          title,
-          sourceManifest: [],
-          requestedAuthority: {
-            filesystem: false,
-            shell: false,
-            git: false,
-            network: false,
-            tools: false,
-            subagents: false,
-            executionPolicy: "plan",
-            permissionPersistence: "current-session",
-          },
-        },
         { mode, projectId, workspace, originThreadId: threadId },
         project,
-        {
-          block,
-          renderedText,
-          authoredBy: decodeCanvasActor({ kind: "agent", actorId }),
-        },
+        { title, block, renderedText, visualTurnId: prompt.anchorId },
       );
       if (result.kind !== "accepted") throw new Error("Inline visual was refused");
       saved = result.card.canvasId;
-      measured = renderedText !== undefined;
       return saved;
     });
     if (!saved) throw new Error("No interactive reply was saved");
@@ -141,9 +122,10 @@ export async function reopenSavedVisual(
     );
     const hit = found.matches.find((item) => item.field === "canvas" && item.anchorId === saved);
     assert.equal(hit?.threadId, threadId);
-    if (measured)
-      assert.ok(hit?.visualTurnId, "Measured words should lead to the originating turn");
-    const visual = reopened.canvasProjection.getById(saved)?.currentVersion.definition;
+    assert.equal(hit?.visualTurnId, prompt.anchorId);
+    const entry = reopened.canvasProjection.getById(saved);
+    assert.equal(entry?.visualTurnId, prompt.anchorId);
+    const visual = entry?.currentVersion.definition;
     assert.equal(visual?.provenance.threadId, threadId);
     const block = visual?.blocks[0];
     assert.ok(block?.kind === "design");

@@ -478,6 +478,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     /** Inline HTML visual preview and render tool for one Work turn. */
     readonly htmlVisualToolsFor?: (input: {
       readonly windowId: WindowId;
+      readonly turnId: string;
       readonly threadId: string;
       readonly projectId: string;
       readonly workspaceRoot?: string;
@@ -1893,6 +1894,7 @@ export function wireWork(deps: WorkDependencies) {
           ? undefined
           : deps.htmlVisualToolsFor?.({
               windowId: input.windowId,
+              turnId: String(input.turnId),
               threadId: String(input.thread.id),
               projectId: String(input.thread.projectId),
               ...(input.projectRoot.length > 0 ? { workspaceRoot: input.projectRoot } : {}),

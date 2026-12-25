@@ -557,6 +557,20 @@ vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPane
 vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: () => null }));
 vi.mock("../review/ThreadRoutinesPanel", () => ({ ThreadRoutinesPanel: () => null }));
 vi.mock("../surfaces/CanvasHtmlImportSheet", () => ({ CanvasHtmlImportSheet: () => null }));
+vi.mock("../canvas/CanvasLibrarySheet", () => ({
+  CanvasLibrarySheet: (props: {
+    readonly opening?: { readonly canvasId: string };
+    readonly visible: boolean;
+    readonly onClose: () => void;
+  }) =>
+    props.visible
+      ? createElement(
+          "button",
+          { "data-testid": "opened-artifact", onClick: props.onClose },
+          props.opening?.canvasId,
+        )
+      : null,
+}));
 vi.mock("../surfaces/ProjectToolSheets", () => ({
   ProjectPageSheet: () => null,
   ProjectTerminalSheet: () => null,
@@ -779,6 +793,7 @@ async function renderThread(props: {
   readonly stageBar?: StageBarControls;
   readonly onOpenThread?: (row: MobileInboxRow) => void;
   readonly focusTurnId?: string;
+  readonly focusVisualId?: string;
   readonly focusNonce?: number;
 }) {
   await act(async () => {
@@ -791,6 +806,7 @@ async function renderThread(props: {
           onOpenPullRequest: harness.openPull,
           stageBar: props.stageBar,
           focusTurnId: props.focusTurnId,
+          focusVisualId: props.focusVisualId,
           focusNonce: props.focusNonce,
         }),
       }),
@@ -836,6 +852,19 @@ it.each(["chat", "work", "code"] as const)(
 );
 
 const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+it("opens a visual without its original turn directly in Artifacts once per search", async () => {
+  const search = { mode: "code", focusVisualId: "saved-chart", focusNonce: 1 } as const;
+  await renderThread(search);
+  expect(control("opened-artifact")?.textContent).toBe("saved-chart");
+  act(() => control("opened-artifact")?.click());
+  await renderThread(search);
+  expect(control("opened-artifact")).toBeNull();
+  await renderThread({ ...search, focusNonce: 2, focusTurnId: "op-2" });
+  expect(control("opened-artifact")).toBeNull();
+  await renderThread({ ...search, focusNonce: 3 });
+  expect(control("opened-artifact")?.textContent).toBe("saved-chart");
+});
 
 it("restores the earlier row and opens the first unread and changed-file turns directly", async () => {
   await renderThread({ mode: "work" });

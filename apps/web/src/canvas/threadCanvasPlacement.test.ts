@@ -9,7 +9,9 @@ interface Row {
 
 function card(
   canvasId: string,
-  fields: Partial<Pick<CanvasThreadReferenceCard, "presentation" | "canvasCreatedAt">>,
+  fields: Partial<
+    Pick<CanvasThreadReferenceCard, "presentation" | "canvasCreatedAt" | "visualTurnId">
+  >,
 ): CanvasThreadReferenceCard {
   return { canvasId, ...fields } as unknown as CanvasThreadReferenceCard;
 }
@@ -89,6 +91,29 @@ describe("placing Canvases above the reply", () => {
     (row) => row.at,
     (row) => row.reply === true,
   );
+
+  it("places delayed visuals on their recorded operations and leaves rewound visuals in Artifacts", () => {
+    const spans = threadTurnSpans(
+      replyRows,
+      (row) => row.key,
+      (row) => row.at,
+      (row) => row.reply === true,
+      (row) => `operation-${row.key}`,
+    );
+    const at = "2026-10-06T09:12:00.000Z" as never;
+    const cards = [
+      card("first", { canvasCreatedAt: at, visualTurnId: "operation-ask-1" }),
+      card("second", { canvasCreatedAt: at, visualTurnId: "operation-ask-2" }),
+      card("unknown", { canvasCreatedAt: at, visualTurnId: null }),
+    ];
+    const placement = placeThreadCanvases(spans, cards);
+    expect(placement.beforeReply.get("reply-1b")).toEqual([cards[0]]);
+    expect(placement.byRow.get("approval-2")).toEqual([cards[1]]);
+    expect([...placement.placed]).toEqual(["first", "second"]);
+    const rewound = placeThreadCanvases(spans.slice(0, 1), cards);
+    expect([...rewound.placed]).toEqual(["first"]);
+    expect(rewound.beforeReply.get("reply-1b")).toEqual([cards[0]]);
+  });
 
   it("draws a turn's Canvas above its last reply, even when rows follow the reply", () => {
     const placement = placeThreadCanvases(replyTurns, [

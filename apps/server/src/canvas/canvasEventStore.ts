@@ -90,6 +90,7 @@ export interface CanvasEventStoreOptions {
 
 export interface AppendCanvasCreateInput {
   readonly renderedText?: string;
+  readonly visualTurnId?: string | null | undefined;
   readonly canvasId: CanvasId;
   readonly version: CanvasVersion;
   readonly occurredAt: UtcTimestamp;
@@ -205,6 +206,7 @@ export class CanvasEventStore {
         canvasId,
         version,
         ...(input.renderedText === undefined ? {} : { renderedText: input.renderedText }),
+        ...(input.visualTurnId === undefined ? {} : { visualTurnId: input.visualTurnId }),
       });
     } catch (error) {
       throw new CanvasEventStoreError(

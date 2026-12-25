@@ -1703,6 +1703,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       (message) => message.id,
       (message) => (message.role === "user" ? message.at : undefined),
       (message) => message.role === "assistant",
+      (message) => message.operationId,
     ),
     threadCanvases.cards,
   );

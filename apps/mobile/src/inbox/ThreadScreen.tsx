@@ -1960,6 +1960,22 @@ export function ThreadScreen(props: ThreadScreenProps) {
     props.focusDiff,
     props.onScreen,
   ]);
+  // A saved visual can outlive its prompt. Open that search hit directly
+  // in Artifacts, once per request, using the ordinary paired read.
+  const openedArtifact = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (
+      props.focusVisualId === undefined ||
+      props.focusTurnId !== undefined ||
+      props.onScreen === false
+    )
+      return;
+    const key = `${identity}:${props.focusVisualId}:${props.focusNonce ?? 0}`;
+    if (openedArtifact.current === key) return;
+    openedArtifact.current = key;
+    setOpeningCanvas({ canvasId: props.focusVisualId });
+    setCanvasesOpen(true);
+  }, [identity, props.focusVisualId, props.focusTurnId, props.focusNonce, props.onScreen]);
   // A design sent from the computer opens its Canvas in the sheet at that
   // design; the sheet reads it through this pairing, as if the person had
   // chosen it there.

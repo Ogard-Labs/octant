@@ -3440,6 +3440,13 @@ CREATE INDEX validation_evidence_authority_idx
       CREATE INDEX chat_content_thread_idx ON chat_content_store(thread_id);
     `,
   },
+  {
+    version: 147,
+    name: "retain_visual_origin_in_thread_search",
+    // Old visuals have no reliable turn identity. Leave those rows intact as
+    // standalone Canvases. The journal only starts naming turns on new writes.
+    sql: "ALTER TABLE thread_search_document ADD COLUMN visual_turn_id TEXT;",
+  },
 ];
 
 interface AppliedMigrationRow {
