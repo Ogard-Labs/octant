@@ -413,7 +413,15 @@ export async function runCli(
     }
     // `--remove-service` belongs to `disable` alone.
     const removeService = action === "disable" && lifecycleFlags["remove-service"] === true;
-    if (action !== "logs" && Object.keys(lifecycleFlags).length > (removeService ? 1 : 0)) {
+    const createService =
+      action === "start" &&
+      process.platform !== "win32" &&
+      split.pairing === undefined &&
+      lifecycleFlags["create-service"] === true;
+    if (
+      action !== "logs" &&
+      Object.keys(lifecycleFlags).length > (removeService || createService ? 1 : 0)
+    ) {
       printUsage(context.identity);
       return 1;
     }
@@ -433,6 +441,7 @@ export async function runCli(
           ...lifecycleHostDependencies(context),
           stdout: process.stdout,
           ...(removeService ? { removeService } : {}),
+          ...(createService ? { createService } : {}),
           ...(logs === undefined ? {} : { logs }),
           ...(followAbortController === undefined ? {} : { signal: followAbortController.signal }),
         });
@@ -1551,6 +1560,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
     nightly: null,
   },
   { octant: "server stop|restart|enable|disable", nightly: null },
+  { octant: "server start --create-service", nightly: null },
   { octant: "server disable --remove-service", nightly: null },
   { octant: "server drain --wait <minutes 1-60> | --lift", nightly: null },
   { octant: "server logs [--since <ISO-8601>] [--limit <n>] [--follow]" },

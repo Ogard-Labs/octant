@@ -53,11 +53,6 @@ export function recommendSshHostAction(input: {
     case "incompatible":
       return "refused";
     case "installed-stopped":
-      return input.existing.owner === "self-managed" || input.existing.owner === "package-manager"
-        ? "adopt-persistent"
-        : input.hasVerifiedBuild
-          ? "start-temporary"
-          : "refused";
     case "none":
       return input.hasVerifiedBuild ? "start-temporary" : "refused";
   }
@@ -123,8 +118,7 @@ export function decideSshHostSessionOpen(input: {
     return {
       allowed: false,
       reason: "existing-running",
-      message:
-        "A compatible Octant host is already running on this server. Reuse it over SSH or adopt it explicitly instead of starting a second runtime.",
+      message: "A compatible Octant host is already running on this server. Reuse it over SSH.",
     };
   }
   if (!input.hasVerifiedBuild) {

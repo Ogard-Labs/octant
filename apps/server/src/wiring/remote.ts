@@ -1237,6 +1237,7 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   const sshHostSessions = new SshHostSessionService({
+    hasInterruptedAdoption: (...args) => memberInstalls.hasInterruptedAdoption(...args),
     servers: () => deps.shieldServerStore.servers(),
     controllerPort: options.port,
     ...(options.allowedRendererHttpOrigin === undefined
