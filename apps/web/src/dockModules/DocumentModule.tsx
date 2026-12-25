@@ -46,17 +46,24 @@ export default function DocumentModule(props: Props) {
   const [preview, publish] = useState<OfficePreview>();
   const display = useFileDisplay();
   const composer = useContext(DocumentComposerContext);
-  const target = props.localDocuments?.[0]?.target;
+  const { subject } = props;
+  const { target, checkoutPath } = props.localDocuments?.[0] ?? {};
   const editor =
     !display.enabled &&
-    props.subject.mode === "work" &&
-    composer?.mode === "work" &&
-    composer.canEditOffice !== false &&
+    composer?.mode === subject.mode &&
+    composer.canEditOffice &&
     target?.kind === "file" &&
-    target.boundCodeThreadId === undefined &&
-    target.projectId === props.subject.projectId &&
+    (subject.mode === "code"
+      ? target.boundCodeThreadId === subject.threadId &&
+        subject.checkoutId !== undefined &&
+        composer.checkoutId === subject.checkoutId &&
+        checkoutPath !== undefined &&
+        !checkoutPath.startsWith("/") &&
+        !checkoutPath.split("/").some((part) => part.toLowerCase() === ".git")
+      : subject.mode === "work" && target.boundCodeThreadId === undefined) &&
+    target.projectId === subject.projectId &&
     composer.projectId === target.projectId &&
-    composer.threadId === props.subject.threadId &&
+    composer.threadId === subject.threadId &&
     /\.(docx|xlsx|pptx)$/i.test(target.displayName)
       ? props.previewClient?.text
       : undefined;
@@ -71,11 +78,19 @@ export default function DocumentModule(props: Props) {
   }, [officeOpen, localOffice]);
   return (
     <OfficeEditorScope
-      text={preview?.denied ? undefined : editor}
+      text={
+        preview?.denied ||
+        (preview?.manifest &&
+          preview.manifest.target.boundCodeThreadId !== target?.boundCodeThreadId)
+          ? undefined
+          : editor
+      }
       scope={JSON.stringify([
         composer?.scope,
-        props.subject.threadId,
-        props.subject.hostId,
+        subject.mode,
+        subject.threadId,
+        subject.checkoutId,
+        subject.hostId,
         target?.hostId,
         target?.projectId,
         target?.targetId,

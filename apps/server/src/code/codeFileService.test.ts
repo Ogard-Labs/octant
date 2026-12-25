@@ -142,6 +142,19 @@ function fixture(bytes: Uint8Array | string, maximumStoreBytes = 40 * 1024 * 102
 }
 
 describe("CodeFileService paths", () => {
+  it("checks the selected binary with one helper inspection without opening a content session", async () => {
+    const bytes = Uint8Array.of(80, 75, 3, 4, 0);
+    const { port, service } = fixture(bytes);
+    expect(await service.inspect({ ...root, path: "notes/report.docx" })).toMatchObject({
+      identity: originalIdentity,
+      digest: digest(bytes),
+      byteLength: bytes.length,
+    });
+    expect(port.calls).toEqual([
+      { ...root, operation: "inspect", pathComponents: ["notes", "report.docx"] },
+    ]);
+  });
+
   it.each([
     "",
     "/etc/passwd",
@@ -157,6 +170,7 @@ describe("CodeFileService paths", () => {
   ])("rejects non-canonical path %j before invoking the helper", async (path) => {
     const { port, service } = fixture("safe");
 
+    expect(await service.inspect({ ...root, path })).toBeUndefined();
     await expect(service.open({ ...root, path })).resolves.toMatchObject({
       status: "failed",
       failure: { category: "invalid" },
@@ -171,6 +185,7 @@ describe("CodeFileService paths", () => {
       port.failOperation = "inspect";
       port.failureCode = failureCode;
 
+      expect(await service.inspect({ ...root, path: "src/report.docx" })).toBeUndefined();
       await expect(service.open({ ...root, path: "src/file.ts" })).resolves.toMatchObject({
         status: "failed",
         failure: { code: failureCode },

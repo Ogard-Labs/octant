@@ -1443,7 +1443,8 @@ temporary tree IDs. An unavailable Git answer never counts as a clean result.
   `/proc/self/fd/N`; a macOS listing resolves the path once more, so every name
   it yields is re-resolved and a name present in both the root and the
   swapped-in folder is the remaining residual there. General reads allow hard
-  links. [Work Office saves](workspace.md#legacy-work-office-revisions) require
+  links. [Local Office edits](workspace.md#editing-local-office-files) and
+  [Work Office revisions](workspace.md#legacy-work-office-revisions) require
   a single-link source and use guarded publication in the proved directory.
   On Linux a top-level exclusive create that loses the race can leave
   one empty file at the swapped-in location; it never receives bytes.

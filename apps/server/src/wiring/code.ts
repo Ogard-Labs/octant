@@ -111,6 +111,7 @@ import { RepositoryTestDiscoveryService } from "../code/repositoryTestDiscoveryS
 import {
   type CodeCheckoutObservationPort,
   type CodeFileRootAuthorityPort,
+  type CodeServiceOptions,
   type CodeWorktreeBranchSuggestionPort,
   CodeService,
 } from "../code/codeService";
@@ -1231,18 +1232,17 @@ export function wireCode(deps: CodeDependencies) {
       },
     });
     let repositoryFiles: FileOperationPort | undefined;
-    let codeFiles: Pick<CodeFileService, "open" | "save"> & Partial<Pick<CodeFileService, "list">> =
-      {
-        open: async () => ({
-          status: "failed" as const,
-          failure: { category: "unavailable" as const, code: "helper-unavailable" },
-        }),
-        save: async () => ({
-          status: "failed" as const,
-          failure: { category: "unavailable" as const, code: "helper-unavailable" },
-        }),
-        list: (request) => codeFileListing.list(request),
-      };
+    let codeFiles: CodeServiceOptions["files"] = {
+      open: async () => ({
+        status: "failed" as const,
+        failure: { category: "unavailable" as const, code: "helper-unavailable" },
+      }),
+      save: async () => ({
+        status: "failed" as const,
+        failure: { category: "unavailable" as const, code: "helper-unavailable" },
+      }),
+      list: (request) => codeFileListing.list(request),
+    };
     if (options.codeService === undefined && options.codeFileHelperPath !== undefined) {
       try {
         const transport = (

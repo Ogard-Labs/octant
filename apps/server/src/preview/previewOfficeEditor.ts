@@ -6,6 +6,7 @@ import {
   type PreviewTextRequest,
 } from "@octant/contracts/previews";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
+import type { CodeOfficeEdit } from "./codeFilePreviews";
 import { readConfinedWorkFile } from "../work/workConfinedRead";
 import { liveWorkFilesystem as filesystem, type WorkFileStat } from "../work/workFilesystemPort";
 import { getWorkFormatAdapter } from "../work/workFormatAdapter";
@@ -23,6 +24,7 @@ interface OfficeEditInput {
   readonly path: string;
   readonly root: string;
   readonly relativePath: string;
+  readonly code?: { readonly bytes: Buffer; readonly inspect: CodeOfficeEdit["inspect"] };
   readonly scope: () => string | undefined;
   readonly current: () => Promise<boolean>;
 }
@@ -83,14 +85,20 @@ async function editCurrent(
   if (!stat.isFile || stat.links !== 1 || stat.changedAt === undefined)
     return { kind: "unsupported" };
   if (stat.size > MAX_PREVIEW_EDITOR_BYTES) return { kind: "too-large" };
-  const source = await readConfinedWorkFile({
-    filesystem,
-    canonicalPath: path,
-    expected: stat,
-    unchangedSince: stat.changedAt,
-    maximumBytes: MAX_PREVIEW_EDITOR_BYTES,
-  });
+  const source =
+    input.code?.bytes ??
+    (await readConfinedWorkFile({
+      filesystem,
+      canonicalPath: path,
+      expected: stat,
+      unchangedSince: stat.changedAt,
+      maximumBytes: MAX_PREVIEW_EDITOR_BYTES,
+    }));
   if (!source) return { kind: "conflict" };
+  // The Code read may predate another window's queued save. Require the
+  // desktop helper to see the very same file and bytes after that wait.
+  const inspected = await input.code?.inspect();
+  if (input.code && !inspected) return { kind: "unavailable" };
   if (!(await input.current()) || !current()) return { kind: "unauthorized" };
 
   function version(file: WorkFileStat, bytes: Uint8Array) {
@@ -103,6 +111,14 @@ async function editCurrent(
     return { fileKey, revision };
   }
   const baseline = version(stat, source);
+  if (
+    inspected &&
+    (inspected.identity.device !== stat.device ||
+      inspected.identity.inode !== stat.inode ||
+      inspected.byteLength !== stat.size ||
+      inspected.digest !== baseline.fileKey)
+  )
+    return { kind: "conflict" };
   const { change } = request;
   if (change && change.revision !== baseline.revision) return { kind: "conflict" };
   if (change && Buffer.byteLength(change.text) > MAX_PREVIEW_EDITOR_BYTES)

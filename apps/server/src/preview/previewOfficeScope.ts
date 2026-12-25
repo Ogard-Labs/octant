@@ -2,14 +2,18 @@ import { basename, join } from "node:path";
 import { Schema } from "effect";
 import {
   LOCAL_HOST_ID,
+  ProviderExecutionPolicy,
   WorkAccess,
+  type CodeCheckoutIdentity,
+  type CodeThread,
+  type WorkspaceTab,
   type WindowId,
   type WorkThread,
   type WorkspaceLayoutNode,
   type PaneId,
 } from "@octant/contracts";
 import { activePaneContext } from "@octant/domain/shell-policy";
-import { defaultShellSettings, enabledModes } from "@octant/domain";
+import { authorizeCodeOperation, defaultShellSettings, enabledModes } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { isRoutineHostScope } from "../routineHostScope";
@@ -17,69 +21,120 @@ import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
 import type { WorkArtifactProjection } from "../work/workArtifactProjection";
 import type { PreviewTarget } from "@octant/contracts/previews";
 
-function activeWorkThread(node: WorkspaceLayoutNode, id: PaneId): WorkThread["id"] | undefined {
-  if (node.kind === "split")
-    return activeWorkThread(node.first, id) ?? activeWorkThread(node.second, id);
+function activeThread(
+  node: WorkspaceLayoutNode,
+  id: PaneId,
+): Extract<WorkspaceTab, { kind: "work-thread" | "code-overview" }> | undefined {
+  if (node.kind === "split") return activeThread(node.first, id) ?? activeThread(node.second, id);
   const { surface } = node;
   return node.paneId === id &&
-    surface.kind === "work-thread" &&
+    (surface.kind === "work-thread" || surface.kind === "code-overview") &&
     (surface.hostId === undefined || surface.hostId === LOCAL_HOST_ID)
-    ? surface.threadId
+    ? surface
     : undefined;
 }
 
 const validAccess = Schema.is(WorkAccess);
+const validPolicy = Schema.is(ProviderExecutionPolicy);
 
 /** Re-read the active local thread and its binding at the synchronous publication fence. */
 export function createOfficeScope(input: {
   readonly persistence: Pick<
     PersistenceService,
-    "readWindowWorkspace" | "readProject" | "readShellSettings"
+    "readWindowWorkspace" | "readProject" | "readShellSettings" | "readCodeThread"
   >;
+  readonly effectiveCode: (
+    windowId: WindowId,
+    thread: CodeThread,
+  ) => ProviderExecutionPolicy | undefined;
   readonly artifacts: Pick<WorkArtifactProjection, "snapshot">;
   readonly readThread: (id: WorkThread["id"]) => WorkThread | undefined;
   readonly runningAccess: (id: string) => WorkAccess | undefined;
 }) {
   const { persistence } = input;
-  return (windowId: WindowId, target: PreviewTarget, path: string): string | undefined => {
+  return (
+    windowId: WindowId,
+    target: PreviewTarget,
+    path: string,
+    checkout?: CodeCheckoutIdentity,
+  ): string | undefined => {
+    const mode = target.boundCodeThreadId === undefined ? "work" : "code";
     const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
     if (
       isRoutineHostScope(windowId) ||
       workspace?.windowId !== windowId ||
-      workspace.activeMode !== "work" ||
+      workspace.activeMode !== mode ||
       !enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-        "work",
+        mode,
       )
     )
       return;
-    const pane = activePaneContext(workspace, "work");
-    const id = activeWorkThread(workspace.layouts.work, workspace.activePaneIds.work);
-    if (!id || pane.host !== LOCAL_HOST_ID || pane.projectId !== target.projectId) return;
+    const pane = activePaneContext(workspace, mode);
+    const paneId = workspace.activePaneIds[mode];
+    const surface = activeThread(workspace.layouts[mode], paneId);
+    if (
+      surface?.mode !== mode ||
+      pane.host !== LOCAL_HOST_ID ||
+      pane.projectId !== target.projectId
+    )
+      return;
     const project = persistence.readProject(target.projectId);
     if (
-      project?.type !== "work" ||
+      project?.type !== mode ||
+      project.id !== target.projectId ||
       project.lifecycle !== "active" ||
       project.binding.canonicalRoot !== pane.boundRoot
     )
       return;
     const revision = project.bindingHistory.at(-1);
-    const thread = input.readThread(id);
-    const running = input.runningAccess(id);
+    const thread =
+      surface.mode === "code"
+        ? persistence.readCodeThread(surface.threadId)
+        : input.readThread(surface.threadId);
     if (
       !revision ||
       revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot ||
-      thread?.id !== id ||
+      thread?.id !== surface.threadId ||
       thread.lifecycle !== "active" ||
       thread.projectId !== project.id ||
       thread.bindingRevisionId !== revision.revisionId ||
-      thread.completionConfirmed ||
       thread.completedAt !== undefined ||
-      thread.markedDoneAt !== undefined ||
-      !validAccess(thread.access) ||
-      thread.access === "plan" ||
-      (running !== undefined && (!validAccess(running) || running === "plan"))
+      thread.markedDoneAt !== undefined
     )
       return;
+    if ("checkoutId" in thread) {
+      if (
+        thread.id !== target.boundCodeThreadId ||
+        checkout?.id !== thread.checkoutId ||
+        checkout.repositoryId !== thread.repositoryId ||
+        checkout.kind === "remote-root" ||
+        checkout.availability !== "available" ||
+        !validPolicy(thread.executionPolicy) ||
+        thread.executionPolicy === "plan"
+      )
+        return;
+      const posture = input.effectiveCode(windowId, thread);
+      if (
+        !validPolicy(posture) ||
+        authorizeCodeOperation({
+          actor: "local-user",
+          initiator: "user",
+          operation: "edit",
+          posture,
+        }).decision !== "allow"
+      )
+        return;
+    } else {
+      const running = input.runningAccess(thread.id);
+      if (
+        mode !== "work" ||
+        thread.completionConfirmed ||
+        !validAccess(thread.access) ||
+        thread.access === "plan" ||
+        (running !== undefined && (!validAccess(running) || running === "plan"))
+      )
+        return;
+    }
     const main = physicalDirectoryIdentity(project.binding.canonicalRoot);
     const root = approvedWorkingFolderRoot(project, thread.workingFolderId);
     const selected = root && physicalDirectoryIdentity(root);
@@ -96,13 +151,22 @@ export function createOfficeScope(input: {
     }
     return JSON.stringify([
       windowId,
-      workspace.activePaneIds.work,
-      id,
+      paneId,
+      thread.id,
       revision.revisionId,
       main,
       selected,
       thread.workingFolderId,
       thread.workingDirectory,
+      ...(checkout
+        ? [
+            checkout.id,
+            checkout.repositoryId,
+            checkout.kind,
+            checkout.kind === "managed-worktree" ? checkout.ownershipReceiptId : undefined,
+            checkout.head,
+          ]
+        : []),
     ]);
   };
 }

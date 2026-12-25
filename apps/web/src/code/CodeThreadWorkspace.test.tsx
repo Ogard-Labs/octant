@@ -30,6 +30,11 @@ import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import { CompactingThread } from "../context/compactionTestSupport";
 import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
+import {
+  DocumentComposerContext,
+  DocumentComposerProvider,
+  DocumentPaneActive,
+} from "../preview/documentComposer";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import type { CodeAttachmentClient } from "./CodeThreadWorkspace";
@@ -803,6 +808,56 @@ describe("Code host queue", () => {
 });
 
 describe("CodeThreadWorkspace", () => {
+  it("keeps Office editing tied to a live checkout outside Plan, including the running turn", () => {
+    const base = controller();
+    const view = base.activeView;
+    if (!view) throw new Error("Expected a Code view");
+    const pane = (overrides: Partial<CodeController> = {}) => (
+      <DocumentComposerProvider scope="code">
+        <DocumentPaneActive value={true}>
+          <CodeThreadWorkspace controller={{ ...base, ...overrides }} threadId={threadId} />
+        </DocumentPaneActive>
+        <DocumentComposerContext.Consumer>
+          {(composer) => (
+            <output aria-label="Office editing">
+              {!composer
+                ? "closed"
+                : composer.reconnecting
+                  ? "waiting"
+                  : composer.canEditOffice
+                    ? "enabled"
+                    : "read only"}
+            </output>
+          )}
+        </DocumentComposerContext.Consumer>
+      </DocumentComposerProvider>
+    );
+    const { rerender } = render(pane());
+    const editing = () => screen.getByLabelText("Office editing").textContent;
+    expect(editing()).toBe("enabled");
+    rerender(pane({ status: "disconnected" }));
+    expect(editing()).toBe("waiting");
+    rerender(
+      pane({ activeView: { ...view, thread: { ...view.thread, executionPolicy: "plan" } } }),
+    );
+    expect(editing()).toBe("read only");
+    rerender(
+      pane({
+        turnStatus: "running",
+        conversation: [{ id: "question", role: "user", text: "Review", executionPolicy: "plan" }],
+      }),
+    );
+    expect(editing()).toBe("read only");
+    rerender(
+      pane({
+        activeView: { ...view, checkout: { ...view.checkout, availability: "unavailable" } },
+      }),
+    );
+    expect(editing()).toBe("read only");
+    rerender(pane());
+    expect(editing()).toBe("enabled");
+  });
+
   it("keeps the thread's guardrail level and its other facts in one info panel opened from the line under the composer", async () => {
     const user = userEvent.setup();
     const { container } = render(

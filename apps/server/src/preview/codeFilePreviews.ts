@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import type {
+  CodeCheckoutIdentity,
   CodeRelativePath,
   PreviewCodeFileRequest,
   PreviewTarget,
@@ -7,8 +8,15 @@ import type {
 } from "@octant/contracts";
 import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
 import type { CodeTestSourcePort } from "../code/codeDirectoryPort";
+import type { CodeFileMetadata } from "../code/codeFileService";
 import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
 import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
+
+export interface CodeOfficeEdit {
+  readonly checkout: CodeCheckoutIdentity;
+  readonly current: () => boolean;
+  readonly inspect: () => Promise<CodeFileMetadata | undefined>;
+}
 
 type ResolveFile = (
   windowId: WindowId,
@@ -20,6 +28,7 @@ type ResolveFile = (
       readonly relativePath: CodeRelativePath;
       readonly identity: string;
       readonly current: () => boolean;
+      readonly codeEdit?: CodeOfficeEdit;
     }
   | undefined
 >;
@@ -86,9 +95,44 @@ export class CodeFilePreviews {
       folder: placed.folder,
       relativePath: placed.relativePath,
       displayName: target.displayName,
-      current: placed.current,
+      current: () => this.#refs.lookup(target) === record && placed.current(),
     };
-    if (result.status === "read") return { ...source, confinedRead: Buffer.from(result.bytes) };
+    if (result.status === "read") {
+      const edit = placed.codeEdit;
+      const confinedRead = Buffer.from(result.bytes);
+      if (
+        !edit ||
+        edit.checkout.id !== record.choice.checkoutId ||
+        record.choice.relativePath.startsWith("/") ||
+        placed.relativePath !== record.choice.relativePath
+      )
+        return { ...source, confinedRead };
+      return {
+        ...source,
+        confinedRead,
+        codeEdit: {
+          ...edit,
+          inspect: async () => {
+            // A save can wait behind another window. Re-prove read access and
+            // checkout ownership after the wait, before inspecting the file.
+            const live = await this.#resolve(windowId, record.choice);
+            if (
+              !live?.codeEdit ||
+              live.identity !== record.identity ||
+              live.folder !== placed.folder ||
+              live.relativePath !== placed.relativePath ||
+              live.codeEdit.checkout.id !== edit.checkout.id ||
+              !live.current() ||
+              !live.codeEdit.current() ||
+              !source.current() ||
+              !edit.current()
+            )
+              return undefined;
+            return live.codeEdit.inspect();
+          },
+        },
+      };
+    }
     if (result.reason !== "too-large") return undefined;
     // The confined reader refuses oversized files without reading any bytes.
     // Measure the same choice again for the limit notice, never an unbounded read.

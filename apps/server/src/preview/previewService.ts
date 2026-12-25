@@ -1,4 +1,5 @@
-import type { WindowId } from "@octant/contracts";
+import type { CodeCheckoutIdentity, WindowId } from "@octant/contracts";
+import type { CodeOfficeEdit } from "./codeFilePreviews";
 import { extname } from "node:path";
 import { editPreviewOffice } from "./previewOfficeEditor";
 import { editPreviewText } from "./previewTextEditor";
@@ -156,6 +157,7 @@ export interface PreviewTargetResolver {
         readonly folder?: string;
         /** Code bytes come from the checked checkout handle, never a second path open. */
         readonly confinedRead?: Buffer | { readonly oversized: number };
+        readonly codeEdit?: CodeOfficeEdit;
         readonly current?: () => boolean;
       }
     | { readonly ok: false; readonly code: "not-found" }
@@ -182,6 +184,7 @@ export interface PreviewServiceOptions {
     window: WindowId,
     target: PreviewTarget,
     path: string,
+    checkout?: CodeCheckoutIdentity,
   ) => string | undefined;
   readonly targetResolver: PreviewTargetResolver;
   readonly projectRootResolver: PreviewProjectRootResolver;
@@ -246,8 +249,11 @@ export class PreviewService {
     readonly current: () => Promise<boolean>;
   }): Promise<PreviewTextReply> {
     const { authority, request } = input;
+    const code = authority.mode === "code";
     if (
-      authority.mode !== "work" ||
+      (!code && authority.mode !== "work") ||
+      code !== (request.target.boundCodeThreadId !== undefined) ||
+      (code && !authority.localWindowId) ||
       authority.posture === "plan" ||
       request.target.kind !== "file" ||
       authorizePreviewTarget(this.#authorityInput(authority, request.target)) === "deny"
@@ -262,8 +268,14 @@ export class PreviewService {
     const format = extname(resolution.relativePath).slice(1).toLowerCase();
     if (format === "docx" || format === "xlsx" || format === "pptx") {
       const window = authority.localWindowId;
-      if (!window || request.target.boundCodeThreadId !== undefined)
-        return { kind: "unauthorized" };
+      if (!window) return { kind: "unauthorized" };
+      const { confinedRead, codeEdit } = resolution;
+      if (code && confinedRead && !Buffer.isBuffer(confinedRead)) return { kind: "too-large" };
+      const edit =
+        code && codeEdit && resolution.folder && Buffer.isBuffer(confinedRead)
+          ? { ...codeEdit, bytes: confinedRead }
+          : undefined;
+      if (code && !edit) return { kind: "unavailable" };
       return editPreviewOffice({
         format,
         maxRenderBytes: this.#budget.maxRenderBytes,
@@ -271,13 +283,15 @@ export class PreviewService {
         relativePath: resolution.relativePath,
         root: sourceRoot,
         request,
+        ...(edit && { code: edit }),
         current: input.current,
         scope: () =>
-          input.currentWindow?.() && resolution.current?.()
-            ? this.#officeScope?.(window, request.target, path.absolutePath)
+          input.currentWindow?.() && resolution.current?.() && (!edit || edit.current())
+            ? this.#officeScope?.(window, request.target, path.absolutePath, edit?.checkout)
             : undefined,
       });
     }
+    if (code) return { kind: "unauthorized" };
     return editPreviewText({
       path: path.absolutePath,
       root: sourceRoot,

@@ -1863,7 +1863,8 @@ In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 authorized folders opens **Document** beside the conversation. **Open in tab**
 uses the same opaque target in a read-only workspace preview. Both views
 use the existing bounded viewers, fidelity notices and permitted native
-handoffs. The Work dock also offers [local Office edits](#editing-local-office-files).
+handoffs. The dock also offers [local Office edits](#editing-local-office-files)
+in Work and in the active Code checkout.
 The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
@@ -2257,7 +2258,7 @@ the preceding operation completes; concurrent stale saves return a conflict.
 It never creates a missing source. Saves flush the descriptor;
 an I/O failure can leave a partial write and its outcome is never retried
 implicitly. This is a human file save, not a new artifact version or a multi-file
-transaction. Code retains its existing file-helper save path.
+transaction. Code retains its existing file-helper save path for text.
 
 Both editors share Commands, Find, Replace, Format, Go to line and Editor
 settings. Preferences cover wrapping, indentation, spaces or tabs, visible
@@ -2399,7 +2400,7 @@ file. Save remains the explicit disk write.
 
 ### Editing local Office files
 
-In **Document** beside the active local Work thread, choose **Edit** for the
+In **Document** beside the active local Work or Code thread, choose **Edit** for the
 selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
 current PowerPoint slide. For a slide, choose a title, a body line or
 **Speaker notes**. A slide without editable text still offers notes. Review
@@ -2416,7 +2417,7 @@ access clears the proposal. Switching to Plan still allows quoting.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
 
-The existing Work source route reads the complete editable text separately
+The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by
 position, including repeated text. Limit both the file and its text to 5 MiB.
 In Word, compare every projected line with the complete body preview for
@@ -2436,8 +2437,18 @@ another sheet. A change in chunk boundaries alone is safe.
 
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
-including a running Plan turn, Done and recorded artifacts. Code, expanded
-tabs and paired devices have no such editor.
+including a running Plan turn, Done and recorded artifacts. Expanded tabs
+and paired devices have no such editor.
+
+In Code, use only a checkout-relative file chosen in this window for the
+active thread. Extra folders, Git metadata and server checkouts stay outside
+this editor. Resolve the opaque target through Code on every open and save.
+Require the same live checkout, repository, binding and worktree ownership,
+and apply the person's normal Code edit policy, including the current turn.
+After any queued save, check the confined bytes against the desktop file
+helper's inspection of the file identity and digest. Refuse editing if the
+helper or checkout proof is unavailable. This keeps Code's device and link
+checks while using the same guarded package replacement as Work.
 
 Use the [structural checks below](#legacy-work-office-revisions) even for a
 simple file. Never rebuild an ordinary file from plain text. Preserve the
@@ -4401,7 +4412,7 @@ a local window or a paired device (maintainer decision, 2026-11-12; not built ye
 today the route is local-window only). Full source, physical identity and revision are checked
 independently of preview chunks; no agent or remote write authority is added.
 Draft recovery remains on the client. Code keeps its authoritative file-helper
-save path. [Workspace: File editing](#file-editing) owns
+save path for text. [Workspace: File editing](#file-editing) owns
 source restrictions, recovery, conflict comparison, reviewed workspace
 replacements and selection-to-agent proposals.
 
