@@ -1,14 +1,5 @@
 import { OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS } from "@octant/contracts/credential-request";
-import type {
-  CodeToolContribution,
-  CodeToolHostPort,
-  CodeToolSet,
-} from "@octant/plugin-api/code-tools";
-
-/** Names are assigned from host-owned identity, never supplied by a package. */
-export function contributedCodeToolName(packageId: string, componentId: string): string {
-  return `octant_plugin_${packageId.replaceAll("-", "")}_${componentId.replaceAll("-", "_")}`;
-}
+import type { CodeToolHostPort, CodeToolSet } from "@octant/plugin-api/code-tools";
 
 const refused = { result: { status: "refused" }, isError: true } as const;
 const invalid = { result: { status: "invalid" }, isError: true } as const;
@@ -99,60 +90,6 @@ export function createCredentialCodeTool(input: {
         default:
           return invalid;
       }
-    },
-  };
-}
-
-/** A declaration can only narrow the host port's already admitted capabilities. */
-export function createContributedCodeTool(input: {
-  readonly name: string;
-  readonly contribution: CodeToolContribution;
-  readonly port: CodeToolHostPort;
-}): CodeToolSet {
-  const { contribution, port, name } = input;
-  const initialOperations =
-    port.operations()?.filter((entry) => contribution.operationIds.includes(entry.id)) ?? [];
-  const initialSaved =
-    port.savedCommands()?.filter((entry) => contribution.savedCommandIds.includes(entry.id)) ?? [];
-  const operations = () =>
-    port
-      .operations()
-      ?.filter((entry) => initialOperations.some((offered) => offered.id === entry.id));
-  const savedCommands = () =>
-    port
-      .savedCommands()
-      ?.filter((entry) => initialSaved.some((offered) => offered.id === entry.id));
-  let closed = false;
-  const set = createCredentialCodeTool({
-    name,
-    description: `${contribution.description} The host retains credentials and approvals. Call list for allowed IDs; arbitrary commands, URLs and credentials are unavailable.`,
-    port: {
-      operations,
-      savedCommands,
-      request: async (id, signal) =>
-        operations()?.some((entry) => entry.id === id) ? port.request(id, signal) : refused,
-      runSaved: async (id, signal) =>
-        savedCommands()?.some((entry) => entry.id === id) ? port.runSaved(id, signal) : refused,
-      close: () => port.close(),
-    },
-  });
-  return {
-    ...set,
-    close: async () => {
-      closed = true;
-      await set.close();
-    },
-    execute: async (call) => {
-      if (
-        closed ||
-        call.signal?.aborted ||
-        (operations() === undefined && savedCommands() === undefined)
-      )
-        return refused;
-      const result = await set.execute(call);
-      return closed || (operations() === undefined && savedCommands() === undefined)
-        ? refused
-        : result;
     },
   };
 }

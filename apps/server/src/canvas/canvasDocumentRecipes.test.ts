@@ -1,5 +1,5 @@
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
-import { decodeCanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import { decodeCanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
 import { canvasRecipeStarterBlocks } from "@octant/domain/canvas-recipe-starter";
 import { describe, expect, it } from "vitest";
 import { inTreeCanvasDocumentRecipes } from "./canvasDocumentRecipes";

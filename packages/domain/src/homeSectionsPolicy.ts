@@ -102,7 +102,7 @@ export function columnsInOrder(sections: HomeSections): HomeSections {
  * The sections a window draws, in reading order within their columns.
  *
  * Stored sections come back as stored, including a widget this window does
- * not know or cannot fill (a retired widget, a plugin switched off): it keeps
+ * not know or cannot fill (a retired or missing widget): it keeps
  * its place, and Customize says why it is empty. A board stored before
  * sections becomes sections, and a person who arranged neither gets Octant's
  * own order without the widgets they had switched off. `null` is what Reset

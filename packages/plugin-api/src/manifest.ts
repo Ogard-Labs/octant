@@ -27,8 +27,6 @@ export {
   ExtensionDebugImportType,
   ExtensionDebugLaunchArguments,
   ExtensionDebugRuntimeId,
-  ExtensionGroundDeclaration,
-  ExtensionHomeWidgetDeclaration,
   ExtensionLanguageId,
   ExtensionLanguageServerClass,
   ExtensionLanguageServerDeclaration,
@@ -45,24 +43,9 @@ export {
   ExtensionSource,
   ExtensionSourceKind,
   ExtensionSourceReference,
-  ExtensionThemeDeclaration,
-  ExtensionThemeMode,
   decodeExtensionComponentId,
   decodeExtensionComponentQualifiedId,
   decodeExtensionContentDigest,
   decodeExtensionPackageId,
   decodeExtensionPackageManifest,
 } from "@octant/contracts/extensions";
-
-/** The vocabulary a Home widget declares: its glyph, sizes, read and piece. */
-export {
-  HOME_WIDGET_READ_SHAPES,
-  HomeWidgetFigure,
-  HomeWidgetGlyph,
-  HomeWidgetRead,
-  HomeWidgetSeries,
-  HomeWidgetSize,
-  HomeWidgetView,
-  type HomeWidgetPiece,
-  type HomeWidgetReadShape,
-} from "@octant/contracts/home-widgets";

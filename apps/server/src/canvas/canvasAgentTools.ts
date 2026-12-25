@@ -405,12 +405,6 @@ export interface CanvasAgentToolPort {
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   /**
-   * Document recipes describe may list. Absent means the in-tree catalog.
-   * The host passes the offered set, which already drops a skill that is not
-   * enabled. Describe does not read a Project to build this list.
-   */
-  readonly documentRecipes?: () => ReadonlyArray<CanvasDocumentRecipe>;
-  /**
    * Keep a copy of a picture an image block names by `file`, read from the
    * thread's folder or checkout under its own binding. Absent, a block that
    * names a file is refused.
@@ -2122,9 +2116,7 @@ function canvasToolSet(options: {
               tierGuide: TIER_GUIDE,
               recipeGuide: RECIPE_GUIDE,
               previewGuide: PREVIEW_GUIDE,
-              recipes: listedDocumentRecipes(
-                options.port.documentRecipes?.() ?? inTreeCanvasDocumentRecipes(),
-              ),
+              recipes: listedDocumentRecipes(inTreeCanvasDocumentRecipes()),
               looks: CANVAS_LOOKS.map((look) => ({
                 look: look.id,
                 name: look.name,

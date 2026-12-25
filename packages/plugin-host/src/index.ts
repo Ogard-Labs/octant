@@ -3,7 +3,6 @@ export * from "./bundledProviderDrivers";
 export * from "./bundledLanguageServers";
 export * from "./activation";
 export * from "./acpAgents";
-export * from "./canvasSkillContributions";
 export * from "./canvasExportContributions";
 export * from "./addressing";
 export * from "./collisions";

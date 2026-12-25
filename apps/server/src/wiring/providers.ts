@@ -16,7 +16,6 @@ import { createLocalUsageHistoryLastReadStore } from "../persistence/localUsageH
 import {
   createEffectiveSkillReader,
   createSelectedExtensionResolver,
-  type CodeToolHostFactory,
 } from "../extensions/selectedExtensions";
 import { createHash, randomUUID } from "node:crypto";
 import { bindGeneratedMcpSignInPolicy } from "../extensions/generatedMcpSignInPolicy";
@@ -1661,13 +1660,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         },
       },
     });
-    let codeToolHost: CodeToolHostFactory | undefined;
-    const bindCodeToolHost = (factory: CodeToolHostFactory): void => {
-      if (codeToolHost !== undefined) throw new Error("The Code capability host is already bound.");
-      codeToolHost = factory;
-    };
     const resolveSelectedExtensions = createSelectedExtensionResolver({
-      codeToolHost: (input) => codeToolHost?.(input),
       currentEffectiveState: (query) =>
         extensionActivationService.resolve(extensionApiService.snapshot(), query),
       currentSnapshot: () => extensionApiService.snapshot(),
@@ -3341,7 +3334,6 @@ export function wireProviders(deps: ProvidersDependencies) {
     yield* Effect.addFinalizer(() => Effect.sync(() => videoJobService.close()));
     return {
       providerAvailabilityMarks,
-      bindCodeToolHost,
       agentPluginMcpSessionManager,
       connectorHistory,
       connectorAppNoteOff: (target: ConnectorAccessTarget) =>

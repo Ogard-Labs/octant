@@ -32,7 +32,6 @@ import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeCodeBoardCard } from "@octant/contracts/code-operations";
 import type { HomeSections } from "@octant/contracts/shell";
 import { homeSectionsOf } from "@octant/domain/home-sections";
-import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import {
   decodeActivityView,
   type ActivityQuery,
@@ -67,7 +66,6 @@ import { HomeSectionsView } from "../home/sections/HomeSectionsView";
 import { HomeWidgetGallery } from "../home/sections/HomeWidgetGallery";
 import type { HomeReadSources } from "../home/sections/reads/sources";
 import { HomePage } from "../home/HomePage";
-import { PluginHomeWidgetsContext } from "../theme/pluginGrounds";
 import type { WorkingNowThread } from "../home/workingNow";
 import type { DecisionAccess } from "../decisions/decisionAccess";
 import { InboxView } from "../inbox/InboxView";
@@ -1115,38 +1113,19 @@ function HomeEmptyScene() {
 
 /**
  * The widget gallery as it floats over Home while the person arranges it: the
- * widgets Home does not show first, each with a line saying what it shows, and
- * a plugin's widget named with its plugin.
+ * widgets Home does not show first, each with a line saying what it shows.
  */
 function HomeWidgetGalleryScene() {
   return (
     <div className="visual-check__pane visual-check__pane--float">
-      <PluginHomeWidgetsContext.Provider
-        value={{ status: "read", widgets: [GALLERY_PLUGIN_WIDGET] }}
-      >
-        <HomeWidgetGallery
-          onAdd={noop}
-          onClose={noop}
-          placed={new Set(homeSectionsOf({ order: [], visibility: [] }).map(({ id }) => id))}
-        />
-      </PluginHomeWidgetsContext.Provider>
+      <HomeWidgetGallery
+        onAdd={noop}
+        onClose={noop}
+        placed={new Set(homeSectionsOf({ order: [], visibility: [] }).map(({ id }) => id))}
+      />
     </div>
   );
 }
-
-const GALLERY_PLUGIN_WIDGET: HomeWidget = {
-  id: "plugin:20000000-0000-4000-8000-000000000099:error-budget",
-  displayName: "Error budget",
-  section: "plugins",
-  pluginName: "Errors plugin",
-  declaration: {
-    glyph: "chart",
-    sizes: ["small", "wide"],
-    defaultSize: "small",
-    read: "recent-threads",
-    view: { piece: "list" },
-  },
-};
 
 /**
  * Home while its page's code loads: the same header and the composer's box,

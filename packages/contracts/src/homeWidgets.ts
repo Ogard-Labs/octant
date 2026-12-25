@@ -5,7 +5,7 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 /**
  * The size a widget had on the Home board before Home became sections. A
  * section takes the height of what it holds, so Home reads no size; a stored
- * board, a saved personal widget and a plugin's declaration still carry one,
+ * board, a saved personal widget and a historical declaration still carry one,
  * and a client built before sections still draws it.
  *
  * The three sizes are fixed for this wire version. A client refuses a known
@@ -18,9 +18,9 @@ export type HomeWidgetSize = typeof HomeWidgetSize.Type;
 
 /**
  * A Home widget. An open vocabulary on purpose, like a start-screen card's
- * id: Octant's widgets have bare ids (`needs-you`), a plugin's name its
- * package and component (`plugin:<packageId>:<componentId>`), a person's own
- * widgets use `custom:<id>`, and the renderer decides which exist. A client
+ * id. Octant's widgets have bare ids (`needs-you`), and personal widgets use
+ * `custom:<id>`. Older settings may name a plugin package and component
+ * (`plugin:<packageId>:<componentId>`). The renderer decides which exist. A client
  * ignores a settings field it does not know but refuses a known one whose
  * value is out of range, so a pattern closed now and widened later for a new
  * form of id would make every client built before then refuse the whole
@@ -76,7 +76,7 @@ export const HOME_WIDGET_GLYPHS = [
 
 /**
  * The host's icon for a widget's head. A closed list of icons the host draws,
- * so a plugin's or person's widget ships no image, as a theme ships no font.
+ * so a widget never supplies an image.
  */
 export const HomeWidgetGlyph = Schema.Literals(HOME_WIDGET_GLYPHS);
 export type HomeWidgetGlyph = typeof HomeWidgetGlyph.Type;
@@ -141,9 +141,7 @@ export interface HomeWidgetReadDescription {
 }
 
 /**
- * Plain-word descriptions of every closed Home read, shared between the
- * "Make a widget" picker and the plugin trust review prompt so both describe
- * the same read in the same words.
+ * Descriptions used by the gallery and the “Make a widget” picker.
  */
 export const HOME_WIDGET_READ_DESCRIPTIONS: {
   readonly [Read in HomeWidgetRead]: HomeWidgetReadDescription;
@@ -287,8 +285,7 @@ const list = (sizes: ReadonlyArray<HomeWidgetSize>): HomeWidgetReadShape => ({
 
 /**
  * Which pieces, sizes, figures and series each read can fill, as data. The
- * widget declaration's filter refuses anything else, so a plugin's widget and
- * Octant's are held to one table.
+ * built-in widgets and personal widgets share the same limits.
  */
 export const HOME_WIDGET_READ_SHAPES: { readonly [Read in HomeWidgetRead]: HomeWidgetReadShape } = {
   "waiting-requests": list(WIDE_OR_LARGE),

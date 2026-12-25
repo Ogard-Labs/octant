@@ -29,7 +29,6 @@ import {
 import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { upgradeLegacyAccent } from "./accentSwatches";
 import { AppBackdrop, type BackgroundImageFetcher } from "./AppBackdrop";
-import { usePluginThemes } from "./pluginThemes";
 import { glassCoat, glassGround, useIncreasedContrast } from "./ThemeSettingsProvider";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 
@@ -88,7 +87,6 @@ export function AppearancePreview(props: {
   const [expanded, setExpanded] = useState(false);
   const [chosenView, setChosenView] = useState<PreviewView>();
   const PreviewIcon = expanded ? Minimize2 : Maximize2;
-  const pluginThemes = usePluginThemes();
   const prefersContrast = useIncreasedContrast();
   const prefersOpaque = useMediaQueryMatches("(prefers-reduced-transparency: reduce)");
   const prefersStill = useMediaQueryMatches("(prefers-reduced-motion: reduce)");
@@ -113,7 +111,6 @@ export function AppearancePreview(props: {
       semanticOverrides: upgradeLegacyAccent(draft.semanticOverrides),
     },
     mode === "dark",
-    pluginThemes,
   );
   const accessible = increasedContrast ? INCREASED_CONTRAST_TEXT[mode] : undefined;
   const style = {

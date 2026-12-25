@@ -6,11 +6,8 @@ import type {
   CanvasWorkspaceScope,
 } from "@octant/contracts/canvas-cards";
 import type { CanvasSourceManifest } from "@octant/contracts/canvas";
-import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
-import type {
-  CanvasContributedTemplateSummary,
-  CanvasLibraryTemplateSummary,
-} from "@octant/contracts/canvas-library";
+import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
+import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -77,7 +74,7 @@ export function CreateCanvasDraft({
   onCancel,
   leadingAction,
 }: CreateCanvasDraftProps) {
-  const { recipes, libraryTemplates, skillTemplates } = sources;
+  const { recipes, libraryTemplates } = sources;
   const fieldId = useId();
   const [title, setTitle] = useState("");
   const [startFrom, setStartFrom] = useState<string>(DEFAULT_CANVAS_START);
@@ -97,14 +94,6 @@ export function CreateCanvasDraft({
   const libraryTemplate = libraryTemplates.find(
     (candidate) => libraryStartValue(String(candidate.templateId)) === startFrom,
   );
-  const skillTemplate =
-    libraryTemplate === undefined
-      ? skillTemplates.find(
-          (candidate) => libraryStartValue(String(candidate.templateId)) === startFrom,
-        )
-      : undefined;
-  // Either kind starts the same way: the host reads it by id, never from the window.
-  const keptTemplate = libraryTemplate ?? skillTemplate;
   const willAskAgent = recipe !== undefined && onAskAgentToFill !== undefined && askAgent;
 
   const handleSubmit = useCallback(async () => {
@@ -117,10 +106,8 @@ export function CreateCanvasDraft({
         schemaVersion: 1,
         kind: "canvas-create",
         requestId: crypto.randomUUID(),
-        // A Canvas from one of the person's templates, or one a skill
-        // offers, starts blank and takes the template's blocks and look; the
-        // host reads them from its library or from the skill.
-        intent: keptTemplate === undefined ? "template" : "blank",
+        // The host reads a saved template by id from the person's library.
+        intent: libraryTemplate === undefined ? "template" : "blank",
         hostId: context.hostId,
         mode: context.mode,
         workspace: context.workspace,
@@ -129,15 +116,15 @@ export function CreateCanvasDraft({
           title.trim() ||
           recipe?.title ||
           quickStart?.untitled ||
-          keptTemplate?.title ||
+          libraryTemplate?.title ||
           "Untitled",
         sourceManifest: context.sourceManifest,
         requestedAuthority: context.requestedAuthority,
       };
       if (recipe !== undefined) request.templateId = String(recipe.id);
       else if (quickStart !== undefined) request.templateId = quickStart.templateId;
-      else if (keptTemplate !== undefined) {
-        request.libraryTemplateId = String(keptTemplate.templateId);
+      else if (libraryTemplate !== undefined) {
+        request.libraryTemplateId = String(libraryTemplate.templateId);
       }
       const result = await onCreate(request as CanvasCreateRequest);
       if (!result) {
@@ -165,7 +152,7 @@ export function CreateCanvasDraft({
     title,
     recipe,
     quickStart,
-    keptTemplate,
+    libraryTemplate,
     notes,
     willAskAgent,
     onAskAgentToFill,
@@ -206,7 +193,7 @@ export function CreateCanvasDraft({
       <OctantInput
         data-testid="title-input"
         id={`${fieldId}-title`}
-        placeholder={recipe?.title ?? quickStart?.untitled ?? keptTemplate?.title ?? "Untitled"}
+        placeholder={recipe?.title ?? quickStart?.untitled ?? libraryTemplate?.title ?? "Untitled"}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
@@ -217,8 +204,6 @@ export function CreateCanvasDraft({
           <p className="canvas-start-from__note">
             Opens at once, ready to edit by hand or to hand to the thread's agent.
           </p>
-        ) : skillTemplate !== undefined ? (
-          <p className="canvas-start-from__note">{skillTemplateNote(skillTemplate)}</p>
         ) : libraryTemplate !== undefined ? (
           <>
             <p className="canvas-start-from__note">{libraryTemplateNote(libraryTemplate)}</p>
@@ -287,16 +272,6 @@ export function CreateCanvasDraft({
       </OctantDialogFooter>
     </form>
   );
-}
-
-/** What a Canvas from a template a skill offers opens with. */
-function skillTemplateNote(template: CanvasContributedTemplateSummary): string {
-  const look = template.lookName === undefined ? "" : `, in ${template.lookName}`;
-  const leftOut =
-    template.omitted.length === 0
-      ? ""
-      : " A note marks each picture, file, or source it could not bring.";
-  return `Opens with the ${template.skill} skill's ${blockCount(template.blockCount)}${look}.${leftOut}`;
 }
 
 /** What a Canvas from one of the person's templates opens with. */

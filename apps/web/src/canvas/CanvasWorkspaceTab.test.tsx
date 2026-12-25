@@ -806,7 +806,7 @@ describe("CanvasWorkspaceTab", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("refreshes the canvas and surfaces the authorized skill provenance", async () => {
+  it("refreshes the canvas and reloads the accepted version", async () => {
     const refresh = vi.fn(async () => ({
       kind: "accepted",
       receipt: {
@@ -818,16 +818,6 @@ describe("CanvasWorkspaceTab", () => {
         outcome: "ready",
         sources: [],
         completedAt: "2026-08-02T09:00:00.000Z",
-      },
-      contribution: {
-        schemaVersion: 1,
-        kind: "canvas-skill-contribution",
-        qualifiedId: `agents-skills-directory:project:review:${skillDigest}`,
-        digest: skillDigest,
-        sourceKind: "agents-skills-directory",
-        supportedSources: ["attachment"],
-        layouts: [],
-        presentationRules: [],
       },
     }));
     const client = createCanvasClient(readyVersion, undefined, {
@@ -842,9 +832,6 @@ describe("CanvasWorkspaceTab", () => {
     await waitFor(() => {
       expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Canvas refreshed.");
     });
-    expect(screen.getByTestId("canvas-skill-provenance-source-kind")).toHaveTextContent(
-      "agents-skills-directory",
-    );
     // An accepted, ready refresh appends a version, so the tab reloads the
     // canvas and its history rather than showing stale content.
     expect(client.get).toHaveBeenCalledTimes(2);

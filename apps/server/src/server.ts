@@ -20,7 +20,6 @@ import {
   platformToolResultTaintsThread,
 } from "@octant/plugin-host/platform-tools";
 import { taintAppManagedToolResults } from "./providers/appManagedToolTaint";
-import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import { commandCredentialPostureAllowed } from "@octant/domain/command-credential-policy";
 import { CommandCredentialBindings } from "./secretStores/commandCredentialBindings";
 import { commandCredentialContext } from "./secretStores/commandCredentialContext";
@@ -66,7 +65,6 @@ import { CredentialRequests } from "./credentials/credentialRequests";
 import { createCredentialRequestRoutes } from "./credentials/credentialRequestRoutes";
 import { registeredCredentialOperations } from "./credentials/credentialRequestTools";
 import { createCredentialTool } from "./credentials/credentialTool";
-import { createCodeToolHostPort } from "./credentials/codeToolHost";
 import { wireChildTools } from "./wiring/childTools";
 import { CHILD_AUTHORITY_AGGREGATES } from "./agentRun/agentRunChildTools";
 import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
@@ -824,7 +822,6 @@ export function startOctantServer(
       projectGithubAccounts,
       githubCapabilityService,
       githubAdmittedHosts,
-      githubExtensionSnapshot,
       githubIntegrationIsEffective,
       desktopRecipeKeys,
       offeredDesktopProviders,
@@ -860,7 +857,6 @@ export function startOctantServer(
       agentPluginMcpSessionManager,
       connectorHistory,
       connectorAppNoteOff,
-      bindCodeToolHost,
       githubRoutineEventSources,
       chatAttachmentStore,
       chatDataDirectory,
@@ -3334,8 +3330,6 @@ export function startOctantServer(
         theme: createThemeHostPort({
           bootstrap: () => themeService.bootstrap(),
           execute: (command) => themeService.execute(command),
-          contributedThemes: () =>
-            effectiveContributedThemes(extensionApiService.snapshot().packages),
         }),
         html: createHtmlVisualHostPort(
           buildInlineHtmlToolDeps({
@@ -3527,33 +3521,6 @@ export function startOctantServer(
       windowAuthorityStore,
       { sessionCurrent: isPairedDeviceSessionCurrent },
     );
-    bindCodeToolHost(({ windowId, thread, contribution, toolName, current }) => {
-      const providerVersion = persistence.readProviderInstance(thread.providerInstanceId)?.version;
-      return createCodeToolHostPort({
-        windowId: String(windowId),
-        thread,
-        contribution,
-        toolName,
-        credentialRequests,
-        commands,
-        operations: credentialOperations,
-        readThread: () => {
-          const stored = persistence.readCodeThread(thread.id);
-          if (stored === undefined) return undefined;
-          const effective = codeSessionAuthority.effectiveThread(windowId, stored);
-          return codeOperationRuntime?.threadWithActiveTurnPosture?.(effective) ?? effective;
-        },
-        current: () =>
-          current() &&
-          providerVersion !== undefined &&
-          persistence.readProviderInstance(thread.providerInstanceId)?.enabled === true &&
-          persistence.readProviderInstance(thread.providerInstanceId)?.version ===
-            providerVersion &&
-          isCodeProviderModelAllowed(thread) &&
-          canAccessCodeProject(windowId, thread.projectId) &&
-          credentialScopeCurrent(windowId),
-      });
-    });
     // One credential tool, composed from two sides that each keep their own
     // authority check: registered integration operations and saved commands.
     contributeCodeTools(

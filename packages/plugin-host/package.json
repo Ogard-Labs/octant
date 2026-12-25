@@ -9,7 +9,6 @@
     "./provider-drivers": "./src/bundledProviderDrivers.ts",
     "./language-servers": "./src/bundledLanguageServers.ts",
     "./agent-plugins": "./src/agentPlugins/index.ts",
-    "./canvas-skill-contributions": "./src/canvasSkillContributions.ts",
     "./canvas-export-contributions": "./src/canvasExportContributions.ts",
     "./addressing": "./src/addressing.ts",
     "./collisions": "./src/collisions.ts",
@@ -28,9 +27,6 @@
     "./code-tools": "./src/codeTools.ts",
     "./media-tools": "./src/mediaTools.ts",
     "./platform-tools": "./src/platformTools.ts",
-    "./themes": "./src/themeContributions.ts",
-    "./grounds": "./src/groundContributions.ts",
-    "./home-widgets": "./src/homeWidgetContributions.ts",
     "./octant-home-widgets": "./src/octantHomeWidgets.ts"
   },
   "scripts": {
@@ -42,7 +38,6 @@
   "dependencies": {
     "@octant/contracts": "workspace:*",
     "@octant/plugin-api": "workspace:*",
-    "@octant/theme": "workspace:*",
     "yaml": "catalog:"
   },
   "devDependencies": {

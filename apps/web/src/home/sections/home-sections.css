@@ -48,11 +48,6 @@
   text-underline-offset: 3px;
 }
 
-.home-section__plugin {
-  color: var(--oct-meta);
-  font-weight: var(--oct-weight-regular);
-}
-
 .home-section__count {
   flex: none;
   font-variant-numeric: tabular-nums;

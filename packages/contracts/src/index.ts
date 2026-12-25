@@ -79,7 +79,7 @@ export * from "./canvasCards";
 export * from "./canvasInventory";
 export * from "./canvasRevision";
 export * from "./canvasRefresh";
-export * from "./canvasSkill";
+export * from "./canvasDocumentRecipe";
 export * from "./canvasShare";
 export * from "./canvasExport";
 export * from "./canvasExportFolder";
