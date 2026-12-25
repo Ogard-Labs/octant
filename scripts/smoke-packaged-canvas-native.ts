@@ -56,17 +56,22 @@ export function publicLinkMenuLabel(
   return options.length === 1 ? options[0]?.text : undefined;
 }
 
-// The inline fixture also shows the signups heading. Vision sometimes reads
-// the tab's small version picker as "y1 v". Only accept that reading beside
-// the tab's Comments control, which the inline Canvas does not have.
+// The inline fixture also shows the signups heading. Only the tab has a Comments
+// control. Its small version picker says nothing here: Vision read "v1" as
+// "y1 v" and "v1vy", and sometimes not at all.
 export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: string }>): boolean {
-  const hasVersion = rows.some(({ text }) => /\bv1\b/i.test(text));
-  const hasPicker = rows.some(({ text }) => /^y1 v$/i.test(text.trim()));
-  const hasComments = rows.some(({ text }) => /\bComments\b/.test(text));
   return (
-    (hasVersion || (hasPicker && hasComments)) &&
+    rows.some(({ text }) => /\bComments\b/.test(text)) &&
     rows.some(({ text }) => /Signups this week/i.test(text))
   );
+}
+
+// OCR reads the trigger's em dash as a hyphen at the 13px interface size
+// ("sharehtml.org - Ready" on the hosted runner).
+export function readyShareTrigger(
+  rows: ReadonlyArray<{ readonly text: string }>,
+): string | undefined {
+  return rows.find((row) => /^sharehtml\.org [—-] Ready$/.test(row.text))?.text;
 }
 
 // Vision can merge the two slashes in the selected Settings field. Match a
@@ -767,22 +772,21 @@ const timer = setInterval(() => {
     await nativeInput("canvas-actions-menu-target", "click-described", "More Canvas actions");
     await observeUntil("canvas-actions", (snapshot) => hasText(snapshot, "Export"));
     await nativeInput("canvas-export-target", "click-described", "Export…");
+    // The panel names only the destinations that cannot be used yet, so a ready
+    // Public link stands in the menu alone.
     const exportPanel = await observeUntil(
       "canvas-export",
-      (snapshot) => hasText(snapshot, "Review export") && hasText(snapshot, "Public link"),
+      (snapshot) =>
+        hasText(snapshot, "Review export") && readyShareTrigger(snapshot.texts) !== undefined,
     );
     // This is the selected trigger actually observed in the first export
     // panel. Opening the picker grants nothing; only the exact owned
-    // Public link card below is eligible for approval. OCR reads the trigger's
-    // em dash as a hyphen at the 13px interface size ("sharehtml.org - Ready"
-    // on the hosted runner), so the row is matched as the menu row below is
-    // and clicked by the text actually observed.
-    const destinationTrigger = exportPanel.texts.find((row) =>
-      /^sharehtml\.org [—-] Ready$/.test(row.text),
-    );
+    // Public link card below is eligible for approval. The row is clicked by
+    // the text actually observed.
+    const destinationTrigger = readyShareTrigger(exportPanel.texts);
     if (destinationTrigger === undefined)
       throw Error("The observed sharehtml.org destination trigger is absent.");
-    await nativeInput("destination-trigger", "click", destinationTrigger.text);
+    await nativeInput("destination-trigger", "click", destinationTrigger);
     const destinationMenu = await observeUntil(
       "destination-menu",
       (snapshot) => publicLinkMenuLabel(snapshot.texts) !== undefined,

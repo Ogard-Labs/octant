@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   publicLinkMenuLabel,
+  readyShareTrigger,
   showsFixtureCanvasTab,
   showsServiceAddress,
 } from "./smoke-packaged-canvas-native";
@@ -66,17 +67,31 @@ describe("packaged Canvas export destination", () => {
 
 describe("the packaged Canvas tab", () => {
   const heading = { text: "Signups this week" };
-  const comments = { text: "Comments" };
+  const comments = { text: "© Comments" };
 
-  it("recognizes the fixture and its version picker", () => {
-    expect(showsFixtureCanvasTab([{ text: "v1" }, heading])).toBe(true);
-    expect(showsFixtureCanvasTab([{ text: "y1 v" }, comments, heading])).toBe(true);
+  it.each(["v1", "y1 v", "v1vy"])("recognizes the fixture with its version read as %s", (text) => {
+    expect(showsFixtureCanvasTab([{ text }, comments, heading])).toBe(true);
   });
 
-  it("rejects the inline fixture, another version and an unrelated open tab", () => {
+  it("recognizes the fixture when its version is not read", () => {
+    expect(showsFixtureCanvasTab([comments, heading])).toBe(true);
+  });
+
+  it("rejects the inline fixture and an unrelated open tab", () => {
     expect(showsFixtureCanvasTab([heading])).toBe(false);
-    expect(showsFixtureCanvasTab([{ text: "y1 v" }, heading])).toBe(false);
-    expect(showsFixtureCanvasTab([{ text: "v10" }, comments, heading])).toBe(false);
     expect(showsFixtureCanvasTab([{ text: "v1" }, comments])).toBe(false);
+  });
+});
+
+describe("the packaged export panel", () => {
+  it.each(["sharehtml.org — Ready", "sharehtml.org - Ready"])(
+    "finds the trigger read as %s",
+    (text) => {
+      expect(readyShareTrigger([{ text: "Destination" }, { text }])).toBe(text);
+    },
+  );
+
+  it("finds no trigger for a destination that is not ready", () => {
+    expect(readyShareTrigger([{ text: "sharehtml.org - Not connected" }])).toBeUndefined();
   });
 });
