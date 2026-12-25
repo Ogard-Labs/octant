@@ -33,6 +33,7 @@ import { AppVaultGate } from "./security/AppVaultGate";
 import { mobileScreenshotPrivacy } from "./security/deviceProtection";
 import { createExpoBiometricAuthenticator } from "./security/expoBiometricAuthenticator";
 import { MobileSessionProvider } from "./session/MobileSessionContext";
+import type { MobilePairingRefusals } from "./session/MobileHostSessionHub";
 import { reclaimFilePreviewCache } from "./surfaces/filePreviewCache";
 import { reclaimReadAloudCache } from "./voice/expoReadAloudPlayer";
 import { useDistilledFonts } from "./theme/useDistilledFonts";
@@ -187,6 +188,7 @@ export default function App() {
   );
   const [offlineScenario, setOfflineScenario] = useState<MobileMockScenario | undefined>();
   const unlockLocation = useRef<UnlockLocation | undefined>(undefined);
+  const [refusals] = useState<MobilePairingRefusals>(() => new Map());
   const authenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   // The Android module starts with the secure window set; this applies the
   // session's choice again at launch, so a module that loaded after its
@@ -219,7 +221,7 @@ export default function App() {
           pendingPromptLink,
         ) => (
           <AppVaultGate authenticator={authenticator}>
-            <MobileSessionProvider>
+            <MobileSessionProvider refusals={refusals}>
               <AppShell
                 unlockLocation={unlockLocation}
                 onDeepLinkConsumed={onDeepLinkConsumed}

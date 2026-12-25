@@ -54,6 +54,7 @@ import {
   createMobileHostSessionHub,
   type MobileHostHealth,
   type MobileHostSessionHub,
+  type MobilePairingRefusals,
 } from "./MobileHostSessionHub";
 import {
   createMobileHostRemover,
@@ -120,7 +121,10 @@ const HOSTS_UNREADABLE = "Couldn't read your paired computers. Pair again to con
 
 const MobileSessionContext = createContext<MobileSessionContextValue | undefined>(undefined);
 
-function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
+function LiveMobileSessionProvider(props: {
+  readonly children: ReactNode;
+  readonly refusals: MobilePairingRefusals | undefined;
+}) {
   // Earlier web builds persisted device signing keys in localStorage; run the
   // one-time cleanup before switching this session's device-key store to
   // memory storage so upgrading users don't leave that key material behind.
@@ -170,10 +174,11 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     () =>
       createMobileHostSessionHub({
         fetch: listenerFetch,
+        refusals: props.refusals,
         webBuildVersion: mobileBuildVersion(),
         deviceKeyStore,
       }),
-    [deviceKeyStore, listenerFetch],
+    [deviceKeyStore, listenerFetch, props.refusals],
   );
   /** Pairing flows still use a dedicated bridge that writes into the shared key store. */
   const bridge = useMemo(
@@ -212,6 +217,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     const current = new AbortController();
     lifetime.current = current;
+    hub.openSession();
     return () => {
       // A pending secure-storage read must not reconnect hosts after vault teardown.
       current.abort();
@@ -367,8 +373,10 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
 
   const resumeHost = useCallback(
     (origin: string) => {
-      hub.supervisorForOrigin(origin)?.retryNow();
-      bridge.resume(origin);
+      if (lifetime.current.signal.aborted) return;
+      const supervisor = hub.supervisorForOrigin(origin);
+      if (supervisor) supervisor.retryNow();
+      else bridge.resume(origin);
     },
     [bridge, hub],
   );
@@ -570,6 +578,7 @@ function subscribeToStaticMock() {
 
 export function MobileSessionProvider(props: {
   readonly children: ReactNode;
+  readonly refusals?: MobilePairingRefusals;
   readonly mockScenario?: MobileMockScenario | undefined;
   readonly onLeaveDemo?: (() => void) | undefined;
 }) {
@@ -580,7 +589,11 @@ export function MobileSessionProvider(props: {
       </MockMobileSessionProvider>
     );
   }
-  return <LiveMobileSessionProvider>{props.children}</LiveMobileSessionProvider>;
+  return (
+    <LiveMobileSessionProvider refusals={props.refusals}>
+      {props.children}
+    </LiveMobileSessionProvider>
+  );
 }
 
 export function useMobileSession(): MobileSessionContextValue {
