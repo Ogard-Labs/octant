@@ -785,8 +785,14 @@ after the name, where a thread's title stands
 The conversation stays outside thread lists (the Project page's Threads among
 them), status buckets, and the Board.
 Opening Conversation gets or creates the Project’s permanent coordinator on
-demand. It shows worker activity, pending decisions and reports. Each report
-links to its worker and names its coordinator. A report from another active
+demand. Its pane header keeps **Workers** beside **Coordinator** (which offers
+**Watches (Done when)…** and read-only **Model routing…**). It shows an
+inspectable **Project brief & orchestration rules** summary, a **New focused
+coordinator** shortcut, worker activity, pending decisions, and filterable
+reports (*All*, *Needs you*, *This conversation*, *Other coordinators*). Each
+report links to its worker, names its coordinator, shows any linked pull
+request chip, and offers inline **Settle** for completed workers owned by this
+conversation. A report from another active
 coordinator links there, one from this conversation says so, and a former or
 unavailable owner has no action. Opening a report never transfers ownership.
 Opening a worker lets the
