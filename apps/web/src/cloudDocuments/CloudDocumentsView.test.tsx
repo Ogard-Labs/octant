@@ -635,6 +635,30 @@ describe("cloud documents in the Document tool", () => {
     },
   );
 
+  it("reports a recovered file copy conflict without guessing the cause after a restart", async () => {
+    const { user, client, documents, dock } = setup();
+    const read = {
+      ...opened,
+      canSave: false,
+      copyFormat: "docx",
+      content: { kind: "bytes", base64: btoa("Current file") },
+    };
+    client.open
+      .mockResolvedValueOnce({ ...read, canCopy: false, pendingOperationId: next })
+      .mockResolvedValueOnce(read);
+    client.reconcile.mockResolvedValueOnce({ outcome: "conflict" });
+    render(dock(documents));
+    await user.click(button(/^OneDrive/));
+    await user.click(await screen.findByRole("button", { name: file.title }));
+    await user.click(await screen.findByRole("button", { name: "Check result" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The earlier copy wasn't created. Check the original file and the destination name.",
+    );
+    expect(screen.queryByText(/original changed/)).toBeNull();
+    expect(button("Save a copy…")).toBeEnabled();
+    expect(client.saveCopy).not.toHaveBeenCalled();
+  });
+
   it("renders mail as inert text, never follows references and only offers copies of attachments", async () => {
     const message = { kind: "message", title: "Quarterly plan", opaqueRef: "m1" } as const;
     const { user, client, documents, dock } = setup([message]);

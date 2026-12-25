@@ -30,11 +30,20 @@ type Draft = NonNullable<Opened["draft"]> & {
 };
 type Native = Exclude<CloudDocumentEdit, { kind: "bytes" }>;
 const conflictNotice = "The original changed. The earlier change wasn't saved.";
+const fileConflictNotice =
+  "The earlier copy wasn't created. Check the original file and the destination name.";
 const refusedNotice = "Couldn't save the earlier change. Check your access.";
 type Success = "Saved" | "Copy saved";
 interface CheckedSave {
   readonly operationId: string;
-  readonly notice: Success | typeof conflictNotice | typeof refusedNotice;
+  readonly notice:
+    | Success
+    | typeof conflictNotice
+    | typeof fileConflictNotice
+    | typeof refusedNotice;
+}
+function isConflictNotice(notice: CheckedSave["notice"]) {
+  return notice === conflictNotice || notice === fileConflictNotice;
 }
 interface ReadRequest {
   readonly anchor?: string;
@@ -57,6 +66,7 @@ function checkedResult(
   result: CloudDocumentReconciliation,
   opaqueRef: string,
   operationId: string,
+  kind: CloudDocumentEdit["kind"],
 ): ReadRequest {
   switch (result.outcome) {
     case "confirmed":
@@ -68,7 +78,9 @@ function checkedResult(
         checked: { operationId, notice: result.opaqueRef === opaqueRef ? "Saved" : "Copy saved" },
       };
     case "conflict":
-      return { checked: { operationId, notice: conflictNotice } };
+      return {
+        checked: { operationId, notice: kind === "bytes" ? fileConflictNotice : conflictNotice },
+      };
     case "write-refused":
       return { checked: { operationId, notice: refusedNotice } };
     default:
@@ -93,9 +105,9 @@ function CheckedNotice(props: {
   readonly earlier?: boolean;
 }) {
   const { notice } = props;
-  if (notice === conflictNotice || notice === refusedNotice) {
+  if (isConflictNotice(notice) || notice === refusedNotice) {
     return (
-      <OctantAlert layout="row" tone={notice === conflictNotice ? "warning" : "danger"}>
+      <OctantAlert layout="row" tone={notice === refusedNotice ? "danger" : "warning"}>
         {notice}
       </OctantAlert>
     );
@@ -259,7 +271,7 @@ function Selection(
   const matchingDraft = checked && draft && checked.operationId === draft.operationId;
   const describedByDraft =
     matchingDraft &&
-    ((conflict && checked.notice === conflictNotice) ||
+    ((conflict && isConflictNotice(checked.notice)) ||
       (outcome === "refused" && checked.notice === refusedNotice));
   const locked = busy || pending || copy;
   const dirty =
@@ -404,7 +416,7 @@ function Selection(
                       // A refused status check proves nothing about the original write.
                       const proposal = draft?.operationId === pendingId ? draft : undefined;
                       props.onReload({
-                        ...checkedResult(result, opaqueRef, pendingId),
+                        ...checkedResult(result, opaqueRef, pendingId, edit.kind),
                         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
                         ...(proposal && result.outcome === "refused" ? { draft: proposal } : {}),
                         ...(proposal && result.outcome === "write-refused"
