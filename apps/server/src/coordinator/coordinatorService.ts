@@ -2729,6 +2729,15 @@ export class CoordinatorService {
         this.#pendingAutoReviewWorkers.delete(workerId);
         continue;
       }
+      const rawState = this.#ports.threadActivity(worker.id).state;
+      const { state } = this.#workerActivity(worker);
+      if (
+        rawState === "working" ||
+        rawState === "waiting-for-person" ||
+        (state !== "idle" && state !== "done")
+      ) {
+        continue;
+      }
       await this.#maybeStartAutoReview(coordinator, worker).catch((error: unknown) =>
         this.#ports.onError?.("Automatic worker review could not start.", error),
       );
@@ -2748,6 +2757,15 @@ export class CoordinatorService {
       worker.lifecycle !== "active"
     ) {
       this.#pendingAutoReviewWorkers.delete(workerId);
+      return;
+    }
+    const rawState = this.#ports.threadActivity(worker.id).state;
+    const { state } = this.#workerActivity(worker);
+    if (
+      rawState === "working" ||
+      rawState === "waiting-for-person" ||
+      (state !== "idle" && state !== "done")
+    ) {
       return;
     }
     const settings = this.#ports.readSettings();

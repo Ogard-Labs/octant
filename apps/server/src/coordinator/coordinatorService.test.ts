@@ -2032,12 +2032,23 @@ describe("coordinator playbook runs", () => {
     // Refused because open-worker limit (1) is reached by WORKER itself.
     expect(h.executed).toHaveLength(0);
 
-    // Raise open-worker capacity: the next sweep retries and starts the cross-provider review worker.
+    // If the worker begins a follow-up turn or awaits input before capacity frees up,
+    // keep the retry pending instead of reviewing unfinished work.
+    h.states.set(WORKER, "working");
     h.settings = {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
       coordinatorOpenWorkerLimit: 4,
     } as unknown as CodeSettings;
+    await h.service.sweep();
+    expect(h.executed).toHaveLength(0);
+
+    h.states.set(WORKER, "waiting-for-person");
+    await h.service.sweep();
+    expect(h.executed).toHaveLength(0);
+
+    // Once the follow-up finishes and capacity is available, retry and start the cross-provider review worker.
+    h.states.set(WORKER, "idle");
     await h.service.sweep();
     const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
     expect(created).toBeDefined();
