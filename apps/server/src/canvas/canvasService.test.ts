@@ -558,19 +558,41 @@ describe("CanvasService", () => {
     });
     if (imported.status !== "imported") throw new Error("Expected an imported page.");
     const result = service.createInlineVisual(
-      createRequest(),
-      { mode: "chat", projectId: ids.project },
+      {
+        mode: "chat",
+        projectId: ids.project,
+        workspace: decodeCanvasWorkspaceScope(createRequest().workspace),
+        originThreadId: ids.thread,
+      },
       { id: ids.project, type: "chat", lifecycle: "active" },
       {
+        title: "Forecast",
         block: imported.block,
-        authoredBy: decodeCanvasActor({ kind: "agent", actorId: ids.actor }),
+        visualTurnId: ids.source,
         renderedText: "   Weekly\0  increase\n " + "x".repeat(CANVAS_VISUAL_TEXT_MAX_CHARS),
       },
     );
     expect(result.kind).toBe("accepted");
     if (result.kind !== "accepted") return;
-    expect(result.card.presentation).toBe("inline");
+    expect(result.card).toMatchObject({
+      presentation: "inline",
+      title: "Forecast",
+      authority: {
+        filesystem: false,
+        shell: false,
+        git: false,
+        network: false,
+        tools: false,
+        subagents: false,
+      },
+    });
     expect(result.card).not.toHaveProperty("renderedText");
+    expect(result.card.visualTurnId).toBe(ids.source);
+    expect(
+      service
+        .threadReferenceCards({ mode: "chat", threadId: ids.thread, projectId: ids.project })
+        .find((card) => card.canvasId === result.card.canvasId)?.visualTurnId,
+    ).toBe(ids.source);
     const event = journal
       .replay({ afterSequence: 0 as never, limit: 100 })
       .find(
@@ -579,6 +601,8 @@ describe("CanvasService", () => {
           String(entry.aggregateId) === String(result.card.canvasId),
       );
     const payload = Schema.decodeUnknownSync(CanvasCreated)(event?.payload);
+    expect(payload.visualTurnId).toBe(ids.source);
+    expect(payload.version).not.toHaveProperty("visualTurnId");
     expect(payload.renderedText).toHaveLength(CANVAS_VISUAL_TEXT_MAX_CHARS);
     expect(payload.renderedText).toMatch(/^Weekly increase x/);
     expect(JSON.stringify(payload.version)).not.toContain("Weekly increase");

@@ -246,7 +246,7 @@ describe("search across modes", () => {
           ],
         },
       ];
-      store.canvas(1, "Growth", blocks, "Ninety percent increase");
+      store.canvas(1, "Growth", blocks, "Ninety percent increase", operation(1));
       store.turn(ids.thread, operation(3), "Next question", []);
       const visible = [code(ids.thread)];
       const find = (query: string) =>
@@ -280,6 +280,61 @@ describe("search across modes", () => {
       store.connection.close();
     }
   });
+
+  it("keeps a visual as a standalone Artifact when its turn is rewound, including after replay", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Forecast", now);
+      store.turn(ids.thread, operation(1), "Earlier question", []);
+      store.turn(ids.thread, operation(2), "Chart this", []);
+      store.canvas(1, "Sales", [], "Revenue outlook", operation(2));
+      const find = () => searchThreads(store.connection, "revenue", [code(ids.thread)], 10).matches;
+      const hit = { field: "canvas", anchorId: ids.canvas };
+      expect(find()).toMatchObject([{ ...hit, visualTurnId: operation(2) }]);
+      store.rewind(ids.thread, operation(3), operation(2), "files");
+      expect(find()).toMatchObject([{ ...hit, visualTurnId: operation(2) }]);
+      store.rewind(ids.thread, operation(4), operation(2), "conversation");
+      expect(find()).toMatchObject([hit]);
+      expect(find()[0]).not.toHaveProperty("visualTurnId");
+      store.turn(ids.thread, operation(5), "Later question", []);
+      const projection = store.registries.projections.get("thread-search");
+      if (projection === undefined) throw new Error("Thread search must be registered");
+      rebuildProjection({
+        connection: store.connection,
+        journal: store.journal,
+        projection,
+        clock: () => now,
+      });
+      expect(find()).toMatchObject([hit]);
+      expect(find()[0]).not.toHaveProperty("visualTurnId");
+    } finally {
+      store.connection.close();
+    }
+  });
+
+  it.each([
+    ["the earlier turn that published a delayed visual", operation(1), operation(1)],
+    ["a legacy visual without a recorded turn", undefined, undefined],
+    ["a turn from a different thread", operation(3), undefined],
+  ] as const)(
+    "anchors only to the recorded prompt in the same thread for %s",
+    (_, source, expected) => {
+      const store = openStore();
+      try {
+        store.thread(ids.thread, "Forecast", now);
+        store.thread(ids.otherThread, "Unrelated", now);
+        store.turn(ids.thread, operation(1), "Chart this", []);
+        store.turn(ids.thread, operation(2), "Later question", []);
+        store.turn(ids.otherThread, operation(3), "Unrelated question", []);
+        store.canvas(1, "Sales", [], source === undefined ? "Revenue" : undefined, source);
+        const hits = searchThreads(store.connection, "sales", [code(ids.thread)], 10).matches;
+        expect(hits).toMatchObject([{ field: "canvas", anchorId: ids.canvas }]);
+        expect(hits[0]?.visualTurnId).toBe(expected);
+      } finally {
+        store.connection.close();
+      }
+    },
+  );
 
   it("finds a Canvas by its title and block text under the thread that made it, and its newest version replaces its words", () => {
     const store = openStore();
@@ -743,6 +798,7 @@ function openStore() {
       title: string,
       blocks: ReadonlyArray<Record<string, unknown>>,
       renderedText?: string,
+      visualTurnId?: string,
     ) {
       const version = {
         schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -772,7 +828,12 @@ function openStore() {
         { aggregateType: "canvas", aggregateId: ids.canvas },
         sequence - 1,
         sequence === 1 ? "canvas.created@1" : "canvas.version-appended@1",
-        { canvasId: ids.canvas, version, ...(renderedText === undefined ? {} : { renderedText }) },
+        {
+          canvasId: ids.canvas,
+          version,
+          ...(renderedText === undefined ? {} : { renderedText }),
+          ...(visualTurnId === undefined ? {} : { visualTurnId }),
+        },
       );
     },
     toolActivity(

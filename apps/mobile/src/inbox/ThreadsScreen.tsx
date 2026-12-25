@@ -671,7 +671,7 @@ export function ThreadsScreen(props: {
                           freshness: "",
                         },
                         hit.turnId,
-                        hit.turnId === undefined ? undefined : hit.canvasId,
+                        hit.canvasId,
                       )
                     }
                     testID={`mobile-agents-message-hit-${hit.mode}-${hit.threadId}`}

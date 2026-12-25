@@ -142,7 +142,7 @@ function harness(
     pullRequests: { ensure: vi.fn(), observe: vi.fn() },
     reviewFindings: { record: vi.fn() },
     terminals: { start: vi.fn(), write: vi.fn(), resize: vi.fn(), stop: vi.fn() },
-    repositoryTests: { run: vi.fn(), cancel: vi.fn() },
+    repositoryTests: { run: vi.fn() },
     turns: { start: vi.fn() },
     events: {
       append: vi.fn((input: Parameters<CodeOperationServiceOptions["events"]["append"]>[0]) => {

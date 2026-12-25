@@ -545,10 +545,7 @@ import { createServerGitService } from "../serverProjects/serverGit";
 import { transferServerAttachments } from "../serverProjects/serverAttachments";
 import { serverTerminalLogin } from "../serverProjects/serverTerminal";
 import { ServerCodeFiles } from "../serverProjects/serverCodeFiles";
-import {
-  createServerRepositoryTests,
-  type ServerRepositoryTests,
-} from "../serverProjects/serverTests";
+import { createServerRepositoryTests } from "../serverProjects/serverTests";
 import { serverPullRequestTarget } from "../serverProjects/serverWorktrees";
 import { ServerRuntimeRecords } from "../serverProjects/serverRuntimeRecords";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
@@ -1638,7 +1635,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       // falls back to. Read it per call: the profile is editable while the
       // server runs, and a restart is too high a price for a name.
       const serverGitServices = new Map<string, GitService>();
-      const serverTestServices = new Map<string, ServerRepositoryTests>();
+
       // A run whose host id cannot be read still records its programs, under
       // a tag of its own: its sweeps then reach only what this run started.
       const unnamedRunHostId = randomUUID();
@@ -2631,36 +2628,29 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           const project = place.project;
           const projectId = String(project.id);
           if (serverProjectStore.addressOf(projectId).kind !== "address") return undefined;
-          // One per folder, so a run can be cancelled from any request.
-          const key = `${projectId}\0${place.folder}`;
-          let tests = serverTestServices.get(key);
-          if (tests === undefined) {
-            const server = () => {
-              const address = serverProjectStore.addressOf(projectId);
-              return address.kind === "address" ? address.server : undefined;
-            };
-            tests = createServerRepositoryTests({
+          const server = () => {
+            const address = serverProjectStore.addressOf(projectId);
+            return address.kind === "address" ? address.server : undefined;
+          };
+          return createServerRepositoryTests({
+            connection: serverConnection,
+            server: () => {
+              const address = server();
+              return address === undefined
+                ? undefined
+                : { ...address, serverId: String(project.serverId) };
+            },
+            root: place.folder,
+            files: new ServerCodeFiles({
               connection: serverConnection,
-              server: () => {
-                const address = server();
-                return address === undefined
-                  ? undefined
-                  : { ...address, serverId: String(project.serverId) };
-              },
+              server,
               root: place.folder,
-              files: new ServerCodeFiles({
-                connection: serverConnection,
-                server,
-                root: place.folder,
-                clock: () => new Date().toISOString(),
-              }),
-              record: (record) => shieldServerStore.recordServerCommand(record),
-              now: () => new Date().toISOString(),
-              newId: randomUUID,
-            });
-            serverTestServices.set(key, tests);
-          }
-          return tests;
+              clock: () => new Date().toISOString(),
+            }),
+            record: (record) => shieldServerStore.recordServerCommand(record),
+            now: () => new Date().toISOString(),
+            newId: randomUUID,
+          });
         },
         serverCodeTurn: (input) =>
           serverProjectOf(serverProjectStore, input.thread) === undefined

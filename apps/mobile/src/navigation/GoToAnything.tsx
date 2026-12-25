@@ -411,7 +411,7 @@ export function GoToAnything(props: GoToAnythingProps) {
           freshness: "",
         },
         found.turnId,
-        found.turnId === undefined ? undefined : found.canvasId,
+        found.canvasId,
       );
       return;
     }

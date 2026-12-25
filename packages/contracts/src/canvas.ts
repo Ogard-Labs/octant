@@ -6309,6 +6309,8 @@ export const CANVAS_VISUAL_TEXT_MAX_CHARS = 16_384;
 export const CanvasCreated = Schema.Struct({
   canvasId: CanvasId,
   version: CanvasVersion,
+  /** Host turn or Code operation that published this visual. Null means no known turn. */
+  visualTurnId: Schema.optional(Schema.NullOr(GuidString)),
   /** Visible text measured by the host for Find. Never supplied by a Canvas author. */
   renderedText: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(CANVAS_VISUAL_TEXT_MAX_CHARS)),

@@ -93,6 +93,7 @@ interface Statements {
   readonly readDocument: SqliteStatement;
   readonly insertDocument: SqliteStatement;
   readonly updateBody: SqliteStatement;
+  readonly setVisualTurn: SqliteStatement;
   readonly readPart: SqliteStatement;
   readonly upsertPart: SqliteStatement;
   readonly partsOf: SqliteStatement;
@@ -390,6 +391,15 @@ export class ThreadSearchProjection implements Projection {
           field: "canvas",
         } as const;
         index.putPart(at, "content", 0, [title, ...canvasBlockText(blocks)].join("\n"));
+        // A visual and its originating prompt are separate documents. Keep
+        // the recorded identity even when the prompt is later removed. A
+        // revised page is opened as an Artifact, as with its retired snapshot.
+        if ("visualTurnId" in change || version.sequence > 1) {
+          statements.setVisualTurn.run(
+            "visualTurnId" in change ? (change.visualTurnId ?? null) : null,
+            documentKey(at),
+          );
+        }
         // Measured words belong only to the exact version that was rendered.
         // An edit replaces the page, so retire its snapshot without executing
         // any HTML while the index catches up or replays the journal.
@@ -453,6 +463,9 @@ export class ThreadSearchProjection implements Projection {
           doc_key, mode, thread_id, turn_key, anchor_id, field, stream_key, start_sequence, body
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `),
+      setVisualTurn: connection.prepare(
+        `UPDATE thread_search_document SET visual_turn_id = ? WHERE doc_key = ?`,
+      ),
       updateBody: connection.prepare(
         `UPDATE thread_search_document SET body = ? WHERE doc_key = ? AND body != ?`,
       ),
@@ -1165,16 +1178,11 @@ export function searchThreads(
       )
       SELECT top_matches.mode, top_matches.thread_id, top_matches.turn_key,
         top_matches.anchor_id, top_matches.field, document.body,
-        CASE WHEN top_matches.field = 'canvas' AND EXISTS (
-          SELECT 1 FROM thread_search_part AS part
-          WHERE part.part_key = document.doc_key || ':rendered' AND part.body <> ''
-        ) THEN (
-          SELECT prompt.anchor_id FROM thread_search_document AS prompt
+        CASE WHEN document.visual_turn_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM thread_search_document AS prompt
           WHERE prompt.mode = document.mode AND prompt.thread_id = document.thread_id
-            AND prompt.field = 'prompt' AND prompt.anchor_id <> ''
-            AND prompt.start_sequence <= document.start_sequence
-          ORDER BY prompt.start_sequence DESC LIMIT 1
-        ) END AS visual_turn_id
+            AND prompt.field = 'prompt' AND prompt.anchor_id = document.visual_turn_id
+        ) THEN document.visual_turn_id END AS visual_turn_id
       FROM top_matches
       INNER JOIN thread_search_document AS document ON document.doc_id = top_matches.doc_id
       ORDER BY ${

@@ -28,7 +28,13 @@ it.skipIf(!binaryPath).each(modes)(
         idleLeaseMs: 0,
         process: makeCodexProcessLive({ shutdownTimeoutMs: 2_000, startupTimeoutMs: 20_000 }),
       });
-      await verifySavedVisualReply(driver, instanceId, projectRoot, mode);
+      await verifySavedVisualReply(
+        driver,
+        instanceId,
+        projectRoot,
+        mode,
+        process.env.OCTANT_BROWSER_EXECUTABLE,
+      );
     } finally {
       await registry.closeAll();
       await rm(projectRoot, { recursive: true, force: true });

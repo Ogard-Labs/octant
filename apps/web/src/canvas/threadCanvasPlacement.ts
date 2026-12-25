@@ -5,6 +5,7 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
  * ends on, and its last reply row when it has one.
  */
 export interface ThreadTurnSpan {
+  readonly turnId?: string | undefined;
   readonly startedAt: string;
   readonly endKey: string;
   readonly replyKey?: string;
@@ -22,6 +23,7 @@ export function threadTurnSpans<T>(
   key: (row: T) => string,
   turnStartedAt: (row: T) => string | undefined,
   isReply?: (row: T) => boolean,
+  turnId: (row: T) => string | undefined = key,
 ): ReadonlyArray<ThreadTurnSpan> {
   const spans: ThreadTurnSpan[] = [];
   for (const row of rows) {
@@ -29,6 +31,7 @@ export function threadTurnSpans<T>(
     if (startedAt !== undefined) {
       // A row may open a turn and hold its reply too, as a Chat turn does.
       spans.push({
+        turnId: turnId(row),
         startedAt,
         endKey: key(row),
         ...(isReply?.(row) === true ? { replyKey: key(row) } : {}),
@@ -59,8 +62,8 @@ export interface ThreadCanvasPlacement extends ThreadTurnPlacement<CanvasThreadR
 }
 
 /**
- * Place each item at the end of the turn that made it: the last turn the
- * person opened at or before the item's creation time. An item the transcript
+ * Place an item on its recorded turn. Only items without an origin hint use
+ * the last turn opened by the creation time. An item the transcript
  * cannot place (no creation time, or turns not loaded yet) is left out of
  * `placed`, so the caller keeps it in its list and nothing is ever hidden.
  */
@@ -69,15 +72,21 @@ export function placeByTurn<T>(
   items: ReadonlyArray<T>,
   createdAt: (item: T) => string | undefined,
   id: (item: T) => string,
+  origin?: (item: T) => string | null | undefined,
 ): ThreadTurnPlacement<T> {
   const byRow = new Map<string, T[]>();
   const placed = new Set<string>();
   const dated = items.flatMap((item) => {
     const at = createdAt(item);
-    return at === undefined ? [] : [{ item, at: Date.parse(at) }];
+    const source = origin?.(item);
+    if (source === null || (source === undefined && at === undefined)) return [];
+    return [{ item, at: at === undefined ? 0 : Date.parse(at), source }];
   });
-  for (const { item, at } of dated.toSorted((left, right) => left.at - right.at)) {
-    const turn = turns.findLast((span) => Date.parse(span.startedAt) <= at);
+  for (const { item, at, source } of dated.toSorted((left, right) => left.at - right.at)) {
+    const turn =
+      source === undefined
+        ? turns.findLast((span) => Date.parse(span.startedAt) <= at)
+        : turns.findLast((span) => span.turnId === source);
     if (turn === undefined) continue;
     byRow.set(turn.endKey, [...(byRow.get(turn.endKey) ?? []), item]);
     placed.add(id(item));
@@ -99,10 +108,11 @@ export function placeThreadCanvases(
 ): ThreadCanvasPlacement {
   const replyKeys = new Set(turns.flatMap((turn) => turn.replyKey ?? []));
   const placement = placeByTurn(
-    turns.map((turn) => ({ startedAt: turn.startedAt, endKey: turn.replyKey ?? turn.endKey })),
+    turns.map((turn) => ({ ...turn, endKey: turn.replyKey ?? turn.endKey })),
     cards,
     (card) => (card.canvasCreatedAt === undefined ? undefined : String(card.canvasCreatedAt)),
     (card) => String(card.canvasId),
+    (card) => card.visualTurnId,
   );
   const byRow = new Map<string, ReadonlyArray<CanvasThreadReferenceCard>>();
   const beforeReply = new Map<string, ReadonlyArray<CanvasThreadReferenceCard>>();

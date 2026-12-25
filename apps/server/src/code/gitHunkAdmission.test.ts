@@ -319,7 +319,7 @@ function harness() {
         otherWriter ? [decodeCodeThread({ ...source, id: id(12), title: "Other writer" })] : [],
     },
     terminals: { launch: unused, attach: unused, write: unused, resize: unused, terminate: unused },
-    repositoryTests: { discover: unused, run: unused, cancel: unused },
+    repositoryTests: { discover: unused, run: unused },
     pullRequests: { ensure: unused, observeReview: unused },
     reviewFindings: { create: unused, changeState: unused },
   };

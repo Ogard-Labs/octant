@@ -1,4 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { decodeShipTarget, type ShipTarget } from "@octant/contracts";
+import type { ShipClient } from "@octant/client-runtime/ship-client";
 import type { OctantMode } from "@octant/contracts/modes";
 import { createPlanClient } from "@octant/client-runtime/plan-client";
 import { usePlanController } from "../plan/usePlanController";
@@ -94,6 +96,65 @@ describe("useDockToolCapabilities", () => {
     expect(shipClient.targets).toHaveBeenCalledOnce();
     expect(canvasClient.threadReferenceCards).toHaveBeenCalledOnce();
     expect(agentRunClient.parentSummary).toHaveBeenCalledOnce();
+  });
+
+  it("reads and follows Delivery only for existing Code threads and keeps newer destination changes", async () => {
+    const initial = Promise.withResolvers<ReadonlyArray<ShipTarget>>();
+    const targets = vi.fn((_signal?: AbortSignal) => initial.promise);
+    const unsubscribe = vi.fn();
+    const subscribeTargetsChanged = vi.fn<NonNullable<ShipClient["subscribeTargetsChanged"]>>(
+      () => unsubscribe,
+    );
+    const shipClient = { targets, execute: vi.fn(), subscribeTargetsChanged };
+    const initialProps: { mode: OctantMode; threadId?: string } = {
+      mode: "chat",
+      threadId: "chat",
+    };
+    const { result, rerender } = renderHook(
+      ({ mode, threadId }) =>
+        useDockToolCapabilities({
+          addAgentInvoked: false,
+          hasAppleSimulator: false,
+          hasWrittenDocument: false,
+          mode,
+          ...(threadId === undefined ? {} : { threadId }),
+          shipClient,
+        }),
+      { initialProps },
+    );
+    rerender({ mode: "work", threadId: "work" });
+    rerender({ mode: "code" });
+    expect(targets).not.toHaveBeenCalled();
+    expect(subscribeTargetsChanged).not.toHaveBeenCalled();
+
+    rerender({ mode: "code", threadId: "first" });
+    rerender({ mode: "code", threadId: "second" });
+    expect(targets).toHaveBeenCalledOnce();
+    expect(subscribeTargetsChanged).toHaveBeenCalledOnce();
+    const target = decodeShipTarget({
+      id: "00000000-0000-4000-8000-000000000702",
+      extensionId: "ship-to-a-branch",
+      displayName: "Public site",
+      destination: {
+        kind: "git-branch",
+        remoteName: "origin",
+        branch: "published",
+        artifactDirectory: "dist",
+      },
+      enabled: true,
+      version: 2,
+      updatedAt: "2026-08-19T09:00:00.000Z",
+    });
+    act(() => subscribeTargetsChanged.mock.calls[0]?.[0]([target]));
+    await act(async () => {
+      initial.resolve([]);
+    });
+    expect(result.current.hasDelivery).toBe(true);
+
+    rerender({ mode: "work", threadId: "work" });
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(targets.mock.calls[0]?.[0]?.aborted).toBe(true);
+    expect(result.current.hasDelivery).toBe(false);
   });
 
   it("asks for no plan on a Chat thread, which cannot have one, and reads it on Work and Code", async () => {

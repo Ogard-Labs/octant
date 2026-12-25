@@ -5,6 +5,7 @@ import {
   decodeCanvasVersion,
   decodeCanvasVersionAppended,
   decodeCanvasVersionId,
+  type CanvasCreated,
   type CanvasId,
   type CanvasVersion,
   type CanvasVersionId,
@@ -27,6 +28,7 @@ export interface CanvasProjectionEntry {
   readonly currentVersion: CanvasVersion;
   readonly versions: ReadonlyArray<CanvasVersion>;
   readonly versionCount: number;
+  readonly visualTurnId?: string | null;
   readonly updatedAt: UtcTimestamp;
 }
 
@@ -70,14 +72,21 @@ export class CanvasProjection implements Projection {
     }
   }
 
-  applyCreated(payload: { readonly canvasId: CanvasId; readonly version: CanvasVersion }): void {
+  applyCreated(payload: CanvasCreated): void {
     const canvasId = decodeCanvasId(payload.canvasId);
     const version = decodeCanvasVersion(payload.version);
     const existing = this.#byId.get(canvasId);
     if (existing !== undefined && existing.currentVersion.sequence >= version.sequence) {
       return;
     }
-    this.#index(canvasId, version, existing, version.createdAt);
+    // Earlier hosts published the same inline HTML block with or without a
+    // measured snapshot. Both remain Artifacts without a guessed location.
+    const first = version.definition.blocks[0];
+    const visual =
+      payload.renderedText !== undefined ||
+      (first?.kind === "design" && first.blockId === "inline-visual" && first.size === "document");
+    const turn = payload.visualTurnId === undefined && visual ? null : payload.visualTurnId;
+    this.#index(canvasId, version, existing, version.createdAt, turn);
   }
 
   applyVersionAppended(payload: {
@@ -168,6 +177,7 @@ export class CanvasProjection implements Projection {
     version: CanvasVersion,
     existing: CanvasProjectionEntry | undefined,
     updatedAt: UtcTimestamp,
+    visualTurnId = existing?.visualTurnId,
   ): void {
     const versions = mergeVersions(existing?.versions ?? [], version);
     this.#byId.set(canvasId, {
@@ -175,6 +185,7 @@ export class CanvasProjection implements Projection {
       currentVersion: version,
       versions,
       versionCount: versions.length,
+      ...(visualTurnId === undefined ? {} : { visualTurnId }),
       updatedAt,
     });
     // A Canvas owned by its thread belongs to no Project, so no Project

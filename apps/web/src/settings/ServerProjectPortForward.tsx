@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { ServerProjectsClient } from "@octant/client-runtime";
-import type { ServerProject, ServerPortForwardView } from "@octant/contracts/server-projects";
+import type { ServerProject } from "@octant/contracts/server-projects";
 import { remoteForwardNote } from "../home/runningServices";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { SettingsFold } from "./primitives";
+import { useServerProjectTunnel } from "./useServerProjectTunnel";
 
 /**
  * Forwards any TCP port on a server Project's server, such as a database, to
@@ -18,54 +19,27 @@ export function ServerProjectPortForward(props: {
   const { project, client } = props;
   const id = useId();
   const [open, setOpen] = useState(false);
-  const sequence = useRef(0);
   const [remotePort, setRemotePort] = useState("");
-  const [view, setView] = useState<ServerPortForwardView | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    const refresh = async () => {
-      const observed = sequence.current;
-      try {
-        const next = await client.forwardRead?.(String(project.id));
-        if (active && observed === sequence.current) setView(next ?? null);
-      } catch {
-        if (active && observed === sequence.current)
-          setProblem("Forward status is unavailable. Refresh before trying again.");
-      }
-    };
-    void refresh();
-    const timer = setInterval(() => {
-      void refresh();
-    }, 2_000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [client, project.id, open]);
+  const { view, busy, problem, run } = useServerProjectTunnel({
+    projectId: project.id,
+    open: open && client.forwardCommand !== undefined,
+    read: client.forwardRead,
+    unavailable: "Forward status is unavailable. Refresh before trying again.",
+  });
   if (client.forwardCommand === undefined || client.forwardRead === undefined) return null;
-  async function command(kind: "start" | "stop") {
-    if (client.forwardCommand === undefined) return;
-    sequence.current += 1;
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      const result = await client.forwardCommand(
+  function command(kind: "start" | "stop") {
+    const send = client.forwardCommand;
+    if (send === undefined) return;
+    return run(async () => {
+      const result = await send(
         kind === "start"
           ? { kind, projectId: project.id, remotePort: Number(remotePort) }
           : { kind, projectId: project.id },
       );
-      sequence.current += 1;
-      if (result.kind === "forward") setView(result.view);
-      else setProblem(`Forward refused: ${result.reason}. Check the port and SSH trust.`);
-    } catch {
-      setProblem("The forward request lost its reply. Check status before retrying.");
-    } finally {
-      sequence.current += 1;
-      setBusy(false);
-    }
+      return result.kind === "forward"
+        ? result
+        : { message: `Forward refused: ${result.reason}. Check the port and SSH trust.` };
+    }, "The forward request lost its reply. Check status before retrying.");
   }
   const running = view !== null && (view.status === "listening" || view.status === "lost");
   const valid = /^\d+$/.test(remotePort) && Number(remotePort) > 0 && Number(remotePort) <= 65535;

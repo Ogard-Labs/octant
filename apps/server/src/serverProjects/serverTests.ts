@@ -2,9 +2,8 @@ import { posix } from "node:path";
 import {
   MAX_REPOSITORY_TEST_OUTPUT_BYTES,
   type CodeRepositoryTestDefinition,
-  type CodeRepositoryTestRun,
 } from "@octant/contracts";
-import type { CodeOperationRepositoryTestPort } from "../code/codeOperationService";
+import type { CodeOperationServerTestPort } from "../code/codeOperationService";
 import {
   MAX_TEST_SOURCE_BYTES,
   OCTANT_TESTS_PATH,
@@ -60,18 +59,15 @@ export interface ServerRepositoryTestsOptions {
   readonly newId: () => string;
 }
 
-export type ServerRepositoryTests = CodeOperationRepositoryTestPort & {
-  /** The folder's checked-out commit on the server, or undefined when it is not a Git repository or unreachable. */
-  readonly head: () => Promise<string | undefined>;
-};
-
 /** The tests a server folder's `package.json` and `.octant/tests.json` offer, read on the server. */
 export async function discoverServerTests(
   files: Pick<ServerCodeFiles, "readText">,
   checkoutId: string,
+  signal?: AbortSignal,
 ): Promise<ReadonlyArray<CodeRepositoryTestDefinition>> {
   const readJson = async (path: string): Promise<unknown> => {
-    const text = await files.readText(path, MAX_TEST_SOURCE_BYTES);
+    if (signal?.aborted) return undefined;
+    const text = await files.readText(path, MAX_TEST_SOURCE_BYTES, signal);
     if (text === undefined) return undefined;
     try {
       return JSON.parse(text);
@@ -89,12 +85,9 @@ const discovery = new RepositoryTestDiscoveryService();
 
 export function createServerRepositoryTests(
   options: ServerRepositoryTestsOptions,
-): ServerRepositoryTests {
-  const active = new Map<
-    string,
-    { readonly threadId: string; readonly checkoutId: string; readonly controller: AbortController }
-  >();
-  const call = async (script: string, args: ReadonlyArray<string>) => {
+): CodeOperationServerTestPort {
+  const call = async (script: string, args: ReadonlyArray<string>, signal?: AbortSignal) => {
+    if (signal?.aborted) return undefined;
     const server = options.server();
     if (server === undefined) return undefined;
     const result = await options.connection.run(server, {
@@ -102,15 +95,16 @@ export function createServerRepositoryTests(
       args,
       timeoutMs: CALL_TIMEOUT_MS,
       maxOutputBytes: 64 * 1024,
+      ...(signal === undefined ? {} : { signal }),
     });
     return result.status === "ran" && result.exitCode === 0
       ? result.output.toString("utf8").replace(/\n$/, "")
       : undefined;
   };
-  const runOn = (threadId: string) =>
+  const runOn = (threadId: string, signal: AbortSignal) =>
     new RepositoryTestRunner({
       realpath: async (path) => {
-        const resolved = await call(REALPATH_SCRIPT, [path]);
+        const resolved = await call(REALPATH_SCRIPT, [path], signal);
         if (resolved === undefined || !posix.isAbsolute(resolved)) {
           throw new Error("The folder could not be resolved on the server.");
         }
@@ -155,7 +149,9 @@ export function createServerRepositoryTests(
         };
       },
       readArtifact: async (input) => {
+        if (signal.aborted) return undefined;
         const read = await options.files.read({
+          signal,
           path: posix.join(input.checkoutRoot, input.relativePath),
           maximumBytes: input.maximumBytes,
         });
@@ -165,43 +161,18 @@ export function createServerRepositoryTests(
       newId: options.newId,
     });
   return {
-    head: async () => {
-      const head = await call(HEAD_SCRIPT, [options.root]);
+    head: async (signal) => {
+      const head = await call(HEAD_SCRIPT, [options.root], signal);
       return head !== undefined && /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(head) ? head : undefined;
     },
-    discover: (input) => discoverServerTests(options.files, input.checkoutId),
-    run: async (input): Promise<CodeRepositoryTestRun> => {
-      if (active.has(input.runId)) throw new Error("Repository test is already running.");
-      const controller = new AbortController();
-      active.set(input.runId, {
-        threadId: String(input.threadId),
-        checkoutId: String(input.checkoutId),
-        controller,
-      });
-      try {
-        return await runOn(String(input.threadId)).run({
-          ...input,
-          checkoutRoot: options.root,
-          // Nothing of this host's environment is carried to the server.
-          environment: {},
-          signal: controller.signal,
-        });
-      } finally {
-        active.delete(input.runId);
-      }
-    },
-    cancel: async (input) => {
-      const running = active.get(input.testRunId);
-      if (
-        running === undefined ||
-        running.threadId !== String(input.threadId) ||
-        running.checkoutId !== String(input.checkoutId)
-      ) {
-        return false;
-      }
-      running.controller.abort();
-      return true;
-    },
+    discover: (input) => discoverServerTests(options.files, input.checkoutId, input.signal),
+    run: (input) =>
+      runOn(input.threadId, input.signal).run({
+        ...input,
+        checkoutRoot: options.root,
+        // Nothing of this host's environment is carried to the server.
+        environment: {},
+      }),
   };
 }
 

@@ -112,6 +112,7 @@ export function madeInShownRun<T>(
   createdAt: (item: T) => string | undefined,
   run: ChatThreadView,
   runEndsBeforeNewest: boolean,
+  origin?: (item: T) => string | null | undefined,
 ): ReadonlyArray<T> {
   if (!runEndsBeforeNewest) return items;
   const last = run.turns.at(-1);
@@ -121,21 +122,25 @@ export function madeInShownRun<T>(
     ...last.attempts.map((attempt) => Date.parse(String(attempt.updatedAt))),
   );
   return items.filter((item) => {
+    const turnId = origin?.(item);
+    if (turnId !== undefined) return turnId !== null && holdsTurn(run, turnId);
     const at = createdAt(item);
     return at !== undefined && Date.parse(at) <= settledAt;
   });
 }
 
 /** The Canvas cards a shown run can place; see {@link madeInShownRun}. */
-export function canvasCardsForShownRun<T extends { readonly canvasCreatedAt?: string | undefined }>(
-  cards: ReadonlyArray<T>,
-  run: ChatThreadView,
-  runEndsBeforeNewest: boolean,
-): ReadonlyArray<T> {
+export function canvasCardsForShownRun<
+  T extends {
+    readonly canvasCreatedAt?: string | undefined;
+    readonly visualTurnId?: string | null | undefined;
+  },
+>(cards: ReadonlyArray<T>, run: ChatThreadView, runEndsBeforeNewest: boolean): ReadonlyArray<T> {
   return madeInShownRun(
     cards,
     (card) => (card.canvasCreatedAt === undefined ? undefined : String(card.canvasCreatedAt)),
     run,
     runEndsBeforeNewest,
+    (card) => card.visualTurnId,
   );
 }

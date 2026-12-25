@@ -204,12 +204,15 @@ describe("joining Chat thread pages", () => {
     const run = view([3, 4]);
     const cards = [
       { canvasId: "during", canvasCreatedAt: now },
+      { canvasId: "late", canvasCreatedAt: "2026-07-20T09:00:00.000Z", visualTurnId: turnId(3) },
+      { canvasId: "other", canvasCreatedAt: now, visualTurnId: turnId(5) },
       { canvasId: "later", canvasCreatedAt: "2026-07-20T09:00:00.000Z" },
       { canvasId: "undated" },
     ];
 
     expect(canvasCardsForShownRun(cards, run, true).map((card) => card.canvasId)).toEqual([
       "during",
+      "late",
     ]);
     // The newest turns end the thread, so every card may land on them.
     expect(canvasCardsForShownRun(cards, run, false)).toBe(cards);
