@@ -1604,16 +1604,12 @@ export function wireProviders(deps: ProvidersDependencies) {
           ? { stdioSupervisor: extensionSupervisor }
           : {}),
       });
-    const persistedExtensionActivationPolicy = createPersistedExtensionActivationPolicy(
-      {
-        readProject: (projectId) => persistence.readProject(projectId),
-        readChatThread: (threadId) => persistence.readChatThread(threadId),
-        readWorkThread: (threadId) => workThreadProjection.read(threadId),
-        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-      },
-      process.platform,
-      { windowsConfinementAvailable: packagedWindowsLauncher !== undefined },
-    );
+    const persistedExtensionActivationPolicy = createPersistedExtensionActivationPolicy({
+      readProject: (projectId) => persistence.readProject(projectId),
+      readChatThread: (threadId) => persistence.readChatThread(threadId),
+      readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+    });
     const extensionActivationService = new ExtensionActivationService({
       policy: options.extensionActivationPolicy ?? persistedExtensionActivationPolicy,
       compatibility: (packageState) =>

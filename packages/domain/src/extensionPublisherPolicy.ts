@@ -1,7 +1,5 @@
 /**
- * Publisher key pinning for installed packages. It began with outside
- * provider drivers, whose names it keeps, and now holds for every package
- * kind whose signature the host verifies on the way in.
+ * Publisher key pinning for signed extension packages.
  *
  * A package name from one source keeps the publisher key it was first
  * trusted under. The pin outlives an uninstall, so reinstalling the same
@@ -12,7 +10,7 @@
  */
 
 /** Where a selected version stands against the pin for its package name and source. */
-export type OutsideDriverPublisherStanding =
+export type ExtensionPublisherStanding =
   /** No key is pinned: trusting a signed version pins its key, an unsigned one pins nothing. */
   | { readonly kind: "unpinned" }
   /** The pinned key signed the selected version. */
@@ -24,10 +22,10 @@ export type OutsideDriverPublisherStanding =
    */
   | { readonly kind: "publisher-changed" };
 
-export function outsideDriverPublisherStanding(
+export function extensionPublisherStanding(
   pinned: string | undefined,
   selected: string | undefined,
-): OutsideDriverPublisherStanding {
+): ExtensionPublisherStanding {
   if (pinned === undefined) return { kind: "unpinned" };
   return pinned === selected ? { kind: "pinned-publisher" } : { kind: "publisher-changed" };
 }
@@ -37,32 +35,11 @@ export function outsideDriverPublisherStanding(
  * nothing is pinned yet. A pin is never replaced by trusting; that is the
  * new-publisher action's alone.
  */
-export function outsideDriverPublisherPinAtTrust<Key extends string>(
+export function extensionPublisherPinAtTrust<Key extends string>(
   pinned: Key | undefined,
   selected: Key | undefined,
 ): Key | undefined {
   return pinned === undefined ? selected : undefined;
-}
-
-/**
- * Whether an update keeps the trust the package already had. It does when
- * the key pinned for the package signed the updated version: the person
- * trusted that publisher, and the host verified the signature. A new key, a
- * missing signature, or a package with no pin asks again, and so does an
- * update that may do more than the version the person reviewed.
- */
-export function outsideDriverUpdateKeepsTrust(input: {
-  readonly trusted: boolean;
-  readonly pinned: string | undefined;
-  readonly updated: string | undefined;
-  readonly capabilitiesWidened: boolean;
-}): boolean {
-  return (
-    input.trusted &&
-    !input.capabilitiesWidened &&
-    input.pinned !== undefined &&
-    outsideDriverPublisherStanding(input.pinned, input.updated).kind === "pinned-publisher"
-  );
 }
 
 /**
@@ -81,7 +58,7 @@ export function updateAwaitsPublisherTrust(
 ): boolean {
   return pinned === undefined
     ? updated !== undefined
-    : outsideDriverPublisherStanding(pinned, updated).kind === "publisher-changed";
+    : extensionPublisherStanding(pinned, updated).kind === "publisher-changed";
 }
 
 /** Where the host recorded a package came from, as its manifest states it. */
@@ -149,7 +126,7 @@ export function unsignedUpdateKeepsApprovals(input: {
   );
 }
 
-export type OutsideDriverNewPublisherDecision<Key extends string = string> =
+export type ExtensionNewPublisherDecision<Key extends string = string> =
   | { readonly kind: "replace"; readonly previous: Key; readonly next: Key }
   | {
       readonly kind: "refused";
@@ -166,13 +143,13 @@ export type OutsideDriverNewPublisherDecision<Key extends string = string> =
  * Re-trusting a new publisher replaces the pin with the key that signed the
  * selected version, and only when the person confirms that exact key.
  */
-export function decideOutsideDriverNewPublisher<Key extends string>(input: {
+export function decideExtensionNewPublisher<Key extends string>(input: {
   readonly pinned: Key | undefined;
   readonly selected: Key | undefined;
   readonly confirmed: Key;
-}): OutsideDriverNewPublisherDecision<Key> {
+}): ExtensionNewPublisherDecision<Key> {
   if (input.pinned === undefined) return { kind: "refused", reason: "not-held" };
-  if (outsideDriverPublisherStanding(input.pinned, input.selected).kind !== "publisher-changed") {
+  if (extensionPublisherStanding(input.pinned, input.selected).kind !== "publisher-changed") {
     return { kind: "refused", reason: "not-held" };
   }
   if (input.selected === undefined) return { kind: "refused", reason: "unsigned" };

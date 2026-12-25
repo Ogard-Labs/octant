@@ -141,7 +141,7 @@ describe("host-owned extension package inspector", () => {
     );
   });
 
-  it("takes a provider driver's entry only as a module, never as a program", () => {
+  it("rejects retired provider drivers with either type of entry", () => {
     const driver = (entryExecutable: boolean) =>
       packageFixture({
         entries: [
@@ -167,10 +167,8 @@ describe("host-owned extension package inspector", () => {
           ],
         } as never,
       });
-    expect(inspectExtensionPackage(driver(false)).entryPoints).toEqual({
-      driver: "dist/driver.mjs",
-    });
-    expectRejected(driver(true), "entry-point-missing");
+    expectRejected(driver(false), "unsupported-component");
+    expectRejected(driver(true), "unsupported-component");
   });
 
   it("rejects unsupported formats, digest mismatches, and strict-manifest failures", () => {

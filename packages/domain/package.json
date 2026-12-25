@@ -16,7 +16,7 @@
     "./home-sections": "./src/homeSectionsPolicy.ts",
     "./automatic-model-policy": "./src/automaticModelPolicy.ts",
     "./automation-policy": "./src/automationPolicy.ts",
-    "./outside-driver-publisher-policy": "./src/outsideDriverPublisherPolicy.ts",
+    "./extension-publisher-policy": "./src/extensionPublisherPolicy.ts",
     "./linked-thread-policy": "./src/linkedThreadPolicy.ts",
     ".": "./src/index.ts",
     "./playbook-policy": "./src/playbookPolicy.ts",
