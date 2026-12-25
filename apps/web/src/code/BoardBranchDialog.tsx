@@ -29,11 +29,15 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
   const reasonId = useId();
   const baseInput = useRef<HTMLInputElement>(null);
   const [projectId, setProject] = useState(props.initialProject);
-  const [base, setBase] = useState(props.initialPair?.baseBranch ?? "");
+  const [base, setBase] = useState(props.initialPair?.baseBranch ?? props.initialBaseBranch ?? "");
   const [criteria, setCriteria] = useState("");
-  const [picked, setPicked] = useState<ReadonlyArray<Choice>>(props.initialPair?.sources ?? []);
+  const [picked, setPicked] = useState<ReadonlyArray<Choice>>(
+    props.initialPair?.sources ?? props.initialSources ?? [],
+  );
   const [result, setResult] = useState<CodeBranchPreview>();
   const [busy, setBusy] = useState(false);
+  const [sendingPlan, setSendingPlan] = useState(false);
+  const [planError, setPlanError] = useState<string>();
   const pending = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => pending.current?.abort(), []);
   const candidates = props.projects.find(([id]) => id === projectId)?.[1] ?? [];
@@ -77,6 +81,7 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
     pending.current?.abort();
     pending.current = undefined;
     setResult(undefined);
+    setPlanError(undefined);
     setBusy(false);
   }
 
@@ -296,10 +301,49 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
           No conflicts in this order. Criteria still need testing.
         </OctantAlert>
       )}
+      {planError && (
+        <OctantAlert layout="row" tone="warning">
+          {planError}
+        </OctantAlert>
+      )}
       <OctantDialogFooter reason={reason} reasonId={reasonId}>
         <OctantButton variant="outline" onClick={props.onClose}>
           Close
         </OctantButton>
+        {snapshot !== undefined && props.onIntegrateWithCoordinator !== undefined ? (
+          <OctantButton
+            disabled={busy || sendingPlan}
+            variant="secondary"
+            onClick={() => {
+              setSendingPlan(true);
+              setPlanError(undefined);
+              const sources = selected.map((row, idx) => ({
+                branch: row.branch,
+                title: row.title,
+                commit: snapshot.sources[idx]?.commit ?? row.head,
+              }));
+              void Promise.resolve(
+                props.onIntegrateWithCoordinator?.({
+                  baseBranch,
+                  baseCommit: snapshot.base.commit,
+                  acceptanceCriteria,
+                  sources,
+                }),
+              )
+                .then(() => props.onClose())
+                .catch((error: unknown) => {
+                  setPlanError(
+                    error instanceof Error && error.message.length > 0
+                      ? error.message
+                      : "Could not send integration plan to the coordinator.",
+                  );
+                })
+                .finally(() => setSendingPlan(false));
+            }}
+          >
+            {sendingPlan ? "Sending…" : "Send integration plan to coordinator"}
+          </OctantButton>
+        ) : null}
         <OctantButton
           disabled={busy || !!reason}
           aria-describedby={reason ? reasonId : undefined}

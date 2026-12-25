@@ -82,9 +82,15 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
     (thread) =>
       String(thread.projectId) === String(props.projectId) && thread.lifecycle === "active",
   );
-  // Workers cannot be designated as coordinators.
+  const projectConversationIds = new Set(
+    (props.navigationRows ?? [])
+      .filter((row) => row.projectConversation === true)
+      .map((row) => row.threadId),
+  );
+  // Workers and the lasting Project conversation cannot be designated manually.
   const eligibleThreads = projectThreads.filter(
-    (thread) => thread.coordinatorThreadId === undefined,
+    (thread) =>
+      thread.coordinatorThreadId === undefined && !projectConversationIds.has(String(thread.id)),
   );
   const selected =
     eligibleThreads.find((thread) => String(thread.id) === chosen) ?? eligibleThreads[0];

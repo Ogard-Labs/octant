@@ -1,4 +1,5 @@
 import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { projectConversationId } from "../code/projectConversationBinding";
 import { randomUUID } from "node:crypto";
 import {
   decodeChatThreadId,
@@ -140,8 +141,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           filters,
           projectId: String(work.projectId),
           coordinator:
-            designation?.kind === "designated" &&
-            String(designation.coordinatorThreadId) === threadId,
+            needsCoordinator &&
+            ((work.lifecycle === "active" &&
+              work.coordinatorThreadId === undefined &&
+              workThreadProjection.projectConversationId(work.projectId) === work.id) ||
+              (designation?.kind === "designated" &&
+                String(designation.coordinatorThreadId) === threadId)),
           ...(projectName === undefined ? {} : { projectName }),
         };
       }
@@ -157,7 +162,10 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           coordinator:
             code.coordinator === true ||
             (needsCoordinator &&
-              String(persistence.readCodePlannerThreadId(code.projectId)) === threadId),
+              (String(persistence.readCodePlannerThreadId(code.projectId)) === threadId ||
+                (code.lifecycle === "active" &&
+                  code.coordinatorThreadId === undefined &&
+                  projectConversationId(persistence.journal, code.projectId) === code.id))),
           ...(projectName === undefined ? {} : { projectName }),
         };
       }

@@ -44,8 +44,15 @@ export const CoordinatorStartingByProject = Schema.Record(
 );
 export type CoordinatorStartingByProject = typeof CoordinatorStartingByProject.Type;
 
-/**
- * Settings › Orchestration › Coordinators › Show workers: where a coordinator's workers
+/** Per-Project overrides of automatic cross-provider worker review; absent uses Settings. */
+export const CoordinatorAutoReviewByProject = Schema.Record(ProjectId, Schema.Boolean).check(
+  Schema.makeFilter((entries) => Object.keys(entries).length <= MAX_COORDINATOR_PROJECT_OVERRIDES, {
+    message: "Too many Project overrides.",
+  }),
+);
+export type CoordinatorAutoReviewByProject = typeof CoordinatorAutoReviewByProject.Type;
+
+/** Settings › Orchestration › Coordinators › Show workers: where a coordinator's workers
  * are listed outside the coordinator's own thread
  * (docs/design/workspace.md#coordinators). A view preference only; it never
  * changes what a worker may do or who sees its requests. Both default to off.
@@ -172,6 +179,8 @@ export const THREADS_TOOL_START_ALLOWLIST_ENTRY = "octant_threads.start";
 
 export const MAX_COORDINATOR_WORKER_TITLE_LENGTH = 80;
 export const MAX_COORDINATOR_WORKER_PROMPT_LENGTH = 4_000;
+/** Maximum sibling worker dependencies one staged start may wait on. */
+export const MAX_COORDINATOR_START_AFTER = 8;
 
 /** The kind of work a worker does; `research` goes to the coordinator's Scout, not `start`. */
 export const CoordinatorWorkerTask = Schema.Literals([
@@ -272,6 +281,23 @@ export const CoordinatorStartInput = Schema.Struct({
    * stands in for the role `size` picks, and the worker is told its stages.
    */
   flow: Schema.optional(Schema.String.check(Schema.isMaxLength(MAX_COORDINATOR_START_FLOW_LENGTH))),
+  /**
+   * Earlier sibling workers of this coordinator that must settle before this
+   * worker starts. When any listed worker is still open, the host queues the
+   * start durably and dispatches it once every listed worker settles.
+   */
+  after: Schema.optional(
+    Schema.Array(WorkerReference).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
+    ),
+  ),
+  /**
+   * Only valid when `after` names exactly one worker: start the new worker's
+   * managed worktree from that settled worker's delivery branch instead of
+   * the Project's base branch.
+   */
+  baseFromDependency: Schema.optional(Schema.Boolean),
 });
 export type CoordinatorStartInput = typeof CoordinatorStartInput.Type;
 export const decodeCoordinatorStartInput = Schema.decodeUnknownSync(
@@ -303,14 +329,52 @@ export const CoordinatorWorkerState = Schema.Literals([
 ]);
 export type CoordinatorWorkerState = typeof CoordinatorWorkerState.Type;
 
+/** Closed-set reason why a worker thread escalates back to its coordinator. */
+export const CoordinatorEscalationKind = Schema.Literals([
+  "blocked",
+  "ambiguous",
+  "scope-change",
+  "needs-decision",
+]);
+export type CoordinatorEscalationKind = typeof CoordinatorEscalationKind.Type;
+
+export const MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH = 400;
+export const MAX_COORDINATOR_ESCALATION_OPTIONS = 6;
+export const MAX_COORDINATOR_ESCALATION_OPTION_LENGTH = 120;
+
+/** What a worker thread passes to `octant_threads` `escalate`. */
+export const CoordinatorWorkerEscalationInput = Schema.Struct({
+  operation: Schema.Literal("escalate"),
+  kind: CoordinatorEscalationKind,
+  summary: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH),
+  ),
+  options: Schema.optional(
+    Schema.Array(
+      Schema.Trimmed.check(
+        Schema.isNonEmpty(),
+        Schema.isMaxLength(MAX_COORDINATOR_ESCALATION_OPTION_LENGTH),
+      ),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_COORDINATOR_ESCALATION_OPTIONS)),
+  ),
+});
+export type CoordinatorWorkerEscalationInput = typeof CoordinatorWorkerEscalationInput.Type;
+export const decodeCoordinatorWorkerEscalationInput = Schema.decodeUnknownSync(
+  CoordinatorWorkerEscalationInput,
+  STRICT_DECODE_OPTIONS,
+);
+
 /**
  * What a state notice to a coordinator says about one worker: a state the
- * roster carries, or `continued-on-fallback` when the host moved a running
- * worker to the next model of its role because its own stopped.
+ * roster carries, `continued-on-fallback` when the host moved a running
+ * worker to the next model of its role because its own stopped, or
+ * `escalated` when the worker explicitly escalated a blocker or decision.
  */
 export const CoordinatorWorkerNotice = Schema.Literals([
   ...CoordinatorWorkerState.literals,
   "continued-on-fallback",
+  "escalated",
 ]);
 export type CoordinatorWorkerNotice = typeof CoordinatorWorkerNotice.Type;
 

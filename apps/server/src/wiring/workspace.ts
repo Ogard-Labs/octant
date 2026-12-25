@@ -15,7 +15,10 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { Effect, Schema } from "effect";
-import { hydrateWorkSettingsFromJournal } from "../work/workThreadProjection";
+import {
+  hydrateWorkProjectConversationsFromJournal,
+  hydrateWorkSettingsFromJournal,
+} from "../work/workThreadProjection";
 import { createThemeRouteHandler } from "../theme/themeRoutes";
 import { createGoalRouteHandler } from "../goal/goalRoutes";
 import { authorizeThreadPlanAccess, createPlanRouteHandler } from "../plan/planRoutes";
@@ -249,6 +252,20 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         projection: workThreadProjection,
       }),
       "Work settings",
+    );
+    requireJournalHydration(
+      hydrateWorkProjectConversationsFromJournal({
+        replay: (cursor) =>
+          persistence.journal.replayAggregateType({
+            ...Schema.decodeUnknownSync(ReplayCursor)({
+              afterSequence: cursor.afterSequence,
+              limit: cursor.limit,
+            }),
+            aggregateType: cursor.aggregateType ?? "work-project-conversation",
+          }),
+        projection: workThreadProjection,
+      }),
+      "Work Project conversations",
     );
     const shellService = new ShellService({
       persistence,

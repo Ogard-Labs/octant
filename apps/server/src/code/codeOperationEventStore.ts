@@ -345,7 +345,9 @@ export type ThreadSummaryRead =
  * - every `tool-activity` frame carrying a page the call published;
  * - every `tool-activity` frame carrying the pull requests and issues the
  *   call wrote to, which link the thread;
- * - the last `git-observed` result;
+ * - the first `git-observed` result with a commit OID (for HEAD movement) and
+ *   the last `git-observed` result, plus the last completed `commit`
+ *   `git-mutation-state` result;
  * - the last `repository-test-state` result, which the Tests surface reads;
  * - provider-turn evidence: once a completed provider turn is proven, only the
  *   frames that prove it; until then every turn start, provider turn result
@@ -367,7 +369,9 @@ export function summarizeThreadHistory(
   let lastState: number | undefined;
   const lastPerPullRequest = new Map<number, number>();
   const recordedOpeners = new Set<number>();
+  let firstGitObservedWithOid: number | undefined;
   let lastGitObserved: number | undefined;
+  let lastCompletedCommit: number | undefined;
   let lastRepositoryTest: number | undefined;
   const providerEvidence: Array<number> = [];
   const providerTurnMarker = new Map<string, number>();
@@ -422,7 +426,16 @@ export function summarizeThreadHistory(
         if (result.state === "created" || result.state === "existing" || result.state === "merged")
           lastPerPullRequest.set(result.number, index);
       } else if (result.kind === "git-observed") {
+        if (firstGitObservedWithOid === undefined && result.head.kind !== "unborn") {
+          firstGitObservedWithOid = index;
+        }
         lastGitObserved = index;
+      } else if (
+        result.kind === "git-mutation-state" &&
+        result.mutation === "commit" &&
+        result.state === "completed"
+      ) {
+        lastCompletedCommit = index;
       } else if (result.kind === "repository-test-state") {
         lastRepositoryTest = index;
       } else if (result.kind === "provider-turn-state" && providerWitness === undefined) {
@@ -459,7 +472,9 @@ export function summarizeThreadHistory(
     newestChildSummary,
     lastReview,
     lastState,
+    firstGitObservedWithOid,
     lastGitObserved,
+    lastCompletedCommit,
     lastRepositoryTest,
     ...lastPerChild.values(),
     ...lastPerPullRequest.values(),

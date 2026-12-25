@@ -1282,6 +1282,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               (command.kind === "update-code-settings" &&
                 (command.coordinatorStarting !== undefined ||
                   command.coordinatorStartingByProject !== undefined ||
+                  command.coordinatorAutoReview !== undefined ||
+                  command.coordinatorAutoReviewByProject !== undefined ||
                   command.coordinatorWorkerListing !== undefined ||
                   command.coordinatorWorkerListingByProject !== undefined ||
                   command.coordinatorOpenWorkerLimit !== undefined ||
@@ -2437,14 +2439,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "planner-commands": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
-          // Designating a planner is the person's act. The same route chain
-          // serves the authenticated remote gateway, where a paired device is
-          // gated as an agent — it may watch the planner, never appoint one.
-          if (operationInitiator !== "user") {
+          // Designating a board survey coordinator is the person's act, from a
+          // local window or a device the host's own person paired.
+          if (operationInitiator !== "user" || agentGrantSession) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Only a local user can designate a coordinator for board surveys.",
+                message:
+                  "Only you, from a window or a device you paired, can designate a coordinator for board surveys.",
               },
               origin,
             );
@@ -2484,13 +2486,13 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
           // Confirming a proposal creates a thread; declining discards one.
-          // Both are the explicit user decision the proposal exists to wait
-          // for, so an agent-gated principal is refused before any effect.
-          if (operationInitiator !== "user") {
+          // Both require the host's own person (local window or paired device).
+          if (operationInitiator !== "user" || agentGrantSession) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Only a local user can resolve this coordinator proposal.",
+                message:
+                  "Only you, from a window or a device you paired, can resolve this coordinator proposal.",
               },
               origin,
             );

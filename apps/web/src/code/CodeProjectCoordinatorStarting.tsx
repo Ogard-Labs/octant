@@ -34,6 +34,38 @@ export function CodeProjectCoordinatorStarting(props: {
     COORDINATOR_STARTING_OPTIONS.find(
       (option) => option.id === (settings.coordinatorStarting ?? "start-without-asking"),
     )?.label ?? "Start without asking";
+  const autoReviewOverrides = settings.coordinatorAutoReviewByProject ?? {};
+  const storedAutoReview = autoReviewOverrides[props.projectId];
+  const autoReviewValue: "use-settings" | "on" | "off" =
+    storedAutoReview === undefined ? "use-settings" : storedAutoReview ? "on" : "off";
+  const autoReviewSettingsLabel = settings.coordinatorAutoReview === true ? "On" : "Off";
+
+  async function chooseAutoReview(next: "use-settings" | "on" | "off") {
+    if (settings === undefined || next === autoReviewValue) return;
+    const others = Object.fromEntries(
+      Object.entries(autoReviewOverrides).filter(
+        ([projectId]) => projectId !== String(props.projectId),
+      ),
+    );
+    setSaving(true);
+    setRefused(false);
+    let saved = false;
+    try {
+      saved = await props.controller.updateSettings({
+        defaultExecutionPolicy: settings.defaultExecutionPolicy,
+        defaultPermissionPersistence: settings.defaultPermissionPersistence,
+        ...(settings.externalEditor === undefined
+          ? {}
+          : { externalEditor: settings.externalEditor }),
+        coordinatorAutoReviewByProject:
+          next === "use-settings" ? others : { ...others, [props.projectId]: next === "on" },
+      });
+    } catch {
+      saved = false;
+    }
+    setSaving(false);
+    setRefused(!saved);
+  }
 
   async function choose(next: ProjectStartingChoice) {
     if (settings === undefined || next === value) return;
@@ -101,6 +133,21 @@ export function CodeProjectCoordinatorStarting(props: {
             ...COORDINATOR_STARTING_OPTIONS,
           ]}
           value={value}
+        />
+        <OctantSelectField
+          aria-label="Automatic worker review in this Project"
+          disabled={saving || props.controller.status !== "ready"}
+          onValueChange={(next) => {
+            if (next === "use-settings" || next === "on" || next === "off") {
+              void chooseAutoReview(next);
+            }
+          }}
+          options={[
+            { id: "use-settings", label: `Auto-review: Use Settings (${autoReviewSettingsLabel})` },
+            { id: "on", label: "Auto-review: On (cross-provider Reviewer)" },
+            { id: "off", label: "Auto-review: Off" },
+          ]}
+          value={autoReviewValue}
         />
       </div>
     </section>
