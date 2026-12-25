@@ -17,22 +17,22 @@ on:
   push:
     branches: [main]
     paths:
+      - apps/server/package.json
+      - apps/server/src/browser/hostChromium.ts
+      - apps/server/src/browser/hostChromium.smoke.ts
       - apps/web/**
       - packages/theme/**
       - packages/contracts/src/theme.ts
+      - package.json
+      - bun.lock
       - DESIGN.md
       - .github/workflows/visual-check.yml
       - .github/workflows/ci-scope.yml
+      - scripts/package-desktop.ts
+      - scripts/smoke-packaged-chromium.ts
+      - scripts/verify-headless-build.ts
       - scripts/ci-scope.ts
       - scripts/ci-visual-scope.ts
-      - apps/server/src/browser/hostChromium.ts
-      - apps/server/src/browser/hostChromium.smoke.ts
-      - scripts/smoke-packaged-chromium.ts
-      - scripts/package-desktop.ts
-      - scripts/verify-headless-build.ts
-      - apps/server/package.json
-      - package.json
-      - bun.lock
   workflow_dispatch:
     inputs:
       suite:
