@@ -99,6 +99,7 @@ function openIngestion() {
 }
 
 function service(options: {
+  readonly profile?: { host: string; login: string };
   readonly snapshot?: GithubAuthenticationSnapshot;
   readonly response?: GithubCatalogueReadResponse;
   readonly ingestion?: Pick<ExternalContentIngestionStore, "record">;
@@ -126,6 +127,7 @@ function service(options: {
     snapshot,
     ingestion,
     service: new GithubIssueContextService({
+      projectProfile: () => options.profile,
       catalogue,
       snapshot,
       ingestion,
@@ -269,6 +271,19 @@ describe("GitHub issue context", () => {
       status: "refused",
       reason: "rate-limited",
       message: GITHUB_ISSUE_CONTEXT_REFUSED_MESSAGE,
+    });
+  });
+
+  it("prepares a first turn through its Project login", async () => {
+    const profile = { host: "github.com", login: "work" };
+    const { service: context, snapshot, catalogue } = service({ profile });
+    const request = { owner: "octant", name: "octant", number: 7 };
+    const active = signal();
+    await context.prepare(request, active, { projectId: "project-1" });
+    expect(snapshot).toHaveBeenCalledWith(active, profile);
+    expect(catalogue.read).toHaveBeenCalledWith({ ...request, kind: "issue" }, active, {
+      host: profile.host,
+      projectProfile: profile,
     });
   });
 

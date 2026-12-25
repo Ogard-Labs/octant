@@ -50,6 +50,27 @@ async function failureOf<A>(effect: Effect.Effect<A, ProviderFailure, never>) {
 }
 
 describe("sanitizeClaudeEnvironment", () => {
+  it("keeps a Project selector only for an open launch without passing an ambient GitHub token", () => {
+    const ownChannels = {
+      telemetry: false,
+      selfUpdate: false,
+      github: { host: "github.com", configDirectory: "/isolated" },
+    };
+    const host = {
+      PATH: "/bin",
+      GH_TOKEN: "ignored",
+      GITHUB_TOKEN: "ignored",
+      GH_CONFIG_DIR: "/global",
+    };
+    const open = sanitizeClaudeEnvironment("subscription", host, { strict: false, ownChannels });
+    expect(open).toMatchObject({ GH_CONFIG_DIR: "/isolated", GH_HOST: "github.com" });
+    expect(open).not.toHaveProperty("GH_TOKEN");
+    expect(open).not.toHaveProperty("GITHUB_TOKEN");
+    const strict = sanitizeClaudeEnvironment("subscription", host, { strict: true, ownChannels });
+    expect(strict).not.toHaveProperty("GH_CONFIG_DIR");
+    expect(strict).not.toHaveProperty("GH_HOST");
+  });
+
   it("routes only an explicit packaged-smoke observer through a loopback HTTP proxy", () => {
     expect(
       sanitizeClaudeEnvironment("subscription", {

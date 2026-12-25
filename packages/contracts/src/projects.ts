@@ -24,7 +24,7 @@ import {
 import { AutoReviewer } from "./shield";
 import { IntegrationAccountRef } from "./integration";
 import { LinearNodeId } from "./linearIssues";
-import { GithubRepositoryHost } from "./githubOnboarding";
+import { GithubRepositoryHost, GithubProfileRef } from "./githubOnboarding";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -92,6 +92,13 @@ export const ConnectedGitHubRepository = Schema.Struct({
   ),
 });
 export type ConnectedGitHubRepository = typeof ConnectedGitHubRepository.Type;
+
+/** Only logins the host verified can read this Project's repository, preferred first. */
+export const ProjectGithubLogins = Schema.Struct({
+  profiles: Schema.Array(GithubProfileRef).check(Schema.isMaxLength(32)),
+  status: Schema.Literals(["ready", "signed-out", "unreachable", "unavailable"]),
+});
+export type ProjectGithubLogins = typeof ProjectGithubLogins.Type;
 
 /**
  * The Linear team (and optional Linear project) a bound Octant Project scopes
@@ -621,6 +628,7 @@ export const CodeProject = Schema.Struct({
    * rather than treating absence as an error.
    */
   newThreadWorkspace: Schema.optional(CodeNewThreadWorkspace),
+  githubProfile: Schema.optional(GithubProfileRef),
   pullRequestBackgroundRefresh: Schema.optional(CodeProjectPullRequestBackgroundRefresh),
   agentMerge: Schema.optional(CodeProjectAgentMerge),
   delegatedCode: Schema.optional(CodeProjectDelegatedCode),
@@ -707,6 +715,7 @@ const CodeProjectSummary = Schema.Struct({
   origin: Schema.optional(ProjectOrigin),
   codeAccessPersistence: CodeAccessPersistence,
   newThreadWorkspace: Schema.optional(CodeNewThreadWorkspace),
+  githubProfile: Schema.optional(GithubProfileRef),
   pullRequestBackgroundRefresh: Schema.optional(CodeProjectPullRequestBackgroundRefresh),
   agentMerge: Schema.optional(CodeProjectAgentMerge),
   delegatedCode: Schema.optional(CodeProjectDelegatedCode),
@@ -1010,6 +1019,11 @@ export const ProjectCommand = Schema.Union([
     autoReviewer: Schema.optional(AutoReviewer),
   }),
   Schema.Struct({
+    kind: Schema.Literal("change-code-project-github-profile"),
+    ...ProjectCommandFields,
+    githubProfile: Schema.NullOr(GithubProfileRef),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("change-code-project-new-thread-workspace"),
     ...ProjectCommandFields,
     newThreadWorkspace: CodeNewThreadWorkspace,
@@ -1219,6 +1233,10 @@ export const ProjectCommandResult = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-access-changed"),
+    project: CodeProject,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("code-project-github-profile-changed"),
     project: CodeProject,
   }),
   Schema.Struct({
@@ -1514,6 +1532,12 @@ export const CodeProjectAutoReviewerChanged = Schema.Struct({
   project: CodeProject,
 });
 export type CodeProjectAutoReviewerChanged = typeof CodeProjectAutoReviewerChanged.Type;
+export const CodeProjectGithubProfileChanged = Schema.Struct({ project: CodeProject });
+export const decodeCodeProjectGithubProfileChanged = Schema.decodeUnknownSync(
+  CodeProjectGithubProfileChanged,
+  STRICT_DECODE_OPTIONS,
+);
+
 /** Journaled so every window sees the same Project habit after a change. */
 export const CodeProjectNewThreadWorkspaceChanged = Schema.Struct({
   project: CodeProject,

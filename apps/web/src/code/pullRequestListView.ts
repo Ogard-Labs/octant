@@ -236,9 +236,11 @@ export function filterPullRequests(
   rows: ReadonlyArray<CodeProjectPullRequestRow>,
   filters: PullRequestFilters,
   /** The signed-in GitHub login; without it the involvement choice narrows nothing. */
-  viewerLogin?: string,
+  defaultLogin?: string,
+  projectLogins?: ReadonlyMap<string, string>,
 ): ReadonlyArray<CodeProjectPullRequestRow> {
   return rows.filter((row) => {
+    const viewerLogin = projectLogins?.get(String(row.projectId)) ?? defaultLogin;
     if (filters.involvement !== "any" && viewerLogin !== undefined && viewerLogin !== "") {
       const authored = sameLogin(row.author, viewerLogin);
       const asked = (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewerLogin));
@@ -309,10 +311,12 @@ export function groupPullRequestsByCategory(
     readonly pinnedKeys: ReadonlySet<string>;
     readonly keyOf: (row: CodeProjectPullRequestRow) => string;
     readonly viewerLogin?: string;
+    readonly projectLogins?: ReadonlyMap<string, string>;
     readonly stacks?: ReadonlyArray<ReadonlyArray<CodeProjectPullRequestRow>>;
   },
 ): ReadonlyArray<PullRequestCategoryGroup> {
-  const viewer = options.viewerLogin?.trim() ?? "";
+  const viewerFor = (row: CodeProjectPullRequestRow) =>
+    options.projectLogins?.get(String(row.projectId)) ?? options.viewerLogin?.trim() ?? "";
   const stackOf = new Map(
     (options.stacks ?? []).flatMap((stack) => stack.map((row) => [row, stack] as const)),
   );
@@ -335,8 +339,10 @@ export function groupPullRequestsByCategory(
       pinned.push(...unit);
       continue;
     }
-    if (viewer.length > 0) {
+    if (options.viewerLogin || options.projectLogins?.size) {
       const wantsReview = unit.some((row) => {
+        const viewer = viewerFor(row);
+        if (!viewer) return false;
         const requested = (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewer));
         const isAuthor = sameLogin(row.author, viewer);
         return requested || (isAuthor && row.review === "changes-requested");
@@ -345,7 +351,7 @@ export function groupPullRequestsByCategory(
         needsReview.push(...unit);
         continue;
       }
-      if (unit.some((row) => sameLogin(row.author, viewer))) {
+      if (unit.some((row) => viewerFor(row) && sameLogin(row.author, viewerFor(row)))) {
         authored.push(...unit);
         continue;
       }

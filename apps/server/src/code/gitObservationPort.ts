@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { decodeCodeRelativePath } from "@octant/contracts/code";
+import { MAX_CODE_TURN_CHANGED_PATHS } from "@octant/contracts/code-operations";
 import { folderContainsPath, type BranchIntegrationStep } from "@octant/domain";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
 import {
@@ -939,6 +940,8 @@ export class GitObservationPort {
       readonly checkoutRoot: string;
       readonly from: string;
       readonly to: string;
+      /** Also check the live checkout for ignored collisions at deleted paths. */
+      readonly rewindPreview?: boolean;
       /** Paths left out of the answer, as `readIncoming` named them. */
       readonly exclude?: ReadonlySet<string>;
     },
@@ -955,26 +958,40 @@ export class GitObservationPort {
       return { status: "unavailable" };
     }
     try {
-      const result = await this.#run(
-        [
-          "-C",
-          checkoutRoot,
-          "diff-tree",
-          "-r",
-          "--numstat",
-          "-z",
-          "--no-renames",
-          "--no-ext-diff",
-          "--no-color",
-          input.from,
-          input.to,
-          "--",
-        ],
-        signal,
-      );
-      if (result.exitCode !== 0) return { status: "unavailable" };
-      const changes = parseTreeNumstat(result.stdout);
-      if (changes === undefined) return { status: "unavailable" };
+      const diff = (modes: boolean) =>
+        this.#run(
+          [
+            "-C",
+            checkoutRoot,
+            "--no-replace-objects",
+            "diff-tree",
+            "-r",
+            ...(modes ? ["--raw"] : []),
+            "--numstat",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-color",
+            "--ignore-submodules=none",
+            input.from,
+            input.to,
+            "--",
+          ],
+          signal,
+        );
+      let result = await diff(true);
+      // Keep the existing change-list budget when adding mode records would
+      // overflow it. Without those records the paths are for display only.
+      if (result.truncatedStdout !== undefined) result = await diff(false);
+      if (result.exitCode !== 0 || result.truncatedStdout !== undefined)
+        return { status: "unavailable" };
+      const parsed = parseTreeChanges(result.stdout);
+      if (!parsed) return { status: "unavailable" };
+      const { changes, unsupportedPaths, deleted } = parsed;
+      if (input.rewindPreview && deleted.size > 0) {
+        const safe = await this.#checkedDeletions(checkoutRoot, deleted, unsupportedPaths, signal);
+        for (const path of deleted) if (!safe.has(path)) unsupportedPaths.add(path);
+      }
       const exclude = input.exclude;
       return {
         status: "ready",
@@ -982,10 +999,64 @@ export class GitObservationPort {
           exclude === undefined || exclude.size === 0
             ? changes
             : changes.filter((change) => !exclude.has(change.path)),
+        ...(unsupportedPaths.size > 0 ? { unsupportedPaths } : {}),
       };
     } catch {
       return { status: "unavailable" };
     }
+  }
+
+  /**
+   * A recreated ignored file is absent from the captured tree and Undo.
+   * Check only literal candidates for this preview, never historical gaps.
+   * Keep any unverifiable deletion visible but out of the selection.
+   */
+  async #checkedDeletions(
+    checkoutRoot: string,
+    deleted: ReadonlySet<string>,
+    unsupported: ReadonlySet<string>,
+    signal?: AbortSignal,
+  ): Promise<ReadonlySet<string>> {
+    const paths: string[] = [];
+    for (const path of deleted) {
+      if (paths.length >= MAX_CODE_TURN_CHANGED_PATHS) break;
+      if (unsupported.has(path) || path.includes("\uFFFD")) continue;
+      try {
+        paths.push(decodeCodeRelativePath(path));
+      } catch {
+        // An untrusted tree path outside the relative-path contract cannot reach Git.
+      }
+    }
+    if (paths.length === 0) return new Set();
+    const ignored = await this.#run(
+      [
+        "-C",
+        checkoutRoot,
+        "--literal-pathspecs",
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "-z",
+        "--",
+        ...paths,
+      ],
+      signal,
+    ).catch(() => undefined);
+    if (
+      !ignored ||
+      ignored.exitCode !== 0 ||
+      incompleteOutput(ignored) ||
+      (ignored.stdout !== "" && !ignored.stdout.endsWith("\0"))
+    )
+      return new Set();
+    const names = ignored.stdout.toLowerCase().split("\0");
+    return new Set(
+      paths.filter((path) => {
+        const key = path.toLowerCase();
+        return !names.some((name) => name === key || name.startsWith(key + "/"));
+      }),
+    );
   }
 
   /**
@@ -1855,8 +1926,65 @@ export function withoutPaths(patch: string, exclude: ReadonlySet<string> | undef
 }
 
 export type GitTreeChangesResult =
-  | { readonly status: "ready"; readonly changes: ReadonlyArray<GitTreeChange> }
+  | {
+      readonly status: "ready";
+      readonly changes: ReadonlyArray<GitTreeChange>;
+      /** Visible changes that cannot be safely restored as individual files. */
+      readonly unsupportedPaths?: ReadonlySet<string>;
+    }
   | { readonly status: "unavailable" };
+
+/**
+ * With --raw --numstat -z and renames off, Git prefixes the counts with
+ * NUL-delimited pairs of mode metadata and one literal path. Require a
+ * regular file or absence on each side. A file/directory change also makes
+ * the descendants unsafe because restoring the ancestor would recurse.
+ */
+function parseTreeChanges(output: string) {
+  const regular = new Set<string>();
+  const deleted = new Set<string>();
+  let start = 0;
+  while (output[start] === ":") {
+    const end = output.indexOf("\0", start);
+    const next = output.indexOf("\0", end + 1);
+    if (end < 0 || next <= end + 1) return;
+    const record = output.slice(start, end);
+    if (
+      /^:(?:000000|100644|100755) (?:000000|100644|100755) [a-f0-9]+ [a-f0-9]+ [AMD]$/.test(record)
+    ) {
+      const path = output.slice(end + 1, next);
+      regular.add(path);
+      if (record.endsWith(" D")) deleted.add(path);
+    }
+    start = next + 1;
+  }
+  const changes = parseTreeNumstat(output.slice(start));
+  if (!changes) return;
+  const unsupportedPaths = new Set<string>();
+  const names = new Map<string, string>();
+  for (const { path } of changes) {
+    const key = path.toLowerCase();
+    const other = names.get(key);
+    if (other !== undefined) {
+      unsupportedPaths.add(other);
+      unsupportedPaths.add(path);
+    }
+    names.set(key, path);
+    if (!regular.has(path) || path.startsWith("-") || key.split("/").includes(".git"))
+      unsupportedPaths.add(path);
+  }
+  for (const { path } of changes) {
+    const key = path.toLowerCase();
+    for (let slash = key.indexOf("/"); slash >= 0; slash = key.indexOf("/", slash + 1)) {
+      const ancestor = names.get(key.slice(0, slash));
+      if (ancestor !== undefined) {
+        unsupportedPaths.add(ancestor);
+        unsupportedPaths.add(path);
+      }
+    }
+  }
+  return { changes, unsupportedPaths, deleted };
+}
 
 /**
  * One row per path from `--numstat -z --no-renames`: `added\tdeleted\tpath\0`.

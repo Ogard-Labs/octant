@@ -1,3 +1,5 @@
+import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
+import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
@@ -1005,6 +1007,8 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     readonly threadRuntimeScratch: ThreadRuntimeScratch;
     /** Wired by wireProviders; read only after startup. */
     readonly configuredDriverOptions: () => ConfiguredProviderDriverOptions;
+    /** Available once the integration ports are wired, before any child starts. */
+    readonly projectGithubAccounts: () => Pick<ProjectGithubAccounts, "launch">;
     /** The level a Work thread's running turn holds; wired later, read per call. */
     readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
     /** Whether that turn started with the kept sandbox; wired later, read per call. */
@@ -1496,11 +1500,39 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       });
     },
   });
+  const boundCodeProject = (run: AgentRun) => {
+    const workspace = run.workspaceReceipt;
+    if (workspace.kind !== "code-worktree") return undefined;
+    const thread = persistence.readCodeThread(decodeCodeThreadId(String(run.parentThreadId)));
+    const project = thread && persistence.readProject(thread.projectId);
+    if (
+      thread?.lifecycle !== "active" ||
+      project?.type !== "code" ||
+      project.lifecycle !== "active" ||
+      String(project.id) !== String(workspace.projectId) ||
+      project.binding.canonicalRoot !== workspace.checkoutRoot ||
+      String(project.bindingHistory.at(-1)?.revisionId) !== String(thread.bindingRevisionId)
+    )
+      return undefined;
+    return project;
+  };
   // Managed subagent execution. A managed child runs as an in-process
   // provider session, not a spawned process, so authority is re-derived from
   // the run rather than inherited from the parent thread at execution time.
   const agentRunSessionSupervisor = new AgentRunSessionSupervisor({
     port: createAgentRunSessionRuntime({
+      githubLaunch: (run) =>
+        projectGithubLaunch(() => {
+          const project = boundCodeProject(run);
+          if (
+            !project ||
+            (run.routingReceipt.projectId !== undefined &&
+              String(project.id) !== String(run.routingReceipt.projectId))
+          )
+            throw new ProjectGithubLoginUnavailable();
+          return project.githubProfile;
+        }, deps.projectGithubAccounts()),
+      githubProviderChannels: (kind) => configuredDriverOptions().providerOwnChannels?.(kind),
       // A helper's session is as Strict as its parent thread: outside Strict
       // it runs as that thread's own provider does.
       strict: (run) => resolveThreadStrict(String(run.parentThreadId)),
@@ -1560,18 +1592,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         } as const;
         if (workspace.kind !== "code-worktree" || agentRunChildWorktree.current === undefined)
           return refused;
-        const thread = persistence.readCodeThread(decodeCodeThreadId(String(run.parentThreadId)));
-        const project =
-          thread === undefined ? undefined : persistence.readProject(thread.projectId);
-        if (
-          thread?.lifecycle !== "active" ||
-          project?.type !== "code" ||
-          project.lifecycle !== "active" ||
-          String(project.id) !== String(workspace.projectId) ||
-          project.binding.canonicalRoot !== workspace.checkoutRoot ||
-          String(project.bindingHistory.at(-1)?.revisionId) !== String(thread.bindingRevisionId)
-        )
-          return refused;
+        if (!boundCodeProject(run)) return refused;
         const { code } = await resolveAgentRunPrepareCode(
           persistence,
           managedWorktreeReceipts,

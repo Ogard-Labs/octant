@@ -594,6 +594,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      projectGithubAccounts: () => projectGithubAccounts,
       workCoordinatorProjection,
       threadRuntimeScratch,
       hostDrain,
@@ -659,6 +660,7 @@ export function startOctantServer(
       forgeAccounts,
       gistConnection,
       githubAuthenticationPort,
+      projectGithubAccounts,
       githubCapabilityService,
       githubCataloguePort,
       githubExtensionSnapshot,
@@ -825,6 +827,7 @@ export function startOctantServer(
       onWindowRevoked,
       serverProjectStore,
       bindingReceiptStore,
+      projectGithubAccounts,
       githubCapabilityService,
       githubAdmittedHosts,
       githubExtensionSnapshot,
@@ -843,6 +846,7 @@ export function startOctantServer(
     });
     installRememberComputerUseApp(shellService);
     const {
+      decisionAttention,
       runningWorkTurnAccess,
       runningWorkTurnSandbox,
       runningWorkTurns,
@@ -1131,6 +1135,7 @@ export function startOctantServer(
       observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      projectGithubAccounts,
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
@@ -1689,6 +1694,7 @@ export function startOctantServer(
       externalLinkedWorktrees,
       fileMentionService: (): FileMentionService => fileMentionService,
       pullRequestMergeSource,
+      projectGithubAccounts,
       githubAdmittedHosts,
       forgeRouter,
       githubExtensionSnapshot,
@@ -2890,6 +2896,7 @@ export function startOctantServer(
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
+      decisionResolved: decisionAttention.resolved,
       workflowEngine: scriptedWorkflowEngine,
       codeRepository,
       windowHoldsProject,
@@ -2903,6 +2910,7 @@ export function startOctantServer(
         linearRoutineEventSources,
       ]),
       automationEventStore,
+      codeActiveTurns,
       codeEvidence,
       codeBoardEventStore,
       agentRunOrchestration,
@@ -2936,9 +2944,15 @@ export function startOctantServer(
       workRequestService,
       codeTurnDecisions,
       threadMessageQueue,
-      codeTurnAwaitsPerson: (threadId) =>
-        codeOperationRuntime?.turnAwaitsPerson?.(threadId) === true,
+      ...(codeOperationRuntime?.turnAwaitsPerson === undefined
+        ? {}
+        : {
+            codeTurnAwaitsPerson: codeOperationRuntime.turnAwaitsPerson.bind(codeOperationRuntime),
+          }),
       threadAwaitsHarnessApproval,
+      threadAwaitsHarnessQuestion,
+      isCodeThreadFollowUpOpen,
+      observeWorkThreadRuntime,
       coordinatorService,
       playbookService,
       hostSiblingThreadsSlot,
@@ -2949,6 +2963,8 @@ export function startOctantServer(
     );
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
+        holdCompletion: (threadId, turnId, deliver) =>
+          automationScheduler.holdThreadCompletion(threadId, turnId, deliver),
         chatHiddenThreadIds,
         hasPushStanding,
         heldSecretValues,
@@ -2981,6 +2997,7 @@ export function startOctantServer(
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
+      decisionAttention,
       scriptedWorkflowQuestions: (reader) =>
         scriptedWorkflowEngine?.service.questions(reader) ?? [],
       threadReadPositionService,

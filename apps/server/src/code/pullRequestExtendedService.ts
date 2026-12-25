@@ -339,7 +339,13 @@ export function createPullRequestExtendedPort(
         | undefined;
       if (include.has("threads") && deps.actions !== undefined) {
         const ctx = await deps.actions.readContext(
-          { host: target.host, owner: target.owner, name: target.name, number: target.number },
+          {
+            projectId: target.projectId,
+            host: target.host,
+            owner: target.owner,
+            name: target.name,
+            number: target.number,
+          },
           activeSignal,
         );
         if (ctx.status === "read") {
@@ -464,7 +470,11 @@ export function createPullRequestExtendedPort(
         const viewer =
           deps.actions === undefined
             ? undefined
-            : await deps.actions.viewerLogin(repo?.host ?? "github.com", activeSignal);
+            : await deps.actions.viewerLogin(
+                repo?.host ?? "github.com",
+                activeSignal,
+                thread.projectId,
+              );
         if (viewer === undefined) {
           return fail(
             "pull-request-viewer-unavailable",
@@ -522,6 +532,7 @@ export function createPullRequestExtendedPort(
         }
         const listed = await deps.actions.listPullRequests(
           {
+            projectId: thread.projectId,
             host: repo.host,
             owner: repo.owner,
             name: repo.name,
@@ -657,7 +668,13 @@ export function createPullRequestExtendedPort(
       if ("error" in target) return fail(target.error, target.message);
       const activeSignal = signal ?? new AbortController().signal;
       const summary = await deps.actions.summary(
-        { host: target.host, owner: target.owner, name: target.name, number: target.number },
+        {
+          projectId: target.projectId,
+          host: target.host,
+          owner: target.owner,
+          name: target.name,
+          number: target.number,
+        },
         activeSignal,
       );
       if (summary.status !== "read") {
@@ -698,6 +715,7 @@ export function createPullRequestExtendedPort(
       }));
       const outcome = await deps.actions.review(
         {
+          projectId: target.projectId,
           host: target.host,
           owner: target.owner,
           name: target.name,
@@ -737,6 +755,7 @@ export function createPullRequestExtendedPort(
       if ("error" in target) return fail(target.error, target.message);
       const activeSignal = signal ?? new AbortController().signal;
       const identity = {
+        projectId: target.projectId,
         host: target.host,
         owner: target.owner,
         name: target.name,
@@ -798,6 +817,7 @@ export function createPullRequestExtendedPort(
       if ("error" in target) return fail(target.error, target.message);
       const activeSignal = signal ?? new AbortController().signal;
       const identity = {
+        projectId: target.projectId,
         host: target.host,
         owner: target.owner,
         name: target.name,
@@ -971,6 +991,7 @@ export function createPullRequestExtendedPort(
               ? undefined
               : await deps.actions.summary(
                   {
+                    projectId: target.projectId,
                     host: target.host,
                     owner: target.owner,
                     name: target.name,
@@ -1103,7 +1124,13 @@ export function createPullRequestExtendedPort(
           deps.actions === undefined
             ? undefined
             : await deps.actions.summary(
-                { host: repo.host, owner: entry.owner, name: entry.name, number: entry.number },
+                {
+                  projectId: thread.projectId,
+                  host: repo.host,
+                  owner: entry.owner,
+                  name: entry.name,
+                  number: entry.number,
+                },
                 activeSignal,
               );
         const obs = await deps.links.recordObservation(
@@ -1198,6 +1225,7 @@ export function createPullRequestExtendedPort(
           }
           const summary = await deps.actions.summary(
             {
+              projectId: thread.projectId,
               host: entry.host,
               owner: entry.repositoryOwner,
               name: entry.repositoryName,
@@ -1255,6 +1283,7 @@ export function createPullRequestExtendedPort(
         ) {
           const summary = await deps.actions.summary(
             {
+              projectId: thread.projectId,
               host: entry.host,
               owner: entry.repositoryOwner,
               name: entry.repositoryName,
@@ -1294,7 +1323,13 @@ export function createPullRequestExtendedPort(
         deps.actions === undefined
           ? undefined
           : await deps.actions.summary(
-              { host: target.host, owner: target.owner, name: target.name, number: target.number },
+              {
+                projectId: target.projectId,
+                host: target.host,
+                owner: target.owner,
+                name: target.name,
+                number: target.number,
+              },
               activeSignal,
             );
       const read = await guides.read(

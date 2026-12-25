@@ -2,6 +2,25 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+/** A Project selection takes precedence over every spelling of an ambient
+ * token or target, including case-insensitive Windows environment keys. */
+export function githubLaunchEnvironment<T extends NodeJS.ProcessEnv>(
+  base: T,
+  github: { readonly host: string; readonly configDirectory: string } | undefined,
+): T {
+  if (!github) return base;
+  const environment = { ...base };
+  for (const name of Object.keys(environment)) {
+    if (
+      /^(?:GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_HOST|GH_CONFIG_DIR|GH_REPO)$/i.test(
+        name,
+      )
+    )
+      delete environment[name];
+  }
+  return { ...environment, GH_CONFIG_DIR: github.configDirectory, GH_HOST: github.host };
+}
+
 const HOSTNAME_PATTERN =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,126}[A-Za-z0-9])?$/;

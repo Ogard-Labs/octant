@@ -2221,7 +2221,7 @@ describe("WorkThreadWorkspace", () => {
     expect(onOpenCanvas).toHaveBeenCalledWith(card);
   });
 
-  it("shows the files a turn changed instead of narrating them in prose", async () => {
+  it.each([true, false])("shows the files a turn changed (%s)", async (changed) => {
     const threadClient = {
       bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
       execute: vi.fn(),
@@ -2250,7 +2250,10 @@ describe("WorkThreadWorkspace", () => {
               { role: "user", text: "Draft the brief" },
               { role: "assistant", text: "Done." },
             ],
-            wroteFiles: { paths: ["brief.md", "research/notes.txt"], truncated: false },
+            wroteFiles: {
+              paths: changed ? ["brief.md", "research/notes.txt"] : [],
+              truncated: false,
+            },
             capabilities: {
               workspace: "project-backed",
               confinement: "project-root-confined",
@@ -2277,6 +2280,11 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
+    if (!changed) {
+      expect(await screen.findByText("Done.")).toBeVisible();
+      expect(screen.queryByRole("region", { name: "Files this turn changed" })).toBeNull();
+      return;
+    }
     const files = await screen.findByRole("region", { name: "Files this turn changed" });
     // Observed, not attributed: the host watched the folder and never learned
     // who wrote what, so the heading says what happened rather than who did it.

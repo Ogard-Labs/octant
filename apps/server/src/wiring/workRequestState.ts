@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { pendingQuestionDeferrals } from "../pendingQuestionDeferrals";
 import { WorkRequestEventStore } from "../work/workRequestEventStore";
 import { WorkRequestProjection } from "../work/workRequestProjection";
 import { WorkRequestRuntime } from "../work/workRequestRuntime";
@@ -141,6 +142,8 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     return running === undefined ? undefined : running.fullAccessSandbox === true;
   };
   return {
+    // Decisions and quiet routine settlement must see the same live resolutions.
+    decisionAttention: pendingQuestionDeferrals(persistence.journal, persistence.connection),
     runningWorkTurnAccess,
     runningWorkTurnSandbox,
     runningWorkTurns,

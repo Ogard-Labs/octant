@@ -1312,6 +1312,7 @@ describe("routines a person runs in a thread", () => {
       ...manualRoutine,
       mode: "work",
       targetPolicy: "same-thread",
+      quietWhenNothingToDo: true,
     });
     expect(created.body).toMatchObject({
       kind: "automation-created",
@@ -1322,6 +1323,7 @@ describe("routines a person runs in a thread", () => {
         executionProfile: { profileId: PROFILE, modelId: "model-small" },
         originThreadId: THREAD,
         targetPolicy: "same-thread",
+        quietWhenNothingToDo: true,
         missedRunPolicy: "skip",
         deliveryTarget: {
           summary: "A new turn in the Work thread it was set up in, in Reports, for each run.",

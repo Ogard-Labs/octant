@@ -1,3 +1,6 @@
+import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
+import { GITHUB_LOGIN_UNAVAILABLE } from "../github/projectGithubAccounts";
+import type { GithubLaunch, PrepareGithubLaunch } from "../github/projectGithubLaunch";
 import { harnessShellNetwork, sandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -26,6 +29,8 @@ export interface SandboxedProcessPort {
 }
 
 export interface NativeHarnessShellOptions {
+  /** Bound by the host only for a Code Project's local, unconfined commands. */
+  readonly githubLaunch?: PrepareGithubLaunch;
   readonly sandboxPolicy?: () => SandboxPolicySelection | undefined;
   readonly process: SandboxedProcessPort;
   /**
@@ -176,6 +181,7 @@ async function runScript(
       : sandboxPolicy?.policy.hostServices === "blocked"
         ? undefined
         : await options.serverAccess?.(input.command, directory).catch(() => undefined);
+  let github: GithubLaunch | undefined;
   let google: PreparedGoogleCliCredentials | undefined;
   try {
     google =
@@ -188,6 +194,19 @@ async function runScript(
     await writeFile(script, options.scriptText?.(input.command) ?? `${input.command}\n`, {
       mode: 0o600,
     });
+    if (options.githubLaunch && !sandboxPolicy && !egressProxy) {
+      try {
+        github = await options.githubLaunch(input.signal ?? new AbortController().signal);
+      } catch {
+        return {
+          status: "unavailable",
+          output: "",
+          refusal: { reason: "github-login-unavailable", message: GITHUB_LOGIN_UNAVAILABLE },
+          truncated: false,
+          launched: false,
+        };
+      }
+    }
     const result = await options.process.executeShellScript(
       {
         script,
@@ -197,24 +216,29 @@ async function runScript(
         ...(credentials?.configurationDirectory === undefined
           ? {}
           : { cloudCliConfigurationDirectory: credentials.configurationDirectory }),
-        ...(input.beforeLaunch === undefined && credentials === undefined
+        ...(input.beforeLaunch === undefined && credentials === undefined && github === undefined
           ? {}
           : {
               beforeLaunch: () =>
                 // The caller's is last: what it spends, it spends on a command that starts.
-                (credentials?.beforeLaunch() ?? true) && (input.beforeLaunch?.() ?? true),
+                (github?.current() ?? true) &&
+                (credentials?.beforeLaunch() ?? true) &&
+                (input.beforeLaunch?.() ?? true),
             }),
-        environment: {
-          ...(sandboxPolicy === undefined
-            ? await options.cloudCliEnvironment?.().catch(() => ({}))
-            : {}),
-          ...credentials?.environment,
-          ...commandEnvironment(
-            sandboxPolicy === undefined ? options.sshAgentSocket?.() : undefined,
-          ),
-          ...options.environment,
-          ...input.environment,
-        },
+        environment: githubLaunchEnvironment(
+          {
+            ...(sandboxPolicy === undefined
+              ? await options.cloudCliEnvironment?.().catch(() => ({}))
+              : {}),
+            ...credentials?.environment,
+            ...commandEnvironment(
+              sandboxPolicy === undefined ? options.sshAgentSocket?.() : undefined,
+            ),
+            ...options.environment,
+            ...input.environment,
+          },
+          github?.github,
+        ),
         timeoutMs: input.timeoutMs,
         ...(input.outputRetention === undefined ? {} : { outputRetention: input.outputRetention }),
         ...(egressProxy === undefined ? {} : { egressProxy }),
@@ -245,6 +269,7 @@ async function runScript(
       ? run
       : { ...run, output: redactHostSecrets(`${credentials.warning}\n${run.output}`) };
   } finally {
+    github?.cleanup();
     try {
       if (google?.status === "ready") await google.close();
     } finally {

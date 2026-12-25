@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   decodeAutomationRun,
   decodeChatSubmissionId,
+  decodeWorkTurnId,
   decodeCodeOperationId,
   deriveAutomationOccurrenceKey,
   type AutomationDefinition,
@@ -29,6 +30,12 @@ export function deterministicAutomationUuid(seed: string): string {
   bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80;
   const hex = bytes.subarray(0, 16).toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function automationWorkTurnId(run: AutomationRun) {
+  return decodeWorkTurnId(
+    deterministicAutomationUuid(`automation-work-turn:${String(run.occurrenceKey)}`),
+  );
 }
 
 export function automationCodeOperationId(run: AutomationRun) {
@@ -152,6 +159,7 @@ export function captureAutomationDefinitionSnapshot(
     targetPolicy: definition.targetPolicy,
     ...(definition.projectLevel === undefined ? {} : { projectLevel: definition.projectLevel }),
     ...(definition.runLevel === undefined ? {} : { runLevel: definition.runLevel }),
+    ...(definition.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true as const } : {}),
     ...(definition.agentMerge === undefined ? {} : { agentMerge: definition.agentMerge }),
     ...(definition.sessionPolicy === undefined ? {} : { sessionPolicy: definition.sessionPolicy }),
     ...(definition.playbookName === undefined ? {} : { playbookName: definition.playbookName }),

@@ -14,7 +14,11 @@ import {
   decodeCodeBranchPreview,
   decodeCodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
-import { assessBranchIntegrationProgress, type BranchIntegrationProgress } from "@octant/domain";
+import {
+  assessBranchIntegrationProgress,
+  type BranchIntegrationProgress,
+  type BranchIntegrationRecheck,
+} from "@octant/domain";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { boardBranchConflicts } from "./boardBranchConflicts";
@@ -24,17 +28,21 @@ import { GitObservationPort } from "./gitObservationPort";
 
 const id = (number: number) => `10000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 const now = "2026-07-20T22:00:00.000Z";
-const query = decodeCodeBranchPreviewQuery({
-  projectId: id(1),
-  baseBranch: "main",
-  acceptanceCriteria: "Parse, format and run examples.",
-  sources: ["parser", "formatter", "examples"].map((branch, index) => ({
-    branch,
-    threadId: id(10 + index),
-    checkoutId: id(20 + index),
-  })),
-});
-const threads = query.sources.map((source) =>
+function branchQuery(...branches: string[]) {
+  return decodeCodeBranchPreviewQuery({
+    projectId: id(1),
+    baseBranch: "main",
+    acceptanceCriteria: "Parse, format and run examples.",
+    sources: branches.map((branch, index) => ({
+      branch,
+      threadId: id(10 + index),
+      checkoutId: id(20 + index),
+    })),
+  });
+}
+const query = branchQuery("parser", "formatter", "examples");
+const sixBranches = branchQuery("parser", "formatter", "api", "docs", "style", "examples");
+const branchThread = (source: (typeof query.sources)[number]) =>
   decodeCodeThread({
     id: source.threadId,
     projectId: query.projectId,
@@ -58,21 +66,22 @@ const threads = query.sources.map((source) =>
     version: 1,
     createdAt: now,
     updatedAt: now,
-  }),
-);
+  });
+const threads = query.sources.map(branchThread);
 const base = "a".repeat(40);
-function fixture() {
+function fixture(selected = threads) {
   const current = vi.fn(() => true);
   const resolve = vi.fn(async (thread: (typeof threads)[number]) => ({
     rootPath: `/workspace/${thread.title}`,
     rootIdentity: {
       device: "1",
-      inode: String(threads.findIndex((item) => item.id === thread.id) + 1),
+      inode: String(selected.findIndex((item) => item.id === thread.id) + 1),
     },
     current,
   }));
+  const pin = (index: number) => ("bcdef9"[index] ?? "d").repeat(40);
   const observeIntegrationSource = vi.fn(async (_root: string, _base: string, branch: string) => {
-    const commit = (branch === "parser" ? "b" : branch === "formatter" ? "c" : "d").repeat(40);
+    const commit = pin(selected.findIndex((thread) => thread.title === branch));
     return {
       commonDirectory: "/workspace/.git",
       base,
@@ -82,9 +91,9 @@ function fixture() {
   });
   const previewBranchOrder = vi.fn(async () => ({
     kind: "checked" as const,
-    steps: ["b", "c", "d"].map((pin, index) => ({
+    steps: selected.map((_, index) => ({
       state: "clean" as const,
-      commit: pin.repeat(40),
+      commit: pin(index),
       tree: String(index + 1).repeat(40),
       dependsOn: [],
     })),
@@ -94,7 +103,7 @@ function fixture() {
     signal: new AbortController().signal,
     current,
     canAccessProject: () => true,
-    listed: async () => threads,
+    listed: async () => selected,
     currentThread: () => true,
     checkout: (thread) =>
       decodeCodeCheckoutIdentity({
@@ -130,35 +139,31 @@ function conflictingBranches(format: string) {
     git(".", "init", "-q", "--initial-branch=main", `--object-format=${format}`, dir);
   git("main", "config", "user.name", "Octant Test");
   git("main", "config", "user.email", "test@octant.local");
-  const edit = (dir: string, branch: string) => {
-    writeFileSync(join(root, dir, "shared"), branch);
+  const edit = (dir: string, branch: string, shared: boolean) => {
+    if (shared) writeFileSync(join(root, dir, "shared"), branch);
     if (branch !== "main") writeFileSync(join(root, dir, branch), branch);
     git(dir, "add", ".");
   };
-  // Both sides change "shared" and add a file. The last source edits the
-  // formatter's version again. Build the expected trees in an unrelated repo.
-  const expected: string[] = [];
-  for (const branch of ["main", "parser", "formatter", "examples"]) {
-    if (branch !== "main")
-      git(
-        "main",
-        "worktree",
-        "add",
-        "-q",
-        "-b",
-        branch,
-        join(root, branch),
-        branch === "examples" ? "formatter" : "main",
-      );
-    edit(branch, branch);
+  edit("main", "main", true);
+  git("main", "commit", "-qm", "main");
+  // Build the expected trees independently in an unrelated repository.
+  function source(branch: string, from: string, shared = false) {
+    git("main", "worktree", "add", "-q", "-b", branch, join(root, branch), from);
+    edit(branch, branch, shared);
     git(branch, "commit", "-qm", branch);
-    if (branch !== "main") {
-      edit("expected", branch);
-      expected.push(git("expected", "write-tree"));
-    }
+    edit("expected", branch, shared);
+    return git("expected", "write-tree");
   }
+  const parser = source("parser", "main", true);
+  const formatter = source("formatter", "main", true);
+  const api = source("api", "parser");
+  // Selecting docs before style brings in both at step four. Only examples
+  // edits the formatter's version of shared again, after that included step.
+  source("style", "formatter");
+  const docs = source("docs", "style");
+  const examples = source("examples", "docs", true);
   function restart() {
-    const { access, resolve } = fixture();
+    const { access, resolve } = fixture(sixBranches.sources.map(branchThread));
     return {
       ...access,
       git: new GitObservationPort({
@@ -176,7 +181,7 @@ function conflictingBranches(format: string) {
     refs: git("main", "show-ref"),
     objects: git("main", "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"),
     worktrees: git("main", "worktree", "list", "--porcelain"),
-    checkouts: ["main", "parser", "formatter", "examples"].map((branch) => ({
+    checkouts: ["main", ...sixBranches.sources.map(({ branch }) => branch)].map((branch) => ({
       index: readFileSync(
         git(branch, "rev-parse", "--path-format=absolute", "--git-path", "index"),
       ),
@@ -184,7 +189,7 @@ function conflictingBranches(format: string) {
     })),
     temporary: readdirSync(temporaryDirectory),
   });
-  return { restart, snapshot, expected };
+  return { restart, snapshot, expected: { parser, formatter, api, docs, examples } };
 }
 
 function progressAt(
@@ -215,101 +220,192 @@ function progressAt(
   };
 }
 
+// Only the review reads Git. Destination commits and checks are in-memory observations.
+function observedSteps(
+  preview: Extract<CodeBranchPreview, { kind: "preview" }>,
+  expected: ReturnType<typeof conflictingBranches>["expected"],
+) {
+  const sourceAt = (step: number) => {
+    const source = preview.sources[step - 1];
+    if (!source) throw new Error(`Missing source ${step}`);
+    return source;
+  };
+  const merged = (step: number, parent: string, tree: string, attempt = 1) => {
+    const source = sourceAt(step);
+    const commit = String(step).repeat(tree.length);
+    return {
+      kind: "merged" as const,
+      threadId: source.threadId,
+      commit,
+      parents: [parent, source.commit] as const,
+      tree,
+      attempt,
+      check: { attempt, commit, revision: preview.revision, result: "passed" as const },
+    };
+  };
+  const parser = merged(1, preview.base.commit, expected.parser);
+  const formatter = merged(2, parser.commit, expected.formatter, 2);
+  const api = merged(3, formatter.commit, expected.api);
+  const docs = merged(4, api.commit, expected.docs);
+  const style = { kind: "included", threadId: sourceAt(5).threadId } as const;
+  const examples = merged(6, docs.commit, expected.examples);
+  return [parser, formatter, api, docs, style, examples] as const;
+}
+
+function expectRecovery(
+  fresh: Extract<BranchIntegrationRecheck, { kind: "checked" }>,
+  steps: ReturnType<typeof observedSteps>,
+) {
+  const { preview } = fresh;
+  const [first, resolved, api, docs, style, last] = steps;
+  const assess = (evidence: BranchIntegrationProgress["steps"], oid: string) =>
+    assessBranchIntegrationProgress(fresh, progressAt(preview, oid, structuredClone(evidence)));
+  expect(assess([], preview.base.commit)).toEqual({ kind: "refused", reason: "selection" });
+  let head = preview.base.commit;
+  for (const [index, step] of steps.entries()) {
+    const prefix = steps.slice(0, index);
+    if (step.kind === "merged") {
+      head = step.commit;
+      const interrupted = { ...step, check: { ...step.check, result: "interrupted" as const } };
+      expect(assess([...prefix, interrupted], head)).toEqual({
+        kind: "held",
+        reason: "interrupted",
+        step: index + 1,
+        head,
+      });
+      const refused = { kind: "refused", reason: "evidence", step: index + 1 };
+      if (index + 1 < steps.length) {
+        expect(assess([...prefix, interrupted, ...steps.slice(index + 1)], last.commit)).toEqual(
+          refused,
+        );
+      }
+      for (const change of [
+        { attempt: step.attempt + 1 },
+        { commit: step.parents[0] },
+        { revision: "0".repeat(64) },
+      ]) {
+        expect(assess([...prefix, { ...step, check: { ...step.check, ...change } }], head)).toEqual(
+          refused,
+        );
+      }
+    }
+    expect(assess([...prefix, step], head)).toEqual(
+      index + 1 === steps.length
+        ? { kind: "verified", head }
+        : { kind: "remaining", step: index + 2, head },
+    );
+  }
+  const late = { ...resolved, attempt: 1, check: { ...resolved.check, attempt: 1 } };
+  for (const stale of [
+    late,
+    { ...resolved, check: late.check },
+    { ...resolved, tree: first.tree },
+  ]) {
+    expect(assess([first, stale], resolved.commit)).toEqual({
+      kind: "refused",
+      reason: "evidence",
+      step: 2,
+    });
+  }
+  for (const stale of [
+    { ...last, tree: resolved.tree },
+    { ...last, parents: [api.commit, last.parents[1]] },
+  ]) {
+    expect(assess([first, resolved, api, docs, style, stale], last.commit)).toEqual({
+      kind: "refused",
+      reason: "evidence",
+      step: 6,
+    });
+  }
+}
+
 describe("Board branch preview", () => {
   it.skipIf(!supportsMergeTreeStrategy(gitExecutable)).each(["sha1", "sha256"])(
-    "rebuilds a reviewed %s resolution and its dependent tree after a restart without changing Git",
+    "rebuilds six %s branches twice after a reviewed conflict without changing Git",
     async (format) => {
       const { restart, snapshot, expected } = conflictingBranches(format);
       const before = snapshot();
-      const [parser, formatter, examples] = query.sources;
-      const [firstTree, resolvedTree, finalTree] = expected;
-      if (!parser || !formatter || !examples || !firstTree || !resolvedTree || !finalTree)
-        throw new Error("Missing source or expected tree");
-      const parent = "1".repeat(firstTree.length);
+      const formatter = sixBranches.sources[1];
+      if (!formatter) throw new Error("Missing formatter");
+      const parent = "1".repeat(expected.parser.length);
       const repair = { threadId: formatter.threadId, parent, attempt: 2, favor: "theirs" } as const;
-      expect(await previewBoardBranches(query, restart())).toMatchObject({
+      expect(await previewBoardBranches(sixBranches, restart())).toMatchObject({
         kind: "refused",
         step: 2,
       });
       expect(
-        await reviewBoardBranches(query, restart(), { ...repair, favor: "ours" }),
+        await reviewBoardBranches(sixBranches, restart(), { ...repair, favor: "ours" }),
       ).toMatchObject({
         kind: "refused",
-        step: 3,
+        step: 6,
       });
-      const reviewed = await reviewBoardBranches(query, restart(), repair);
+      const reviewed = await reviewBoardBranches(sixBranches, restart(), repair);
       if (reviewed.kind !== "checked") throw new Error(reviewed.message);
-      const { revision } = reviewed.preview;
-      expect([...reviewed.trees]).toEqual([
-        [parser.threadId, { kind: "simulated", tree: firstTree, previousTree: undefined }],
-        [
-          formatter.threadId,
-          { kind: "resolution", tree: resolvedTree, revision, parent, attempt: 2 },
-        ],
-        [examples.threadId, { kind: "simulated", tree: finalTree, previousTree: resolvedTree }],
+      const { preview } = reviewed;
+      const { revision } = preview;
+      expect(
+        preview.sources.map(({ branch, state, dependsOn }) => [branch, state, dependsOn]),
+      ).toEqual([
+        ["parser", "clean", []],
+        ["formatter", "clean", []],
+        ["api", "clean", [1]],
+        ["docs", "clean", [2, 5]],
+        ["style", "included", [2]],
+        ["examples", "clean", [2, 4, 5]],
       ]);
-      expect(reviewed.preview.sources[2]?.dependsOn).toEqual([2]);
-      let head = reviewed.preview.base.commit;
-      const steps = reviewed.preview.sources.map((source, index) => {
-        const tree = expected[index];
-        if (!tree) throw new Error("Missing expected tree");
-        const commit = String(index + 1).repeat(firstTree.length);
-        const parents = [head, source.commit];
-        head = commit;
-        const attempt = index === 1 ? 2 : 1;
-        return {
-          kind: "merged" as const,
-          threadId: source.threadId,
-          commit,
-          parents,
-          tree,
-          attempt,
-          check: { attempt, commit, revision, result: "passed" as const },
-        };
-      });
-      const [first, resolved, last] = steps;
-      if (!first || !resolved || !last) throw new Error("Missing observations");
+      const steps = observedSteps(preview, expected);
+      const [first, resolved, api, docs, , last] = steps;
+      expect([...reviewed.trees]).toEqual([
+        [first.threadId, { kind: "simulated", tree: first.tree, previousTree: undefined }],
+        [
+          resolved.threadId,
+          { kind: "resolution", tree: resolved.tree, revision, parent, attempt: 2 },
+        ],
+        [api.threadId, { kind: "simulated", tree: api.tree, previousTree: resolved.tree }],
+        [docs.threadId, { kind: "simulated", tree: docs.tree, previousTree: api.tree }],
+        [last.threadId, { kind: "simulated", tree: last.tree, previousTree: docs.tree }],
+      ]);
+      const recheck = { ...sixBranches, expectedRevision: revision };
       for (let replay = 0; replay < 2; replay++) {
-        const fresh = await reviewBoardBranches(
-          { ...query, expectedRevision: revision },
-          restart(),
-          repair,
-        );
+        const fresh = await reviewBoardBranches(recheck, restart(), repair);
         expect(fresh).toEqual(reviewed);
-        const assess = (evidence: BranchIntegrationProgress["steps"], oid = last.commit) =>
-          assessBranchIntegrationProgress(fresh, progressAt(reviewed.preview, oid, evidence));
-        expect(assess([], reviewed.preview.base.commit)).toEqual({
-          kind: "refused",
-          reason: "selection",
-        });
-        expect(assess([first], parent)).toEqual({ kind: "remaining", step: 2, head: parent });
-        expect(
-          assess(
-            [first, { ...resolved, check: { ...resolved.check, result: "interrupted" } }],
-            resolved.commit,
-          ),
-        ).toMatchObject({ kind: "held", reason: "interrupted", step: 2 });
-        expect(assess([first, { ...resolved, tree: firstTree }, last])).toMatchObject({
-          kind: "refused",
-          step: 2,
-        });
-        expect(assess([first, resolved, { ...last, tree: resolvedTree }])).toMatchObject({
-          kind: "refused",
-          step: 3,
-        });
-        expect(assess(steps)).toEqual({ kind: "verified", head: last.commit });
+        if (fresh.kind !== "checked") throw new Error(fresh.message);
+        expectRecovery(fresh, steps);
       }
+
+      // Revoke Project access as the last source returns from the second Git pass.
+      const host = restart();
+      const reads = vi.spyOn(host.git, "observeIntegrationSource");
+      const readsBeforeRevocation = 2 * sixBranches.sources.length;
+      const revoked = await reviewBoardBranches(
+        recheck,
+        { ...host, canAccessProject: () => reads.mock.calls.length < readsBeforeRevocation },
+        repair,
+      );
+      expect(reads).toHaveBeenCalledTimes(readsBeforeRevocation);
+      expect(revoked).toMatchObject({
+        kind: "refused",
+        message: expect.stringContaining("no longer available"),
+      });
+      expect(
+        assessBranchIntegrationProgress(revoked, progressAt(preview, last.commit, steps)),
+      ).toEqual({
+        kind: "refused",
+        reason: "selection",
+      });
       expect(snapshot()).toEqual(before);
     },
   );
 
-  it("requires the same conflict choice, parent, attempt and complete replay on recheck", async () => {
-    const { access, previewBranchOrder } = fixture();
-    const [first, second] = query.sources;
+  async function resolvedReview() {
+    const { access, previewBranchOrder, observeIntegrationSource } = fixture(
+      sixBranches.sources.map(branchThread),
+    );
+    const [first, second] = sixBranches.sources;
     if (!first || !second) throw new Error("Missing source");
     const choice = {
       threadId: second.threadId,
-      parent: "e".repeat(40),
+      parent: "7".repeat(40),
       attempt: 2,
       favor: "ours",
     } as const;
@@ -317,9 +413,50 @@ describe("Board branch preview", () => {
     const resolved = { kind: "resolved", resolution: { step: 2, favor: "ours" }, steps } as const;
     const simulate = vi.fn<typeof access.git.previewBranchOrder>(async () => resolved);
     const host = { ...access, git: { ...access.git, previewBranchOrder: simulate } };
-    const review = await reviewBoardBranches(query, host, choice);
+    const review = await reviewBoardBranches(sixBranches, host, choice);
     if (review.kind !== "checked") throw new Error(review.message);
-    const recheck = { ...query, expectedRevision: review.preview.revision };
+    const recheck = { ...sixBranches, expectedRevision: review.preview.revision };
+    return { access, choice, first, host, recheck, resolved, simulate, observeIntegrationSource };
+  }
+
+  it.each(["caller", "Project", "last thread", "request"])(
+    "discards a late resolution and stops reading sources after losing the %s during simulation",
+    async (lost) => {
+      const { host, choice, recheck, resolved, simulate, observeIntegrationSource } =
+        await resolvedReview();
+      const controller = new AbortController();
+      const last = sixBranches.sources.at(-1);
+      let revoked = false;
+      observeIntegrationSource.mockClear();
+      simulate.mockImplementationOnce(async () => {
+        revoked = true;
+        if (lost === "request") controller.abort();
+        return resolved;
+      });
+      const result = await reviewBoardBranches(
+        recheck,
+        {
+          ...host,
+          signal: controller.signal,
+          current: () => !revoked || lost !== "caller",
+          canAccessProject: () => !revoked || lost !== "Project",
+          currentThread: (thread) =>
+            !revoked || lost !== "last thread" || thread.id !== last?.threadId,
+        },
+        choice,
+      );
+      expect(revoked).toBe(true);
+      expect(result).toMatchObject({
+        kind: "refused",
+        message: expect.stringContaining("no longer available"),
+      });
+      expect(observeIntegrationSource).toHaveBeenCalledTimes(6);
+    },
+  );
+
+  it("requires the same conflict choice, parent, attempt and complete replay on recheck", async () => {
+    const { access, first, host, choice, recheck, resolved, simulate } = await resolvedReview();
+    const { steps } = resolved;
     for (const changed of [
       undefined,
       { ...choice, threadId: first.threadId },
@@ -334,26 +471,40 @@ describe("Board branch preview", () => {
       { parent: "0".repeat(40) },
       { parent: "b".repeat(64) },
     ])
-      expect(await reviewBoardBranches(query, host, { ...choice, ...invalid })).toMatchObject({
-        kind: "refused",
-      });
+      expect(await reviewBoardBranches(sixBranches, host, { ...choice, ...invalid })).toMatchObject(
+        {
+          kind: "refused",
+        },
+      );
     expect(simulate).toHaveBeenCalledOnce();
-    for (const index of [0, 1, 2]) {
+    for (const index of steps.keys()) {
       simulate.mockResolvedValueOnce({
         ...resolved,
         steps: steps.map((step, i) => (i === index ? { ...step, tree: "9".repeat(40) } : step)),
       });
       expect(await reviewBoardBranches(recheck, host, choice)).toMatchObject({ kind: "refused" });
     }
+    simulate.mockResolvedValueOnce({
+      ...resolved,
+      steps: steps.map((step, index) => (index === 5 ? { ...step, dependsOn: [2, 4] } : step)),
+    });
+    expect(await reviewBoardBranches(recheck, host, choice)).toMatchObject({
+      kind: "refused",
+      message: expect.stringContaining("simulated branch order changed"),
+    });
     for (const resolution of [
       { step: 3, favor: "ours" },
       { step: 2, favor: "theirs" },
     ] as const) {
       simulate.mockResolvedValueOnce({ ...resolved, resolution });
-      expect(await reviewBoardBranches(query, host, choice)).toMatchObject({ kind: "refused" });
+      expect(await reviewBoardBranches(sixBranches, host, choice)).toMatchObject({
+        kind: "refused",
+      });
     }
-    expect(await reviewBoardBranches(query, access, choice)).toMatchObject({ kind: "refused" });
-    expect(await previewBoardBranches(query, host)).toMatchObject({ kind: "refused" });
+    expect(await reviewBoardBranches(sixBranches, access, choice)).toMatchObject({
+      kind: "refused",
+    });
+    expect(await previewBoardBranches(sixBranches, host)).toMatchObject({ kind: "refused" });
   });
 
   it("pins fresh local commits in the chosen order and rechecks all sources after the simulation", async () => {

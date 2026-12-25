@@ -142,6 +142,7 @@ export * from "./mobileSubagentsClient";
 export * from "./threadRoutineReceipts";
 export * from "./mobileThreadRoutinesClient";
 export * from "./mobileThreadRewind";
+export * from "./rewindFiles";
 export * from "./mobileThreadLevel";
 export * from "./mobileThreadModel";
 export * from "./mobileCodeCreateClient";

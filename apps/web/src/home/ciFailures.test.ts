@@ -42,6 +42,19 @@ function row(overrides: Partial<CodeProjectPullRequestRow> = {}): CodeProjectPul
 }
 
 describe("rows from recorded failing checks", () => {
+  it("counts a pull request as the person's by the login its own Project uses", () => {
+    const card = buildCiFailureCard({
+      rows: [
+        row({ author: "ada-at-work" }),
+        row({ author: "ada", number: 13 }),
+        row({ author: "ada", number: 14, projectId: projectB }),
+      ],
+      viewerLogin: { github: "ada", githubByProject: new Map([[projectA, "ada-at-work"]]) },
+      currentBranches: [],
+    });
+    expect(card.rows.map(({ place }) => place)).toEqual(["octant#12", "octant#14"]);
+  });
+
   it("lists a failing check on a person's open pull request, with the check, the repository, and when it failed", () => {
     const card = buildCiFailureCard({
       rows: [row()],

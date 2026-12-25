@@ -91,28 +91,37 @@ interface ThreadRowFact {
 /**
  * The thread's state in the word and mark its row uses: Working or Needs you
  * with the running turn's step or what it waits on, or Finished for a turn
- * that ended unread. While a turn runs or waits on the person that live state
- * is the thread's state, so the card never says Finished over "Working 1m". A
- * thread in none of the three has no such line; a snooze's end is a marker of
- * its own above.
+ * that ended unread. A failure or a usage limit carries the same mark as on
+ * the row. A snooze's end is a marker of its own above.
  */
 function threadStateFact(thread: ChatThreadNavigationItem):
   | {
       readonly mark: ReactNode;
-      readonly status: "working" | "attention" | "unread";
+      readonly status: "working" | "attention" | "unread" | "failed" | "limited";
       readonly label: string;
       readonly step?: string;
     }
   | undefined {
   const { state } = threadRowState({
     activity: threadRowActivity(thread),
-    unread: false,
+    unread: thread.unread === true,
     woke: false,
+    failed: thread.latestTurnFailed,
+    limited: thread.limited,
+    shelf: thread.shelf,
     startedAt: thread.turnStartedAt,
     awaitingKind: thread.awaitingKind,
   });
-  if (state === undefined || (state.status !== "working" && state.status !== "attention")) {
-    return thread.unread === true
+  if (state === undefined) return undefined;
+  if (state.status === "failed" || state.status === "limited") {
+    return {
+      mark: <StatusGlyph glyph={state.glyph} size={16} />,
+      status: state.status,
+      label: state.text,
+    };
+  }
+  if (state.status !== "working" && state.status !== "attention") {
+    return state.status === "unread"
       ? {
           mark: <StatusGlyph glyph={THREAD_STATUS_PRESENTATION.unread.glyph} size={16} />,
           status: "unread",

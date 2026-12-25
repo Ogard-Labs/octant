@@ -358,6 +358,46 @@ describe("ordinary-thread notifications", () => {
     expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
   });
 
+  it("delivers the normal completion when a quiet routine check fails", async () => {
+    const { register, service, receipts } = host({
+      holdCompletion: () => {
+        throw new Error("Run history unavailable");
+      },
+    });
+    register(phone);
+    service.onCommittedAppend(facts.chatCompleted());
+    await vi.waitFor(() => expect(receipts()).toMatchObject([{ kind: "completion" }]));
+  });
+
+  it("holds only the exact completion while a quiet routine is checked and releases it on refusal", async () => {
+    const held: Array<() => void> = [];
+    const turnId = "f0000000-0000-4000-8000-000000000012";
+    const { register, service, receipts } = host({
+      holdCompletion: (id, turn, deliver) => {
+        if (id !== workThread || turn !== turnId) return false;
+        held.push(deliver);
+        return true;
+      },
+    });
+    register(phone);
+    service.onCommittedAppend(
+      committed("work.turn-updated@1", {
+        kind: "turn-updated",
+        threadId: workThread,
+        turnId,
+        status: "completed",
+      } satisfies Shape<WorkTurnUpdated>),
+    );
+    service.onCommittedAppend(facts.workApproval());
+    service.onCommittedAppend(facts.workFailed());
+    await vi.waitFor(() =>
+      expect(receipts().map((row) => row.kind)).toEqual(["approval-needed", "failure"]),
+    );
+    expect(held).toHaveLength(1);
+    held[0]?.();
+    await vi.waitFor(() => expect(receipts().at(-1)?.kind).toBe("completion"));
+  });
+
   it("limits only this phone and thread until its first match and resumes normal alerts", async () => {
     const { register, registrations, service, receipts } = host();
     register(phone);

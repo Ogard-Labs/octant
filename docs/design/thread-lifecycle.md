@@ -533,15 +533,27 @@ revision. Forgetting retires the marker and leaves it readable.
   one; on a reply it removes the turns after it. The person chooses
   conversation, files, or both, and is asked once, in a dialog that reads
   `preview-code-rewind` first and shows how many turns leave, which files
-  differ from the checkpoint the files would come back from, and whether the
-  provider continues a copy of its own session or a text handoff. A runtime
+  differ from the checkpoint in the working tree or index, and whether the
+  provider continues a copy of its own session or a text handoff. On desktop
+  and phone, **Changed during this thread’s turns** lists the files selected
+  by default. **Other edits** stay in place. This includes later saves, other
+  threads’ changes and files the host cannot match. A checkout change alone
+  never selects a file. The host must also confirm a matching file-change
+  event from the turn and the same file version at its end.
+  Symlinks and other paths that cannot be restored individually
+  stay in **Other edits**. **Restore the whole folder** is available even when
+  every file matches. It starts off and explicitly warns that it also replaces
+  other work. An empty selection never expands to the folder. Conversation
+  only remains available. A runtime
   that copies its session at an anchor is promised a copy only when the last
   kept turn journaled one ([native session anchors](provider-sessions.md#native-session-anchors)).
   Nothing changes until they answer.
 - **Files** come back from Octant's own checkpoints: the checkpoint the first
   removed turn captured before it ran, or, past Plan turns that wrote nothing,
   the next one a writing turn captured. A writing turn without a capture
-  refuses the files part, as a fork does. The files part is journaled as an
+  refuses the files part, as a fork does. The host binds a file rewind to its
+  [preview and selected paths](code-worktrees.md#checkout-restore-and-hunk-operations).
+  The files part is journaled as an
   ordinary `restore-checkpoint` result under its own operation, so Undo
   restore offers the way back from it, and it runs first: a restore that does
   not complete leaves the conversation as it was. A Code thread in a Project on
@@ -707,7 +719,8 @@ The host derives it as `waiting` with the reason `delivery-waiting`. It says
 that the turn ended and nothing more: a reply can finish while the work still
 needs attention. A thread that never ran a turn of its own (a fork's copied
 turns are its source's), whose latest turn failed, or that was stopped or cut
-off has brought nothing to an end and stays Paused. A coordinator is never
+off has brought nothing to an end and stays Paused. A turn a rewind took away
+no longer counts: the last turn the thread kept decides. A coordinator is never
 Finished.
 
 **Settle** puts the thread aside, from the sidebar and from a finished thread's

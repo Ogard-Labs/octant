@@ -1,5 +1,6 @@
+import { posix } from "node:path";
 import { MAX_WORK_OUTPUT_BYTES } from "./workBudget";
-import { openWorkZipRevision, type WorkZipRevision } from "./workZipPort";
+import { openWorkZipRevision, type WorkZipRevision, type WorkZipEntry } from "./workZipPort";
 import {
   MAX_OFFICE_XML_NODES,
   OFFICE_REL,
@@ -88,6 +89,7 @@ export class OfficePackage {
   readonly #links = new Map<string, Map<string, Relationship>>();
   readonly #xml = new Map<string, ReturnType<typeof parseOfficeXml>>();
   readonly #changes = new Map<string, Uint8Array>();
+  readonly #additions: WorkZipEntry[] = [];
   #xmlBytes = 0;
   #remainingNodes = MAX_OFFICE_XML_NODES;
 
@@ -103,16 +105,16 @@ export class OfficePackage {
       this.#remainingNodes -= parsed.count;
       return parsed;
     };
-    this.#types = typesFor(entries, readXml(manifest).root);
+    const types = readXml(manifest);
+    this.#types = typesFor(entries, types.root);
+    this.#xml.set("[Content_Types].xml", types);
     for (const [name, type] of this.#types) {
       const data = entries.get(name);
       requireOffice(data);
       if (!type.endsWith("+xml") && !name.endsWith(".xml")) continue;
       const parsed = readXml(data);
-      if (type !== relsMime) {
-        this.#xml.set(name, parsed);
-        continue;
-      }
+      this.#xml.set(name, parsed);
+      if (type !== relsMime) continue;
       const { root } = parsed;
       requireOffice(
         root.name === "Relationships" && root.attributes.get("xmlns") === relationships,
@@ -160,6 +162,10 @@ export class OfficePackage {
     }
   }
 
+  get entries(): ReadonlyMap<string, Uint8Array> {
+    return this.#archive.entries;
+  }
+
   #hasPart(name: string): boolean {
     return this.#types.has(name) && !name.endsWith(".rels") && name !== "[Content_Types].xml";
   }
@@ -171,6 +177,32 @@ export class OfficePackage {
     const link = links[0];
     requireOffice(link && links.length === 1);
     return link.target;
+  }
+
+  optionalTarget(owner: string, type: string): string | undefined {
+    let target: string | undefined;
+    for (const link of this.#links.get(owner)?.values() ?? []) {
+      if (!link.type.endsWith("/" + type)) continue;
+      requireOffice(!target && link.type === OFFICE_REL + "/" + type);
+      target = link.target;
+    }
+    return target;
+  }
+
+  // An orphaned backlink or a shared notes page makes ownership ambiguous.
+  notesForSlide(slide: string): string | undefined {
+    const target = this.optionalTarget(slide, "notesSlide");
+    for (const [owner, links] of this.#links) {
+      for (const link of links.values()) {
+        if (link.target === target)
+          requireOffice(owner === slide && link.type === OFFICE_REL + "/notesSlide");
+        if (link.target === slide && this.#xml.get(owner)?.root.name === "p:notes")
+          requireOffice(owner === target && link.type === OFFICE_REL + "/slide");
+        if (owner === slide && this.#xml.get(link.target)?.root.name === "p:notes")
+          requireOffice(link.target === target);
+      }
+    }
+    return target;
   }
 
   main(path: string, type: string, root: string): OfficeNode {
@@ -204,9 +236,59 @@ export class OfficePackage {
     this.#changes.set(name, bytes);
   }
 
+  /** Add a new part and its internal links without reserializing the package indexes. */
+  addNotesSlide(owner: string, xml: string, master: string | undefined): void {
+    const names = new Set(Array.from(this.#archive.entries.keys(), (name) => name.toLowerCase()));
+    const prefix = "ppt/notesSlides/notesSlide";
+    let index = 1;
+    while (names.has(prefix.toLowerCase() + index + ".xml")) index++;
+    const name = prefix + index + ".xml";
+    const links = [{ type: "slide", target: owner }];
+    if (master) links.push({ type: "notesMaster", target: master });
+    const add = (path: string, content: string) => {
+      const data = new TextEncoder().encode(content);
+      this.#xmlBytes += data.length;
+      requireOffice(!this.#archive.entries.has(path) && this.#xmlBytes <= MAX_WORK_OUTPUT_BYTES);
+      this.#remainingNodes -= parseOfficeXml(data, this.#remainingNodes).count;
+      this.#additions.push({ name: path, data });
+    };
+    const append = (path: string, content: string) => {
+      const node = this.#xml.get(path)?.root;
+      requireOffice(node);
+      const empty = node.openEnd === node.end;
+      const at = empty ? node.openEnd - 2 : node.closeStart;
+      this.edit(path, [
+        {
+          start: at,
+          end: empty ? node.end : at,
+          replacement: empty ? ">" + content + "</" + node.name + ">" : content,
+        },
+      ]);
+    };
+    const relsPath = (path: string) =>
+      posix.join(posix.dirname(path), "_rels", posix.basename(path) + ".rels");
+    const relationship = (from: string, id: number, link: Relationship) =>
+      `<Relationship Id="rId${id}" Type="${OFFICE_REL}/${link.type}" Target="${posix.relative(posix.dirname(from), link.target)}"/>`;
+    const relsXml = (content: string) =>
+      `<Relationships xmlns="${relationships}">${content}</Relationships>`;
+    requireOffice(this.#hasPart(owner) && !this.optionalTarget(owner, "notesSlide"));
+    add(name, xml);
+    add(relsPath(name), relsXml(links.map((link, i) => relationship(name, i + 1, link)).join("")));
+    const existing = this.#links.get(owner);
+    let id = 1;
+    while (existing?.has("rId" + id)) id++;
+    const link = relationship(owner, id, { type: "notesSlide", target: name });
+    if (existing) append(relsPath(owner), link);
+    else add(relsPath(owner), relsXml(link));
+    append(
+      "[Content_Types].xml",
+      `<Override PartName="/${name}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`,
+    );
+  }
+
   save(): Uint8Array {
     // Added shared strings and cleared formula caches can affect different parts.
     requireOffice(this.#changes.size && this.#remainingNodes >= 0);
-    return this.#archive.replace(this.#changes);
+    return this.#archive.replace(this.#changes, this.#additions);
   }
 }

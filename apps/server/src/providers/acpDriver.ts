@@ -118,7 +118,7 @@ import {
   acpSubagentsRun,
   type AcpProviderProfile,
 } from "./acpProfiles";
-import { createAcpManagedToolsBridge, type AcpManagedToolsBridge } from "./acpManagedTools";
+import type { createAcpManagedToolsBridge, AcpManagedToolsBridge } from "./acpManagedTools";
 import {
   AcpFailure,
   isAcpTextSuggestion,
@@ -2217,10 +2217,11 @@ function makeConnection(
     ): Promise<AcpManagedToolsLease | undefined> => {
       if (definitions.length === 0) return undefined;
       const catalogKey = JSON.stringify(definitions);
-      const bridge = await (options.managedToolsBridgeFactory ?? createAcpManagedToolsBridge)(
-        definitions,
-        (toolName, inputJson, signal, context) =>
-          requestManagedTool(stateRef.state, toolName, inputJson, signal, context),
+      const createBridge =
+        options.managedToolsBridgeFactory ??
+        (await import("./acpManagedTools")).createAcpManagedToolsBridge;
+      const bridge = await createBridge(definitions, (toolName, inputJson, signal, context) =>
+        requestManagedTool(stateRef.state, toolName, inputJson, signal, context),
       );
       return { bridge, catalogKey };
     };
@@ -2438,6 +2439,7 @@ function makeConnection(
             }
             const stateRef: { state?: SessionState } = {};
             managedTools = await prepareManagedTools(bridgeTools, stateRef);
+            assertCurrent();
             const started = await startProcess(
               input.executionPolicy,
               input.executionPolicy === "full-access" && input.fullAccessSandbox === true,

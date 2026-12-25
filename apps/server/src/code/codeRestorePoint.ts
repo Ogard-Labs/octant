@@ -48,6 +48,10 @@ export function sameCheckpoint(left: CodeCheckpoint, right: CodeCheckpoint): boo
   return (
     String(left.worktree) === String(right.worktree) &&
     String(left.index) === String(right.index) &&
-    String(left.head ?? "") === String(right.head ?? "")
+    String(left.head ?? "") === String(right.head ?? "") &&
+    left.selection?.restored.worktree === right.selection?.restored.worktree &&
+    left.selection?.restored.index === right.selection?.restored.index &&
+    left.selection?.paths.length === right.selection?.paths.length &&
+    (left.selection?.paths.every((path, i) => path === right.selection?.paths[i]) ?? true)
   );
 }

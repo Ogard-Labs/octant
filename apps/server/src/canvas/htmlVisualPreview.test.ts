@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { importCanvasHtmlPage } from "@octant/domain";
 import { CanvasNetworkProxy } from "./canvasNetworkProxy";
+import { reopenSavedVisual } from "./savedVisual.test-support";
 import { previewHtmlForThread, publishedVisualText } from "./htmlVisualPreview";
 import type { CanvasPreviewRenderer } from "./canvasPreviewRenderer";
 
@@ -105,12 +106,18 @@ describe("visual reply publication", () => {
       kind: "measured",
       renderedText: "Measured value",
     });
-    expect(await publishedVisualText(renderer, imported.block)).toBe("Measured value");
+    const measured = await publishedVisualText(renderer, imported.block);
+    expect(measured).toBe("Measured value");
     const page = previewStandaloneHtml.mock.calls[0]?.[0];
     expect(page?.html).toContain("octant-frame");
     expect(page?.publicAssets).toBeUndefined();
     expect(connect).not.toHaveBeenCalled();
     previewStandaloneHtml.mockResolvedValueOnce({ kind: "unavailable", reason: "no-browser" });
     expect(await publishedVisualText(renderer, imported.block)).toBeUndefined();
+    const reopened = await reopenSavedVisual("chat", "Measured value", async (publish) => {
+      publish("Revenue", imported.block, measured);
+    });
+    expect(reopened.frames[0]?.html).toContain("Revenue");
+    expect(previewStandaloneHtml).toHaveBeenCalledTimes(2);
   });
 });

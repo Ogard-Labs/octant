@@ -215,6 +215,8 @@ export interface CloudDocumentOptions {
     opaqueRef: string,
     action: "browse" | "read" | "replace" | "copy" | "create",
   ) => CloudDocumentAccess | undefined;
+  /** Host-only check after the journal claim and before handing a mutation to the adapter. */
+  readonly authorizeDispatch?: (operationId: string) => Promise<boolean>;
   readonly issueRef?: (
     scope: CloudDocumentScope,
     parentRef: string,

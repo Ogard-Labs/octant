@@ -46,6 +46,7 @@ import {
 import type { ComposerQuoteChipProps } from "./ComposerQuoteChip";
 import { loadComposerMarkdown, loadedComposerMarkdown } from "./composerMarkdownLoader";
 import { useMarkdownAsYouType } from "./composerMarkdownPreference";
+import { useComposerControl } from "./composerControl";
 import { isApplePlatform } from "../platform";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
 import { Sparkles } from "../ui/icons";
@@ -1009,6 +1010,32 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         resultQuotePlaces(scopeRef.current, modelRef.current),
       );
 
+    const insertTypedText = (start: number, text: string) => {
+      const current = modelRef.current;
+      emit(`${current.slice(0, start)}${text}${current.slice(start)}`, start + text.length, {
+        typing: true,
+        resultQuotes: replaceResultQuoteRange(
+          resultQuotePlaces(scopeRef.current, current),
+          start,
+          start,
+          text.length,
+        ),
+      });
+    };
+
+    useComposerControl("type", (key) => {
+      const root = rootRef.current;
+      if (!root || disabled || readOnly || composingRef.current) return false;
+      const { start, end } = currentSelection(root);
+      if (start !== end) return false;
+      root.focus({ preventScroll: true });
+      if (root.ownerDocument.activeElement !== root) return false;
+      // Focus queued a restore of the old caret. The edit sets the new one.
+      selectionGenerationRef.current += 1;
+      insertTypedText(start, key);
+      return true;
+    });
+
     /**
      * The edits the styled prompt makes itself rather than leave to the
      * browser, which deletes text in elements it hides around them: Chrome left
@@ -1047,20 +1074,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         const offset = selection?.anchorOffset ?? 0;
         const inText = node !== null && node.nodeType === Node.TEXT_NODE && offset > 0;
         if (inText) return false;
-        const current = modelRef.current;
-        emit(
-          `${current.slice(0, start)}${event.data}${current.slice(start)}`,
-          start + event.data.length,
-          {
-            typing: true,
-            resultQuotes: replaceResultQuoteRange(
-              resultQuotePlaces(scopeRef.current, current),
-              start,
-              start,
-              event.data.length,
-            ),
-          },
-        );
+        insertTypedText(start, event.data);
         return true;
       }
       const across =

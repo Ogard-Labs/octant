@@ -1049,6 +1049,19 @@ describe("boardRuntimeActivityFromWorks", () => {
     }
   });
 
+  it("judges a rewound thread by the last turn it kept", () => {
+    const removed = () => new Set(["provider-turn-2"]);
+    const kept = work("provider-turn", "completed", 1);
+    // The only completed turn left the conversation, so nothing ended here.
+    expect(latestCodeTurnEnded([work("provider-turn", "completed", 2)], removed)).toBe(false);
+    // The failed turn left it, and the one before ran to its end.
+    expect(latestCodeTurnEnded([kept, work("provider-turn", "failed", 2)], removed)).toBe(true);
+    // A thread with no completed turn costs no journal lookup.
+    const asked = vi.fn(removed);
+    expect(latestCodeTurnEnded([work("provider-turn", "running", 2)], asked)).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it("reports a running turn executing without a blocking reason", () => {
     expect(boardRuntimeActivityFromWorks([work("provider-turn", "running", 1)])).toEqual({
       executing: true,

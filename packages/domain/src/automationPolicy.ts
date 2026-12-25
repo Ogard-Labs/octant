@@ -1049,6 +1049,20 @@ export function classifyAutomationRunNow(input: {
   return { kind: "allowed" };
 }
 
+/** A quiet result parks the thread between runs. A person's Settle or Done still stops the schedule. */
+export function automationThreadIsDone(thread: {
+  readonly completedAt?: string | undefined;
+  readonly settledBy?: string | undefined;
+  readonly markedDoneAt?: string | undefined;
+  readonly completionConfirmed?: boolean | undefined;
+}): boolean {
+  return (
+    thread.completionConfirmed === true ||
+    thread.markedDoneAt !== undefined ||
+    (thread.completedAt !== undefined && thread.settledBy !== "quiet-automation")
+  );
+}
+
 /** What the host knows, at fire time, of the thread a follow-up goes back to. */
 export type AutomationFollowUpThreadFacts =
   | { readonly kind: "missing" }

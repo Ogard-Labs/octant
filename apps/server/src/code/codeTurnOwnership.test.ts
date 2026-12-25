@@ -6,7 +6,7 @@ import {
   decodeCodeEvidenceReference,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { CodeTurnOwnership } from "./codeTurnOwnership";
+import { CodeTurnOwnership, turnFoldersOverlap } from "./codeTurnOwnership";
 
 const threadId = decodeCodeThreadId("93000000-0000-4000-8000-000000000001");
 const otherThread = decodeCodeThreadId("93000000-0000-4000-8000-000000000002");
@@ -26,6 +26,20 @@ const command = {
 } as const;
 
 describe("Code turn ownership", () => {
+  it("recognizes overlapping writable roots through extra and selected folders in either direction", () => {
+    const first = { checkoutRoot: "/project/app", extraFolders: ["/assets"] };
+    for (const second of [
+      { checkoutRoot: "/other", extraFolders: ["/project/app"] },
+      { checkoutRoot: "/other", extraFolders: ["/project/app/src"] },
+      { checkoutRoot: "/other", providerRoot: "/project" },
+      { checkoutRoot: "/other", extraFolders: ["/assets/icons"] },
+    ]) {
+      expect(turnFoldersOverlap(first, second)).toBe(true);
+      expect(turnFoldersOverlap(second, first)).toBe(true);
+    }
+    expect(turnFoldersOverlap(first, { checkoutRoot: "/project/app-test" })).toBe(false);
+  });
+
   it("keeps admission busy through overlapping checks without claiming an operation", () => {
     const ownership = new CodeTurnOwnership();
     const first = ownership.holdAdmission(threadId);

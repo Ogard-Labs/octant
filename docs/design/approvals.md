@@ -983,7 +983,21 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     `AWS_BEARER_TOKEN_BEDROCK` to all of them; maintainer decision,
     2026-11-26, replacing the 2026-11-25 rule that kept other providers'
     named keys out): a script or a test the agent runs calls those services
-    as it does from the person's shell. Two kinds of variable never cross
+    as it does from the person's shell. A saved
+    [Project GitHub login](pull-requests.md) takes precedence in new local
+    Code provider sessions that inherit the host environment, including
+    delegated sessions, and in new local Project and thread terminals.
+    Verify the login again before reusing a provider process. Native Code
+    agents verify the login for each unconfined local shell command. Replace
+    inherited GitHub host, repository, configuration and token overrides with the verified
+    `GH_HOST` and a temporary token-free `GH_CONFIG_DIR`. Release the
+    directory with the process or on failed launch. A different login
+    requires a new session. A launch that needs the selector stops if it
+    cannot verify the login, so a command cannot act as another person.
+    Existing processes keep their environment. This adds no credential,
+    filesystem or network grants to a sandbox, leaves Strict provider
+    filtering intact and sends nothing to a server terminal or remote
+    provider. Two kinds of variable never cross
     (`providerHostEnvironment`). Octant's own (`OCTANT_*`) name the host's
     bridges, ports and switches. And where the person chose an account for
     the provider in Octant, the variables that would sign the provider

@@ -545,6 +545,31 @@ describe("AutomationDefinitionEditor creation", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("opts into quiet results per automation and restores the choice when editing", async () => {
+    const props = editorProps();
+    const first = render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    const quiet = screen.getByRole("checkbox", { name: /Stay quiet/ });
+    expect(quiet).not.toBeChecked();
+    expect(quiet).toHaveAccessibleDescription(/no files changed and no requests are open/);
+    await userEvent.click(quiet);
+    const draft = await savedDraft(props);
+    expect(draft.quietWhenNothingToDo).toBe(true);
+    first.unmount();
+
+    const edit = editorProps({
+      initial: decodeAutomationThreadDefinition({ ...automationDefinitionFixture(), ...draft }),
+    });
+    render(<AutomationDefinitionEditor {...edit} />);
+    const restored = screen.getByRole("checkbox", { name: /Stay quiet/ });
+    expect(restored).toBeChecked();
+    await userEvent.click(restored);
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(edit.onSubmit).toHaveBeenCalledOnce();
+    expect(edit.onSubmit.mock.calls[0]?.[0].quietWhenNothingToDo).toBeUndefined();
+  });
+
   it("records the person's choice to run at the Project's mode, Full access included", async () => {
     const props = editorProps();
     render(<AutomationDefinitionEditor {...props} />);
@@ -576,6 +601,7 @@ describe("AutomationDefinitionEditor creation", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Chat" }));
     expect(screen.queryByLabelText("Access for each run")).toBeNull();
+    expect(screen.queryByLabelText(/Stay quiet/)).toBeNull();
     expect(screen.getByText(/no files, commands, or Git/)).toBeVisible();
     // A Chat routine may also continue in a Chat thread of its Project.
     expect(screen.getByLabelText("Each run")).toHaveTextContent("Starts a new thread");

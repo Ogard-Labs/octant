@@ -17,6 +17,7 @@ import {
   type WorkTurnState,
 } from "@octant/contracts";
 import { activeChatTurns, decidesCodeEffectsByApproval } from "@octant/domain";
+import { rewindFileChanges, type RewindFileChanges, type RewindFileScope } from "./rewindFiles";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
 import {
   MobileInboxFailure,
@@ -87,7 +88,7 @@ export type MobileRewindScope = "conversation" | "files" | "both";
 
 /** What putting the files back would change, as the host previewed it. */
 export type MobileRewindFiles =
-  | { readonly kind: "changes"; readonly paths: ReadonlyArray<string>; readonly total: number }
+  | RewindFileChanges
   | { readonly kind: "unchanged" }
   | { readonly kind: "unavailable"; readonly reason: string };
 
@@ -463,11 +464,7 @@ export async function previewMobileCodeRewind(
     rollback: result.rollback,
     files:
       result.files.kind === "changes"
-        ? {
-            kind: "changes",
-            paths: result.files.changes.files.map((file) => String(file.path)),
-            total: result.files.changes.total,
-          }
+        ? rewindFileChanges(result.operationId, result.files)
         : result.files.kind === "unchanged"
           ? { kind: "unchanged" }
           : {
@@ -487,7 +484,12 @@ export type MobileCodeRewindCommand = Extract<
 
 /** Builds one rewind command so a phone confirmation binds to the exact operation sent. */
 export function buildMobileCodeRewindCommand(
-  scope: CodeScope & { readonly fromOperationId: string; readonly scope: MobileRewindScope },
+  scope: CodeScope & {
+    readonly fromOperationId: string;
+    readonly scope: MobileRewindScope;
+    readonly previewOperationId?: MobileCodeRewindCommand["operationId"];
+    readonly fileScope?: RewindFileScope;
+  },
 ): MobileCodeRewindCommand {
   return {
     kind: "rewind-code-thread",
@@ -496,6 +498,9 @@ export function buildMobileCodeRewindCommand(
     checkoutId: scope.checkoutId,
     fromOperationId: scope.fromOperationId as never,
     scope: scope.scope,
+    ...(scope.scope === "conversation" || !scope.previewOperationId
+      ? {}
+      : { previewOperationId: scope.previewOperationId, fileScope: scope.fileScope ?? "thread" }),
     filesOperationId: globalThis.crypto.randomUUID() as never,
     gitOperationId: globalThis.crypto.randomUUID() as never,
   };

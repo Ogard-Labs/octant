@@ -1111,6 +1111,209 @@ describe("GitMutationPort", () => {
     });
   });
 
+  it.each(["selected", "folder", "index lock"] as const)(
+    "preserves a newer staged version when the working file still matches the rewind preview (%s)",
+    async (phase) => {
+      const checkoutRoot = createRepository(temporaryDirectory());
+      const file = join(checkoutRoot, "README.md");
+      writeFileSync(file, "new staged version\n");
+      const newer = gitOutput(checkoutRoot, "hash-object", "-w", "README.md").trim();
+      writeFileSync(file, "initial\n");
+      let staged = false;
+      const port = new GitMutationPort(
+        {
+          execFile: async (command, args, environment, signal, stdin) => {
+            const preflight = phase === "selected" ? "diff-files" : "ls-files";
+            const atIndexWrite =
+              !environment.GIT_INDEX_FILE &&
+              (args.includes("restore") || args.includes("read-tree"));
+            if (!staged && (phase === "index lock" ? atIndexWrite : args.includes(preflight))) {
+              staged = true;
+              git(checkoutRoot, "update-index", "--cacheinfo", "100644", newer, "README.md");
+            }
+            return liveExecFile(command, args, environment, signal, stdin);
+          },
+          pathExists: async (path) => existsSync(path),
+        },
+        confinedOptions(),
+      );
+      const capture = async () => {
+        const result = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+        if (result.status !== "captured") throw new Error("Checkpoint missing");
+        return result.snapshot;
+      };
+      const snapshot = await capture();
+      writeFileSync(file, "turn staged version\n");
+      git(checkoutRoot, "add", "README.md");
+      writeFileSync(file, "working version\n");
+      const result = await port.restoreWorkingTree({
+        checkoutRoot,
+        snapshot,
+        expected: await capture(),
+        ...(phase === "folder" ? {} : { paths: ["README.md"] }),
+      });
+      expect(staged).toBe(true);
+      expect(result.status).not.toBe("applied");
+      expect(gitOutput(checkoutRoot, "show", ":README.md")).toBe("new staged version\n");
+      expect(readFileSync(file, "utf8")).toBe("working version\n");
+    },
+  );
+
+  it.each([
+    ["selected", "preflight"],
+    ["folder", "preflight"],
+    ["selected", "before index"],
+    ["folder", "before index"],
+    ["selected", "worktree only"],
+    ["folder", "worktree only"],
+    ["selected", "after index"],
+    ["folder", "after index"],
+  ] as const)("rechecks rewind authority before each %s write (%s)", async (scope, phase) => {
+    const checkoutRoot = createRepository(temporaryDirectory());
+    const file = join(checkoutRoot, "README.md");
+    let current = true;
+    const port = new GitMutationPort(
+      {
+        execFile: async (command, args, environment, signal, stdin) => {
+          const result = await liveExecFile(command, args, environment, signal, stdin);
+          if (
+            (phase === "preflight" && args.includes("ls-tree")) ||
+            ((phase === "before index" || phase === "worktree only") &&
+              args.includes("diff-files")) ||
+            (phase === "after index" && !environment.GIT_INDEX_FILE && args.includes("read-tree"))
+          )
+            current = false;
+          return result;
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      confinedOptions(),
+    );
+    const original = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    writeFileSync(file, "turn staged version\n");
+    if (phase !== "worktree only") git(checkoutRoot, "add", "README.md");
+    writeFileSync(file, "working version\n");
+    const now = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    if (original.status !== "captured" || now.status !== "captured")
+      throw new Error("Checkpoint missing");
+    const result = await port.restoreWorkingTree({
+      checkoutRoot,
+      snapshot: original.snapshot,
+      expected: now.snapshot,
+      ...(scope === "selected" ? { paths: ["README.md"] } : {}),
+      current: () => current,
+    });
+    expect(current).toBe(false);
+    expect(result).toEqual(
+      phase === "after index"
+        ? { status: "failed" }
+        : { status: "rejected", reason: "stale-state" },
+    );
+    expect(gitOutput(checkoutRoot, "show", ":README.md")).toBe(
+      phase === "preflight" || phase === "before index" ? "turn staged version\n" : "initial\n",
+    );
+    expect(readFileSync(file, "utf8")).toBe("working version\n");
+  });
+
+  it("preserves an editor save during the final index check of an unstaged rewind", async () => {
+    const checkoutRoot = createRepository(temporaryDirectory());
+    const file = join(checkoutRoot, "README.md");
+    const port = new GitMutationPort(
+      {
+        execFile: async (command, args, environment, signal, stdin) => {
+          if (!environment.GIT_INDEX_FILE && args.includes("write-tree"))
+            writeFileSync(file, "saved by an editor\n");
+          return liveExecFile(command, args, environment, signal, stdin);
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      confinedOptions(),
+    );
+    const original = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    writeFileSync(file, "working version\n");
+    const now = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    if (original.status !== "captured" || now.status !== "captured")
+      throw new Error("Checkpoint missing");
+    await expect(
+      port.restoreWorkingTree({
+        checkoutRoot,
+        snapshot: original.snapshot,
+        expected: now.snapshot,
+        paths: ["README.md"],
+      }),
+    ).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+    expect(readFileSync(file, "utf8")).toBe("saved by an editor\n");
+    expect(gitOutput(checkoutRoot, "show", ":README.md")).toBe("initial\n");
+  });
+
+  it("refuses to overwrite an ignored file created during selective restore preflight", async () => {
+    const checkoutRoot = createRepository(temporaryDirectory());
+    const file = join(checkoutRoot, "README.md");
+    const port = new GitMutationPort(
+      {
+        execFile: async (command, args, environment, signal, stdin) => {
+          if (args.includes("diff-files") && !existsSync(file)) writeFileSync(file, "private");
+          return liveExecFile(command, args, environment, signal, stdin);
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      confinedOptions(),
+    );
+    const original = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    git(checkoutRoot, "rm", "README.md");
+    writeFileSync(join(checkoutRoot, ".gitignore"), "README.md\n");
+    const now = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    if (original.status !== "captured" || now.status !== "captured")
+      throw new Error("Checkpoint missing");
+    await expect(
+      port.restoreWorkingTree({
+        checkoutRoot,
+        snapshot: original.snapshot,
+        paths: ["README.md"],
+        expected: now.snapshot,
+      }),
+    ).resolves.toMatchObject({ status: "rejected" });
+    expect(readFileSync(file, "utf8")).toBe("private");
+    expect(gitOutput(checkoutRoot, "ls-files", "README.md")).toBe("");
+  });
+
+  it("refuses a selective restore that would remove an unselected staged ancestor or ignored file", async () => {
+    const checkoutRoot = createRepository(temporaryDirectory());
+    const port = new GitMutationPort(undefined, confinedOptions());
+    const capture = async () => {
+      const result = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+      if (result.status !== "captured") throw new Error("Checkpoint missing");
+      return result.snapshot;
+    };
+    const parent = join(checkoutRoot, "nested");
+    const child = join(parent, "file");
+    mkdirSync(parent);
+    writeFileSync(child, "initial");
+    git(checkoutRoot, "add", "nested/file");
+    const snapshot = await capture();
+    rmSync(parent, { recursive: true });
+    writeFileSync(parent, "only in the index");
+    git(checkoutRoot, "add", "-A");
+    rmSync(parent);
+    mkdirSync(parent);
+    writeFileSync(child, "current");
+    const restore = async () =>
+      port.restoreWorkingTree({
+        checkoutRoot,
+        snapshot,
+        paths: ["nested/file"],
+        expected: await capture(),
+      });
+    expect(await restore()).toMatchObject({ status: "rejected" });
+    expect(gitOutput(checkoutRoot, "show", ":nested")).toBe("only in the index");
+    expect(readFileSync(child, "utf8")).toBe("current");
+    git(checkoutRoot, "rm", "--cached", "-f", "nested");
+    writeFileSync(join(checkoutRoot, ".gitignore"), "nested/file\n");
+    expect(await restore()).toMatchObject({ status: "rejected" });
+    expect(readFileSync(child, "utf8")).toBe("current");
+    expect(gitOutput(checkoutRoot, "ls-files", "nested")).toBe("");
+  });
+
   it("checkpoints the working tree and puts every kind of change back on restore", async () => {
     const repository = createRepository(temporaryDirectory());
     writeFileSync(join(repository, "doomed.txt"), "doomed\n");

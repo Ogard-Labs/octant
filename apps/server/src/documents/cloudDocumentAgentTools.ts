@@ -26,6 +26,7 @@ import {
 } from "../providers/appManagedToolTaint";
 import {
   bindingKey,
+  boundedOperation,
   scopeKey,
   sourceKey,
   supportedDocumentSource,
@@ -36,6 +37,8 @@ import type {
   CloudDocumentAccess,
   CloudDocumentAdapter,
   CloudDocumentJournal,
+  CloudDocumentMutation,
+  CloudDocumentReceipt,
   CloudDocumentScope,
   CloudDocumentSource,
 } from "./cloudDocumentTypes";
@@ -49,6 +52,11 @@ interface Selection {
   readonly clientId: string;
 }
 
+type CommitReplacement = (
+  request: Extract<CloudDocumentMutation, { readonly kind: "replace" }>,
+  signal: AbortSignal,
+) => Promise<CloudDocumentReceipt>;
+
 /** Only a provider-verified account and item under the agent's own registration qualify.
  * Neither a person's open handle nor an authenticated MCP session proves this binding. */
 interface VerifiedAgentGrant {
@@ -59,7 +67,16 @@ interface VerifiedAgentGrant {
   readonly access: CloudDocumentAccess;
   readonly target: ConnectorAccessTarget;
   readonly connectorSource: string;
-  readonly adapter: Pick<CloudDocumentAdapter, "read" | "write">;
+  readonly adapter: {
+    readonly read: CloudDocumentAdapter["read"];
+    /** Complete provider waits without mutating. The returned writer must dispatch
+     * immediately with the host's final condition and live authorization. */
+    readonly prepareReplace: (
+      access: CloudDocumentAccess,
+      anchor: string,
+      signal: AbortSignal,
+    ) => Promise<CommitReplacement | undefined>;
+  };
 }
 
 export interface DocumentAgentTurn {
@@ -248,6 +265,7 @@ export function createCloudDocumentAgentTools(
   const { access, anchor, adapter, connectorSource, target } = grant;
   const { turn, scope, connector } = input;
   const lifetime = new AbortController();
+  const connectorMode = () => boundedOperation(() => connector.modeFor(target, connectorSource));
   const live = () =>
     !lifetime.signal.aborted &&
     checked(() => input.running() && admitted(input)?.key === key) === true;
@@ -262,17 +280,24 @@ export function createCloudDocumentAgentTools(
     | undefined;
   let pending = false;
   let active:
-    | { readonly signal: AbortSignal; readonly operationId?: string; readOnly?: boolean }
+    | {
+        readonly signal: AbortSignal;
+        readonly replacement?: { readonly operationId: string; readonly commit: CommitReplacement };
+        readonly recheck: () => Promise<boolean>;
+        readOnly?: boolean;
+      }
     | undefined;
   const operations = createCloudDocumentOperations({
     journal: input.journal,
+    authorizeDispatch: async (operationId) =>
+      active?.replacement?.operationId === operationId && active.recheck(),
     authorize: (caller, ref, action) =>
       active &&
       !active.signal.aborted &&
       live() &&
       scopeKey(caller) === scopeKey(scope) &&
       ref === opaqueRef &&
-      (action === "read" || (action === "replace" && active.operationId && writable))
+      (action === "read" || (action === "replace" && active.replacement && writable))
         ? access
         : undefined,
     adapter: {
@@ -280,13 +305,32 @@ export function createCloudDocumentAgentTools(
         const call = active;
         if (!call || !live() || position !== anchor) return;
         const snapshot = await adapter.read(item, position, AbortSignal.any([signal, call.signal]));
+        // Both the baseline and verification must still belong to the approved connection.
+        if (call.replacement && !(await call.recheck())) return;
         if (snapshot?.canSave === false) call.readOnly = true;
         return snapshot;
       },
-      write: (request, signal) =>
-        active && live() && request.kind === "replace" && request.operationId === active.operationId
-          ? adapter.write(request, AbortSignal.any([signal, active.signal]))
-          : Promise.resolve({ outcome: "refused" }),
+      write: async (request, signal) => {
+        const call = active;
+        if (
+          !call?.replacement ||
+          request.kind !== "replace" ||
+          request.operationId !== call.replacement.operationId ||
+          !request.authorized()
+        )
+          return { outcome: "refused" };
+        let writing = true;
+        let receipt: CloudDocumentReceipt;
+        try {
+          receipt = await call.replacement.commit(
+            { ...request, authorized: () => writing && request.authorized() },
+            AbortSignal.any([signal, call.signal]),
+          );
+        } finally {
+          writing = false;
+        }
+        return (await call.recheck()) ? receipt : { outcome: "unconfirmed" };
+      },
     },
   });
 
@@ -301,7 +345,7 @@ export function createCloudDocumentAgentTools(
     const operationId = randomUUID();
     const current = () => !call.aborted && live();
     try {
-      const mode = await connector.modeFor(target);
+      const mode = await connectorMode();
       if ((mode !== "ask" && mode !== "allow") || !current()) return refused;
       const operation = change ? "replace" : "read";
       const digest = createHash("sha256")
@@ -322,12 +366,30 @@ export function createCloudDocumentAgentTools(
         },
         call,
       );
-      if (!consent || !current() || (await connector.modeFor(target)) !== mode || !current())
-        return refused;
-      active = { signal: call, ...(change && { operationId }) };
+      // Only modeFor verifies that the selected grant still names the live account.
+      // If the enclosing operation timed out during a lookup, the final check
+      // must refuse immediately. A late answer cannot revive this approval.
+      let valid = true;
+      let checking = false;
+      const recheck = async () => {
+        if (checking || !current()) valid = false;
+        if (!valid) return false;
+        checking = true;
+        const latest = await connectorMode();
+        checking = false;
+        if (latest !== mode || !current()) valid = false;
+        return valid;
+      };
+      if (!consent || !(await recheck())) return refused;
+      if (change) {
+        const commit = await boundedOperation((timeout) =>
+          adapter.prepareReplace(access, anchor, AbortSignal.any([timeout, call])),
+        );
+        if (!commit || !(await recheck())) return refused;
+        active = { signal: call, recheck, replacement: { operationId, commit } };
+      } else active = { signal: call, recheck };
       const result = await run(operationId);
-      if (!current() || (await connector.modeFor(target)) !== mode || !current()) return refused;
-      return result;
+      return (await recheck()) ? result : refused;
     } catch {
       return refused;
     } finally {

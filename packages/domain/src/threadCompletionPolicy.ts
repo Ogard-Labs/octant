@@ -521,12 +521,37 @@ export function settleUndoActivityTime<T extends string>(
   return settle.activityAt;
 }
 
+/** A person keeping a thread in view during a run wins over its quiet result. */
+export function maySettleQuietAutomation(
+  thread: ThreadRestLike &
+    ThreadPinLike & {
+      readonly lifecycle: RestingThreadLifecycle;
+      readonly markedDoneAt?: string | undefined;
+      readonly autoSettle?: "never" | undefined;
+      readonly usageResume?: object | undefined;
+      readonly unsettledAt?: string | undefined;
+    },
+  claimedAt: string,
+): boolean {
+  return (
+    thread.lifecycle === "active" &&
+    thread.completedAt === undefined &&
+    thread.markedDoneAt === undefined &&
+    thread.snooze === undefined &&
+    thread.pinned !== true &&
+    thread.autoSettle !== "never" &&
+    thread.usageResume === undefined &&
+    (thread.unsettledAt === undefined || Date.parse(thread.unsettledAt) < Date.parse(claimedAt))
+  );
+}
+
 /** What settled a thread, as the settled notice and the phone row say it. */
 export type ThreadSettledByLike =
   | "person"
   | "agent"
   | "marked-done"
   | "finished-report"
+  | "quiet-automation"
   | "pull-request-merged"
   | "pull-request-closed"
   | "inactivity";
@@ -545,6 +570,8 @@ export function settledCauseText(settledBy: ThreadSettledByLike | undefined): st
       return "an agent settled it";
     case "marked-done":
       return "you marked it Done";
+    case "quiet-automation":
+      return "its automation reported nothing to do";
     case "finished-report":
       return "its agent reported it finished";
     case "pull-request-merged":

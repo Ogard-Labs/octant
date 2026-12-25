@@ -164,6 +164,8 @@ export class OutlivingSessions {
     posture: CredentialLaunchPosture = STRICT_POSTURE,
     /** This turn only attaches to work the runtime already started. */
     runtimeTurn?: true,
+    /** A retained process may outlive its selected CLI login. */
+    revalidate?: Effect.Effect<void, ProviderFailure>,
   ): Effect.Effect<ProviderConnection, ProviderFailure, Exclude<R, Scope.Scope> | Scope.Scope> {
     return Effect.gen({ self: this }, function* () {
       if (this.#closed) {
@@ -196,6 +198,7 @@ export class OutlivingSessions {
         yield* Effect.promise(() => this.#dispose(existing as Kept));
         kept = undefined;
       }
+      const reused = kept !== undefined;
       if (kept === undefined) {
         const scope = yield* Scope.make();
         const connection = yield* Scope.provide(open, scope).pipe(
@@ -224,6 +227,9 @@ export class OutlivingSessions {
           if (leased.leased) await this.#dispose(leased);
         }),
       );
+      // Lease and install the disposer first. A refused or interrupted
+      // recheck must leave no stale connection for a later turn.
+      if (reused && revalidate) yield* revalidate;
       return this.#leasedConnection(leased, runtimeTurn);
     });
   }

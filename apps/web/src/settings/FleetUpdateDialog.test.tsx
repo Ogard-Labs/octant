@@ -347,6 +347,44 @@ describe("FleetUpdateDialog", () => {
     expect(screen.getByText("Skipped")).toBeVisible();
   });
 
+  it.each([false, true])(
+    "distinguishes a failed check from an offline computer while masked (provider update: %s)",
+    async (providerUpdate) => {
+      const { sources } = makeSources();
+      const update = vi.fn();
+      render(
+        <SettingsDisplayMaskContext.Provider value={{ enabled: true }}>
+          <FleetUpdateDialog
+            open
+            onClose={vi.fn()}
+            sources={{
+              localApp: { displayName: "Browser", state: undefined },
+              hostFederationLifecycle: sources.hostFederationLifecycle,
+              ...(providerUpdate ? { localProviderClient: sources.localProviderClient } : {}),
+              servingHostUpdateClient: {
+                inspect: vi.fn().mockRejectedValue(new Error("Invalid manifest on Meadow")),
+                update,
+              },
+            }}
+          />
+        </SettingsDisplayMaskContext.Provider>,
+      );
+      const list = await screen.findByRole("list", { name: "Connected computers" });
+      const [offline, serving] = within(list).getAllByRole("listitem");
+      expect(offline).toHaveTextContent("This computer is offline.");
+      expect(serving).toHaveTextContent("Octant could not check updates on this computer.");
+      expect(serving).not.toHaveTextContent(/offline|up to date/i);
+      expect(serving).toHaveAttribute(
+        "data-disposition",
+        providerUpdate ? "will-update" : "skipped",
+      );
+      if (providerUpdate) expect(serving).toHaveTextContent(/Provider CLIs: Claude Code/);
+      else expect(serving).toHaveTextContent("Skipped");
+      expect(document.body.innerHTML).not.toContain("Meadow");
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
   it("lists connected machines, over-SSH headless servers, provider CLIs, and skip reasons without ever skipping for headless", async () => {
     const { sources } = makeSources();
     render(<FleetUpdateDialog onClose={vi.fn()} open sources={sources} />);

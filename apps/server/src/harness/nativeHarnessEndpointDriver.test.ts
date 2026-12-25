@@ -16,8 +16,10 @@ import type {
 } from "@octant/provider-sdk/harness-endpoint";
 import { Effect, Exit, Fiber, Stream } from "effect";
 import { describe, expect, it } from "vitest";
+import { HTML_VISUAL_TOOL_DEFINITION, HTML_VISUAL_TOOL_NAME } from "../canvas/htmlVisualTools";
 import { honestDirectEndpointCapabilities } from "../providers/directEndpointSubscriptionOAuth";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
+import { verifySavedVisualReply } from "../providers/visualReply.test-support";
 import { runOnNativeHarness } from "./nativeHarnessEndpointDriver";
 import { NativeHarnessEndpointRegistry } from "./nativeHarnessEndpointRegistry";
 import { MemoryNativeHarnessTranscriptStore } from "./nativeHarnessTranscriptStore";
@@ -96,7 +98,17 @@ function verifiedToolsOn(model: ProviderModelId): ProviderRuntimeRegistry {
     instanceId,
     readiness: "ready",
     processState: "stopped",
-    models: [],
+    models: [
+      {
+        id: model,
+        displayName: "Port model",
+        source: "manual",
+        verification: "verified",
+        reasoning: "unavailable",
+        inputModalities: ["text"],
+        options: [],
+      },
+    ],
     capabilities: honestDirectEndpointCapabilities,
     observedAt: "2026-10-26T09:00:00.000Z",
   });
@@ -406,27 +418,79 @@ describe("native harness endpoint port", () => {
     expect(transcripts.load(sessionId)?.messages).toEqual([]);
   });
 
-  it("refuses tools for a model the host holds no Verify tools record for even when the driver admits every turn", async () => {
-    const { driver, requests } = portDriver([{ text: "unused", toolCalls: [] }], {
-      admitsEveryTurn: true,
-    });
-    const transcripts = new MemoryNativeHarnessTranscriptStore();
-    const composed = runOnNativeHarness(driver, host(transcripts));
-
-    const exit = await Effect.runPromiseExit(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const connection = yield* composed.acquire({ instanceId, projectRoot, mode: "work" });
-          yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
-          return yield* runTurn(connection, [readTool]);
+  it.each(["chat", "work", "code"] as const)(
+    "saves and reopens a tool-verified model’s inline HTML publication in %s",
+    async (mode) => {
+      const call = {
+        toolCallId: "render-1",
+        toolName: HTML_VISUAL_TOOL_NAME,
+        argumentsJson: JSON.stringify({
+          operation: "render",
+          title: "Seatmeter",
+          height: 320,
+          html:
+            '<label>Seats<input type="range" id="seats" value="5"></label><output id="cost"></output>' +
+            '<script>const compare=()=>cost.textContent=[12*seats.value,40+5*seats.value].join(" vs ");seats.oninput=compare;compare()</script>',
         }),
-      ),
-    );
+      };
+      const { driver, requests } = portDriver(
+        [
+          { text: "", toolCalls: [call] },
+          { text: "Published.", toolCalls: [] },
+        ],
+        { admitsEveryTurn: true },
+      );
+      const registry = verifiedToolsOn(modelId);
+      const probe = registry.observedState(instanceId);
+      if (!probe) throw new Error("Expected the verified model's probe.");
+      const composed = runOnNativeHarness(
+        { ...driver, probe: () => Effect.succeed(probe) },
+        host(
+          new MemoryNativeHarnessTranscriptStore(),
+          new NativeHarnessEndpointRegistry(),
+          registry,
+        ),
+      );
 
-    expect(Exit.isFailure(exit)).toBe(true);
-    expect(JSON.stringify(exit)).toContain("App-managed tools are unsupported.");
-    expect(requests).toHaveLength(0);
-  });
+      await verifySavedVisualReply(composed, instanceId, projectRoot, mode);
+
+      expect(requests).toHaveLength(2);
+      expect(requests[0]?.tools).toContainEqual(HTML_VISUAL_TOOL_DEFINITION);
+      const result = requests[1]?.history.at(-1)?.toolResults?.[0];
+      expect(result).toMatchObject({ toolCallId: call.toolCallId, isError: false });
+      expect(JSON.parse(result?.resultJson ?? "{}")).toMatchObject({
+        status: "rendered",
+        title: "Seatmeter",
+        height: 320,
+        canvasId: expect.any(String),
+      });
+    },
+  );
+
+  it.each([readTool, HTML_VISUAL_TOOL_DEFINITION])(
+    "refuses $name without host tool verification even when the driver admits every turn",
+    async (tool) => {
+      const { driver, requests } = portDriver([{ text: "unused", toolCalls: [] }], {
+        admitsEveryTurn: true,
+      });
+      const transcripts = new MemoryNativeHarnessTranscriptStore();
+      const composed = runOnNativeHarness(driver, host(transcripts));
+
+      const exit = await Effect.runPromiseExit(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* composed.acquire({ instanceId, projectRoot, mode: "work" });
+            yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+            return yield* runTurn(connection, [tool]);
+          }),
+        ),
+      );
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(JSON.stringify(exit)).toContain("App-managed tools are unsupported.");
+      expect(requests).toHaveLength(0);
+    },
+  );
 
   it("registers the endpoint so another instance's lead can fall back onto it with the same retries", async () => {
     const { driver, requests } = portDriver([

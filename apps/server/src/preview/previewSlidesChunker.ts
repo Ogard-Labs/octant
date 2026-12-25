@@ -206,11 +206,11 @@ function resolveSlideOrder(entries: ReadonlyMap<string, Uint8Array>, limit: numb
 }
 
 export function parseSlides(
-  bytes: Uint8Array,
+  source: Uint8Array | ReadonlyMap<string, Uint8Array>,
   budget: SlidesChunkBudget,
 ): ParsedSlides | undefined {
   try {
-    const entries = readWorkZip(bytes);
+    const entries = source instanceof Uint8Array ? readWorkZip(source) : source;
     const paths = resolveSlideOrder(entries, budget.maxSlides);
     if (!paths.length) return undefined;
     const slides: string[] = [];

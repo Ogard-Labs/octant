@@ -431,7 +431,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
       readonly maxDiffBytes: number;
     },
     signal: AbortSignal,
-  ): Promise<ForgePullRequestReviewResult> {
+  ): Promise<Exclude<ForgePullRequestReviewResult, { status: "unauthorized" }>> {
     let deliveryTarget: ForgeDeliveryTarget | undefined;
     try {
       deliveryTarget = await this.#resolveTarget(request.threadId, request.checkoutId);

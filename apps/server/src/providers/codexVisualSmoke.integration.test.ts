@@ -7,12 +7,12 @@ import { it } from "vitest";
 import { makeCodexDriver } from "./codexDriver";
 import { makeCodexProcessLive } from "./codexProcess";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
-import { verifyVisualReply } from "./visualReply.test-support";
+import { verifySavedVisualReply } from "./visualReply.test-support";
 
 const binaryPath = process.env.OCTANT_CODEX_VISUAL_SMOKE_BINARY;
 const modes = ["chat", "work", "code"] as const;
 it.skipIf(!binaryPath).each(modes)(
-  "publishes inline HTML through the installed provider in %s",
+  "saves, finds and reopens an interactive reply from the installed provider in %s",
   { timeout: 150_000 },
   async (mode) => {
     if (!binaryPath) throw new Error("An installed Codex binary is required");
@@ -28,7 +28,7 @@ it.skipIf(!binaryPath).each(modes)(
         idleLeaseMs: 0,
         process: makeCodexProcessLive({ shutdownTimeoutMs: 2_000, startupTimeoutMs: 20_000 }),
       });
-      await verifyVisualReply(driver, instanceId, projectRoot, mode);
+      await verifySavedVisualReply(driver, instanceId, projectRoot, mode);
     } finally {
       await registry.closeAll();
       await rm(projectRoot, { recursive: true, force: true });

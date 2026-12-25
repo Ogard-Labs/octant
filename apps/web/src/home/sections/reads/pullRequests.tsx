@@ -43,7 +43,7 @@ function useForgeLogins(
   sources: HomeReadSources,
   loaded: Loaded<CodeProjectPullRequestView>,
 ): ForgeLogins {
-  const { availability, gitlab, viewerLogin } = sources.pullRequests;
+  const { availability, gitlab, projectLogins, viewerLogin } = sources.pullRequests;
   const hosts = useMemo(
     () =>
       loaded.status === "ready" ? gitlabHostsByProject(loaded.value) : new Map<string, string>(),
@@ -66,12 +66,13 @@ function useForgeLogins(
       status: "ready",
       logins: {
         github: githubOff ? undefined : viewerLogin,
+        ...(projectLogins === undefined ? {} : { githubByProject: projectLogins }),
         gitlabHostByProject: hosts,
         gitlabByHost: gitlabLogins.status === "ready" ? gitlabLogins.value : new Map(),
       },
       rows: githubOff ? view.rows.filter((row) => row.forge !== undefined) : view.rows,
     };
-  }, [availability, gitlabLogins, hosts, loaded, viewerLogin]);
+  }, [availability, gitlabLogins, hosts, loaded, projectLogins, viewerLogin]);
 }
 
 /** The chip a pull request waiting on the person's review wears, sorted first. */

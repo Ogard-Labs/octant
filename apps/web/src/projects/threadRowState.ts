@@ -141,6 +141,9 @@ export function threadRowState(props: {
   const now = props.now ?? Date.now();
   const facts = sidebarThreadStatusInput({ ...props, now });
   const status = resolveSidebarThreadStatus(facts);
+  const unreadStop = props.unread && !facts.unread;
+  // A limit can reset while the stop is still unread and no mark remains.
+  if (unreadStop && status === undefined) return { label: "Unread" };
   if (status === undefined) return {};
   const statuses = sidebarThreadStatuses(facts);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
@@ -185,6 +188,7 @@ export function threadRowState(props: {
       if (spoken === undefined) return said;
       return status === "limited" ? `${said}, resets in ${spoken}` : `${said}, ${spoken}`;
     }),
+    ...(unreadStop ? ["Unread"] : []),
     ...followUp,
   ].join(", ");
   return {

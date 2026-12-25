@@ -417,6 +417,19 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           }
           if (actual === undefined) return undefined;
           if (shot.measureAt.length > 0) await page.setViewportSize(shot.size);
+          if (shot.scene === "new-thread") {
+            const prompt = page.getByRole("textbox", { name: "First message" });
+            await prompt.pressSequentially("ft");
+            await page.keyboard.press("ArrowLeft");
+            await prompt.blur();
+            expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+            // A locator press would focus the prompt before the first key reaches the page.
+            await page.keyboard.press("i");
+            expect(await prompt.evaluate((el) => el === document.activeElement)).toBe(true);
+            expect(await prompt.textContent()).toBe("fit");
+            await page.keyboard.type("rs");
+            expect(await prompt.textContent()).toBe("first");
+          }
           // Hit-test the exposed decision with a real pointer. A locator click
           // would wait for an overlay to disappear before sending the press.
           if (shot.scene === "thread-model-picker-seven") {

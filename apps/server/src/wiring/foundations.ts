@@ -109,7 +109,8 @@ export function wireFoundations(deps: FoundationsDependencies) {
     }),
     "Work coordinator",
   );
-  const workTurnProjection = new WorkTurnProjection();
+  const scannedTurns = persistence.takeScannedWorkTurns?.();
+  const workTurnProjection = scannedTurns?.projection ?? new WorkTurnProjection();
   // A snapshot an earlier start or stop saved spares replaying every Work row;
   // any doubt about it means the full rebuild below, as without one.
   const workTurnSnapshot = readWorkTurnSnapshot(
@@ -128,6 +129,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
           aggregateType: cursor.aggregateType ?? "work-turn",
         }),
       projection: workTurnProjection,
+      ...(scannedTurns === undefined ? {} : { scannedTurns }),
       ...(workTurnSnapshot === undefined ? {} : { snapshot: workTurnSnapshot }),
     }),
     "Work turn",

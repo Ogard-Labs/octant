@@ -59,6 +59,7 @@ import {
 } from "@octant/domain/project-policy";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
+import { githubLoginsByProject } from "../home/forgeLogins";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
@@ -806,6 +807,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   const archiveChatReader = useMemo(() => archiveReaderOf(chatClient), [chatClient]);
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
+  const githubProjectLogins = useMemo(() => githubLoginsByProject(allProjects), [allProjects]);
   const archiveProjects = useMemo(
     () =>
       listedProjects(allProjects).map((project) => ({
@@ -1025,6 +1027,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         threadBoardOpen={threadBoardOpen}
         threadBoardAvailable={threadBoardAvailable}
         codePullRequestsOpen={codePullRequestsOpen}
+        githubProjectLogins={githubProjectLogins}
         {...(githubViewerLogin === undefined ? {} : { githubViewerLogin })}
         {...(gitlabPullRequests === undefined ? {} : { gitlabPullRequests })}
         renderProjectPullRequestDetail={renderProjectPullRequestDetail}

@@ -98,6 +98,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
     const isEnvironment = environmentMatch !== null;
     const repositoriesMatch = /^\/api\/projects\/([^/]+)\/repositories$/.exec(url.pathname);
     const isRepositories = repositoriesMatch !== null;
+    const githubMatch = /^\/api\/projects\/([^/]+)\/github-logins$/.exec(url.pathname);
+    const isGithub = githubMatch !== null;
     const iconMatch = /^\/api\/projects\/([^/]+)\/icon$/.exec(url.pathname);
     const isIcon = iconMatch !== null;
     if (
@@ -111,6 +113,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       !isProviderFolderImport &&
       !isMemory &&
       !isEnvironment &&
+      !isGithub &&
       !isRepositories &&
       !isIcon
     )
@@ -128,6 +131,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         isMemory ||
         isMemoryProposals ||
         isEnvironment ||
+        isGithub ||
         isRepositories) &&
         request.method !== "GET") ||
       (isIcon && request.method !== "GET" && !changesIcon) ||
@@ -160,7 +164,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
     if (
       (isBootstrap && url.search !== "") ||
       (isSearch && [...url.searchParams.keys()].some((key) => key !== "q")) ||
-      ((isPost || isMemory || isMemoryProposals || isIcon || isRepositories) &&
+      ((isPost || isMemory || isMemoryProposals || isIcon || isGithub || isRepositories) &&
         url.search !== "") ||
       (isEnvironment &&
         [...url.searchParams.keys()].some((key) => key !== "threadId" && key !== "fresh"))
@@ -281,6 +285,33 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         }
         headers.set("content-type", icon.mediaType);
         return new Response(icon.bytes, { status: 200, headers });
+      }
+      if (isGithub) {
+        const principal = readPrincipalRouteContext(request)?.principal;
+        if (principal !== undefined && principal.kind !== "local-window") {
+          return response(
+            { category: "unauthorized", message: "Choose a GitHub login in a local window." },
+            403,
+            origin,
+          );
+        }
+        let projectId;
+        try {
+          projectId = decodeProjectId(decodeURIComponent(githubMatch[1] ?? ""));
+        } catch {
+          return response({ category: "invalid", message: "Project ID is invalid." }, 400, origin);
+        }
+        const store = dependencies.windowAuthorityStore;
+        const context = authenticateRoutePrincipal({ request, store, now: now() });
+        const current = retainRouteAdmissionCurrent({ request, context, store, now });
+        const answer = await dependencies.service.githubLogins?.(projectId, request.signal);
+        if (!current())
+          return response(
+            { category: "unauthorized", message: "Project request is unauthorized." },
+            401,
+            origin,
+          );
+        return response(answer ?? { status: "unavailable", profiles: [] }, 200, origin);
       }
       if (isRepositories) {
         if (dependencies.listRepositories === undefined) {
@@ -758,8 +789,23 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           origin,
         );
       }
+      if (
+        command.kind === "change-code-project-github-profile" &&
+        principal !== undefined &&
+        principal.kind !== "local-window"
+      ) {
+        return response(
+          { category: "unauthorized", message: "Choose a GitHub login in a local window." },
+          403,
+          origin,
+        );
+      }
       const actor = eventActorForPrincipal(principal);
-      if (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") {
+      if (
+        command.kind === "change-code-project-github-profile" ||
+        command.kind === "create-scratch-project" ||
+        command.kind === "promote-scratch-project"
+      ) {
         const store = dependencies.windowAuthorityStore;
         const context = authenticateRoutePrincipal({ request, store, now: now() });
         const admissionCurrent = retainRouteAdmissionCurrent({ request, context, store, now });

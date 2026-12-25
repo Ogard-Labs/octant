@@ -1,3 +1,4 @@
+import { isAbsolute, relative, sep } from "node:path";
 import type {
   CodeOperationCommand,
   CodeOperationId,
@@ -130,24 +131,61 @@ export class CodeTurnOwnership<Turn extends OwnedTurn> {
   }
 }
 
+interface TurnFolders {
+  readonly checkoutRoot: string;
+  readonly providerRoot?: string;
+  readonly extraFolders?: ReadonlyArray<string>;
+}
+
+/** All roots given to a writer count, including a selected working folder. */
+export function turnFolders(turn: TurnFolders): ReadonlyArray<string> {
+  return [
+    ...new Set([
+      turn.checkoutRoot,
+      turn.providerRoot ?? turn.checkoutRoot,
+      ...(turn.extraFolders ?? []),
+    ]),
+  ];
+}
+
+/** The host supplies resolved roots. A nested folder also shares files. */
+export function rootsOverlap(left: string, right: string): boolean {
+  const canonical = (root: string) =>
+    process.platform === "darwin" || process.platform === "win32"
+      ? root.normalize("NFC").toLowerCase()
+      : root;
+  const inside = (root: string, path: string) => {
+    const suffix = relative(canonical(root), canonical(path));
+    return !isAbsolute(suffix) && suffix !== ".." && !suffix.startsWith(`..${sep}`);
+  };
+  return left === right || inside(left, right) || inside(right, left);
+}
+
+export function turnFoldersOverlap(left: TurnFolders, right: TurnFolders): boolean {
+  const folders = turnFolders(right);
+  return turnFolders(left).some((root) => folders.some((folder) => rootsOverlap(root, folder)));
+}
+
 /** Between checkpoint capture and handoff the start already holds the
  * checkout at its clamped posture, just as a running turn does. */
 export function checkoutWriters(
-  turns: Iterable<{
-    readonly thread: CodeThread;
-    readonly checkoutRoot: string;
-    readonly state?: "running" | CodeTurnOutcome;
-  }>,
+  turns: Iterable<
+    TurnFolders & {
+      readonly thread: CodeThread;
+      readonly state?: "running" | CodeTurnOutcome;
+    }
+  >,
   checkoutRoot: string,
   exceptThreadId: CodeThreadId,
 ): ReadonlyArray<CodeThread> {
   const writers: CodeThread[] = [];
   for (const turn of turns) {
     if (
+      turnFoldersOverlap(turn, { checkoutRoot }) &&
       turnBlocksInPlaceRestore(
         {
           threadId: turn.thread.id,
-          checkoutRoot: turn.checkoutRoot,
+          checkoutRoot,
           state: turn.state ?? "running",
           posture: turn.thread.executionPolicy,
         },

@@ -374,6 +374,8 @@ export interface AutomationDraftFormInput {
    * Absent starts a new thread; an edited routine passes its own.
    */
   readonly targetPolicy?: AutomationThreadTargetPolicy;
+  /** Settle a completed, unchanged routine run that explicitly reports nothing to do. */
+  readonly quietWhenNothingToDo?: boolean;
   /** A clean provider session for each run; kept only on a routine that recurs in its thread. */
   readonly freshSessionEachRun?: boolean;
   /** The person's choice to let a Code run merge the pull request its thread opened. */
@@ -540,6 +542,7 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
       : input.runLevel === "project"
         ? { projectLevel: "opted-in" }
         : { runLevel: input.runLevel }),
+    ...(input.quietWhenNothingToDo && input.mode !== "chat" ? { quietWhenNothingToDo: true } : {}),
     ...(input.mergesItsPullRequests === true && input.mode === "code"
       ? { agentMerge: "allowed" }
       : {}),

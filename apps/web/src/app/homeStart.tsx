@@ -38,6 +38,7 @@ import type {
 } from "../home/sections/reads/sources";
 import { currentCodeProjectBranches } from "../home/ciFailures";
 import { computerConnection, sameHostOrigin } from "../home/computers";
+import { githubLoginsByProject } from "../home/forgeLogins";
 import type { HomeThreadCounts } from "../home/homeCounts";
 import type { HomeBoard } from "../home/useHomeBoard";
 import {
@@ -122,7 +123,7 @@ export interface HomeStartInput {
   readonly codeNavigation?: ReadonlyArray<CodeThreadNavigationItem> | undefined;
   /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
-  /** Active Code Projects on this computer, for excluding already-cloned repositories. */
+  /** Active Code Projects on this computer: their repositories, and the GitHub login of each. */
   readonly codeProjects?:
     | ReadonlyArray<Extract<ProjectSummary, { readonly type: "code" }>>
     | undefined;
@@ -628,6 +629,7 @@ function buildHomeReadSources(
     pullRequests: {
       availability: pullRequests,
       viewerLogin,
+      projectLogins: githubLoginsByProject(input.codeProjects ?? []),
       load: loadHomePullRequests,
       onOpenRow: (row: PullRequestCardRow) => {
         actions.closeWorkspaceReaders();

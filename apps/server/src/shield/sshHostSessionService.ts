@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { AggregateId, LaunchSessionToken, type WindowId } from "@octant/contracts";
 import type {
@@ -25,10 +24,12 @@ import type { HeadlessBuilds } from "./headlessBuilds";
 import type { openKeptKeyAgentForServer } from "./keptKeyServerConnection";
 import {
   COPY_SCRIPT,
+  serverBindingOf,
   startBuildDownload,
   targetOf,
   VERIFY_SCRIPT,
   type MemberInstallRequester,
+  type MemberInstallService,
   type MemberServerWork,
 } from "./memberInstall";
 import { SSH_HOST_LAUNCH_SCRIPT } from "./sshHostLaunch";
@@ -337,6 +338,7 @@ export interface SshHostSessionServiceOptions {
   readonly builds: HeadlessBuilds;
   readonly keys?: Parameters<typeof openKeptKeyAgentForServer>[0]["keys"];
   readonly work?: MemberServerWork;
+  readonly hasInterruptedAdoption?: MemberInstallService["hasInterruptedAdoption"];
   readonly supportedWireVersion?: string;
   readonly sshPath?: string;
   readonly controllerPort?: number;
@@ -432,20 +434,6 @@ type Refusal = Extract<MemberInstallResult, { kind: "member-install-refused" }>;
 
 function refused(reason: MemberInstallRefusalReason, message: string): Refusal {
   return { kind: "member-install-refused", reason, message };
-}
-
-function serverBindingOf(server: ShieldServer, pinnedKnownHosts?: string): string {
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        String(server.serverId),
-        server.alias,
-        server.user,
-        server.signIn ?? "ssh-agent",
-        pinnedKnownHosts ?? "",
-      ]),
-    )
-    .digest("hex");
 }
 
 function parseKeyValues(text: string): ReadonlyMap<string, string> {
@@ -614,6 +602,16 @@ export class SshHostSessionService {
     if (signal.aborted) return refused("unavailable", "The SSH inspection was cancelled.");
     const current = this.#registeredServer(serverId, serverBinding);
     if ("kind" in current) return current;
+    const canRetryInstall =
+      existing.kind === "running-compatible" &&
+      instanceId !== undefined &&
+      this.#options.hasInterruptedAdoption?.(
+        serverBinding,
+        login.stateRoot,
+        existing.version,
+        existing.hostId,
+        instanceId,
+      ) === true;
     const recommendedAction = recommendSshHostAction({
       existing,
       hasVerifiedBuild: build !== undefined,
@@ -632,6 +630,7 @@ export class SshHostSessionService {
       system,
       target,
       existing,
+      ...(canRetryInstall ? { canRetryInstall: true } : {}),
       ...(availableBuild === undefined ? {} : { availableBuild }),
       recommendedAction,
       consequences,

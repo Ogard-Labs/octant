@@ -173,6 +173,7 @@ describe("automation contracts", () => {
       { projectLevel: "opted-in" },
       { runLevel: "full-access" },
       { agentMerge: "allowed" },
+      { quietWhenNothingToDo: true },
     ]) {
       expect(() => decodeAutomationDefinitionDraft({ ...workflowDraft, ...fields })).toThrow();
     }
@@ -576,6 +577,7 @@ describe("automation contracts", () => {
         }),
       ).toMatchObject({ eventName: "automation-definition-created@1" });
     }
+    expect(() => persists({ ...chat, quietWhenNothingToDo: true })).toThrow();
     // Still no level in Chat, in a thread or not.
     expect(() => persists({ ...chat, runLevel: "ask-first" })).toThrow();
     // A person sets one up from the Chat thread, and only to run there.
@@ -596,6 +598,15 @@ describe("automation contracts", () => {
     expect(() =>
       decodeAutomationThreadRoutineRequest({ ...request, targetPolicy: "new-thread" }),
     ).toThrow();
+  });
+
+  it("defaults to normal alerts and persists only an explicit quiet opt-in", () => {
+    expect(decodeAutomationDefinition(definition).quietWhenNothingToDo).toBeUndefined();
+    expect(
+      decodeAutomationDefinition({ ...definition, quietWhenNothingToDo: true })
+        .quietWhenNothingToDo,
+    ).toBe(true);
+    expect(() => persists({ ...definition, quietWhenNothingToDo: "true" })).toThrow();
   });
 
   it("takes one level choice on a Work or Code routine: the Project's, or a named one", () => {

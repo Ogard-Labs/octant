@@ -72,6 +72,8 @@ export type HomeReadAvailability =
 export interface PullRequestsReadSource {
   readonly availability: HomeReadAvailability;
   readonly viewerLogin: string;
+  /** The GitHub login each Code Project was given of its own, which wins there. */
+  readonly projectLogins?: ReadonlyMap<string, string>;
   /** The one cached read the Pull requests page already uses; Home calls it once per Refresh. */
   readonly load: CodeClient["queryProjectPullRequests"];
   readonly onOpenRow: (row: PullRequestCardRow) => void;

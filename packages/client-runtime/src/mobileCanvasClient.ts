@@ -436,7 +436,7 @@ const MAX_DESIGN_PAGE_HTML_BYTES = 8 * 1_024 * 1_024;
 
 export type MobileCanvasDesignPageHtmlOutcome =
   | { readonly kind: "ready"; readonly html: string }
-  | { readonly kind: "unavailable"; readonly reason: string };
+  | { readonly kind: "unavailable"; readonly reason: string; readonly status?: number };
 
 /**
  * Fetches a single-use ticketed Canvas design page HTML document through the
@@ -480,6 +480,7 @@ export async function fetchMobileCanvasDesignPageHtml(
   if (!response.ok) {
     return {
       kind: "unavailable",
+      status: response.status,
       reason:
         response.status === 403
           ? "The computer refused this visual preview."

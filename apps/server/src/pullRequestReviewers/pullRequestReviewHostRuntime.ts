@@ -213,6 +213,7 @@ export function createPullRequestReviewHostRuntime(
     const summary = await ghActions.summary(
       {
         host,
+        projectId: target.projectId,
         owner: String(target.repositoryOwner),
         name: String(target.repositoryName),
         number: target.number,
@@ -349,6 +350,7 @@ export function createPullRequestReviewHostRuntime(
       const observed = await ghPullRequest.observeReviewByIdentity(
         {
           host,
+          projectId: input.target.projectId,
           owner: String(input.target.repositoryOwner),
           name: String(input.target.repositoryName),
           number: input.target.number,
@@ -498,6 +500,7 @@ export function createPullRequestReviewHostRuntime(
       const result = await ghActions.comment(
         {
           host,
+          projectId: target.projectId,
           owner: String(target.repositoryOwner),
           name: String(target.repositoryName),
           number: target.number,

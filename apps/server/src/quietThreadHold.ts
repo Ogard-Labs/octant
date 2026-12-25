@@ -48,9 +48,18 @@ export function routineHoldsThread(
   const waitsOnThread =
     definition.trigger.kind === "thread-finished" &&
     String(definition.trigger.targetThreadId) === threadId;
-  const runsInThread =
+  return waitsOnThread || routineNeedsThread(definition, threadId);
+}
+
+/** An archived thread cannot take the routine's next turn, even after a pause. */
+export function routineNeedsThread(
+  definition: Pick<AutomationDefinition, "lifecycle" | "originThreadId" | "targetPolicy">,
+  threadId: string,
+): boolean {
+  return (
+    definition.lifecycle !== "archived" &&
+    definition.lifecycle !== "exhausted" &&
     definition.targetPolicy === "same-thread" &&
-    definition.originThreadId !== undefined &&
-    String(definition.originThreadId) === threadId;
-  return waitsOnThread || runsInThread;
+    definition.originThreadId === threadId
+  );
 }

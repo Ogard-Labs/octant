@@ -146,7 +146,7 @@ export function createSharedPullRequests(options: {
       matches(await scope(offer.projectId, signal), offer) && current() && !signal.aborted;
     if (!(await allowed())) return denied;
     const { host, owner, repository: name } = offer.repository;
-    const target = { host, owner, name, number: request.number };
+    const target = { projectId: offer.projectId, host, owner, name, number: request.number };
     const summary = await forge.summary(target, signal);
     if (summary.status !== "read" || !(await allowed())) return denied;
     if (request.kind === "read")

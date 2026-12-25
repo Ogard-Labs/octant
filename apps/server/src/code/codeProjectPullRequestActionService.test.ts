@@ -221,7 +221,7 @@ describe("project pull-request actions", () => {
           "local-window",
         );
         expect(outcome).toEqual({ status: "done" });
-        expect(forge[method]).toHaveBeenCalledWith(call, expect.any(AbortSignal));
+        expect(forge[method]).toHaveBeenCalledWith({ ...call, projectId }, expect.any(AbortSignal));
         const events = store.recorded();
         expect(events).toHaveLength(1);
         expect(events[0]?.actor.kind).toBe("local-user");
@@ -253,6 +253,7 @@ describe("project pull-request actions", () => {
         ).toEqual({ status: "done" });
         expect(forge.review).toHaveBeenLastCalledWith(
           {
+            projectId,
             host: "github.com",
             owner: "octant",
             name: "octant",
@@ -526,7 +527,7 @@ describe("pull-request action context", () => {
       reviewThreads: [],
     });
     expect(f.forge.readContext).toHaveBeenCalledWith(
-      { host: "github.com", owner: "octant", name: "octant", number: 12 },
+      { projectId, host: "github.com", owner: "octant", name: "octant", number: 12 },
       expect.any(AbortSignal),
     );
     expect(f.store.recorded()).toHaveLength(0);

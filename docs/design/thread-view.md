@@ -1549,6 +1549,16 @@ General › Composer turns this off everywhere or per mode
 ([Settings](settings.md)). When off, the composer says "Reply…" and the
 suggestion cards stay.
 
+When no control has focus, including after a click on blank space in a
+thread, typing puts the first character at the saved caret in the current
+composer and continues there. In a split, typing stays in the active pane.
+The draft stays untouched if there is no clear writable composer, text is
+selected, or a dialog, menu or page covers the thread. Review keeps its
+single-key commands. Shortcuts, input methods and focused controls keep
+their keys, including Space and Enter on buttons and Space or Shift+Space
+to scroll a focused transcript. Sidebar search results can stay visible
+while typing in the thread. Moving focus this way never sends a message.
+
 Settings › Keybindings › Composer › **Send with** chooses, for this client only,
 which key sends: **Enter** (the default; Shift+Enter starts a new line), **⌘↩
 for multi-line prompts** (Enter sends a one-line prompt; once the prompt holds a

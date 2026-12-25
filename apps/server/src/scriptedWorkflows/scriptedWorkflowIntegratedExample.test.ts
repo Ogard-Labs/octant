@@ -529,11 +529,15 @@ withWorker("the weekday workflow recipe", () => {
         });
         time = timestampAfter(dueAt, 60_000);
         await switches.tick(SIGNAL);
-        expect(observe).toHaveBeenCalledExactlyOnceWith(PIN, expect.any(AbortSignal), {
-          failures: false,
-          activity: true,
-          waitEvidence: true,
-        });
+        expect(observe).toHaveBeenCalledExactlyOnceWith(
+          { ...PIN, projectId },
+          expect.any(AbortSignal),
+          {
+            failures: false,
+            activity: true,
+            waitEvidence: true,
+          },
+        );
         expect(run()?.ended).toBeUndefined();
         expect(host.provider.requests).toHaveLength(3);
         const markBeforeSettlement = run()?.outsideContentVersion;

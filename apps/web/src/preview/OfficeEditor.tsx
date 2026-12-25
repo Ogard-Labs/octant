@@ -233,9 +233,14 @@ function ReviewOfficeEdit({
     };
   }, []);
   const dirty = field !== undefined && draft !== field.value;
-  const matches = field && (selection.kind !== "document" || field.value === selection.text);
-  const multiline = selection.kind !== "workbook" && /[\r\n]/.test(draft);
-  const blocked = !matches || !dirty || saving || conflict || changed || reconnecting || multiline;
+  const matches =
+    field &&
+    (selection.kind !== "document" || field.value === selection.text) &&
+    (selection.kind !== "slides" || !field.speakerNotes || field.value === selection.notes);
+  const multiline = selection.kind !== "workbook" && !field?.speakerNotes && /[\r\n]/.test(draft);
+  const blankLine = field?.speakerNotes === true && /(^\n|\n\n|\n$)/.test(draft);
+  const blocked =
+    !matches || !dirty || saving || conflict || changed || reconnecting || multiline || blankLine;
   const title = "Edit " + selectionLabel(selection);
   const dismiss = () => {
     if (saving) return;
@@ -297,9 +302,11 @@ function ReviewOfficeEdit({
           )
         : changed || conflict
           ? warning("The file changed. Copy your proposal, then cancel and refresh the preview.")
-          : multiline
-            ? warning("Keep the text on one line.")
-            : undefined);
+          : blankLine
+            ? warning("Remove blank lines from speaker notes.")
+            : multiline
+              ? warning("Keep the text on one line.")
+              : undefined);
   return (
     <OctantDialog
       className="octant-form-dialog"

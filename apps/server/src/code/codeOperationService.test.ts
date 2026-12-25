@@ -317,6 +317,7 @@ describe("CodeOperationService", () => {
 
     expect(terminals.launch).toHaveBeenCalledWith({
       terminalId: ids.terminal,
+      projectId: thread().projectId,
       shell: "/bin/zsh",
       cwd: "/private/exact-checkout/packages/app",
       // The bound repository, not the path, scopes this shell's saved state.
@@ -4944,6 +4945,8 @@ describe("CodeOperationService", () => {
       prompt: "does this still hold?",
       // Always present: stopping a turn that is still preparing refuses it here.
       admissionCurrent: expect.any(Function),
+      exclusiveCheckpoint: expect.any(Function),
+      foldersHeld: expect.any(Function),
     });
   });
 
@@ -7853,6 +7856,7 @@ describe("CodeOperationService provider terminal", () => {
     });
     expect(terminals.launch).toHaveBeenCalledWith({
       terminalId: ids.terminal,
+      projectId: thread().projectId,
       shell: "/bin/zsh",
       command: "exec '/opt/tools/claude'",
       environment: { CLAUDE_CONFIG_DIR: "/Users/person/.octant/claude-work" },

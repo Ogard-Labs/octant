@@ -1372,6 +1372,30 @@ describe("ProjectThreadRows", () => {
     expect(card).not.toHaveTextContent("Completed");
   });
 
+  it.each([
+    { word: "Failed", stop: { latestTurnFailed: true as const } },
+    { word: "Limited", stop: { limited: {} } },
+  ])(
+    "keeps an unread $word turn out of Finished on the row and hover card",
+    async ({ word, stop }) => {
+      const user = userEvent.setup();
+      render(
+        <ProjectThreadRows
+          onSelectThread={vi.fn()}
+          threads={[{ ...thread, ...stop, unread: true }]}
+        />,
+      );
+      const row = screen.getByRole("button", { name: /Controller foundation/ });
+      expect(row).toHaveTextContent(word);
+      expect(row).toHaveAccessibleName(/Unread/);
+      expect(row).not.toHaveAccessibleName(/Finished/);
+      await user.hover(row);
+      const card = await findThreadDetails();
+      expect(card).toHaveTextContent(word);
+      expect(card).not.toHaveTextContent("Finished");
+    },
+  );
+
   it("names one live state in the info card: a running turn is Working, not also Finished", async () => {
     const user = userEvent.setup();
     const twoMinutesAgo = new Date(Date.now() - 2 * 60_000).toISOString();

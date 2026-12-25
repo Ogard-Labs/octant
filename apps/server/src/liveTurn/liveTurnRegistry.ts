@@ -203,6 +203,10 @@ export class LiveTurnRegistry {
     return this.#turns.size;
   }
 
+  hasQuestion(threadId: string): boolean {
+    return this.#offers.has(threadId);
+  }
+
   question(threadId: string, mode: string, provider: string) {
     const offer = this.#offers.get(threadId);
     return offer?.topic === `${mode}-navigation` && offer.provider === provider

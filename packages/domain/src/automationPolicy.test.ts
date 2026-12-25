@@ -8,6 +8,7 @@ import type {
 import { decodeAutomationTrigger } from "@octant/contracts/automation";
 import {
   AutomationPolicyRejected,
+  automationThreadIsDone,
   automationFileSourceReviewedBy,
   automationScheduledAtMatchesTrigger,
   automationWeeklyResolutionMatchesTrigger,
@@ -32,6 +33,15 @@ import {
   routineRunLevels,
   routineRunsAboveCaller,
 } from "./automationPolicy";
+
+it("lets the next scheduled turn wake a quiet thread, preserving manual settlement and Done", () => {
+  const quiet = { completedAt: "2026-01-01T01:00:00Z", settledBy: "quiet-automation" };
+  expect(automationThreadIsDone(quiet)).toBe(false);
+  expect(automationThreadIsDone({ ...quiet, completionConfirmed: true })).toBe(true);
+  expect(automationThreadIsDone({ ...quiet, markedDoneAt: quiet.completedAt })).toBe(true);
+  expect(automationThreadIsDone({ ...quiet, settledBy: "person" })).toBe(true);
+  expect(automationThreadIsDone({ completedAt: quiet.completedAt })).toBe(true);
+});
 
 const utc = (value: string) => value as never;
 const ids = {

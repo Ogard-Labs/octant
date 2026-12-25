@@ -10,10 +10,12 @@ import {
   type ConnectorAppHostAsk,
   type ConnectorAppHostOutcome,
   type ConnectorAppPageRequest,
+  type ConnectorAppRunOutcome,
   type ConnectorAppSavedFile,
   type ConnectorAppToolCallOutcome,
   type ConnectorAppToolCallRefusal,
 } from "@octant/contracts/connector-apps";
+import { RemoteConnectionError, remoteRefusalCopy } from "./remoteConnection";
 
 /*
  * The surface's side of a connector app's tool calls, shared by the browser,
@@ -21,6 +23,37 @@ import {
  * call is read only from a page run from a connector-app ticket, bounded, and
  * answered at most once; what the call may do is the host's decision.
  */
+
+export type ConnectorAppLoadFailure =
+  | Extract<ConnectorAppRunOutcome, { kind: "unavailable" }>
+  | { readonly kind: "disconnected"; readonly reason: string };
+
+/** Only transport failures and temporary HTTP errors offer another read.
+ * The browser throws a CanvasClientFailure and the phone has the Response. */
+export function connectorAppLoadFailure(error: unknown): ConnectorAppLoadFailure {
+  if (error instanceof RemoteConnectionError) {
+    const refusal = remoteRefusalCopy(error);
+    if (refusal) return { kind: "unavailable", reason: refusal };
+    if (error.category !== "unavailable") {
+      return {
+        kind: "unavailable",
+        reason: "Check the connection to this computer before opening the app.",
+      };
+    }
+  }
+  const status =
+    typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
+  if (
+    typeof status === "number" &&
+    status > 0 &&
+    status < 500 &&
+    status !== 408 &&
+    status !== 429
+  ) {
+    return { kind: "unavailable", reason: "This computer could not open the app." };
+  }
+  return { kind: "disconnected", reason: "Octant could not reach the computer for this app." };
+}
 
 /** One tool call an app's page asked for, as the host is asked it. */
 export interface ConnectorAppToolCall {

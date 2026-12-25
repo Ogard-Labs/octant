@@ -847,8 +847,10 @@ Usage.
 **Pull requests** lists the person's open pull requests across every Code
 Project the window can access, from the cached Project pull-request snapshot,
 with those whose review was requested from the signed-in person first, wearing
-"Waiting on your review". A pull request that is both is listed once, as
-waiting. Anything that is neither is left out. A row shows the title, a short
+"Waiting on your review". A Project with a [GitHub login of its
+own](pull-requests.md) counts them by that login, as the Pull requests page
+does, and so do its failing checks. A pull request that is both is listed once,
+as waiting. Anything that is neither is left out. A row shows the title, a short
 repository and number, and the state of its checks and review as a chip.
 Only the icon and reference take the pull request's own state colour. A
 failing check keeps its failure mark even beside an open pull request. A row
