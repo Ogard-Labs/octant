@@ -8,8 +8,8 @@ import { DesktopContinuationNotice } from "./DesktopContinuationNotice";
 import { hubAdministrationOf, type OctantHostBridge } from "../shell/hostBridge";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { OctantToast } from "../ui/base/OctantToast";
-import { useChangeNoticeDisplay } from "./changeNoticeDisplay";
-import { useChangeNotices } from "./changeNoticeState";
+import { useSettingsDisplay } from "../privacy/displayMask";
+import { describeNoticeToast, useChangeNotices } from "./changeNoticeState";
 import type { RestartNoticeThread } from "./hostRestartNotice";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { useHostMemoryNotice, type HostMemoryStatusSource } from "./useHostMemoryNotice";
@@ -41,7 +41,7 @@ export function HostNoticeToasts(props: {
 }) {
   const client = useMemo(() => createAccessActivityClient(props.port), [props.port]);
   const { notices, act } = useChangeNotices(client, props.changeRevision);
-  const noticeDisplay = useChangeNoticeDisplay(notices);
+  const display = useSettingsDisplay();
   // Both notice hooks poll `host.status()` on the same 60 s cadence; share one
   // in-flight promise so the host is asked once per tick instead of twice.
   const sharedHost = useMemo<HostNoticeStatusSource>(() => {
@@ -86,7 +86,7 @@ export function HostNoticeToasts(props: {
           }
           key={newest.noticeId}
           onDismiss={() => void act("dismiss", newest.noticeId)}
-          title={noticeDisplay.project(newest).description}
+          title={describeNoticeToast(newest, display.enabled)}
           tone="warning"
         />
       )}

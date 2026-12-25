@@ -138,6 +138,38 @@ describe("an owner browser's list of this computer's owner devices", () => {
     expect(changes).toEqual([{ body: { memberId: PHONE_ID, required: false }, proved: true }]);
   });
 
+  it("keeps the original member when masking starts during a passkey prompt", async () => {
+    const { credentials } = fakePasskeys();
+    const prompt = Promise.withResolvers<void>();
+    const unlock = Promise.withResolvers<void>();
+    const { computer, changes } = computerHere({
+      ...credentials,
+      get: async (request) => {
+        prompt.resolve();
+        await unlock.promise;
+        return credentials.get(request);
+      },
+    });
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <BrowserOwnerDevicesSection computer={computer} selfMemberId={BROWSER_ID} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(false));
+    await userEvent.click(await requirement("Pocket"));
+    await prompt.promise;
+    mounted.rerender(view(true));
+    expect(changes).toEqual([]);
+    const privateDetails = /Mac mini|Work browser|Pocket|00000000/;
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+    unlock.resolve();
+    expect(
+      await screen.findByText("Owner device 2 now acts as you on this computer, with no unlock."),
+    ).toBeVisible();
+    expect(changes).toEqual([{ body: { memberId: PHONE_ID, required: false }, proved: true }]);
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+  });
+
   it("shows nothing to a browser that is not an owner of the computer whose page it is on", () => {
     const { container } = render(
       <BrowserOwnerDevicesSection computer={undefined} selfMemberId={BROWSER_ID} />,

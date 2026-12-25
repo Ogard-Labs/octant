@@ -8,6 +8,7 @@ import {
 } from "@octant/client-runtime";
 import { SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OwnerComputerLink, OwnerComputerPicker } from "./OwnerComputerControls";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArray<OwnerSpoke> }) {
@@ -83,20 +84,15 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
         details needs an unlock, which then covers Allow once and Deny for five minutes unless that
         computer asks for an unlock per answer. Nothing is remembered.
       </p>
-      <label>
-        Computer
-        <OctantSelectField
-          aria-label="Approval computer"
-          disabled={busy}
-          value={host.memberId}
-          options={spokes.map((entry) => ({ id: entry.memberId, label: entry.name }))}
-          onValueChange={setHostId}
-        />
-      </label>
+      <OwnerComputerPicker
+        label="Approval computer"
+        computers={spokes}
+        current={host}
+        disabled={busy}
+        onSelect={setHostId}
+      />
       {host.openAt !== undefined ? (
-        <a href={host.openAt} target="_blank" rel="noopener noreferrer">
-          Open {host.name} to recover approvals
-        </a>
+        <OwnerComputerLink url={host.openAt} label={`Open ${host.name} to recover approvals`} />
       ) : (
         <>
           <OctantButton

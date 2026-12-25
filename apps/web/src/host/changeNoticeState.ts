@@ -82,3 +82,14 @@ export function describeNotice(
     ? `${who} added a key for ${provider}`
     : `${who} replaced the key for ${provider}`;
 }
+
+/** Only Review assigns numbers. The toast can receive notices in a different order. */
+export function describeNoticeToast(notice: ChangeNotice, masked: boolean): string {
+  if (!masked) return describeNotice(notice);
+  return describeNotice(
+    notice.kind === "thread-level-raised"
+      ? { ...notice, threadTitle: undefined }
+      : { ...notice, providerName: undefined },
+    notice.actor.kind === "agent" ? "An agent" : "A device",
+  );
+}
