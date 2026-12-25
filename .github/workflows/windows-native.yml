@@ -102,7 +102,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-      - run: bun install --frozen-lockfile
+      - name: Install locked CLI and server dependencies without unused frontend packages
+        run: >-
+          bun install --frozen-lockfile --ignore-scripts
+          --filter @octant/monorepo --filter @octant/scripts --filter @octant/cli
+          --filter @octant/server --filter @octant/host-runtime --filter @octant/contracts
+          --filter @octant/domain --filter @octant/plugin-api --filter @octant/plugin-host
+          --filter @octant/provider-sdk --filter @octant/theme
       # The CLI and the server it starts from a source run both load their
       # native binding and credential helper from `native` beside the checkout.
       - name: Build the native host binding and credential helper beside the checkout
@@ -163,7 +169,20 @@ jobs:
         with:
           node-version: 26
       - name: Install locked dependencies without package scripts
-        run: bun install --frozen-lockfile --ignore-scripts
+        run: >-
+          bun install --frozen-lockfile --ignore-scripts
+          --filter @octant/monorepo --filter @octant/scripts --filter @octant/desktop
+          --filter @octant/server --filter @octant/host-runtime --filter @octant/contracts
+          --filter @octant/domain
+      - name: Read the pinned Electron version
+        id: electron
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).devDependencies.electron
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/octant-electron-cache
+          key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
       - name: Build the fixed native helper
         run: |
           cmake -S apps/desktop/native/windows-credential-helper -B "$env:RUNNER_TEMP/credential-build" -A x64
@@ -175,6 +194,8 @@ jobs:
           bun scripts/smoke-windows-credentials.ts "$env:RUNNER_TEMP/credential-build/Release/octant-credential-helper.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Exercise the non-exporting desktop identity in Bun, Node and Electron
+        env:
+          electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: |
           $nativeHelper = "$env:RUNNER_TEMP/credential-build/Release/octant-credential-helper.exe"
           $identityFixture = "$env:GITHUB_WORKSPACE/scripts/windows-host-identity-fixture.ps1"
@@ -251,7 +272,14 @@ jobs:
         run: |
           $octantSelectedBun = (bun --version).Trim()
           if ($LASTEXITCODE -ne 0 -or $octantSelectedBun -ne '1.4.4') { throw 'Selected Bun version differs from the pinned runtime' }
-      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install locked workspace dependencies without unused frontend packages
+        run: >-
+          bun install --frozen-lockfile --ignore-scripts
+          --filter @octant/monorepo --filter @octant/scripts --filter @octant/desktop
+          --filter @octant/server --filter @octant/client-runtime --filter @octant/cli
+          --filter @octant/host-runtime --filter @octant/contracts --filter @octant/domain
+          --filter @octant/plugin-api --filter @octant/plugin-host --filter @octant/provider-sdk
+          --filter @octant/theme
       - name: Prepare the public Node-API SDK
         run: |
           $octantNodeVersion = (node -p process.version).Trim()
@@ -272,37 +300,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build "$env:RUNNER_TEMP/owner-build" --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Bundle the source adapter fixture
+      - name: Bundle the host-owner and profile fixtures in parallel
+        shell: pwsh
         run: |
-          bun build scripts/windows-host-owner/smoke.ts --target=node --outfile "$env:RUNNER_TEMP/owner-smoke.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          bun build scripts/windows-host-owner/worker.ts --target=node --outfile "$env:RUNNER_TEMP/owner-worker.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item scripts/windows-host-owner/fixtures.ps1 "$env:RUNNER_TEMP/owner-fixtures.ps1"
-          bun build scripts/windows-host-owner/profile.ts --target=node --outfile "$env:RUNNER_TEMP/profile-smoke.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          bun build scripts/windows-host-owner/publication-reader.ts --target=node --outfile "$env:RUNNER_TEMP/publication-reader.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Bundle the actual server identity consumer
-        run: |
-          bun build scripts/windows-host-owner/server-identity.ts --target=node --outfile "$env:RUNNER_TEMP/server-identity-smoke.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Bundle the actual listener TLS consumer
-        run: |
-          bun build scripts/windows-host-owner/listener-tls.ts --target=node --outfile "$env:RUNNER_TEMP/listener-tls-smoke.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Bundle the actual roster signing consumer
-        run: |
-          bun build scripts/windows-host-owner/roster-key.ts --target=node --outfile "$env:RUNNER_TEMP/roster-key-smoke.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Bundle the actual authority-state consumers
-        run: |
-          bun build scripts/windows-host-owner/authority-state.ts --target=node --outfile "$env:RUNNER_TEMP/authority-state-smoke.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Bundle the guarded SQLite prototype
-        run: |
-          bun build scripts/windows-host-owner/sqlite-store.ts --target=bun --outfile "$env:RUNNER_TEMP/sqlite-store-smoke.mjs"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundles = @(
+            @{ In = 'scripts/windows-host-owner/smoke.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/owner-smoke.mjs" },
+            @{ In = 'scripts/windows-host-owner/worker.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/owner-worker.mjs" },
+            @{ In = 'scripts/windows-host-owner/profile.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/profile-smoke.mjs" },
+            @{ In = 'scripts/windows-host-owner/publication-reader.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/publication-reader.mjs" },
+            @{ In = 'scripts/windows-host-owner/server-identity.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/server-identity-smoke.mjs" },
+            @{ In = 'scripts/windows-host-owner/listener-tls.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/listener-tls-smoke.mjs" },
+            @{ In = 'scripts/windows-host-owner/roster-key.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/roster-key-smoke.mjs" },
+            @{ In = 'scripts/windows-host-owner/authority-state.ts'; Target = 'node'; Out = "$env:RUNNER_TEMP/authority-state-smoke.mjs" },
+            @{ In = 'scripts/windows-host-owner/sqlite-store.ts'; Target = 'bun'; Out = "$env:RUNNER_TEMP/sqlite-store-smoke.mjs" }
+          )
+          $bundles | ForEach-Object -Parallel {
+            & bun build $_.In "--target=$($_.Target)" --outfile $_.Out
+            if ($LASTEXITCODE -ne 0) { throw "Failed to bundle $($_.In)" }
+          } -ThrottleLimit 4
       - name: Prove native startup storage and generation-safe cleanup in Bun
         run: |
           bun scripts/windows-host-owner/profile-run.ts --startup-files "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/profile-smoke.mjs" (Get-Command bun).Source
@@ -342,9 +358,19 @@ jobs:
         run: |
           bun scripts/windows-host-owner/profile-run.ts --sqlite-store "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" "$env:RUNNER_TEMP/sqlite-store-smoke.mjs" (Get-Command bun).Source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Read the pinned Electron version
+        id: electron
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).devDependencies.electron
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/octant-electron-cache
+          key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
       - name: Install the pinned Electron runtime with shared verified recovery
         env:
           GH_TOKEN: ${{ github.token }}
+          electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
       - name: Prove the shipped Electron runtime without a window
         env:
@@ -455,7 +481,10 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Install locked dependencies without package scripts
-        run: bun install --frozen-lockfile --ignore-scripts
+        run: >-
+          bun install --frozen-lockfile --ignore-scripts
+          --filter @octant/monorepo --filter @octant/scripts --filter @octant/server
+          --filter @octant/host-runtime --filter @octant/contracts --filter @octant/domain
       - name: Build the fixed native launcher
         shell: pwsh
         run: |
