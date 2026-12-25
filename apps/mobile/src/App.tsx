@@ -9,6 +9,7 @@ import {
   Pressable,
   StatusBar,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Text } from "./ui/Text";
@@ -16,9 +17,17 @@ import Constants from "expo-constants";
 import * as SystemUI from "expo-system-ui";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { PendingThreadLink } from "./navigation/mobileDeepLinkCaptureState";
-import { colorsForScheme, resolveThemeScheme, typography, useTheme } from "../design-system";
+import {
+  colorsForScheme,
+  hasActiveGroundPicture,
+  resolveThemeScheme,
+  ScreenCanvas,
+  typography,
+  useTheme,
+} from "../design-system";
 import { PairedTheme } from "./appearance/PairedTheme";
-import { AppearanceProvider } from "./appearance/AppearanceContext";
+import { AppearanceProvider, useAppearance } from "./appearance/AppearanceContext";
+import { showsColumns } from "./navigation/columns";
 import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobileMockScenarioId";
 import { MobileDeepLinkCapture } from "./navigation/mobileDeepLinkCapture";
 import type {
@@ -58,7 +67,27 @@ function ThemedShell(props: {
   readonly pendingShareSignal?: number | undefined;
   readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
-  const { colors, scheme } = useTheme();
+  const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
+  const appearance = useAppearance();
+  const { width } = useWindowDimensions();
+  const wide = showsColumns(width);
+  const hasPicture = hasActiveGroundPicture({
+    picture: appearance.preferences.picture,
+    customImageUri: appearance.preferences.customImageUri,
+    increasedContrast,
+  });
+  // Paint one full-window ScreenCanvas at the shell root on wide workbenches
+  // and whenever the top demo/mock banner is shown so the active theme and
+  // background extend all the way to y = 0 behind the status bar and banner.
+  // Narrow live phones keep ScreenCanvas per native tab inside UITabBarController
+  // (which already starts at y = 0 without a duplicate background GL layer).
+  const rootGround = wide || props.mockScenario !== undefined;
+  const topStripBackground = hasPicture
+    ? reduceTransparency
+      ? colors.stageVeilDense
+      : colors.stageVeil
+    : colors.canvas;
+
   // Keep the Android edge-to-edge window background aligned with the active
   // light/dark theme so system bars and predictive back reveals never flash.
   useEffect(() => {
@@ -70,7 +99,10 @@ function ThemedShell(props: {
       StyleSheet.create({
         safeArea: {
           flex: 1,
-          backgroundColor: colors.canvas,
+          backgroundColor: rootGround && hasPicture ? "transparent" : colors.canvas,
+        },
+        mockBannerSafeArea: {
+          backgroundColor: topStripBackground,
         },
         mockBannerWrap: {
           alignSelf: "center",
@@ -100,69 +132,85 @@ function ThemedShell(props: {
           fontWeight: "500",
         },
       }),
-    [colors],
+    [colors, hasPicture, rootGround, topStripBackground],
+  );
+
+  const shellContent = (
+    <View style={styles.safeArea}>
+      <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
+      {props.mockScenario !== undefined ? (
+        <SafeAreaView edges={["top"]} style={styles.mockBannerSafeArea}>
+          <View accessibilityRole="text" style={styles.mockBannerWrap}>
+            <LiquidGlassSurface
+              contentStyle={styles.mockBanner}
+              interactive
+              radius={999}
+              testID="mobile-mock-banner"
+            >
+              <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
+                {props.onLeaveDemo === undefined
+                  ? `Mock data · ${props.mockScenario.label}`
+                  : "Offline demo · sample data"}
+              </Text>
+              {props.onLeaveDemo === undefined ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={props.onLeaveDemo}
+                  style={styles.demoLeave}
+                  testID="mobile-demo-leave"
+                >
+                  <Text
+                    maxFontSizeMultiplier={1.3}
+                    style={[styles.mockBannerText, styles.demoExit]}
+                  >
+                    Leave demo
+                  </Text>
+                </Pressable>
+              )}
+            </LiquidGlassSurface>
+          </View>
+        </SafeAreaView>
+      ) : null}
+      <RootNavigator
+        unlockLocation={props.unlockLocation}
+        onDeepLinkConsumed={props.onDeepLinkConsumed}
+        {...(props.pendingDeepLinkRow === undefined
+          ? {}
+          : { pendingDeepLinkRow: props.pendingDeepLinkRow })}
+        {...(props.pendingComputersLink === undefined
+          ? {}
+          : { pendingComputersLink: props.pendingComputersLink })}
+        {...(props.pendingQuickAction === undefined
+          ? {}
+          : { pendingQuickAction: props.pendingQuickAction })}
+        {...(props.pendingPromptLink === undefined
+          ? {}
+          : { pendingPromptLink: props.pendingPromptLink })}
+        {...(props.pendingShareSignal === undefined
+          ? {}
+          : { pendingShareSignal: props.pendingShareSignal })}
+        {...(props.onShareSignalConsumed === undefined
+          ? {}
+          : { onShareSignalConsumed: props.onShareSignalConsumed })}
+      />
+    </View>
   );
 
   return (
     <GestureRoot>
-      <View style={styles.safeArea}>
-        <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
-        {props.mockScenario !== undefined ? (
-          <SafeAreaView edges={["top"]}>
-            <View accessibilityRole="text" style={styles.mockBannerWrap}>
-              <LiquidGlassSurface
-                contentStyle={styles.mockBanner}
-                interactive
-                radius={999}
-                testID="mobile-mock-banner"
-              >
-                <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
-                  {props.onLeaveDemo === undefined
-                    ? `Mock data · ${props.mockScenario.label}`
-                    : "Offline demo · sample data"}
-                </Text>
-                {props.onLeaveDemo === undefined ? null : (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={props.onLeaveDemo}
-                    style={styles.demoLeave}
-                    testID="mobile-demo-leave"
-                  >
-                    <Text
-                      maxFontSizeMultiplier={1.3}
-                      style={[styles.mockBannerText, styles.demoExit]}
-                    >
-                      Leave demo
-                    </Text>
-                  </Pressable>
-                )}
-              </LiquidGlassSurface>
-            </View>
-          </SafeAreaView>
-        ) : null}
-        <RootNavigator
-          unlockLocation={props.unlockLocation}
-          onDeepLinkConsumed={props.onDeepLinkConsumed}
-          {...(props.pendingDeepLinkRow === undefined
-            ? {}
-            : { pendingDeepLinkRow: props.pendingDeepLinkRow })}
-          {...(props.pendingComputersLink === undefined
-            ? {}
-            : { pendingComputersLink: props.pendingComputersLink })}
-          {...(props.pendingQuickAction === undefined
-            ? {}
-            : { pendingQuickAction: props.pendingQuickAction })}
-          {...(props.pendingPromptLink === undefined
-            ? {}
-            : { pendingPromptLink: props.pendingPromptLink })}
-          {...(props.pendingShareSignal === undefined
-            ? {}
-            : { pendingShareSignal: props.pendingShareSignal })}
-          {...(props.onShareSignalConsumed === undefined
-            ? {}
-            : { onShareSignalConsumed: props.onShareSignalConsumed })}
-        />
-      </View>
+      {rootGround ? (
+        <ScreenCanvas
+          customImageUri={appearance.preferences.customImageUri}
+          effect={appearance.preferences.effect}
+          picture={appearance.preferences.picture}
+          root
+          veil="none"
+        >
+          {shellContent}
+        </ScreenCanvas>
+      ) : (
+        shellContent
+      )}
     </GestureRoot>
   );
 }

@@ -106,4 +106,37 @@ describe("ScreenCanvas", () => {
     expect(custom.querySelector('[data-testid="mobile-canvas-custom-image"]')).toBeNull();
     custom.remove();
   });
+
+  it("lets a nested workbench ScreenCanvas reuse an ancestor root ScreenCanvas without duplicating the ground layer", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    act(() => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "dark",
+          children: createElement(ScreenCanvas, {
+            picture: "soft-glow",
+            root: true,
+            testID: "outer-canvas",
+            veil: "none",
+            children: createElement(ScreenCanvas, {
+              picture: "soft-glow",
+              testID: "inner-workbench",
+              veil: "none",
+              children: createElement("div", { id: "child" }, "content"),
+            }),
+          }),
+        }),
+      );
+    });
+    expect(host.querySelectorAll('[data-testid="mobile-canvas-picture-soft-glow"]')).toHaveLength(
+      1,
+    );
+    const inner = host.querySelector<HTMLElement>('[data-testid="inner-workbench"]');
+    expect(inner).not.toBeNull();
+    expect(getComputedStyle(inner!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    host.remove();
+  });
 });

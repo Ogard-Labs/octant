@@ -695,7 +695,12 @@ const PUSHED_EDGES: ReadonlyArray<Edge> =
 
 function PlaceStack(props: { readonly place: Destination }) {
   const appearance = useAppearance();
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
+  const hasPicture = hasActiveGroundPicture({
+    picture: appearance.preferences.picture,
+    customImageUri: appearance.preferences.customImageUri,
+    increasedContrast,
+  });
   return (
     <Stack.Navigator
       initialRouteName={`${props.place}Root`}
@@ -715,14 +720,17 @@ function PlaceStack(props: { readonly place: Destination }) {
       )}
       screenOptions={{
         headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
+        contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
         // On Liquid Glass the bar has no fill: the system draws its items on glass
         // and fades what scrolls under them (the scroll edge effect), which the
         // page's colour hid. An unset colour is the theme's card, which the
         // system bar draws opaque, so the fill is cleared outright. The system
         // fades only a list it finds as the screen's first view, which each
         // screen's `ScreenBody` keeps it. Older systems and Android keep the
-        // page's colour behind the bar.
-        headerStyle: { backgroundColor: hasLiquidGlass() ? "transparent" : colors.canvas },
+        // page's colour behind the bar unless a background picture is active.
+        headerStyle: {
+          backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : colors.canvas,
+        },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
         headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
         headerLargeTitleStyle: { color: colors.textStrong },
