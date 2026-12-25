@@ -467,7 +467,12 @@ export class CoordinatorService {
     if (worker === undefined || worker.lifecycle === "archived") return false;
     if (worker.coordinatorThreadId === undefined) return false;
     const coordinator = this.#ports.readThread(String(worker.coordinatorThreadId));
-    return coordinator !== undefined && this.#readsAsCoordinator(coordinator);
+    return (
+      coordinator !== undefined &&
+      !this.#isCoordinatorDone(coordinator) &&
+      this.#readsAsCoordinator(coordinator) &&
+      isLocalWorker(worker, coordinator)
+    );
   }
 
   /**
@@ -498,10 +503,16 @@ export class CoordinatorService {
     const coordinator = this.#ports.readThread(coordinatorId);
     if (
       coordinator === undefined ||
+      this.#isCoordinatorDone(coordinator) ||
       !this.#readsAsCoordinator(coordinator) ||
       !isLocalWorker(worker, coordinator)
     ) {
-      return refusedAnswer("unauthorized", "This worker's coordinator is no longer active.");
+      return refusedAnswer(
+        "unauthorized",
+        coordinator !== undefined && this.#isCoordinatorDone(coordinator)
+          ? "This worker's coordinator is marked Done."
+          : "This worker's coordinator is no longer active.",
+      );
     }
     const lines = [
       `[Worker escalation · ${call.kind}]`,
@@ -677,6 +688,7 @@ export class CoordinatorService {
           const dependency = this.#ports.readThread(id);
           return (
             dependency === undefined ||
+            !isLocalWorker(dependency, caller) ||
             (dependency.completedAt === undefined && dependency.lifecycle !== "archived")
           );
         });
@@ -2959,7 +2971,7 @@ export class CoordinatorService {
       }
     >();
     for (const thread of this.#ports.readThreads()) {
-      if (String(thread.coordinatorThreadId) !== String(caller.id)) continue;
+      if (!isLocalWorker(thread, caller)) continue;
       ownWorkers.set(String(thread.id), {
         id: String(thread.id),
         lifecycle: thread.lifecycle,

@@ -573,7 +573,8 @@ export class CodePlannerService {
         const dep = this.#persistence.readCodeThread(depId as CodeThreadId);
         if (
           dep !== undefined &&
-          String(dep.coordinatorThreadId) === String(decision.proposal.plannerThreadId)
+          String(dep.coordinatorThreadId) === String(decision.proposal.plannerThreadId) &&
+          String(dep.projectId) === String(decision.proposal.projectId)
         ) {
           ownWorkers.set(String(dep.id), {
             id: String(dep.id),

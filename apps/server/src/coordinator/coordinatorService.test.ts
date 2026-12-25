@@ -2413,6 +2413,75 @@ describe("coordinator playbook runs", () => {
     expect(context).toContain("Provider is busy.");
   });
 
+  it("blocks a staged start when its prerequisite worker is moved to another Project", async () => {
+    const settledEvents: Array<{ readonly outcome: string; readonly reason?: string }> = [];
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    const otherProject = "40000000-0000-4000-8000-000000000099";
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          settledEvents.push({
+            outcome: settled.outcome,
+            ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+          });
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+    });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Stacked follow-on",
+        prompt: "Branch from prerequisite once settled.",
+        after: [`${WORKER}@${PROJECT}`],
+        baseFromDependency: true,
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(queued.result).toMatchObject({ status: "queued" });
+
+    // Move prerequisite worker to another Project (preserving coordinatorThreadId, as CodeService.#moveThread does)
+    // and settle it there: it must NOT satisfy or supply a base branch for the former Project's staged start.
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        projectId: otherProject,
+        coordinatorThreadId: COORDINATOR,
+        completedAt: now,
+      }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+
+    expect(h.executed).toHaveLength(0);
+    expect(openStaged.size).toBe(0);
+    expect(settledEvents).toEqual([expect.objectContaining({ outcome: "blocked" })]);
+  });
+
   it("retains a staged start in durable storage until worker creation finishes and recovers idempotently after restart", async () => {
     const openStaged = new Map<string, QueuedCoordinatorStart>();
     let releaseFirstCreate: (() => void) | undefined;

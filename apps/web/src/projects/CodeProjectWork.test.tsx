@@ -484,13 +484,11 @@ describe("the Project report", () => {
             threadId: otherCoordinatorId,
             title: "Focused coordinator",
             coordinator: true,
-            coordinatorThreadId: undefined,
           },
           {
             ...worker,
             threadId: formerCoordinatorId,
             title: "Former coordinator",
-            coordinatorThreadId: undefined,
           },
           { ...worker, coordinatorThreadId: otherCoordinatorId },
           {
