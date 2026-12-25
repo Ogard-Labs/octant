@@ -164,6 +164,16 @@ export interface CloudDocumentBindings {
   readonly originalBindingDigest?: string;
 }
 
+type RecordedOutcome =
+  | { readonly outcome: "refused" }
+  | { readonly outcome: "unconfirmed" }
+  | { readonly outcome: "saved"; readonly verifiedRevision: string };
+
+type RecordedOperation =
+  | { readonly kind: "create"; readonly outcome: "conflict" }
+  | ({ readonly kind: "create" | "replace" } & RecordedOutcome)
+  | ({ readonly kind: "copy"; readonly peerBindingDigest: string } & RecordedOutcome);
+
 /** Atomic claim rejects duplicate operation IDs and outstanding dispatches for the source. */
 export interface CloudDocumentJournal {
   readonly claim: (input: {
@@ -182,20 +192,13 @@ export interface CloudDocumentJournal {
     scopeDigest?: string,
     target?: { readonly bindingDigest: string; readonly kind?: CloudDocumentMutation["kind"] },
   ) => string | undefined;
-  readonly completed?: (
+  /** Include the source to recover a dispatch that never recorded a receipt. */
+  readonly recorded?: (
     operationId: string,
     scopeDigest: string,
     bindingDigest: string,
-  ) =>
-    | { readonly kind: "create"; readonly outcome: "conflict" }
-    | { readonly kind: "create" | "replace"; readonly outcome: "refused" }
-    | { readonly kind: "copy"; readonly outcome: "refused"; readonly peerBindingDigest: string }
-    | {
-        readonly kind: CloudDocumentMutation["kind"];
-        readonly outcome: "saved";
-        readonly verifiedRevision: string;
-      }
-    | undefined;
+    sourceKey?: string,
+  ) => RecordedOperation | undefined;
   readonly finish: (
     sourceKey: string,
     operationId: string,
