@@ -680,7 +680,13 @@ function decodeRecord(row: ProjectionRow): ProjectedExtensionRecord {
   );
   if (parsed.current !== undefined) decodeExtensionPackageManifest(parsed.current);
   for (const version of parsed.versions) decodeExtensionPackageManifest(version.manifest);
-  return parsed;
+  // Older checkpoints instructed people to trust a driver that can no longer run.
+  return {
+    ...parsed,
+    diagnostics: parsed.diagnostics.map((diagnostic) =>
+      diagnostic.code === OUTSIDE_DRIVER_QUARANTINE.code ? OUTSIDE_DRIVER_QUARANTINE : diagnostic,
+    ),
+  };
 }
 
 function selectVersion(

@@ -226,6 +226,66 @@ function appendLifecycle(
 }
 
 describe("journaled extension lifecycle and startup reconciliation", () => {
+  it("retires a stored driver before and after rebuild without disabling its MCP sibling", async () => {
+    const context = await setup();
+    const original = inspection().manifest;
+    const driver = {
+      id: "driver",
+      kind: "provider-driver",
+      displayName: "Old driver",
+      entryPoint: "entry:driver",
+      declaredCapabilities: [],
+    };
+    appendLifecycle(context, {
+      kind: "install-committed",
+      transactionId: randomUUID(),
+      packageId,
+      version: original.version,
+      digest: original.digest,
+      manifest: { ...original, components: [...original.components, driver] },
+    });
+    // A checkpoint from before retirement still has the original trust instructions.
+    context.connection
+      .prepare(
+        "UPDATE extension_package_projection SET record_json = json_set(record_json, '$.diagnostics[0].message', ?) WHERE extension_id = ?",
+      )
+      .run("An outside provider driver stays quarantined until you trust its source.", extensionId);
+    const service = context.makeService();
+    const before = service.snapshot();
+    expect(before.packages[0]?.diagnostics).toEqual([
+      {
+        code: "outside-driver-quarantined",
+        message: "This provider driver is no longer supported.",
+      },
+    ]);
+    rebuildProjection({
+      connection: context.connection,
+      journal: context.journal,
+      projection: context.runtime.projections.get("extensions")!,
+      clock: () => now,
+    });
+    expect(service.snapshot()).toEqual(before);
+
+    appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
+    appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
+    appendLifecycle(context, {
+      kind: "component-desired-state-changed",
+      componentId: "server",
+      desired: true,
+    });
+    expect(service.snapshot().packages[0]).toMatchObject({
+      activation: { unavailable: false },
+      components: [
+        { component: { kind: "mcp-server" }, effectiveState: { kind: "effective" } },
+        {
+          component: driver,
+          activation: { unavailable: true },
+          effectiveState: { kind: "blocked" },
+        },
+      ],
+    });
+  });
+
   it.each([
     { kind: "provider-driver", entryPoint: "entry:server" },
     {
