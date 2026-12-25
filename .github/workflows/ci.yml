@@ -573,22 +573,29 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  desktop:
-    name: Desktop and scripts (macOS)
+  # Split across three balanced macOS runners so the ~10-minute serial macOS
+  # chain finishes in ~3-4 minutes while keeping peak macOS runner usage within
+  # hosted concurrency limits and skipping unneeded runners on renderer PRs.
+  desktop-app:
+    name: Desktop app and Browser checks (macOS)
     needs: scope
-    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'desktop') && (github.event_name != 'pull_request' || github.base_ref == 'main')
+    if: >-
+      github.event.pull_request.draft != true &&
+      contains(fromJSON(needs.scope.outputs.jobs), 'desktop') &&
+      (github.event_name != 'pull_request' || github.base_ref == 'main') &&
+      (fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server || fromJSON(needs.scope.outputs.macos).recording)
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      # A merge group has a short-lived ref. Read warm caches there without
-      # uploading a new copy that later groups cannot reuse.
       - uses: actions/cache/restore@v4
         id: bun_cache
         with:
@@ -601,11 +608,69 @@ jobs:
         with:
           path: ~/.bun/install/cache
           key: ${{ steps.bun_cache.outputs.cache-primary-key }}
+      - name: Read the pinned Electron version
+        id: electron
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        with:
+          path: ${{ runner.temp }}/octant-electron-cache
+          key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - name: Install pinned Electron for native process checks
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          electron_config_cache: ${{ runner.temp }}/octant-electron-cache
+        run: bun scripts/ensure-ci-electron.ts
+      - name: Native download redirect source receipt
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        timeout-minutes: 2
+        run: bun run smoke:browser-download-source
+      - name: Native page-started local-navigation guard
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        timeout-minutes: 3
+        run: bun run smoke:browser-local-navigation
+      - name: Native find on page and page zoom
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        timeout-minutes: 3
+        run: bun run smoke:browser-find-zoom
+      - name: Recording a player through tab capture
+        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server || fromJSON(needs.scope.outputs.macos).recording
+        timeout-minutes: 3
+        run: bun run smoke:tab-recording
+      - if: fromJSON(needs.scope.outputs.macos).desktop
+        run: bun run --cwd apps/desktop typecheck
+      - if: fromJSON(needs.scope.outputs.macos).desktop
+        run: bun run --cwd apps/desktop test
+
+  desktop-client:
+    name: Scripts, Nightly client and file helper (macOS)
+    needs: scope
+    if: >-
+      github.event.pull_request.draft != true &&
+      contains(fromJSON(needs.scope.outputs.jobs), 'desktop') &&
+      (github.event_name != 'pull_request' || github.base_ref == 'main')
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
       - if: fromJSON(needs.scope.outputs.macos).server
         run: bun run --cwd apps/server browser:uploads:smoke
-      # The Linux shards skip the real Swift file helper. Exercise the same
-      # thread grants across plain folders, repositories and linked worktrees,
-      # plus editing and reopening a private Markdown file after restart.
       - name: Thread file access with the native helper
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 5
@@ -623,48 +688,62 @@ jobs:
         with:
           path: ${{ runner.temp }}/octant-electron-cache
           key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
-      # Desktop tests import the pinned Electron package too, so install it
-      # before they run rather than waiting for the later native smokes.
-      - name: Install pinned Electron for native process checks
+      - name: Install pinned Electron for Nightly client checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          electron_config_cache: ${{ runner.temp }}/octant-electron-cache
+        run: bun scripts/ensure-ci-electron.ts
+      - run: bun run --cwd scripts test
+      - name: Nightly client smoke
+        timeout-minutes: 10
+        run: bun scripts/smoke-nightly-client.ts
+
+  desktop-confinement:
+    name: Canvas containment, exports and Seatbelt probes (macOS)
+    needs: scope
+    if: >-
+      github.event.pull_request.draft != true &&
+      contains(fromJSON(needs.scope.outputs.jobs), 'desktop') &&
+      (github.event_name != 'pull_request' || github.base_ref == 'main') &&
+      (fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: Read the pinned Electron version
+        id: electron
+        run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/octant-electron-cache
+          key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - name: Install pinned Electron for confinement checks
         id: pinned_electron
         env:
           GH_TOKEN: ${{ github.token }}
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
-      - name: Native download redirect source receipt
-        if: fromJSON(needs.scope.outputs.macos).desktop
-        timeout-minutes: 2
-        run: bun run smoke:browser-download-source
-      - name: Native page-started local-navigation guard
-        if: fromJSON(needs.scope.outputs.macos).desktop
-        timeout-minutes: 3
-        run: bun run smoke:browser-local-navigation
-      - name: Native find on page and page zoom
-        if: fromJSON(needs.scope.outputs.macos).desktop
-        timeout-minutes: 3
-        run: bun run smoke:browser-find-zoom
-      # Prove the protocol workers' native boundary before the broader suites.
       - name: Bun export worker isolation
         if: fromJSON(needs.scope.outputs.macos).server
         id: export_worker_bun
         timeout-minutes: 2
         run: bun run --cwd apps/server canvas:export:plugin:smoke
-      # In the runner's own Chrome: an exported hostile prototype reaches
-      # nothing, and a PDF of a design frame keeps its words as text.
       - name: Exported frames in a real browser
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3
         run: bun run --cwd apps/server canvas:export:frame:browser:smoke
-      # In the runner's own Chrome, with its test switches answering the share
-      # prompt: Record captures this tab, limits it to the player (Element
-      # Capture where Chrome has it, the crop otherwise), and saves a video the
-      # player's size; when the prompt picks another tab, neither limit takes
-      # and nothing is recorded. It also runs when the renderer's recording
-      # alone changed.
-      - name: Recording a player through tab capture
-        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server || fromJSON(needs.scope.outputs.macos).recording
-        timeout-minutes: 3
-        run: bun run smoke:tab-recording
       - name: Installed example through native export approval
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3
@@ -672,8 +751,6 @@ jobs:
           set -euo pipefail
           export_example_directory=$(mktemp -d "$RUNNER_TEMP/octant-export-example.XXXXXX")
           trap 'rm -r -- "$export_example_directory"' EXIT
-          # The reference package is an independent first-party change. Pin its
-          # source while validating the loader without duplicating its diff.
           git fetch --no-tags origin e5693698170efae0fbf399984d72fea90c39835c
           git archive e5693698170efae0fbf399984d72fea90c39835c packages/plugin-api/examples/docs-md-export | tar -x -C "$export_example_directory"
           OCTANT_QA_EXPORT_EXAMPLE_ROOT="$export_example_directory/packages/plugin-api/examples/docs-md-export" bun run --cwd apps/server canvas:export:installed:smoke
@@ -687,56 +764,10 @@ jobs:
           bun build apps/server/src/canvas/canvasExportWorker.smoke.ts --target=node --format=esm --outfile "$export_smoke_directory/canvasExportWorker.smoke.mjs"
           cp apps/server/src/canvas/canvasExportWorker.mjs "$export_smoke_directory/canvasExportWorker.mjs"
           ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron "$export_smoke_directory/canvasExportWorker.smoke.mjs"
-      - if: fromJSON(needs.scope.outputs.macos).desktop
-        run: bun run --cwd apps/desktop typecheck
-      - if: fromJSON(needs.scope.outputs.macos).desktop
-        run: bun run --cwd apps/desktop test
-      # Exercise the role-selecting entry in sandboxed Electron, including
-      # direct-network refusal, the filtered proxy, and forwarded input.
       - name: Canvas prototype containment
         if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 8
         run: bun run smoke:canvas-prototype-containment
-      # The scripts suite covers the signing pipeline: what would be run, in
-      # what order, and that a declared release refuses to finish unsigned. The
-      # signing itself needs the maintainer's Developer ID and notary
-      # credentials, so it is not exercised here — no secret is read on a pull
-      # request, and this job deliberately does not package a release.
-      - run: bun run --cwd scripts test
-      # The packaged app runs outside provider drivers on Electron's Node, so
-      # the escape tests below also run a driver on the Electron the desktop
-      # app pins. The earlier install step makes that binary mandatory rather
-      # than letting a native case skip when the release download fails.
-      # The ordinary Nightly client, in this Electron, against a development
-      # host on a throwaway folder and port that a synthetic Stable owns with
-      # Stable's own lease owner and client lifetime: the renderer, a Chat
-      # turn, brokered pickers, keys and approvals, the embedded Browser,
-      # lease loss, a host restart, two separate hosts, and quit-one and
-      # quit-last. Only the signed native binding is stood in for, so it needs
-      # no signing secret; the harness it builds is never packaged.
-      - name: Nightly client smoke
-        timeout-minutes: 10
-        run: bun scripts/smoke-nightly-client.ts
-      # Combined into one Vitest invocation to avoid repeated startup overhead;
-      # every group stays listed here for macOS-specific evidence:
-      # - Confined Code/Work opens prove O_NOFOLLOW_ANY on macOS (server shards
-      #   only exercise /proc/self/fd on Linux):
-      #     artifactMirrorFilePort, threadArtifactPurge, codeDirectoryPort,
-      #     workFilesystemPort, workConfinedWrite.
-      # - Language and debug services run under Seatbelt here (Linux runs the
-      #   Bubblewrap assertions when `/usr/bin/bwrap` is present):
-      #     codeLanguageServiceProcess, installedLanguageServersProcess,
-      #     codeDebugServiceProcess.
-      # - Outside provider drivers run under their own Seatbelt profile (Linux
-      #   refuses them), and Cua's daemon port resolves home via `/usr/bin/id -P`
-      #   on macOS vs `getent` on Linux:
-      #     outsideDriverProcess.escape, desktopDaemonPort.
-      # - Seatbelt escape probes (darwin-gated on Linux shards): Seatbelt write,
-      #   Keychain, home and egress denials, session escape cleanup, secret guard
-      #   and confined credential commands. The wrapped runtime proxy runs in
-      #   the native contract on both platforms:
-      #     seatbeltProfile, sessionEscapeProcess, secretGuard,
-      #     confinedCommandCredentialProcess.
       - name: macOS server, language-service and Seatbelt escape probes
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 12
@@ -758,6 +789,36 @@ jobs:
           src/process/sessionEscapeProcess.test.ts
           src/process/secretGuard.test.ts
           src/secretStores/confinedCommandCredentialProcess.test.ts
+
+  # Required check name preserved for branch rulesets. Evaluates all three
+  # parallel macOS sub-jobs when `desktop` is in scope, and skips when `desktop`
+  # is out of scope or on non-main stacked PRs, matching the former single job.
+  desktop:
+    name: Desktop and scripts (macOS)
+    needs: [scope, desktop-app, desktop-client, desktop-confinement]
+    if: >-
+      !cancelled() &&
+      github.event.pull_request.draft != true &&
+      contains(fromJSON(needs.scope.outputs.jobs), 'desktop') &&
+      (github.event_name != 'pull_request' || github.base_ref == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - env:
+          MACOS: ${{ needs.scope.outputs.macos }}
+          APP_RESULT: ${{ needs.desktop-app.result }}
+          CLIENT_RESULT: ${{ needs.desktop-client.result }}
+          CONFINEMENT_RESULT: ${{ needs.desktop-confinement.result }}
+        run: |
+          jq -n -e \
+            --argjson macos "$MACOS" \
+            --arg app "$APP_RESULT" \
+            --arg client "$CLIENT_RESULT" \
+            --arg conf "$CONFINEMENT_RESULT" '
+            ($client == "success") and
+            ($app == (if ($macos.desktop or $macos.server or $macos.recording) then "success" else "skipped" end)) and
+            ($conf == (if ($macos.desktop or $macos.server) then "success" else "skipped" end))
+          '
 
   desktop-linux:
     name: Desktop Linux client trust
