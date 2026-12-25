@@ -28,13 +28,29 @@ export function iterateNdjsonLines(
   body: ReadableStream<Uint8Array>,
   options: IterateNdjsonLinesOptions = {},
 ): AsyncGenerator<string> {
-  return readNdjsonLines(body, options);
+  return eachLine(readNdjsonLineBatches(body, options));
 }
 
-async function* readNdjsonLines(
+async function* eachLine(batches: AsyncGenerator<ReadonlyArray<string>>): AsyncGenerator<string> {
+  for await (const lines of batches) yield* lines;
+}
+
+/**
+ * The same lines, with those one arriving chunk completed handed over
+ * together. A caller that draws them can then make one change of a backlog
+ * that arrived at once instead of one per line.
+ */
+export function iterateNdjsonLineBatches(
+  body: ReadableStream<Uint8Array>,
+  options: IterateNdjsonLinesOptions = {},
+): AsyncGenerator<ReadonlyArray<string>> {
+  return readNdjsonLineBatches(body, options);
+}
+
+async function* readNdjsonLineBatches(
   body: ReadableStream<Uint8Array>,
   options: IterateNdjsonLinesOptions,
-): AsyncGenerator<string> {
+): AsyncGenerator<ReadonlyArray<string>> {
   const {
     signal,
     maxLineBytes,
@@ -111,13 +127,16 @@ async function* readNdjsonLines(
       options.onBytes?.();
 
       let offset = 0;
+      const lines: string[] = [];
+      let refused = false;
       for (;;) {
         const nl = chunk.indexOf(NEWLINE_BYTE, offset);
         if (nl === -1) break;
         const segmentLength = nl - offset;
         const lineByteLength = pendingBytes + segmentLength;
         if (maxLineBytes !== undefined && lineByteLength > maxLineBytes) {
-          throw tooLarge();
+          refused = true;
+          break;
         }
         let line: string;
         if (pendingChunks.length === 0) {
@@ -132,19 +151,20 @@ async function* readNdjsonLines(
           pendingBytes = 0;
           line = UTF8_DECODER.decode(combined);
         }
-        yield line;
+        lines.push(line);
         offset = nl + 1;
       }
 
-      if (offset < chunk.byteLength) {
+      if (!refused && offset < chunk.byteLength) {
         const remainingLength = chunk.byteLength - offset;
         pendingBytes += remainingLength;
-        if (maxLineBytes !== undefined && pendingBytes > maxLineBytes) {
-          throw tooLarge();
-        }
+        if (maxLineBytes !== undefined && pendingBytes > maxLineBytes) refused = true;
         // Copy only the incomplete tail so buffer reuse in upstream streams cannot corrupt it.
-        pendingChunks.push(chunk.slice(offset));
+        else pendingChunks.push(chunk.slice(offset));
       }
+      // The lines before one that is too large were whole, and are handed over first.
+      if (lines.length > 0) yield lines;
+      if (refused) throw tooLarge();
     }
 
     if (includeTrailing && pendingBytes > 0) {
@@ -155,9 +175,9 @@ async function* readNdjsonLines(
       const decoded = UTF8_DECODER.decode(trailingBytes);
       if (trimTrailing) {
         const trimmed = decoded.trim();
-        if (trimmed.length > 0) yield trimmed;
+        if (trimmed.length > 0) yield [trimmed];
       } else {
-        yield decoded;
+        yield [decoded];
       }
     }
   } finally {

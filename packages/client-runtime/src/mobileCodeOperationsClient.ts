@@ -3,6 +3,7 @@ import { postWithTypedClaim } from "./typedClaim";
 import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
 import { decidesCodeEffectsByApproval, newTestSkips, type NewTestSkip } from "@octant/domain";
 import {
+  HELD_STREAM_MEDIA_TYPE,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_CODE_OPERATION_TEXT_BYTES,
@@ -37,7 +38,7 @@ import {
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { fetchMobileCodeSettings } from "./mobileHostSettings";
-import { iterateNdjsonLines } from "./ndjsonStream";
+import { iterateNdjsonLineBatches } from "./ndjsonStream";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
 import type {
   CoordinatorProposalDecisionPort,
@@ -1337,43 +1338,46 @@ export async function revokeMobileTerminalBrowserGrant(input: {
   }
 }
 
-/** What one read of a running Code operation's event frames found. */
+/** How one read of a running Code operation's event frames ended. */
 export type MobileCodeOperationFollow =
-  | {
-      readonly status: "frames";
-      readonly frames: ReadonlyArray<CodeOperationStreamFrame>;
-      /** The cursor of the last frame, or the one asked after when none arrived. */
-      readonly cursor: number;
-    }
+  /** The host closed the answer; its frames were handed over as they came. */
+  | { readonly status: "closed" }
   /** The host cannot continue the replay from this cursor: read the conversation again. */
   | { readonly status: "snapshot-required" }
   /** A host without the route: the phone keeps reading the conversation window instead. */
   | { readonly status: "unsupported" };
 
 /**
- * One poll of a running Code operation after `afterCursor`. The host answers
- * with what it has (at most 100 frames) and the provider text already inline,
- * or, when nothing follows the cursor yet while the turn runs, with the next
- * frame once it is journaled (at most five seconds later, then possibly
- * nothing). An operation that has ended answers at once. A reply that grows
- * costs these frames and not the conversation window with every turn's text
- * behind it. The caller polls again on its own cadence from the returned
- * cursor. `onHeard` is told each time more of the answer arrives, so a caller
- * can tell a long download from a connection that went silent.
+ * One read of a running Code operation after `afterCursor`, with the provider
+ * text already inline. The host is asked to keep the answer open while the
+ * turn runs and to send each frame as it is journaled. A host that cannot
+ * answers with what it has (at most 100 frames) and closes, or, when nothing
+ * follows the cursor yet while the turn runs, with the next frame once it is
+ * journaled (at most five seconds later, then possibly nothing). Both reach
+ * the caller the same way: `onFrames` gets the frames that arrived together,
+ * while the read may still go on, so a reply grows at the cost of its frames
+ * and not of the conversation window with every turn's text behind it. The
+ * caller asks again from the last frame's cursor. `onHeard` is told each time
+ * more of the answer arrives, a quiet host's blank lines too, so a caller can
+ * tell a long download from a connection that went silent. A broken read
+ * throws; what came before it was handed over.
  */
-export async function followMobileCodeOperation(
-  transport: MobileRemoteTransport,
-  threadId: string,
-  operationId: string,
-  afterCursor: number,
-  signal?: AbortSignal,
-  onHeard?: () => void,
-): Promise<MobileCodeOperationFollow> {
-  const response = await transport.authenticatedFetch({
+export async function followMobileCodeOperation(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly threadId: string;
+  readonly operationId: string;
+  readonly afterCursor: number;
+  readonly onFrames: (frames: ReadonlyArray<CodeOperationStreamFrame>) => void;
+  readonly signal?: AbortSignal;
+  readonly onHeard?: () => void;
+}): Promise<MobileCodeOperationFollow> {
+  const { threadId, operationId } = input;
+  const response = await input.transport.authenticatedFetch({
     method: "GET",
     path: `/api/code/threads/${encodeURIComponent(threadId)}/operations/${encodeURIComponent(operationId)}/events`,
-    query: `?afterCursor=${String(afterCursor)}`,
-    ...(signal === undefined ? {} : { signal }),
+    query: `?afterCursor=${String(input.afterCursor)}`,
+    headers: { accept: `application/x-ndjson, ${HELD_STREAM_MEDIA_TYPE}` },
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
   if (response.status === 409) return { status: "snapshot-required" };
   if (response.status === 404 || response.status === 503) return { status: "unsupported" };
@@ -1383,33 +1387,48 @@ export async function followMobileCodeOperation(
       "Could not follow the Code turn on the host.",
     );
   }
+  input.onHeard?.();
   // The event schemas load with the first stream, not with the conversation read.
-  const { decodeCodeOperationStreamFrame } =
+  const { CodeOperationStreamFrame: frameSchema } =
     await import("@octant/contracts/code-operation-events");
-  const frames: CodeOperationStreamFrame[] = [];
-  let cursor = afterCursor;
-  onHeard?.();
-  try {
-    // The phone's own Response, which the demo answers with, has no body to follow.
-    const lines = response.body
-      ? iterateNdjsonLines(response.body, onHeard === undefined ? {} : { onBytes: onHeard })
-      : (await response.text()).split("\n");
-    for await (const line of lines) {
-      if (line.length === 0) continue;
-      const frame = decodeCodeOperationStreamFrame(JSON.parse(line));
+  const decodeFrame = decodeHostAnswer(frameSchema);
+  let cursor = input.afterCursor;
+  // The phone's own Response, which the demo answers with, has no body to follow.
+  const batches = response.body
+    ? iterateNdjsonLineBatches(response.body, {
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+        ...(input.onHeard === undefined ? {} : { onBytes: input.onHeard }),
+      })
+    : [(await response.text()).split("\n")];
+  for await (const lines of batches) {
+    const frames: CodeOperationStreamFrame[] = [];
+    let ending: "invalid" | "snapshot-required" | undefined;
+    for (const line of lines) {
+      if (line.trim() === "") continue;
+      let frame: CodeOperationStreamFrame;
+      try {
+        frame = decodeFrame(JSON.parse(line));
+      } catch {
+        ending = "invalid";
+        break;
+      }
       if (
         String(frame.threadId) !== threadId ||
         String(frame.operationId) !== operationId ||
         frame.cursor !== cursor + 1
       ) {
         // A gap or a foreign frame: the replay cannot be trusted past here.
-        return { status: "snapshot-required" };
+        ending = "snapshot-required";
+        break;
       }
       cursor = frame.cursor;
       frames.push(frame);
     }
-  } catch {
-    throw new MobileInboxFailure("unavailable", "The host returned an invalid Code turn stream.");
+    if (frames.length > 0) input.onFrames(frames);
+    if (ending === "snapshot-required") return { status: "snapshot-required" };
+    if (ending === "invalid") {
+      throw new MobileInboxFailure("unavailable", "The host returned an invalid Code turn stream.");
+    }
   }
-  return { status: "frames", frames, cursor };
+  return { status: "closed" };
 }

@@ -2735,6 +2735,15 @@ describe("reading an operation's events while it runs", () => {
     fixture.connection.close();
   });
 
+  it("says whether a read waits, for the live stream that asks before each one", () => {
+    const fixture = openJournal();
+    const { service } = readingService(createStore(fixture.journal), { held: [operationId] });
+
+    expect(service.holdsRead(operationId)).toBe(true);
+    expect(service.holdsRead(turnOperation(7))).toBe(false);
+    fixture.connection.close();
+  });
+
   it("refuses a waiting read the window may not see before it waits", async () => {
     const fixture = openJournal();
     const store = createStore(fixture.journal);

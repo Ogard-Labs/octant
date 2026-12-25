@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeWorkRequest, decodeWorkThread } from "@octant/contracts";
+import { decodeWorkRequest, decodeWorkThread, HELD_STREAM_MEDIA_TYPE } from "@octant/contracts";
 import {
   answerMobileWorkQuestion,
   approveMobileWorkCoordinatorProposal,
@@ -10,6 +10,7 @@ import {
   dismissMobileWorkQuestion,
   fetchMobileProjectSummary,
   fetchMobileWorkProjects,
+  followMobileWorkTurns,
   listMobileWorkProjects,
   listMobileWorkRequests,
   loadMobileWorkCoordinatorProposals,
@@ -611,6 +612,8 @@ describe("mobile work follow-through", () => {
 
     expect(newest.turns.map((entry) => entry.prompt)).toEqual(["Newest ask"]);
     expect(newest.hasEarlier).toBe(true);
+    // Where the live stream goes on from these turns.
+    expect(newest.liveCursor).toBe(4);
     expect(paths).toEqual([`/api/work/turns/window/${threadId}?limit=30`]);
   });
 
@@ -628,9 +631,9 @@ describe("mobile work follow-through", () => {
               liveCursor: 1,
             })) as MobileRemoteTransport["authenticatedFetch"],
     };
-    await expect(loadMobileWorkTurns(windowless, threadId)).resolves.toMatchObject({
-      hasEarlier: false,
-    });
+    const whole = await loadMobileWorkTurns(windowless, threadId);
+    expect(whole.hasEarlier).toBe(false);
+    expect(whole).not.toHaveProperty("liveCursor");
     const paged: MobileRemoteTransport = {
       hostId,
       authenticatedFetch: (async ({ query }: { query?: string }) => {
@@ -645,8 +648,118 @@ describe("mobile work follow-through", () => {
         });
       }) as MobileRemoteTransport["authenticatedFetch"],
     };
-    await loadMobileWorkTurns(paged, threadId, { before: requestId });
-    expect(queries).toEqual([`?limit=30&before=${requestId}`]);
+    // An earlier page says nothing about what the newest turns are current to.
+    expect(await loadMobileWorkTurns(paged, threadId, { before: requestId })).not.toHaveProperty(
+      "liveCursor",
+    );
+    // The last few alone still say it.
+    expect(await loadMobileWorkTurns(paged, threadId, { limit: 3 })).toMatchObject({
+      liveCursor: 1,
+    });
+    expect(queries).toEqual([`?limit=30&before=${requestId}`, "?limit=3"]);
+  });
+
+  describe("following a running turn", () => {
+    const requestId = "40000000-0000-4000-8000-000000000001";
+    const encoder = new TextEncoder();
+    const delta = (sequence: number, text: string, of = threadId) =>
+      `${JSON.stringify({ kind: "response-delta", sequence, threadId: of, requestId, text })}\n`;
+    const answering = (response: () => Response) => {
+      const requests: unknown[] = [];
+      const port: MobileRemoteTransport = {
+        hostId,
+        authenticatedFetch: (async (input: { signal?: AbortSignal }) => {
+          const { signal: _signal, ...request } = input;
+          requests.push(request);
+          return response();
+        }) as MobileRemoteTransport["authenticatedFetch"],
+      };
+      return { port, requests };
+    };
+    const stream = (body: ConstructorParameters<typeof Response>[0]) =>
+      new Response(body, { headers: { "content-type": "application/x-ndjson" } });
+    const follow = (
+      transport: MobileRemoteTransport,
+      afterSequence: number,
+      onHeard?: () => void,
+      signal = new AbortController().signal,
+    ) => {
+      const batches: number[][] = [];
+      const ended = followMobileWorkTurns({
+        transport,
+        threadId,
+        afterSequence,
+        signal,
+        onFrames: (frames) => batches.push(frames.map((frame) => frame.sequence)),
+        ...(onHeard === undefined ? {} : { onHeard }),
+      });
+      return { ended, batches };
+    };
+
+    it("hands frames over while the answer is open, and hears a quiet host's blank lines", async () => {
+      let host: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const { port, requests } = answering(() =>
+        stream(
+          new ReadableStream<Uint8Array>({
+            start: (controller) => {
+              host = controller;
+            },
+          }),
+        ),
+      );
+      const onHeard = vi.fn();
+      const { ended, batches } = follow(port, 4, onHeard);
+      await vi.waitFor(() => expect(host).toBeDefined());
+      expect(requests).toEqual([
+        {
+          method: "GET",
+          path: `/api/work/turns/stream/${threadId}`,
+          query: "?afterSequence=4",
+          headers: { accept: `application/x-ndjson, ${HELD_STREAM_MEDIA_TYPE}` },
+        },
+      ]);
+
+      host?.enqueue(encoder.encode("\n"));
+      await vi.waitFor(() => expect(onHeard).toHaveBeenCalledTimes(2));
+      expect(batches).toEqual([]);
+
+      // A backlog in one piece is one batch; a frame cut in two waits for its end.
+      const cut = delta(7, "three");
+      host?.enqueue(encoder.encode(delta(5, "one") + delta(6, "two") + cut.slice(0, 20)));
+      await vi.waitFor(() => expect(batches).toEqual([[5, 6]]));
+      host?.enqueue(encoder.encode(cut.slice(20)));
+      await vi.waitFor(() => expect(batches).toEqual([[5, 6], [7]]));
+
+      host?.close();
+      await expect(ended).resolves.toEqual({ status: "closed" });
+    });
+
+    it("refuses a sequence that does not grow and another thread's frame, after what was whole", async () => {
+      for (const bad of [delta(5, "again"), delta(6, "b", projectId), "not a frame\n"]) {
+        const { ended, batches } = follow(answering(() => stream(delta(5, "a") + bad)).port, 4);
+        await expect(ended).rejects.toMatchObject({ category: "unavailable" });
+        expect(batches).toEqual([[5]]);
+      }
+    });
+
+    it("hands over the host's word that the turns must be read again, whatever its sequence", async () => {
+      const line = JSON.stringify({ kind: "snapshot-required", sequence: 0, threadId });
+      const { ended, batches } = follow(answering(() => stream(`${line}\n`)).port, 42);
+      await expect(ended).resolves.toEqual({ status: "closed" });
+      expect(batches).toEqual([[0]]);
+    });
+
+    it("says a host without the stream cannot be followed, and fails on any other refusal", async () => {
+      const refused = (status: number) =>
+        follow(answering(() => new Response("no", { status })).port, 0).ended;
+      await expect(refused(404)).resolves.toEqual({ status: "unsupported" });
+      await expect(refused(503)).resolves.toEqual({ status: "unsupported" });
+      await expect(refused(403)).rejects.toMatchObject({ category: "rejected" });
+      await expect(refused(401)).rejects.toMatchObject({ category: "unavailable" });
+      await expect(
+        follow(answering(() => Response.json({ turns: [] })).port, 0).ended,
+      ).rejects.toMatchObject({ category: "unavailable" });
+    });
   });
 
   it("reads a Work transcript whose answer carries fields this build does not know", async () => {

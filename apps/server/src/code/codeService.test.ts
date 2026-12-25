@@ -6,6 +6,7 @@ import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import {
+  HELD_STREAM_MEDIA_TYPE,
   CodeNavigation,
   CodeNavigationRuntime,
   decodeHostAnswer,
@@ -1528,6 +1529,53 @@ describe("CodeService reads", () => {
     };
     expect(await read("?reads=worktree-cleanup")).toMatchObject({ worktreeCleanup: "cleaned-up" });
     expect(await read("")).not.toHaveProperty("worktreeCleanup");
+  });
+
+  it("follows an operation live through the composed production route", async () => {
+    const operationId = decodeCodeOperationId("40000000-0000-4000-8000-0000000000e1");
+    const event = (cursor: number, state: string) => ({
+      threadId: ids.thread,
+      operationId,
+      cursor,
+      occurredAt: "2026-12-01T08:00:00.000Z",
+      event: { kind: "operation-state", state },
+    });
+    const holdsRead = vi.fn(() => true);
+    const composed = withCodeBoard(
+      withCodeOperationRuntime(serviceFixture().service, {
+        holdsRead,
+        subscribe: async (
+          _windowId: unknown,
+          _threadId: unknown,
+          _operationId: unknown,
+          afterCursor: number,
+        ) => (afterCursor === 0 ? [event(1, "running")] : [event(2, "completed")]),
+      } as never),
+      vi.fn() as never,
+    );
+    const store = new WindowAuthorityStore();
+    const capability = "A".repeat(43);
+    store.register({ windowId: ids.window, capability, now: 0 });
+    const route = createCodeRouteHandler({
+      service: composed,
+      windowAuthorityStore: store,
+      now: () => 1,
+    });
+    const read = async (accept: string) => {
+      const response = await route(
+        new Request(
+          `http://127.0.0.1/api/code/threads/${ids.thread}/operations/${operationId}/events?afterCursor=0`,
+          { headers: { "x-octant-window-capability": capability, accept } },
+        ),
+      );
+      const lines = ((await response?.text()) ?? "").trim().split("\n");
+      return lines.map((line) => (JSON.parse(line) as { cursor: number }).cursor);
+    };
+
+    // The answer stays open past the first read, until the frame that ends the operation.
+    expect(await read(HELD_STREAM_MEDIA_TYPE)).toEqual([1, 2]);
+    expect(holdsRead).toHaveBeenCalledWith(operationId);
+    expect(await read("application/x-ndjson")).toEqual([1]);
   });
 
   it("fails closed when a thread is missing or outside the authenticated window", async () => {

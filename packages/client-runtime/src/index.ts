@@ -134,6 +134,7 @@ export * from "./mobileThreadSurfaceClient";
 export * from "./mobileChatAttempt";
 export * from "./chatNdjsonStream";
 export * from "./chatStreamFrames";
+export * from "./workTurnStreamFrames";
 export * from "./chatWindowJoin";
 export * from "./mobileCodeOperationsClient";
 export * from "./mobilePullRequestsClient";

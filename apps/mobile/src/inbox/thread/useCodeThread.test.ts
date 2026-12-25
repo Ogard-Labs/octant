@@ -30,7 +30,13 @@ const asked = vi.hoisted(() => ({
         readonly fail: () => void;
       }>,
   follows: [] as Array<{ readonly operationId: string; readonly cursor: number }>,
-  followAnswers: [] as Array<unknown>,
+  // What each follow is answered with; one with frames hands them over and closes.
+  followAnswers: [] as Array<{
+    readonly status: string;
+    readonly frames?: ReadonlyArray<unknown>;
+    // Set for a computer that keeps the answer open after those frames.
+    readonly open?: boolean;
+  }>,
   earlierReads: [] as Array<unknown>,
   earlierPage: undefined as undefined | Record<string, unknown>,
 }));
@@ -44,19 +50,21 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     return asked.earlierPage;
   },
   sendMobileCodeTurn: async () => undefined,
-  followMobileCodeOperation: async (
-    _transport: unknown,
-    _threadId: string,
-    operationId: string,
-    cursor: number,
-    signal: AbortSignal,
-  ) => {
-    asked.follows.push({ operationId, cursor });
+  followMobileCodeOperation: async (input: {
+    readonly operationId: string;
+    readonly afterCursor: number;
+    readonly onFrames: (frames: ReadonlyArray<unknown>) => void;
+    readonly onHeard: () => void;
+    readonly signal: AbortSignal;
+  }) => {
+    asked.follows.push({ operationId: input.operationId, cursor: input.afterCursor });
     const answer = asked.followAnswers.shift();
-    if (answer !== undefined) return answer;
+    input.onHeard();
+    if (answer?.frames !== undefined && answer.frames.length > 0) input.onFrames(answer.frames);
+    if (answer !== undefined && answer.open !== true) return { status: answer.status };
     // Nothing new: park until the follow is stopped, as a host with nothing to say waits.
-    await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
-    return { status: "frames", frames: [], cursor };
+    await new Promise<void>((resolve) => input.signal.addEventListener("abort", () => resolve()));
+    return { status: "closed" };
   },
   loadMobileCodeThreadView: async () => {
     asked.records += 1;
@@ -130,6 +138,7 @@ function Harness(props: {
   readonly focus: string | undefined;
   readonly recent?: ReturnType<typeof recentThreadTestSession>;
   readonly focusNonce?: number | undefined;
+  readonly shown?: boolean;
 }) {
   const code = useCodeThread(
     {
@@ -137,6 +146,7 @@ function Harness(props: {
       target: { identity: "host:t1", hostId: "host", threadId: "t1", mode: "code" },
       guard,
       recent: props.recent,
+      ...(props.shown === undefined ? {} : { shown: props.shown }),
       ui,
       gate: { allowProductMutations: true, message: "" },
       prompt: "",
@@ -258,11 +268,7 @@ it("grows a running reply from operation frames without reading the conversation
   asked.follows.length = 0;
   asked.followAnswers.length = 0;
   asked.page = { turns: [runningTurn("Hel")], hasEarlier: false, hasLater: false };
-  asked.followAnswers.push({
-    status: "frames",
-    frames: [providerContentFrame(1, "Hello wor")],
-    cursor: 1,
-  });
+  asked.followAnswers.push({ status: "closed", frames: [providerContentFrame(1, "Hello wor")] });
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(Harness, { focus: undefined })));
   await act(async () => refresh?.());
@@ -290,7 +296,7 @@ const toolFrame = (cursor: number) => ({
 });
 
 /** The open thread on a running turn, with every later page read answered by the test. */
-async function openRunningTurn(reply: string, frames: ReadonlyArray<unknown>) {
+async function openRunningTurn(reply: string, frames: typeof asked.followAnswers) {
   guard.select("host:t1");
   asked.reads.length = 0;
   asked.follows.length = 0;
@@ -309,15 +315,63 @@ async function openRunningTurn(reply: string, frames: ReadonlyArray<unknown>) {
   });
   return {
     waiting,
+    show: (shown: boolean) =>
+      act(async () => root.render(createElement(Harness, { focus: undefined, shown }))),
     close: () => act(() => root.unmount()),
   };
 }
 
+it("follows a turn that waited for the person from where it stopped, not from its first word", async () => {
+  guard.select("host:t1");
+  asked.reads.length = 0;
+  asked.follows.length = 0;
+  asked.followAnswers.length = 0;
+  asked.page = { turns: [runningTurn("")], hasEarlier: false, hasLater: false };
+  asked.followAnswers.push(
+    { status: "closed", frames: [providerContentFrame(1, "Shall I? ")], open: true },
+    { status: "closed", frames: [providerContentFrame(2, "Done.")], open: true },
+  );
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness, { focus: undefined })));
+  await act(async () => refresh?.());
+  expect(latest?.turns?.at(-1)?.reply).toBe("Shall I? ");
+
+  asked.page = {
+    ...asked.page,
+    turns: [{ ...runningTurn("Shall I? "), status: "waiting", updatedAt: "2" }],
+  };
+  await act(async () => refresh?.());
+  asked.page = { ...asked.page, turns: [{ ...runningTurn("Shall I? "), updatedAt: "3" }] };
+  await act(async () => refresh?.());
+
+  expect(asked.follows).toEqual([
+    { operationId: "op-running", cursor: 0 },
+    { operationId: "op-running", cursor: 1 },
+  ]);
+  expect(latest?.turns?.at(-1)?.reply).toBe("Shall I? Done.");
+  act(() => root.unmount());
+  asked.page = undefined;
+});
+
+it("follows nothing while another screen covers it, and goes on from the same frame on return", async () => {
+  const { close, show } = await openRunningTurn("", [
+    { status: "closed", frames: [providerContentFrame(1, "Hello")], open: true },
+    { status: "closed", frames: [providerContentFrame(2, " you")], open: true },
+  ]);
+  expect(latest?.turns?.at(-1)?.reply).toBe("Hello");
+  await show(false);
+  expect(asked.follows).toHaveLength(1);
+  await show(true);
+  expect(asked.follows.map(({ cursor }) => cursor)).toEqual([0, 1]);
+  expect(latest?.turns?.at(-1)?.reply).toBe("Hello you");
+  close();
+});
+
 it("keeps the words a running reply already shows when a read that lacks them lands", async () => {
   const { waiting, close } = await openRunningTurn("First.", [
-    { status: "frames", frames: [providerContentFrame(1, "First.")], cursor: 1 },
-    { status: "frames", frames: [toolFrame(2)], cursor: 2 },
-    { status: "frames", frames: [providerContentFrame(3, " Two more sentences.")], cursor: 3 },
+    { status: "closed", frames: [providerContentFrame(1, "First.")] },
+    { status: "closed", frames: [toolFrame(2)] },
+    { status: "closed", frames: [providerContentFrame(3, " Two more sentences.")] },
   ]);
   try {
     await vi.waitFor(() => expect(latest?.turns?.at(-1)?.reply).toBe("First. Two more sentences."));
@@ -347,8 +401,8 @@ it("keeps the words a running reply already shows when a read that lacks them la
 
 it("keeps a running reply whole when a read lacks a part from its middle", async () => {
   const { waiting, close } = await openRunningTurn("One. ", [
-    { status: "frames", frames: [providerContentFrame(1, "One. Two. Three.")], cursor: 1 },
-    { status: "frames", frames: [toolFrame(2)], cursor: 2 },
+    { status: "closed", frames: [providerContentFrame(1, "One. Two. Three.")] },
+    { status: "closed", frames: [toolFrame(2)] },
   ]);
   try {
     await vi.waitFor(() => expect(waiting).toHaveLength(1));
@@ -388,11 +442,7 @@ it("keeps saying a jump to the latest turns failed when the page left behind lan
 it("reads a busy running turn one page at a time, with one more for what changed meanwhile", async () => {
   const { waiting, close } = await openRunningTurn(
     "",
-    [1, 2, 3, 4].map((cursor) => ({
-      status: "frames",
-      frames: [toolFrame(cursor)],
-      cursor,
-    })),
+    [1, 2, 3, 4].map((cursor) => ({ status: "closed", frames: [toolFrame(cursor)] })),
   );
   // Follows 1 to 4 each found a tool step; the fifth is parked.
   await vi.waitFor(() => expect(asked.follows).toHaveLength(5));
@@ -490,7 +540,7 @@ it("asks the host for no more than the thread's record, one window and a few fra
     // A host with nothing new answers every frame read at once; the follow loop
     // alone decides how often it asks again.
     for (let answer = 0; answer < 40; answer += 1) {
-      asked.followAnswers.push({ status: "frames", frames: [], cursor: 0 });
+      asked.followAnswers.push({ status: "closed" });
     }
     const root = createRoot(document.createElement("div"));
     await act(async () => root.render(createElement(Harness, { focus: undefined })));

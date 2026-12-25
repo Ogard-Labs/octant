@@ -118,25 +118,52 @@ A running reply grows on the phone without a thread read. Chat asks its event
 stream with `appended=1`, `contents=1` and `toolSteps=1` and grows the held view
 from each frame with the applier the desktop uses (`chatStreamFrames`, shared in
 `packages/client-runtime`); it reads the newest window again only when a frame
-cannot be applied (a settled attempt, an attempt or turn the view does not
-hold, a missing body), when the stream fails, and on returning to the
-foreground. A Code turn is followed through its operation events, read after a
-cursor on the live cadence: the host answers at once with at most 100 frames and
-the provider text inline, or, when no frame follows the cursor yet and the turn
-still runs, waits for the next one (at most five seconds, see
-[Host protocol](host-protocol.md#operation-events)), so the reply grows from the
-frames and the conversation window is read again only when a frame changed
-something the frames do not carry (a tool step, an approval, changed files),
-when a reply frame arrives without its text (the reply then stops growing from
-frames for that turn, since what follows no longer extends the whole reply, and
-each later reply frame asks for a read), when the turn ends, when the host answers 409 (the replay cannot continue), and
-on returning to the foreground; a host without the route is read on the window
-cadence as before. A Work turn is read on the window cadence, newest window
-only, with the turns the phone already shows kept when they read the same
-(everything a row draws is compared, including tool-step status and tasks). The
-phone's request channel can hold a request open, as its Chat events stream
-does, so following the Work stream is possible; it is not done yet, and the
-window cadence stands until it is.
+cannot be applied (a settled attempt, an attempt or turn the view does not hold,
+a missing body), when the stream fails, and on returning to the foreground. A
+Code turn is followed through its operation events after a cursor, with the
+provider text inline. The phone asks for a live answer, which the host keeps
+open and sends each frame on as it is journaled; an older host answers at once
+with at most 100 frames or, when no frame follows the cursor yet and the turn
+still runs, waits for the next one (at most five seconds), and is then asked
+again (see [Host protocol](host-protocol.md#operation-events)). The reply grows
+from the frames and the conversation window is read again only when a frame
+changed something the frames do not carry (a tool step, an approval, changed
+files), when a reply frame arrives without its text (the reply then stops
+growing from frames for that turn, since what follows no longer extends the
+whole reply, and each later reply frame asks for a read), when the turn ends,
+when the host answers 409 (the replay cannot continue), and on returning to the
+foreground; a host without the route is read on the window cadence as before.
+
+A Work turn is followed over the live stream the desktop window reads ([Host
+protocol](host-protocol.md#work-turn-stream)). The newest window names the frame
+its turns are current to (`liveCursor`), and the phone holds its turns together
+with that place. A frame is put on them only when it is the next one, and moves
+the place. A read that started before the newest frame landed replaces the turns
+only when its own place is not older, so it cannot take back words already
+shown; one that started later is taken as it is. The place is forgotten when the
+stream breaks, when the host answers `snapshot-required`, when a frame is
+missing or is about a turn the phone lacks, and on a new connection, since a
+host that started again counts anew: the turns are then read again and the
+stream starts from that read. A host without the stream or the window read is
+read on the window cadence, newest window only.
+
+The stream stays open between turns, since a turn can start from the queue or on
+another device, and only while the thread's screen is in front. A screen that
+another one covers follows no Work or Code turn and reads none on a timer; it
+goes on from the frame it reached, or from a new read, when it is in front
+again. While no turn runs, a host that gives the phone no stream, or none that
+says anything, is asked ever less often, up to five minutes apart, until a turn
+starts on the phone.
+
+What no frame carries, and what a broken stream may have missed, is read from
+the last three turns alone, falling back to the window when they no longer reach
+the turns held or lack one that was running. They are read every six seconds
+while a turn runs, for its subagents and what Strict kept from it, and two
+seconds after a frame or a read says a turn settled, for a queued message the
+host has started by then. Those two facts about a running turn are taken also
+from a read whose words the frames have overtaken. Either way the turns the
+phone already shows are kept when they read the same (everything a row draws is
+compared, including tool-step status and tasks).
 
 ## Settings reads
 

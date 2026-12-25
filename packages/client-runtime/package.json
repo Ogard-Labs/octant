@@ -45,6 +45,7 @@
     "./thread-move-request-client": "./src/threadMoveRequestClient.ts",
     "./work-thread-client": "./src/workThreadClient.ts",
     "./work-turn-client": "./src/workTurnClient.ts",
+    "./work-turn-stream-frames": "./src/workTurnStreamFrames.ts",
     "./typed-claim": "./src/typedClaim.ts",
     "./typed-composer-text": "./src/typedComposerText.ts",
     "./context-client": "./src/contextClient.ts",

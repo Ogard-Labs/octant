@@ -1302,6 +1302,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     };
     const codeRoutes = createCodeRouteHandler({
       service: routeCodeService,
+      retainReads: (windowId) => codeProjectAccess.retainReads(windowId),
       forgeAccounts: deps.forgeAccounts,
       readPositions: (mode) => deps.threadReadPositionService.positions(mode),
       answeredElsewhere: deps.answeredElsewhere,

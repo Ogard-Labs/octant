@@ -1549,6 +1549,8 @@ export interface CodeOperationRuntime {
     limit: number,
     signal?: AbortSignal,
   ): Promise<readonly import("@octant/contracts").CodeOperationEventFrame[]>;
+  /** Whether a read of this operation waits for its next frame; see `CodeOperationService`. */
+  readonly holdsRead?: CodeOperationService["holdsRead"];
   readRepositoryTestStatus(
     windowId: WindowId,
     threadId: CodeThreadId,
@@ -3707,6 +3709,7 @@ export function createCodeOperationRuntime(
     },
     subscribe: (windowId, threadId, operationId, afterCursor, limit, signal) =>
       service.subscribe(windowId, threadId, operationId, afterCursor, limit, signal),
+    holdsRead: (operationId) => service.holdsRead(operationId),
     readRepositoryTestStatus: (windowId, threadId, checkoutId) =>
       service.readRepositoryTestStatus(windowId, threadId, checkoutId),
     createReviewFinding: (windowId, input, admissionCurrent, actor) =>

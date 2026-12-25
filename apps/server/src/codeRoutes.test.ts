@@ -3,6 +3,7 @@ import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import { codeLanguageReferencesFixture } from "./code/codeLanguageReferencesTestFixtures";
 import {
+  HELD_STREAM_MEDIA_TYPE,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceContentId,
   decodeCodeThread,
@@ -17,6 +18,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal, resolveLocalWindowPrincipal } from "./clientPrincipal";
 import type { HubGrant } from "@octant/contracts";
+import { MAX_HELD_STREAM_BLANK_LINES } from "./heldStream";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
@@ -3573,6 +3575,322 @@ describe("Code routes", () => {
     expect(readOperationContents).toHaveBeenCalledTimes(2);
     expect(lines).toHaveLength(65);
     expect(lines.every((line) => JSON.parse(line).displayText === "x")).toBe(true);
+  });
+
+  describe("live operation events", () => {
+    const eventsPath = `/api/code/threads/${threadId}/operations/${operationId}/events`;
+    const live = (query = "afterCursor=0", init: RequestInit = {}) =>
+      request(`${eventsPath}?${query}`, {
+        ...init,
+        headers: { accept: HELD_STREAM_MEDIA_TYPE },
+      });
+    const frame = (cursor: number, event: Record<string, unknown>) =>
+      ({ threadId, operationId, cursor, occurredAt: now, event }) as CodeOperationEventFrame;
+    const words = (cursor: number) =>
+      frame(cursor, {
+        kind: "provider-content",
+        channel: "message",
+        content: { contentId, digest, byteLength: 4 },
+      });
+
+    /** A journal the test writes to, read the way the operation service reads it. */
+    function runningOperation() {
+      const journal: CodeOperationEventFrame[] = [];
+      const waiting = new Set<() => void>();
+      const state = { held: true, refuses: undefined as unknown, waits: 0 };
+      const subscribeOperation = vi.fn(async function* (
+        _windowId: unknown,
+        _threadId: unknown,
+        _operationId: unknown,
+        afterCursor: number,
+        signal?: AbortSignal,
+      ) {
+        const after = () => journal.filter((each) => each.cursor > afterCursor).slice(0, 100);
+        if (state.refuses !== undefined) throw state.refuses;
+        if (after().length === 0 && signal !== undefined && state.held && !signal.aborted) {
+          state.waits += 1;
+          await new Promise<void>((resolve) => {
+            const end = () => {
+              waiting.delete(end);
+              signal.removeEventListener("abort", end);
+              resolve();
+            };
+            waiting.add(end);
+            signal.addEventListener("abort", end, { once: true });
+          });
+        }
+        yield* after();
+      });
+      const wake = () => {
+        for (const end of waiting) end();
+      };
+      return {
+        state,
+        waiting,
+        write(...frames: ReadonlyArray<CodeOperationEventFrame>) {
+          journal.push(...frames);
+          wake();
+        },
+        /** The host's own wait ran out with nothing journaled. */
+        quietFor5Seconds: wake,
+        overrides: {
+          subscribeOperation,
+          holdsOperationRead: () => state.held,
+          readOperationContents: async (
+            _windowId: unknown,
+            input: { readonly items: ReadonlyArray<Record<string, unknown>> },
+          ) => ({ threadId, items: input.items.map((item) => ({ ...item, text: "word" })) }),
+        },
+      };
+    }
+
+    function reader(response: Response | undefined) {
+      const chunks = response!.body!.getReader();
+      const decoder = new TextDecoder();
+      return {
+        next: async () => {
+          const { done, value } = await chunks.read();
+          return done ? undefined : decoder.decode(value);
+        },
+        cancel: () => chunks.cancel(),
+      };
+    }
+    const lines = (chunk: string | undefined) =>
+      (chunk ?? "")
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line) as { cursor: number; displayText?: string });
+
+    it("sends each frame as it is journaled, with its text, while the turn runs", async () => {
+      const operation = runningOperation();
+      operation.write(words(1));
+      const response = await routeFixture(operation.overrides)(live());
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get("content-type")).toBe("application/x-ndjson");
+      const body = reader(response);
+
+      expect(lines(await body.next())).toEqual([
+        expect.objectContaining({ cursor: 1, displayText: "word" }),
+      ]);
+      const next = body.next();
+      await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+      operation.write(words(2));
+      expect(lines(await next)).toEqual([
+        expect.objectContaining({ cursor: 2, displayText: "word" }),
+      ]);
+      await body.cancel();
+    });
+
+    it("goes on past the running result a turn's start journals, and ends after the frame that ended it", async () => {
+      const operation = runningOperation();
+      operation.write(
+        frame(1, {
+          kind: "operation-result",
+          result: {
+            kind: "provider-turn-state",
+            operationId,
+            state: "running",
+          },
+        }),
+      );
+      const body = reader(await routeFixture(operation.overrides)(live()));
+      expect(lines(await body.next())).toHaveLength(1);
+
+      const next = body.next();
+      await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+      operation.write(words(2), frame(3, { kind: "operation-state", state: "completed" }));
+      expect(lines(await next).map(({ cursor }) => cursor)).toEqual([2, 3]);
+      await expect(body.next()).resolves.toBeUndefined();
+      expect(operation.waiting.size).toBe(0);
+    });
+
+    it("sends a blank line for a wait that brought nothing, and opens at once on a quiet turn", async () => {
+      const operation = runningOperation();
+      const body = reader(await routeFixture(operation.overrides)(live()));
+      await expect(body.next()).resolves.toBe("\n");
+
+      const beat = body.next();
+      await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+      operation.quietFor5Seconds();
+      await expect(beat).resolves.toBe("\n");
+
+      const next = body.next();
+      await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+      operation.write(words(1));
+      expect(lines(await next)).toHaveLength(1);
+      await body.cancel();
+    });
+
+    it("ends after five quiet minutes, and lets a reader's newer streams replace its oldest", async () => {
+      const operation = runningOperation();
+      const route = routeFixture(operation.overrides);
+      const body = reader(await route(live()));
+      // The opening line counts among them.
+      for (let line = 1; line < MAX_HELD_STREAM_BLANK_LINES; line += 1) {
+        await body.next();
+        await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+        operation.quietFor5Seconds();
+      }
+      await expect(body.next()).resolves.toBe("\n");
+      await expect(body.next()).resolves.toBeUndefined();
+      expect(operation.waiting.size).toBe(0);
+
+      const streams = [];
+      for (let attempt = 0; attempt < 3; attempt += 1) streams.push(reader(await route(live())));
+      for (const each of streams.slice(1)) await expect(each.next()).resolves.toBe("\n");
+      await streams[0]?.next();
+      await expect(streams[0]?.next()).resolves.toBeUndefined();
+      await vi.waitFor(() => expect(operation.waiting.size).toBe(2));
+      for (const each of streams) await each.cancel();
+    });
+
+    it("ends when no turn holds the operation any more, after what was journaled last", async () => {
+      const operation = runningOperation();
+      const body = reader(await routeFixture(operation.overrides)(live()));
+      await body.next();
+      const next = body.next();
+      await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+      operation.state.held = false;
+      operation.write(words(1));
+      expect(lines(await next)).toHaveLength(1);
+      await expect(body.next()).resolves.toBeUndefined();
+    });
+
+    it("ends after 1,000 frames, so the reader opens it again from its cursor", async () => {
+      const operation = runningOperation();
+      operation.write(...Array.from({ length: 1_050 }, (_, index) => words(index + 1)));
+      const response = await routeFixture(operation.overrides)(live());
+      const all = lines(await response?.text());
+      expect(all).toHaveLength(1_000);
+      expect(all.at(-1)?.cursor).toBe(1_000);
+      expect(operation.waiting.size).toBe(0);
+    });
+
+    it("answers a refusal and a cursor gap with their status, before any stream", async () => {
+      const refused = runningOperation();
+      refused.state.refuses = Object.assign(new Error("refused"), {
+        failure: { category: "unauthorized", message: "Code request is unauthorized." },
+      });
+      expect((await routeFixture(refused.overrides)(live()))?.status).toBe(401);
+
+      const gap = runningOperation();
+      gap.write(words(3));
+      expect((await routeFixture(gap.overrides)(live()))?.status).toBe(409);
+      expect((await routeFixture(gap.overrides)(live("afterCursor=x")))?.status).toBe(400);
+    });
+
+    it("ends when a read refuses in the middle of the stream", async () => {
+      const operation = runningOperation();
+      operation.write(words(1));
+      const body = reader(await routeFixture(operation.overrides)(live()));
+      await body.next();
+      const next = body.next();
+      await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+      operation.state.refuses = new Error("no longer allowed");
+      operation.quietFor5Seconds();
+      // The wait that was under way still answers; the read after it is refused.
+      await expect(next).resolves.toBe("\n");
+      await expect(body.next()).resolves.toBeUndefined();
+    });
+
+    it("stops when the window that asked no longer holds its authority", async () => {
+      const store = new WindowAuthorityStore();
+      store.register({ windowId, capability, now: 0 });
+      const operation = runningOperation();
+      operation.write(words(1));
+      const route = routeFixture(
+        operation.overrides,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { store, now: () => 1 },
+      );
+      const body = reader(await route(live()));
+      await body.next();
+      const next = body.next();
+      await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+      store.revoke(windowId);
+      // The read that was waiting finds the frame, and its reader may not have it.
+      operation.write(words(2));
+      await expect(next).resolves.toBeUndefined();
+    });
+
+    it.each(["the reader cancels the body", "the request is aborted"])(
+      "leaves nothing waiting when %s",
+      async (how) => {
+        const operation = runningOperation();
+        const abort = new AbortController();
+        const asked = live("afterCursor=0", { signal: abort.signal });
+        const body = reader(await routeFixture(operation.overrides)(asked));
+        await body.next();
+        const next = body.next();
+        await vi.waitFor(() => expect(operation.waiting.size).toBe(1));
+
+        if (how === "the request is aborted") abort.abort();
+        else await body.cancel();
+
+        await expect(next).resolves.toBeUndefined();
+        await vi.waitFor(() => expect(operation.waiting.size).toBe(0));
+        const waits = operation.state.waits;
+        operation.write(words(1));
+        await Promise.resolve();
+        expect(operation.state.waits).toBe(waits);
+      },
+    );
+
+    it("answers a reader that does not ask for the stream as before, in one batch", async () => {
+      const operation = runningOperation();
+      operation.write(words(1), words(2));
+      const route = routeFixture(operation.overrides);
+      for (const accept of [undefined, "application/x-ndjson", `${HELD_STREAM_MEDIA_TYPE};q=0`]) {
+        const response = await route(
+          request(`${eventsPath}?afterCursor=0`, {
+            headers: accept === undefined ? {} : { accept },
+          }),
+        );
+        expect(lines(await response?.text())).toHaveLength(2);
+      }
+      expect(operation.state.waits).toBe(0);
+    });
+
+    it("answers one batch when the service cannot say whether a turn still runs", async () => {
+      const operation = runningOperation();
+      operation.write(words(1));
+      const { holdsOperationRead: _held, ...overrides } = operation.overrides;
+      const response = await routeFixture(overrides)(live());
+      expect(lines(await response?.text())).toHaveLength(1);
+    });
+
+    it("takes its name beside another type, and keeps approval answers to who asked for them", async () => {
+      const operation = runningOperation();
+      operation.state.held = false;
+      operation.write(
+        frame(1, {
+          kind: "approval-requested",
+          approvalId: "00000000-0000-4000-8000-0000000009e1",
+          action: "provider-tool",
+          summary: "Edit src/a.ts",
+          answers: { reason: true, session: "offered" },
+        }),
+      );
+      const route = routeFixture(operation.overrides);
+      const read = async (query: string) => {
+        const response = await route(
+          request(`${eventsPath}?afterCursor=0${query}`, {
+            headers: {
+              accept: `application/x-ndjson, ${HELD_STREAM_MEDIA_TYPE}`,
+            },
+          }),
+        );
+        // Only the live answer is marked so.
+        expect(response?.headers.get("cache-control")).toBe("no-store");
+        return JSON.parse((await response?.text()) ?? "") as { event: Record<string, unknown> };
+      };
+      expect((await read("")).event).not.toHaveProperty("answers");
+      expect((await read("&reads=approval-answers")).event).toHaveProperty("answers");
+    });
   });
 
   it("reads a versioned paginated conversation through authenticated thread authority", async () => {

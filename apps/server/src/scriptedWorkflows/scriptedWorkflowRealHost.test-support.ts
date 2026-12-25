@@ -127,6 +127,8 @@ export interface FixtureRequest {
 
 export type FixtureReply =
   | { readonly kind: "text"; readonly text: string }
+  /** A reply written piece by piece, each sent when the test hands it over. */
+  | { readonly kind: "stream"; readonly pieces: AsyncIterable<string> }
   | { readonly kind: "tool"; readonly name: string; readonly arguments: Record<string, unknown> }
   /** Holds the response until the test releases it, or the provider closes. */
   | { readonly kind: "hold"; readonly release: Promise<FixtureReply> };
@@ -218,6 +220,19 @@ export async function startFixtureProvider(): Promise<FixtureProvider> {
           while (reply.kind === "hold") reply = await reply.release;
           if (abandoned.has(response)) return;
           open.delete(response);
+        }
+        if (reply.kind === "stream") {
+          response.setHeader("content-type", "application/x-ndjson");
+          const line = (content: string, done: boolean) =>
+            `${JSON.stringify({
+              model: FIXTURE_MODEL,
+              message: { role: "assistant", content },
+              done,
+              ...(done ? { done_reason: "stop" } : {}),
+            })}\n`;
+          for await (const piece of reply.pieces) response.write(line(piece, false));
+          response.end(line("", true));
+          return;
         }
         const message =
           reply.kind === "text"

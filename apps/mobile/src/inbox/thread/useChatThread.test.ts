@@ -223,6 +223,38 @@ it("keeps a pending Chat pick distinct from the host's settings when its sheet r
   act(() => root.unmount());
 });
 
+it("ends the event loop's wait when a reply starts, and only then", async () => {
+  runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: view("first"), hasEarlier: false });
+  const { root, latest, mount } = render();
+  await mount();
+  const read = () => act(async () => void (await latest.current?.refresh()));
+  await read();
+  const loop = runtimeMocks.runChatEventLoop.mock.lastCall?.[0] as {
+    readonly onRest: (wake: () => void) => () => void;
+  };
+  const wake = vi.fn();
+  const over = loop.onRest(wake);
+  await read();
+  expect(wake).not.toHaveBeenCalled();
+  // One parked at a usage limit writes nothing until its reset.
+  runtimeMocks.latestActiveChatAttempt.mockReturnValue({
+    id: "a",
+    outcome: "waiting",
+    usageLimit: {},
+  });
+  await read();
+  expect(wake).not.toHaveBeenCalled();
+  runtimeMocks.latestActiveChatAttempt.mockReturnValue({ id: "a", outcome: "queued" });
+  await read();
+  await read();
+  expect(wake).toHaveBeenCalledTimes(1);
+  over();
+  runtimeMocks.latestActiveChatAttempt.mockReturnValue({ id: "b", outcome: "queued" });
+  await read();
+  expect(wake).toHaveBeenCalledTimes(1);
+  act(() => root.unmount());
+});
+
 it("pages earlier until a search hit's turn older than the newest window is on the phone", async () => {
   const join = newestWindowJoinedOnto(view("e", "f"), true);
   runtimeMocks.loadMobileChatTail.mockImplementation(
@@ -319,6 +351,46 @@ it("keeps a page loaded with Load earlier while a newest-window read from the st
   expect(next?.turns.map((turn) => turn.id)).toEqual(["a", "b", "c", "d", "e"]);
   expect(latest.current?.hasEarlier).toBe(false);
   act(() => root.unmount());
+});
+
+it("keeps words its stream brought when an older window lands after them", async () => {
+  runtimeMocks.loadMobileChatTail.mockResolvedValueOnce({ view: view("a"), hasEarlier: false });
+  const { latest, mount, root } = render();
+  await mount();
+  await act(async () => void (await latest.current?.refresh()));
+  let answer: (tail: unknown) => void = () => undefined;
+  runtimeMocks.loadMobileChatTail.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  let refreshed: Promise<unknown> | undefined;
+  await act(async () => {
+    refreshed = latest.current?.refresh({ quiet: true });
+  });
+  const loop = runtimeMocks.runChatEventLoop.mock.lastCall?.[0] as {
+    readonly onView: (next: unknown) => void;
+  };
+  await act(async () => loop.onView({ ...view("a", "b"), lastSequence: 5 }));
+
+  await act(async () => {
+    answer({ view: { ...view("a"), lastSequence: 4 }, hasEarlier: false });
+    await refreshed;
+  });
+  expect(latest.current?.view).toMatchObject({
+    lastSequence: 5,
+    turns: [{ id: "a" }, { id: "b" }],
+  });
+
+  // One that holds them, and more, is shown.
+  runtimeMocks.loadMobileChatTail.mockResolvedValueOnce({
+    view: { ...view("a", "b", "c"), lastSequence: 6 },
+    hasEarlier: false,
+  });
+  await act(async () => void (await latest.current?.refresh({ quiet: true })));
+  expect(latest.current?.view?.lastSequence).toBe(6);
+  await act(async () => root.unmount());
 });
 
 it("draws the last Chat turns immediately and waits for a fresh answer before following", async () => {

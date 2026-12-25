@@ -1,6 +1,7 @@
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import { describe, expect, it, vi } from "vitest";
 import {
+  HELD_STREAM_MEDIA_TYPE,
   REMOTE_SERVER_PROXY_RELAYED,
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
   SPEECH_SYNTHESIS_MAX_AUDIO_BYTES,
@@ -1855,6 +1856,49 @@ describe("remote route policy", () => {
     answer = () => new Response(body, { headers: { "content-type": "application/octet-stream" } });
     const declared = await fixture.route(request("/api/host/resources", { headers }));
     expect((await declared.arrayBuffer()).byteLength).toBe(4_096);
+  });
+
+  it.each([
+    ["a Work thread's turns", "/api/work/turns/stream/thread-1?afterSequence=0"],
+    ["a Code operation's events", "/api/code/threads/t/operations/o/events?afterCursor=0"],
+    ["a Chat thread's events", "/api/chat/threads/t/events?afterSequence=0"],
+  ])("hands a paired device the frames of %s as they are written", async (_feed, path) => {
+    let write: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const ended = vi.fn();
+    const asked: Array<string | null> = [];
+    const fixture = handler({
+      policy: policy({ maxResponseBytes: 8 }),
+      authenticatedProduct: async (product) => {
+        asked.push(product.headers.get("accept"));
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: (controller) => {
+              write = controller;
+            },
+            cancel: ended,
+          }),
+          { headers: { "content-type": "application/x-ndjson" } },
+        );
+      },
+    });
+    const accept = `application/x-ndjson, ${HELD_STREAM_MEDIA_TYPE}`;
+    const response = await fixture.route(
+      request(path, { headers: { origin, "sec-fetch-site": "same-origin", accept } }),
+    );
+    expect(response.status).toBe(200);
+    // What the reader asked for reaches the route that answers it.
+    expect(asked).toEqual([accept]);
+
+    const body = response.body!.getReader();
+    const encoder = new TextEncoder();
+    for (const line of ['{"sequence":1}\n', "\n", '{"sequence":2}\n']) {
+      // The body is still open: each line arrives before the next is written.
+      write?.enqueue(encoder.encode(line));
+      const { value } = await body.read();
+      expect(new TextDecoder().decode(value)).toBe(line);
+    }
+    await body.cancel();
+    expect(ended).toHaveBeenCalledOnce();
   });
 
   it("applies an exact product route's response budget and keeps the listener default when none is declared", async () => {
