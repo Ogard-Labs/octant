@@ -155,13 +155,6 @@ interface AggregateEventRow {
   readonly global_sequence: number;
 }
 
-interface AggregateHeadRow {
-  readonly aggregate_type: string;
-  readonly aggregate_id: string;
-  readonly aggregate_version: number;
-  readonly last_sequence: number;
-}
-
 export function databaseStatus(input: RecoveryInput): DatabaseStatus {
   return inspectDatabase(input).status;
 }
@@ -214,86 +207,8 @@ function inspectDatabase(input: RecoveryInput): {
     issues.push({ kind: "journal-incompatible", reason: compatibility.issue.reason });
   }
 
-  const events =
-    verifiedAggregateCount !== undefined
-      ? []
-      : (input.connection
-          .prepare(`
-      SELECT aggregate_type, aggregate_id, aggregate_version, global_sequence
-      FROM event_journal
-      ORDER BY aggregate_type, aggregate_id, global_sequence
-    `)
-          .all() as ReadonlyArray<AggregateEventRow>);
-  const journalHeads = new Map<
-    string,
-    {
-      readonly aggregateType: string;
-      readonly aggregateId: string;
-      readonly aggregateVersion: number;
-      readonly globalSequence: number;
-    }
-  >();
-  let previousAggregateKey: string | undefined;
-  let expectedVersion = 1;
-  for (const event of events) {
-    const aggregateKey = aggregateKeyFor(event.aggregate_type, event.aggregate_id);
-    if (aggregateKey !== previousAggregateKey) expectedVersion = 1;
-    if (event.aggregate_version !== expectedVersion) {
-      issues.push({
-        kind: "aggregate-version-gap",
-        aggregateType: event.aggregate_type,
-        expectedVersion,
-        actualVersion: event.aggregate_version,
-      });
-    }
-    expectedVersion = event.aggregate_version + 1;
-    previousAggregateKey = aggregateKey;
-
-    const currentHead = journalHeads.get(aggregateKey);
-    if (currentHead === undefined || event.aggregate_version > currentHead.aggregateVersion) {
-      journalHeads.set(aggregateKey, {
-        aggregateType: event.aggregate_type,
-        aggregateId: event.aggregate_id,
-        aggregateVersion: event.aggregate_version,
-        globalSequence: event.global_sequence,
-      });
-    }
-  }
-
-  const storedHeads =
-    verifiedAggregateCount !== undefined
-      ? []
-      : (input.connection
-          .prepare(`
-      SELECT aggregate_type, aggregate_id, aggregate_version, last_sequence
-      FROM aggregate_heads
-      ORDER BY aggregate_type, aggregate_id
-    `)
-          .all() as ReadonlyArray<AggregateHeadRow>);
-  const storedHeadsByKey = new Map(
-    storedHeads.map((head) => [aggregateKeyFor(head.aggregate_type, head.aggregate_id), head]),
-  );
-  for (const [aggregateKey, journalHead] of journalHeads) {
-    const storedHead = storedHeadsByKey.get(aggregateKey);
-    if (
-      storedHead === undefined ||
-      storedHead.aggregate_version !== journalHead.aggregateVersion ||
-      storedHead.last_sequence !== journalHead.globalSequence
-    ) {
-      issues.push({
-        kind: "aggregate-head-mismatch",
-        aggregateType: journalHead.aggregateType,
-        journalVersion: journalHead.aggregateVersion,
-        headVersion: storedHead?.aggregate_version ?? null,
-        journalSequence: journalHead.globalSequence,
-        headSequence: storedHead?.last_sequence ?? null,
-      });
-    }
-    storedHeadsByKey.delete(aggregateKey);
-  }
-  for (const orphan of storedHeadsByKey.values()) {
-    issues.push({ kind: "aggregate-head-orphan", aggregateType: orphan.aggregate_type });
-  }
+  const aggregateCount =
+    verifiedAggregateCount ?? inspectAggregateHistory(input.connection, issues);
 
   const quarantineRows = input.connection
     .prepare(
@@ -368,7 +283,7 @@ function inspectDatabase(input: RecoveryInput): {
     status: {
       migrationVersion,
       journalHead,
-      aggregateCount: verifiedAggregateCount ?? journalHeads.size,
+      aggregateCount,
       projections,
       quarantineCount,
       integrity: integrityOk ? "ok" : "failed",
@@ -383,6 +298,92 @@ function inspectDatabase(input: RecoveryInput): {
     },
     issues,
   };
+}
+
+/**
+ * Keep the full walk in SQLite. Only damaged rows cross into the host, and
+ * the check does not retain two maps of aggregate IDs during a cold start.
+ * Version gaps follow commit order. The head must match the row with the
+ * highest version even if those versions were committed out of order.
+ */
+function inspectAggregateHistory(
+  connection: SqliteConnection,
+  issues: DatabaseVerificationIssue[],
+): number {
+  const gaps = connection
+    .prepare(`
+    SELECT aggregate_type, expected, aggregate_version FROM (
+      SELECT aggregate_type, aggregate_version, 1 + lag(aggregate_version, 1, 0) OVER (
+        PARTITION BY aggregate_type, aggregate_id ORDER BY global_sequence
+      ) AS expected
+      FROM event_journal
+    ) WHERE aggregate_version <> expected
+  `)
+    .all() as ReadonlyArray<{
+    readonly aggregate_type: string;
+    readonly expected: number;
+    readonly aggregate_version: number;
+  }>;
+  for (const gap of gaps) {
+    issues.push({
+      kind: "aggregate-version-gap",
+      aggregateType: gap.aggregate_type,
+      expectedVersion: gap.expected,
+      actualVersion: gap.aggregate_version,
+    });
+  }
+
+  // The unique (type, id, version) key makes the latest version unambiguous.
+  const mismatches = connection
+    .prepare(`
+    WITH latest AS (
+      SELECT aggregate_type, aggregate_id, max(aggregate_version) AS aggregate_version
+      FROM event_journal GROUP BY aggregate_type, aggregate_id
+    )
+    SELECT event.aggregate_type, event.aggregate_version, event.global_sequence,
+           head.aggregate_version AS head_version, head.last_sequence
+    FROM latest
+    JOIN event_journal AS event USING (aggregate_type, aggregate_id, aggregate_version)
+    LEFT JOIN aggregate_heads AS head USING (aggregate_type, aggregate_id)
+    WHERE head.aggregate_version IS NOT event.aggregate_version
+       OR head.last_sequence IS NOT event.global_sequence
+  `)
+    .all() as ReadonlyArray<{
+    readonly aggregate_type: string;
+    readonly aggregate_version: number;
+    readonly global_sequence: number;
+    readonly head_version: number | null;
+    readonly last_sequence: number | null;
+  }>;
+  let missing = 0;
+  for (const row of mismatches) {
+    if (row.head_version === null) missing++;
+    issues.push({
+      kind: "aggregate-head-mismatch",
+      aggregateType: row.aggregate_type,
+      journalVersion: row.aggregate_version,
+      headVersion: row.head_version,
+      journalSequence: row.global_sequence,
+      headSequence: row.last_sequence,
+    });
+  }
+
+  const orphans = connection
+    .prepare(`
+    SELECT aggregate_type FROM aggregate_heads AS head
+    WHERE NOT EXISTS (
+      SELECT 1 FROM event_journal AS event
+      WHERE event.aggregate_type = head.aggregate_type AND event.aggregate_id = head.aggregate_id
+    )
+  `)
+    .all() as ReadonlyArray<{ readonly aggregate_type: string }>;
+  for (const orphan of orphans) {
+    issues.push({ kind: "aggregate-head-orphan", aggregateType: orphan.aggregate_type });
+  }
+  const stored = numberValue(
+    connection.prepare("SELECT count(*) AS value FROM aggregate_heads").get(),
+  );
+  return stored + missing - orphans.length;
 }
 
 /**
@@ -605,10 +606,6 @@ function orderByDependencies(projections: ReadonlyArray<Projection>): ReadonlyAr
 
 function numberValue(row: unknown): number {
   return (row as { readonly value: number }).value;
-}
-
-function aggregateKeyFor(aggregateType: string, aggregateId: string): string {
-  return JSON.stringify([aggregateType, aggregateId]);
 }
 
 function classifyState(input: {

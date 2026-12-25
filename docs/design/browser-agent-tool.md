@@ -2105,6 +2105,23 @@ hold either way.
 
 ## Verification
 
+- `bun scripts/smoke-packaged-chromium.ts` stages the server's Playwright
+  package outside the checkout with an empty browser cache and no system
+  browser candidates. The first visual preview downloads and runs the pinned
+  shell. A new process renders another preview with downloads disabled. The
+  paired Canvas job also runs the connector fixture against that same cache.
+  The script removes the temporary package and browser after the checks.
+- The provider checks are opt-in. Each makes one live request per mode
+  with the installed, signed-in CLI in a temporary Project. They exercise
+  the HTML tool and import its reply in memory. They do not exercise the
+  browser, the saved thread or a physical phone. Run from the repository root
+  with either of the following commands.
+
+  ```sh
+  OCTANT_CODEX_VISUAL_SMOKE_BINARY="$(command -v codex)" bun run --cwd apps/server test:evidence src/providers/codexVisualSmoke.integration.test.ts
+  OCTANT_CLAUDE_VISUAL_SMOKE=1 OCTANT_CLAUDE_SMOKE_BINARY="$(command -v claude)" bun run --cwd apps/server test:evidence src/providers/claudeVisualSmoke.integration.test.ts
+  ```
+
 - `apps/server/src/browser/browserAgentTool.smoke.test.ts` drives the tool,
   the server's service, and a real headless Chromium on a local page.
 - `apps/desktop/src/browserSurfaceHost.realPage.test.ts` drives the desktop

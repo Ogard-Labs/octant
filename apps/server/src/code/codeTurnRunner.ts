@@ -51,7 +51,7 @@ import {
 } from "@octant/domain/guardrail-policy";
 import { summarizeStepArgument } from "@octant/domain/live-turn-policy";
 import type { RuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
-import { Effect, Fiber, Schema, Scope, Stream } from "effect";
+import { Duration, Effect, Fiber, Schema, Scope, Stream } from "effect";
 import type {
   ProviderAcquireInput,
   ProviderConnection,
@@ -74,10 +74,9 @@ import { recordedToolSet, type TurnToolEffects } from "../toolEffects/toolEffect
 import {
   isTerminalTurnEvent,
   observeCompletedTurn,
-  subscribeThenSend,
   type TurnCompletionObserver,
-  waitForTurnStop,
 } from "../providers/providerEventDelivery";
+import { makeTurnInterrupt, TurnBoundary } from "../providers/turnBoundary";
 import {
   AnsweredRequests,
   countsTowardTurnEventBudget,
@@ -283,7 +282,16 @@ export interface CodeTurnEvent {
   readonly nativeAnchor?: string;
 }
 
+/** The live command, shutdown and runner share these calls for this turn only. */
+export interface CodeTurnSession {
+  readonly settling: boolean;
+  readonly connection: ProviderConnection;
+  readonly interrupt: Effect.Effect<void>;
+  readonly stop: Effect.Effect<void, ProviderFailure>;
+}
+
 export interface CodeTurnRunnerInput {
+  readonly onProviderAcquired?: (session: CodeTurnSession) => void;
   readonly thread: CodeThread;
   readonly sessionId: ProviderRuntimeEvent["sessionId"];
   readonly checkoutRoot: string;
@@ -515,15 +523,13 @@ export class CodeTurnRunner {
       let responseText = "";
       const answeredToolRequests = new AnsweredRequests();
 
-      // The outcome write must survive losing the settlement race: after a
-      // cancel, the abort path and the provider's own interrupted event both
-      // reach here within milliseconds, and the one that claims `outcome`
-      // first is the loser that `raceFirst` interrupts. If its write can be
-      // interrupted, the turn ends without a terminal frame.
+      const boundary = new TurnBoundary(input.signal);
+      // Keep a claimed journal write intact through outer scope interruption.
       const persistOutcome = (next: CodeTurnOutcome, failure?: CodeTurnFailure) =>
         Effect.uninterruptible(
           Effect.gen(function* () {
-            if (outcome === next) return;
+            if (outcome !== undefined) return;
+            boundary.beginSettlement();
             outcome = next;
             yield* input.persistOutcome(next, failure);
           }),
@@ -629,12 +635,22 @@ export class CodeTurnRunner {
         takesSteeredResults: input.harnessAutoReviewEnabled !== true,
       });
 
-      const cleanup = { stopped: false };
-      yield* Effect.addFinalizer(() =>
-        cleanup.stopped
-          ? Effect.void
-          : connection.stop(input.sessionId).pipe(Effect.catch(() => Effect.void)),
+      const interrupt = yield* makeTurnInterrupt(connection, input.sessionId);
+      // Only confirmed cleanup is reusable. Leave a failed stop retryable by
+      // the finalizer, even when a host shutdown attempted the first stop.
+      const stop = yield* Effect.cachedWithTTL(
+        Effect.suspend(() => connection.stop(input.sessionId)),
+        (exit) => (exit._tag === "Success" ? Duration.infinity : Duration.zero),
       );
+      yield* Effect.addFinalizer(() => stop.pipe(Effect.ignore));
+      input.onProviderAcquired?.({
+        connection,
+        interrupt,
+        stop,
+        get settling() {
+          return boundary.settling;
+        },
+      });
 
       if (input.signal?.aborted) {
         return yield* fail("interrupted", "Code turn was cancelled during provider acquisition.");
@@ -682,7 +698,7 @@ export class CodeTurnRunner {
       }
 
       if (input.signal?.aborted) {
-        yield* connection.interrupt(input.sessionId).pipe(Effect.catch(() => Effect.void));
+        yield* interrupt;
         return yield* fail("interrupted", "Code turn was cancelled before provider send.");
       }
 
@@ -696,24 +712,6 @@ export class CodeTurnRunner {
       const shareEventLoop = makeEventLoopShare();
       const compactions = new TurnCompactions();
       let loopState = INITIAL_TURN_LOOP_STATE;
-      if (stallAction === "notice" && idleLimitMs !== null) {
-        const noticedIdleMs = idleLimitMs;
-        yield* Effect.forkScoped(
-          idle.expired.pipe(
-            Effect.flatMap(() =>
-              input.onStallNotice === undefined
-                ? Effect.void
-                : input
-                    .onStallNotice({
-                      kind: "turn-stall-noticed",
-                      idleMs: noticedIdleMs,
-                      occurredAt: decodeTimestamp(clock()),
-                    })
-                    .pipe(Effect.catch(() => Effect.void)),
-            ),
-          ),
-        );
-      }
       const handleLoopOutcome = (loop: {
         readonly kind: "notice" | "stop";
         readonly toolName: string;
@@ -731,14 +729,14 @@ export class CodeTurnRunner {
             yield* input.onLoopNotice(notice).pipe(Effect.catch(() => Effect.void));
           }
           if (loop.kind === "stop") {
-            yield* connection.interrupt(input.sessionId).pipe(Effect.catch(() => Effect.void));
+            yield* interrupt;
             return yield* fail(
               "interrupted",
               `Stopped under Strict after ${toolName} ran ${loop.count} times in a row with the same input.`,
             );
           }
         });
-      const collected = yield* subscribeThenSend({
+      const collect = boundary.subscribeThenSend({
         connection,
         consume: (runtimeEvents) =>
           runtimeEvents.pipe(
@@ -755,6 +753,7 @@ export class CodeTurnRunner {
                 yield* idle.observe(event);
                 // Liveness only restarts the idle clock; nothing else sees it.
                 if (event.kind === "liveness") return;
+                if (isTerminalTurnEvent(event)) yield* boundary.acceptTerminal;
                 if (event.kind !== "tool-request") {
                   const loopCheck = observeTurnRuntimeEvent(loopState, event, { strict });
                   loopState = loopCheck.next;
@@ -777,9 +776,7 @@ export class CodeTurnRunner {
                   if (
                     outsideContentMarks.watch(String(input.thread.id), event).status === "refused"
                   ) {
-                    yield* connection
-                      .interrupt(input.sessionId)
-                      .pipe(Effect.catch(() => Effect.void));
+                    yield* interrupt;
                     return yield* fail("failed", RUNTIME_OUTSIDE_CONTENT_REFUSAL);
                   }
                   return;
@@ -790,9 +787,7 @@ export class CodeTurnRunner {
                   // start before it is the transcript's record of the call.
                   const marked = outsideContentMarks.mark(String(input.thread.id), event);
                   if (marked.status === "refused") {
-                    yield* connection
-                      .interrupt(input.sessionId)
-                      .pipe(Effect.catch(() => Effect.void));
+                    yield* interrupt;
                     return yield* fail("failed", RUNTIME_OUTSIDE_CONTENT_REFUSAL);
                   }
                   // Under Strict the runtime's own reviewer, chosen for this
@@ -802,9 +797,7 @@ export class CodeTurnRunner {
                   // thread and the reviewer keeps answering, as it does in
                   // the provider's own app.
                   if (strict && input.harnessAutoReviewEnabled === true) {
-                    yield* connection
-                      .interrupt(input.sessionId)
-                      .pipe(Effect.catch(() => Effect.void));
+                    yield* interrupt;
                     return yield* fail("interrupted", RUNTIME_OUTSIDE_CONTENT_AUTO_REVIEW_STOP);
                   }
                   return;
@@ -828,9 +821,7 @@ export class CodeTurnRunner {
                 // stops a turn only under Strict; outside it a long turn
                 // keeps running, as the tool-step limit it follows says.
                 if (strict && handledEvents > maxEvents) {
-                  yield* connection
-                    .interrupt(input.sessionId)
-                    .pipe(Effect.catch(() => Effect.void));
+                  yield* interrupt;
                   return yield* fail("failed", "Code turn exceeded the bounded event budget.");
                 }
                 if (
@@ -846,9 +837,7 @@ export class CodeTurnRunner {
                       compactions.compacted,
                     ),
                   );
-                  yield* connection
-                    .interrupt(input.sessionId)
-                    .pipe(Effect.catch(() => Effect.void));
+                  yield* interrupt;
                   return yield* fail("failed", "Code turn exceeded its streamed output budget.");
                 }
 
@@ -1123,11 +1112,11 @@ export class CodeTurnRunner {
           ),
         send: Effect.gen(function* () {
           if (input.signal?.aborted) {
-            yield* connection.interrupt(input.sessionId).pipe(Effect.catch(() => Effect.void));
+            yield* interrupt;
             return yield* fail("interrupted", "Code turn was cancelled before provider send.");
           }
           if (input.inputsCurrent?.() === false) {
-            yield* connection.interrupt(input.sessionId).pipe(Effect.catch(() => Effect.void));
+            yield* interrupt;
             return yield* fail(
               "failed",
               "The original continuation inputs are no longer available. No prompt was sent.",
@@ -1176,50 +1165,47 @@ export class CodeTurnRunner {
           }
         }),
       });
-      input.liveTurn?.promptSent();
-
-      const awaitCollection = Fiber.join(collected).pipe(
-        Effect.catch((error) =>
-          isCodeTurnFailure(error) ? Effect.fail(error) : failForProvider(error, fail),
+      const result = yield* boundary.run({
+        execution: collect.pipe(
+          Effect.tap(() => Effect.sync(() => input.liveTurn?.promptSent())),
+          Effect.flatMap(Fiber.join),
+          Effect.catch((error) =>
+            isCodeTurnFailure(error) ? Effect.fail(error) : failForProvider(error, fail),
+          ),
         ),
-      );
-      // A cancel asks the runtime to stop once, here, and the turn ends when
-      // the runtime answers. Until then what the runtime sends is still this
-      // turn's, and its own terminal event settles it. Ending the turn on the
-      // next event instead asked again and waited again on every event, so a
-      // runtime that never answered held its later completion out of reach.
-      const waitForAbort = Effect.gen(function* () {
-        if (input.signal === undefined) return yield* Effect.never;
-        if (!input.signal.aborted) {
-          yield* waitForTurnStop(input.signal);
-          yield* Effect.yieldNow;
-        }
-        yield* connection.interrupt(input.sessionId).pipe(Effect.catch(() => Effect.void));
-        return yield* fail("interrupted", "Code turn was cancelled.");
+        expired: idle.expired,
+        stallAction,
+        onStall: () =>
+          input.onStallNotice === undefined || idleLimitMs === null
+            ? Effect.void
+            : input
+                .onStallNotice({
+                  kind: "turn-stall-noticed",
+                  idleMs: idleLimitMs,
+                  occurredAt: decodeTimestamp(clock()),
+                })
+                .pipe(Effect.catch(() => Effect.void)),
+        // The owning command records the Stop or level change and reports
+        // it to the caller before the runner closes outstanding requests,
+        // releases the thread or starts an approved plan.
+        interrupt: (reason) =>
+          reason === "cancelled" ? Effect.yieldNow.pipe(Effect.andThen(interrupt)) : interrupt,
       });
-      const waitForTimeout =
-        stallAction === "stop"
-          ? idle.expired.pipe(
-              Effect.flatMap(() =>
-                connection.interrupt(input.sessionId).pipe(Effect.catch(() => Effect.void)),
-              ),
-              Effect.andThen(fail("interrupted", "Code turn timed out after provider inactivity.")),
-            )
-          : Effect.never;
-
-      yield* Effect.raceFirst(awaitCollection, Effect.raceFirst(waitForAbort, waitForTimeout));
+      if (result.kind !== "outcome") {
+        return yield* fail(
+          "interrupted",
+          result.kind === "cancelled"
+            ? "Code turn was cancelled."
+            : "Code turn timed out after provider inactivity.",
+        );
+      }
       if (!providerCompleted && outcome === undefined) {
         return yield* fail(
           "waiting",
           "Provider process ended without a terminal event; checkout reconciliation is required.",
         );
       }
-      yield* connection.stop(input.sessionId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            cleanup.stopped = true;
-          }),
-        ),
+      yield* stop.pipe(
         Effect.catch(() => fail("waiting", "Provider session cleanup could not be confirmed.")),
       );
       if (providerCompleted) yield* persistOutcome("completed");

@@ -58,6 +58,19 @@ describe("EventRegistry", () => {
     ).toEqual({ value: "current", current: false });
   });
 
+  it("keeps strict decoding after the first persisted event of each version", () => {
+    const registry = new EventRegistry()
+      .register("fixture.recorded", 1, fixturePayload)
+      .register("fixture.recorded", 2, currentFixturePayload);
+    const v1 = { value: "before" };
+    const v2 = { ...v1, current: true };
+    expect(registry.decodePersisted("fixture.recorded", 1, v1)).toEqual(v1);
+    expect(registry.decodePersisted("fixture.recorded", 2, v2)).toEqual(v2);
+    expect(() => registry.decodePersisted("fixture.recorded", 1, v2)).toThrow(EventPayloadInvalid);
+    expect(() => registry.decodePersisted("fixture.recorded", 2, v1)).toThrow(EventPayloadInvalid);
+    expect(registry.decodePersisted("fixture.recorded", 1, v1)).toEqual(v1);
+  });
+
   it("rejects unknown event names and unsupported versions distinctly", () => {
     const registry = new EventRegistry().register("fixture.recorded", 1, fixturePayload);
 

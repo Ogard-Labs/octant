@@ -6,7 +6,6 @@ import {
   decodeCanvasCreated,
   decodeCanvasVersionAppended,
   AppendEventsRequest,
-  EventActor,
   EventEnvelope as EventEnvelopeSchema,
   LOCAL_HOST_ID,
   ReplayCursor as ReplayCursorSchema,
@@ -105,7 +104,6 @@ export type JournalCompatibility =
 const decodeAppendRequest = Schema.decodeUnknownSync(AppendEventsRequest);
 const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursorSchema);
 const decodeEventEnvelope = Schema.decodeUnknownSync(EventEnvelopeSchema);
-const decodeEventActor = Schema.decodeUnknownSync(EventActor);
 
 /** The index migration 61 adds; a journal opened on an older schema plans without it. */
 const THREAD_KIND_INDEX = "event_journal_thread_kind_sequence";
@@ -2140,9 +2138,15 @@ export class Journal {
     | { readonly kind: "incompatible"; readonly compatibility: JournalCompatibility }
     | { readonly kind: "next"; readonly afterSequence: number }
     | { readonly kind: "end" } {
-    let events: ReadonlyArray<EventEnvelope>;
+    let through = afterSequence;
     try {
-      events = this.replay(decodeReplayCursor({ afterSequence, limit }));
+      // Bound the scan to its original head even if a yielding reader saw a
+      // later append. Validate each row, then release its decoded payload.
+      const rows = this.#replayRows.all(afterSequence, limit) as ReadonlyArray<JournalRow>;
+      for (const row of rows) {
+        if (row.global_sequence > journalHead) break;
+        through = this.#decodeRow(row).globalSequence;
+      }
     } catch (error) {
       if (error instanceof ReplayEventInvalid) {
         return {
@@ -2161,10 +2165,7 @@ export class Journal {
       }
       throw error;
     }
-    const lastEvent = events.filter((event) => event.globalSequence <= journalHead).at(-1);
-    return lastEvent === undefined
-      ? { kind: "end" }
-      : { kind: "next", afterSequence: lastEvent.globalSequence };
+    return through === afterSequence ? { kind: "end" } : { kind: "next", afterSequence: through };
   }
 
   #decodeRow(row: JournalRow): EventEnvelope {
@@ -2200,7 +2201,7 @@ export class Journal {
         hostId: row.host_id,
         correlationId: row.correlation_id,
         ...(row.causation_id === null ? {} : { causationId: row.causation_id }),
-        actor: decodeJournalActor(row),
+        actor: journalActorInput(row),
         occurredAt: row.occurred_at,
         payload,
       });
@@ -2210,16 +2211,17 @@ export class Journal {
   }
 }
 
-function serializeActorJson(actor: Schema.Schema.Type<typeof EventActor>): string {
+function serializeActorJson(actor: EventEnvelope["actor"]): string {
   return JSON.stringify(actor);
 }
 
-function decodeJournalActor(row: JournalRow): Schema.Schema.Type<typeof EventActor> {
+// The envelope decoder already validates the actor, including the legacy column pair.
+function journalActorInput(row: JournalRow): unknown {
   if (row.actor_json !== null && row.actor_json !== undefined && row.actor_json.length > 0) {
-    return decodeEventActor(JSON.parse(row.actor_json));
+    return JSON.parse(row.actor_json);
   }
   // Pre-migration rows only stored kind + actorId (system / local-user).
-  return decodeEventActor({ kind: row.actor_kind, actorId: row.actor_id });
+  return { kind: row.actor_kind, actorId: row.actor_id };
 }
 
 function bindLocalHostAuthority(input: unknown): unknown {

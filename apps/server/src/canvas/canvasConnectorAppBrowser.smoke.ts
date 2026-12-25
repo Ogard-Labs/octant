@@ -47,7 +47,7 @@ var request = function (method, params) {
 };
 document.querySelector("#refresh").onclick = async function () {
   var response = await request("tools/call", { name: "refresh", arguments: { city: document.querySelector("#city").value } });
-  document.querySelector("#status").textContent = response.error ? response.error.message : "Updated";
+  document.querySelector("#status").textContent = response.error ? response.error.message : response.result.content[0].text;
 };
 (async function () {
   var init = await request("ui/initialize", { protocolVersion: "2025-06-18", appInfo: { name: "f", version: "1" }, appCapabilities: {} });
@@ -55,8 +55,8 @@ document.querySelector("#refresh").onclick = async function () {
   window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
   window.__seen.replies.unbuilt = await request("prompts/list", {});
   var replies = window.__seen.replies;
+  replies.refusedCall = await request("tools/call", { name: "save-note", arguments: { text: "hi" } });
   replies.call = await request("tools/call", { name: "save-note", arguments: { text: "hi" } });
-  replies.refusedCall = await request("tools/call", { name: "blocked", arguments: {} });
   replies.note = await request("ui/update-model-context", { content: [{ type: "text", text: "Seat 14A" }] });
   replies.read = await request("resources/read", { uri: "weather://forecast" });
   replies.message = await request("ui/message", { role: "user", content: [{ type: "text", text: "Another day" }] });
@@ -77,11 +77,27 @@ document.querySelector("#refresh").onclick = async function () {
 // answer on the same path a live connector uses. No real writes are made.
 function fixtureHost() {
   const calls: unknown[] = [];
+  let declineNextWrite = true;
+  let disconnected = true;
   const answer = answerConnectorAppCalls({
     tool: async ({ name, inputJson }) => {
       calls.push({ name, args: JSON.parse(inputJson) });
-      if (name === "refresh") return { kind: "refused", reason: "connector-not-connected" };
-      if (name !== "save-note") return { kind: "refused", reason: "declined" };
+      if (name === "refresh") {
+        if (disconnected) {
+          disconnected = false;
+          return { kind: "refused", reason: "connector-not-connected" };
+        }
+        return {
+          kind: "result",
+          resultJson: '{"content":[{"type":"text","text":"Reconnected"}]}',
+          isError: false,
+        };
+      }
+      assert.equal(name, "save-note");
+      if (declineNextWrite) {
+        declineNextWrite = false;
+        return { kind: "refused", reason: "declined" };
+      }
       return {
         kind: "result",
         resultJson: '{"content":[{"type":"text","text":"Saved hi"}]}',
@@ -120,6 +136,10 @@ function fixtureHost() {
   });
   return {
     calls,
+    reset() {
+      declineNextWrite = true;
+      disconnected = true;
+    },
     reply: async (data: unknown) => {
       const call = readConnectorAppCall(data);
       assert.ok(call);
@@ -150,6 +170,12 @@ async function checkApp(
   assert.equal(await frame.inputValue("#city"), "Bergen");
   await frame.click("#refresh");
   await frame.getByText(/connector-not-connected/).waitFor();
+  assert.equal(await frame.inputValue("#city"), "Bergen");
+  assert.equal(await frame.textContent("#out"), result.content[0]?.text);
+  // An explicit retry must still reach the connector after reconnection. A
+  // layout change or disconnect must never replay the previously approved write.
+  await frame.click("#refresh");
+  await frame.getByText("Reconnected", { exact: true }).waitFor();
   assert.equal(await frame.inputValue("#city"), "Bergen");
   assert.equal(await frame.textContent("#out"), result.content[0]?.text);
   const seen = (await frame.evaluate(() => (window as { __seen?: unknown }).__seen)) as {
@@ -191,12 +217,13 @@ async function checkApp(
 
 const expected = [
   { name: "save-note", args: { text: "hi" } },
-  { name: "blocked", args: {} },
+  { name: "save-note", args: { text: "hi" } },
   { kind: "note", text: "Seat 14A" },
   { kind: "read-resource", uri: "weather://forecast" },
   { kind: "message", text: "Another day" },
   { kind: "save-files", files: [{ name: "today.txt", text: "Sunny" }] },
   { saved: ["Sunny"] },
+  { name: "refresh", args: { city: "Bergen" } },
   { name: "refresh", args: { city: "Bergen" } },
 ];
 
@@ -280,6 +307,7 @@ window.addEventListener("message", async function (event) {
     await framed.waitForFunction(() => (window as { escapeReceived?: boolean }).escapeReceived);
     assert.deepEqual(host.calls.splice(0), [...expected, "inline"]);
     await framed.close();
+    host.reset();
     // A phone fetches through the paired transport. Run its real local shell
     // with a stand-in for the native postMessage and injectJavaScript boundary.
     const mobile = await context.newPage();
@@ -330,6 +358,7 @@ window.addEventListener("message", async function (event) {
       { timeout: 5000 },
     );
     await mobile.close();
+    host.reset();
     const top = await context.newPage();
     // Stand in for the desktop preload. Its answer comes from the page itself.
     await top.addInitScript(() => {
@@ -351,7 +380,7 @@ window.addEventListener("message", async function (event) {
     await browser.close();
   }
   console.log(
-    "Passed web, paired and desktop connector app calls, retained edits and disconnected reads.",
+    "Passed web, paired and desktop connector app calls, retained edits, declined and approved writes, disconnect and retry.",
   );
 }
 
