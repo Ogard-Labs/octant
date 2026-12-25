@@ -1,12 +1,9 @@
 import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import {
-  decodeCodeOperationId,
-  decodeProviderSessionId,
-  type CodeCheckoutIdentity,
-  type CodeThread,
-} from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
+import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
+import { decodeProviderSessionId } from "@octant/contracts/providers";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
@@ -245,11 +242,11 @@ export default function CoordinatorWorkersPanel(props: {
       previewFn !== undefined ? (
         <Suspense fallback={null}>
           <BoardBranchDialog
-            initialPair={{
-              baseBranch: props.branchPreview.coordinatorThread.deliveryTarget.proposedBaseBranch,
-              sources: branchChoices.slice(0, 6),
-            }}
+            initialBaseBranch={
+              props.branchPreview.coordinatorThread.deliveryTarget.proposedBaseBranch
+            }
             initialProject={props.branchPreview.projectId}
+            initialSources={branchChoices.slice(0, 6)}
             onChecked={() => undefined}
             onClose={() => setBranchDialogOpen(false)}
             onIntegrateWithCoordinator={async (plan) => {

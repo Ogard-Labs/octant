@@ -2043,7 +2043,9 @@ function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
     const thread = props.workThreads?.find(
       (candidate) => String(candidate.id) === String(surface.threadId),
     );
-    const projectId = thread?.projectId ?? surface.projectId;
+    const projectId =
+      thread?.projectId ??
+      props.workNavigationRows?.find((row) => row.threadId === String(surface.threadId))?.projectId;
     const project =
       projectId === undefined
         ? undefined

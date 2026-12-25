@@ -3,14 +3,10 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import {
-  decodeCodeOperationId,
-  decodeProviderSessionId,
-  type CodeProjectReportPage,
-  type CodeThread,
-  type CodeThreadId,
-} from "@octant/contracts/code";
+import type { CodeProjectReportPage, CodeThread, CodeThreadId } from "@octant/contracts/code";
+import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
+import { decodeProviderSessionId } from "@octant/contracts/providers";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import { PullRequestChip } from "../code/PullRequestChip";
 import {
@@ -317,7 +313,7 @@ export function CodeProjectWork(props: {
           await dispatchCodeTurnPrompt(
             props.client,
             conversation,
-            `Start a cross-provider review worker (task: "review", reviews: "${String(workerId)}@${String(props.projectId)}") for "${title}" and report findings back here.`,
+            `Start a cross-provider Reviewer worker reviewing "${String(workerId)}@${String(props.projectId)}" for "${title}" and report findings back here.`,
           );
         }
       : undefined);

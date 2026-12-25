@@ -110,6 +110,8 @@ export interface BranchIntegrationPlan {
 export interface BranchDialogProps extends Omit<Props, "entries"> {
   readonly projects: ReturnType<typeof choices>;
   readonly initialPair?: ConflictPair;
+  readonly initialBaseBranch?: string;
+  readonly initialSources?: ReadonlyArray<Choice>;
   readonly initialProject: Choice["projectId"];
   readonly trigger: RefObject<HTMLButtonElement | null>;
   readonly onChecked: (projectId: Choice["projectId"]) => void;

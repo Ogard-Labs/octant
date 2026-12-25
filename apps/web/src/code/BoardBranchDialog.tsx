@@ -29,9 +29,11 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
   const reasonId = useId();
   const baseInput = useRef<HTMLInputElement>(null);
   const [projectId, setProject] = useState(props.initialProject);
-  const [base, setBase] = useState(props.initialPair?.baseBranch ?? "");
+  const [base, setBase] = useState(props.initialPair?.baseBranch ?? props.initialBaseBranch ?? "");
   const [criteria, setCriteria] = useState("");
-  const [picked, setPicked] = useState<ReadonlyArray<Choice>>(props.initialPair?.sources ?? []);
+  const [picked, setPicked] = useState<ReadonlyArray<Choice>>(
+    props.initialPair?.sources ?? props.initialSources ?? [],
+  );
   const [result, setResult] = useState<CodeBranchPreview>();
   const [busy, setBusy] = useState(false);
   const [sendingPlan, setSendingPlan] = useState(false);
