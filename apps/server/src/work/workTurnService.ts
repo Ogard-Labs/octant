@@ -4600,7 +4600,10 @@ export class WorkTurnService {
             ? { ...ran, failure: { ...ran.failure, cause: "admission-withdrawn" } }
             : ran;
       runOutcome = outcome;
-      const wroteFiles = observation?.finish();
+      const wroteFiles =
+        input.routineRun?.quietWhenNothingToDo === true && outcome.kind === "completed"
+          ? observation?.finish({ recordEmpty: true })
+          : observation?.finish();
       observation = undefined;
       const beforeCompletion = this.#projection.lookup(input.command.requestId);
       if (beforeCompletion === undefined) return;

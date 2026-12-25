@@ -1611,6 +1611,7 @@ async function handleThreadRoutine(
     trigger: request.trigger,
     missedRunPolicy: request.missedRunPolicy,
     targetPolicy: request.targetPolicy,
+    ...(request.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true as const } : {}),
     ...(request.sessionPolicy === undefined ? {} : { sessionPolicy: request.sessionPolicy }),
     ...(request.playbookName === undefined ? {} : { playbookName: request.playbookName }),
   });
@@ -1845,6 +1846,7 @@ async function handleFollowUp(
       // A new time is the only change: the level it was given stays.
       ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
       ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
+      ...(current.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true as const } : {}),
       ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
       ...(current.playbookName === undefined ? {} : { playbookName: current.playbookName }),
     },

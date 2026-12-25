@@ -4681,6 +4681,8 @@ interface ActiveTurn {
   /** In-flight change-list recording, so a second terminal path waits instead of skipping. */
   changedFilesRecording?: Promise<void>;
   changedFilesObserved?: true;
+  /** A claimed change conflicts with an empty final tree, even if later reverted. */
+  providerClaimedChanges?: true;
   readonly hookFileObservation?: WorkTurnObservation;
   readonly hookRootCurrent?: () => boolean;
   /**
@@ -9885,6 +9887,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 };
               }
               if (claim.kind === "file-change" || claim.kind === "diff") {
+                active.providerClaimedChanges = true;
                 if (this.#captureIdentityCurrent(active, false))
                   this.#reviewScheduler(active).request();
                 const observation = await this.#git.observe(active.checkoutRoot);
@@ -10970,6 +10973,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (active.changedFilesRecording !== undefined) return active.changedFilesRecording;
     active.changedFilesRecording = (async () => {
       try {
+        // A quiet routine needs proof that every folder was covered. A
+        // best-effort subset of repositories or an excluded pull cannot give it.
+        const recordEmpty =
+          active.routineRun?.quietWhenNothingToDo === true &&
+          active.providerClaimedChanges !== true &&
+          active.serverPlacement === undefined &&
+          active.serverTools === undefined &&
+          active.extraFolders.every((path) => path === active.checkoutRoot);
         if (active.linkedCheckpoints !== undefined && active.linkedCheckpoints.length > 0) {
           const resolveExecutionPolicy = () =>
             this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
@@ -10999,14 +11010,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               resolveExecutionPolicy,
               captureCurrent: async () => (await resolveAuthorizedRoot()) === currentRoot,
             });
-            if (result.status !== "ready" || result.changes.length === 0) continue;
+            if (
+              result.status !== "ready" ||
+              (result.incoming !== undefined && result.changes.length === 0)
+            )
+              continue;
             groups.push({
               repository: entry.label,
               checkoutId: entry.checkoutId,
               changes: result.changes,
             });
           }
-          const changedFiles = turnChangedFilesAcrossRepositories(groups);
+          const changedFiles =
+            turnChangedFilesAcrossRepositories(groups) ??
+            (recordEmpty && groups.length === 1 + (active.thread.linkedCheckouts?.length ?? 0)
+              ? { files: [], total: 0, truncated: false }
+              : undefined);
           if (changedFiles === undefined) return;
           const frame = this.#appendTurnEvent(active, {
             event: { kind: "conversation-turn-changed-files", changedFiles },
@@ -11015,11 +11034,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           if (changedFiles.files.length > 0) active.changedFilesObserved = true;
           return;
         }
+        const completeRoot = recordEmpty && !active.thread.linkedCheckouts?.length;
         if (this.#git.supportsCapturedDiff) {
           await this.#reviewScheduler(active).flush(true);
           const changedFiles =
             active.reviewFinalCaptured === true ? active.reviewLatest?.changedFiles : undefined;
-          if (changedFiles === undefined || changedFiles.total === 0) return;
+          if (
+            changedFiles === undefined ||
+            (changedFiles.total === 0 &&
+              (!completeRoot || active.reviewLatest?.incoming !== undefined))
+          )
+            return;
           const frame = this.#appendTurnEvent(active, {
             event: {
               kind: "conversation-turn-changed-files",
@@ -11062,7 +11087,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           resolveExecutionPolicy,
         });
         if (result.status !== "ready") return;
-        const changedFiles = turnChangedFiles(result.changes);
+        const changedFiles =
+          turnChangedFiles(result.changes) ??
+          (completeRoot && result.incoming === undefined
+            ? { files: [], total: 0, truncated: false }
+            : undefined);
         if (changedFiles === undefined) return;
         const frame = this.#appendTurnEvent(active, {
           event: {

@@ -88,6 +88,7 @@ export interface ThreadRoutineDraftInput {
   readonly runLevel?: AutomationRunLevel | undefined;
   /** A clean provider session for each run of a routine that runs in this thread. */
   readonly sessionPolicy?: AutomationSessionPolicy | undefined;
+  readonly quietWhenNothingToDo?: true;
   /** A playbook each run starts first; a Code routine in its coordinator thread only. */
   readonly playbookName?: string | undefined;
 }
@@ -250,6 +251,7 @@ export function buildThreadRoutineDraft(
         ...(mode === "chat" || proposal.runLevel === undefined
           ? {}
           : { runLevel: proposal.runLevel }),
+        ...(proposal.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true as const } : {}),
         ...(proposal.sessionPolicy === undefined ? {} : { sessionPolicy: proposal.sessionPolicy }),
         ...(proposal.playbookName === undefined ? {} : { playbookName: proposal.playbookName }),
       }),

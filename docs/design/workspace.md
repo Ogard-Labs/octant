@@ -1544,8 +1544,8 @@ command.
 
 Every settle records why, on the thread, as `settledBy` (`person`, `agent`,
 `marked-done`, `finished-report`, `pull-request-merged`, `pull-request-closed`,
-`inactivity`),
-cleared with `completedAt` by Un-settle. The settled notice above the composer
+`inactivity`, or `quiet-automation` for a [routine](routines.md) that reported
+nothing to do), cleared with `completedAt` by Un-settle. The settled notice above the composer
 and the phone row say it ("Settled 2h ago · its pull request merged"); a person's
 own Settle and a settle from before the cause was recorded add nothing. A settle
 by any rule starts the archive timer above and, in Code, the worktree

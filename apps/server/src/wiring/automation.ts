@@ -116,7 +116,11 @@ import { readChatThreads } from "../persistence/chatProjection";
 import { readChatThreadActivityTime, readChatThreadActivityTimes } from "../inactiveThreadActivity";
 import { AutomationCommandService } from "../automation/automationCommandService";
 import { createAutomationCodeDispatchPort } from "../automation/automationCodeDispatchPort";
-import { automationCodeOperationId } from "../automation/automationRunIdentity";
+import { latestProviderTurn } from "../turnDecisions/codeTurnDecisions";
+import {
+  automationCodeOperationId,
+  automationWorkTurnId,
+} from "../automation/automationRunIdentity";
 import { createAutomationChatDispatchPort } from "../automation/automationChatDispatchPort";
 import { createAutomationWorkDispatchPort } from "../automation/automationWorkDispatchPort";
 import { createAutomationCapacityAdmission } from "../automation/automationCapacityAdmission";
@@ -198,6 +202,8 @@ import {
   isAutomationRunLifecycleActive,
   isAgentRunActiveStatus,
   isThreadFinishConditionMetNow,
+  automationThreadIsDone,
+  quietRoutineTargetIsClear,
   type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
@@ -232,7 +238,11 @@ export type AutomationDependencies = {
   /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
-  readonly codeTurnDecisions?: Pick<CodeTurnDecisions, "forThread">;
+  readonly codeTurnDecisions?: Pick<CodeTurnDecisions, "forThread"> &
+    Partial<Pick<CodeTurnDecisions, "replyOf">>;
+  readonly isCodeThreadFollowUpOpen?: CodeRuntimeWiring["isCodeThreadFollowUpOpen"];
+  readonly observeWorkThreadRuntime?: WorkWiring["observeWorkThreadRuntime"];
+  readonly threadAwaitsHarnessQuestion?: (threadId: string) => boolean;
   readonly threadMessageQueue?: Pick<ThreadMessageQueueService, "hasQueued">;
   readonly codeTurnAwaitsPerson?: (threadId: string) => boolean;
   readonly threadAwaitsHarnessApproval?: (threadId: string) => boolean;
@@ -1375,7 +1385,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         kind: "present",
         projectId: String(thread.projectId),
         archived: thread.lifecycle === "archived",
-        done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+        done: automationThreadIsDone(thread),
         busy:
           liveTurns.read(String(thread.id)) !== undefined ||
           workTurnService.isTurnStarting(thread.id),
@@ -1389,7 +1399,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       kind: "present",
       projectId: String(thread.projectId),
       archived: thread.lifecycle === "archived",
-      done: thread.completedAt !== undefined,
+      done: automationThreadIsDone(thread),
       busy: liveTurns.read(String(thread.id)) !== undefined,
       providerInstanceId: String(thread.providerInstanceId),
       modelId: String(thread.modelId),
@@ -1675,6 +1685,49 @@ export function wireAutomation(deps: AutomationDependencies) {
       automationThreadFinishWatcher.close();
       automationFileSources.close();
       automationEventSources.stop();
+    },
+    settleQuietRun: (run) => {
+      const { mode, projectId } = run.definitionSnapshot;
+      if (run.threadId === undefined || mode === "chat") return false;
+      const threadId = String(run.threadId);
+      // Missing request readers are unknown, never permission to hide an ask.
+      if (
+        !(persistence.readShellSettings()?.settings ?? defaultShellSettings())
+          .putAwayThreadsWhenDone ||
+        deps.threadMessageQueue === undefined ||
+        deps.threadAwaitsHarnessApproval === undefined ||
+        deps.threadAwaitsHarnessQuestion?.(threadId) !== false ||
+        liveTurns.hasQuestion(threadId)
+      )
+        return false;
+      const facts = readFinishWaitTarget({ threadId, mode, projectId: String(projectId) });
+      const turnId = mode === "work" ? automationWorkTurnId(run) : automationCodeOperationId(run);
+      if (!quietRoutineTargetIsClear(facts, turnId)) return false;
+      if (mode === "work") {
+        const id = decodeWorkThreadId(threadId);
+        if (deps.workRequestService === undefined) return false;
+        const activity = deps.observeWorkThreadRuntime?.(id);
+        if (activity === undefined || activity.executing || activity.awaitingInput) return false;
+        return workThreadService.settleQuietRoutineThread(
+          id,
+          String(run.firstTurnRequestId),
+          run.claimedAt,
+        );
+      }
+      const id = decodeCodeThreadId(threadId);
+      const operationId = automationCodeOperationId(run);
+      const latest = latestProviderTurn(persistence.readCodeRuntimeWorks(id));
+      if (
+        !(codeService instanceof CodeService) ||
+        deps.codeTurnAwaitsPerson === undefined ||
+        latest?.work.state !== "completed" ||
+        String(latest.work.id) !== String(operationId) ||
+        deps.isCodeThreadFollowUpOpen?.(id) !== false ||
+        codeThreadKeptForOpenPullRequest(threadId) ||
+        deps.codeTurnDecisions?.replyOf?.(id, operationId) === undefined
+      )
+        return false;
+      return codeService.settleQuietRoutineThread(id, run.claimedAt);
     },
     readWorkTurn: (requestId) => workTurnProjection.lookup(requestId),
     readCodeTurn: readCodeRoutineTurn,

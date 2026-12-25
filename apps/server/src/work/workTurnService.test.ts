@@ -1,4 +1,5 @@
-import { decodeProjectHookId } from "@octant/contracts";
+import { WorkTurnFileObserver } from "./workTurnFileObserver";
+import { decodeProjectHookId, decodeAutomationId, decodeAutomationRunId } from "@octant/contracts";
 import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
 import { toSummary } from "../projectService";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
@@ -4477,6 +4478,26 @@ describe("WorkTurnService", () => {
       }
     },
   );
+
+  it("keeps the empty observation of an opted-in quiet routine in the completed Work turn", async () => {
+    const fixture = serviceFixture({
+      turnFileObserver: new WorkTurnFileObserver({
+        watchPort: { watch: () => ({ close: () => undefined }) },
+      }),
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      routineRun: {
+        automationId: decodeAutomationId(randomUUID()),
+        runId: decodeAutomationRunId(randomUUID()),
+        quietWhenNothingToDo: true,
+      },
+    });
+    await fixture.waitForIdle();
+    expect(fixture.projection.lookup(ids.request)).toMatchObject({
+      status: "completed",
+      wroteFiles: { paths: [], truncated: false },
+    });
+  });
 
   it("carries no status instruction and writes no file in a Project that has not opted in", async () => {
     const contexts: Array<ReadonlyArray<{ readonly kind: string; readonly text: string }>> = [];

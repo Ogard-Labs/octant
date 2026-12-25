@@ -755,6 +755,8 @@ const AutomationThreadDefinitionFields = {
   deliveryTarget: AutomationDeliveryTargetTemplate,
   projectLevel: Schema.optional(AutomationProjectLevel),
   runLevel: Schema.optional(AutomationRunLevel),
+  /** Only an explicit opt-in permits settling an uneventful reported run. */
+  quietWhenNothingToDo: Schema.optional(Schema.Literal(true)),
   agentMerge: Schema.optional(AutomationAgentMerge),
   sessionPolicy: Schema.optional(AutomationSessionPolicy),
   /**
@@ -783,6 +785,7 @@ const AutomationWorkflowDefinitionFields = {
   deliveryTarget: Schema.optionalKey(Schema.Never),
   projectLevel: Schema.optionalKey(Schema.Never),
   runLevel: Schema.optionalKey(Schema.Never),
+  quietWhenNothingToDo: Schema.optionalKey(Schema.Never),
   agentMerge: Schema.optionalKey(Schema.Never),
   sessionPolicy: Schema.optionalKey(Schema.Never),
   playbookName: Schema.optionalKey(Schema.Never),
@@ -857,6 +860,7 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     (definition.mode === "chat" &&
       (definition.projectLevel !== undefined ||
         definition.runLevel !== undefined ||
+        definition.quietWhenNothingToDo !== undefined ||
         definition.agentMerge !== undefined ||
         !automationAuthorityIsChat(definition.authorityProfile.requested) ||
         !automationAuthorityIsChat(definition.authorityProfile.effective)))
@@ -1286,6 +1290,8 @@ export type AutomationRunReportedResult = typeof AutomationRunReportedResult.Typ
  * the turn it starts; no wire command or request body carries it.
  */
 export const AutomationRunReference = Schema.Struct({
+  /** Keep affirmative empty file observations for this run. */
+  quietWhenNothingToDo: Schema.optional(Schema.Literal(true)),
   automationId: AutomationId,
   runId: AutomationRunId,
 });
@@ -1891,6 +1897,7 @@ export type AutomationFollowUpRequest = typeof AutomationFollowUpRequest.Type;
  */
 export const AutomationThreadRoutineRequest = Schema.Struct({
   kind: Schema.Literal("create-thread-routine"),
+  quietWhenNothingToDo: Schema.optional(Schema.Literal(true)),
   threadId: AutomationThreadId,
   mode: AutomationMode,
   projectId: ProjectId,
@@ -1905,7 +1912,9 @@ export const AutomationThreadRoutineRequest = Schema.Struct({
   playbookName: Schema.optional(boundedText(MAX_AUTOMATION_PLAYBOOK_NAME_LENGTH)),
 }).check(
   Schema.makeFilter(
-    (request) => request.mode !== "chat" || request.targetPolicy === "same-thread",
+    (request) =>
+      request.mode !== "chat" ||
+      (request.targetPolicy === "same-thread" && request.quietWhenNothingToDo === undefined),
     { message: "A Chat thread's routine runs in that thread." },
   ),
 );

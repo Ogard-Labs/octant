@@ -120,6 +120,7 @@ import {
 import {
   completedThreadArchiveDue,
   inactiveSettleDue,
+  maySettleQuietAutomation,
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
@@ -1315,11 +1316,37 @@ export class WorkThreadService {
     ) {
       return { status: "skipped", reason: "not-due" };
     }
+    this.#settleAsHost(latest, "inactivity");
+    return { status: "settled" };
+  }
+
+  /** The scheduler checked the report, the file observation and outstanding asks. */
+  settleQuietRoutineThread(threadId: WorkThreadId, requestId: string, claimedAt: string): boolean {
+    this.#assertReady();
+    const current = this.#projection.read(threadId);
+    const turn = this.#latestTurn(threadId);
+    if (
+      current === undefined ||
+      turn?.status !== "completed" ||
+      String(turn.requestId) !== requestId ||
+      current.completionConfirmed === true ||
+      !maySettleQuietAutomation(current, claimedAt) ||
+      this.#moveHeld?.(threadId) ||
+      this.#unfinishedWork?.(threadId) ||
+      this.#openFollowUps?.(threadId) ||
+      this.#coordinatorThreadIds?.().includes(threadId)
+    )
+      return false;
+    this.#settleAsHost(current, "quiet-automation");
+    return true;
+  }
+
+  #settleAsHost(latest: WorkThread, settledBy: "inactivity" | "quiet-automation"): void {
     const updatedAt = decodeTimestamp(this.#clock());
     const settled = decodeWorkThread({
       ...withoutThreadPin(withoutThreadRest(latest)),
       completedAt: updatedAt,
-      settledBy: "inactivity",
+      settledBy,
       version: latest.version + 1,
       updatedAt,
     });
@@ -1331,7 +1358,6 @@ export class WorkThreadService {
       "system",
     );
     this.#projection.apply({ kind: "thread-updated", thread: settled });
-    return { status: "settled" };
   }
 
   async execute(

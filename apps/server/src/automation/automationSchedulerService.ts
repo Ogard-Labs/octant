@@ -10,6 +10,7 @@ import {
   type AutomationOccurrenceKeyText,
   type AutomationRun,
   isAutomationThreadRun,
+  type AutomationThreadRun,
   type AutomationRunId,
   type AutomationScheduledOccurrence,
   type AutomationFileArrivalOccurrence,
@@ -40,6 +41,7 @@ import {
 import { hydrateAutomationProjection, type AutomationProjection } from "./automationProjection";
 import {
   automationRunIdForOccurrence,
+  automationWorkTurnId,
   buildAutomationRunForOccurrence,
 } from "./automationRunIdentity";
 import type { AutomationFileObservationDecision } from "./automationFileSourceState";
@@ -49,7 +51,7 @@ import {
   type AutomationEventObservation,
 } from "./automationEventSourceState";
 import { automationChatSubmissionId, automationCodeOperationId } from "./automationRunIdentity";
-import { automationDispatchPromptText } from "./automationFileContext";
+import { automationDispatchPromptText, automationRunFileSource } from "./automationFileContext";
 import {
   automationFollowUpTurnPrompt,
   automationRunsInThread,
@@ -158,6 +160,8 @@ export interface AutomationSchedulerServiceOptions {
         }>;
       }
     | undefined;
+  /** True only after the host has checked current requests and journaled settlement. */
+  readonly settleQuietRun?: (run: AutomationThreadRun) => boolean;
   readonly onRunStatusChanged?: (input: {
     readonly run: AutomationRun;
     readonly previousLifecycle: AutomationRun["lifecycle"];
@@ -212,6 +216,8 @@ export class AutomationSchedulerService {
   readonly #readCodeTurn: AutomationSchedulerServiceOptions["readCodeTurn"];
   readonly #readChatThread: AutomationSchedulerServiceOptions["readChatThread"];
   readonly #onRunStatusChanged: AutomationSchedulerServiceOptions["onRunStatusChanged"];
+  readonly #settleQuietRun: AutomationSchedulerServiceOptions["settleQuietRun"];
+  readonly #heldCompletions = new Map<AutomationRunId, { settled: boolean }>();
   readonly #offered = new Set<string>();
   #notify: (() => void) | undefined;
   #pokedWhileWorking = false;
@@ -231,6 +237,7 @@ export class AutomationSchedulerService {
     this.#reconcileFileSources = options.reconcileFileSources;
     this.#stopFileSources = options.stopFileSources;
     this.#onRunStatusChanged = options.onRunStatusChanged;
+    this.#settleQuietRun = options.settleQuietRun;
   }
 
   /**
@@ -502,9 +509,9 @@ export class AutomationSchedulerService {
 
     // 2. Interrupted-lease recovery and dispatch re-offers for the active run.
     const previousActive = this.#projection.activeRun(definition.id);
-    if (previousActive !== undefined) this.#observeWorkTurn(previousActive, out);
-    if (previousActive !== undefined) this.#observeCodeTurn(previousActive, out);
-    if (previousActive !== undefined) this.#observeChatTurn(previousActive, out);
+    if (previousActive !== undefined) this.#observeWorkTurn(previousActive, out.now);
+    if (previousActive !== undefined) this.#observeCodeTurn(previousActive, out.now);
+    if (previousActive !== undefined) this.#observeChatTurn(previousActive, out.now);
     const active = this.#projection.activeRun(definition.id);
     if (active !== undefined) this.#recoverAndOffer(definition, active, out);
 
@@ -526,7 +533,44 @@ export class AutomationSchedulerService {
     this.#reconcileDue(definition, out);
   }
 
-  #observeWorkTurn(run: AutomationRun, out: PassCollector): void {
+  /**
+   * A turn's own completion alert arrives before the next scheduler pass.
+   * Let the journal subscriber return and the runner release its live state,
+   * then observe just this run. A regular pass can win the race. Both paths
+   * release the alert unless the exact turn settled its thread.
+   */
+  holdThreadCompletion(threadId: string, turnId: string, deliver: () => void): boolean {
+    if (this.#settleQuietRun === undefined) return false;
+    const run = this.#projection.runForThread(threadId);
+    if (run === undefined || !quietResult(run) || !isAutomationRunLifecycleActive(run.lifecycle))
+      return false;
+    const expected =
+      run.definitionSnapshot.mode === "work"
+        ? automationWorkTurnId(run)
+        : automationCodeOperationId(run);
+    if (turnId !== String(expected)) return false;
+    if (this.#heldCompletions.has(run.id)) return true;
+    const hold = { settled: false };
+    this.#heldCompletions.set(run.id, hold);
+    setImmediate(() => {
+      try {
+        const current = this.#projection.getThreadRun(run.id);
+        if (current !== undefined && !hold.settled) {
+          const now = this.#now();
+          this.#observeWorkTurn(current, now);
+          this.#observeCodeTurn(current, now);
+        }
+      } catch {
+        // A failed observation still owes the ordinary alert. The next pass retries.
+      } finally {
+        this.#heldCompletions.delete(run.id);
+        if (!hold.settled) deliver();
+      }
+    });
+    return true;
+  }
+
+  #observeWorkTurn(run: AutomationRun, now: UtcTimestamp): void {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
@@ -566,10 +610,15 @@ export class AutomationSchedulerService {
             : turn.status === "waiting"
               ? "waiting"
               : "running";
-    this.#recordTurnLifecycle(run, lifecycle, "Work", out);
+    const unchanged =
+      turn.failure === undefined &&
+      turn.wroteFiles?.truncated === false &&
+      turn.wroteFiles.paths.length === 0 &&
+      turn.turnId === automationWorkTurnId(run);
+    this.#recordTurnLifecycle(run, lifecycle, "Work", now, unchanged);
   }
 
-  #observeCodeTurn(run: AutomationRun, out: PassCollector): void {
+  #observeCodeTurn(run: AutomationRun, now: UtcTimestamp): void {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
@@ -607,7 +656,14 @@ export class AutomationSchedulerService {
     )
       return;
     const lifecycle = turn.status === "incomplete" ? "running" : turn.status;
-    this.#recordTurnLifecycle(run, lifecycle, "Code", out);
+    const unchanged =
+      turn.failure === undefined &&
+      turn.changedFiles?.truncated === false &&
+      turn.changedFiles.total === 0 &&
+      turn.changedFiles.files.length === 0 &&
+      // File-triggered inputs are copied before Code takes the opening checkpoint.
+      automationRunFileSource(run) === undefined;
+    this.#recordTurnLifecycle(run, lifecycle, "Code", now, unchanged);
   }
 
   /**
@@ -616,7 +672,7 @@ export class AutomationSchedulerService {
    * never finishes the run. The newest attempt is the turn's outcome: a
    * retried turn settles on its retry.
    */
-  #observeChatTurn(run: AutomationRun, out: PassCollector): void {
+  #observeChatTurn(run: AutomationRun, now: UtcTimestamp): void {
     if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
@@ -647,14 +703,15 @@ export class AutomationSchedulerService {
         : outcome === "cancelled" || outcome === "interrupted"
           ? "interrupted"
           : "running";
-    this.#recordTurnLifecycle(run, lifecycle, "Chat", out);
+    this.#recordTurnLifecycle(run, lifecycle, "Chat", now);
   }
 
   #recordTurnLifecycle(
     run: AutomationRun,
     lifecycle: "running" | "waiting" | "completed" | "failed" | "interrupted",
     mode: "Work" | "Code" | "Chat",
-    out: PassCollector,
+    now: UtcTimestamp,
+    unchanged = false,
   ): void {
     if (lifecycle === run.lifecycle) return;
     try {
@@ -673,7 +730,7 @@ export class AutomationSchedulerService {
               },
             }
           : {}),
-        updatedAt: out.now,
+        updatedAt: now,
       });
     } catch (error) {
       if (!isConflict(error)) throw error;
@@ -682,6 +739,22 @@ export class AutomationSchedulerService {
     }
     const current = this.#projection.getRun(run.id);
     if (current !== undefined) {
+      if (
+        unchanged &&
+        current.lifecycle === "completed" &&
+        isAutomationThreadRun(current) &&
+        quietResult(current)
+      ) {
+        try {
+          if (this.#settleQuietRun?.(current) === true) {
+            const hold = this.#heldCompletions.get(current.id);
+            if (hold !== undefined) hold.settled = true;
+            return;
+          }
+        } catch {
+          // Any uncertainty or a failed settlement keeps both completion alerts.
+        }
+      }
       try {
         this.#onRunStatusChanged?.({ run: current, previousLifecycle: run.lifecycle });
       } catch {
@@ -1363,4 +1436,13 @@ function parseUtc(timestamp: UtcTimestamp | string): number {
 
 function toUtc(ms: number): UtcTimestamp {
   return new Date(ms).toISOString() as UtcTimestamp;
+}
+
+function quietResult(run: AutomationThreadRun): boolean {
+  return (
+    run.definitionSnapshot.quietWhenNothingToDo === true &&
+    run.reportedResult?.outcome === "nothing-to-do" &&
+    run.failure === undefined &&
+    run.cancellationTombstone === undefined
+  );
 }

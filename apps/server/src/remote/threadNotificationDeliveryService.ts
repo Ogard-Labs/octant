@@ -96,6 +96,8 @@ export interface ThreadNotificationDeliveryOptions {
   readonly uuid: () => string;
   /** The host's own actor, for the receipts it journals. */
   readonly hostActorId: string;
+  /** A matching routine may hold its exact completion until the host has checked settlement. */
+  readonly holdCompletion?: (threadId: string, turnId: string, deliver: () => void) => boolean;
   /** Told a fixed sentence when delivery fails; never content, a token, or a secret. */
   readonly onError?: (message: string) => void;
   /**
@@ -439,6 +441,7 @@ export class ThreadNotificationDeliveryService {
   readonly #clock: () => string;
   readonly #uuid: () => string;
   readonly #hostActorId: string;
+  readonly #holdCompletion: ThreadNotificationDeliveryOptions["holdCompletion"];
   readonly #onError: ((message: string) => void) | undefined;
   readonly #rateWindows: RemotePushRateWindows;
   readonly #schedule: (run: () => void, delayMs: number) => void;
@@ -465,6 +468,7 @@ export class ThreadNotificationDeliveryService {
     this.#clock = options.clock;
     this.#uuid = options.uuid;
     this.#hostActorId = options.hostActorId;
+    this.#holdCompletion = options.holdCompletion;
     this.#onError = options.onError;
     this.#rateWindows = options.rateWindows ?? new RemotePushRateWindows();
     this.#schedule =
@@ -480,7 +484,18 @@ export class ThreadNotificationDeliveryService {
   onCommittedAppend(append: { readonly events: ReadonlyArray<CommittedFact> }): void {
     for (const event of append.events) {
       const observed = threadNotificationFactOf(event) ?? failedCheck(event);
-      if (observed) this.#enqueue(observed);
+      if (!observed) continue;
+      if (observed.kind === "completion" && observed.taskUpdate === undefined) {
+        try {
+          if (
+            this.#holdCompletion?.(observed.threadId, observed.runId, () => this.#enqueue(observed))
+          )
+            continue;
+        } catch {
+          // If the host cannot identify the run, deliver the ordinary completion.
+        }
+      }
+      this.#enqueue(observed);
     }
   }
 

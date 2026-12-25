@@ -2936,9 +2936,15 @@ export function startOctantServer(
       workRequestService,
       codeTurnDecisions,
       threadMessageQueue,
-      codeTurnAwaitsPerson: (threadId) =>
-        codeOperationRuntime?.turnAwaitsPerson?.(threadId) === true,
+      ...(codeOperationRuntime?.turnAwaitsPerson === undefined
+        ? {}
+        : {
+            codeTurnAwaitsPerson: codeOperationRuntime.turnAwaitsPerson.bind(codeOperationRuntime),
+          }),
       threadAwaitsHarnessApproval,
+      threadAwaitsHarnessQuestion,
+      isCodeThreadFollowUpOpen,
+      observeWorkThreadRuntime,
       coordinatorService,
       playbookService,
       hostSiblingThreadsSlot,
@@ -2949,6 +2955,8 @@ export function startOctantServer(
     );
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
+        holdCompletion: (threadId, turnId, deliver) =>
+          automationScheduler.holdThreadCompletion(threadId, turnId, deliver),
         chatHiddenThreadIds,
         hasPushStanding,
         heldSecretValues,

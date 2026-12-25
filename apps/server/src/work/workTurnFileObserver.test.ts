@@ -74,6 +74,21 @@ describe("WorkTurnFileObserver", () => {
     expect(closes).toBe(2);
   });
 
+  it("distinguishes an observed empty folder from an interrupted or hidden change for a quiet run", () => {
+    const harness = watchHarness();
+    const observer = new WorkTurnFileObserver({ watchPort: harness.port });
+    expect(observer.observe("/work").finish({ recordEmpty: true })).toEqual({
+      paths: [],
+      truncated: false,
+    });
+    const interrupted = observer.observe("/work");
+    harness.fail();
+    expect(interrupted.finish({ recordEmpty: true })).toEqual({ paths: [], truncated: true });
+    const hidden = observer.observe("/work");
+    harness.change(".env");
+    expect(hidden.finish({ recordEmpty: true })).toBeUndefined();
+  });
+
   it("records nothing when the folder did not change", () => {
     const harness = watchHarness();
     const observation = new WorkTurnFileObserver({ watchPort: harness.port }).observe("/work");

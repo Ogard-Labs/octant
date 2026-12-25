@@ -237,6 +237,7 @@ import type { WorktreeBranchSuggestion } from "./worktreeBranchSuggestion";
 import {
   completedThreadArchiveDue,
   inactiveSettleDue,
+  maySettleQuietAutomation,
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
@@ -6221,11 +6222,30 @@ export class CodeService {
     if (current.usageResume !== undefined) return { status: "skipped", reason: "resume-armed" };
     const held = this.#holdsHostSettle(current);
     if (held !== undefined) return { status: "skipped", reason: held };
+    this.#settleAsHost(current, "inactivity");
+    return { status: "settled" };
+  }
+
+  /** Called synchronously after the scheduler rechecks the latest operation and its asks. */
+  settleQuietRoutineThread(threadId: CodeThreadId, claimedAt: string): boolean {
+    const current = this.#persistence.readCodeThread(threadId);
+    if (
+      current === undefined ||
+      current.coordinator === true ||
+      !maySettleQuietAutomation(current, claimedAt) ||
+      this.#holdsHostSettle(current) !== undefined
+    )
+      return false;
+    this.#settleAsHost(current, "quiet-automation");
+    return true;
+  }
+
+  #settleAsHost(current: CodeThread, settledBy: "inactivity" | "quiet-automation"): void {
     const updatedAt = decodeTimestamp(this.#clock());
     const next = decodeCodeThread({
       ...withoutPinned(withoutRest(current)),
       completedAt: updatedAt,
-      settledBy: "inactivity",
+      settledBy,
       version: current.version + 1,
       updatedAt,
     });
@@ -6237,7 +6257,6 @@ export class CodeService {
       { kind: "thread-updated", thread: next },
       "system",
     );
-    return { status: "settled" };
   }
 
   /**

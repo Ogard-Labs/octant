@@ -16,7 +16,7 @@ function isHiddenName(name: string): boolean {
 
 export interface WorkTurnObservation {
   /** Stop watching and report what changed while the turn ran. */
-  finish(): WorkTurnWrittenFiles | undefined;
+  finish(options?: { readonly recordEmpty: boolean }): WorkTurnWrittenFiles | undefined;
 }
 
 export interface WorkTurnFileObserverOptions {
@@ -68,6 +68,7 @@ export class WorkTurnFileObserver {
   observe(canonicalRoot: string, extraFolders: ReadonlyArray<string> = []): WorkTurnObservation {
     const observed = new Set<string>();
     let truncated = false;
+    let ignoredChange = false;
     let finished = false;
 
     const watchFolder = (folder: string, prefix: string | undefined) =>
@@ -80,7 +81,10 @@ export class WorkTurnFileObserver {
             return;
           }
           const accepted = acceptedPath(relativePath);
-          if (accepted === "ignored") return;
+          if (accepted === "ignored") {
+            ignoredChange = true;
+            return;
+          }
           if (accepted === undefined) {
             truncated = true;
             return;
@@ -102,11 +106,14 @@ export class WorkTurnFileObserver {
     ];
 
     return {
-      finish: () => {
+      finish: (options) => {
         if (finished) return undefined;
         finished = true;
         for (const subscription of subscriptions) subscription.close();
-        if (observed.size === 0 && !truncated) return undefined;
+        // Hidden paths never reach the transcript, but seeing one rules out
+        // a confident empty observation for a quiet routine.
+        if (observed.size === 0 && !truncated && (!options?.recordEmpty || ignoredChange))
+          return undefined;
         return {
           paths: [...observed].sort().slice(0, this.#maxPaths),
           truncated,

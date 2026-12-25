@@ -19,6 +19,7 @@ import {
   type RoutineScheduleFormState,
 } from "../automation/RoutineScheduleFields";
 import { OctantButton } from "../ui/base/OctantButton";
+import { QuietRoutineSetting } from "../automation/QuietRoutineSetting";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -60,6 +61,7 @@ export function EnvironmentRoutineForm(props: {
   const [targetPolicy, setTargetPolicy] = useState<AutomationThreadTargetPolicy>(
     props.mode === "chat" ? "same-thread" : "new-thread",
   );
+  const [quietWhenNothingToDo, setQuietWhenNothingToDo] = useState(false);
   const [freshEachRun, setFreshEachRun] = useState(false);
   // A clean session per run is a choice for a routine that runs in this thread.
   const offersFreshSession = targetPolicy === "same-thread";
@@ -112,6 +114,7 @@ export function EnvironmentRoutineForm(props: {
             : schedule,
         missedRunPolicy,
         ...(targetPolicy === "same-thread" ? { targetPolicy } : {}),
+        ...(quietWhenNothingToDo && props.mode !== "chat" ? { quietWhenNothingToDo: true } : {}),
         ...(offersFreshSession && freshEachRun ? { sessionPolicy: "fresh-each-run" } : {}),
         ...(offersPlaybook && playbookName.trim().length > 0
           ? { playbookName: playbookName.trim() }
@@ -193,6 +196,9 @@ export function EnvironmentRoutineForm(props: {
           />
           <label htmlFor={ids.fresh}>Start a fresh session each run</label>
         </div>
+      ) : null}
+      {props.mode !== "chat" ? (
+        <QuietRoutineSetting checked={quietWhenNothingToDo} onChange={setQuietWhenNothingToDo} />
       ) : null}
       {offersPlaybook ? (
         <div className="automation-editor__field">

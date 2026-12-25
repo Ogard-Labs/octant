@@ -11,6 +11,8 @@ import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { createUsageResumePorts } from "../usage/usageResumePorts";
 import {
+  decodeAutomationId,
+  decodeAutomationRunId,
   ContentIngestedPayload,
   HubMemberId,
   ProductFeedbackUpdated,
@@ -7605,6 +7607,65 @@ describe("CodeOperationRuntime", () => {
     });
     fixture.close();
   });
+
+  it.each(["unchanged", "unavailable", "conflicting claim"])(
+    "only records an empty quiet routine observation for a captured checkout (%s)",
+    async (evidence) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = providerConnection(queue);
+      const fixture = runtimeFixture({
+        provider: providerDriver(connection),
+        ...(evidence !== "unavailable" ? { gitTreeChanges: [] } : {}),
+      });
+      const startOperation = operationId(28);
+      try {
+        await fixture.runtime.execute(
+          windowId,
+          {
+            kind: "start-provider-turn",
+            operationId: startOperation,
+            threadId,
+            checkoutId,
+            sessionId,
+            prompt: fixture.prompt,
+          },
+          {
+            routineRun: {
+              automationId: decodeAutomationId("90000000-0000-4000-8000-0000000000c1"),
+              runId: decodeAutomationRunId("90000000-0000-4000-8000-0000000000c2"),
+              quietWhenNothingToDo: true,
+            },
+          },
+        );
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        if (evidence === "conflicting claim") {
+          await Effect.runPromise(
+            Queue.offer(
+              queue,
+              providerEvent({
+                kind: "file-change",
+                path: "/private/exact/src/a.ts",
+                change: "modified",
+              }),
+            ),
+          );
+        }
+        await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+        await vi.waitFor(() => expect(fixture.boardActivity()).toMatchObject({ executing: false }));
+        const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 40);
+        const observation = frames.find(
+          (frame) => frame.event.kind === "conversation-turn-changed-files",
+        );
+        if (evidence === "unchanged")
+          expect(observation?.event).toMatchObject({
+            changedFiles: { files: [], total: 0, truncated: false },
+          });
+        else expect(observation).toBeUndefined();
+      } finally {
+        fixture.close();
+      }
+    },
+  );
 
   it("records no change list for a turn whose checkout could not be captured", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());

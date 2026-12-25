@@ -14,6 +14,7 @@ import {
   evaluateThreadFinishWait,
   isThreadFinishConditionMetNow,
   nextRemoteFinishWaitPoll,
+  quietRoutineTargetIsClear,
   type ThreadFinishTargetFacts,
 } from "./automationThreadFinishPolicy";
 
@@ -43,6 +44,21 @@ function presentTarget(
     ...overrides,
   };
 }
+
+it("requires affirmative evidence that the quiet routine still owns an idle thread with no asks", () => {
+  expect(quietRoutineTargetIsClear(presentTarget(), "turn-2")).toBe(true);
+  expect(quietRoutineTargetIsClear(presentTarget(), "earlier")).toBe(false);
+  expect(quietRoutineTargetIsClear({ kind: "offline" }, "turn-2")).toBe(false);
+  for (const held of [
+    { working: true },
+    { hasOpenRequest: true },
+    { hasPendingDecision: true },
+    { hasQueuedMessage: true },
+    { done: true },
+  ]) {
+    expect(quietRoutineTargetIsClear(presentTarget(held), "turn-2")).toBe(false);
+  }
+});
 
 describe("thread-finished arming and evaluation policy", () => {
   it("refuses self-wait, child-run wait, and waits past per-thread or host bounds", () => {
