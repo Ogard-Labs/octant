@@ -605,7 +605,8 @@ it("releases only unanswered requests outside the open native conversation", asy
     lifecycle: "active",
     projectId: "project",
   });
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // The queue subtracts time since arrival from each request's delay.
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   try {
     await Effect.runPromise(
       Effect.scoped(
@@ -734,7 +735,9 @@ it("releases only unanswered requests outside the open native conversation", asy
           question("replacement");
           yield* advance(1_000);
           expect(sent).toEqual([]);
-          yield* advance(2_000);
+          yield* advance(1_999);
+          expect(sent).toEqual([]);
+          yield* advance(1);
           expect(sent).toMatchObject([
             { alert: { threadId: code, kind: "waiting" } },
             { alert: { threadId: chat, kind: "waiting" } },
