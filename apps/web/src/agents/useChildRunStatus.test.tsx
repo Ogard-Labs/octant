@@ -121,9 +121,65 @@ describe("useChildRunStatus", () => {
 
     await user.click(screen.getByRole("button", { name: "stop" }));
 
+    // The one that waits goes first: stopping the other would free its slot.
     await waitFor(() => expect(client.cancel).toHaveBeenCalledTimes(2));
-    expect(client.cancel).toHaveBeenNthCalledWith(1, { runId: "a", scope: "subtree" });
-    expect(client.cancel).toHaveBeenNthCalledWith(2, { runId: "b", scope: "subtree" });
+    expect(client.cancel).toHaveBeenNthCalledWith(1, { runId: "b", scope: "subtree" });
+    expect(client.cancel).toHaveBeenNthCalledWith(2, { runId: "a", scope: "subtree" });
+  });
+
+  it("stops the rest when one run has already ended, and calls that a stop", async () => {
+    const user = userEvent.setup();
+    // The host refuses `b`, which ended by itself; the later read shows none live.
+    const cancel = vi.fn(async ({ runId }: { readonly runId: string }) => {
+      if (runId === "b") throw new Error("AgentRun cancellation is unauthorized.");
+      return { results: [{ kind: "run-updated" as const }] };
+    });
+    const parentSummary = vi
+      .fn()
+      .mockResolvedValueOnce({
+        parentThreadId,
+        entries: ["a", "b", "c"].map((runId) => summaryEntry(runId, "running")),
+      })
+      .mockResolvedValue({
+        parentThreadId,
+        entries: [
+          summaryEntry("a", "cancelled"),
+          summaryEntry("b", "completed"),
+          summaryEntry("c", "cancelled"),
+        ],
+      });
+    const client = stubClient({ cancel: cancel as never, parentSummary });
+    render(<Harness client={client} parentThreadId={parentThreadId} />);
+    await waitFor(() => expect(screen.getByLabelText("stoppable")).toHaveTextContent("a,b,c"));
+
+    await user.click(screen.getByRole("button", { name: "stop" }));
+
+    await waitFor(() => expect(screen.getByLabelText("stopped")).toHaveTextContent("ok"));
+    expect(cancel.mock.calls.map(([input]) => input.runId)).toEqual(["a", "b", "c"]);
+    expect(screen.getByLabelText("error")).toHaveTextContent("none");
+  });
+
+  it("reports a failed stop when a run under the refused one is still live", async () => {
+    const user = userEvent.setup();
+    const client = stubClient({
+      parentSummary: vi
+        .fn()
+        .mockResolvedValueOnce({
+          parentThreadId,
+          entries: [summaryEntry("a", "running"), summaryEntry("b", "running", "a")],
+        })
+        .mockResolvedValue({
+          parentThreadId,
+          entries: [summaryEntry("a", "cancelled"), summaryEntry("b", "running", "a")],
+        }),
+      cancel: vi.fn().mockResolvedValue({ results: [{ kind: "run-command-failed" }] }),
+    });
+    render(<Harness client={client} parentThreadId={parentThreadId} />);
+    await waitFor(() => expect(screen.getByLabelText("stoppable")).toHaveTextContent("a,b"));
+
+    await user.click(screen.getByRole("button", { name: "stop" }));
+
+    await waitFor(() => expect(screen.getByLabelText("stopped")).toHaveTextContent("failed"));
   });
 
   it("submits one subtree cancel for a live parent instead of re-cancelling its descendant", async () => {

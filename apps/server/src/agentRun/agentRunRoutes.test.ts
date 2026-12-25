@@ -1541,6 +1541,68 @@ describe("agentRunRoutes", () => {
     expect(readConversation).not.toHaveBeenCalled();
   });
 
+  it.each(["octant-managed", "provider-native"] as const)(
+    "names the step a working %s run is on only where its transcript may be read",
+    async (selectedExecutionKind) => {
+      const { handler, persistence, token, liveConversations } = createHandler();
+      const accepted = persistence.requestRun({
+        command: {
+          kind: "request-agent-run",
+          requestId: ids.request,
+          parentThreadId: ids.thread,
+          role: "research",
+          task: "Summarize",
+          creationPosture: "automatic",
+          requestedAuthority: authority,
+          routingReceipt: { ...routing, selectedExecutionKind, capabilityDegradations: [] },
+          workspaceReceipt: { kind: "chat-virtual", mode: "chat" },
+        },
+        parentAuthority: { ...authority, subagents: true },
+        confirmed: true,
+      });
+      if (accepted.kind !== "run-accepted") throw new Error("Admission failed");
+      const { id: runId, version } = accepted.run;
+      const latestStep = async () => {
+        const response = await handler(
+          new Request(
+            `http://127.0.0.1/api/agent-runs/parent-summary?parentThreadId=${ids.thread}`,
+            { headers: { "x-octant-window-capability": token } },
+          ),
+        );
+        const body = (await response?.json()) as {
+          entries: ReadonlyArray<{ latestStep?: unknown }>;
+        };
+        expect(body.entries).toHaveLength(1);
+        return body.entries[0]?.latestStep;
+      };
+      liveConversations.begin(runId);
+      liveConversations.appendTool(
+        runId,
+        { toolCallId: "call-1", toolName: "Bash", state: "started", summary: "bun run test" },
+        now as never,
+        1,
+      );
+      // Not running yet, so nothing is under way whatever the store holds.
+      expect(await latestStep()).toBeUndefined();
+
+      persistence.applyCommand({ kind: "start-agent-run", runId, expectedVersion: version });
+      persistence.applyCommand({
+        kind: "mark-agent-run-running",
+        runId,
+        expectedVersion: (version + 1) as never,
+      });
+      expect(await latestStep()).toEqual(
+        selectedExecutionKind === "provider-native"
+          ? undefined
+          : { toolName: "Bash", summary: "bun run test" },
+      );
+
+      // A conversation cut off by a restart proves no live step.
+      liveConversations.markStale(runId, "The host restarted.");
+      expect(await latestStep()).toBeUndefined();
+    },
+  );
+
   it("attributes observed descendants to the authorized root and managed parent without run controls", async () => {
     const { handler, persistence, token, liveConversations } = createHandler();
     const accepted = persistence.requestRun({
