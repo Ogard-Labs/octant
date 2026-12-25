@@ -567,7 +567,23 @@ export class CoordinatorService {
     }
   }
 
-  async #start(input: CoordinatorStartCall): Promise<ToolAnswer> {
+  async #dispatchStaged(input: CoordinatorStartCall, stagedStartId: string): Promise<ToolAnswer> {
+    const owner = input.callerThreadId;
+    const previous = this.#startsInFlight.get(owner);
+    const start = () => this.#start(input, stagedStartId);
+    const starting = previous === undefined ? start() : previous.then(start, start);
+    this.#startsInFlight.set(owner, starting);
+    try {
+      return await starting;
+    } finally {
+      if (this.#startsInFlight.get(owner) === starting) this.#startsInFlight.delete(owner);
+    }
+  }
+
+  async #start(
+    input: CoordinatorStartCall,
+    dispatchingStagedStartId?: string,
+  ): Promise<ToolAnswer> {
     let call: CoordinatorStartInput;
     try {
       call = decodeCoordinatorStartInput(input.fields);
@@ -620,7 +636,11 @@ export class CoordinatorService {
     const settings = this.#ports.readSettings();
     const now = this.#ports.now();
     const workers = caller === undefined ? [] : this.#openWorkers(caller);
-    const startsInLastHour = caller === undefined ? 0 : this.#startsInLastHour(caller, now);
+    const openStagedCount = this.#openStagedFor(input.callerThreadId).filter(
+      (entry) => entry.stagedStartId !== dispatchingStagedStartId,
+    ).length;
+    const startsInLastHour =
+      (caller === undefined ? 0 : this.#startsInLastHour(caller, now)) + openStagedCount;
     const decision = decideCoordinatorStart({
       caller:
         caller === undefined
@@ -644,7 +664,7 @@ export class CoordinatorService {
       }),
       openWorkers:
         workers.length +
-        this.#openStagedFor(input.callerThreadId).length +
+        openStagedCount +
         (this.#ports.linkedWorkers?.()?.openCount(input.callerThreadId) ?? 0),
       openWorkerLimit: settings?.coordinatorOpenWorkerLimit,
       startsInLastHour,
@@ -828,8 +848,8 @@ export class CoordinatorService {
     if (afterDecision.status === "refused") {
       return refusedAnswer(afterDecision.reason, afterDecision.message);
     }
-    this.#ports.counts.recordStart(input.callerThreadId, now);
     if (decision.status === "propose" || asksFirst) {
+      this.#ports.counts.recordStart(input.callerThreadId, now);
       const modelNamed =
         resolved.choice !== undefined ||
         call.providerInstanceId !== undefined ||
@@ -875,6 +895,9 @@ export class CoordinatorService {
     }
     if (afterDecision.status === "wait") {
       const stagedStartId = this.#ports.uuid();
+      // Keep a stable assignment id so crash recovery replays idempotently
+      // without creating duplicate workers or losing queued work.
+      const assignmentId = input.assignmentId ?? stagedStartId;
       const item: QueuedCoordinatorStart = {
         stagedStartId,
         coordinatorThreadId: String(caller.id),
@@ -883,7 +906,7 @@ export class CoordinatorService {
         after: afterDecision.dependencyIds,
         ...(call.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
         profileAllowsStart: input.profileAllowsStart,
-        ...(input.assignmentId === undefined ? {} : { assignmentId: input.assignmentId }),
+        assignmentId,
         call,
         queuedAt: new Date(this.#ports.now()).toISOString(),
       };
@@ -897,6 +920,7 @@ export class CoordinatorService {
         isError: false,
       };
     }
+    this.#ports.counts.recordStart(input.callerThreadId, now);
     return await this.#createWorker(
       input.windowId,
       caller,
@@ -2789,14 +2813,20 @@ export class CoordinatorService {
       }
       this.#dispatchingStaged.add(item.stagedStartId);
       try {
-        this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched");
-        const answer = await this.start({
-          callerThreadId: item.coordinatorThreadId,
-          windowId: item.windowId as WindowId,
-          fields: { ...item.call },
-          profileAllowsStart: item.profileAllowsStart,
-          ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
-        });
+        // Dispatch with a stable assignmentId BEFORE appending terminal
+        // settlement. If the host stops mid-dispatch, replay re-runs with the
+        // same assignmentId, finding any already-created worker idempotently
+        // instead of silently dropping the queued start.
+        const answer = await this.#dispatchStaged(
+          {
+            callerThreadId: item.coordinatorThreadId,
+            windowId: item.windowId as WindowId,
+            fields: { ...item.call },
+            profileAllowsStart: item.profileAllowsStart,
+            assignmentId: item.assignmentId ?? item.stagedStartId,
+          },
+          item.stagedStartId,
+        );
         const alerts = this.#stagedAlerts.get(item.coordinatorThreadId) ?? [];
         if (answer.isError) {
           const reason =
@@ -2806,6 +2836,9 @@ export class CoordinatorService {
             typeof answer.result.message === "string"
               ? answer.result.message
               : "refused";
+          this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
+            reason,
+          });
           alerts.push(`- staged start ${item.stagedStartId} refused on dispatch: ${reason}`);
           this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
           await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
@@ -2814,16 +2847,22 @@ export class CoordinatorService {
           }).catch((error: unknown) =>
             this.#ports.onError?.("A wake turn failed to start.", error),
           );
-        } else if (
-          typeof answer.result === "object" &&
-          answer.result !== null &&
-          "reference" in answer.result &&
-          typeof answer.result.reference === "string"
-        ) {
-          alerts.push(
-            `- staged start ${item.stagedStartId} dispatched as ${answer.result.reference}`,
-          );
-          this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
+        } else {
+          const reference =
+            typeof answer.result === "object" &&
+            answer.result !== null &&
+            "reference" in answer.result &&
+            typeof answer.result.reference === "string"
+              ? answer.result.reference
+              : undefined;
+          const workerThreadId = reference?.split("@")[0];
+          this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
+            ...(workerThreadId === undefined ? {} : { workerThreadId }),
+          });
+          if (reference !== undefined) {
+            alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
+            this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
+          }
         }
       } finally {
         this.#dispatchingStaged.delete(item.stagedStartId);

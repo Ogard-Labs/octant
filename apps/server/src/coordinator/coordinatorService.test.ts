@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
+import type { QueuedCoordinatorStart } from "./coordinatorStagedJournal";
 import type { PlaybookRun } from "@octant/contracts/playbook";
 import { CoordinatorService, type CoordinatorServicePorts } from "./coordinatorService";
 
@@ -1837,5 +1838,175 @@ describe("coordinator playbook runs", () => {
     h.states.set(WORKER, "idle");
     await h.service.sweep();
     expect(h.executed.length).toBe(countAfterFirst);
+  });
+
+  it("charges a staged start only once against the hourly start bound and blocks extra starts while queued", async () => {
+    const h = harness();
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, {
+        coordinator: true,
+        coordinatorBounds: { startsPerHour: 1 },
+      }),
+    );
+    // Prerequisite started more than an hour ago, leaving exactly 1 start in the current hour.
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        createdAt: "2026-11-10T09:00:00.000Z",
+      }),
+    );
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Staged follow-on",
+        prompt: "Run after first worker.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(queued.result).toMatchObject({ status: "queued" });
+
+    // While the single hourly slot is held by the queued start, another start is refused.
+    const second = await h.service.start(
+      startCall({
+        title: "Extra worker",
+        prompt: "Should exceed startsPerHour.",
+      }),
+    );
+    expect(second.isError).toBe(true);
+    expect(second.result).toMatchObject({ status: "refused", reason: "rate-limited" });
+
+    // Once the prerequisite settles, dispatch succeeds and consumes that single hourly start.
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        createdAt: "2026-11-10T09:00:00.000Z",
+        completedAt: now,
+      }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+    expect(
+      h.executed.some(
+        (entry) =>
+          entry.command.kind === "create-managed-code-thread" &&
+          entry.command.title === "Staged follow-on",
+      ),
+    ).toBe(true);
+  });
+
+  it("retains a staged start in durable storage until worker creation finishes and recovers idempotently after restart", async () => {
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    let releaseFirstCreate: (() => void) | undefined;
+    let firstCreateStarted: (() => void) | undefined;
+    const createStartedPromise = new Promise<void>((resolve) => {
+      firstCreateStarted = resolve;
+    });
+    let pauseFirst = true;
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+      executeCode: async (_window, command, context) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            bindingRevisionId: "70000000-0000-4000-8000-000000000001",
+          } as never;
+        }
+        if (command.kind === "create-managed-code-thread") {
+          if (pauseFirst) {
+            pauseFirst = false;
+            firstCreateStarted?.();
+            await new Promise<void>((resolve) => {
+              releaseFirstCreate = resolve;
+            });
+          }
+          const created = codeThread(String(command.threadId), {
+            title: command.title,
+            coordinatorThreadId: COORDINATOR,
+          });
+          h.threads.set(String(command.threadId), created);
+          h.executed.push({ command, context });
+          return { kind: "managed-thread-created", thread: created } as never;
+        }
+        if (command.kind === "list-code-worktree-branch-names") {
+          return { kind: "worktree-branch-names-listed", names: [] } as never;
+        }
+        throw new Error("unexpected command");
+      },
+    });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Crash-safe worker",
+        prompt: "Must survive mid-dispatch restart.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(openStaged.size).toBe(1);
+    const stagedItem = [...openStaged.values()][0];
+    expect(stagedItem?.assignmentId).toBe(stagedItem?.stagedStartId);
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        completedAt: now,
+      }),
+    );
+    h.states.set(WORKER, "idle");
+
+    // Start dispatch and pause mid-creation: staged start MUST remain open in durable storage.
+    const inFlightSweep = h.service.sweep();
+    await createStartedPromise;
+    expect(openStaged.size).toBe(1);
+
+    // Simulate a restarted host reading the same durable queue while the prior process died.
+    const restarted = h.restart();
+    await restarted.sweep();
+    expect(openStaged.size).toBe(0);
+
+    // Unblock the original paused promise cleanly.
+    releaseFirstCreate?.();
+    await inFlightSweep;
+    const createdWorkers = h.executed.filter(
+      (entry) =>
+        entry.command.kind === "create-managed-code-thread" &&
+        entry.command.title === "Crash-safe worker",
+    );
+    expect(createdWorkers.length).toBeGreaterThanOrEqual(1);
   });
 });

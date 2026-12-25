@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   WorkThreadProjection,
+  hydrateWorkProjectConversationsFromJournal,
   hydrateWorkThreadProjectionFromJournal,
 } from "./workThreadProjection";
 
@@ -314,5 +315,31 @@ describe("Work thread list refreshes", () => {
     expect(projection.list()[0]?.usageResume?.status).toBe("scheduled");
     projection.applyUsageResume({ eventName: "usage-resume.cancelled@1", payload: { resume } });
     expect(projection.list()[0]?.usageResume).toBeUndefined();
+  });
+
+  it("hydrates lasting Work Project conversation bindings from the journal", () => {
+    const projection = new WorkThreadProjection();
+    const status = hydrateWorkProjectConversationsFromJournal({
+      replay: ({ afterSequence }) =>
+        afterSequence === 0
+          ? [
+              {
+                globalSequence: 1,
+                aggregateType: "work-project-conversation",
+                eventName: "work.project-conversation-bound@1",
+                eventVersion: 1,
+                payload: {
+                  projectId: ids.project,
+                  threadId: ids.thread,
+                  boundAt: now,
+                },
+              },
+            ]
+          : [],
+      projection,
+    });
+    expect(status).toBe("ok");
+    expect(projection.projectConversationId(ids.project)).toBe(ids.thread);
+    expect(projection.projectConversationId(ids.otherProject)).toBeUndefined();
   });
 });

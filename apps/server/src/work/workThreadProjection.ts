@@ -2,14 +2,18 @@ import {
   USAGE_RESUME_CANCELLED,
   USAGE_RESUME_SCHEDULED,
   USAGE_RESUME_SETTLED,
+  WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
+  WORK_PROJECT_CONVERSATION_BOUND_EVENT,
   WorkThreadCreated as WorkThreadCreatedSchema,
   WorkThreadUpdated as WorkThreadUpdatedSchema,
   WorkThreadCompletionConfirmed as WorkThreadCompletionConfirmedSchema,
   decodeUsageResumeCancelled,
   decodeUsageResumeScheduled,
   decodeUsageResumeSettled,
+  decodeWorkProjectConversationBound,
   decodeWorkSettingsUpdated,
   type UsageResumeThreadState,
+  type WorkProjectConversationBound,
   type WorkSettings,
   type WorkSettingsUpdated,
   type WorkThread,
@@ -35,6 +39,21 @@ export class WorkThreadProjection {
   #listed: ReadonlyArray<WorkThread> | undefined;
   readonly #lifecycleFacts: Array<WorkflowThreadLifecycleFact> = [];
   #settings: WorkSettings | undefined;
+  readonly #projectConversations = new Map<ProjectId, WorkThreadId>();
+
+  /** Lasting Work Project conversation id bound to a Project, if any. */
+  projectConversationId(projectId: ProjectId): WorkThreadId | undefined {
+    return this.#projectConversations.get(projectId);
+  }
+
+  applyProjectConversationBound(binding: WorkProjectConversationBound): void {
+    const decoded = decodeWorkProjectConversationBound(binding);
+    this.#projectConversations.set(decoded.projectId, decoded.threadId);
+  }
+
+  clearProjectConversations(): void {
+    this.#projectConversations.clear();
+  }
 
   /** Work's defaults for new threads, as last journaled; undefined until first saved. */
   settings(): WorkSettings | undefined {
@@ -266,6 +285,43 @@ export function hydrateWorkSettingsFromJournal(input: {
     return "ok";
   } catch (error) {
     input.projection.clearSettings();
+    throw error;
+  }
+}
+
+/** Rebuilds Work Project lasting conversation bindings from their own journal aggregate. */
+export function hydrateWorkProjectConversationsFromJournal(input: {
+  readonly replay: Parameters<typeof hydrateWorkThreadProjectionFromJournal>[0]["replay"];
+  readonly projection: WorkThreadProjection;
+  readonly maxScan?: number;
+}): "ok" | "snapshot-required" {
+  input.projection.clearProjectConversations();
+  try {
+    const status = hydrateJournalProjection({
+      replay: input.replay,
+      aggregateType: WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
+      ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      apply: (envelope) => {
+        if (
+          (envelope.aggregateType !== undefined &&
+            envelope.aggregateType !== WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE) ||
+          envelope.eventVersion !== 1 ||
+          envelope.eventName !== WORK_PROJECT_CONVERSATION_BOUND_EVENT
+        ) {
+          return;
+        }
+        input.projection.applyProjectConversationBound(
+          decodeWorkProjectConversationBound(envelope.payload),
+        );
+      },
+    });
+    if (status !== "ok") {
+      input.projection.clearProjectConversations();
+      return status;
+    }
+    return "ok";
+  } catch (error) {
+    input.projection.clearProjectConversations();
     throw error;
   }
 }

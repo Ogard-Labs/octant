@@ -40,7 +40,7 @@ import {
   type CodePlannerProjectFacts,
   type CodePlannerThreadFacts,
 } from "@octant/domain/code-planner-policy";
-import { readsAsCoordinator } from "@octant/domain";
+import { readsAsCoordinator, validateCoordinatorAfter } from "@octant/domain";
 import { ACCESS_POSTURE_RANK } from "@octant/domain/code-policy";
 import { Schema } from "effect";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
@@ -557,6 +557,67 @@ export class CodePlannerService {
       return { status: "declined", proposal: this.#requireProposal(declined.id) };
     }
 
+    const proposedAfter = decision.proposal.workerOptions?.after;
+    let dependencyBaseBranch: string | undefined;
+    if (proposedAfter !== undefined && proposedAfter.length > 0) {
+      const ownWorkers = new Map<
+        string,
+        {
+          readonly id: string;
+          readonly lifecycle: string;
+          readonly settled: boolean;
+          readonly branchIntent?: string;
+        }
+      >();
+      for (const depId of proposedAfter) {
+        const dep = this.#persistence.readCodeThread(depId as CodeThreadId);
+        if (
+          dep !== undefined &&
+          String(dep.coordinatorThreadId) === String(decision.proposal.plannerThreadId)
+        ) {
+          ownWorkers.set(String(dep.id), {
+            id: String(dep.id),
+            lifecycle: dep.lifecycle,
+            settled: dep.completedAt !== undefined || dep.markedDoneAt !== undefined,
+            branchIntent: dep.deliveryTarget.branchIntent,
+          });
+        }
+      }
+      const afterCheck = validateCoordinatorAfter({
+        after: proposedAfter,
+        ...(decision.proposal.workerOptions?.baseFromDependency === true
+          ? { baseFromDependency: true as const }
+          : {}),
+        ownWorkers,
+      });
+      if (afterCheck.status === "wait") {
+        return {
+          status: "refused",
+          reason: "creation-not-started",
+          message: "Prerequisite worker(s) have not settled yet. Approve once they finish.",
+        };
+      }
+      if (afterCheck.status === "refused") {
+        return {
+          status: "refused",
+          reason: "creation-not-started",
+          message: afterCheck.message,
+        };
+      }
+      dependencyBaseBranch = afterCheck.baseBranch;
+      if (
+        dependencyBaseBranch !== undefined &&
+        command.creation.kind !== "create-managed-code-thread"
+      ) {
+        return {
+          status: "refused",
+          reason: "creation-not-started",
+          message:
+            "This proposed worker branches from its prerequisite worker and requires a managed worktree.",
+        };
+      }
+    }
+
     const submittedId = createdThreadId(command.creation);
     if (this.#persistence.readCodeThread(submittedId) !== undefined)
       return {
@@ -573,10 +634,19 @@ export class CodePlannerService {
         admittedAt: decodeTimestamp(this.#clock()),
       },
     };
-    const creationCommand = this.#withProposedModelOptionValues(
+    const creationWithOptions = this.#withProposedModelOptionValues(
       decision.proposal,
       command.creation,
     );
+    const creationCommand: CodePlannerThreadCreation =
+      dependencyBaseBranch !== undefined &&
+      creationWithOptions.kind === "create-managed-code-thread"
+        ? {
+            ...creationWithOptions,
+            sourceBranch: dependencyBaseBranch,
+            startFromOrigin: false,
+          }
+        : creationWithOptions;
     const executionContext = {
       ...this.#inheritedMarkFor(decision.proposal),
       ...this.#choiceFor(decision.proposal, creationCommand),
@@ -725,8 +795,10 @@ export class CodePlannerService {
           ...(kept.reviewedProviderKind === undefined
             ? {}
             : { reviewedProviderKind: kept.reviewedProviderKind }),
-          // The worker still runs its flow's stages; only its model changes.
+          // The worker still runs its flow's stages and dependencies; only its model changes.
           ...(kept.flow === undefined ? {} : { flow: kept.flow }),
+          ...(kept.after === undefined ? {} : { after: kept.after }),
+          ...(kept.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
           providerInstanceId: rechosen.resolved.providerInstanceId,
           modelId: rechosen.resolved.modelId,
           ...(rechosen.resolved.choice === undefined ? {} : { choice: rechosen.resolved.choice }),

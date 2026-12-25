@@ -951,18 +951,10 @@ export class WorkThreadService {
   #visibleProjectConversationIds(
     threads: ReadonlyArray<WorkThread>,
   ): ReadonlyArray<WorkThreadId> | undefined {
-    const byProject = new Map<string, WorkThreadId | undefined>();
     const ids: WorkThreadId[] = [];
     for (const thread of threads) {
       if (thread.lifecycle !== "active" || thread.coordinatorThreadId !== undefined) continue;
-      const key = String(thread.projectId);
-      let bound: WorkThreadId | undefined;
-      if (byProject.has(key)) {
-        bound = byProject.get(key);
-      } else {
-        bound = workProjectConversationId(this.#persistence.journal, thread.projectId);
-        byProject.set(key, bound);
-      }
+      const bound = this.#projection.projectConversationId(thread.projectId);
       if (bound !== undefined && String(bound) === String(thread.id)) {
         ids.push(thread.id);
       }
@@ -1733,7 +1725,8 @@ export class WorkThreadService {
         throw this.#failure("invalid", "Work thread was not found.");
       }
       if (
-        workProjectConversationId(this.#persistence.journal, current.projectId) === current.id &&
+        (this.#projection.projectConversationId(current.projectId) ??
+          workProjectConversationId(this.#persistence.journal, current.projectId)) === current.id &&
         [
           "change-work-thread-lifecycle",
           "complete-work-thread",
@@ -3324,12 +3317,19 @@ export class WorkThreadService {
       authenticatedWindowId,
       command.projectId,
     );
-    const existingId = workProjectConversationId(this.#persistence.journal, command.projectId);
+    const existingId =
+      this.#projection.projectConversationId(command.projectId) ??
+      workProjectConversationId(this.#persistence.journal, command.projectId);
     if (existingId !== undefined) {
       const existing = this.#projection.read(existingId);
       if (existing === undefined || existing.projectId !== command.projectId) {
         throw this.#failure("unavailable", "The Work Project conversation could not be recovered.");
       }
+      this.#projection.applyProjectConversationBound({
+        projectId: command.projectId,
+        threadId: existing.id,
+        boundAt: existing.createdAt,
+      });
       return { kind: "work-project-conversation-opened", thread: existing };
     }
     const settings = this.#currentSettings();
@@ -3447,12 +3447,22 @@ export class WorkThreadService {
         const committed =
           committedId === undefined ? undefined : this.#projection.read(committedId);
         if (committed !== undefined && committed.projectId === project.id) {
+          this.#projection.applyProjectConversationBound({
+            projectId: project.id,
+            threadId: committed.id,
+            boundAt: committed.createdAt,
+          });
           return { kind: "work-project-conversation-opened", thread: committed };
         }
       }
       throw error;
     }
     this.#projection.apply({ kind: "thread-created", thread: created });
+    this.#projection.applyProjectConversationBound({
+      projectId: project.id,
+      threadId: created.id,
+      boundAt: timestamp,
+    });
     return { kind: "work-project-conversation-opened", thread: created };
   }
 
