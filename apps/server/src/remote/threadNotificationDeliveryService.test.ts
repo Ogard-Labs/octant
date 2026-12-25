@@ -166,6 +166,13 @@ function committed(
   return { events: [{ eventName, aggregateId, payload }] };
 }
 
+async function flushRequests(service: ThreadNotificationDeliveryService) {
+  // The fixture runs the timer immediately. It queues dispatch behind the
+  // commit-order check, so wait for both passes.
+  await service.flush();
+  await service.flush();
+}
+
 type Shape<T> =
   T extends Brand.Brand<string>
     ? string
@@ -176,6 +183,19 @@ type Shape<T> =
         : { readonly [Key in keyof T]?: Shape<T[Key]> };
 
 const facts = {
+  chatQuestion: (requestId: string, questionIndex?: number) =>
+    committed("chat.attempt-updated@1", {
+      kind: "attempt-updated",
+      attempt: {
+        id: "a0000000-0000-4000-8000-000000000001",
+        threadId: chatThread,
+        outcome: "waiting",
+        pendingQuestion: {
+          requestId,
+          ...(questionIndex === undefined ? {} : { questionIndex, questionCount: 2 }),
+        },
+      },
+    } satisfies Shape<ChatAttemptUpdated>),
   chatCompleted: (attemptId = "a0000000-0000-4000-8000-000000000001", threadId = chatThread) =>
     committed("chat.attempt-updated@1", {
       kind: "attempt-updated",
@@ -241,6 +261,174 @@ const facts = {
 };
 
 describe("ordinary-thread notifications", () => {
+  it.each(["secrets", "provider-unavailable", "destination-without-standing"])(
+    "keeps the urgent budget for real sends after withdrawing requests during %s checks",
+    async (stage) => {
+      const limit = REMOTE_PUSH_RATE_LIMITS.urgent.maximum;
+      let withdrawn = 0;
+      let pending = true;
+      const transport = createRecordingPushDeliveryTransport({
+        send: async ({ current }) => {
+          if (withdrawn === limit) return { kind: "delivered" };
+          pending = false;
+          if (current?.() === false) withdrawn++;
+          return { kind: "failed", category: stage, retryable: false };
+        },
+      });
+      const { register, service, receipts } = host({
+        transport,
+        observeCommittedEvent: () => () => pending,
+        readHeldSecrets: async () => {
+          if (stage === "secrets" && withdrawn < limit) {
+            pending = false;
+            withdrawn++;
+          }
+          return { status: "ready", values: [] };
+        },
+      });
+      register(phone);
+      for (let i = 0; i < limit * 2 + 1; i++) {
+        pending = true;
+        service.onCommittedAppend(facts.codeQuestion(`question-${i}`));
+        await flushRequests(service);
+      }
+      expect(withdrawn).toBe(limit);
+      expect(receipts().map((row) => row.outcome)).toEqual([
+        ...Array.from({ length: limit }, () => "delivered"),
+        "rate-limited",
+      ]);
+    },
+  );
+
+  it("preserves concurrent and unconfirmed sends when a request is withdrawn", async () => {
+    const rateWindows = new RemotePushRateWindows();
+    const key = `${hostId}\0${phone}`;
+    const at = Date.parse(now);
+    let pending = true;
+    let category = "provider-unavailable";
+    const transport = createRecordingPushDeliveryTransport({
+      send: async ({ current }) => {
+        // Automation can use the same window while the sender loads credentials.
+        if (category === "provider-unavailable") rateWindows.admit(key, "waiting", at);
+        pending = false;
+        current?.();
+        return { kind: "failed", category, retryable: false };
+      },
+    });
+    const { register, service, receipts } = host({
+      transport,
+      rateWindows,
+      observeCommittedEvent: () => () => pending,
+    });
+    register(phone);
+    for (let i = 2; i < REMOTE_PUSH_RATE_LIMITS.urgent.maximum; i++)
+      rateWindows.admit(key, "waiting", at);
+    service.onCommittedAppend(facts.codeQuestion("withdrawn"));
+    await flushRequests(service);
+    expect(rateWindows.wouldAdmit(key, "waiting", at)).toBe(true);
+    category = "delivery-unconfirmed";
+    pending = true;
+    service.onCommittedAppend(facts.codeApproval());
+    await flushRequests(service);
+    expect(rateWindows.wouldAdmit(key, "waiting", at)).toBe(false);
+    expect(receipts()).toMatchObject([
+      { outcome: "failed", failureCategory: "delivery-unconfirmed" },
+    ]);
+  });
+
+  it.each([2_000, 4_000])(
+    "honors arrival settings and the request deadline after %i ms in the queue",
+    async (elapsed) => {
+      let at = new Date("2026-10-26T06:59:59").valueOf();
+      const filterId = "10000000-0000-4000-8000-000000000001";
+      const scheduled: Array<{ run: () => void; delay: number }> = [];
+      const blocked = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      const transport = createRecordingPushDeliveryTransport({
+        send: async () => {
+          started.resolve();
+          await blocked.promise;
+          return { kind: "delivered" };
+        },
+      });
+      const { register, registrations, service, receipts } = host({
+        transport,
+        clock: () => new Date(at).toISOString(),
+        schedule: (run, delay) => scheduled.push({ run, delay }),
+        readThread: (id) => ({
+          mode: id === codeThread ? "code" : "work",
+          title: "Title",
+          filters: [{ id: filterId, name: "View", mode: "code", projectIds: [] }],
+        }),
+      });
+      const device = { hostId, deviceId: phone };
+      registrations.register({
+        ...device,
+        platform: "ios",
+        token: "phone-token",
+        now,
+        preferences: allKinds,
+        viewProfiles: [
+          {
+            filterId,
+            profile: {
+              completions: "immediate",
+              quietHours: { start: "22:00", end: "07:00", immediateDecisions: false },
+            },
+          },
+        ],
+      });
+      registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+      service.onCommittedAppend(facts.workFailed());
+      await started.promise;
+      register(tablet, { ...allKinds, waiting: false });
+      service.onCommittedAppend(facts.codeQuestion("suppressed"));
+      service.notifyWaitingAsk({ threadId: workThread, askId: "eligible" }, () => true);
+      at += elapsed;
+      register(tablet);
+      blocked.resolve();
+      await service.flush();
+      expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+      expect(scheduled.map(({ delay }) => delay)).toEqual(elapsed < 3_000 ? [1_000, 1_000] : []);
+      at += Math.max(0, 3_000 - elapsed);
+      for (const { run } of scheduled) run();
+      await service.flush();
+      expect(receipts().map((row) => row.kind)).toEqual([
+        "failure",
+        "approval-needed",
+        "approval-needed",
+      ]);
+    },
+  );
+
+  it("consumes each new Chat question follow once while deduplicating the attempt's completion", async () => {
+    const { register, registrations, service, receipts, options } = host();
+    const device = { hostId, deviceId: phone };
+    register(phone);
+    service.onCommittedAppend(facts.chatQuestion("first"));
+    await flushRequests(service);
+    const restarted = new ThreadNotificationDeliveryService(options);
+    registrations.setTaskFollow(device, chatThread, { kind: "input" }, now);
+    restarted.onCommittedAppend(facts.chatQuestion("first"));
+    await restarted.flush();
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+    restarted.onCommittedAppend(facts.chatQuestion("set", 1));
+    await flushRequests(restarted);
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    restarted.onCommittedAppend(facts.chatQuestion("set", 1));
+    restarted.onCommittedAppend(facts.chatQuestion("set", 2));
+    await flushRequests(restarted);
+    restarted.onCommittedAppend(facts.chatCompleted());
+    restarted.onCommittedAppend(facts.chatCompleted());
+    await restarted.flush();
+    expect(receipts().map((row) => row.kind)).toEqual([
+      "waiting",
+      "waiting",
+      "waiting",
+      "completion",
+    ]);
+  });
+
   it("waits off the delivery queue, consumes the matching follow and leaves its replacement alone", async () => {
     const pending: Array<() => void> = [];
     const { register, registrations, service, receipts } = host({
