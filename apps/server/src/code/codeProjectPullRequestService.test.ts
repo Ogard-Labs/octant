@@ -727,6 +727,34 @@ describe("CodeProjectPullRequestService", () => {
     }
   });
 
+  it("restores private rows only for the same selected GitHub login", async () => {
+    const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+    try {
+      const snapshotStore = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+      const open = (login?: string) =>
+        serviceFixture({
+          snapshotStore,
+          projects: [
+            {
+              ...codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),
+              ...(login && { githubProfile: { host: "github.com", login } }),
+            },
+          ],
+        }).service;
+      await open("work").refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+      expect((await open("work").query(windowId, { version: 1 })).rows).toHaveLength(1);
+      for (const login of [undefined, "personal"]) {
+        const restarted = open(login);
+        expect(restarted.observedAuthor(detailQuery)).toBeUndefined();
+        const view = await restarted.query(windowId, { version: 1 });
+        expect(view.rows).toEqual([]);
+        expect(view.projectFreshness?.[0]?.freshness).toEqual({ status: "empty" });
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("connects HTTPS, SCP-style, ssh and recognised Enterprise remotes and leaves a host gh has not admitted unconnected", async () => {
     const { service } = serviceFixture({
       projects: [
@@ -1645,6 +1673,47 @@ describe("CodeProjectPullRequestService", () => {
     expect(view.rows.map((row) => row.projectId)).toEqual([projectB]);
     expect(JSON.stringify(view)).toContain("github-signed-out");
     expect((await fixture.service.boardSnapshot(windowId)).githubRevoked).toBe(false);
+    expect(fixture.service.connectionRevoked("github.com", projectA)).toBe(true);
+    expect(fixture.service.connectionRevoked("github.com", projectB)).toBe(false);
+  });
+
+  it("keeps the pinned Project's checks and watches available when the default login signs out", async () => {
+    const { service, listThreads } = serviceFixture({
+      projects: [
+        {
+          ...codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),
+          githubProfile: { host: "github.com", login: "work" },
+        },
+        codeProject({ id: projectB, name: "Other", root: "/repos/other" }),
+      ],
+      remotes: {
+        "/repos/other": [
+          {
+            name: "origin",
+            fetchUrl: "https://github.com/octant/other.git",
+            pushUrl: "https://github.com/octant/other.git",
+          },
+        ],
+      },
+      list: async ({ name }) =>
+        name === "other"
+          ? { status: "unauthorized", signedOut: true }
+          : { status: "ok", rows: [ghRow()] },
+      detail: async () => observedDetail,
+    });
+    listThreads.mockImplementationOnce(async () => {
+      await service.revokeGithubDotCom();
+      return [];
+    });
+    const view = await service.refreshDetail(windowId, detailQuery, new AbortController().signal);
+    expect(view.detail.state).toBe("observed");
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    expect(service.connectionRevoked("github.com")).toBe(true);
+    expect(service.connectionRevoked("github.com", projectB)).toBe(true);
+    expect(service.connectionRevoked("github.com", projectA)).toBe(false);
+    expect(service.connectionRevoked(undefined, projectA)).toBe(false);
+    await service.revokeGithubDotCom();
+    expect((await service.queryDetail(windowId, detailQuery)).detail.state).toBe("observed");
   });
 
   it("an unauthorized cadence observation reports the full stop and revokes cached GitHub facts", async () => {
@@ -2624,6 +2693,76 @@ describe("CodeProjectPullRequestService", () => {
     expect(view.detail).toEqual({ state: "unavailable" });
     expect(JSON.stringify(view)).not.toContain("Verified implementation.");
     expect(view.freshness).toEqual({ status: "stale", staleReason: "disconnected" });
+  });
+
+  it("discards an in-flight private diff when a different login reads the Project", async () => {
+    const project = codeProject({ id: projectA, name: "Octant", root: "/repos/octant" });
+    let login = "work";
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<ForgePullRequestReviewResult>();
+    const { service } = serviceFixture({
+      projectSource: {
+        bootstrap: async () => ({
+          active: [{ ...project, githubProfile: { host: "github.com", login } }],
+        }),
+      },
+      detail: async () => {
+        started.resolve();
+        return finish.promise;
+      },
+    });
+    const pending = service.refreshDetail(windowId, detailQuery, new AbortController().signal);
+    await started.promise;
+    login = "personal";
+    expect((await service.queryDetail(windowId, detailQuery)).detail.state).toBe("empty");
+    finish.resolve(observedDetail);
+    expect((await pending).detail.state).not.toBe("observed");
+    expect((await service.queryDetail(windowId, detailQuery)).detail.state).toBe("empty");
+    expect(service.observedAuthor(detailQuery)).toBeUndefined();
+  });
+
+  it("forgets navigation and in-flight cached detail immediately when the login is cleared", async () => {
+    const project = codeProject({ id: projectA, name: "Octant", root: "/repos/octant" });
+    let selected = true;
+    let changed:
+      | Parameters<NonNullable<CodeProjectPullRequestProjectSource["onGithubProfileChanged"]>>[0]
+      | undefined;
+    const { service, listThreads } = serviceFixture({
+      projectSource: {
+        bootstrap: async () => ({
+          active: [
+            selected
+              ? { ...project, githubProfile: { host: "github.com", login: "work" } }
+              : project,
+          ],
+        }),
+        onGithubProfileChanged(listener) {
+          changed = listener;
+          return () => {
+            changed = undefined;
+          };
+        },
+      },
+      detail: async () => observedDetail,
+    });
+    const signal = new AbortController().signal;
+    await service.refresh(windowId, { kind: "refresh-all" }, signal);
+    await service.refreshDetail(windowId, detailQuery, signal);
+    expect((await service.navigationSnapshot(windowId)).rows).toHaveLength(1);
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    listThreads.mockImplementationOnce(async () => {
+      started.resolve();
+      await resume.promise;
+      return [];
+    });
+    const pending = service.queryDetail(windowId, detailQuery);
+    await started.promise;
+    selected = false;
+    changed?.(projectA, undefined);
+    resume.resolve();
+    expect((await pending).detail.state).toBe("unavailable");
+    expect((await service.navigationSnapshot(windowId)).rows).toEqual([]);
   });
 
   it("reports the observed pull request author and returns undefined when unobserved or revoked", async () => {

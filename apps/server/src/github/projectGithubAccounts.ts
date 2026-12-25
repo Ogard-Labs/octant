@@ -1,16 +1,32 @@
 import type {
   ConnectedGitHubRepository,
+  GithubAuthenticationSnapshot,
   GithubProfileRef,
   ProjectGithubLogins,
 } from "@octant/contracts";
+import { classifyGithubAuthentication } from "@octant/domain";
 import type { GhCommandPort } from "../code/ghPullRequestPort";
 import { mapConcurrentOrdered } from "../code/boundedReads";
 import { sanitizedEnvironment } from "./ghAuthenticationPort";
 import {
+  isValidGithubLogin,
   prepareGhProfileEnvironment,
   type PreparedGhProfileEnvironment,
 } from "./ghProfileEnvironment";
-import type { GithubCapabilityService } from "./githubCapabilityService";
+import type { GithubCapabilityService, GithubProfileResolution } from "./githubCapabilityService";
+
+export type ProjectGithubLoginFailure = {
+  readonly status: "unavailable";
+  readonly reason: "signed-out" | "disconnected" | "timeout" | "rate-limited" | "malformed";
+  readonly retryAfterSeconds?: number;
+};
+
+type LoginResolution =
+  | { readonly status: "ready"; readonly prepared: PreparedGhProfileEnvironment }
+  | ProjectGithubLoginFailure;
+
+const DISCONNECTED = { status: "unavailable", reason: "disconnected" } as const;
+const SIGNED_OUT = { status: "unavailable", reason: "signed-out" } as const;
 
 export const GITHUB_LOGIN_UNAVAILABLE =
   "This Project’s GitHub login is signed out or unavailable. Sign in again with gh or choose another login in More settings.";
@@ -43,15 +59,13 @@ export class ProjectGithubAccounts {
     requested?: GithubProfileRef,
   ): Promise<ProjectGithubLogins> {
     if (!repository && !saved) return { profiles: [], status: "unavailable" };
-    const listed = await this.#accounts.profiles(signal);
-    if (listed.status !== "ready" || this.#command === undefined)
-      return { profiles: [], status: "unavailable" };
+    const listed = await this.#storedProfiles(signal);
+    if (!listed) return { profiles: [], status: "unavailable" };
     const signedOut =
-      saved !== undefined &&
-      !listed.profiles.some((entry) => sameGithubProfile(entry, saved) && entry.state !== "error");
+      saved !== undefined && !listed.some((entry) => sameGithubProfile(entry, saved));
     if (repository === undefined)
       return { profiles: [], status: signedOut ? "signed-out" : "unavailable" };
-    const candidates = listed.profiles
+    const candidates = listed
       .filter(
         (entry) =>
           entry.host === repository.host &&
@@ -60,12 +74,15 @@ export class ProjectGithubAccounts {
       )
       .sort((a, b) => Number(b.active) - Number(a.active));
     const checked = await mapConcurrentOrdered(candidates, 2, async ({ host, login }) => {
-      const prepared = await this.#verified({ host, login }, signal);
-      if (prepared === undefined) return undefined;
+      const result = await this.#verified({ host, login }, signal);
+      if (result.status !== "ready") return undefined;
+      const { prepared } = result;
       try {
         const path = repository.owner + "/" + repository.repository;
         const name = await this.#read(prepared, "repos/" + path, ".full_name", signal);
-        return name?.toLowerCase() === path.toLowerCase() ? { host, login } : undefined;
+        return name.status === "ready" && name.value.toLowerCase() === path.toLowerCase()
+          ? { host, login }
+          : undefined;
       } finally {
         prepared.cleanup();
       }
@@ -113,27 +130,75 @@ export class ProjectGithubAccounts {
     profile: GithubProfileRef,
     signal: AbortSignal,
   ): Promise<PreparedGhProfileEnvironment | undefined> {
-    if (!this.#command) return undefined;
-    const listed = await this.#accounts.profiles(signal);
-    const entry = listed.profiles.find(
-      (item) => sameGithubProfile(item, profile) && item.state === "ready",
-    );
-    if (!entry || listed.status !== "ready" || signal.aborted) return undefined;
-    return this.#verified({ host: entry.host, login: entry.login }, signal);
+    const result = await this.resolve(profile, signal);
+    return result.status === "ready" ? result.prepared : undefined;
   }
 
-  async #verified(profile: GithubProfileRef, signal: AbortSignal) {
-    if (signal.aborted) return undefined;
+  /** The catalogue verifies the viewer in its own temporary gh configuration. */
+  async storedProfile(
+    profile: GithubProfileRef,
+    signal: AbortSignal,
+  ): Promise<GithubProfileResolution> {
+    const listed = await this.#storedProfiles(signal);
+    if (!listed) return { status: "refused", reason: "unavailable" };
+    const entry = listed.find((item) => sameGithubProfile(item, profile));
+    if (!entry) return { status: "refused", reason: "unauthorized" };
+    if (entry.state !== "ready") return { status: "refused", reason: "unavailable" };
+    return { status: "ready", target: { host: entry.host, login: entry.login, active: false } };
+  }
+
+  /** A failed refresh may retain stale data. Only a known sign-out revokes it. */
+  async resolve(profile: GithubProfileRef, signal: AbortSignal): Promise<LoginResolution> {
+    const match = await this.storedProfile(profile, signal);
+    if (match.status === "refused")
+      return match.reason === "unauthorized" ? SIGNED_OUT : DISCONNECTED;
+    return this.#verified(match.target, signal);
+  }
+
+  async snapshot(
+    profile: GithubProfileRef,
+    signal: AbortSignal,
+    probe: (environment: NodeJS.ProcessEnv) => Promise<GithubAuthenticationSnapshot>,
+  ): Promise<GithubAuthenticationSnapshot> {
+    const result = await this.resolve(profile, signal);
+    if (result.status !== "ready") {
+      if (result.reason === "rate-limited")
+        return classifyGithubAuthentication({ rateLimited: true });
+      return classifyGithubAuthentication({ unavailable: result.reason !== "signed-out" });
+    }
+    try {
+      return await probe(result.prepared.environment);
+    } finally {
+      result.prepared.cleanup();
+    }
+  }
+
+  async #storedProfiles(signal: AbortSignal) {
+    if (!this.#command || signal.aborted) return undefined;
+    const listed = await this.#accounts.profiles(signal).catch(() => undefined);
+    // An ambient token is reported alongside the token-free gh status read.
+    // It cannot supply a login or override a stored keyring profile.
+    if (signal.aborted || (listed?.status !== "ready" && listed?.status !== "external-token"))
+      return undefined;
+    return listed.profiles;
+  }
+
+  async #verified(profile: GithubProfileRef, signal: AbortSignal): Promise<LoginResolution> {
+    if (signal.aborted) return DISCONNECTED;
     const prepared = prepareGhProfileEnvironment(sanitizedEnvironment(process.env), {
       ...profile,
       active: false,
     });
-    if (prepared === undefined) return undefined;
+    if (prepared === undefined) return DISCONNECTED;
     // A missing named keyring item can fall back to gh's legacy credential.
     const viewer = await this.#read(prepared, "user", ".login", signal);
-    if (!signal.aborted && viewer?.toLowerCase() === profile.login.toLowerCase()) return prepared;
+    if (viewer.status === "ready" && viewer.value.toLowerCase() === profile.login.toLowerCase())
+      return { status: "ready", prepared };
     prepared.cleanup();
-    return undefined;
+    if (viewer.status !== "ready") return viewer;
+    return isValidGithubLogin(viewer.value)
+      ? SIGNED_OUT
+      : { status: "unavailable", reason: "malformed" };
   }
 
   async #read(
@@ -141,16 +206,31 @@ export class ProjectGithubAccounts {
     endpoint: string,
     field: string,
     signal: AbortSignal,
-  ) {
+  ): Promise<{ readonly status: "ready"; readonly value: string } | ProjectGithubLoginFailure> {
     try {
       const answer = await this.#command?.run(
         ["api", "--hostname", prepared.host, endpoint, "--jq", field],
         { environment: prepared.environment, stdin: undefined },
         signal,
       );
-      return answer?.exitCode === 0 && !answer.timedOut ? answer.stdout.trim() : undefined;
+      if (!answer || signal.aborted) return DISCONNECTED;
+      if (answer.timedOut) return { status: "unavailable", reason: "timeout" };
+      if (answer.exitCode === 0) return { status: "ready", value: answer.stdout.trim() };
+      const diagnostic = `${answer.stderr ?? ""}\n${answer.stdout}`;
+      if (/rate limit|HTTP 429/i.test(diagnostic)) {
+        const retry = /retry.after[:\s]+(\d{1,6})/i.exec(diagnostic)?.[1];
+        return {
+          status: "unavailable",
+          reason: "rate-limited",
+          ...(retry && { retryAfterSeconds: Number(retry) }),
+        };
+      }
+      return answer.exitCode === 4 ||
+        /HTTP 401|bad credentials|authentication required|not logged in/i.test(diagnostic)
+        ? SIGNED_OUT
+        : DISCONNECTED;
     } catch {
-      return undefined;
+      return DISCONNECTED;
     }
   }
 }

@@ -1414,6 +1414,12 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   could post a review or merge as another person. Other Projects on the same
   host keep their own access. The choice grants no new repository, tool,
   approval or execution rights.
+- **Changes of login.** Changing or clearing a Project login invalidates its
+  cached pull requests and reads still in flight. Save the Project login
+  alongside cached rows so a restart cannot expose them to another login.
+  Discard older snapshots without this information and repopulate the list
+  on refresh. A timeout or rate limit leaves the saved login and cached
+  data intact. Only confirmed loss of access marks the login signed out.
 - **Credential.** The host's installed `gh` CLI with its own stored login for
   the repository's GitHub host. Octant stores no GitHub token. The four ambient
   token variables (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, and

@@ -139,6 +139,11 @@ export interface GithubCatalogueReadOptions {
   readonly host?: string | undefined;
 }
 
+type ProfileResolver = (
+  ref: GithubProfileRef,
+  signal: AbortSignal,
+) => Promise<GithubProfileResolution>;
+
 interface CacheEntry {
   readonly response: GithubCatalogueReadResponse;
   readonly fetchedAt: number;
@@ -181,9 +186,8 @@ function createLocalCatalogueBackoffPort(now: () => number): GithubCatalogueCach
 export class GithubCatalogueService {
   readonly #port: CataloguePort;
   readonly #snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
-  readonly #resolveProfile:
-    | ((ref: GithubProfileRef, signal: AbortSignal) => Promise<GithubProfileResolution>)
-    | undefined;
+  readonly #resolveProfile: ProfileResolver | undefined;
+  readonly #resolveProjectProfile: ProfileResolver | undefined;
   readonly #hostProfile:
     | ((host: string, signal: AbortSignal) => Promise<ResolvedGithubProfileTarget | undefined>)
     | undefined;
@@ -202,10 +206,9 @@ export class GithubCatalogueService {
   constructor(options: {
     readonly port: CataloguePort;
     readonly snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
-    readonly resolveProfile?: (
-      ref: GithubProfileRef,
-      signal: AbortSignal,
-    ) => Promise<GithubProfileResolution>;
+    readonly resolveProfile?: ProfileResolver;
+    /** Pinned Project reads can use a stored keyring login even alongside an ambient token. */
+    readonly resolveProjectProfile?: ProfileResolver;
     /** The active signed-in profile on a GitHub host other than github.com. */
     readonly hostProfile?: (
       host: string,
@@ -220,6 +223,7 @@ export class GithubCatalogueService {
     this.#port = options.port;
     this.#snapshot = options.snapshot;
     this.#resolveProfile = options.resolveProfile;
+    this.#resolveProjectProfile = options.resolveProjectProfile ?? options.resolveProfile;
     this.#hostProfile = options.hostProfile;
     this.#now = options.now ?? Date.now;
     this.#cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
@@ -307,8 +311,10 @@ export class GithubCatalogueService {
       }
       resolvedProfile = resolution.target;
     } else if (options.projectProfile && readsRepositoryOnItsHost(request.kind)) {
-      const resolution = await this.#resolveProfile?.(options.projectProfile, signal);
+      const resolution = await this.#resolveProjectProfile?.(options.projectProfile, signal);
       if (this.#isDisabled()) return this.#disabledResponse(capability);
+      if (resolution?.status === "refused" && resolution.reason === "unavailable")
+        return { kind: "unavailable", capability, reason: "unavailable" };
       if (resolution?.status !== "ready" || resolution.target.host !== options.host) {
         return { kind: "unavailable", capability, reason: "unauthorized" };
       }

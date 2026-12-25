@@ -51,7 +51,7 @@ export function createWorkflowPullRequestObservation(options: {
   readonly projectForge: (projectId: ProjectId) => Promise<string | undefined>;
   readonly githubAvailable: () => boolean;
   readonly supportsPullRequestWait: (host: string) => Promise<boolean>;
-  readonly connectionRevoked: (host: string) => boolean;
+  readonly connectionRevoked: (host: string, projectId: ProjectId) => boolean;
   readonly readThread: (
     threadId: CodeThreadId,
   ) => Pick<CodeThread, "projectId" | "lifecycle"> | undefined;
@@ -73,7 +73,7 @@ export function createWorkflowPullRequestObservation(options: {
     if (!options.githubAvailable())
       return refused("forge-cli-unavailable: GitHub CLI is unavailable on this host.");
     const supported = await options.supportsPullRequestWait(binding.host);
-    if (options.connectionRevoked(binding.host))
+    if (options.connectionRevoked(binding.host, projectId))
       return refused("forge-unauthorized: GitHub access is disconnected on this host.");
     return supported
       ? binding

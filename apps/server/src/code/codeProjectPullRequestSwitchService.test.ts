@@ -131,6 +131,7 @@ function fixture(
     readonly methods?: Partial<Record<CodeProjectPullRequestMergeMethod, boolean>>;
     readonly linked?: ReadonlyArray<string>;
     readonly authorize?: PullRequestSwitchAuthority["authorizePullRequest"];
+    readonly connectionRevoked?: PullRequestSwitchAuthority["connectionRevoked"];
     readonly limits?: () => PullRequestSwitchLimits;
     readonly localWindows?: () => ReadonlyArray<typeof windowId>;
     readonly threadPullRequests?: ReadonlyArray<CodeProjectPullRequestForgeTarget>;
@@ -213,7 +214,7 @@ function fixture(
                 }
               : { status: authority }),
         linkedPullRequests: async () => options.threadPullRequests ?? [target],
-        connectionRevoked: () => authority === "disconnected",
+        connectionRevoked: options.connectionRevoked ?? (() => authority === "disconnected"),
         ...(options.resolveRepositoryHost === undefined
           ? {}
           : { resolveRepositoryHost: options.resolveRepositoryHost }),
@@ -1770,6 +1771,13 @@ describe("a thread watching its own pull request", () => {
     ]);
   });
 
+  it("reports a watch as active when only the CLI default login is disconnected", async () => {
+    const f = fixture({ connectionRevoked: (_host, projectId) => projectId !== target.projectId });
+    f.observe(activity());
+    await watching(f);
+    expect(f.service.threadWaits(threadId)).toMatchObject([{ kind: "watch", paused: false }]);
+  });
+
   it("reads a watch the last pass could not read as paused until a pass reads it again", async () => {
     const f = fixture();
     f.observe(activity());
@@ -2767,6 +2775,8 @@ describe("a person's check snooze on the shared observation pass", () => {
     const f = fixture({
       journal,
       checkWaitHost: { journal, read: (id) => rows.get(id), canRead, raisedHand, finish },
+      // Only the Project's selected login is available on this host.
+      connectionRevoked: (_host, projectId) => projectId !== target.projectId,
       threadPullRequests: [forge === "gitlab" ? { ...target, forge } : target],
       authorize,
       authorizeGitlab: authorize,

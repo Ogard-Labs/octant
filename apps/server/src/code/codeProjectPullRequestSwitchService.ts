@@ -175,7 +175,10 @@ export interface PullRequestSwitchAuthority {
    * forge host alone. Local state only, so a thread's waits can say they are
    * held before a pass finds out.
    */
-  connectionRevoked(host?: string): boolean;
+  connectionRevoked(
+    host?: string,
+    projectId?: CodeProjectPullRequestForgeTarget["projectId"],
+  ): boolean;
   /**
    * The Project's repository host, read from its remotes when no window has
    * read it since a restart; undefined when the Project resolves to no
@@ -1177,6 +1180,7 @@ export class CodeProjectPullRequestSwitchService
           ? this.#gitlabDisconnected.has(key)
           : this.#authority.connectionRevoked(
               this.#authority.knownRepositoryHost?.(fold.target.projectId),
+              fold.target.projectId,
             );
       const disconnected =
         fold.target.forge === "gitlab"

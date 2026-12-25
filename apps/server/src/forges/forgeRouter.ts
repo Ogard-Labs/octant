@@ -97,6 +97,7 @@ import type {
   GithubForgeBridge,
   GithubForgeBridgePorts,
 } from "./githubForgeBridge";
+import type { ProjectGithubLoginFailure } from "../github/projectGithubAccounts";
 
 /**
  * Capabilities only the GitHub bridge holds. They stay in the server, not in
@@ -553,7 +554,7 @@ export function createForgeRouter(options: {
     github: (ports: GithubForgeBridgePorts) => Promise<R>,
     plugin?: (route: Extract<Route, { kind: "plugin" }>) => Promise<R>,
     probe?: { readonly path: string; readonly signal: AbortSignal },
-    signedOut?: R,
+    loginFailure?: (failure: ProjectGithubLoginFailure) => R,
   ): Promise<R> {
     const route = await resolve(request.host, probe);
     if (route === undefined) return refusal;
@@ -564,7 +565,7 @@ export function createForgeRouter(options: {
         request.host,
         signal,
         github,
-        signedOut ?? refusal,
+        loginFailure ?? (() => refusal),
       );
     }
     if (capability !== "read" && !route.capabilities.has(capability)) return refusal;
@@ -682,7 +683,7 @@ export function createForgeRouter(options: {
           };
         },
         { path: `${request.owner}/${request.name}`, signal },
-        { status: "unauthorized", signedOut: true },
+        listUnavailable,
       ),
     mergeByIdentity: (request, signal) =>
       call(request, signal, "merge", ACTION_UNAVAILABLE, (ports) =>
@@ -1780,7 +1781,7 @@ export function createForgeRouter(options: {
           target.host,
           signal,
           (scoped) => run(scoped.threadPort(async () => target)),
-          undefined,
+          () => undefined,
         );
         return result ?? invalid();
       };

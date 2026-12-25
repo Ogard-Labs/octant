@@ -4107,8 +4107,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const checkoutProbePath = decodeCodeRelativePath("package.json");
     const pullRequestMergeObserver = createThreadPullRequestMergeObserver({
       gitlab: gitlabMergeRequestActions,
-      enabled: (mode, forge) =>
-        (forge === "gitlab" || !projectPullRequestService.connectionRevoked()) &&
+      enabled: (mode, forge, projectId) =>
+        (forge === "gitlab" ||
+          !projectPullRequestService.connectionRevoked(
+            undefined,
+            mode === "code" ? projectId : undefined,
+          )) &&
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           mode,
         ),
@@ -5042,7 +5046,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       repository: (projectId) =>
         projectPullRequestService.resolveRepository(projectId, { freshRemotes: true }),
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
-      connectionRevoked: (host) => projectPullRequestService.connectionRevoked(host),
+      connectionRevoked: (host, projectId) =>
+        projectPullRequestService.connectionRevoked(host, projectId),
       readThread: persistence.readCodeThread,
     });
     pullRequestWatchService = pullRequestSwitchService;

@@ -294,6 +294,9 @@ export class ProjectService implements ProjectServiceApi {
   readonly #archiveListeners = new Set<
     (project: Extract<Project, { readonly type: "work" }>) => void
   >();
+  readonly #githubProfileListeners = new Set<
+    (projectId: ProjectId, profile: GithubProfileRef | undefined) => void
+  >();
   #bootstrapMemo:
     | { readonly computedAtMs: number; readonly bootstrap: Promise<ProjectBootstrap> }
     | undefined;
@@ -348,6 +351,14 @@ export class ProjectService implements ProjectServiceApi {
   ): () => void {
     this.#archiveListeners.add(listener);
     return () => this.#archiveListeners.delete(listener);
+  }
+
+  /** Invalidate observations made as the previous viewer as soon as the change commits. */
+  onGithubProfileChanged(
+    listener: (projectId: ProjectId, profile: GithubProfileRef | undefined) => void,
+  ): () => void {
+    this.#githubProfileListeners.add(listener);
+    return () => this.#githubProfileListeners.delete(listener);
   }
 
   /** Read one live binding without bootstrapping the catalog or observing any repositories. */
@@ -1567,6 +1578,17 @@ export class ProjectService implements ProjectServiceApi {
       const authoritative = this.#persistence.readProject(project.id);
       if (authoritative === undefined || authoritative.version !== project.version) {
         throw this.#unavailable();
+      }
+      if (eventName === "project.code-github-profile-changed@1" && authoritative.type === "code") {
+        // A bootstrap may have started while the CLI was checking the login.
+        this.#bootstrapMemo = undefined;
+        for (const listener of this.#githubProfileListeners) {
+          try {
+            listener(authoritative.id, authoritative.githubProfile);
+          } catch {
+            // The journal is authoritative. Readers reconcile the login again on bootstrap.
+          }
+        }
       }
       if (
         eventName === "project.work-status-file-changed@1" &&

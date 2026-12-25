@@ -203,7 +203,7 @@ export class CodeCheckWaits {
       signal.aborted ||
       !this.#allowed(scope, thread) ||
       authority?.status !== "authorized" ||
-      (forge === "github" && this.#authority.connectionRevoked(host))
+      (forge === "github" && this.#authority.connectionRevoked(host, thread.projectId))
     )
       return;
     const canonical = authority.canonicalTarget ?? request;

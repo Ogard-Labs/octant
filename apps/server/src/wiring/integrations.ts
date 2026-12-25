@@ -180,10 +180,16 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       isGithubIntegrationEffective(githubExtensionSnapshot.read());
     const linearIntegrationIsEffective = () =>
       isLinearIntegrationEffective(githubExtensionSnapshot.read());
+    const githubCommand =
+      options.ghExecutable === undefined
+        ? undefined
+        : createGhCommandPort({ ghPath: options.ghExecutable });
+    const projectGithubAccounts = new ProjectGithubAccounts(githubCapabilityService, githubCommand);
     const githubCatalogueService = new GithubCatalogueService({
       port: githubCataloguePort,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
       resolveProfile: (ref, signal) => githubCapabilityService.resolveReadyProfile(ref, signal),
+      resolveProjectProfile: (ref, signal) => projectGithubAccounts.storedProfile(ref, signal),
       hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
       cacheStats,
       isEffective: githubIntegrationIsEffective,
@@ -419,11 +425,6 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
     });
-    const githubCommand =
-      options.ghExecutable === undefined
-        ? undefined
-        : createGhCommandPort({ ghPath: options.ghExecutable });
-    const projectGithubAccounts = new ProjectGithubAccounts(githubCapabilityService, githubCommand);
     const projectProfile = (id: ProjectId) => {
       const project = persistence.readProject(id);
       return project?.type === "code" ? project.githubProfile : undefined;
@@ -432,19 +433,15 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       if (!profile) return githubCapabilityService.snapshot(signal);
       // Enterprise capabilities are checked against that host's own repository.
       if (profile.host !== "github.com") return classifyGithubAuthentication({ accounts: [] });
-      const prepared = await projectGithubAccounts.prepare(profile, signal);
-      if (!prepared) return classifyGithubAuthentication({ accounts: [] });
-      try {
+      return projectGithubAccounts.snapshot(profile, signal, (inheritedEnvironment) => {
         const config = {
           ...(options.ghExecutable && { ghExecutable: options.ghExecutable }),
-          inheritedEnvironment: prepared.environment,
+          inheritedEnvironment,
         };
-        return await new GithubCapabilityService(new GhAuthenticationPort(config), {
+        return new GithubCapabilityService(new GhAuthenticationPort(config), {
           probes: new GhRepositoryCataloguePort(config),
         }).snapshot(signal);
-      } finally {
-        prepared.cleanup();
-      }
+      });
     };
     const githubReadToolService = new GithubReadToolService({
       catalogue: githubCatalogueService,

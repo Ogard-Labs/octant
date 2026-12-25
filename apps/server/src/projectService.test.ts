@@ -2706,6 +2706,8 @@ describe("ProjectService", () => {
       expectedVersion: 1,
       githubProfile: profile,
     };
+    const changed = vi.fn();
+    fixture.service.onGithubProfileChanged(changed);
     const local = { kind: "local-user" as const, actorId: OCTANT_LOCAL_ACTOR_ID };
     await expect(fixture.service.executeProject(windowId, command)).rejects.toMatchObject({
       failure: { category: "unauthorized" },
@@ -2732,6 +2734,7 @@ describe("ProjectService", () => {
     expect(fixture.append.mock.calls[0]?.[0]?.events?.[0]?.eventName).toBe(
       "project.code-github-profile-changed@1",
     );
+    expect(changed).toHaveBeenCalledExactlyOnceWith(project.id, profile);
     choices.mockClear();
     const cleared = await fixture.service.executeProject(
       windowId,
@@ -2745,6 +2748,7 @@ describe("ProjectService", () => {
     expect(
       cleared.kind === "code-project-github-profile-changed" && cleared.project.githubProfile,
     ).toBeUndefined();
+    expect(changed).toHaveBeenLastCalledWith(project.id, undefined);
     expect(choices).not.toHaveBeenCalled();
   });
 

@@ -14,6 +14,7 @@ import {
 import { createHash } from "node:crypto";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
+import { sameGithubProfile } from "../github/projectGithubAccounts";
 import {
   decodeIntegrationPullRequestMergeFact,
   type IntegrationPullRequestMergeSource,
@@ -79,7 +80,11 @@ export type ReadGitlabMerge = (
 >;
 
 interface ThreadPullRequestMergeSources {
-  readonly enabled: (mode: ThreadWakeupMode, forge?: "gitlab") => boolean;
+  readonly enabled: (
+    mode: ThreadWakeupMode,
+    forge: "gitlab" | undefined,
+    projectId: ProjectId,
+  ) => boolean;
   readonly gitlab?: Pick<GitlabMergeRequestActions, "agentLocate"> & {
     readonly observeMergeWait?: ObserveGitlabMerge;
   };
@@ -98,7 +103,6 @@ interface ThreadPullRequestMergeSources {
 /** A named pull request is readable only through the requesting thread's current Project. */
 export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestMergeSources) {
   function binding(mode: ThreadWakeupMode, threadId: string, forge?: "gitlab") {
-    if (!sources.enabled(mode, forge)) return undefined;
     if (
       forge === "gitlab" ? mode !== "code" || !sources.gitlab?.observeMergeWait : !sources.source()
     )
@@ -109,6 +113,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
         : sources.readWork(decodeWorkThreadId(threadId));
     if (
       !thread ||
+      !sources.enabled(mode, forge, thread.projectId) ||
       thread.completedAt !== undefined ||
       thread.lifecycle === "archived" ||
       thread.lifecycle === "deleted" ||
@@ -143,7 +148,12 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
         ]),
       )
       .digest("hex");
-    return { key, root, thread };
+    return {
+      key,
+      root,
+      thread,
+      profile: project.type === "code" ? project.githubProfile : undefined,
+    };
   }
 
   const bindingCurrent = (
@@ -152,6 +162,16 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     key: string,
     forge?: "gitlab",
   ) => binding(mode, threadId, forge)?.key === key;
+  // A login change invalidates this read. The saved wake still names the
+  // same repository and can be checked afresh under the new login.
+  function githubReadCurrent(
+    mode: ThreadWakeupMode,
+    threadId: string,
+    current: NonNullable<ReturnType<typeof binding>>,
+  ) {
+    const latest = binding(mode, threadId);
+    return latest?.key === current.key && sameGithubProfile(latest.profile, current.profile);
+  }
   async function connectedRepository(
     mode: ThreadWakeupMode,
     threadId: string,
@@ -163,11 +183,11 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       "checkoutId" in current.thread
         ? await sources.checkoutRoot(current.thread, signal)
         : current.root;
-    if (!bindingCurrent(mode, threadId, current.key)) return { status: "refused" } as const;
+    if (!githubReadCurrent(mode, threadId, current)) return { status: "refused" } as const;
     if (signal.aborted) return { status: "unavailable" } as const;
     if (root === undefined) return { status: "refused" } as const;
     const remotes = await sources.remotes(root, signal);
-    if (!bindingCurrent(mode, threadId, current.key)) return { status: "refused" } as const;
+    if (!githubReadCurrent(mode, threadId, current)) return { status: "refused" } as const;
     if (remotes === undefined || signal.aborted) return { status: "unavailable" } as const;
     const connected = resolveConnectedGitHubRepository(remotes, sources.admittedHosts?.());
     return connected
@@ -233,7 +253,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     } catch {
       return unavailable;
     }
-    if (sources.source() !== source || !bindingCurrent(mode, threadId, current.key)) return denied;
+    if (sources.source() !== source || !githubReadCurrent(mode, threadId, current)) return denied;
     if (signal.aborted || observed.status === "unavailable") return unavailable;
     return { ...observed, bindingKey: current.key };
   }

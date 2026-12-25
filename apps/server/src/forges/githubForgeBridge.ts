@@ -1,5 +1,8 @@
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
-import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
+import type {
+  ProjectGithubAccounts,
+  ProjectGithubLoginFailure,
+} from "../github/projectGithubAccounts";
 import type { CodeCheckoutId, CodeThreadId, ProjectId, GithubProfileRef } from "@octant/contracts";
 import type {
   ForgeDeliveryTarget,
@@ -51,7 +54,7 @@ export interface GithubForgeBridge {
     host: string,
     signal: AbortSignal,
     run: (ports: GithubForgeBridgePorts) => Promise<T>,
-    refused: T,
+    refused: (failure: ProjectGithubLoginFailure) => T,
   ) => Promise<T>;
 }
 
@@ -59,7 +62,7 @@ export function createGithubForgeBridge(options: {
   /** The validated `gh` command, or the executable to validate. */
   readonly command?: GhCommandPort;
   readonly projects?: {
-    readonly accounts: Pick<ProjectGithubAccounts, "prepare">;
+    readonly accounts: Pick<ProjectGithubAccounts, "resolve">;
     readonly profile: (projectId: ProjectId) => GithubProfileRef | undefined;
     readonly threadProject: (threadId: CodeThreadId) => ProjectId | undefined;
   };
@@ -112,9 +115,11 @@ export function createGithubForgeBridge(options: {
     async withProject(projectId, host, signal, run, refused) {
       const profile = projects.profile(projectId);
       if (profile === undefined) return run(ports);
-      if (profile.host !== host || signal.aborted) return refused;
-      const prepared = await projects.accounts.prepare(profile, signal);
-      if (!prepared) return refused;
+      if (profile.host !== host || signal.aborted)
+        return refused({ status: "unavailable", reason: "disconnected" });
+      const result = await projects.accounts.resolve(profile, signal);
+      if (result.status !== "ready") return refused(result);
+      const { prepared } = result;
       try {
         const scoped = portsFor({
           run: (args, options, activeSignal) =>
