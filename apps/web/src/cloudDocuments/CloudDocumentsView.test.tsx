@@ -96,13 +96,45 @@ function setup(items: ReadonlyArray<CloudDocumentEntry> = [file]) {
 }
 
 describe("cloud documents in the Document tool", () => {
+  it.each(["SharePoint · b!selected-drive", "b!" + "a".repeat(241)])(
+    "hides the SharePoint library identifier while browsing a masked account (%#)",
+    async (label) => {
+      const { user, client, dock, documents } = setup();
+      const roots = documents.roots.map((root) =>
+        root.opaqueRef === "work" ? { ...root, label } : root,
+      );
+      const view = (enabled: boolean) => (
+        <FileDisplayMaskContext value={{ enabled }}>
+          {dock({ ...documents, roots })}
+        </FileDisplayMaskContext>
+      );
+      const mounted = render(view(true));
+      expect(mounted.container.innerHTML).not.toContain("b!");
+      await user.click(button(/^SharePoint · Account 2/));
+      const item = await screen.findByRole("button", { name: file.title });
+      expect(screen.getByRole("heading", { name: "SharePoint" })).toBeVisible();
+      expect(mounted.container.innerHTML).not.toMatch(/b!|Lea/);
+      await user.click(item);
+      await screen.findByDisplayValue("Draft");
+      expect(mounted.container.innerHTML).not.toMatch(/b!|Lea/);
+      mounted.rerender(view(false));
+      expect(mounted.container).toHaveTextContent(label);
+      expect(client.browse.mock.calls[0]?.[0].opaqueRef).toBe("work");
+      expect(client.open).toHaveBeenCalledOnce();
+    },
+  );
+
   it("projects range metadata, accessible cells, the formula bar and draft without changing the opened selection", async () => {
     const title = "Forecast for owner@example.test";
     const { user, client, dock, documents } = setup([{ ...file, title }]);
-    const content = { kind: "formula", anchor: "'Budget Ada'!C8:D8", text: "Rent\tUSD 409" };
+    const content = {
+      kind: "formula",
+      anchor: "'Budget Ada   Smith'!C8:D8",
+      text: "Rent\tUSD 409",
+    };
     client.open.mockResolvedValue({ ...opened, content, copyFormat: "sheets" });
     const view = (enabled: boolean) => (
-      <FileDisplayMaskContext value={{ enabled, identities: ["Ada"] }}>
+      <FileDisplayMaskContext value={{ enabled, identities: ["Ada Smith"] }}>
         {dock(documents)}
       </FileDisplayMaskContext>
     );
@@ -680,7 +712,12 @@ describe("cloud documents in the Document tool", () => {
         outcome: sourceChanged ? "conflict" : "unconfirmed",
       });
       client.reconcile.mockResolvedValueOnce({ outcome: "conflict" });
-      render(dock(documents, mode));
+      const view = (enabled: boolean) => (
+        <FileDisplayMaskContext value={{ enabled, identities: ["Original", "Updated"] }}>
+          {dock(documents, mode)}
+        </FileDisplayMaskContext>
+      );
+      const mounted = render(view(false));
       await user.click(button(/OneDrive/));
       await user.click(await screen.findByRole("button", { name: /Forecast/ }));
       async function copy(name: string) {
@@ -696,6 +733,10 @@ describe("cloud documents in the Document tool", () => {
         expect(screen.getByText("Original")).toBeVisible();
         expect(screen.getByText("Updated")).toBeVisible();
         expect(screen.queryByRole("button", { name: /^Save a copy/ })).toBeNull();
+        mounted.rerender(view(true));
+        expect(mounted.container.innerHTML).not.toMatch(/Original|Updated/);
+        expect(button("Use current version")).toBeDisabled();
+        mounted.rerender(view(false));
         await user.click(button("Use current version"));
         expect(screen.queryByText("Original")).toBeNull();
       } else {

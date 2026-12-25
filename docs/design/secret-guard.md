@@ -457,7 +457,8 @@ policy, host authorization and saved data intact.
   change cannot reopen a refused preview. Withhold the preview's source
   editor and Office edit dialog without discarding a pending proposal.
 - In the [cloud document reader](../../apps/web/src/cloudDocuments/CloudDocumentReader.tsx),
-  show numbered accounts without a reveal control. Mask titles, selections,
+  show numbered accounts without a reveal control and hide SharePoint
+  library IDs. Mask titles, selections,
   text, range coordinates, comparisons and incomplete range fallbacks.
   Keep projected drafts read-only. Hide copy and creation forms and block saves while
   the person cannot review the original values. Restore the drafts only

@@ -37,7 +37,7 @@ function dock(manifest: PreviewManifest, chunks: readonly PreviewChunk[]) {
   };
   const composer = { ...subject, checkoutId: undefined, append, canEditOffice: true };
   const view = (enabled: boolean) => (
-    <FileDisplayMaskContext value={{ enabled, identities: ["Ada"] }}>
+    <FileDisplayMaskContext value={{ enabled, identities: ["Ada", "Lin Chen"] }}>
       <DocumentComposerContext value={composer}>
         <DocumentModule
           subject={subject}
@@ -216,7 +216,7 @@ it("keeps distinct worksheets, keyboard focus, cached results and quote identity
     bounds: { worksheets: 2, rows: 1, columns: 2 },
   });
   const formula = 'IF(A1,"192.0.2.9","")';
-  const chunks = ["other@example.test", email].map((worksheetName, sequence) =>
+  const chunks = ["Lin   Chen", email].map((worksheetName, sequence) =>
     buildChunk({
       kind: "workbook",
       sequence,

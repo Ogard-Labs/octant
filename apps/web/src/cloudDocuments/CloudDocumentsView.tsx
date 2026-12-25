@@ -91,7 +91,7 @@ export function CloudDocumentsView(props: {
                       )}
                       <span className="min-w-0">
                         <span>
-                          {display.text(location.label)} ·{" "}
+                          {rootLabel(location, display)} ·{" "}
                           {hiding || display.enabled ? "Account " + (index + 1) : location.account}
                         </span>
                         <span className="oct-meta block">{display.text(rootDetail(location))}</span>
@@ -119,6 +119,18 @@ export function CloudDocumentsView(props: {
   );
 }
 
+function rootLabel(root: CloudRoot, display: ReturnType<typeof useFileDisplay>) {
+  // A SharePoint label can be the entire opaque library ID, with no prefix.
+  if (
+    display.enabled &&
+    root.service === "files" &&
+    root.route === "Microsoft" &&
+    root.label !== "OneDrive"
+  )
+    return "SharePoint";
+  return display.text(root.label);
+}
+
 function rootDetail(root: CloudRoot) {
   return (
     root.route +
@@ -140,9 +152,10 @@ function CloudBrowser(props: {
   const back = () => (path.length ? setPath(path.slice(0, -1)) : props.onBack());
   const choose = (next: CloudDocumentEntry) => setPath([...path, { entry: next, query: "" }]);
   const [rootQuery, setRootQuery] = useState("");
+  const label = rootLabel(root, display);
   const detail = (
     <>
-      {display.text(root.label)} ·{" "}
+      {label} ·{" "}
       {display.enabled ? (
         "Account " + (documents.roots.indexOf(root) + 1)
       ) : (
@@ -165,11 +178,7 @@ function CloudBrowser(props: {
     );
   }
   return (
-    <CloudPane
-      key={entry?.opaqueRef ?? root.opaqueRef}
-      title={entry?.title ?? root.label}
-      onBack={back}
-    >
+    <CloudPane key={entry?.opaqueRef ?? root.opaqueRef} title={entry?.title ?? label} onBack={back}>
       <p className="oct-meta">{detail}</p>
       <CloudFolder
         client={documents.client}
