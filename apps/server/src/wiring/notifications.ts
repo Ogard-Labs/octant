@@ -200,6 +200,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     interface PendingAskEntry {
       readonly status: PendingAskKind;
       readonly updatedAt: UtcTimestamp;
+      readonly replacesPending: boolean;
       readonly isPending?: () => boolean;
       deliveryHeld?: boolean;
     }
@@ -220,6 +221,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const entry: PendingAskEntry = {
         status,
         updatedAt: updatedAt as UtcTimestamp,
+        replacesPending: asks.has(askKey),
         ...(isPending ? { isPending } : {}),
       };
       asks.set(askKey, entry);
@@ -350,6 +352,13 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           // can end only its own operation, never the turn that asked.
           const operationId = stringField(event.payload, "operationId") ?? event.aggregateId;
           const owner = `code:${operationId}:`;
+          const isOpen = (ask: "approval" | "input", requestId: string) =>
+            deps.codeOperationRuntime?.hasOpenTurnRequest?.({
+              threadId,
+              operationId,
+              ask,
+              requestId,
+            }) === true;
           if (kind === "approval-requested" || kind === "input-requested") {
             // A harness question also has its own ask and settlement events.
             if (kind === "input-requested" && recordField(frame, "harness") === true) return;
@@ -364,25 +373,30 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             );
             // The turn takes an answer before journaling delivery. A refused
             // approval can reopen under this same occurrence.
-            return () =>
-              current() &&
-              deps.codeOperationRuntime?.hasOpenTurnRequest?.({
-                threadId,
-                operationId,
-                ask,
-                requestId,
-              }) === true;
+            return () => current() && isOpen(ask, requestId);
           } else if (kind === "approval-answered" || kind === "owner-approval-settled") {
             const approvalId = stringField(frame, "approvalId");
             if (approvalId !== undefined) {
               clearPendingAsk(threadId, `${owner}approval:${approvalId}`);
             }
           } else if (kind === "input-settled") {
-            // An ask settled while its turn runs on (an answer that could not
-            // be sent, a withdrawn approval) stops asking now, not at turn end.
             const requestId = stringField(frame, "requestId");
+            if (requestId === undefined) return;
             const ask = stringField(frame, "ask") === "approval" ? "approval" : "input";
-            if (requestId !== undefined) clearPendingAsk(threadId, `${owner}${ask}:${requestId}`);
+            const askKey = `${owner}${ask}:${requestId}`;
+            const resolution = stringField(frame, "resolution");
+            // The turn removes a question before sending its answer. If a
+            // provider reused the id while delivery was in flight, the open
+            // question belongs to the newer frame. Turn endings still win.
+            if (
+              ask === "input" &&
+              resolution !== "unanswered" &&
+              resolution !== "interrupted" &&
+              pendingAsksByThread.get(threadId)?.get(askKey)?.replacesPending &&
+              isOpen(ask, requestId)
+            )
+              return;
+            clearPendingAsk(threadId, askKey);
           } else if (kind === "operation-state") {
             const state = stringField(frame, "state");
             if (state === "running") {
