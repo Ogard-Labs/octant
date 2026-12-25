@@ -92,6 +92,9 @@ export async function runCodeOperationFollow(input: {
     if (unshown !== undefined) reply.now();
   };
   signal.addEventListener("abort", reply.stop, { once: true });
+  // What an earlier follow built may not be on the screen: its last words were
+  // still to be drawn, or the page was read again since with a cut reply.
+  if (place.text !== undefined && place.text !== "" && !signal.aborted) input.onText(place.text);
   try {
     while (!signal.aborted) {
       if (!(await waitForForeground(signal))) return;

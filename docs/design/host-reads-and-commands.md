@@ -149,9 +149,9 @@ read on the window cadence, newest window only.
 
 The stream stays open between turns, since a turn can start from the queue or on
 another device, and only while the thread's screen is in front. A screen that
-another one covers follows no Work or Code turn and reads none on a timer; it
-goes on from the frame it reached, or from a new read, when it is in front
-again. While no turn runs, a host that gives the phone no stream, or none that
+another one covers follows no Work or Code turn and reads no running one on a
+timer; it goes on from the frame it reached, with the words it had, or from a
+new read, when it is in front again. While no turn runs, a host that gives the phone no stream, or none that
 says anything, is asked ever less often, up to five minutes apart, until a turn
 starts on the phone.
 

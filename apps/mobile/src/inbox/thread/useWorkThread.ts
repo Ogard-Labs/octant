@@ -461,6 +461,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
         readShown.current = readsStarted.current += 1;
         runRef.current = sent;
         setRun(sent);
+        setOutOfReach(false);
         setPrompt("");
         setToolsChanged(false);
         attachments.sent();

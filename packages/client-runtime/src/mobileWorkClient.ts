@@ -617,7 +617,7 @@ export async function loadMobileWorkTurns(
 export type MobileWorkFollow =
   /** The stream was open, and the host or the way to it closed it. */
   | { readonly status: "closed" }
-  /** A host without the stream, or one that will not give it: the turns are read again instead. */
+  /** A host without the stream: the turns are read again instead. */
   | { readonly status: "unsupported" };
 
 /**
@@ -645,7 +645,7 @@ export async function followMobileWorkTurns(input: {
     headers: { accept: `application/x-ndjson, ${HELD_STREAM_MEDIA_TYPE}` },
     signal: input.signal,
   });
-  if (response.status === 404 || response.status === 503) return { status: "unsupported" };
+  if (response.status === 404) return { status: "unsupported" };
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",

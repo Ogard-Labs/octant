@@ -753,7 +753,8 @@ describe("mobile work follow-through", () => {
       const refused = (status: number) =>
         follow(answering(() => new Response("no", { status })).port, 0).ended;
       await expect(refused(404)).resolves.toEqual({ status: "unsupported" });
-      await expect(refused(503)).resolves.toEqual({ status: "unsupported" });
+      // A host that starts or is busy says so, and is asked again.
+      await expect(refused(503)).rejects.toMatchObject({ category: "unavailable" });
       await expect(refused(403)).rejects.toMatchObject({ category: "rejected" });
       await expect(refused(401)).rejects.toMatchObject({ category: "unavailable" });
       await expect(

@@ -34,7 +34,9 @@ const asked = vi.hoisted(() => ({
   followAnswers: [] as Array<{
     readonly status: string;
     readonly frames?: ReadonlyArray<unknown>;
-    // Set for a computer that keeps the answer open after those frames.
+    // Frames that arrive right after those.
+    readonly next?: ReadonlyArray<unknown>;
+    // Set for a computer that keeps the answer open after its frames.
     readonly open?: boolean;
   }>,
   earlierReads: [] as Array<unknown>,
@@ -61,6 +63,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     const answer = asked.followAnswers.shift();
     input.onHeard();
     if (answer?.frames !== undefined && answer.frames.length > 0) input.onFrames(answer.frames);
+    if (answer?.next !== undefined) input.onFrames(answer.next);
     if (answer !== undefined && answer.open !== true) return { status: answer.status };
     // Nothing new: park until the follow is stopped, as a host with nothing to say waits.
     await new Promise<void>((resolve) => input.signal.addEventListener("abort", () => resolve()));
@@ -364,6 +367,41 @@ it("follows nothing while another screen covers it, and goes on from the same fr
   await show(true);
   expect(asked.follows.map(({ cursor }) => cursor)).toEqual([0, 1]);
   expect(latest?.turns?.at(-1)?.reply).toBe("Hello you");
+  close();
+});
+
+it("shows words that had arrived but were not drawn yet when the screen was covered", async () => {
+  const { close, show } = await openRunningTurn("", [
+    {
+      status: "closed",
+      frames: [providerContentFrame(1, "Hello")],
+      next: [providerContentFrame(2, " you")],
+      open: true,
+    },
+  ]);
+  expect(latest?.turns?.at(-1)?.reply).toBe("Hello");
+  await show(false);
+  await show(true);
+  expect(asked.follows.map(({ cursor }) => cursor)).toEqual([0, 2]);
+  expect(latest?.turns?.at(-1)?.reply).toBe("Hello you");
+  close();
+});
+
+it("shows the whole streamed reply again after a failed read, though the next read cuts it short", async () => {
+  const { close } = await openRunningTurn("", [
+    { status: "closed", frames: [providerContentFrame(1, "First. Second.")], open: true },
+  ]);
+  expect(latest?.turns?.at(-1)?.reply).toBe("First. Second.");
+  asked.waitingPages = undefined;
+  asked.failing = true;
+  await act(async () => refresh?.());
+  expect(latest?.turns).toBeUndefined();
+  asked.failing = false;
+  // A window holds only the start of a long reply.
+  asked.page = { turns: [runningTurn("First.")], hasEarlier: false, hasLater: false };
+  await act(async () => refresh?.());
+  expect(asked.follows.map(({ cursor }) => cursor)).toEqual([0, 1]);
+  expect(latest?.turns?.at(-1)?.reply).toBe("First. Second.");
   close();
 });
 

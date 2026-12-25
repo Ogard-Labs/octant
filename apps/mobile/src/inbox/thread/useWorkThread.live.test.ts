@@ -415,6 +415,17 @@ it("says the computer is out of reach once its stream and the read after it go s
   expect(shown()).toEqual(["b:Hello"]);
 });
 
+it("does not say the computer is out of reach once a message has reached it", async () => {
+  await openRunning(windowOf(4, turn("a", "completed", "One.")));
+  await act(async () => streams[0]?.quiet(1));
+  host.waiting = [];
+  await act(async () => vi.advanceTimersByTimeAsync(5_000 + 2 * SILENT_THREAD_READ_MS));
+  expect(latest).toMatchObject({ live: false, outOfReach: true });
+  host.sent = turn("b", "accepted");
+  await act(async () => void (await latest.sendFollowUp()));
+  expect(latest).toMatchObject({ live: true, outOfReach: false });
+});
+
 it("draws the many frames of a backlog in one change", async () => {
   await openRunning(windowOf(4, turn("b", "running")));
   drawn.clear();

@@ -155,13 +155,13 @@ describe("following a running Code turn", () => {
     expect(seen.places.at(-1)).toEqual({ cursor: 5, text: "Hello" });
   });
 
-  it("goes on from the place an earlier follow of the turn reached", async () => {
+  it("shows what an earlier follow of the turn built, and goes on from its place", async () => {
     host.answers.push(batch(words(8, " world"), ended(9)));
     const { seen, done } = follow({ cursor: 7, text: "Hello" });
     await vi.runAllTimersAsync();
     await done;
     expect(host.asked[0]?.afterCursor).toBe(7);
-    expect(seen.texts).toEqual(["Hello world"]);
+    expect(seen.texts).toEqual(["Hello", "Hello world"]);
   });
 
   it("gives the read up while the app is away and goes on from the same place on return", async () => {
