@@ -479,6 +479,7 @@ describe("SSH sessions on registered computers", () => {
     expect(calls()).toEqual([{ kind: "inspect-ssh-host-session", serverId: server.serverId }]);
     expect(screen.queryByText("Start temporary Octant")).toBeNull();
     expect(screen.queryByText("Review permanent install")).toBeNull();
+    expect(screen.queryByText("Review install retry")).toBeNull();
     await click("Reuse running Octant");
     expect(calls()[1]).toEqual({
       kind: "open-ssh-host-session",
@@ -498,6 +499,36 @@ describe("SSH sessions on registered computers", () => {
     await user.keyboard("{Escape}");
     expect(calls().filter((command) => command.kind === disconnect.kind)).toEqual([disconnect]);
   });
+
+  it.each([
+    [temporary, "Start temporary Octant", "temporary-ssh", "The temporary copy has stopped."],
+    [running, "Reuse running Octant", "pre-existing", "The existing copy keeps running."],
+  ] as const)(
+    "distinguishes stopping a temporary copy from leaving an existing service running (%s)",
+    async (plan, action, ownership, message) => {
+      const { review, click, calls } = setup((command) => {
+        if (command.kind === "inspect-ssh-host-session")
+          return { kind: "ssh-host-session-plan", plan };
+        if (command.kind === "disconnect-ssh-host-session")
+          return {
+            kind: "ssh-host-session",
+            session: { ...connected, ownership, state: "closed", attachedClients: 0 },
+          };
+        return { kind: "ssh-host-session", session: { ...attached, ownership } };
+      });
+      await review();
+      expect(await screen.findByRole("button", { name: action })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Review install retry" })).toBeNull();
+      if (ownership === "pre-existing")
+        expect(screen.queryByRole("button", { name: "Review permanent install" })).toBeNull();
+      await click(action);
+      await click("Disconnect");
+      expect(await screen.findByText("Disconnected. " + message)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Review again" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+      expect(calls().at(-1)).toEqual({ ...disconnect, attachmentId });
+    },
+  );
 
   it("starts only the reviewed temporary build, waits for confirmed idle and reconnects after a fresh review", async () => {
     const { calls, click, review, unmount } = setup((command) => {
@@ -579,12 +610,64 @@ describe("SSH sessions on registered computers", () => {
       );
       await review();
       expect(await screen.findByText(/Stopped.*1.2.0.*self-managed/)).toBeVisible();
-      expect(screen.queryByText("Review permanent install") !== null).toBe(!managed);
+      expect(screen.getByText(/Start the installed copy with its existing manager/)).toBeVisible();
+      expect(screen.queryByText("Review permanent install")).toBeNull();
+      expect(screen.queryByText("Review install retry")).toBeNull();
       expect(screen.getByText("Start temporary Octant")).toBeVisible();
       expect(screen.queryByText("Reuse running Octant")).toBeNull();
       expect(calls()).toHaveLength(1);
     },
   );
+
+  it("offers a fresh inspection when a stopped installation has no temporary build", async () => {
+    const { review, calls, click } = setup(() => ({
+      kind: "ssh-host-session-plan",
+      plan: {
+        ...temporary,
+        existing: {
+          kind: "installed-stopped",
+          owner: "package-manager",
+          version: "1.2.0",
+          storeVersion: 4,
+        },
+        availableBuild: undefined,
+        recommendedAction: "refused",
+      },
+    }));
+    await review();
+    expect(
+      await screen.findByText(/Start the installed copy with its existing manager/),
+    ).toBeVisible();
+    expect(screen.queryByText("Review permanent install")).toBeNull();
+    expect(screen.queryByText("Review install retry")).toBeNull();
+    expect(screen.queryByText("Start temporary Octant")).toBeNull();
+    await click("Review again");
+    expect(calls().map((command) => command.kind)).toEqual([
+      "inspect-ssh-host-session",
+      "inspect-ssh-host-session",
+    ]);
+  });
+
+  it("keeps reuse available and offers a retry only for an interrupted installation", async () => {
+    const { review, calls, click } = setup((command) =>
+      command.kind === "inspect-ssh-host-session"
+        ? { kind: "ssh-host-session-plan", plan: { ...running, canRetryInstall: true } }
+        : {
+            kind: "member-install-refused",
+            reason: "incompatible-existing",
+            message: "The installed build changed.",
+          },
+    );
+    await review();
+    expect(await screen.findByText(/retry with the same signed build/)).toBeVisible();
+    expect(screen.getByText("Reuse running Octant")).toBeVisible();
+    expect(screen.queryByText("Review permanent install")).toBeNull();
+    await click("Review install retry");
+    expect(await screen.findByText("The installed build changed.")).toBeVisible();
+    expect(calls().slice(1)).toEqual([
+      { kind: "adopt-ssh-host-session", serverId: server.serverId, confirmAdopt: true },
+    ]);
+  });
 
   it("requires a verified build before offering temporary use", async () => {
     const { review, calls } = setup(() => ({
@@ -619,35 +702,70 @@ describe("SSH sessions on registered computers", () => {
     expect(calls()).toHaveLength(2);
   });
 
-  it("requires an explicit choice to request adoption and a separate confirmation to install", async () => {
-    const { review, calls, click } = setup((command) =>
-      command.kind === "inspect-ssh-host-session"
-        ? { kind: "ssh-host-session-plan", plan: running }
-        : {
-            kind: "member-install-plan",
-            plan: {
-              ...temporary,
-              artifactVersion: "1.2.3",
-              ring: "stable",
-              signature: "verified",
-              installRoot: "/home/build/install",
-              service: "systemd-user",
-              startsAtBoot: true,
-              addresses: [{ address: "192.168.1.20", network: "lan-private" }],
-              listenPort: 8443,
-              joins: { kind: "direct" },
-            },
+  it("requires separate confirmation for a fresh installation and on reopening after a listener failure", async () => {
+    let interrupted = false;
+    const { review, calls, click } = setup((command) => {
+      if (command.kind === "inspect-ssh-host-session")
+        return {
+          kind: "ssh-host-session-plan",
+          plan: interrupted ? { ...running, canRetryInstall: true } : temporary,
+        };
+      if (command.kind === "confirm-member-install") {
+        interrupted = true;
+        return {
+          kind: "member-install-progress",
+          progress: {
+            installId: temporary.planId,
+            serverId: server.serverId,
+            state: "failed",
+            steps: [{ step: "listen", state: "failed", message: "Port taken." }],
           },
-    );
+        };
+      }
+      return {
+        kind: "member-install-plan",
+        plan: {
+          ...temporary,
+          artifactVersion: "1.2.3",
+          ring: "stable",
+          signature: "verified",
+          installRoot: "/home/build/install",
+          service: "systemd-user",
+          startsAtBoot: true,
+          addresses: [{ address: "192.168.1.20", network: "lan-private" }],
+          listenPort: 8443,
+          joins: { kind: "direct" },
+        },
+      };
+    });
     await review();
     expect(calls()).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: "Review permanent install" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Review install retry" })).toBeNull();
     await click("Review permanent install");
     await screen.findByText("Install and verify");
     expect(calls().slice(1)).toEqual([
       { kind: "adopt-ssh-host-session", serverId: server.serverId, confirmAdopt: true },
     ]);
+    await click("Install and verify");
+    expect(await screen.findByText("Port taken.")).toBeVisible();
+    expect(calls().at(-1)).toEqual({
+      kind: "confirm-member-install",
+      planId: temporary.planId,
+      listenAddress: "192.168.1.20",
+    });
+    await click("Close");
+    await review();
+    expect(await screen.findByRole("button", { name: "Review install retry" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Reuse running Octant" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Review permanent install" })).toBeNull();
+    await click("Review install retry");
+    expect(await screen.findByRole("button", { name: "Install and verify" })).toBeVisible();
     await click("Cancel");
-    expect(calls()).toHaveLength(2);
+    expect(calls().slice(3)).toEqual([
+      { kind: "inspect-ssh-host-session", serverId: server.serverId },
+      { kind: "adopt-ssh-host-session", serverId: server.serverId, confirmAdopt: true },
+    ]);
   });
 
   it("releases a late open exactly once if the dialog closes during connection", async () => {

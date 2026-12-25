@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { AggregateId, type EventActor } from "@octant/contracts";
 import {
   MEMBER_INSTALL_STEPS,
@@ -53,10 +54,24 @@ export type MemberInstallRequester =
   /** A routine or another turn the host started on its own. */
   | { readonly kind: "routine" };
 
+export function serverBindingOf(server: ShieldServer, pinnedKnownHosts?: string): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        String(server.serverId),
+        server.alias,
+        server.user,
+        server.signIn ?? "ssh-agent",
+        pinnedKnownHosts ?? "",
+      ]),
+    )
+    .digest("hex");
+}
+
 export interface MemberInstallOptions {
   /** The account's registered servers, read now. */
   readonly servers: () => ReadonlyArray<ShieldServer>;
-  readonly connection: Pick<ServerConnection, "run">;
+  readonly connection: Pick<ServerConnection, "run" | "pinnedKnownHostsFile">;
   readonly builds: HeadlessBuilds;
   readonly identify: (input: {
     readonly address: string;
@@ -80,17 +95,91 @@ const PROBE_TIMEOUT_MS = 20_000;
 const COPY_TIMEOUT_MS = 10 * 60 * 1_000;
 const STEP_TIMEOUT_MS = 5 * 60 * 1_000;
 const SHORT_STEP_TIMEOUT_MS = 2 * 60 * 1_000;
+const EXISTING_INSTALL_MESSAGE =
+  "This computer already has an Octant installation or service. Start or update it with its existing manager, then inspect again and reuse the running copy over SSH.";
+const UNPROVEN_SERVICE_MESSAGE =
+  "Octant could not verify the original user service. Check it with its existing manager, then inspect again.";
+
+/** A fresh SSH adoption must not switch another copy or replace its user service. */
+const ADOPTION_TARGET = `default_location() {
+  [ -z "\${OCTANT_DATA_DIR:-}" ] && [ -z "\${OCTANT_INSTALL_ROOT:-}" ] &&
+    [ ! -e "$HOME/.octant/data-location.json" ] && [ ! -L "$HOME/.octant/data-location.json" ] || return 1
+  case "$(uname -s)" in
+    Darwin)
+      manager=launchd
+      data="$HOME/Library/Application Support/Octant"
+      unit="$HOME/Library/LaunchAgents/app.octant.server.plist" ;;
+    *)
+      manager=systemd
+      data="\${XDG_DATA_HOME:-$HOME/.local/share}/octant"
+      unit="$HOME/.config/systemd/user/octant.service"
+      for file in /opt/octant-headless /usr/bin/octant /usr/lib/systemd/user/octant.service \\
+        /usr/local/lib/systemd/user/octant.service /etc/systemd/user/octant.service \\
+        "$HOME/.local/share/systemd/user/octant.service"; do
+        if [ -e "$file" ] || [ -L "$file" ]; then return 1; fi
+      done ;;
+  esac
+  receipt="$data/run/owner.json"
+}
+service_present() {
+  default_location || return 0
+  for file in "$unit" "$receipt" "$data/octant-host.json"; do
+    if [ -e "$file" ] || [ -L "$file" ]; then return 0; fi
+  done
+  return 1
+}
+install_present() {
+  [ -e "$1" ] || [ -L "$1" ] || service_present
+}
+file_digest() {
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  value=$(sha256sum -- "$1" 2>/dev/null || shasum -a 256 -- "$1") || return 1
+  printf '%s' "\${value%% *}"
+}
+service_proof() {
+  default_location || return 1
+  descriptor=$(file_digest "$unit") && owner=$(file_digest "$receipt") || return 1
+  host=$(sed -n 's/.*"hostId"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$receipt")
+  instance=$(sed -n 's/.*"instanceId"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$receipt")
+  printf '%s %s %s %s' "$host" "$instance" "$descriptor" "$owner"
+}`;
+
+// The CLI authenticates its local control connection. A ready foreground owner
+// is not the service we started. Require the manager, service mode and both IDs.
+const VERIFY_SERVICE = `${ADOPTION_TARGET}
+refuse() { echo "${UNPROVEN_SERVICE_MESSAGE}" >&2; exit 1; }
+verify_service() {
+  default_location || refuse
+  proof=$(service_proof) || refuse
+  set -f
+  set -- $proof
+  [ "$#" = 4 ] || refuse
+  for line in "Octant server service: ready" "Manager: $manager (active)" \\
+    "Service mode: service" "Host: $1" "Instance: $2" "Version: $version"; do
+    printf '%s\\n' "$status" | grep -Fxq "$line" || refuse
+  done
+}`;
+
 /**
  * Read-only facts about the server: its system, its login's state folder
  * (where the headless CLI keeps its install), whether systemd keeps the
  * login's services running with no one logged in, and its addresses.
  */
 const PROBE_SCRIPT = `exec 2>/dev/null
+${ADOPTION_TARGET}
 printf 'system=%s\\n' "$(uname -sm)"
 case "$(uname -s)" in
-  Darwin) printf 'state=%s\\n' "$HOME/Library/Application Support/Octant" ;;
-  *) printf 'state=%s\\n' "\${XDG_STATE_HOME:-$HOME/.local/state}/octant" ;;
+  Darwin) state="$HOME/Library/Application Support/Octant" ;;
+  *) state="\${XDG_STATE_HOME:-$HOME/.local/state}/octant" ;;
 esac
+printf 'state=%s\\n' "$state"
+if [ "$1" = ssh-adoption ]; then
+  if ! default_location; then echo occupied=custom
+  elif install_present "$state/install"; then
+    echo occupied=yes
+    printf 'proof=%s\\n' "$(service_proof)"
+  else echo occupied=no; fi
+fi
 if command -v loginctl >/dev/null; then printf 'linger=%s\\n' "$(loginctl show-user "$(id -un)" --property=Linger --value)"; fi
 printf 'addresses\\n'
 ip -o addr show || ifconfig
@@ -123,26 +212,59 @@ printf '%s\\n%s\\n%s' "$r" "$(digest "$r/octant-artifact.json")" "$(digest "$r/o
  * current. \`$4\` is \`resume\` only when the earlier attempt on
  * this server installed this build and then failed at a later step: that
  * retry goes on past the CLI's refusal when \`current\` holds this exact
- * signed build (the same manifest and signature). Otherwise the CLI decides.
+ * signed build (the same manifest and signature). For SSH adoption, repeat
+ * the check after uploading and reserve a fresh root exclusively.
  * The attempt's uploaded archive and unpacked build are removed whether the
  * CLI installed or refused, keeping its exit status.
  */
-const INSTALL_SCRIPT = `if [ "$4" = resume ] && cmp -s -- "$1/octant-artifact.json" "$2/current/octant-artifact.json" &&
+const INSTALL_SCRIPT = `${ADOPTION_TARGET}
+if [ "$4" = resume ] && { [ "$5" != ssh-adoption ] || [ ! -L "$2" ]; } &&
+  cmp -s -- "$1/octant-artifact.json" "$2/current/octant-artifact.json" &&
   cmp -s -- "$1/octant-artifact.sig" "$2/current/octant-artifact.sig"; then
   echo "This build is already installed."
   code=0
+elif [ "$5" = ssh-adoption ] && { [ "$4" = resume ] || install_present "$2" || ! mkdir -m 700 -- "$2"; }; then
+  echo "${EXISTING_INSTALL_MESSAGE}" >&2
+  code=1
 else
   "$1/bin/octant" server install --artifact "$1" --install-root "$2"
   code=$?
+  if [ "$5" = ssh-adoption ] && [ "$code" != 0 ]; then rmdir -- "$2" 2>/dev/null || :; fi
 fi
 rm -rf -- "$3/unpacked" "$3/build.tar.gz"
 exit $code`;
 
 /** `$1` the installed CLI: writes and enables the login's user service, then starts it. */
-const START_SCRIPT = `"$1" server enable >/dev/null && "$1" server start`;
+const START_SCRIPT = `${VERIFY_SERVICE}
+if [ "$2" = ssh-adoption ]; then
+  version=$3
+  if [ -n "$4" ]; then
+    # Both enable and start rewrite the descriptor. Only the original instance may resume.
+    [ "$(service_proof)" = "$4" ] || refuse
+    printf '%s' "$4"
+    exit 0
+  fi
+  if service_present; then echo "${EXISTING_INSTALL_MESSAGE}" >&2; exit 1; fi
+  "$1" server enable >/dev/null || exit 1
+  default_location && descriptor=$(file_digest "$unit") || refuse
+  status=$("$1" server start) || exit 1
+  verify_service
+  [ "$(file_digest "$unit")" = "$descriptor" ] || refuse
+  printf '%s' "$proof"
+  exit 0
+fi
+"$1" server enable >/dev/null && "$1" server start`;
 
 /** `$1` the installed CLI, `$2` address, `$3` port: the listener serves the certificate it makes itself. */
-const LISTEN_SCRIPT = `"$1" listener enable --hostname "$2" --port "$3"`;
+const LISTEN_SCRIPT = `${VERIFY_SERVICE}
+if [ "$4" = ssh-adoption ]; then
+  version=$5
+  [ -n "$6" ] && [ "$(service_proof)" = "$6" ] || refuse
+  status=$("$1" server status) || refuse
+  verify_service
+  [ "$proof" = "$6" ] || refuse
+fi
+"$1" listener enable --hostname "$2" --port "$3"`;
 
 /** What the server reported, parsed. */
 interface ServerFacts {
@@ -151,6 +273,8 @@ interface ServerFacts {
   readonly stateRoot: string;
   readonly startsAtBoot: boolean;
   readonly addresses: ReadonlyArray<MemberInstallAddressOption>;
+  readonly occupied: boolean;
+  readonly proof: string | undefined;
 }
 
 interface PreparedPlan {
@@ -160,6 +284,15 @@ interface PreparedPlan {
   readonly buildPath: string;
   readonly buildSha256: string;
   readonly preparedAt: number;
+  readonly adoptionBinding?: string;
+  readonly retryKey: string;
+  readonly retry?: InterruptedInstall;
+}
+
+interface InterruptedInstall {
+  readonly sha256: string;
+  readonly version: string;
+  readonly proof?: string;
 }
 
 interface RunningInstall {
@@ -206,6 +339,10 @@ export class MemberServerWork {
   }
 }
 
+function adoptionKey(binding: string, stateRoot: string) {
+  return JSON.stringify([binding, stateRoot]);
+}
+
 export class MemberInstallService {
   readonly #options: MemberInstallOptions;
   readonly #plans = new Map<string, PreparedPlan>();
@@ -216,10 +353,24 @@ export class MemberInstallService {
    * login and host, before a later step failed, by its SHA-256. Kept in memory: after a restart the
    * CLI's refusal stands, which fails closed.
    */
-  readonly #installedBefore = new Map<string, string>();
+  readonly #installedBefore = new Map<string, InterruptedInstall>();
   constructor(options: MemberInstallOptions) {
     this.#options = options;
     this.#work = options.work ?? new MemberServerWork();
+  }
+
+  /** A review hint only. A retry must still match the signed build on both computers. */
+  hasInterruptedAdoption(
+    binding: string,
+    stateRoot: string,
+    version: string,
+    hostId: string,
+    instanceId: string,
+  ): boolean {
+    const prior = this.#installedBefore.get(adoptionKey(binding, stateRoot));
+    return (
+      prior?.version === version && prior.proof?.startsWith(`${hostId} ${instanceId} `) === true
+    );
   }
 
   /** Reads the server and this computer's build and states the plan; changes nothing. */
@@ -228,37 +379,32 @@ export class MemberInstallService {
     serverId: string,
     requester: MemberInstallRequester,
     signal?: AbortSignal,
+    mode: "install" | "ssh-adoption" = "install",
   ): Promise<MemberInstallResult> {
     if (actorOf(requester) === undefined) return refusedRequester(requester);
     const server = this.#server(serverId);
     if (server === undefined) return refused("server-not-found");
     const address = { alias: server.alias, user: server.user };
-    const probe = await this.#options.connection.run(address, {
-      script: PROBE_SCRIPT,
-      timeoutMs: PROBE_TIMEOUT_MS,
-      maxOutputBytes: 64 * 1024,
-    });
-    if (probe.status !== "ran") {
-      return refused(
-        "server-unreachable",
-        `${server.alias} could not be reached${probe.status === "unreachable" ? `: ${probe.message}` : "."}`,
-      );
-    }
-    const facts = readServerFacts(probe.output.toString("utf8"));
-    if (facts.kind === "unsupported") {
-      return refused(
-        "unsupported-system",
-        facts.system === undefined
-          ? `${server.alias} did not answer \`uname -sm\`, so Octant cannot tell which build it needs. Octant computers run macOS on Apple silicon or Linux on x64 or arm64; Windows is not supported.`
-          : `${server.alias} runs ${facts.system}. Octant computers run macOS on Apple silicon or Linux on x64 or arm64.`,
-      );
-    }
+    const adoptionBinding =
+      mode === "ssh-adoption"
+        ? serverBindingOf(server, this.#options.connection.pinnedKnownHostsFile(server))
+        : undefined;
+    const facts = await this.#inspect(server, adoptionBinding);
+    if (facts.kind === "member-install-refused") return facts;
     if (facts.facts.addresses.length === 0) {
       return refused(
         "no-private-address",
         `${server.alias} has no Tailscale or private network address, and Octant listens only on one. Connect ${server.alias} to Tailscale or your local network (see the private network guide), then try again.`,
       );
     }
+    const occupied = adoptionBinding !== undefined && facts.facts.occupied;
+    const retryKey =
+      adoptionBinding === undefined
+        ? JSON.stringify([serverId, server.user, server.alias])
+        : adoptionKey(adoptionBinding, facts.facts.stateRoot);
+    const previous = this.#installedBefore.get(retryKey);
+    if (occupied && (!previous?.proof || previous.proof !== facts.facts.proof))
+      return refused("incompatible-existing", EXISTING_INSTALL_MESSAGE);
     const buildPath = await this.#options.builds.find(facts.facts.target);
     if (buildPath === undefined) {
       return startBuildDownload(
@@ -273,6 +419,8 @@ export class MemberInstallService {
     }
     const build = await this.#options.builds.check(buildPath, facts.facts.target);
     if (build.status === "refused") return refused("build-unverified", buildRefusal(build));
+    if (occupied && previous?.sha256 !== build.sha256)
+      return refused("incompatible-existing", EXISTING_INSTALL_MESSAGE);
     const service = facts.facts.target.startsWith("darwin") ? "launchd-agent" : "systemd-user";
     const plan: MemberInstallPlan = {
       planId: decodeAggregateId(this.#options.uuid()),
@@ -302,6 +450,9 @@ export class MemberInstallService {
       buildPath,
       buildSha256: build.sha256,
       preparedAt: this.#options.now(),
+      ...(adoptionBinding === undefined ? {} : { adoptionBinding }),
+      retryKey,
+      ...(occupied && previous ? { retry: previous } : {}),
     });
     return { kind: "member-install-plan", plan };
   }
@@ -339,6 +490,30 @@ export class MemberInstallService {
         "The build changed after the sheet was read. Open the sheet again.",
       );
     }
+    if (prepared.adoptionBinding !== undefined) {
+      const current = await this.#inspect(server, prepared.adoptionBinding);
+      if (current.kind === "member-install-refused") return current;
+      if (current.facts.stateRoot !== prepared.stateRoot || current.facts.system !== plan.system) {
+        return refused(
+          "identity-mismatch",
+          "The SSH destination changed. Review the installation again.",
+        );
+      }
+      if (!current.facts.addresses.some((option) => option.address === input.listenAddress)) {
+        return refused("address-not-offered");
+      }
+      if (
+        current.facts.occupied !== (prepared.retry !== undefined) ||
+        (prepared.retry &&
+          (this.#installedBefore.get(prepared.retryKey) !== prepared.retry ||
+            prepared.retry.proof !== current.facts.proof ||
+            prepared.retry.sha256 !== build.sha256))
+      ) {
+        return refused("incompatible-existing", EXISTING_INSTALL_MESSAGE);
+      }
+    }
+    this.#forgetExpiredPlans();
+    if (!this.#plans.has(input.planId)) return refused("plan-expired");
     const installId = decodeAggregateId(this.#options.uuid());
     if (!this.#work.claim(String(plan.serverId), String(installId))) {
       return refused("already-installing");
@@ -410,20 +585,24 @@ export class MemberInstallService {
     listenAddress: string,
     actor: EventActor,
   ): Promise<void> {
-    const { plan, server } = prepared;
+    const { plan, adoptionBinding } = prepared;
     const work = `${prepared.stateRoot}/member-install/${install.installId}`;
     const cli = `${plan.installRoot}/current/bin/octant`;
     let unpacked = "";
     let listenerOutput = "";
     let direct: InstalledComputerIdentity | undefined;
-    // Keyed by the SSH destination too: after the registry points the server
-    // at another login or host, an install there starts fresh, not as a retry.
-    const retryKey = JSON.stringify([String(plan.serverId), server.user, server.alias]);
+    const resume =
+      adoptionBinding === undefined
+        ? this.#installedBefore.get(prepared.retryKey)?.sha256 === build.sha256
+        : prepared.retry !== undefined;
+    let installed = false;
+    let serviceProof: string | undefined;
+    const mode = adoptionBinding === undefined ? "install" : "ssh-adoption";
     const steps: Readonly<
       Record<(typeof MEMBER_INSTALL_STEPS)[number], () => Promise<StepOutcome>>
     > = {
       copy: async () => {
-        const call = await this.#call(server, {
+        const call = await this.#call(prepared, {
           script: COPY_SCRIPT,
           args: [work],
           stdin: build.bytes,
@@ -438,7 +617,7 @@ export class MemberInstallService {
             );
       },
       verify: async () => {
-        const call = await this.#call(server, {
+        const call = await this.#call(prepared, {
           script: VERIFY_SCRIPT,
           args: [work],
           timeoutMs: STEP_TIMEOUT_MS,
@@ -459,32 +638,43 @@ export class MemberInstallService {
         return { ok: true };
       },
       install: async () => {
-        const call = await this.#call(server, {
+        const call = await this.#call(prepared, {
           script: INSTALL_SCRIPT,
-          args: [
-            unpacked,
-            plan.installRoot,
-            work,
-            this.#installedBefore.get(retryKey) === build.sha256 ? "resume" : "fresh",
-          ],
+          args: [unpacked, plan.installRoot, work, resume ? "resume" : "fresh", mode],
           timeoutMs: STEP_TIMEOUT_MS,
         });
         if (!call.ok) return call;
-        this.#installedBefore.set(retryKey, build.sha256);
+        installed = true;
         return { ok: true };
       },
       start: async () => {
-        const call = await this.#call(server, {
+        const call = await this.#call(prepared, {
           script: START_SCRIPT,
-          args: [cli],
+          args: [cli, mode, plan.artifactVersion, prepared.retry?.proof ?? ""],
           timeoutMs: SHORT_STEP_TIMEOUT_MS,
         });
-        return call.ok ? { ok: true } : call;
+        if (!call.ok) return call;
+        if (adoptionBinding !== undefined) {
+          if (
+            !/^[a-f0-9-]{36} [a-f0-9-]{36} [a-f0-9]{64} [a-f0-9]{64}$/.test(call.output) ||
+            (prepared.retry && prepared.retry.proof !== call.output)
+          )
+            return failed("identity-unproven", UNPROVEN_SERVICE_MESSAGE);
+          serviceProof = call.output;
+        }
+        return { ok: true };
       },
       listen: async () => {
-        const call = await this.#call(server, {
+        const call = await this.#call(prepared, {
           script: LISTEN_SCRIPT,
-          args: [cli, listenAddress, String(plan.listenPort)],
+          args: [
+            cli,
+            listenAddress,
+            String(plan.listenPort),
+            mode,
+            plan.artifactVersion,
+            serviceProof ?? "",
+          ],
           timeoutMs: SHORT_STEP_TIMEOUT_MS,
         });
         if (!call.ok) return call;
@@ -492,12 +682,17 @@ export class MemberInstallService {
         return { ok: true };
       },
       identify: async () => {
+        const current = () =>
+          adoptionBinding === undefined || this.#currentBinding(plan.serverId) === adoptionBinding;
+        if (!current()) return failed("identity-unproven", "The SSH destination changed.");
         direct = await this.#options.identify({
           address: listenAddress,
           port: plan.listenPort,
           output: listenerOutput,
           version: plan.artifactVersion,
         });
+        if (!current() || (serviceProof && direct?.hostId !== serviceProof.split(" ")[0]))
+          direct = undefined;
         return direct
           ? { ok: true }
           : failed(
@@ -545,15 +740,72 @@ export class MemberInstallService {
       install.steps = install.steps.map((entry) =>
         entry.state === "waiting" ? { step: entry.step, state: "not-run" } : entry,
       );
+      if (installed && (adoptionBinding === undefined || serviceProof))
+        this.#installedBefore.set(prepared.retryKey, {
+          sha256: build.sha256,
+          version: build.version,
+          ...(serviceProof ? { proof: serviceProof } : {}),
+        });
       install.state = "failed";
       return;
     }
-    this.#installedBefore.delete(retryKey);
+    this.#installedBefore.delete(prepared.retryKey);
     install.state = "installed";
   }
 
+  async #inspect(server: ShieldServer, adoptionBinding?: string) {
+    const probe = await this.#options.connection.run(
+      { alias: server.alias, user: server.user },
+      {
+        ...(adoptionBinding === undefined
+          ? {}
+          : {
+              args: ["ssh-adoption"],
+              admissionCurrent: () => this.#currentBinding(server.serverId) === adoptionBinding,
+            }),
+        script: PROBE_SCRIPT,
+        timeoutMs: PROBE_TIMEOUT_MS,
+        maxOutputBytes: 64 * 1024,
+      },
+    );
+    if (
+      adoptionBinding !== undefined &&
+      this.#currentBinding(server.serverId) !== adoptionBinding
+    ) {
+      return refused(
+        "identity-mismatch",
+        "The SSH destination or host key changed. Review the installation again.",
+      );
+    }
+    if (
+      probe.status !== "ran" ||
+      (adoptionBinding !== undefined && (probe.exitCode !== 0 || probe.truncated))
+    ) {
+      return refused(
+        "server-unreachable",
+        `${server.alias} could not be reached${probe.status === "unreachable" ? `: ${probe.message}` : "."}`,
+      );
+    }
+    const facts = readServerFacts(probe.output.toString("utf8"));
+    if (facts.kind === "unsupported") {
+      return refused(
+        "unsupported-system",
+        facts.system === undefined
+          ? `${server.alias} did not answer \`uname -sm\`, so Octant cannot tell which build it needs. Octant computers run macOS on Apple silicon or Linux on x64 or arm64; Windows is not supported.`
+          : `${server.alias} runs ${facts.system}. Octant computers run macOS on Apple silicon or Linux on x64 or arm64.`,
+      );
+    }
+    return facts;
+  }
+
+  #currentBinding(serverId: string): string | undefined {
+    const server = this.#server(serverId);
+    if (!server) return undefined;
+    return serverBindingOf(server, this.#options.connection.pinnedKnownHostsFile(server));
+  }
+
   #call(
-    server: ServerAddress,
+    prepared: PreparedPlan,
     input: {
       readonly script: string;
       readonly args: ReadonlyArray<string>;
@@ -561,7 +813,15 @@ export class MemberInstallService {
       readonly timeoutMs: number;
     },
   ): Promise<ServerStepCall> {
-    return callServer(this.#options.connection, server, input);
+    return callServer(this.#options.connection, prepared.server, {
+      ...input,
+      ...(prepared.adoptionBinding === undefined
+        ? {}
+        : {
+            admissionCurrent: () =>
+              this.#currentBinding(prepared.plan.serverId) === prepared.adoptionBinding,
+          }),
+    });
   }
 
   #server(serverId: string): ShieldServer | undefined {
@@ -582,6 +842,7 @@ export async function callServer(
   server: ServerAddress,
   input: {
     readonly script: string;
+    readonly admissionCurrent?: () => boolean;
     readonly args: ReadonlyArray<string>;
     readonly stdin?: Buffer;
     readonly timeoutMs: number;
@@ -688,7 +949,10 @@ const MESSAGES: Readonly<Record<MemberInstallRefusalReason, string>> = {
   "session-not-found": "That SSH host session is no longer active.",
 };
 
-function refused(reason: MemberInstallRefusalReason, message?: string): MemberInstallResult {
+function refused(
+  reason: MemberInstallRefusalReason,
+  message?: string,
+): Extract<MemberInstallResult, { kind: "member-install-refused" }> {
   return { kind: "member-install-refused", reason, message: message ?? MESSAGES[reason] };
 }
 
@@ -757,6 +1021,8 @@ function readServerFacts(
       target,
       stateRoot,
       startsAtBoot: values.get("linger") === "yes",
+      occupied: values.get("occupied") !== "no",
+      proof: values.get("proof"),
       addresses: privateAddresses(at === -1 ? "" : text.slice(at)),
     },
   };
