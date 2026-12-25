@@ -437,6 +437,25 @@ it.each(["hidden", "veryHidden"])(
   },
 );
 
+it("withholds all Excel edit actions if a later sheet is protected", async () => {
+  const parts = workbookParts();
+  substitute(parts, totalsPath, "</sheetData>", "</sheetData><sheetProtection/>");
+  const { send, preview, path, bytes } = file("xlsx", parts);
+  const sheets = (await preview()).content;
+  expect(sheets).toHaveLength(2);
+  for (const sheet of sheets) expect(sheet).not.toHaveProperty("sheetId");
+  expect(
+    await send(undefined, undefined, {
+      worksheet: 1,
+      sheetId: 1,
+      worksheetName: "Sheet1",
+      row: 1,
+      column: 1,
+    }),
+  ).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+});
+
 it.each([
   ["protection", "<sheetProtection/>"],
   ["a table", '<tableParts count="1"/>'],

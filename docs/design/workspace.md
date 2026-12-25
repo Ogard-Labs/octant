@@ -2550,7 +2550,9 @@ separators added by the editor and optional structure metadata.
 In Excel, choose the worksheet tab and cell. **Edit** names the address
 and the review dialog also identifies the sheet by number. The first local
 row window can supply the worksheet's numeric `sheetId`. Leave hidden and
-very hidden sheets, protected sheets and sheets with tables read-only.
+very hidden sheets and sheets with tables read-only. If any sheet is
+protected, keep the entire workbook read-only because a save clears
+cached formula results across sheets.
 An absent or ambiguous identity never falls back to the first sheet.
 
 Read the selected worksheet's complete CSV using its workbook relationship.

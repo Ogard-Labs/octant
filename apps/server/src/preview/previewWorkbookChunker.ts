@@ -200,14 +200,16 @@ function decodeWorksheet(
   let inSheetView = false;
   let viewCount = 0;
   let unsupportedView = false;
-  let readOnly = false;
+  let protectedSheet = false;
+  let hasTables = false;
   let frozenPane: WorkbookFrozenPane | undefined;
   let inMerges = false;
   let mergeCount: string | undefined;
   let mergedCells: WorkbookMergedRange[] | "unsupported" | undefined;
   visitOfficeXml(bytes, "x:worksheet", {
     open(name, attrs, parent, depth) {
-      if (name === "x:sheetProtection" || name === "x:tableParts") readOnly = true;
+      if (name === "x:sheetProtection") protectedSheet = true;
+      if (name === "x:tableParts") hasTables = true;
       if (document && depth === 1 && name === "x:mergeCells") {
         inMerges = true;
         mergeCount = attrs.get("count");
@@ -349,7 +351,7 @@ function decodeWorksheet(
     )
       mergedCells = "unsupported";
   }
-  return { rows, details, truncated, frozenPane, mergedCells, readOnly };
+  return { rows, details, truncated, frozenPane, mergedCells, protectedSheet, hasTables };
 }
 
 /** Decode stored values and formula text only. Never calculate or follow links. */
@@ -366,14 +368,16 @@ export function parseWorkbook(
     if (!specs.length) return undefined;
     const document = view === "document" ? { formats: workbookFormats(entries) } : undefined;
     let truncated = specs.length > budget.maxWorksheets;
+    let protectedWorkbook = false;
     const worksheets: WorkbookWorksheet[] = [];
     for (const spec of specs.slice(0, budget.maxWorksheets)) {
       const data = entries.get(spec.path);
       if (!data) return undefined;
       const decoded = decodeWorksheet(data, strings, budget, system, document);
+      protectedWorkbook ||= decoded.protectedSheet;
       worksheets.push({
         name: spec.name,
-        ...(document && spec.sheetId && !decoded.readOnly && { sheetId: spec.sheetId }),
+        ...(document && spec.sheetId && !decoded.hasTables && { sheetId: spec.sheetId }),
         rows: decoded.rows,
         details: decoded.details,
         ...(decoded.frozenPane ? { frozenPane: decoded.frozenPane } : {}),
@@ -381,6 +385,9 @@ export function parseWorkbook(
       });
       truncated ||= decoded.truncated;
     }
+    // Saving invalidates cached formulas even outside the selected worksheet.
+    if (document && protectedWorkbook)
+      return { worksheets: worksheets.map(({ sheetId: _, ...sheet }) => sheet), truncated };
     return { worksheets, truncated };
   } catch {
     return undefined;
