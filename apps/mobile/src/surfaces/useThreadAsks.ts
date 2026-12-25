@@ -1,7 +1,8 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useContext, useMemo, useSyncExternalStore } from "react";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { askFollow, HostNoticesContext, type HostNotices } from "../runtime/hostNotices";
 import { createPollGuard, samePolledValue } from "../runtime/pollGuard";
-import { pollWhileActive, type AppActivity } from "../runtime/pollWhileActive";
+import { pollWhileActive, type AppActivity, type PollFollow } from "../runtime/pollWhileActive";
 import { nativeAppActivity, type PolledResource } from "../runtime/usePolledResource";
 import {
   readThreadPendingRequests,
@@ -9,7 +10,8 @@ import {
 } from "./threadPendingRequests";
 
 /**
- * A waiting ask holds the turn, so an open thread reads the host's list often.
+ * A waiting ask holds the turn, so an open thread reads the host's list often
+ * unless the host's change stream says when to.
  * Every card of the thread shares this one read; each used to run its own timer
  * against the same route.
  */
@@ -29,22 +31,28 @@ export class SharedThreadAsks {
   readonly #read: () => Promise<ThreadPendingRequestsSnapshot>;
   readonly #intervalMs: number;
   readonly #activity: AppActivity;
+  readonly #follow: PollFollow | undefined;
   readonly #listeners = new Set<() => void>();
   readonly #onWatched: (watched: boolean) => void;
   #state: ThreadAsksState = { value: undefined, error: undefined };
   #guard = createPollGuard();
   #stop: (() => void) | undefined;
+  /** A notice came while a read was running, so one more follows it. */
+  #owed = false;
 
   constructor(input: {
     readonly read: () => Promise<ThreadPendingRequestsSnapshot>;
     readonly intervalMs: number;
     readonly activity: AppActivity;
+    /** The stream that says when these asks may have moved. */
+    readonly follow?: PollFollow;
     /** Called as the first watcher arrives and as the last one leaves. */
     readonly onWatched?: (watched: boolean) => void;
   }) {
     this.#read = input.read;
     this.#intervalMs = input.intervalMs;
     this.#activity = input.activity;
+    this.#follow = input.follow;
     this.#onWatched = input.onWatched ?? (() => undefined);
   }
 
@@ -72,18 +80,27 @@ export class SharedThreadAsks {
   #start(): void {
     this.#guard = createPollGuard();
     this.#state = { value: undefined, error: undefined };
+    this.#owed = false;
     void this.#run(false);
     this.#stop = pollWhileActive({
-      run: () => void this.#run(false),
+      run: (owed) => void this.#run(false, owed),
       intervalMs: this.#intervalMs,
       activity: this.#activity,
+      follow: this.#follow,
+      failing: () => this.#state.error !== undefined,
     });
   }
 
-  async #run(force: boolean): Promise<void> {
+  async #run(force: boolean, owed = false): Promise<void> {
     const guard = this.#guard;
     const ticket = guard.start({ force });
-    if (ticket === undefined) return;
+    if (ticket === undefined) {
+      this.#owed ||= owed;
+      return;
+    }
+    // A reload can join a read that began before the notice, so what that notice
+    // asked for is still owed.
+    if (!force) this.#owed = false;
     let next: ThreadAsksState;
     try {
       const value = await this.#read();
@@ -96,20 +113,31 @@ export class SharedThreadAsks {
       // what the person is deciding on.
       next = { value: this.#state.value, error };
     }
-    if (!guard.finish(ticket) || next === this.#state) return;
-    this.#state = next;
-    for (const listener of this.#listeners) listener();
+    if (!guard.finish(ticket)) return;
+    if (next !== this.#state) {
+      this.#state = next;
+      for (const listener of this.#listeners) listener();
+    }
+    // In the background the return to the front reads anyway.
+    if (this.#owed && this.#activity.isActive()) void this.#run(false);
   }
 }
 
-const byTransport = new WeakMap<MobileRemoteTransport, Map<string, SharedThreadAsks>>();
+const byNotices = new WeakMap<
+  HostNotices,
+  WeakMap<MobileRemoteTransport, Map<string, SharedThreadAsks>>
+>();
 
 function sharedFor(
+  notices: HostNotices,
   transport: MobileRemoteTransport,
   mode: "chat" | "code",
   threadId: string,
   intervalMs: number,
 ): SharedThreadAsks {
+  const byTransport =
+    byNotices.get(notices) ?? new WeakMap<MobileRemoteTransport, Map<string, SharedThreadAsks>>();
+  byNotices.set(notices, byTransport);
   const entries = byTransport.get(transport) ?? new Map<string, SharedThreadAsks>();
   byTransport.set(transport, entries);
   const key = `${mode}:${threadId}:${intervalMs}`;
@@ -119,6 +147,7 @@ function sharedFor(
     read: () => readThreadPendingRequests(transport, threadId, mode),
     intervalMs,
     activity: nativeAppActivity,
+    follow: askFollow(notices, transport.hostId, { mode }),
     onWatched: (watched) => {
       if (watched) entries.set(key, shared);
       else if (entries.get(key) === shared) entries.delete(key);
@@ -139,9 +168,10 @@ export function useThreadAsks(
   threadId: string,
   intervalMs: number = THREAD_ASKS_INTERVAL_MS,
 ): PolledResource<ThreadPendingRequestsSnapshot> {
+  const notices = useContext(HostNoticesContext);
   const shared = useMemo(
-    () => sharedFor(transport, mode, threadId, intervalMs),
-    [transport, mode, threadId, intervalMs],
+    () => sharedFor(notices, transport, mode, threadId, intervalMs),
+    [notices, transport, mode, threadId, intervalMs],
   );
   const state = useSyncExternalStore(shared.subscribe, shared.snapshot);
   return { value: state.value, error: state.error, reload: shared.reload };

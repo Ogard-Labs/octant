@@ -807,12 +807,13 @@ otherwise.
   owed as a maintainer check.
   The window also lists every directly paired computer's active Code threads
   under "On your other computers" in the Code sidebar, and what those
-  computers hold for the person in the Code start screen's Needs you card,
+  computers hold for the person in the Inbox and under Needs you on Home,
   each read over that computer's session every 15 seconds while the window
   is visible (slice 15). A row opens its thread in that computer's Code start
-  screen, where it is answered; a computer that stops answering keeps its
-  last rows, marked not connected and not openable, and the Environments
-  filter decides which computers are listed.
+  screen, where it is answered. A computer that stops answering keeps its
+  last rows in the sidebar, marked not connected and not openable, and only
+  its cached titles in the [Inbox](decision-inbox.md#finding-a-decision). The
+  Computer filter decides which computers the sidebar lists.
 
 - **Connections map and watching threads before direct pairing**
   ([decision H37](#decisions); built, maintainer decision 2026-11-28).

@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
@@ -30,7 +31,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
 import { formatMobileCanvasChoiceMessage } from "./canvasChoiceState";
-import { InlineCanvasBlock } from "./InlineCanvasBlock";
+import { InlineCanvasBlock, type StoppedVisuals } from "./InlineCanvasBlock";
 import { InlineChoiceQuickReply, type InlineChoiceSendResult } from "./InlineChoiceQuickReply";
 
 export interface LoadedInlineCanvas {
@@ -68,6 +69,7 @@ const InlineContext = createContext<
   | {
       readonly settings: InlineSettings;
       readonly cards: CardsByTurn;
+      readonly stoppedVisuals: RefObject<StoppedVisuals>;
       readonly sendInlineChoice: (
         item: LoadedInlineCanvas,
         block: CanvasChoiceBlock,
@@ -124,6 +126,9 @@ export function ThreadInlineCanvases(
     [props.turns, listed, props.focusTurnId, props.focusVisualId],
   );
   const unconfirmedChoiceSendsRef = useRef(new Map<string, UnconfirmedInlineChoiceSend>());
+  // Virtualized rows can unmount while this thread stays open. Keep only the
+  // stop or failure, never the page or its single-use ticket.
+  const stoppedVisuals = useRef<StoppedVisuals>(new Map());
   const { transport, mode, threadId, projectId, refreshKey } = props;
 
   useEffect(() => {
@@ -212,7 +217,7 @@ export function ThreadInlineCanvases(
       value={
         transport === undefined
           ? undefined
-          : { settings: { ...props, transport }, cards, sendInlineChoice }
+          : { settings: { ...props, transport }, cards, stoppedVisuals, sendInlineChoice }
       }
     >
       {props.children ?? <ThreadCanvasSlot />}
@@ -304,6 +309,7 @@ function ThreadCanvasItem({
           chromeless
           key={`${String(block.blockId)}:${String(item.version.versionId)}`}
           origin={props.origin}
+          stoppedVisuals={current.stoppedVisuals}
           transport={transport}
           versionId={String(item.version.versionId)}
         />

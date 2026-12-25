@@ -3868,6 +3868,16 @@ export function wireWork(deps: WorkDependencies) {
           workTurnService.startFirstTurn(windowId, command, admissionOptions),
       },
       code: routeCodeService,
+      turnUnderWay: ({ mode, threadId }) => {
+        switch (mode) {
+          case "chat":
+            return chatService.turnUnderWay(decodeChatThreadId(threadId));
+          case "work":
+            return workTurnService.turnUnderWay(decodeWorkThreadId(threadId));
+          case "code":
+            return deps.codeOperationRuntime?.turnUnderWay?.(threadId) === true;
+        }
+      },
       compacting: (scope) =>
         contextHarness.compactionRunning(
           decodeContextSubjectRef({

@@ -157,17 +157,20 @@ function withHostFreshness(
   contribution: HostReadModelContribution,
   freshness: FederatedHostReadFreshness,
 ): HostReadModelContribution {
-  const readOnly = freshness !== "ready";
   return {
     hostId: contribution.hostId,
     hostDisplayName: contribution.hostDisplayName,
     freshness,
-    items: contribution.items.map((entry) => ({
-      ...entry,
-      hostDisplayName: contribution.hostDisplayName,
-      freshness,
-      readOnly,
-    })),
+    items: contribution.items.map((entry) => {
+      // A ready connection can still have stale rows from a failed partial read.
+      const itemFreshness = freshness === "ready" ? entry.freshness : freshness;
+      return {
+        ...entry,
+        hostDisplayName: contribution.hostDisplayName,
+        freshness: itemFreshness,
+        readOnly: itemFreshness !== "ready",
+      };
+    }),
   };
 }
 

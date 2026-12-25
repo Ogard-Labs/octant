@@ -217,7 +217,7 @@ function Entries(props: ConnectPanelProps) {
         ) : null
       ) : (
         <ListSection
-          footer="They connect by themselves, at home and away. Touch and hold one to take it off this phone. Sign one out in Settings › Computers & devices on a computer."
+          footer="They connect by themselves. Touch and hold one to take it off this phone. Sign one out in Settings › Computers & devices on a computer."
           title="Your computers"
         >
           {here.length + strangers.length === 0 ? (
@@ -303,10 +303,13 @@ const NOT_HERE: Readonly<Record<Exclude<ConnectComputerHere["here"], "on">, stri
   changed: "Not the computer you paired with",
 };
 
-const hereWords = ({ here, online, refusal }: ConnectComputerHere): string =>
+const hereWords = ({ here, online, reachable, refusal }: ConnectComputerHere): string =>
   [
     online ? "Online" : "Offline",
     ...(here === "on" ? [] : [NOT_HERE[here]]),
+    ...(here === "on" && online && !reachable && refusal === undefined
+      ? ["Not reached through Connect"]
+      : []),
     // Said only where it is news: the row says already that it is offline.
     ...(refusal === undefined || refusal === "offline" ? [] : [connectAddRefusalWords(refusal)]),
   ].join(" · ");

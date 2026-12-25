@@ -7,6 +7,8 @@ import {
   createMachineChangeClient,
   createRemoteProductFetch,
   createRemoteSessionBridge,
+  createShellClient,
+  type ShellClient,
   type MachineChangeClient,
   openAppPairingCode,
 } from "@octant/client-runtime";
@@ -75,6 +77,7 @@ export interface ScaleHost {
   readonly databasePath: string;
   /** A GET as the host's own person's paired phone sends it. */
   readonly get: (path: string) => Promise<Response>;
+  readonly windowShell: ShellClient;
   readonly windowGet: (path: string) => Promise<Response>;
   readonly windowChanges: MachineChangeClient;
   readonly phoneChanges: MachineChangeClient;
@@ -247,7 +250,12 @@ export async function withScaleHost<A>(input: {
             });
           };
           const windowFetch: typeof fetch = Object.assign(
-            async (...args: Parameters<typeof fetch>) => dispatchLocal(new Request(...args)),
+            async (...args: Parameters<typeof fetch>) => {
+              const request = new Request(...args);
+              if (new URL(request.url).pathname.startsWith("/api/shell/"))
+                request.headers.set("origin", localOrigin);
+              return dispatchLocal(request);
+            },
             { preconnect() {} },
           );
           outcome = {
@@ -256,6 +264,11 @@ export async function withScaleHost<A>(input: {
               summary,
               databasePath: join(directory, "octant.sqlite3"),
               get,
+              windowShell: createShellClient({
+                baseUrl: localOrigin,
+                windowCapability: capability,
+                fetch: windowFetch,
+              }),
               windowGet: (path) =>
                 windowFetch(new URL(path, localOrigin), {
                   headers: { "x-octant-window-capability": capability },

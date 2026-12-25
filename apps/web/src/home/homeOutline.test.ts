@@ -86,9 +86,26 @@ describe("how many requests the window can list", () => {
     expect(waitingRequestCount(answered({ unavailable: true }))).toBeUndefined();
   });
 
+  const ask = { hostId: "studio", computer: "Studio", request: workApproval(), readOnly: false };
+  const waiting = { hostId: "studio", computer: "Studio", threadId: "thread", title: "Thread" };
+
   it("adds what the person's other computers hold", () => {
-    const elsewhere = [{} as never];
-    expect(waitingRequestCount(answered({ requests: [workApproval()] }), elsewhere)).toBe(2);
-    expect(waitingRequestCount(undefined, elsewhere)).toBe(1);
+    const elsewhere = { otherComputerAsks: [ask], pairedWaiting: [waiting] };
+    expect(waitingRequestCount(answered({ requests: [workApproval()] }), elsewhere)).toBe(3);
+    expect(waitingRequestCount(undefined, elsewhere)).toBe(2);
+  });
+
+  it("does not count a request kept from a computer that no longer answers", () => {
+    const otherComputerAsks = [{ ...ask, readOnly: true }];
+    expect(waitingRequestCount(answered(), { otherComputerAsks })).toBe(0);
+    expect(outline({ otherComputerAsks }).sections).toEqual([]);
+  });
+
+  it("does not say that nothing waits while a computer could not be asked", () => {
+    const pairedRequestsUnavailable = true;
+    expect(waitingRequestCount(answered(), { pairedRequestsUnavailable })).toBeUndefined();
+    expect(
+      waitingRequestCount(answered({ requests: [workApproval()] }), { pairedRequestsUnavailable }),
+    ).toBe(1);
   });
 });

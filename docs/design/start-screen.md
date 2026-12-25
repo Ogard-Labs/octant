@@ -500,10 +500,10 @@ From the top, in one order at every width:
    and one thread is working." A count of none is left out, and to ten they are
    words. When the Inbox counts nothing and requests wait, the sentence counts
    requests. It says
-   "Nothing needs you right now." only once the window's request list has
-   answered; until then, and when that list was refused, the line is the day
-   alone. At the title's end stand how old the page's reads are with **Refresh
-   Home**, then **Customize Home**, both icon buttons
+   "Nothing needs you right now." only once the window's request list and every
+   connected computer have answered; until then, and when one could not be read,
+   the line is the day alone. At the title's end stand how old the page's reads
+   are with **Refresh Home**, then **Customize Home**, both icon buttons
    ([Page shell](../../DESIGN.md#page-shell)).
 2. **The composer**, which is New thread's own ([below](#the-composer-on-home)).
 3. **Needs you**, **Working**, **Finished since you looked**, each only while it
@@ -640,8 +640,11 @@ decisions finished Work and Code turns asked, and the host's waiting asks, from
 the window's own pending-request read, the one the Inbox badge and the sidebar
 list from, so Home neither asks the host again nor disagrees with them. Then
 come the requests the person's other computers hold, which open on that
-computer. The heading counts requests, not threads. Refresh Home asks the host
-again, and the rows drawn stay until it answers.
+computer. When a computer's requests cannot be read, each thread there that
+still waits is one row that opens it, and a line under the section says that not
+every computer could be checked, with **Open Inbox**. A computer that is not
+connected adds no row. The heading counts requests, not threads. Refresh Home
+asks the host again, and the rows drawn stay until it answers.
 
 A request is drawn as a card with an edge and no shadow, since it asks: the
 Project's mark (a thread with no Project has its provider's mark, or its mode's

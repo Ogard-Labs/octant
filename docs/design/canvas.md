@@ -1388,6 +1388,11 @@ carry no marker, so a thread that reads one with its own file tools is not
 marked, as for any file a marked thread writes; this residual is kept on
 purpose, because a file tool cannot tell a mirror from any other file.
 Chat marks a reader by this same rule, not on every Canvas tool result.
+The dock and transcript share a reference card read while open on the same
+client, mode, Project and thread. A settled turn refreshes both, even if the
+opening read is still in flight. The latest read wins. Release the result
+when the last reader leaves.
+
 A thread reference card reports the effective presentation and the first
 version's time (`canvasCreatedAt`). A Canvas that has outgrown the bound, by a
 revision or a person's edit, is listed as `sidebar`.
@@ -5378,6 +5383,12 @@ created by scripts. A host without Chromium can still publish a visual.
 Replaying the journal never executes a page, and editing a visual retires
 its snapshot. Earlier replies without a snapshot retain ordinary Canvas search.
 
+On phones the controls for an inline HTML reply sit outside its web view.
+The visual starts automatically. **Stop** cancels a pending load or closes
+the running visual. Changing the theme or scrolling away and back does not
+restart a stopped visual. **Run** requests a fresh preview. If a load fails,
+show the reason and **Run again**. Ignore late results from a previous run.
+
 ### Visual reply acceptance
 
 For each tool-enabled provider in Chat, Work and Code, ask for an interactive
@@ -5395,7 +5406,10 @@ An approval must be visible immediately. Check the phone's link confirmation,
 navigation away, and a disconnected connector. Keep the saved result viewable.
 The Chromium fixtures are `htmlVisualBrowser.smoke.ts` and
 `canvasConnectorAppBrowser.smoke.ts` under `apps/server/src/canvas/`.
-Live provider and native device checks remain separate.
+The paired Canvas CI job runs both fixtures in Chromium. They exercise
+one-time asset approval, visible search text, connector calls, retained input
+and a disconnect using local fixtures. Live provider and native device checks
+remain separate.
 
 ## Unified Artifacts, rich documents, spreadsheets, and interactive design
 

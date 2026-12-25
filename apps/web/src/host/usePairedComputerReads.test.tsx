@@ -7,13 +7,16 @@ import { createPairedComputerCodeClients } from "./pairedComputerCodeClients";
 import { pairedComputerNavigation } from "./pairedComputerNavigation";
 import { createRefreshTicks, usePairedComputerReads } from "./usePairedComputerReads";
 
-function navigation(title: string) {
+const threadId = "60000000-0000-4000-8000-000000000001";
+
+function navigation(title: string, awaitingInput = false) {
   const now = "2026-11-20T09:00:00.000Z";
   return Response.json(
     {
+      runtime: awaitingInput ? [{ threadId, executing: false, awaitingInput: true }] : [],
       threads: [
         {
-          id: "60000000-0000-4000-8000-000000000001",
+          id: threadId,
           projectId: "20000000-0000-4000-8000-000000000001",
           bindingRevisionId: "30000000-0000-4000-8000-000000000001",
           repositoryId: `repo_${"a".repeat(64)}`,
@@ -41,6 +44,24 @@ function navigation(title: string) {
     { headers: { "x-octant-list-changes": "1" } },
   );
 }
+
+const approval = () =>
+  Response.json({
+    requests: [],
+    truncated: false,
+    asks: [
+      {
+        kind: "browser-approval",
+        mode: "code",
+        askId: "80000000-0000-4000-8000-000000000001",
+        threadId,
+        projectId: "20000000-0000-4000-8000-000000000001",
+        threadTitle: "Original title",
+        requestedAt: "2026-11-20T09:00:00.000Z",
+        text: "Open https://example.com?",
+      },
+    ],
+  });
 
 function computer(number: number) {
   const hostId = `00000000-0000-4000-8000-000000000a0${number}`;
@@ -117,7 +138,7 @@ it("shares the navigation cursor until reconnect and remembers an older computer
   const slot = computer(1);
   const { result, changed } = mount(slot);
   await advance();
-  expect(result.current[0]?.title).toBe("Computer 1");
+  expect(result.current.items[0]?.title).toBe("Computer 1");
   expect(slot.pending).toHaveBeenCalledTimes(2);
   await advance(15_000);
   expect(slot.pending).toHaveBeenCalledTimes(3);
@@ -181,7 +202,7 @@ it("the sidebar can join a paired Code read but command refreshes always reach t
   active.resolve(navigation("Updated"));
   await read;
   await advance();
-  expect(result.current[0]?.title).toBe("Updated");
+  expect(result.current.items[0]?.title).toBe("Updated");
 
   await advance(14_000);
   await surface.code.navigation();
@@ -189,7 +210,7 @@ it("the sidebar can join a paired Code read but command refreshes always reach t
   await surface.code.navigation();
   await advance(1_000);
   expect(host.read).toHaveBeenCalledTimes(4);
-  expect(result.current[0]?.title).toBe("After a command");
+  expect(result.current.items[0]?.title).toBe("After a command");
 
   await surface.code.navigation();
   await advance(15_000);
@@ -207,7 +228,7 @@ it("keeps healthy computers and live work current during a slow read and ignores
   expect(ticks.read()).toBe(3);
   expect(other.read).toHaveBeenCalledTimes(3);
   expect(slow.read).toHaveBeenCalledOnce();
-  expect(result.current.map((item) => item.title)).toEqual(["Computer 2"]);
+  expect(result.current.items.map((item) => item.title)).toEqual(["Computer 2"]);
 
   slow.connection.session.mockReturnValue({});
   changed();
@@ -216,11 +237,11 @@ it("keeps healthy computers and live work current during a slow read and ignores
   expect(other.read).toHaveBeenCalledTimes(3);
   delayed.resolve(navigation("Old session"));
   await advance();
-  expect(result.current.map((item) => item.title)).toEqual(["Computer 1", "Computer 2"]);
+  expect(result.current.items.map((item) => item.title)).toEqual(["Computer 1", "Computer 2"]);
 
   slow.state.kind = "stale";
   changed();
-  expect(result.current.map((item) => item.readOnly)).toEqual([true, false]);
+  expect(result.current.items.map((item) => item.readOnly)).toEqual([true, false]);
   await advance(15_000);
   expect(other.read).toHaveBeenCalledTimes(4);
   expect(slow.read).toHaveBeenCalledTimes(2);
@@ -233,16 +254,16 @@ it("drops a removed pairing immediately and never republishes a late response", 
   const host = computer(1);
   const { result, changed, remove } = mount(host);
   await advance();
-  expect(result.current).toHaveLength(1);
+  expect(result.current.items).toHaveLength(1);
   const delayed = Promise.withResolvers<Response>();
   host.read.mockImplementationOnce(() => delayed.promise);
   await advance(15_000);
   remove();
   changed();
-  expect(result.current).toEqual([]);
+  expect(result.current.items).toEqual([]);
   delayed.resolve(navigation("Removed"));
   await advance();
-  expect(result.current).toEqual([]);
+  expect(result.current.items).toEqual([]);
 });
 
 it("recovers from failed surface reads and stale sidebar rows independently", async () => {
@@ -255,13 +276,203 @@ it("recovers from failed surface reads and stale sidebar rows independently", as
   await expect(surface.code.navigation()).rejects.toThrow();
   await advance(1_000);
   expect(host.read).toHaveBeenCalledTimes(3);
-  expect(result.current[0]?.readOnly).toBe(false);
+  expect(result.current.items[0]?.readOnly).toBe(false);
 
   host.read.mockRejectedValueOnce(new Error("offline"));
   await advance(15_000);
-  expect(result.current[0]?.readOnly).toBe(true);
+  expect(result.current.items[0]?.readOnly).toBe(true);
   await advance(15_000);
-  expect(result.current[0]?.readOnly).toBe(false);
+  expect(result.current.items[0]?.readOnly).toBe(false);
+});
+
+it("keeps live navigation and read-only request titles until the failed computer answers again", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const healthy = computer(2);
+  host.pending.mockResolvedValueOnce(approval());
+  const { result, cache } = mount(host, healthy);
+  await advance();
+  const ask = () => result.current.items.find((item) => item.kind === "approval");
+  expect(ask()).toMatchObject({ title: "Original title", readOnly: false });
+
+  host.read.mockImplementation(async () => navigation("New title", true));
+  host.pending.mockImplementation(async () => Response.json({}, { status: 503 }));
+  await advance(30_000);
+  expect(result.current.failures).toEqual([{ hostId: host.hostId, computer: host.displayName }]);
+  expect(result.current.items.find((item) => item.title === "New title")).toMatchObject({
+    payload: { state: "needs-you" },
+    readOnly: false,
+  });
+  expect(ask()).toMatchObject({ title: "Original title", freshness: "stale", readOnly: true });
+  expect(cache.get(host.hostId)?.items.find((item) => item.kind === "approval")?.readOnly).toBe(
+    true,
+  );
+  expect(result.current.items.find((item) => item.title === "Computer 2")?.readOnly).toBe(false);
+
+  host.pending.mockResolvedValueOnce(approval());
+  act(() => result.current.retry(host.hostId));
+  await advance();
+  expect(healthy.read).toHaveBeenCalledTimes(3);
+  expect(result.current.failures).toEqual([]);
+  expect(ask()).toMatchObject({ freshness: "ready", readOnly: false });
+  host.pending.mockResolvedValueOnce(Response.json({ requests: [], truncated: false }));
+  await advance(15_000);
+  expect(ask()).toBeUndefined();
+  expect(result.current.failures).toEqual([]);
+});
+
+it.each([401, 403])(
+  "clears requests without retry or a fallback wait when access is denied (%s)",
+  async (status) => {
+    vi.useFakeTimers();
+    const host = computer(1);
+    host.read.mockImplementation(async () => navigation("Readable", true));
+    host.pending.mockResolvedValueOnce(approval());
+    const { result, cache } = mount(host);
+    await advance();
+    expect(result.current.items.some((row) => row.kind === "approval")).toBe(true);
+
+    host.pending.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    await advance(15_000);
+    expect(result.current.failures).toHaveLength(1);
+    host.pending.mockResolvedValueOnce(new Response(null, { status }));
+    act(() => result.current.retry(host.hostId));
+    await advance();
+    // Only live waits on computers with transient failures are fallback destinations.
+    expect(result.current.failures).toEqual([]);
+    expect(result.current.items).toMatchObject([
+      { kind: "thread", title: "Readable", readOnly: false, payload: { state: "needs-you" } },
+    ]);
+    expect(cache.get(host.hostId)?.items).toHaveLength(1);
+    act(() => result.current.retry(host.hostId));
+    expect(host.pending).toHaveBeenCalledTimes(3);
+
+    // A grant can change while the session and transport stay the same.
+    host.pending.mockResolvedValueOnce(approval());
+    await advance(15_000);
+    expect(result.current.items.some((row) => row.kind === "approval" && !row.readOnly)).toBe(true);
+  },
+);
+
+it("binds a silently renewed session on retry and invalidates old rows until it answers", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const healthy = computer(2);
+  host.pending.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+  const { result } = mount(host, healthy);
+  await advance();
+  expect(result.current.failures).toHaveLength(1);
+  const delayed = Promise.withResolvers<Response>();
+  host.connection.session.mockReturnValue({});
+  host.pending.mockImplementationOnce(() => delayed.promise);
+  act(() => result.current.retry(host.hostId));
+  expect(result.current.items.find((row) => row.ref.hostId === host.hostId)?.readOnly).toBe(true);
+  expect(result.current.failures).toHaveLength(1);
+  await advance();
+  expect(host.read).toHaveBeenCalledTimes(2);
+  expect(host.read).toHaveBeenLastCalledWith(undefined);
+  expect(healthy.read).toHaveBeenCalledOnce();
+  delayed.resolve(approval());
+  await advance();
+  expect(result.current.failures).toEqual([]);
+  expect(result.current.items.some((row) => row.kind === "approval" && !row.readOnly)).toBe(true);
+});
+
+it("rebinds when authentication renews during the retry itself", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  host.pending.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+  const { result } = mount(host);
+  await advance();
+  host.pending.mockImplementationOnce(async () => {
+    host.connection.session.mockReturnValue({});
+    return approval();
+  });
+  host.pending.mockResolvedValueOnce(Response.json({ requests: [], truncated: false }));
+  act(() => result.current.retry(host.hostId));
+  await advance();
+  expect(host.read).toHaveBeenCalledTimes(3);
+  expect(result.current.failures).toEqual([]);
+  expect(result.current.items).toMatchObject([{ kind: "thread", readOnly: false }]);
+});
+
+it("reports an unavailable first request read and clears it on a successful empty result", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  host.pending.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+  const { result, changed } = mount(host);
+  await advance();
+  expect(result.current.failures).toHaveLength(1);
+  expect(result.current.items[0]?.readOnly).toBe(false);
+  await advance(15_000);
+  expect(result.current.failures).toEqual([]);
+  host.pending.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+  await advance(15_000);
+  expect(result.current.failures).toHaveLength(1);
+  host.state.kind = "stale";
+  changed();
+  expect(result.current.failures).toEqual([]);
+  expect(result.current.items[0]?.readOnly).toBe(true);
+  act(() => result.current.retry(host.hostId));
+  expect(host.read).toHaveBeenCalledTimes(3);
+});
+
+it("bounds idle sidebar traffic per computer over visible and hidden minutes", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const hosts = [computer(1), computer(2), computer(3)];
+  for (const host of hosts) {
+    const cursor = host.hostId;
+    const response = await navigation(host.displayName).json();
+    host.read.mockImplementation(async (query) => {
+      if (!query) return navigation(host.displayName);
+      return Response.json(
+        query === "?changes=start"
+          ? { kind: "full", cursor, value: response }
+          : {
+              kind: "delta",
+              base: cursor,
+              cursor,
+              value: { threads: [], runtime: [] },
+              order: {},
+              removed: {},
+            },
+      );
+    });
+    host.pending.mockImplementation(async () => Response.json({ requests: [], truncated: false }));
+  }
+  const { result } = mount(...hosts);
+  await advance();
+  expect(result.current.items).toHaveLength(hosts.length);
+  const initial = result.current.items;
+  for (const host of hosts) {
+    expect(host.read).toHaveBeenCalledOnce();
+    expect(host.pending).toHaveBeenCalledOnce();
+    host.read.mockClear();
+    host.pending.mockClear();
+  }
+
+  await advance(60_000);
+  expect(result.current.items).toBe(initial);
+  for (const host of hosts) {
+    expect(host.read.mock.calls).toEqual([
+      ["?changes=start"],
+      ...Array.from({ length: 3 }, () => ["?changes=" + host.hostId]),
+    ]);
+    expect(host.pending).toHaveBeenCalledTimes(4);
+    host.read.mockClear();
+    host.pending.mockClear();
+  }
+
+  visibility.mockReturnValue("hidden");
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await advance(60_000);
+  for (const host of hosts) {
+    expect(host.read).not.toHaveBeenCalled();
+    expect(host.pending).not.toHaveBeenCalled();
+  }
 });
 
 it("keeps hidden windows quiet and resumes with a fresh read", async () => {
@@ -288,7 +499,7 @@ it("keeps an inherited cache read-only on a disconnected mount", async () => {
   unmount();
   host.state.kind = "stale";
   const { result } = mountWithCache(cache, host);
-  expect(result.current[0]?.readOnly).toBe(true);
+  expect(result.current.items[0]?.readOnly).toBe(true);
   expect(host.read).toHaveBeenCalledOnce();
 });
 
@@ -309,7 +520,7 @@ it("invalidates an earlier session in a hidden window and waits for visibility t
   changed();
   delayed.resolve(navigation("From first session"));
   await advance();
-  expect(result.current[0]).toMatchObject({ readOnly: true, title: "Computer 1" });
+  expect(result.current.items[0]).toMatchObject({ readOnly: true, title: "Computer 1" });
   expect(host.read).toHaveBeenCalledTimes(2);
   visibility.mockReturnValue("visible");
   act(() => {
@@ -317,7 +528,7 @@ it("invalidates an earlier session in a hidden window and waits for visibility t
   });
   await advance();
   expect(host.read).toHaveBeenCalledTimes(3);
-  expect(result.current[0]?.readOnly).toBe(false);
+  expect(result.current.items[0]?.readOnly).toBe(false);
 });
 
 it("uses a newer command refresh that arrives while the sidebar waits for Inbox", async () => {
@@ -334,6 +545,6 @@ it("uses a newer command refresh that arrives while the sidebar waits for Inbox"
   await surface.code.navigation();
   delayed.resolve(Response.json({ requests: [], truncated: false }));
   await advance();
-  expect(result.current[0]?.title).toBe("Updated by command");
+  expect(result.current.items[0]?.title).toBe("Updated by command");
   expect(host.read).toHaveBeenCalledTimes(3);
 });

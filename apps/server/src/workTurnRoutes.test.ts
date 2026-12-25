@@ -586,7 +586,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
     expect((await route(rewindReq(otherThreadId, "host-person")))?.status).toBe(200);
   });
 
-  it("believes that a Work message was typed only from the person's own window or a device they paired", async () => {
+  it("reserves the dispatch wait for a local window and trusts typed input only from the person", async () => {
     const startFirstTurn = vi.fn(
       async (_window: unknown, _command: unknown, _options?: unknown) => ({
         kind: "accepted" as const,
@@ -627,10 +627,22 @@ describe("Work turn Stop from a hub-introduced device", () => {
     };
     const sent = async (message: Request) => {
       await route(message);
-      return startFirstTurn.mock.lastCall?.[2] as { readonly typedByPerson?: true } | undefined;
+      return startFirstTurn.mock.lastCall?.[2] as
+        | {
+            readonly typedByPerson?: true;
+            readonly waitForDispatch?: true;
+          }
+        | undefined;
     };
     const paired = { origin: "https://octant.invalid", admittedBy: "host-person" } as const;
 
+    const localStart = post(turn(false));
+    localStart.headers.set("x-octant-wait-for-dispatch", "1");
+    expect((await sent(localStart))?.waitForDispatch).toBe(true);
+    const pairedStart = from(turn(false), paired);
+    pairedStart.headers.set("x-octant-wait-for-dispatch", "1");
+    expect((await sent(pairedStart))?.waitForDispatch).toBeUndefined();
+    expect((await sent(post(turn(false))))?.waitForDispatch).toBeUndefined();
     expect((await sent(post(turn(true))))?.typedByPerson).toBe(true);
     expect((await sent(from(turn(true), paired)))?.typedByPerson).toBe(true);
     for (const outsider of [

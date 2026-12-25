@@ -41,7 +41,7 @@ import type { ContextClient } from "@octant/client-runtime/context-client";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   decodeChatCommandResult,
   decodeChatEventFrame,
@@ -7715,6 +7715,9 @@ describe("App", () => {
 
   it("counts the open thread's question while a page covers the thread", async () => {
     const user = userEvent.setup();
+    // A window nobody looks at counts the thread on its screen too.
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    onTestFinished(() => focus.mockRestore());
     const codeApi = codes();
     const listed = await codeApi.navigation();
     vi.mocked(codeApi.navigation).mockResolvedValue({

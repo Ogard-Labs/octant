@@ -534,8 +534,8 @@ async function detachWouldStartChat(input: RunAgentCliCommandInput): Promise<boo
 }
 
 /**
- * `--detach`: sends the turn and returns once the host lists it. The thread
- * runs on the host like any other; the person answers its approvals in Octant,
+ * `--detach` waits for the host to list the turn and answer its start request.
+ * The thread runs on the host. The person answers its approvals in Octant,
  * and `octant agent status` reads where it got to.
  */
 async function startDetached(
@@ -553,11 +553,16 @@ async function startDetached(
     prompt,
     input.pollIntervalMs === undefined ? {} : { pollIntervalMs: input.pollIntervalMs },
   );
-  if (started.kind === "refused") {
-    input.stderr.write(`${started.message}\n`);
+  const fail = (message: string) => {
+    input.stderr.write(
+      `${message} Check with \`octant agent status ${threadId}\` before resending.\n`,
+    );
     return 1;
-  }
-  await started.settled;
+  };
+  if (started.kind === "refused") return fail(started.message);
+  const sent = await started.settled;
+  if (sent.kind === "refused") return fail(sent.message);
+  if (started.kind === "unconfirmed") return fail(started.message);
   if (input.command.json) {
     input.stdout.write(
       `${JSON.stringify({ kind: "started", ...(started.turnId === undefined ? {} : { turnId: started.turnId }) })}\n`,

@@ -314,10 +314,11 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         // One reason stands once however many sections it leaves empty.
         const said = new Set<string>();
         const note = (id: string, reading: HomeWidgetReading): ReactNode => {
-          const action = noteAction(reading);
+          const partial = reading.status === "ready" ? reading.partial : undefined;
+          const action = partial?.action ?? noteAction(reading);
           const sentence =
             reading.status === "ready"
-              ? reading.empty?.sentence
+              ? (partial ?? reading.empty)?.sentence
               : reading.status === "loading"
                 ? undefined
                 : reading.sentence;
@@ -394,13 +395,15 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               {...(input.pluginName === undefined ? {} : { pluginName: input.pluginName })}
             />
           );
-          const failure = arrange === undefined && told.status === "failed" ? note(id, told) : null;
-          return failure === null ? (
+          const shortfall =
+            told.status === "failed" || (told.status === "ready" && told.partial !== undefined);
+          const under = arrange === undefined && shortfall ? note(id, told) : null;
+          return under === null ? (
             section
           ) : (
             <Fragment key={id}>
               {section}
-              {failure}
+              {under}
             </Fragment>
           );
         };

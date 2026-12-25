@@ -159,7 +159,8 @@ there first. When the sign-in worked and what it was for did not, the computer
 says so until the person tries again.
 
 Signing in again with the same address and email keeps what was chosen on that
-computer. Another service or account starts from nothing chosen, and the sign-in
+computer, and turns neither remote access nor reaching it through Connect on
+again. Another service or account starts from nothing chosen, and the sign-in
 it replaces is ended.
 
 On iPhone the app offers the email code and a passkey. App Review requires a
@@ -343,17 +344,27 @@ device at another.
   sends it through Connect, signed with the key it was accepted by. The computer
   checks it against its own copy of the list and adds the device as if it had
   been paired with a code: the same first access, the same place under Paired
-  devices, the same rename, limits and revoke. Its answer (addresses, certificate
-  pin) is signed with its host identity key and sealed to that request, so
-  Connect reads neither. A desktop window asks through its own computer, which
-  vouches for it.
+  devices, the same rename, limits and revoke. One that is added again gets the
+  access the person last left it with, also when it ran out, comes with another
+  key, or was let back in, and when this computer signed out meanwhile. Its
+  answer (addresses, certificate pin) is signed with its host identity key and
+  sealed to that request, so Connect reads neither. A desktop window asks
+  through its own computer, which vouches for it.
 - A device already paired with a code keeps that pairing, and the computer notes
-  whose it is.
+  whose it is. The app asks for that also when the person pairs it with a code
+  after Connect added it. A pairing noted for two sign-ins of one device goes
+  with the last of them.
 - A computer whose listener serves a certificate the person pasted is not added
   this way. Its pin changes outside Octant's sight, so it is paired with a code.
 - **Taken off on one computer stays off there.** Revoking such a device keeps
   that computer from adding it again until the person chooses **Let back in** in
-  Settings › Computers & devices there.
+  Settings › Computers & devices there, also after that computer signed out and
+  in again. The same holds for one paired with a code that was revoked while the
+  computer was signed out: its pairing stays through a sign-out, and so does
+  what the computer knows about whose it is. Pairing it with a code again is the
+  person's own word that lets that device in.
+- **What has to go while remote access is off goes when it is on again,** also
+  once the computer's sign-in has ended or while a new one waits.
 
 _Rationale, six digits after a hidden half:_ codes sent in the open could be
 matched by a service that tries keys until one fits. Hiding the first half until
@@ -453,9 +464,16 @@ out.
   **Reach this computer through Connect**, and remote access when it was off: on
   the address it had, or on one of the computer's own private addresses with a
   certificate it makes itself. Every device paired with the computer that is
-  signed in to the same account may come through. The person can turn the switch
-  off on the computer. Devices that have the computer then reach it directly
-  only, and one accepted meanwhile gets it when the switch is on again.
+  signed in to the same account may come through.
+- **Off, Connect only finds it.** The person can turn the switch off on the
+  computer. Connect then carries nothing to it, and still lets the person's
+  devices find it: one that is accepted adds it as before, and connects over the
+  local network, Tailscale or another private network such as a VPN. A device
+  that cannot get to it asks it through Connect where it answers now, about once
+  a minute while the app is open, and tries it there. A window finds out that a
+  computer moved when it next renews its session with it, within fifteen
+  minutes. Only a computer that Connect added is asked. The answer is sealed, so
+  Connect does not learn the addresses it names.
 - **Direct first, by itself.** A device uses its direct routes while they answer
   and Connect while they do not, and [moves between them by
   itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
@@ -487,6 +505,10 @@ out.
   must be the session of the device whose key opened the connection. Pairing,
   listener administration and changes to the device list are refused. At most 32
   connections are open for one computer.
+- **Counted for the sign-in.** Every request an app sends this way is a
+  connection of its own. One signed-in device or computer may ask for 1,200 a
+  minute, whoever else is on its network. What shows no sign-in, or one past its
+  own limit, counts for the network address, which may have 240 a minute.
 - **What ends it.** Turning the switch off, revoking or signing out the device,
   pausing remote access, signing either end out or removing the address from the
   service's list closes open connections within a second.
@@ -952,6 +974,14 @@ forgets its key at once and says that the service may still list it.
   plaintext.
 - Each thing that ends a connection closes one that is open and refuses the
   next.
+- With the switch off, an accepted device adds the computer, and no byte is
+  carried to it. A device that knew an old address learns the new one.
+- A device asks for 1,200 connections in a minute from one network and gets each
+  answered. The next one is refused, and another device's there is not.
+- A device added again has the access the person last left it with, also after
+  the computer signed out and was accepted again. One the person took off there
+  stays off, also when it was paired with a code. Signing in again leaves remote
+  access and the switch as they were.
 - The share service in Connect mode refuses a create without a pass, with a pass
   for another link, and in the older form.
 - After a restore through the command, every earlier key and passkey is refused,

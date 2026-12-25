@@ -16,6 +16,7 @@ import { isHoldableSecretValue } from "@octant/domain/secret-guard-policy";
 import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
+import { useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource } from "../runtime/usePolledResource";
 import {
   decideWithConfirmation,
@@ -66,7 +67,10 @@ export function ThreadSecretCards(props: ThreadSecretCardsProps) {
     () => listMobileThreadSecretCards({ transport, threadId }),
     [transport, threadId],
   );
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
+  const resource = usePolledResource(load, {
+    intervalMs: props.refreshIntervalMs ?? 2_000,
+    follow: useAskFollow(props.transport.hostId),
+  });
   const { colors } = useTheme();
   return (
     <>

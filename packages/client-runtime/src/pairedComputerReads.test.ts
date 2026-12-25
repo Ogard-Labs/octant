@@ -78,7 +78,7 @@ describe("a paired computer's work in this window", () => {
         ],
         runtime: [
           { threadId: working, executing: true },
-          { threadId: waiting, executing: false, awaitingInput: true },
+          { threadId: waiting, executing: false, awaitingInput: true, awaitingKind: "approval" },
         ],
         plannerThreadIds: [],
       }),
@@ -121,6 +121,9 @@ describe("a paired computer's work in this window", () => {
       ["Bump deps", "needs-you"],
       ["Fix login", "working"],
     ]);
+    expect(threads.find((item) => item.payload.threadId === waiting)?.payload.awaitingKind).toBe(
+      "approval",
+    );
     // Each item keeps the computer it belongs to.
     expect(threads.every((item) => String(item.ref.hostId) === studio)).toBe(true);
     const asks = merged.filter(isPairedComputerAsk);

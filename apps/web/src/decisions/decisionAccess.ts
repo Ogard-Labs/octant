@@ -6,7 +6,11 @@ import type {
 } from "@octant/contracts/pending-requests";
 import type { ThreadUtilityDockSubject } from "../shell/dockModuleContext";
 import { needsThePerson, type ThreadAttentionSignal } from "../notifications/threadAttention";
-import { type PairedWaitingThread, waitingThreadKey } from "../notifications/nextWaitingThread";
+import {
+  type PairedWaitingRow,
+  type PairedWaitingThread,
+  waitingThreadKey,
+} from "../notifications/nextWaitingThread";
 import type { ShellActions } from "../app/shellActions";
 import type { OtherComputerAsk } from "../home/sections/reads/sources";
 import { inboxThreadKey } from "../inbox/inboxModel";
@@ -21,6 +25,10 @@ import type {
 } from "../pendingRequests/usePendingRequests";
 
 export interface PairedDecisions {
+  readonly failures?: readonly { readonly hostId: string; readonly computer: string }[];
+  readonly retry?: (hostId: string) => void;
+  /** Current navigation can confirm a wait without granting access to a cached request. */
+  readonly waiting?: readonly PairedWaitingRow[];
   readonly asks: readonly OtherComputerAsk[];
   readonly onOpen: (hostId: string, threadId: string) => void;
 }
@@ -77,27 +85,44 @@ export function decisionCount(
   );
 }
 
+function waitingReason(
+  request: ThreadPendingRequest | WaitingAsk,
+): "approval-required" | "question-asked" {
+  return request.kind === "question" ||
+    request.kind === "lead-question" ||
+    request.kind === "child-question" ||
+    request.kind === "decision"
+    ? "question-asked"
+    : "approval-required";
+}
+
+// A Browser approval can wait while navigation still says Working.
+// Give the jump a destination without raising another notice or Inbox row.
+function localTarget(request: ThreadPendingRequest | WaitingAsk): ThreadAttentionSignal {
+  return {
+    source: request.mode,
+    threadId: request.threadId,
+    title: request.threadTitle,
+    ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
+    reason: waitingReason(request),
+  };
+}
+
 /** The rail counts waiting threads once, even when several decisions and a signal overlap. */
 export function inboxWaitingThreads(
   read: PendingRequestRead,
   signals: readonly ThreadAttentionSignal[],
   now: number,
   paired: readonly OtherComputerAsk[] = [],
-  watched?: Pick<ThreadUtilityDockSubject, "mode" | "threadId">,
+  watchedKey?: string,
+  waitsWithoutDetails: readonly PairedWaitingRow[] = [],
 ) {
-  const watchedKey = watched && inboxThreadKey(watched);
   const threads = new Set<string>();
   // Only a due request of the same kind can date a thread's jump target.
   // A much older question must not move a new approval ahead in the queue.
   const requestTimes = new Map<string, number>();
   function recordRequest(key: string, request: ThreadPendingRequest | WaitingAsk) {
-    const reason =
-      request.kind === "question" ||
-      request.kind === "child-question" ||
-      request.kind === "lead-question" ||
-      request.kind === "decision"
-        ? "question-asked"
-        : "approval-required";
+    const reason = waitingReason(request);
     const id = key + ":" + reason;
     const time = Date.parse(request.requestedAt);
     if (time < (requestTimes.get(id) ?? Infinity)) requestTimes.set(id, time);
@@ -145,10 +170,14 @@ export function inboxWaitingThreads(
     if (needsThePerson(signal)) threads.add(inboxThreadKey(signal));
   }
   const pairedTargets: PairedWaitingThread[] = [];
+  const pairedDue = waitsWithoutDetails.length ? new Map<string, boolean>() : undefined;
   for (const { hostId, request, readOnly } of paired) {
-    if (readOnly || !due(request, now)) continue;
     const key = waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId });
+    const isDue = due(request, now);
+    if (pairedDue && !pairedDue.get(key)) pairedDue.set(key, isDue);
+    if (readOnly || !isDue) continue;
     threads.add(key);
+    if (request.kind === "decision" && key === watchedKey) watchedDecision = true;
     // Paired computers expose Code threads through the desktop's Code surface.
     if (request.mode !== "code") continue;
     pairedTargets.push({
@@ -158,13 +187,56 @@ export function inboxWaitingThreads(
       reason: recordRequest(key, request),
     });
   }
+  const pairedWaiting: PairedWaitingRow[] = [];
+  for (const row of waitsWithoutDetails) {
+    const key = waitingThreadKey({ ...row, source: "code" });
+    if (threads.has(key)) continue;
+    // A cached deferred question cannot suppress a new live approval.
+    if (row.awaitingKind !== "approval" && pairedDue?.get(key) === false) continue;
+    threads.add(key);
+    pairedWaiting.push(row);
+    pairedTargets.push({
+      hostId: row.hostId,
+      threadId: row.threadId,
+      source: "code",
+      reason: row.awaitingKind === "approval" ? "approval-required" : "needs-input",
+    });
+  }
   const watching = watchedKey !== undefined && threads.has(watchedKey) && !watchedDecision;
   return {
     signals: current,
     pairedTargets,
+    pairedWaiting,
     requestTimes,
     inbox: threads.size - (watching ? 1 : 0),
     unfocused: threads.size,
+  };
+}
+
+/** Requests can be ahead of the local thread list, or behind a paired
+ * computer's live navigation. Resolve those gaps before ranking destinations.
+ * Notification delivery still follows the original navigation signals. */
+export function windowWaitingThreads(
+  read: PendingRequestRead,
+  signals: readonly ThreadAttentionSignal[],
+  now: number,
+  paired: readonly OtherComputerAsk[],
+  watchedKey?: string,
+  waitsWithoutDetails: readonly PairedWaitingRow[] = [],
+) {
+  const inbox = inboxWaitingThreads(read, signals, now, paired, watchedKey, waitsWithoutDetails);
+  const targets = [...inbox.signals];
+  if (read.status === "ready" && !read.unavailable) {
+    for (const request of read.requests) {
+      if (request.kind === "decision" && request.historical) continue;
+      if (due(request, now)) targets.push(localTarget(request));
+    }
+    for (const ask of read.asks) targets.push(localTarget(ask));
+  }
+  return {
+    ...inbox,
+    notificationSignals: inbox.signals,
+    signals: targets,
   };
 }
 

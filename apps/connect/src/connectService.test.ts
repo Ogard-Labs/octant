@@ -1546,6 +1546,32 @@ describe("the relay", () => {
     }
     expect(await reachFor(device).closed).toBe(4429);
   });
+
+  test("holds a network to what strangers there ask, and a sign-in to its own", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    /** Every socket here comes from one network address. */
+    const codes = async (key: TestKey, count: number) => {
+      const got = new Set<number>();
+      for (let left = count; left > 0; left -= 40) {
+        const some = Array.from({ length: Math.min(left, 40) }, () => reachFor(key).closed);
+        for (const code of await Promise.all(some)) got.add(code);
+      }
+      return [...got];
+    };
+    // Nothing is listed, so each is answered and none is held open.
+    expect(await codes(device, 1_200)).toEqual([4404]);
+    expect(await codes(device, 1)).toEqual([4429]);
+    expect(await codes(computer, 1)).toEqual([4403]);
+    now += MINUTE;
+    expect(await codes(device, 1)).toEqual([4404]);
+    expect(await codes(testKey(), 240)).toEqual([4401]);
+    const full = await fetch(`${service?.address ?? ""}/v1/relay/open`);
+    expect(full.status).toBe(429);
+    now += MINUTE;
+    expect(await codes(testKey(), 1)).toEqual([4401]);
+  });
 });
 
 describe("a pass for the share service", () => {

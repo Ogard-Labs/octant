@@ -122,6 +122,8 @@ export interface ComputerLinkRequestsOptions {
   readonly now: () => number;
   readonly uuid?: () => string;
   readonly retryMs?: number;
+  /** Told when a thread's card appears or goes away. */
+  readonly onChanged?: () => void;
 }
 
 interface WaitingLink {
@@ -186,6 +188,7 @@ export class ComputerLinkRequests {
       thread: waiting.thread,
       ...(waiting.memberId === undefined ? {} : { memberId: decodeMemberId(waiting.memberId) }),
     });
+    this.#options.onChanged?.();
     return { status: "pending", requestId: waiting.requestId };
   }
 
@@ -248,6 +251,7 @@ export class ComputerLinkRequests {
       ...(level === undefined ? {} : { level }),
       ...(input.actor === undefined ? {} : { actor: input.actor }),
     });
+    this.#options.onChanged?.();
     void this.#deliver(waiting, answerPrompt({ answer: input.answer, linked, level }), linked);
     return "answered";
   }
@@ -262,6 +266,7 @@ export class ComputerLinkRequests {
       thread: waiting.thread,
       outcome: "cancelled",
     });
+    this.#options.onChanged?.();
   }
 
   close(): void {

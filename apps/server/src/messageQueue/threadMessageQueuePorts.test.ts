@@ -15,6 +15,7 @@ import {
   decodeCodeRuntimeWork,
   decodeCodeThread,
   decodeDesktopLeaseId,
+  decodeEventActor,
   EventEnvelope,
   decodeMentionableThreadId,
   decodeProject,
@@ -25,6 +26,7 @@ import {
   decodeProviderRuntimeEvent,
   decodeProviderSessionId,
   decodeStartWorkThreadTurnCommand,
+  decodeThreadMessageQueueCommand,
   decodeThreadMessageQueuePayload,
   decodeThreadQueueMessageId,
   decodeWindowId,
@@ -42,6 +44,7 @@ import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import { CHAT_SETTINGS_AGGREGATE_ID } from "../persistence/chatProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
+import { ThreadMessageQueueService } from "./threadMessageQueueService";
 import { createThreadMessageQueueAuthority } from "./threadMessageQueueAuthority";
 import {
   createThreadMessageQueuePort,
@@ -77,8 +80,8 @@ function setup() {
       readProviderInstance: () => undefined,
     },
     journal: { replayAggregate: () => [] },
+    turnUnderWay: () => false,
     chat: {
-      isTurnActive: () => false,
       read: () =>
         decodeChatThreadView({
           thread: current,
@@ -401,6 +404,7 @@ describe("queued turn admission", () => {
         persistence,
         journal: persistence.journal,
         chat,
+        turnUnderWay: () => chat.turnUnderWay(created.thread.id),
       });
       const scope = {
         mode: "chat",
@@ -570,8 +574,10 @@ describe("queued turn admission", () => {
           state: "running",
         }),
       );
+      let preparing = true;
       const port = createThreadMessageQueuePort({
         ...deps,
+        turnUnderWay: (scope) => preparing && scope.mode === mode && scope.threadId === threadId,
         journal: { replayAggregate: replay },
         persistence: {
           ...deps.persistence,
@@ -620,8 +626,13 @@ describe("queued turn admission", () => {
         kind: "desktop-lease" as const,
         leaseId: decodeDesktopLeaseId("92000000-0000-4000-8000-000000000006"),
       };
+      expect(await port.inspect({ scope, windowId, intent: "dispatch" })).toMatchObject({
+        status: "busy",
+      });
+      preparing = false;
       const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
-      if (inspection.status === "held") throw new Error("Expected an admitted scope.");
+      if (inspection.status !== "ready")
+        throw new Error("Expected the previous turn to be released.");
       expect(
         await port.admit({
           scope,
@@ -1079,7 +1090,7 @@ describe("ordinary failure", () => {
   });
 });
 
-describe("a turn parked on a usage limit after the thread moved to another account", () => {
+describe("a turn parked on a usage limit", () => {
   const now = thread.createdAt;
   const projectId = "92000000-0000-4000-8000-000000000010";
   const bindingRevisionId = "92000000-0000-4000-8000-000000000011";
@@ -1133,43 +1144,123 @@ describe("a turn parked on a usage limit after the thread moved to another accou
     updatedAt: now,
   };
 
+  const parked = decodeWorkTurnState({
+    requestId: stopId,
+    threadId,
+    turnId: stopId,
+    projectId,
+    authority: {
+      hostId: "local",
+      projectId,
+      bindingRevisionId,
+      workingDirectory: ".",
+      confinementPosture: "project-root-confined",
+      providerInstanceId: thread.providerInstanceId,
+      modelId: thread.modelId,
+    },
+    prompt: "Keep going.",
+    status: "waiting",
+    transcript: [],
+    failure: {
+      category: "rate-limited",
+      message: "The provider's usage window is spent.",
+      usageLimit: { kind: "exhausted" },
+    },
+    capabilities: {
+      workspace: "project-backed",
+      confinement: "project-root-confined",
+      shell: "denied",
+      git: "denied",
+      worktree: "denied",
+      pullRequest: "denied",
+      code: "denied",
+    },
+    version: 1,
+    acceptedAt: now,
+    updatedAt: now,
+  });
+
+  it("dispatches once after a same-account continuation supersedes the queued Work turn", async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), "octant-queue-limit-"));
+    const runtime = ManagedRuntime.make(makePersistenceLive({ dataDirectory }));
+    const { deps } = setup();
+    const scope = { mode: "work", threadId } as const;
+    const turns: WorkTurnState[] = [];
+    const startFirstTurn = vi.fn<ThreadMessageQueuePortDependencies["work"]["startFirstTurn"]>(
+      async (_window, raw) => {
+        const command = decodeStartWorkThreadTurnCommand(raw);
+        const turn =
+          command.requestId === parked.requestId
+            ? parked
+            : decodeWorkTurnState({
+                ...parked,
+                requestId: command.requestId,
+                turnId: command.turnId,
+                status: "completed",
+                failure: undefined,
+              });
+        turns.push(turn);
+        return { kind: "accepted", turn };
+      },
+    );
+    const port = createThreadMessageQueuePort({
+      ...deps,
+      persistence: { ...deps.persistence, readProject: () => project("work") },
+      work: { readThread: () => decodeWorkThread(fields), listTurns: () => turns, startFirstTurn },
+    });
+    let queue: ThreadMessageQueueService | undefined;
+    try {
+      const { connection, journal } = await runtime.runPromise(Persistence);
+      queue = new ThreadMessageQueueService({
+        connection,
+        journal,
+        port,
+        actor: decodeEventActor({ kind: "local-user", actorId: windowId }),
+      });
+      const next = randomUUID();
+      for (const [expectedVersion, messageId] of [stopId, next].entries()) {
+        const command = decodeThreadMessageQueueCommand({
+          kind: "enqueue",
+          scope,
+          requestId: randomUUID(),
+          messageId,
+          expectedVersion,
+          payload: { mode: "work", prompt: "Keep going." },
+        });
+        expect(await queue.execute(windowId, command)).toMatchObject({ status: "applied" });
+      }
+      await queue.tick(scope);
+      await queue.tick(scope);
+      expect(startFirstTurn).toHaveBeenCalledTimes(1);
+      expect(
+        await port.reconcile({ scope, messageId: decodeThreadQueueMessageId(stopId) }),
+      ).toEqual({ status: "accepted" });
+
+      const continuation = decodeWorkTurnState({
+        ...parked,
+        requestId: randomUUID(),
+        turnId: randomUUID(),
+        status: "running",
+        failure: undefined,
+      });
+      turns.push(continuation);
+      await queue.tick(scope);
+      expect(startFirstTurn).toHaveBeenCalledTimes(1);
+      turns[1] = { ...continuation, status: "completed" };
+      await queue.tick(scope);
+      await queue.tick(scope);
+      expect(startFirstTurn).toHaveBeenCalledTimes(2);
+      expect(turns.at(-1)?.requestId).toBe(next);
+      expect(queue.hasQueued(scope)).toBe(false);
+    } finally {
+      queue?.dispose();
+      await runtime.dispose();
+      rmSync(dataDirectory, { recursive: true, force: true });
+    }
+  });
+
   it("lets the next Work message dispatch once the hand-off released the parked turn", async () => {
     const { deps } = setup();
-    const parked = decodeWorkTurnState({
-      requestId: stopId,
-      threadId,
-      turnId: stopId,
-      projectId,
-      authority: {
-        hostId: "local",
-        projectId,
-        bindingRevisionId,
-        workingDirectory: ".",
-        confinementPosture: "project-root-confined",
-        providerInstanceId: thread.providerInstanceId,
-        modelId: thread.modelId,
-      },
-      prompt: "Keep going.",
-      status: "waiting",
-      transcript: [],
-      failure: {
-        category: "rate-limited",
-        message: "The provider's usage window is spent.",
-        usageLimit: { kind: "exhausted" },
-      },
-      capabilities: {
-        workspace: "project-backed",
-        confinement: "project-root-confined",
-        shell: "denied",
-        git: "denied",
-        worktree: "denied",
-        pullRequest: "denied",
-        code: "denied",
-      },
-      version: 1,
-      acceptedAt: now,
-      updatedAt: now,
-    });
     let workThread = decodeWorkThread(fields);
     const port = createThreadMessageQueuePort({
       ...deps,

@@ -132,7 +132,7 @@ export function HomePage(props: HomePageProps) {
   const resetTo = homeSectionsOf(reset);
   const activity = choices.activity ?? DEFAULT_HOME_ACTIVITY;
   const { needsYou } = props.sources;
-  const requests = waitingRequestCount(needsYou?.shared, needsYou?.otherComputerAsks);
+  const requests = waitingRequestCount(needsYou?.shared, needsYou);
   const arrangingSections: HomeArranging = {
     onMove: (id, to) => arrange(moveHomeSection(sections, id, to)),
     onHide: (id) => arrange(hideHomeSection(sections, id)),

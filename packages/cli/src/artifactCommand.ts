@@ -5,6 +5,7 @@ import { decodeUtcTimestamp } from "@octant/contracts";
 import type { HostUpdateFailureReason, HostUpdateStep } from "@octant/contracts/host-update";
 import {
   acquireHostRuntimeOwner,
+  claimHostUpdateContextFile,
   deriveHostRuntimeHostId,
   evaluateInstallationAction,
   installDirectoryIdentity,
@@ -519,6 +520,9 @@ async function loadConfinedUpdateContext(
   if (context === undefined || !isPathConfinedWithin(stateDirectory, context.resultPath)) {
     return undefined;
   }
+  if (context.claimRequired && !(await claimHostUpdateContextFile(contextPath, "claimed"))) {
+    return undefined;
+  }
   return context;
 }
 
@@ -725,12 +729,19 @@ export function createHostHeadlessUpgradePorts(
   paths: HostRuntimePaths,
   serviceManager: Pick<
     UserServiceManager,
-    "install" | "start" | "stop" | "status"
+    "checkInstallTarget" | "install" | "start" | "stop" | "status"
   > = createUserServiceManager({ paths, uid: paths.uid }),
 ): HeadlessUpgradePorts {
   return createLocalHeadlessUpgradePorts({
     dataDirectory: paths.dataDirectory,
-    control: { request: (request) => requestHostRuntimeControl(paths, request) },
+    control: {
+      request: async (request) => {
+        // Both upgrade and rollback reinstall the service after switching current.
+        // Reject an unsafe unit while the previous owner can still serve requests.
+        if (request.type === "stop") await serviceManager.checkInstallTarget?.();
+        return requestHostRuntimeControl(paths, request);
+      },
+    },
     serviceManager: {
       start: async () => {
         // requestOwnerStop stops main.mjs, and maintenance ownership releases as

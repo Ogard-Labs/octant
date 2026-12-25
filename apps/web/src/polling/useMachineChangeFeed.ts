@@ -7,10 +7,14 @@ import { MachineChangeTopic } from "@octant/contracts/machine-changes";
 import { useEffect, useState } from "react";
 import { waitForReconnect } from "../lib/waitForReconnect";
 
+// Keep this distinction local so older clients can still decode all wire topics.
+type RevisionTopic = MachineChangeTopic | "work-settings";
+
 export interface MachineChangeRevisions {
   readonly computerUse: number;
   readonly chatNavigation: number;
   readonly workNavigation: number;
+  readonly workSettings: number;
   readonly codeNavigation: number;
   readonly projects: number;
   readonly extensions: number;
@@ -29,6 +33,7 @@ const INITIAL_REVISIONS: MachineChangeRevisions = {
   computerUse: 0,
   chatNavigation: 0,
   workNavigation: 0,
+  workSettings: 0,
   codeNavigation: 0,
   projects: 0,
   extensions: 0,
@@ -68,7 +73,7 @@ export function useMachineChangeFeed(
   useEffect(() => {
     if (client === undefined) return;
     const controller = new AbortController();
-    const held = new Set<MachineChangeTopic>();
+    const held = new Set<RevisionTopic>();
     let hold: ReturnType<typeof setTimeout> | undefined;
     const release = () => {
       hold = undefined;
@@ -97,7 +102,7 @@ export function useMachineChangeFeed(
 async function consumeMachineChanges(
   client: MachineChangeClient,
   signal: AbortSignal,
-  changed: (topics: ReadonlyArray<MachineChangeTopic>) => void,
+  changed: (topics: ReadonlyArray<RevisionTopic>) => void,
 ): Promise<void> {
   let cursor = 0;
   let epoch: string | undefined;
@@ -110,7 +115,18 @@ async function consumeMachineChanges(
         received = true;
         cursor = frame.sequence;
         epoch = frame.epoch;
-        changed(frame.kind === "snapshot-required" ? MachineChangeTopic.literals : frame.topics);
+        if (frame.kind === "snapshot-required") {
+          changed([...MachineChangeTopic.literals, "work-settings"]);
+        } else if (
+          frame.topics.includes("work-navigation") &&
+          frame.workSettingsChanged !== false
+        ) {
+          // Include saves in a coalesced burst even if a later frame only
+          // changes a thread. Older hosts cannot distinguish the two.
+          changed([...frame.topics, "work-settings"]);
+        } else {
+          changed(frame.topics);
+        }
       }
       retryMs = received ? 50 : Math.min(retryMs * 2, 2_000);
     } catch (error) {
@@ -139,13 +155,14 @@ export function withJitter(delayMs: number, random: () => number = Math.random):
 
 function advanceRevisions(
   current: MachineChangeRevisions,
-  topics: ReadonlyArray<MachineChangeTopic>,
+  topics: ReadonlyArray<RevisionTopic>,
 ): MachineChangeRevisions {
   const changed = new Set(topics);
   return {
     computerUse: current.computerUse + Number(changed.has("computer-use")),
     chatNavigation: current.chatNavigation + Number(changed.has("chat-navigation")),
     workNavigation: current.workNavigation + Number(changed.has("work-navigation")),
+    workSettings: current.workSettings + Number(changed.has("work-settings")),
     codeNavigation: current.codeNavigation + Number(changed.has("code-navigation")),
     projects: current.projects + Number(changed.has("projects")),
     extensions: current.extensions + Number(changed.has("extensions")),

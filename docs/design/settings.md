@@ -1122,7 +1122,8 @@ shows one line saying so.
   that it sees none of the others.
 - **This computer** holds **Reach this computer through Connect**, which signing in
   turned on, and **Sync my profile**, which starts off. The first says when remote
-  access is off or paused. When both sides have a profile, **Choose a profile**
+  access is off or paused, and while its switch is off, that Connect only lets
+  devices find the computer. When both sides have a profile, **Choose a profile**
   shows the two as buttons, each with its avatar and name. A name the provider
   gave is offered while the profile has none. **Public links** offers the share
   service beside Connect with **Use this address**, says when it is in use, and

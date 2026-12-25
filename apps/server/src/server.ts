@@ -3127,6 +3127,7 @@ export function startOctantServer(
       }),
       record: (record, actor) => commandJournal.record(record, actor),
       records: readCommandCredentialHistory(persistence.journal),
+      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
     });
     onWindowRevoked((window) => commands.windowRevoked(String(window)));
     yield* Effect.addFinalizer(() => Effect.sync(() => commands.close()));
@@ -3136,11 +3137,12 @@ export function startOctantServer(
       options.allowedRendererHttpOrigin,
       { sessionCurrent: isPairedDeviceSessionCurrent },
     );
-    const credentialRequests = new CredentialRequests(
-      commandBroker?.requestCardRead === undefined
+    const credentialRequests = new CredentialRequests({
+      ...(commandBroker?.requestCardRead === undefined
         ? {}
-        : { resolveLinked: commandBroker.requestCardRead },
-    );
+        : { resolveLinked: commandBroker.requestCardRead }),
+      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+    });
     yield* Effect.addFinalizer(() => Effect.sync(() => credentialRequests.close()));
     yield* Effect.addFinalizer(() => Effect.sync(() => projectMemoryAccess.proposals.close()));
     // Plan reads Project memory and refuses every write to it.
@@ -4245,6 +4247,7 @@ export function startOctantServer(
       workRequestService,
       chatService,
       browserCaptures,
+      machineChangeFeed,
       canvasService,
       canvasCommentService,
       imageJobService,

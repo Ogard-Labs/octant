@@ -1,3 +1,4 @@
+import type { PairedWaitingRow } from "../notifications/nextWaitingThread";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -158,6 +159,8 @@ export interface HomeStartInput {
   readonly needsYouAskClients: WaitingAskAnswerClients;
   /** What the person's other computers hold for them, each opened on its own computer. */
   readonly otherComputerAsks: ReadonlyArray<OtherComputerAsk>;
+  readonly pairedWaiting?: readonly PairedWaitingRow[];
+  readonly pairedRequestsUnavailable?: boolean;
   readonly onOpenOtherComputerAsk: (hostId: string, threadId: string) => void;
   readonly now: number;
   /** The shell's safe door for a link the records point at; absent leaves anchors. */
@@ -599,6 +602,8 @@ function buildHomeReadSources(
             now,
             onOpenInbox: actions.openInbox,
             otherComputerAsks,
+            ...(input.pairedWaiting === undefined ? {} : { pairedWaiting: input.pairedWaiting }),
+            pairedRequestsUnavailable: input.pairedRequestsUnavailable === true,
             onOpenOtherComputerAsk,
             onOpenThread: (request) => {
               if (isChildPendingRequest(request)) {

@@ -40,7 +40,10 @@ function codeProject(): unknown {
 type Turn = agentThreads.AgentThreadSnapshot["turns"][number];
 
 /** A thread whose turns the test moves along; `send` adds the new one. */
-function thread(mode: "chat" | "code", options: { readonly sendAnswers?: Promise<void> } = {}) {
+function thread(
+  mode: "chat" | "code" | "work",
+  options: { readonly sendAnswers?: Promise<void> } = {},
+) {
   const turns: Turn[] = [];
   const sent: string[] = [];
   const port: agentThreads.AgentThreadPort = {
@@ -601,6 +604,41 @@ describe("octant agent mcp", () => {
     await vi.waitFor(() => expect(fake.closed()).toBe(1));
     await server.end();
   });
+
+  it.each([
+    { stage: "initial poll", mode: "work", read: 2, wait: false },
+    { stage: "immediate status", mode: "chat", read: 3, wait: false },
+    { stage: "wait", mode: "work", read: 3, wait: true },
+  ] as const)(
+    "keeps the window through a pending $mode send when the $stage read throws",
+    async ({ mode, read, wait }) => {
+      const fake = host();
+      const dispatch = Promise.withResolvers<void>();
+      const target = thread(mode, { sendAnswers: dispatch.promise });
+      vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValue({ kind: "opened", mode });
+      let reads = 0;
+      vi.spyOn(agentThreads, "agentThreadPort").mockReturnValue({
+        ...target.port,
+        read: async () => {
+          if (++reads === read) throw new Error("Invalid thread response");
+          return target.port.read();
+        },
+      });
+      const server = serve(fake);
+      try {
+        const result = await server.call("send_message", { threadId, prompt: "Draft it", wait });
+        expect(result.isError).toBe(true);
+        expect(result.text).toContain(`read_thread for ${threadId} before resending`);
+        expect(target.sent).toEqual(["Draft it"]);
+        expect(fake.closed()).toBe(0);
+        dispatch.resolve();
+        await vi.waitFor(() => expect(fake.closed()).toBe(1));
+      } finally {
+        dispatch.resolve();
+        await server.end();
+      }
+    },
+  );
 
   it("lists a Code approval that the host shows only to a window with its Project open", async () => {
     const codeThread = "60000000-0000-4000-8000-000000000009";

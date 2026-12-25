@@ -1,7 +1,7 @@
 /**
  * One per mode. Count queued and preparing starts before their first await
  * so a compaction, move or session change can see them. Concurrent checks
- * and retries are allowed. The mode still owns acceptance and running turns.
+ * and retries are allowed until the mode accepts a turn.
  */
 export class TurnAdmissions<ThreadId extends string> {
   readonly #pending = new Map<string, number>();

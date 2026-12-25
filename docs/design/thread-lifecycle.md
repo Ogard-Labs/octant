@@ -78,6 +78,23 @@ the move. The destination's provider policy still applies to the thread's
 provider and model. Each move is one journaled thread update by the local
 person with its time, and replays like any other thread update.
 
+Chat, Work and Code share the rules for tracking starts and live turns.
+Each mode checks its own authority and journal before accepting a turn.
+A preparing, running or finishing turn keeps its thread busy for queued
+messages. Only the owner of both the thread and the execution can release
+that turn. A late Stop or cleanup cannot take over its replacement.
+
+Work rechecks admission after asynchronous preparation. An exact retry
+returns the journaled turn. When a local scripted caller waits for dispatch,
+an identical retry during setup waits for the same send or an earlier stop.
+Neither caller needs to wait for the provider's reply. Two different starts
+cannot both run. A Stop accepted during setup remains effective through launch.
+Only the latest Work turn can keep host deliveries waiting for input after a
+newer reply.
+When a continuation follows a usage limit, the original refusal remains
+in history. The queue releases that message and checks the current turn
+before sending the next one.
+
 A Code turn belongs to one thread and one operation. Check admission before
 launch and keep the accepted command's options through handoff. A retry can
 neither launch a different operation on that thread nor release its resources.

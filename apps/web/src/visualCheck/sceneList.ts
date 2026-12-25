@@ -387,6 +387,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
   // The widget gallery: what Home does not show first, a line for each, search.
   { id: "home-widget-gallery" },
+  // The Inbox when a paired computer's requests cannot be read: the computer
+  // and Try again, then the threads there that still wait and what for.
+  { id: "inbox-other-computers", narrow: true },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",

@@ -1018,7 +1018,17 @@ the model at another size.
   it, and the host authorizes each call against the window that opened the
   thread.
 - **Scripted callers and other agents.** `octant agent --prompt … --detach`
-  starts a Work or Code turn and returns once the host lists it, and
+  starts a Work or Code turn and waits for the host to list it. For Work,
+  the CLI and local MCP client keep their window open until the final
+  provider send check passes or the turn stops earlier. The host lists the
+  turn as `accepted` through session setup and the final check. A restart
+  during that time leaves the message for the caller to send again. The host
+  validates the session cursor and journals `running` immediately before
+  sending. Selected feedback notes are marked delivered in that same
+  transaction. A failed write leaves the notes pending and prevents the
+  send. Ordinary restart recovery applies once the transaction commits.
+  Neither client needs the provider's reply to detach. If the command
+  loses confirmation, check the thread status before resending.
   `octant agent status <thread>` reads where a thread got to: its newest
   turn, whether it is running, the questions open on it, and what waits on
   the person in Octant (the `/api/pending-requests` rows for that thread). A
@@ -1041,8 +1051,8 @@ the model at another size.
   as incomplete, never as nothing waiting. `agentStart.ts` holds the start, wait,
   read, and answer steps both share, over the thread ports above. Each tool
   call opens its own window authority with the bridge secret, as a CLI
-  command does, and revokes it when the call ends; a Chat send keeps its
-  window until the send answers. A turn keeps running on the host after the
+  command does, and revokes it once both the call and any send it started
+  have returned. A turn keeps running on the host after the
   window that started it is revoked. The caller is another agent, not the
   person, so the server keeps three rules of its own: it never answers an
   approval or any other request listed for the person (only a harness

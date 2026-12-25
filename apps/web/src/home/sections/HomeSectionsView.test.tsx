@@ -772,6 +772,37 @@ describe("Home's sections", () => {
     };
   }
 
+  it("says once under the rows that a computer could not be asked, however many sections show them", () => {
+    const { needsYou } = waitingOn([workApproval()]);
+    if (needsYou === undefined) throw new Error("The window reads no requests.");
+    const mine: HomeCustomWidget = {
+      id: "custom:mine",
+      kind: "read",
+      title: "Mine",
+      icon: "request",
+      read: "waiting-requests",
+      sizes: ["wide"],
+      defaultSize: "wide",
+    };
+    renderSections(
+      ["needs-you", mine.id],
+      homeSources({ needsYou: { ...needsYou, pairedRequestsUnavailable: true } }),
+      { customWidgets: [mine] },
+    );
+    expect(drawn()).toEqual(["needs-you", mine.id]);
+    expect(notes()).toEqual(["Octant could not check every computer for what waits for you."]);
+  });
+
+  it("claims under its title that nothing waits only when every computer was asked", () => {
+    const { needsYou } = waitingOn([]);
+    if (needsYou === undefined) throw new Error("The window reads no requests.");
+    const { rerenderPage } = renderPage(homeSources({ needsYou }), NO_CHOICES);
+    expect(screen.getByText(/Nothing needs you right now\./)).toBeVisible();
+    const partial = { ...needsYou, pairedRequestsUnavailable: true };
+    rerenderPage(homeSources({ needsYou: partial }), NO_CHOICES);
+    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
+  });
+
   it("keeps an answered request's row in its place until the pointer leaves the section", async () => {
     const user = userEvent.setup();
     const approval = (index: number) =>

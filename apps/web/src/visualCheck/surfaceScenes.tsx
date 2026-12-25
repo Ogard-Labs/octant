@@ -69,6 +69,9 @@ import type { HomeReadSources } from "../home/sections/reads/sources";
 import { HomePage } from "../home/HomePage";
 import { PluginHomeWidgetsContext } from "../theme/pluginGrounds";
 import type { WorkingNowThread } from "../home/workingNow";
+import type { DecisionAccess } from "../decisions/decisionAccess";
+import { InboxView } from "../inbox/InboxView";
+import type { PendingRequestAnswerClients } from "../pendingRequests/pendingRequests";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -2230,6 +2233,70 @@ function BrowserCapturesScene() {
   );
 }
 
+/** Nothing waits here, one computer cannot be asked, and threads there still wait. */
+const INBOX_OTHER_COMPUTERS: DecisionAccess = {
+  decisions: {
+    pendingRequestClient: { list: async () => ({ requests: [], truncated: false }) },
+    // Every row here is answered on its own computer, so no client is called.
+    answerClients: {} as PendingRequestAnswerClients,
+    shared: {
+      read: {
+        status: "ready",
+        read: 1,
+        requests: [],
+        workflowQuestions: [],
+        asks: [],
+        lostOfferModes: new Set(),
+      },
+      refresh: noop,
+    },
+    feedRevision: 0,
+    settings: undefined,
+    workspace: undefined,
+    modes: ["code"],
+    now: Date.parse(VISUAL_NOW),
+    projectNames: new Map(),
+    onOpenThread: noop,
+  },
+  paired: {
+    asks: [],
+    failures: [{ hostId: "studio", computer: "Studio Mac" }],
+    retry: noop,
+    waiting: [
+      {
+        hostId: "studio",
+        computer: "Studio Mac",
+        threadId: "00000000-0000-4000-8000-000000000641",
+        title: "Publish the release notes",
+        awaitingKind: "approval",
+      },
+      {
+        hostId: "studio",
+        computer: "Studio Mac",
+        threadId: "00000000-0000-4000-8000-000000000642",
+        title: "Choose the export format",
+        awaitingKind: "user-input",
+      },
+      {
+        hostId: "studio",
+        computer: "Studio Mac",
+        threadId: "00000000-0000-4000-8000-000000000643",
+        title: "Rename the parser module",
+      },
+    ],
+    onOpen: noop,
+  },
+  onOpenSource: noop,
+};
+
+function InboxOtherComputersScene() {
+  return (
+    <div className="visual-check__pane">
+      <InboxView attentionItems={[]} decisionAccess={INBOX_OTHER_COMPUTERS} onOpenThread={noop} />
+    </div>
+  );
+}
+
 /** Resolves once `selector` is drawn, or rejects after ten seconds. */
 export function drawn(selector: string): () => Promise<void> {
   return async () => {
@@ -2290,6 +2357,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     settled: drawn(BUSY_HOME_READY),
   },
   { id: "home-widget-gallery", render: () => <HomeWidgetGalleryScene /> },
+  { id: "inbox-other-computers", render: () => <InboxOtherComputersScene /> },
   {
     id: "terminal-pane",
     render: () => <TerminalScene />,

@@ -271,7 +271,7 @@ export function InboxView(props: InboxViewProps) {
         }
       : undefined;
   const read = access?.decisions.shared?.read;
-  const unavailable = read?.status === "ready" && read.unavailable;
+  const localUnavailable = read?.status === "ready" && read.unavailable;
   const truncated = read?.status === "ready" && read.truncated;
   const rows = usePendingRequestRows(decisions);
   const {
@@ -297,7 +297,7 @@ export function InboxView(props: InboxViewProps) {
   );
   // Questions use their exact pending request so attention deferral does not
   // hide an execution approval or create a duplicate thread attention row.
-  const decisionRows = (unavailable ? [] : (requestRows ?? [])).filter(
+  const decisionRows = (localUnavailable ? [] : (requestRows ?? [])).filter(
     (entry) =>
       access !== undefined ||
       entry.request.kind === "question" ||
@@ -344,7 +344,7 @@ export function InboxView(props: InboxViewProps) {
   // Open requests belong in their Project, next to the threads waiting for
   // attention. Keep suggestions and snoozed items in their own sections.
   const sections =
-    access === undefined || unavailable ? [] : decisionGroups(access.decisions, rows);
+    access === undefined || localUnavailable ? [] : decisionGroups(access.decisions, rows);
   const suggestions = sections.find(({ title }) => title === "Suggested")?.items.length ?? 0;
   const visibleSections = sections.filter(({ title }) =>
     title === "Suggested"
@@ -362,7 +362,10 @@ export function InboxView(props: InboxViewProps) {
     }))
     .filter(({ item }) => !item.deferred);
   const pairedSource = access?.paired;
+  const pairedWaiting = pairedSource?.waiting ?? [];
   const paired: PairedDecisions | undefined = pairedSource && {
+    ...pairedSource,
+    waiting: filter === "all" || filter === "stuck" ? pairedWaiting : [],
     asks:
       filter === "all"
         ? pairedSource.asks
@@ -372,7 +375,9 @@ export function InboxView(props: InboxViewProps) {
       pairedSource.onOpen(hostId, threadId);
     },
   };
-  const counts = inboxFilterCounts(
+  const pairedUnavailable = (paired?.failures?.length ?? 0) > 0;
+  const unavailable = localUnavailable || pairedUnavailable;
+  const requestCounts = inboxFilterCounts(
     [...waiting, ...pairedOpen.map(({ item }) => item)],
     suggestions,
     finished.threads.length,
@@ -380,6 +385,11 @@ export function InboxView(props: InboxViewProps) {
   const showFinished = filter === "all" || filter === "finished";
   const finishedCount = showFinished ? finished.threads.length : 0;
   const showSections = visibleSections.length > 0 || (paired?.asks.length ?? 0) > 0;
+  const counts = {
+    ...requestCounts,
+    all: requestCounts.all + pairedWaiting.length,
+    stuck: requestCounts.stuck + pairedWaiting.length,
+  };
   const projectNames = new Map([
     ...attentionItems.flatMap((item) =>
       item.signal.projectId === undefined || item.projectName === undefined
@@ -545,7 +555,7 @@ export function InboxView(props: InboxViewProps) {
           actionsId={filtersBarId("Needs you")}
           label="Needs you"
         >
-          {unavailable ? (
+          {localUnavailable ? (
             <OctantEmpty
               state="warning"
               title="Could not load decisions"
@@ -746,10 +756,10 @@ export function InboxView(props: InboxViewProps) {
               </section>
             ))
           )}
-          {access && showSections ? (
+          {access && (showSections || pairedUnavailable) ? (
             <div className="decisions-view">
               <DecisionSections {...access} groups={visibleSections} rows={rows} />
-              {paired && paired.asks.length > 0 ? (
+              {paired && (paired.asks.length > 0 || pairedUnavailable) ? (
                 <PairedDecisionCards paired={paired} now={now} />
               ) : null}
             </div>

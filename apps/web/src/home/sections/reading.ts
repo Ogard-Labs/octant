@@ -182,6 +182,8 @@ export type HomeWidgetReading =
       readonly chart?: HomeChart;
       /** Said instead of the read's empty sentence, for a read that knows more than "none". */
       readonly empty?: { readonly sentence: string; readonly action?: HomeAction };
+      /** Said under the rows when the read could not look everywhere; never counted as one of them. */
+      readonly partial?: { readonly sentence: string; readonly action: HomeAction };
       /**
        * Drawn once beside the sections however many show the read: the
        * records a count opened. Two sections each drawing it would open two.

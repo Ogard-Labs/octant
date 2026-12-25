@@ -6,7 +6,10 @@ import {
   pairedComputerReadItems,
   type PairedComputerReadItem,
 } from "@octant/client-runtime/paired-computer-reads";
-import { createPendingRequestClient } from "@octant/client-runtime/pending-request-client";
+import {
+  createPendingRequestClient,
+  PendingRequestClientFailure,
+} from "@octant/client-runtime/pending-request-client";
 import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
 import {
   createWorkThreadClient,
@@ -47,7 +50,10 @@ interface PairedNavigation {
   readonly listProjects: ProjectClient["bootstrap"];
   readonly forTodos: () => Promise<CodeNavigation>;
   readonly refresh: () => Promise<CodeNavigation>;
-  readonly forSidebar: (hostId: string) => Promise<ReadonlyArray<PairedComputerReadItem>>;
+  readonly forSidebar: (hostId: string) => Promise<{
+    readonly items: ReadonlyArray<PairedComputerReadItem>;
+    readonly requestStatus: "ready" | "denied" | "unavailable";
+  }>;
 }
 
 export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNavigation {
@@ -65,6 +71,22 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
   let work: WorkThreadClient | undefined;
   let project: ProjectClient | undefined;
   let projectRead: ReturnType<ProjectClient["bootstrap"]> | undefined;
+  // A read-only computer can list threads without sharing requests. A
+  // refusal clears earlier requests. The next poll checks permission again.
+  async function readRequests() {
+    try {
+      return { status: "ready", list: await requests.list() } as const;
+    } catch (error) {
+      if (
+        error instanceof PendingRequestClientFailure &&
+        (error.status === 401 || error.status === 403 || error.code === "unauthorized")
+      ) {
+        return { status: "denied" } as const;
+      }
+      return { status: "unavailable" } as const;
+    }
+  }
+
   type Consumer = "sidebar" | "todos";
   let latest:
     | {
@@ -121,19 +143,19 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
     async forSidebar(hostId) {
       // Joining navigation never suppresses the independent Inbox read.
       const read = readFor("sidebar");
-      const [navigation, pendingRequests] = await Promise.all([
-        read,
-        requests.list().catch(() => undefined),
-      ]);
+      const [navigation, pendingRequests] = await Promise.all([read, readRequests()]);
       // A command may have refreshed the surface while Inbox was slow. Use
       // its newer answer rather than republishing the pre-command list.
       const newer = latest && latest.read !== read ? latest : undefined;
       newer?.usedBy.add("sidebar");
-      return pairedComputerReadItems({
-        hostId,
-        navigation: newer ? await newer.read : navigation,
-        pendingRequests,
-      });
+      return {
+        items: pairedComputerReadItems({
+          hostId,
+          navigation: newer ? await newer.read : navigation,
+          pendingRequests: pendingRequests.status === "ready" ? pendingRequests.list : undefined,
+        }),
+        requestStatus: pendingRequests.status,
+      };
     },
   };
   if (session) readers.set(session, reader);

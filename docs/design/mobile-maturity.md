@@ -506,6 +506,22 @@ These rules hold for every phase and are not reopened by any slice:
   unfinished rows become out of date after ten minutes.
 - A paired phone can [refresh changed rows](host-reads-and-commands.md#sidebar-navigation-reads) on the current shelf. Keep up to eight exact queries per transport, separating each mode selection from the all-mode list. Replacing the transport discards pending answers and their baselines. When a connection renews silently, the host replaces a baseline from the old session in full. The phone still pages older rows separately.
 - **The list stays current while it is in front** (maintainer decision, 2026-12-13). For each computer whose session acts as its person, the phone follows the Machine change feed while Threads, Inbox, a counted list or a thread is in front and the app is active. It re-reads that computer's thread list for the modes a notice names, at most once per five seconds, and reads it whole on an approvals notice or `snapshot-required`. It skips a focus read for a computer whose feed stayed open since its last read. It reads the list through `GET /api/thread-list`, and through the mode bootstraps from a host without it or for a session that does not act as the person. Until a computer has said how its session stands, the phone asks it for the list, so the first read after a launch is bounded too; a computer that refuses the list or lacks it is read through the bootstraps from then on. A narrowed read counts only its own modes’ settled threads. If it first finds threads held back, the phone reads the whole list on that computer before replacing rows. While that list spans pages, even a notice for one mode refreshes the shared boundary across all modes in one read. A changed cursor or total invalidates loaded and pending pages. **Show older settled** resumes from the new boundary. Overlapping pages show each thread once by computer, mode and thread ID. The phone asks only computers in the current view. A filtered list offers the next page even when no settled thread matches yet, and omits the computer-wide count because it includes threads outside the filter. Urgent shows no settled threads. Older settled and archived pages are read on request, held in memory and never kept. The phone asks each paired computer whether its session acts as the person (`GET /api/remote/auth/device`) when it first sees that computer, so the list, the feed and the archive do not wait for a thread to be opened. **Archived** opens from the foot of the thread list, on the phone and from the iPad's sidebar; when it has nothing to show and a computer's archive could not be read, or a computer did not answer whether the phone acts as its person, it says so and offers **Try again** instead of an empty list.
+- **An open thread's asks follow the same stream.** While a computer's stream is
+  open, the thread's cards for approvals, questions, proposals, offers, secrets
+  and credentials read when the thread opens, when a notice says an ask moved,
+  when the app returns to the front and otherwise every thirty seconds. Asks
+  that an older computer does not announce (credential requests, credential
+  commands, a computer link and an incoming move) read every ten seconds
+  instead. The cards that show what a turn asks also read when a notice names
+  their mode. A burst of notices costs no more reads than the timer would, and a
+  notice during a read earns one more. After a failed read, and whenever the
+  stream is not open (a dropped stream, a busy or older computer, or a session
+  that may not follow), each card reads on its own timer every two or three
+  seconds, or ten for an incoming move. A change between the two never blanks a
+  card. The computer answers a new stream at once, also with nothing to say, so
+  a quiet one counts as open. A stream that has said nothing for ninety seconds
+  is opened again from where it stood, because a computer that lost its power
+  looks the same as a quiet one.
 - The host is authoritative for mode, Project, thread, provider, approval, and
   Done. The phone is a remote principal with a revocable device key, and once
   authenticated it is the person on a host whose own person paired it; it runs no

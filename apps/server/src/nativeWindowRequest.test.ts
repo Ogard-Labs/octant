@@ -60,6 +60,7 @@ describe("Native window request lifetime", () => {
     const response = await dispatchNativeWindowRequest(f.request, f.store, 0, route);
     const reader = response?.body?.getReader();
     try {
+      expect(new TextDecoder().decode((await reader?.read())?.value)).toBe("\n");
       expect(new TextDecoder().decode((await reader?.read())?.value)).toContain('"sequence":1');
       const pending = reader?.read();
       f.store.revoke(f.windowId);
