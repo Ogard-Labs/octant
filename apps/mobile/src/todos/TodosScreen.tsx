@@ -1,7 +1,7 @@
 import { changeMobileTodos, readMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import type { Todo, TodoCommand, TodoListView } from "@octant/contracts/todos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -22,6 +22,7 @@ import {
   type MobileTodoQuickAddDraft,
   type MobileStartedThread,
 } from "./todosPresentation";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 
 /** The host's change feed does not reach the phone; it reads while in front. */
@@ -247,7 +248,7 @@ export function TodosScreen(props: TodosScreenProps) {
   return (
     <ScreenBody style={styles.shell} testID="mobile-todos">
       <ScreenHeader subtitle={hostName} title={MOBILE_SCREEN_TITLES.todos} />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <PageScroll contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.addRow}>
             <Icon color={colors.textTertiary} name="add-circle-outline" size={20} />
@@ -312,7 +313,7 @@ export function TodosScreen(props: TodosScreenProps) {
             )}
           </>
         ) : null}
-      </ScrollView>
+      </PageScroll>
       <BottomSheet
         onClose={() => setActionTodo(undefined)}
         size="fitted"

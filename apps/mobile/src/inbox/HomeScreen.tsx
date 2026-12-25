@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import { useFocusEffect } from "@react-navigation/native";
@@ -17,7 +17,7 @@ import { CountTile } from "../ui/CountTile";
 import { ListSection } from "../ui/NativeChrome";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
-import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
+import { inboxStatusCounts, overviewThreads } from "./inboxWorkPresentation";
 import { useThreadViews } from "./useThreadViews";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
@@ -25,6 +25,7 @@ import { useMinute } from "./useMinute";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { threadRowInk } from "./threadRowPresentation";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
@@ -46,8 +47,7 @@ export interface HomeScreenProps {
 }
 
 /** Enough to show what needs the person without pushing Computers off the first screen. */
-const HOME_RECENT_LIMIT = 5;
-const STAGE_RECENT_LIMIT = 3;
+const OVERVIEW_THREAD_LIMIT = 5;
 
 export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
@@ -68,8 +68,8 @@ export function HomeScreen(props: HomeScreenProps) {
   // Where a thread row's state moves under its title, three tiles side by
   // side no longer hold their labels either.
   const stacked = useWindowDimensions().fontScale >= LARGE_TEXT;
-  const priorityRows = useMemo(
-    () => inboxPriorityRows(rows, embedded ? STAGE_RECENT_LIMIT : HOME_RECENT_LIMIT, now),
+  const threads = useMemo(
+    () => overviewThreads(rows, { besideSidebar: embedded, limit: OVERVIEW_THREAD_LIMIT, now }),
     [embedded, now, rows],
   );
   const hostToneColor = (kind: Parameters<typeof hostHealthTone>[0]): string => {
@@ -197,7 +197,7 @@ export function HomeScreen(props: HomeScreenProps) {
           title={MOBILE_SCREEN_TITLES.home}
         />
       )}
-      <ScrollView
+      <PageScroll
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -255,22 +255,29 @@ export function HomeScreen(props: HomeScreenProps) {
                 />
               </View>
 
-              {priorityRows.length > 0 ? (
-                <View testID="mobile-home-recent">
+              {threads.rows.length > 0 ? (
+                <View testID="mobile-home-threads">
                   <ThreadGroup
-                    label={MOBILE_COPY.homeRecent}
+                    label={embedded ? MOBILE_COPY.needsAttention : MOBILE_COPY.homeRecent}
                     onOpen={props.onOpenThread}
-                    rows={priorityRows}
+                    rows={threads.rows}
                   />
-                  <Pressable
-                    accessibilityRole="button"
-                    hitSlop={8}
-                    onPress={props.onOpenThreads}
-                    style={({ pressed }) => [styles.seeAll, pressed ? styles.seeAllPressed : null]}
-                    testID="mobile-home-see-all"
-                  >
-                    <Text style={styles.seeAllLabel}>{MOBILE_COPY.homeSeeAll}</Text>
-                  </Pressable>
+                  {threads.more ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      onPress={
+                        embedded ? () => props.onOpenCounted("attention") : props.onOpenThreads
+                      }
+                      style={({ pressed }) => [
+                        styles.seeAll,
+                        pressed ? styles.seeAllPressed : null,
+                      ]}
+                      testID="mobile-home-see-all"
+                    >
+                      <Text style={styles.seeAllLabel}>{MOBILE_COPY.homeSeeAll}</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -357,7 +364,7 @@ export function HomeScreen(props: HomeScreenProps) {
             </View>
           )}
         </View>
-      </ScrollView>
+      </PageScroll>
     </ScreenBody>
   );
 }

@@ -10,6 +10,7 @@ import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { orderedPlaces, type Destination, type MobilePlaceId } from "./places";
+import { StageTopTone } from "./stageTop";
 
 /** Width of the trailing column the workbench keeps for its controls. */
 export const PAD_CONTROLS_WIDTH = 72;
@@ -221,6 +222,7 @@ export function PadControls(props: PadControlsProps) {
 
   return (
     <View style={styles.column} testID="mobile-pad-controls">
+      <StageTopTone />
       <ScrollView
         bounces={false}
         contentContainerStyle={styles.columnContent}

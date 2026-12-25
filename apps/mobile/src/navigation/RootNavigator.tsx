@@ -138,7 +138,9 @@ import {
   type MobilePlaceId,
 } from "./places";
 import { OnWorkbenchStage } from "./stageBar";
+import { StageTopProvider, StageTopTone } from "./stageTop";
 import {
+  STAGE_BAR_HEIGHT,
   StageEmptyState,
   StageHeaderBar,
   StageSidebarToggle,
@@ -279,7 +281,13 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
   const floatingCorner = (
     <View
       pointerEvents="box-none"
-      style={{ position: "absolute", top: topInset + 8, left: 16, zIndex: 10 }}
+      style={{
+        position: "absolute",
+        // Where the bar of an open thread has it.
+        top: topInset + (STAGE_BAR_HEIGHT - 44) / 2,
+        left: space.md,
+        zIndex: 10,
+      }}
     >
       <StageSidebarToggle controls={stage.stageBar} />
     </View>
@@ -794,7 +802,11 @@ function PlaceStack(props: { readonly place: Destination }) {
 // A system bar's title is drawn by the system, so on Android it is told the
 // app's typeface as the app's own text is.
 const BAR_TITLE_FAMILY = Platform.OS === "android" ? { fontFamily: fonts.androidSans } : {};
-const ROOT_OPTIONS = { headerLargeTitleEnabled: Platform.OS === "ios" } as const;
+const ROOT_OPTIONS = {
+  headerLargeTitleEnabled: Platform.OS === "ios",
+  // Left to itself, iOS 27 draws a folded large title on a grey band with a line under it.
+  scrollEdgeEffects: { top: "soft" },
+} as const;
 // On Liquid Glass a place's name is in the bar (ScreenHeader). Older systems
 // keep the large title.
 const PLACE_OPTIONS = hasLiquidGlass() ? {} : ROOT_OPTIONS;
@@ -1227,48 +1239,47 @@ function PadShellInner(props: {
     <NativeKeyboardScope onShortcut={dispatchShortcut} shortcutsEnabled style={styles.fill}>
       <OnWorkbenchStage.Provider value>
         <PadStageContext.Provider value={props.stageState}>
-          <PadWorkbench
-            activePlace={props.activePlace}
-            arrangement={props.arrangement}
-            inspector={props.inspector}
-            role={props.role}
-            newDisabled={props.newDisabled}
-            onDismissSidebar={props.onDismissSidebar}
-            onNewThread={props.onNewThread}
-            onQuickOpen={props.onQuickOpen}
-            onOpenPullRequest={props.onOpenPullRequest}
-            onOpenSettings={props.onOpenSettings}
-            onOpenThread={props.onOpenThread}
-            onOpenTodos={props.onOpenTodos}
-            onOpenActivity={props.onOpenActivity}
-            onOpenArchived={props.onOpenArchived}
-            onSelectArrangement={props.onSelectArrangement}
-            onSelectRole={props.onSelectRole}
-            onSelectPlace={props.onSelectPlace}
-            pageActions={props.pageActions}
-            searchFocusNonce={props.searchFocusNonce}
-            selectedPullRequestKey={props.selectedPullRequestKey}
-            selectedThreadKey={props.selectedThreadKey}
-            page={props.page}
-            conversationOnly={props.conversationOnly}
-            onConversationOnly={props.onConversationOnly}
-            showInspector={props.showInspector}
-            sidebarOpen={props.sidebarOpen}
-            sidebar={props.sidebar}
-            stage={
-              props.stageBanner === undefined ? (
-                <PadStageStack />
-              ) : (
+          <StageTopProvider>
+            <PadWorkbench
+              activePlace={props.activePlace}
+              arrangement={props.arrangement}
+              inspector={props.inspector}
+              role={props.role}
+              newDisabled={props.newDisabled}
+              onDismissSidebar={props.onDismissSidebar}
+              onNewThread={props.onNewThread}
+              onQuickOpen={props.onQuickOpen}
+              onOpenPullRequest={props.onOpenPullRequest}
+              onOpenSettings={props.onOpenSettings}
+              onOpenThread={props.onOpenThread}
+              onOpenTodos={props.onOpenTodos}
+              onOpenActivity={props.onOpenActivity}
+              onOpenArchived={props.onOpenArchived}
+              onSelectArrangement={props.onSelectArrangement}
+              onSelectRole={props.onSelectRole}
+              onSelectPlace={props.onSelectPlace}
+              pageActions={props.pageActions}
+              searchFocusNonce={props.searchFocusNonce}
+              selectedPullRequestKey={props.selectedPullRequestKey}
+              selectedThreadKey={props.selectedThreadKey}
+              page={props.page}
+              conversationOnly={props.conversationOnly}
+              onConversationOnly={props.onConversationOnly}
+              showInspector={props.showInspector}
+              sidebarOpen={props.sidebarOpen}
+              sidebar={props.sidebar}
+              stage={
                 <View style={styles.fill}>
+                  <StageTopTone />
                   {props.stageBanner}
                   <View style={styles.fill}>
                     <PadStageStack />
                   </View>
                 </View>
-              )
-            }
-            width={props.width}
-          />
+              }
+              width={props.width}
+            />
+          </StageTopProvider>
         </PadStageContext.Provider>
       </OnWorkbenchStage.Provider>
     </NativeKeyboardScope>

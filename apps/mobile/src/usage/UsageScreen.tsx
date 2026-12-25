@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileUsageAccount, MobileUsageWindowRow } from "@octant/client-runtime";
@@ -11,6 +11,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ListSection } from "../ui/NativeChrome";
 import { statusInk } from "../ui/statusPresentation";
 import { usageResetLabel, usageShareLabel } from "./usagePresentation";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { mobileUsageWidget } from "./mobileUsageWidget";
 import {
@@ -263,7 +264,7 @@ export function UsageScreen() {
   return (
     <ScreenBody style={styles.shell} testID="mobile-usage">
       <ScreenHeader title={MOBILE_SCREEN_TITLES.usage} />
-      <ScrollView
+      <PageScroll
         contentContainerStyle={styles.body}
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={
@@ -363,7 +364,7 @@ export function UsageScreen() {
             </View>
           </ListSection>
         ) : null}
-      </ScrollView>
+      </PageScroll>
     </ScreenBody>
   );
 }

@@ -51,6 +51,7 @@ import {
   type MobileCloneRunEntry,
   type MobileDestinationFolder,
 } from "./cloneRepositoriesPresentation";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 
 export interface CloneRepositoriesScreenProps {
@@ -1187,7 +1188,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         title={MOBILE_SCREEN_TITLES.cloneRepos}
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <PageScroll contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {notice === undefined ? null : (
           <View style={styles.noticeBox} testID="mobile-clone-notice">
             {noticeLine(notice)}
@@ -1716,7 +1717,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             ))}
           </>
         ) : null}
-      </ScrollView>
+      </PageScroll>
 
       {step.kind === "pick" && queue.length > 0 ? (
         <View style={styles.primaryBar}>
