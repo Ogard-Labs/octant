@@ -7,7 +7,7 @@ import {
 } from "@octant/domain/thread-completion-policy";
 import { hasTurnStop } from "@octant/domain/sidebar-thread-status-policy";
 import type { MobileIconName } from "../ui/symbols";
-import { activeThreadState } from "./threadRowState";
+import { activeThreadState, lifecycleNeedsPerson } from "./threadRowState";
 import { mobileThreadShelf } from "./threadShelf";
 
 const REFUSAL: Readonly<Record<string, string>> = {
@@ -227,6 +227,7 @@ export function settleableRows(
       row.toolsOff ||
       row.legacyDone ||
       row.restored ||
+      lifecycleNeedsPerson(row.status) ||
       hasTurnStop(row) ||
       standingOf(row.hostId)?.accessLevel === "read-only"
     )

@@ -211,9 +211,9 @@ function stateInPlay(
     !hasTurnStop(row)
   )
     return said("finished", "Finished");
-  if (needsPerson) return said("asking", "Needs you");
   if (row.reviewState === "pending") return said("in-review", "In review");
   if (row.reviewState === "approved") return said("approved", "Approved");
+  if (needsPerson) return said("asking", "Needs you");
   if (row.waitingSince !== undefined) {
     const waited = showAge ? compactAge(row.waitingSince, now) : "";
     return {
