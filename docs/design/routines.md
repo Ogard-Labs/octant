@@ -911,7 +911,7 @@ host that could miss the handoff evidence.
   file observation and no open request. A blank reply, a successful turn
   alone, missing or partial observations, a file change, failure or
   interruption never qualifies. Neither do pending approvals, questions,
-  decisions, queued messages or a later turn. A file batch copied into a
+  decisions, queued messages, pending wake-ups or a later turn. A file batch copied into a
   Code checkout is itself a change. Staging, unstaging or committing edits
   counts as a change, even when the files on disk stay the same. If a Code
   provider works outside the observed checkout, Octant keeps the usual
@@ -924,10 +924,12 @@ host that could miss the handoff evidence.
   Only after [automatic settlement](workspace.md) succeeds does Octant
   suppress the thread and routine completion alerts. The global switch,
   **Never settle automatically**, pins and other holds still apply. A
-  refusal or uncertain evidence keeps ordinary notifications. The completed
-  run, result and summary stay in history on replay. A later scheduled turn
-  in this thread can wake it from this settlement. A person's Done or Settle
-  still stops a routine from continuing there.
+  refusal or uncertain evidence keeps ordinary notifications. If the host
+  loses the running turn or has already released its alert, recovery cannot
+  suppress the alert on retry. The completed run, result and summary stay in
+  history on replay. A continuing routine keeps its thread out of automatic
+  archiving so the next run can wake it from this settlement. A person's
+  Done or Settle still stops a routine from continuing there.
 - **Created from a thread by a person.** The person may also create a routine
   from a Chat, Work or Code thread's Environment with
   `POST /api/automations/thread-routines` (`create-thread-routine`: thread,
