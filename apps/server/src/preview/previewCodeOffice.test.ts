@@ -457,9 +457,12 @@ it("excludes pulls by root through failed publication and staging cleanup, then 
   const { revision, text } = await open();
   const remove = liveWorkFilesystem.removeRevision;
   if (!remove) throw new Error("Expected guarded cleanup");
+  // A parent shares files with the checkout. Only a sibling is independent here.
+  const sibling = join(dirname(root), "checkout-other");
+  mkdirSync(sibling);
   const results: string[] = [];
   vi.spyOn(liveWorkFilesystem, "publishFile").mockImplementationOnce(async () => {
-    results.push((await pull()).status, (await pull(dirname(root))).status);
+    results.push((await pull()).status, (await pull(sibling)).status);
     throw new Error("Cannot publish");
   });
   vi.spyOn(liveWorkFilesystem, "removeRevision").mockImplementationOnce(async (input) => {
