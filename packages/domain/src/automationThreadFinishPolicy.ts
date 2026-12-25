@@ -244,8 +244,11 @@ export function isThreadFinishConditionMetNow(
 export function quietRoutineTargetIsClear(
   target: ThreadFinishTargetFacts,
   turnId: string,
+  pendingWakeups: number | undefined,
 ): boolean {
   return (
+    // Settling breaks a waiting wake-up's binding, including a merge watch.
+    pendingWakeups === 0 &&
     target.kind === "present" &&
     !target.done &&
     target.latestCompletedTurn?.turnId === turnId &&

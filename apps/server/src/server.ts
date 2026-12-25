@@ -2910,6 +2910,7 @@ export function startOctantServer(
         linearRoutineEventSources,
       ]),
       automationEventStore,
+      codeActiveTurns,
       codeEvidence,
       codeBoardEventStore,
       agentRunOrchestration,

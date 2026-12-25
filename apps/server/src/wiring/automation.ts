@@ -111,7 +111,11 @@ import {
   type CompletedThreadArchiveInput,
   CompletedThreadArchiveSweep,
 } from "../completedThreadArchiveSweep";
-import { quietThreadHeld as createQuietThreadHeld, routineHoldsThread } from "../quietThreadHold";
+import {
+  quietThreadHeld as createQuietThreadHeld,
+  routineHoldsThread,
+  routineNeedsThread,
+} from "../quietThreadHold";
 import { InactiveThreadSettleSweep, type InactiveSettleInput } from "../inactiveThreadSettleSweep";
 import { readChatThreads } from "../persistence/chatProjection";
 import { readChatThreadActivityTime, readChatThreadActivityTimes } from "../inactiveThreadActivity";
@@ -259,7 +263,11 @@ export type AutomationDependencies = {
 } & Pick<ServerStart, "persistence" | "options"> &
   Pick<
     AuthorityWiring,
-    "automationEventStore" | "liveTurns" | "routineProposalService" | "windowAuthorityStore"
+    | "automationEventStore"
+    | "codeActiveTurns"
+    | "liveTurns"
+    | "routineProposalService"
+    | "windowAuthorityStore"
   > &
   Pick<
     AgentRunsWiring,
@@ -1207,7 +1215,8 @@ export function wireAutomation(deps: AutomationDependencies) {
                 work.kind === "provider-turn" && String(work.id) === String(turn.operationId),
             )?.work.state
         : undefined;
-    return { thread, turn, prompt, runtimeState };
+    const runtimeActive = deps.codeActiveTurns.get(threadId)?.operationId === turn.operationId;
+    return { thread, turn, prompt, runtimeState, runtimeActive };
   }
   function routineEventActivity(definition: {
     readonly id: AutomationRun["automationId"];
@@ -1727,7 +1736,8 @@ export function wireAutomation(deps: AutomationDependencies) {
         return false;
       const facts = readFinishWaitTarget({ threadId, mode, projectId: String(projectId) }, true);
       const turnId = mode === "work" ? automationWorkTurnId(run) : automationCodeOperationId(run);
-      if (!quietRoutineTargetIsClear(facts, turnId)) return false;
+      const wakeups = threadWakeups.service?.list(mode, threadId);
+      if (!quietRoutineTargetIsClear(facts, turnId, wakeups?.length)) return false;
       if (mode === "work") {
         const id = decodeWorkThreadId(threadId);
         if (deps.workRequestService === undefined) return false;
@@ -1863,6 +1873,11 @@ export function wireAutomation(deps: AutomationDependencies) {
     archiveAfterDays: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .completedThreadArchiveAfterDays,
+    hasSameThreadRoutine: (mode, threadId) =>
+      !automationHistoryAvailable ||
+      persistence.automationProjection
+        .listDefinitions()
+        .some((definition) => definition.mode === mode && routineNeedsThread(definition, threadId)),
   });
   // The host's own timer for quiet threads. The sweep reads each mode's
   // projections for the cheap filter; what only the wiring can see (a queued

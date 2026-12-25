@@ -490,6 +490,54 @@ function reportResult(
 
 describe("Quiet routine completions", () => {
   const empty = { paths: [], truncated: false };
+  it.each(["observation", "status write"])(
+    "keeps ordinary alerts after a transient %s failure releases the thread alert",
+    async (failure) => {
+      const { session, run, workTurns } = await persistedWorkRoutine({
+        quiet: true,
+        wroteFiles: empty,
+      });
+      try {
+        reportResult(session, run, "nothing-to-do");
+        const turn = workTurns.lookup(decodeWorkTurnRequestId(run.firstTurnRequestId));
+        if (turn === undefined) throw new Error("Missing Work turn");
+        const settle = vi.fn(() => true);
+        const notify = vi.fn();
+        const alert = vi.fn();
+        const fail = (): never => {
+          throw new Error("Transient storage failure");
+        };
+        if (failure === "observation") vi.spyOn(workTurns, "lookup").mockImplementationOnce(fail);
+        else vi.spyOn(session.store, "appendRunStatusChanged").mockImplementationOnce(fail);
+        const scheduler = new AutomationSchedulerService({
+          store: session.store,
+          projection: session.projection,
+          dispatch: { offer: () => undefined },
+          readWorkTurn: (id) => workTurns.lookup(id),
+          onRunStatusChanged: notify,
+          settleQuietRun: settle,
+          now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
+        });
+        expect(scheduler.holdThreadCompletion(turn.threadId, turn.turnId, alert)).toBe(true);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(alert).toHaveBeenCalledOnce();
+        expect(notify).not.toHaveBeenCalled();
+        expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+        expect(
+          hydrateAutomationProjection({ store: session.store, projection: session.projection }),
+        ).toBe("ok");
+        expect(scheduler.runPass().errors).toEqual([]);
+        expect(session.projection.getRun(run.id)?.lifecycle).toBe("completed");
+        expect(scheduler.runPass().errors).toEqual([]);
+        expect(settle).not.toHaveBeenCalled();
+        expect(alert).toHaveBeenCalledOnce();
+        expect(notify).toHaveBeenCalledOnce();
+      } finally {
+        session.connection.close();
+      }
+    },
+  );
+
   it.each([
     { name: "a complete, unchanged run", quiet: true },
     { name: "a regular pass observing the same completion first", pass: true, quiet: true },
@@ -942,7 +990,7 @@ describe("AutomationDispatchService", () => {
     session.connection.close();
   });
 
-  const observations = ["clean", "missing", "changed", "missing runtime"];
+  const observations = ["clean", "missing", "changed", "missing runtime", "orphaned runtime"];
   it.each(observations)("checks Code evidence (%s)", async (evidence) => {
     const session = openSession();
     const definition = codeDefinition({ quietWhenNothingToDo: true });
@@ -1005,15 +1053,17 @@ describe("AutomationDispatchService", () => {
     const settle = vi.fn(() => true);
     const notify = vi.fn();
     let runtimeState: "running" | "completed" | undefined = "running";
+    let runtimeActive = true;
+    let now = "2026-08-10T13:00:30.000Z" as UtcTimestamp;
     let prompt = "Different retained task";
     const scheduler = new AutomationSchedulerService({
       store: session.store,
       projection: session.projection,
       dispatch: { offer: () => undefined },
-      now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
+      now: () => now,
       settleQuietRun: settle,
       onRunStatusChanged: notify,
-      readCodeTurn: () => ({ thread, turn, prompt, runtimeState }),
+      readCodeTurn: () => ({ thread, turn, prompt, runtimeState, runtimeActive }),
     });
     scheduler.runPass();
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
@@ -1041,11 +1091,16 @@ describe("AutomationDispatchService", () => {
     expect(session.projection.activeRun(definition.id)?.id).toBe(run.id);
     expect(notify).toHaveBeenCalledOnce();
     expect(settle).not.toHaveBeenCalled();
-    runtimeState = evidence === "missing runtime" ? undefined : "completed";
-    const threadAlert = vi.fn();
-    expect(scheduler.holdThreadCompletion(thread.id, operationId, threadAlert)).toBe(true);
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(threadAlert).toHaveBeenCalledTimes(evidence === "clean" ? 0 : 1);
+    runtimeActive = false;
+    // A failed terminal journal append leaves the running row and produces
+    // no completion event. Reconciliation must free the slot on its own.
+    if (evidence !== "orphaned runtime") {
+      runtimeState = evidence === "missing runtime" ? undefined : "completed";
+      const threadAlert = vi.fn();
+      expect(scheduler.holdThreadCompletion(thread.id, operationId, threadAlert)).toBe(true);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(threadAlert).toHaveBeenCalledTimes(evidence === "clean" ? 0 : 1);
+    }
     scheduler.runPass();
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("completed");
     expect(session.projection.activeRun(definition.id)).toBeUndefined();
@@ -1056,6 +1111,8 @@ describe("AutomationDispatchService", () => {
       hydrateAutomationProjection({ store: session.store, projection: session.projection }),
     ).toBe("ok");
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("completed");
+    now = "2026-08-10T14:00:10.000Z" as UtcTimestamp;
+    expect(scheduler.runPass().claimedRunIds).toHaveLength(1);
     session.connection.close();
   });
 

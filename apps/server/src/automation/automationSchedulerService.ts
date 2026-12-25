@@ -149,6 +149,8 @@ export interface AutomationSchedulerServiceOptions {
         readonly turn: CodeConversationTurn;
         /** The matching provider turn's runtime work outlives its final transcript frame. */
         readonly runtimeState?: CodeRuntimeWork["state"] | undefined;
+        /** The same operation still owns the thread on this host. */
+        readonly runtimeActive: boolean;
         readonly prompt: string;
       }
     | undefined;
@@ -664,9 +666,14 @@ export class AutomationSchedulerService {
       return;
     const lifecycle = turn.status === "incomplete" ? "running" : turn.status;
     // Code journals provider completion before cleanup. A cleanup failure
-    // can still replace it with waiting. Leave this run observable until
-    // its own runtime work ends and the completion alert can be held.
-    if (lifecycle === "completed" && quietResult(run) && observed.runtimeState === "running")
+    // can still replace it with waiting. After ownership ends, a stale
+    // running record means the terminal write was lost. Complete loudly.
+    if (
+      lifecycle === "completed" &&
+      quietResult(run) &&
+      observed.runtimeState === "running" &&
+      observed.runtimeActive
+    )
       return;
     const unchanged =
       observed.runtimeState === "completed" &&
@@ -752,7 +759,11 @@ export class AutomationSchedulerService {
     }
     const current = this.#projection.getRun(run.id);
     if (current !== undefined) {
+      // A retry or a restart cannot take back a thread alert already released.
+      // Suppress both completions only while we still hold this turn's alert.
+      const hold = this.#heldCompletions.get(current.id);
       if (
+        hold !== undefined &&
         unchanged &&
         current.lifecycle === "completed" &&
         isAutomationThreadRun(current) &&
@@ -760,8 +771,7 @@ export class AutomationSchedulerService {
       ) {
         try {
           if (this.#settleQuietRun?.(current) === true) {
-            const hold = this.#heldCompletions.get(current.id);
-            if (hold !== undefined) hold.settled = true;
+            hold.settled = true;
             return;
           }
         } catch {

@@ -46,9 +46,9 @@ function presentTarget(
 }
 
 it("requires affirmative evidence that the quiet routine still owns an idle thread with no asks", () => {
-  expect(quietRoutineTargetIsClear(presentTarget(), "turn-2")).toBe(true);
-  expect(quietRoutineTargetIsClear(presentTarget(), "earlier")).toBe(false);
-  expect(quietRoutineTargetIsClear({ kind: "offline" }, "turn-2")).toBe(false);
+  expect(quietRoutineTargetIsClear(presentTarget(), "turn-2", 0)).toBe(true);
+  expect(quietRoutineTargetIsClear(presentTarget(), "earlier", 0)).toBe(false);
+  expect(quietRoutineTargetIsClear({ kind: "offline" }, "turn-2", 0)).toBe(false);
   for (const held of [
     { working: true },
     { hasOpenRequest: true },
@@ -56,7 +56,14 @@ it("requires affirmative evidence that the quiet routine still owns an idle thre
     { hasQueuedMessage: true },
     { done: true },
   ]) {
-    expect(quietRoutineTargetIsClear(presentTarget(held), "turn-2")).toBe(false);
+    expect(quietRoutineTargetIsClear(presentTarget(held), "turn-2", 0)).toBe(false);
+  }
+});
+
+it("preserves a pending merge watch and refuses quiet settlement without wake-up evidence", () => {
+  for (const mode of ["code", "work"] as const) {
+    expect(quietRoutineTargetIsClear(presentTarget({ mode }), "turn-2", 1)).toBe(false);
+    expect(quietRoutineTargetIsClear(presentTarget({ mode }), "turn-2", undefined)).toBe(false);
   }
 });
 

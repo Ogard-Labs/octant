@@ -1469,6 +1469,11 @@ completed threads of every mode once their completion is older than the
 `completedThreadArchiveAfterDays` shell setting (default seven days, `null`
 for never), re-deciding against each mode's authoritative record and
 journaling the ordinary thread update as the `system` actor. It archives only.
+After a quiet routine settlement, the sweep leaves the thread available for
+the next turn of any same-thread routine, including one the person can resume.
+Once all such routines are exhausted or archived, the ordinary window still
+runs from the original settlement. A person's own Settle follows the ordinary
+window even while a routine targets the thread.
 
 A second host sweep settles quiet threads when the `afterInactiveDays` rule
 (Settings › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
