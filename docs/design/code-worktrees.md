@@ -1219,6 +1219,29 @@ a restore runs there. The renderer offers Restore files to this point only on a
 message whose recorded checkout is the view's, and a declined approval leaves
 the earlier Undo restore in place.
 
+For [Rewind](thread-lifecycle.md#rewind-and-fork-instead-of-edit), the host
+journals the preview and accepts its operation id and a choice of this thread
+or the whole folder. The client supplies no paths. Only the explicit folder
+choice can reset the checkout. The host checks the preview against the turn
+range, checkout, checkpoint and fresh undo capture (HEAD, index and working
+tree) inside the Git queue. A missing or stale preview refuses the write.
+A client reading an older host without this selection offers conversation
+only. Ordinary **Restore files to this point** remains a full restore.
+
+The default selects only listed paths observed changing in the turns being
+rewound on this checkout. The host keeps the final comparison tree ids with
+the turn's file list when no other writing turn overlapped. They grant no
+restore authority. Each path must match in both trees across the gaps from
+the checkpoint through those observations to now. This protects an edit
+between turns even when this thread edited that file again. Missing or
+truncated evidence, an unreadable comparison, incoming changes or competing
+writers leave uncertain paths out. The host bounds gap comparisons to 64
+tree pairs and leaves unverified paths in **Other edits**. Git receives only
+literal file names. A directory, submodule, symlink, ignored collision or
+unmerged index cannot be silently overwritten. The host journals the exact
+selection with the undo point. Undo restores only these paths, refuses newer
+versions and preserves the staged and unstaged split.
+
 An in-place restore (`restore-git-checkpoint`, sent by both Restore files to
 this point and Undo restore) overwrites a checkout other threads may share, so
 the host refuses it, as a `conflict` before Git is touched and before any undo

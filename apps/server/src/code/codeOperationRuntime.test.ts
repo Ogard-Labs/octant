@@ -788,9 +788,7 @@ describe("CodeOperationRuntime", () => {
 
     // A rewind that puts files back can be approved like the restore it runs.
     expect(rewind?.message).toBe("Rewind this thread and put the files back?");
-    expect(rewind?.detail).toContain(
-      "Uncommitted work not saved in that checkpoint is overwritten",
-    );
+    expect(rewind?.detail).toContain("Only files changed during this thread");
     expect(discard?.message).toBe("Discard uncommitted changes?");
     expect(unstage?.message).toBe("Allow Code unstage operation?");
     expect(unstage?.detail).toContain("src/main.ts");

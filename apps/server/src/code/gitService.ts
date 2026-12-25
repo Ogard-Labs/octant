@@ -1,6 +1,8 @@
 import {
   MAX_CODE_SELECTED_GIT_HUNKS,
+  type CodeCheckpoint,
   type CodeGitHunkScope,
+  type CodeRelativePath,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { prepareGitHunks, selectedGitHunkPatch, type GitHunkComparison } from "./gitHunks";
@@ -81,6 +83,7 @@ export type GitCapturedChangesResult = GitTreeChangesResult & {
     readonly commits: number;
     readonly excluded: boolean;
   };
+  readonly snapshot?: GitTreeSnapshot;
   readonly capture?: {
     readonly from: string;
     readonly to: string;
@@ -170,6 +173,12 @@ export type GitServiceResult =
 export type GitCheckpointResult =
   | { readonly status: "captured"; readonly snapshot: GitTreeSnapshot }
   | { readonly status: "unavailable" };
+
+export interface GitRewindCheck {
+  readonly current: (snapshot: GitTreeSnapshot) => boolean;
+  /** A folder restore is explicit. An empty path list is never the whole checkout. */
+  readonly paths: ReadonlyArray<CodeRelativePath> | "folder";
+}
 
 export interface GitCommitCheck {
   readonly run: () => Promise<string | undefined>;
@@ -659,6 +668,12 @@ export class GitService {
     });
   }
 
+  readTreeChanges(
+    input: Parameters<GitObservationPort["readTreeChanges"]>[0],
+  ): Promise<GitTreeChangesResult> {
+    return this.#observation.readTreeChanges?.(input) ?? Promise.resolve({ status: "unavailable" });
+  }
+
   /**
    * What differs between an earlier capture and the checkout as it stands now.
    *
@@ -678,6 +693,8 @@ export class GitService {
       /** The `worktree` tree of the earlier capture. */
       readonly from: string;
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /** Return the exact comparison trees for Rewind, without retaining a second restore point. */
+      readonly includeSnapshot?: boolean;
       /** A preview reads its bounded patch from the same immutable current tree as its counts. */
       readonly includeDiff?: boolean;
       /** Host-owned operation/checkout/authority fence; never supplied by a provider. */
@@ -748,7 +765,10 @@ export class GitService {
               );
         const incoming = received?.status === "found" ? received : undefined;
         const exclude = incoming?.exclude;
-        const labelled = incoming === undefined ? {} : { incoming: incomingOf(incoming) };
+        const labelled = {
+          ...(incoming === undefined ? {} : { incoming: incomingOf(incoming) }),
+          ...(input.includeSnapshot === true ? { snapshot: now.snapshot } : {}),
+        };
         const changes = await read(
           exclude === undefined ? comparison : { ...comparison, exclude },
           signal,
@@ -787,19 +807,19 @@ export class GitService {
    * Put the checkout's files back the way a checkpoint recorded them.
    *
    * The state the restore replaces is checkpointed first and returned, so the
-   * overwrite is itself undoable. No state token is required: the caller names
-   * an exact recorded state to return to rather than a change to apply on top
-   * of the one it last saw.
+   * overwrite is itself undoable. A rewind also binds this capture to the
+   * preview before the selected paths can reach the mutation port.
    */
   restoreCheckpoint(
     input: {
       readonly checkoutId: string;
       readonly checkoutRoot: string;
-      readonly snapshot: GitTreeSnapshot;
+      readonly snapshot: CodeCheckpoint;
+      readonly rewind?: GitRewindCheck;
       readonly executionPolicy?: ProviderExecutionPolicy;
     },
     signal?: AbortSignal,
-  ): Promise<GitServiceResult & { readonly undo?: GitTreeSnapshot }> {
+  ): Promise<GitServiceResult & { readonly undo?: CodeCheckpoint }> {
     return this.#serialized(input.checkoutId, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
@@ -814,14 +834,27 @@ export class GitService {
       if (undo.status !== "captured") return { status: "unavailable" };
       let keepUndo = false;
       try {
-        const restored = await this.#mutation.restoreWorkingTree(
-          {
-            checkoutRoot: current.checkoutRoot,
-            snapshot: input.snapshot,
-            ...mutationPolicy(input.executionPolicy),
-          },
-          signal,
-        );
+        if (input.rewind && !input.rewind.current(undo.snapshot))
+          return { status: "rejected", reason: "stale-state" };
+        const paths = input.rewind?.paths ?? input.snapshot.selection?.paths;
+        const selected = paths === "folder" ? undefined : paths;
+        const restored = await this.#mutation
+          .restoreWorkingTree(
+            {
+              checkoutRoot: current.checkoutRoot,
+              snapshot: input.snapshot,
+              ...(paths === undefined ? {} : { expected: undo.snapshot }),
+              ...(selected === undefined ? {} : { paths: selected }),
+              ...mutationPolicy(input.executionPolicy),
+            },
+            signal,
+          )
+          .catch((error: unknown) => {
+            // A rewind may have written the real index before a second
+            // command threw. Keep its bounded recovery point available.
+            if (paths === undefined) throw error;
+            return { status: "failed" as const };
+          });
         // A rejection is refused before the checkout is touched, so it alone
         // carries no undo point. Every other outcome — including a command the
         // timeout killed part-way through `read-tree -u` — may have already moved
@@ -829,7 +862,17 @@ export class GitService {
         // the only way back.
         if (restored.status !== "rejected") {
           keepUndo = true;
-          return { ...restored, undo: undo.snapshot };
+          const selection =
+            selected === undefined
+              ? undefined
+              : {
+                  paths: selected,
+                  restored: { worktree: input.snapshot.worktree, index: input.snapshot.index },
+                };
+          return {
+            ...restored,
+            undo: { ...undo.snapshot, ...(selection === undefined ? {} : { selection }) },
+          };
         }
         return restored;
       } finally {

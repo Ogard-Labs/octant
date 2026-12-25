@@ -533,15 +533,24 @@ revision. Forgetting retires the marker and leaves it readable.
   one; on a reply it removes the turns after it. The person chooses
   conversation, files, or both, and is asked once, in a dialog that reads
   `preview-code-rewind` first and shows how many turns leave, which files
-  differ from the checkpoint the files would come back from, and whether the
-  provider continues a copy of its own session or a text handoff. A runtime
+  differ from the checkpoint in the working tree or index, and whether the
+  provider continues a copy of its own session or a text handoff. On desktop
+  and phone, **Changed during this thread’s turns** lists the files selected
+  by default. **Other edits** stay in place. This includes later saves, other
+  threads’ changes and files the host cannot match. These are observations of
+  the checkout. A save from an editor during the same turn can appear in the
+  first group. **Restore the whole folder** starts off and explicitly warns
+  that it also replaces other work. An empty selection never expands to the
+  folder. Conversation only remains available. A runtime
   that copies its session at an anchor is promised a copy only when the last
   kept turn journaled one ([native session anchors](provider-sessions.md#native-session-anchors)).
   Nothing changes until they answer.
 - **Files** come back from Octant's own checkpoints: the checkpoint the first
   removed turn captured before it ran, or, past Plan turns that wrote nothing,
   the next one a writing turn captured. A writing turn without a capture
-  refuses the files part, as a fork does. The files part is journaled as an
+  refuses the files part, as a fork does. The host binds a file rewind to its
+  [preview and selected paths](code-worktrees.md#checkout-restore-and-hunk-operations).
+  The files part is journaled as an
   ordinary `restore-checkpoint` result under its own operation, so Undo
   restore offers the way back from it, and it runs first: a restore that does
   not complete leaves the conversation as it was. A Code thread in a Project on

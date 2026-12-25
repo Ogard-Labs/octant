@@ -1111,6 +1111,43 @@ describe("GitMutationPort", () => {
     });
   });
 
+  it("refuses a selective restore that would remove an unselected staged ancestor or ignored file", async () => {
+    const checkoutRoot = createRepository(temporaryDirectory());
+    const port = new GitMutationPort(undefined, confinedOptions());
+    const capture = async () => {
+      const result = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+      if (result.status !== "captured") throw new Error("Checkpoint missing");
+      return result.snapshot;
+    };
+    const parent = join(checkoutRoot, "nested");
+    const child = join(parent, "file");
+    mkdirSync(parent);
+    writeFileSync(child, "initial");
+    git(checkoutRoot, "add", "nested/file");
+    const snapshot = await capture();
+    rmSync(parent, { recursive: true });
+    writeFileSync(parent, "only in the index");
+    git(checkoutRoot, "add", "-A");
+    rmSync(parent);
+    mkdirSync(parent);
+    writeFileSync(child, "current");
+    const restore = async () =>
+      port.restoreWorkingTree({
+        checkoutRoot,
+        snapshot,
+        paths: ["nested/file"],
+        expected: await capture(),
+      });
+    expect(await restore()).toMatchObject({ status: "rejected" });
+    expect(gitOutput(checkoutRoot, "show", ":nested")).toBe("only in the index");
+    expect(readFileSync(child, "utf8")).toBe("current");
+    git(checkoutRoot, "rm", "--cached", "-f", "nested");
+    writeFileSync(join(checkoutRoot, ".gitignore"), "nested/file\n");
+    expect(await restore()).toMatchObject({ status: "rejected" });
+    expect(readFileSync(child, "utf8")).toBe("current");
+    expect(gitOutput(checkoutRoot, "ls-files", "nested")).toBe("");
+  });
+
   it("checkpoints the working tree and puts every kind of change back on restore", async () => {
     const repository = createRepository(temporaryDirectory());
     writeFileSync(join(repository, "doomed.txt"), "doomed\n");

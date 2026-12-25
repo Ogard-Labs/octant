@@ -857,6 +857,12 @@ const PushGit = Schema.Struct({
         command.confirmation.refspec === `${command.localRef}:${command.remoteRef}`,
     ),
   );
+export const MAX_CODE_TURN_CHANGED_PATHS = 32;
+const CodeCheckpointTrees = Schema.Struct({ worktree: GitObjectId, index: GitObjectId });
+const RewindPaths = Schema.Array(CodeRelativePath).check(
+  Schema.isMaxLength(MAX_CODE_TURN_CHANGED_PATHS),
+);
+
 /**
  * The state of a checkout at one moment, recorded as ordinary Git objects so
  * nothing outside the repository has to hold the content.
@@ -871,6 +877,13 @@ export const CodeCheckpoint = Schema.Struct({
   index: GitObjectId,
   /** The commit the checkout was on. Absent in a repository with no commits. */
   head: Schema.optional(GitObjectId),
+  /** Only a selective undo carries these. The host matches the entire point against its journal. */
+  selection: Schema.optional(
+    Schema.Struct({
+      paths: RewindPaths,
+      restored: CodeCheckpointTrees,
+    }),
+  ),
 });
 export type CodeCheckpoint = typeof CodeCheckpoint.Type;
 
@@ -878,7 +891,6 @@ export type CodeCheckpoint = typeof CodeCheckpoint.Type;
  * A transcript is not a file manager: a turn that rewrites a large tree reports
  * `truncated` and points at the checkout's own review surfaces.
  */
-export const MAX_CODE_TURN_CHANGED_PATHS = 32;
 export const CodeTurnChangedFile = Schema.Struct({
   path: CodeRelativePath,
   insertions: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -914,6 +926,9 @@ export type CodeTurnChangedFile = typeof CodeTurnChangedFile.Type;
  * not the same as a turn that changed nothing.
  */
 export const CodeTurnChangedFiles = Schema.Struct({
+  /** Final comparison trees, only for a turn with no overlapping checkout writer.
+   * Evidence for path matching, never an authorized restore point. */
+  settled: Schema.optional(CodeCheckpointTrees),
   files: Schema.Array(CodeTurnChangedFile).check(Schema.isMaxLength(MAX_CODE_TURN_CHANGED_PATHS)),
   /** How many paths changed in all, including those `files` leaves out. */
   total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -1086,6 +1101,9 @@ const RewindCodeThread = Schema.Struct({
   ...OperationScope,
   fromOperationId: CodeOperationId,
   scope: CodeRewindScope,
+  /** Required by the host for a file write. A missing fileScope never opts into the folder. */
+  previewOperationId: Schema.optional(CodeOperationId),
+  fileScope: Schema.optional(Schema.Literals(["thread", "folder"])),
   filesOperationId: CodeOperationId,
   gitOperationId: CodeGitOperationId,
 });
@@ -1784,6 +1802,8 @@ const GitMutationResult = Schema.Struct({
    * failed one, which may have moved files before it stopped.
    */
   undo: Schema.optional(CodeCheckpoint),
+  /** Identifies an interrupted rewind's own journaled restore on retry. */
+  rewind: Schema.optional(CodeDigest),
   /**
    * The checkout a restore ran on, so its way back is offered and accepted
    * only there. Absent on every other mutation, and on restores journaled
@@ -2152,6 +2172,10 @@ const RewindPreviewResult = Schema.Struct({
     Schema.Struct({
       kind: Schema.Literal("changes"),
       changes: CodeTurnChangedFiles,
+      /** Absent on older previews. File commands name the preview, never their own paths. */
+      selection: Schema.optional(
+        Schema.Struct({ threadPaths: RewindPaths, stateToken: GitStateToken }),
+      ),
     }),
     Schema.Struct({ kind: Schema.Literal("unchanged") }),
     Schema.Struct({

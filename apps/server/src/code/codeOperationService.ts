@@ -56,7 +56,7 @@ import {
   type ProviderSignInFacts,
 } from "@octant/contracts";
 import { SIDE_CHAT_RETURN_UNAVAILABLE, type SideChatReturnResolver } from "../chat/sideChatReturn";
-import type { GitCommitCheck, GitService } from "./gitService";
+import type { GitCommitCheck, GitRewindCheck, GitService } from "./gitService";
 import {
   coveredAgentResultDeliveryMembers,
   validateAgentResultDelivery,
@@ -76,6 +76,7 @@ import type { SelectedExtensionResolver } from "../extensions/selectedExtensions
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
 import { chooseThreadTerminalFolder } from "./codeTerminalFolder";
+import { previewRewindFiles, rewindStateToken } from "./codeRewindFiles";
 import { chooseCodeRewindFilePoint } from "./codeForkPoint";
 import { turnChangedFiles } from "./codeTurnChangedFiles";
 import { createHash, randomUUID } from "node:crypto";
@@ -1016,6 +1017,7 @@ export interface CodeOperationGitPort {
     readonly checkoutId: string;
     readonly checkoutRoot: string;
     readonly snapshot: CodeCheckpoint;
+    readonly rewind?: GitRewindCheck;
     readonly executionPolicy: CodeThread["executionPolicy"];
   }) => Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }>;
   /**
@@ -1023,6 +1025,7 @@ export interface CodeOperationGitPort {
    * Optional so a host without it previews a rewind's files as unreadable.
    */
   readonly changesSince?: GitService["changesSince"];
+  readonly readTreeChanges?: GitService["readTreeChanges"];
 }
 
 type GitMutationOutcome =
@@ -1304,6 +1307,8 @@ export type CodeToolAskAnswer =
 
 export interface CodeOperationTurnPort {
   readonly start: (input: {
+    /** Only a fresh capture with no overlapping writer can identify Rewind paths. */
+    readonly exclusiveCheckpoint?: () => boolean;
     /** Options must come from this admitted request, even during concurrent retries. */
     readonly command: Extract<CodeOperationCommand, { kind: "start-provider-turn" }>;
     readonly windowId: WindowId;
@@ -2075,6 +2080,8 @@ interface StartingTurn {
   readonly thread: CodeThread;
   readonly operationId: CodeOperationId;
   readonly checkoutRoot: string;
+  freshCheckpoint?: true;
+  overlappingWriter?: true;
   /** What the start's operation reads as once it was stopped. */
   readonly stopped: CodeOperationResult;
   cancelled: boolean;
@@ -2922,6 +2929,8 @@ export class CodeOperationService {
                   scope.checkout.kind === "remote-root"
                     ? undefined
                     : await this.#checkpoint(turnThread, scope.checkout.id, root.checkoutRoot);
+                if (checkpoint !== undefined && startingTurn !== undefined)
+                  startingTurn.freshCheckpoint = true;
                 if (command.expectedFirstTurn) {
                   moveCurrent = await this.#options.inspectMovedTurn?.({
                     thread: scope.thread,
@@ -3353,6 +3362,13 @@ export class CodeOperationService {
       stopRequestedAs: undefined,
       journaled: false,
     };
+    if (mayWriteToRepository(thread.executionPolicy)) {
+      if (this.#threadsWritingIn(checkoutRoot, thread.id).length > 0) turn.overlappingWriter = true;
+      for (const other of this.#startingTurns) {
+        if (other.checkoutRoot === checkoutRoot && other.thread.id !== thread.id)
+          other.overlappingWriter = true;
+      }
+    }
     this.#startingTurns.add(turn);
     return turn;
   }
@@ -7531,6 +7547,7 @@ export class CodeOperationService {
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
     checkpoint: CodeCheckpoint,
+    rewind?: GitRewindCheck,
   ): Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }> {
     const restore = this.#options.git.restoreCheckpoint;
     if (restore === undefined) return { status: "unavailable" };
@@ -7540,6 +7557,7 @@ export class CodeOperationService {
         checkoutId: checkout.id,
         checkoutRoot,
         snapshot: checkpoint,
+        ...(rewind === undefined ? {} : { rewind }),
         executionPolicy: thread.executionPolicy,
       }),
     );
@@ -7663,13 +7681,22 @@ export class CodeOperationService {
         checkoutId: checkout.id,
         checkoutRoot,
         from: point.checkpoint.worktree,
+        includeSnapshot: true,
         executionPolicy: thread.executionPolicy,
       }).catch(() => undefined);
-      if (changes?.status !== "ready") files = { kind: "unavailable", reason: "unreadable" };
-      else {
-        const record = turnChangedFiles(changes.changes);
-        files = record === undefined ? { kind: "unchanged" } : { kind: "changes", changes: record };
-      }
+      const compare = this.#options.git.readTreeChanges;
+      const unavailable = { kind: "unavailable", reason: "unreadable" } as const;
+      files =
+        changes && compare
+          ? await previewRewindFiles({
+              checkoutRoot,
+              checkoutId: checkout.id,
+              checkpoint: point.checkpoint,
+              removed: turns.removed,
+              current: changes,
+              compare,
+            }).catch(() => unavailable)
+          : unavailable;
     }
     return decodeCodeOperationResult({
       kind: "rewind-preview",
@@ -7713,6 +7740,39 @@ export class CodeOperationService {
         );
       if (point.kind === "unchanged") files = "unchanged";
       else {
+        const preview =
+          command.previewOperationId === undefined
+            ? undefined
+            : this.#replay(thread.id, command.previewOperationId, 0, 16)
+                .frames.map((frame) =>
+                  frame.event.kind === "operation-result" ? frame.event.result : undefined,
+                )
+                .find((result) => result?.kind === "rewind-preview");
+        const selection = preview?.files.kind === "changes" ? preview.files.selection : undefined;
+        if (
+          preview?.fromOperationId !== command.fromOperationId ||
+          !selection ||
+          (command.fileScope !== "folder" && selection.threadPaths.length === 0)
+        )
+          return this.#failed(
+            command.operationId,
+            "conflict",
+            "No files were selected from a current preview. Open Rewind again to review the files.",
+          );
+        const rewind = createHash("sha256")
+          .update(
+            JSON.stringify([
+              command.operationId,
+              command.gitOperationId,
+              checkout.id,
+              turns.removed.map((turn) => turn.operationId),
+              command.previewOperationId,
+              command.scope,
+              command.fileScope ?? "thread",
+              selection.stateToken,
+            ]),
+          )
+          .digest("hex");
         // A retry after the files were put back but before this result was
         // journaled reads that restore's result rather than overwriting again.
         const filesReplay = this.#replay(thread.id, command.filesOperationId, 0, 16);
@@ -7720,17 +7780,39 @@ export class CodeOperationService {
           (frame) => frame.event.kind === "operation-result",
         )?.event;
         let restored: CodeOperationResult;
-        if (journaled?.kind === "operation-result") restored = journaled.result;
-        else {
+        if (
+          command.filesOperationId === command.operationId ||
+          (filesReplay.frames.length > 0 && !journaled)
+        )
+          return this.#failed(
+            command.operationId,
+            "conflict",
+            "The restore needs its own operation.",
+          );
+        if (journaled?.kind === "operation-result") {
+          if (journaled.result.kind !== "git-mutation-state" || journaled.result.rewind !== rewind)
+            return this.#failed(
+              command.operationId,
+              "conflict",
+              "This restore belongs to a different operation.",
+            );
+          restored = journaled.result;
+        } else {
           const refusal = this.#checkoutOverwriteRefusal(thread, checkoutRoot);
           if (refusal !== undefined) return this.#failed(command.operationId, ...refusal);
           restored = this.#gitMutation(
             command.filesOperationId,
             command.gitOperationId,
             "restore-checkpoint",
-            await this.#restoreInPlace(thread, checkout, checkoutRoot, point.checkpoint),
+            await this.#restoreInPlace(thread, checkout, checkoutRoot, point.checkpoint, {
+              paths: command.fileScope === "folder" ? "folder" : selection.threadPaths,
+              current: (now) =>
+                rewindStateToken(checkout.id, point.checkpoint, turns.removed, now) ===
+                selection.stateToken,
+            }),
             checkout.id,
           );
+          if (restored.kind === "git-mutation-state") restored = { ...restored, rewind };
           // Journaled as a restore of its own, so Undo restore offers the way
           // back from it exactly as it does after Restore files to this point.
           this.#options.events.append({
@@ -7748,7 +7830,9 @@ export class CodeOperationService {
               : "failed",
             restored.kind === "git-mutation-state" && restored.undo !== undefined
               ? "The files could not all be put back, and some may already have changed. The conversation was not rewound. Undo restore puts back what was there."
-              : "The files could not be put back. Nothing changed.",
+              : restored.kind === "git-mutation-state" && restored.reason === "stale-state"
+                ? "The checkout changed. Open Rewind again to review the files. Nothing was rewound."
+                : "The files could not be put back. Nothing changed.",
           );
         files = "restored";
         undo = restored.undo;
@@ -9156,6 +9240,12 @@ export class CodeOperationService {
         });
     const turn = await this.#options.turns.start({
       command,
+      exclusiveCheckpoint: () => {
+        const start = [...this.#startingTurns].find(
+          (item) => item.operationId === command.operationId,
+        );
+        return start?.freshCheckpoint === true && !start.overlappingWriter;
+      },
       ...(command.expectedFirstTurn
         ? {
             recheckMovedCheckout: async () => {

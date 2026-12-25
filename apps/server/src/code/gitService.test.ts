@@ -668,6 +668,21 @@ describe("GitService", () => {
     // would hand the caller a restore point Git is free to collect.
     expect(failing.releaseCheckpoint).not.toHaveBeenCalled();
 
+    const interrupted = mutationPort();
+    interrupted.restoreWorkingTree.mockRejectedValueOnce(new Error("working tree interrupted"));
+    const paths = ["file.txt" as never];
+    await expect(
+      new GitService({ observe: vi.fn(async () => observation) }, interrupted).restoreCheckpoint({
+        ...base,
+        snapshot,
+        rewind: { current: () => true, paths },
+      }),
+    ).resolves.toEqual({
+      status: "failed",
+      undo: { ...undo, selection: { paths, restored: snapshot } },
+    });
+    expect(interrupted.releaseCheckpoint).not.toHaveBeenCalled();
+
     // A rejection is refused before anything is written, so there is nothing
     // to undo and offering one would invite an unnecessary overwrite.
     const rejecting = {

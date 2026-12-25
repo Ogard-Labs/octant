@@ -2101,3 +2101,40 @@ it("decodes optional pullRequestLineNotesSource on start-provider-turn and rejec
     }),
   ).toThrow();
 });
+
+it("lets Rewind name a preview and a scope, never supply paths", () => {
+  const command = {
+    ...scope,
+    kind: "rewind-code-thread",
+    scope: "files",
+    fromOperationId: ids.resourceOperation,
+    previewOperationId: ids.approval,
+    filesOperationId: ids.content,
+    gitOperationId: ids.git,
+  };
+  for (const fileScope of ["thread", "folder"]) {
+    expect(decodeCodeOperationCommand({ ...command, fileScope })).toEqual({
+      ...command,
+      fileScope,
+    });
+  }
+  expect(() => decodeCodeOperationCommand({ ...command, fileScope: "all" })).toThrow();
+  expect(() => decodeCodeOperationCommand({ ...command, paths: ["other"] })).toThrow();
+  const preview = {
+    kind: "rewind-preview",
+    operationId: ids.operation,
+    fromOperationId: ids.resourceOperation,
+    removedTurns: 1,
+    rollback: "handoff",
+    files: { kind: "changes", changes: { files: [], total: 1, truncated: true } },
+  };
+  expect(decodeCodeOperationResult(preview)).toEqual(preview);
+  for (const threadPaths of [["../other"], Array(MAX_CODE_TURN_CHANGED_PATHS + 1).fill("path")]) {
+    expect(() =>
+      decodeCodeOperationResult({
+        ...preview,
+        files: { ...preview.files, selection: { threadPaths, stateToken: "a".repeat(64) } },
+      }),
+    ).toThrow();
+  }
+});

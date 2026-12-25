@@ -4222,6 +4222,11 @@ function approvalWording(
         effectDetail = `These files leave the index:\n${command.paths.join("\n")}`;
         break;
       case "restore-git-checkpoint":
+        if (command.checkpoint.selection) {
+          message = "Undo the restore for these files?";
+          effectDetail = command.checkpoint.selection.paths.join("\n");
+          break;
+        }
         message = "Restore the checkout to this checkpoint?";
         // The one Git effect that destroys work the user never staged, so the
         // prompt names what is at risk before naming the point restored to.
@@ -4248,7 +4253,9 @@ function approvalWording(
           ...(command.scope === "conversation"
             ? []
             : [
-                "Uncommitted work not saved in that checkpoint is overwritten; Undo restore puts it back.",
+                command.fileScope === "folder"
+                  ? "The whole folder goes back, including your edits and other threads’ work. Undo restore puts it back."
+                  : "Only files changed during this thread’s turns and still matching the preview go back. Undo restore puts them back.",
               ]),
         ].join("\n");
         break;
@@ -4690,6 +4697,8 @@ interface ActiveTurn {
   reviewCapture?: CodeTurnReviewCaptureScheduler;
   reviewLatest?: CodeTurnReviewCapture;
   reviewFinalCaptured?: boolean;
+  exclusiveCheckpoint?: boolean;
+  settledTrees?: { readonly index: string; readonly worktree: string };
   reviewCaptureGuard?: (() => boolean) | undefined;
   /** Current-attempt failure receipt; no new evidence or journal authority. */
   reviewCaptureFailure?: { readonly current: () => boolean; readonly explanation: string };
@@ -6031,6 +6040,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       cursor: 0,
       state: "running",
     };
+    active.exclusiveCheckpoint = input.exclusiveCheckpoint?.() === true;
+    if (mayWriteToRepository(active.thread.executionPolicy)) {
+      for (const other of this.#ownership.active.values()) {
+        if (
+          other.checkoutRoot !== active.checkoutRoot ||
+          !mayWriteToRepository(other.thread.executionPolicy)
+        )
+          continue;
+        active.exclusiveCheckpoint = false;
+        other.exclusiveCheckpoint = false;
+      }
+    }
     this.#ownership.accept(active, () =>
       this.#launch(
         active,
@@ -10835,6 +10856,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         from: source.checkpoint.worktree,
         ...(source.checkpoint.head === undefined ? {} : { startHead: source.checkpoint.head }),
         includeDiff: true,
+        includeSnapshot: final,
         captureCurrent: authorized,
         resolveExecutionPolicy: () =>
           this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ?? "plan",
@@ -10880,7 +10902,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       capture,
       explanation: `Checkout changes since this turn’s starting capture, possibly including other writers. Later edits may be uncaptured; viewing does not verify the changes.${incomingNote}`,
     });
-    if (final) active.reviewFinalCaptured = true;
+    if (final) {
+      active.reviewFinalCaptured = true;
+      if (result.snapshot && !result.incoming)
+        active.settledTrees = { index: result.snapshot.index, worktree: result.snapshot.worktree };
+    }
   }
 
   async #captureMultiRepoStartingCheckpoints(
@@ -10995,7 +11021,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             active.reviewFinalCaptured === true ? active.reviewLatest?.changedFiles : undefined;
           if (changedFiles === undefined || changedFiles.total === 0) return;
           const frame = this.#appendTurnEvent(active, {
-            event: { kind: "conversation-turn-changed-files", changedFiles },
+            event: {
+              kind: "conversation-turn-changed-files",
+              changedFiles:
+                active.exclusiveCheckpoint && active.settledTrees
+                  ? { ...changedFiles, settled: active.settledTrees }
+                  : changedFiles,
+            },
           });
           active.cursor = frame.cursor;
           if (changedFiles.files.length > 0) active.changedFilesObserved = true;
@@ -11024,6 +11056,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           checkoutId: String(active.thread.checkoutId),
           checkoutRoot: active.checkoutRoot,
           from,
+          includeSnapshot: true,
           ...(startCheckpoint?.head === undefined ? {} : { startHead: startCheckpoint.head }),
           executionPolicy: resolveExecutionPolicy(),
           resolveExecutionPolicy,
@@ -11032,7 +11065,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         const changedFiles = turnChangedFiles(result.changes);
         if (changedFiles === undefined) return;
         const frame = this.#appendTurnEvent(active, {
-          event: { kind: "conversation-turn-changed-files", changedFiles },
+          event: {
+            kind: "conversation-turn-changed-files",
+            changedFiles:
+              active.exclusiveCheckpoint && result.snapshot && !result.incoming
+                ? {
+                    ...changedFiles,
+                    settled: { index: result.snapshot.index, worktree: result.snapshot.worktree },
+                  }
+                : changedFiles,
+          },
         });
         active.cursor = frame.cursor;
         if (changedFiles.files.length > 0) active.changedFilesObserved = true;
@@ -11918,6 +11960,7 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
     checkpoint: (input) => git.checkpoint(input),
     restoreCheckpoint: (input) => git.restoreCheckpoint(input),
     changesSince: (input, signal) => git.changesSince(input, signal),
+    readTreeChanges: (input) => git.readTreeChanges(input),
     compareBranch: (input) => git.compareBranch(input),
     readBranchDiff: async (input) => {
       const result = await git.readDiff({

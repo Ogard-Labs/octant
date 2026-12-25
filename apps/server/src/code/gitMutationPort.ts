@@ -8,7 +8,11 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { access, lstat, opendir } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import { MAX_CODE_GIT_HUNK_PATCH_BYTES, type ProviderExecutionPolicy } from "@octant/contracts";
+import {
+  MAX_CODE_GIT_HUNK_PATCH_BYTES,
+  type CodeCheckpoint,
+  type ProviderExecutionPolicy,
+} from "@octant/contracts";
 
 /**
  * The largest porcelain manifest a switch stashes on. `--untracked-files=all`
@@ -1511,7 +1515,9 @@ export class GitMutationPort {
   async restoreWorkingTree(
     input: {
       readonly checkoutRoot: string;
-      readonly snapshot: GitTreeSnapshot;
+      readonly snapshot: CodeCheckpoint;
+      readonly paths?: readonly string[];
+      readonly expected?: GitTreeSnapshot;
     } & GitMutationPolicy,
     signal?: AbortSignal,
   ): Promise<GitMutationResult> {
@@ -1550,6 +1556,24 @@ export class GitMutationPort {
       ) {
         return { status: "rejected", reason: "invalid-commit" };
       }
+      // The preview was checked against the undo capture in the checkout
+      // queue. Refuse any intervening edit, including a new staged version.
+      if (
+        input.expected &&
+        ((await this.#writeTree(input.checkoutRoot, environment, signal, input.executionPolicy)) !==
+          input.expected.worktree ||
+          (await this.#writeTree(input.checkoutRoot, {}, signal, input.executionPolicy)) !==
+            input.expected.index)
+      )
+        return { status: "rejected", reason: "stale-state" };
+      if (input.paths !== undefined || input.snapshot.selection !== undefined) {
+        if (!input.expected || !input.paths) return { status: "rejected", reason: "invalid-paths" };
+        return await this.#restorePaths(
+          { ...input, paths: input.paths, expected: input.expected },
+          environment,
+          signal,
+        );
+      }
       // Asked against the real index, which nothing has touched yet.
       const overwrites = await this.#wouldOverwriteIgnored(
         input.checkoutRoot,
@@ -1576,6 +1600,138 @@ export class GitMutationPort {
     } finally {
       await this.#discardScratchIndex(input.checkoutRoot, scratch, input.executionPolicy);
     }
+  }
+
+  /**
+   * Restore exact leaves only. Even a literal Git pathspec recurses when the
+   * name is a directory. Check every source and destination before issuing
+   * either write. The scratch index tracks newly added files for removals.
+   */
+  async #restorePaths(
+    input: {
+      readonly checkoutRoot: string;
+      readonly snapshot: CodeCheckpoint;
+      readonly expected: GitTreeSnapshot;
+      readonly paths: readonly string[];
+    } & GitMutationPolicy,
+    environment: Readonly<Record<string, string>>,
+    signal?: AbortSignal,
+  ): Promise<GitMutationResult> {
+    const { checkoutRoot, snapshot, expected, paths, executionPolicy } = input;
+    const stale = { status: "rejected", reason: "stale-state" } as const;
+    if (
+      !validPaths(paths) ||
+      paths.some(
+        (path) =>
+          path.includes("\uFFFD") || path.split("/").some((part) => part.toLowerCase() === ".git"),
+      ) ||
+      new Set(paths.map((path) => path.toLowerCase())).size !== paths.length
+    )
+      return { status: "rejected", reason: "invalid-paths" };
+    const git = ["-C", checkoutRoot, "--no-replace-objects", "--literal-pathspecs"];
+    const entries = new Map<string, Map<string, string>>();
+    const read = async (tree: string) => {
+      const cached = entries.get(tree);
+      if (cached) return cached;
+      if (!isObjectId(tree)) return;
+      const result = await this.#run(
+        [...git, "ls-tree", "-z", tree, "--", ...paths],
+        signal,
+        undefined,
+        executionPolicy,
+      );
+      if (result.exitCode !== 0) return;
+      const files = new Map<string, string>();
+      for (const entry of splitNulPaths(result.stdout)) {
+        const tab = entry.indexOf("\t");
+        const path = entry.slice(tab + 1);
+        const value = entry.slice(0, tab);
+        if (
+          tab < 0 ||
+          !paths.includes(path) ||
+          files.has(path) ||
+          !/^100(?:644|755) blob [a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(value)
+        )
+          return;
+        files.set(path, value);
+      }
+      entries.set(tree, files);
+      return files;
+    };
+    const changes = { index: [] as string[], worktree: [] as string[] };
+    for (const key of ["index", "worktree"] as const) {
+      const current = await read(expected[key]);
+      const target = await read(snapshot[key]);
+      const previous = snapshot.selection
+        ? await read(snapshot.selection.restored[key])
+        : undefined;
+      if (!current || !target || (snapshot.selection && !previous)) return stale;
+      for (const path of paths) {
+        // A partial restore may have left either side unchanged. A third
+        // version is somebody's new work, and Undo must leave it alone.
+        if (current.get(path) === target.get(path)) continue;
+        if (previous && current.get(path) !== previous.get(path)) return stale;
+        changes[key].push(path);
+      }
+    }
+    // Staging a child implicitly removes a conflicting staged ancestor,
+    // even when the working directory already contains the child.
+    if (changes.index.some((path) => path.includes("/"))) {
+      const indexed = await this.#run(
+        [...git, "ls-files", "-z"],
+        signal,
+        undefined,
+        executionPolicy,
+      );
+      if (indexed.exitCode !== 0) return stale;
+      const names = new Set(splitNulPaths(indexed.stdout).map((path) => path.toLowerCase()));
+      if (changes.index.some((path) => indexedAncestors(path.toLowerCase(), names).length > 0))
+        return stale;
+    }
+    for (const path of paths) {
+      const parts = path.split("/");
+      let parent = checkoutRoot;
+      let exists = true;
+      for (const [index, part] of parts.entries()) {
+        parent = join(parent, part);
+        try {
+          const stat = await lstat(parent);
+          if (index === parts.length - 1 ? !stat.isFile() : !stat.isDirectory()) return stale;
+        } catch (error) {
+          if (!isRecord(error) || error.code !== "ENOENT") return stale;
+          exists = false;
+          break;
+        }
+      }
+      // An existing file missing from the fresh scratch index is ignored.
+      if (exists !== entries.get(expected.worktree)?.has(path)) return stale;
+    }
+    const clean = await this.#run(
+      [...git, "diff-files", "--quiet", "--no-ext-diff", "--", ...paths],
+      signal,
+      environment,
+      executionPolicy,
+    );
+    if (clean.exitCode !== 0) return stale;
+    for (const key of ["index", "worktree"] as const) {
+      if (changes[key].length === 0) continue;
+      const result = await this.#run(
+        [
+          ...git,
+          "restore",
+          "--source=" + snapshot[key],
+          key === "index" ? "--staged" : "--worktree",
+          "--pathspec-from-file=-",
+          "--pathspec-file-nul",
+        ],
+        signal,
+        key === "index" ? undefined : environment,
+        executionPolicy,
+        changes[key].join("\0") + "\0",
+      );
+      if (result.exitCode !== 0) return failedMutation(result.stderr);
+    }
+    return { status: "applied" };
   }
 
   /**
