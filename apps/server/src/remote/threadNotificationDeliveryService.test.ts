@@ -500,6 +500,48 @@ describe("ordinary-thread notifications", () => {
     expect(JSON.stringify(receipts())).not.toContain("reused");
   });
 
+  it("keeps a replacement follow through replay until the last phone finishes its delay", async () => {
+    const pending: Array<() => void> = [];
+    // Observing a second ask normally replaces the first one's pending check.
+    let observed = 0;
+    const { register, registrations, service, receipts } = host({
+      schedule: (run) => pending.push(run),
+      observeCommittedEvent: () => {
+        const occurrence = ++observed;
+        return () => observed === occurrence;
+      },
+    });
+    register(phone);
+    register(tablet);
+    const device = { hostId, deviceId: tablet };
+    const first = facts.codeQuestion("reused");
+    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    service.onCommittedAppend(first);
+    await service.flush();
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    service.onCommittedAppend(first);
+    await service.flush();
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+    expect(pending).toHaveLength(2);
+    pending.shift()?.();
+    await service.flush();
+    service.onCommittedAppend(first);
+    await service.flush();
+    expect(observed).toBe(1);
+    pending.shift()?.();
+    await service.flush();
+    expect(receipts()).toMatchObject([{ deviceId: phone }]);
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+
+    service.onCommittedAppend(facts.codeQuestion("reused", undefined, 6));
+    await service.flush();
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    for (const run of pending) run();
+    await service.flush();
+    expect(receipts()).toHaveLength(3);
+  });
+
   it("waits off the delivery queue, consumes the matching follow and leaves its replacement alone", async () => {
     const pending: Array<() => void> = [];
     const { register, registrations, service, receipts } = host({

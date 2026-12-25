@@ -75,6 +75,8 @@ interface NotificationThread {
 }
 
 interface RequestArrival {
+  readonly key: string;
+  readonly delayed: Set<PushTokenRecord>;
   readonly thread: NotificationThread;
   readonly eligible: ReadonlySet<PushTokenRecord>;
   readonly deadline: number;
@@ -441,6 +443,10 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
   }
 }
 
+function notificationKey(observed: ThreadNotificationFact): string {
+  return remotePushDedupeKey({ ...observed, runId: observed.questionKey ?? observed.runId });
+}
+
 function receiptAggregateId(destination: PushTokenRecord, dedupeKey: string): string {
   const bytes = createHash("sha256")
     .update(`remote-push-delivery:${destination.hostId}:${destination.deviceId}:${dedupeKey}`)
@@ -484,6 +490,8 @@ export class ThreadNotificationDeliveryService {
   readonly #schedule: (run: () => void, delayMs: number) => void;
   // A task update can describe work that hasn't finished yet.
   readonly #heldTaskUpdates = new Set<string>();
+  // A replay can arrive before the first device has written its receipt.
+  readonly #pendingRequests = new Set<string>();
   readonly #grouped = new Map<
     string,
     Map<string, Pick<ThreadNotificationFact, "threadId" | "taskUpdate">>
@@ -522,8 +530,11 @@ export class ThreadNotificationDeliveryService {
   /** The single entry point `journal.subscribeCommitted` feeds. */
   onCommittedAppend(append: { readonly events: ReadonlyArray<CommittedFact> }): void {
     for (const event of append.events) {
-      const requestPending = this.#observeCommittedEvent(event);
       const observed = threadNotificationFactOf(event) ?? failedCheck(event);
+      // Re-observing an ask would replace the original pending check and
+      // let the same event consume a second one-time follow.
+      if (observed?.input && this.#pendingRequests.has(notificationKey(observed))) continue;
+      const requestPending = this.#observeCommittedEvent(event);
       if (!observed) continue;
       if (observed.input) {
         if (requestPending) this.#enqueue({ ...observed, requestPending });
@@ -616,12 +627,16 @@ export class ThreadNotificationDeliveryService {
     // that arrived during quiet hours or with the phone's switch off.
     let arrival: RequestArrival | undefined;
     if (observed.requestPending) {
+      const key = notificationKey(observed);
+      if (this.#pendingRequests.has(key)) return;
       try {
         const now = this.#clock();
         const thread = this.#readThread(observed.threadId);
         if (!thread) return;
         const available = this.#transport.providerDelivery() === "available";
         arrival = {
+          key,
+          delayed: new Set(),
           thread,
           deadline: Date.parse(now) + REQUEST_DELAY_MS,
           eligible: new Set(
@@ -633,6 +648,7 @@ export class ThreadNotificationDeliveryService {
             ),
           ),
         };
+        this.#pendingRequests.add(key);
       } catch {
         this.#report("A thread notification request could not be checked.");
         return;
@@ -716,8 +732,12 @@ export class ThreadNotificationDeliveryService {
   ): Promise<void> {
     const thread = arrival?.thread ?? this.#readThread(observed.threadId);
     if (thread === undefined) return;
-    for (const listed of devices) {
-      await this.#notifyDevice(observed, thread, listed, arrival);
+    try {
+      for (const listed of devices) {
+        await this.#notifyDevice(observed, thread, listed, arrival);
+      }
+    } finally {
+      if (arrival && !arrival.delayed.size) this.#pendingRequests.delete(arrival.key);
     }
   }
 
@@ -753,10 +773,7 @@ export class ThreadNotificationDeliveryService {
     if (!follow && observed.taskUpdate) return;
     // A new follow can match another check run on the same commit. Ordinary
     // alerts keep their event identity across registration changes and replay.
-    const key = remotePushDedupeKey({
-      ...observed,
-      runId: observed.questionKey ?? observed.runId,
-    });
+    const key = notificationKey(observed);
     const receiptId = receiptAggregateId(
       destination,
       observed.taskUpdate ? `task:${destination.updatedAt}:${key}` : key,
@@ -797,8 +814,13 @@ export class ThreadNotificationDeliveryService {
       this.#schedule(() => {
         this.#queue = this.#queue
           .then(release)
+          .finally(() => {
+            arrival.delayed.delete(listed);
+            if (!arrival.delayed.size) this.#pendingRequests.delete(arrival.key);
+          })
           .catch(() => this.#report("A delayed thread notification could not be checked."));
       }, remaining);
+      arrival.delayed.add(listed);
       return;
     }
     if (this.#transport.providerDelivery() !== "available") return;
