@@ -199,7 +199,7 @@ jobs:
       (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'ios-acceptance')
     name: Exercise the offline demo on an owned iOS Simulator
     runs-on: macos-26
-    # One build and three scenarios; a slow runner needs most of it.
+    # One build and five scenarios; a slow runner needs most of it.
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4

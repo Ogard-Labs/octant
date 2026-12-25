@@ -4335,6 +4335,7 @@ describe("Code board route", () => {
       for (const fields of [
         { windowId },
         { execute: true },
+        { resolution: { threadId, parent: "a".repeat(40), attempt: 2, favor: "ours" } },
         { authorization: { kind: "full-access" } },
         { sources: selection.sources.slice(1) },
         { sources: Array(7).fill(selection.sources[0]) },

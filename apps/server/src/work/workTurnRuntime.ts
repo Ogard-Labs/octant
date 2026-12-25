@@ -78,11 +78,8 @@ import { recordedToolSet, type TurnToolEffects } from "../toolEffects/toolEffect
 import { heldTurnContext } from "../providers/heldTurnContext";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import {
-  isTerminalTurnEvent,
-  subscribeThenSend,
-  waitForTurnStop,
-} from "../providers/providerEventDelivery";
+import { isTerminalTurnEvent } from "../providers/providerEventDelivery";
+import { makeTurnInterrupt, TurnBoundary } from "../providers/turnBoundary";
 import { TurnCompactions, type AutomaticCompactionSighting } from "../context/automaticCompaction";
 import {
   NO_RUNTIME_OUTSIDE_CONTENT_MARKS,
@@ -365,7 +362,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
     string,
     {
       readonly kill: () => Promise<boolean>;
-      readonly interrupt: () => Effect.Effect<void, ProviderFailure>;
+      readonly interrupt: Effect.Effect<void>;
     }
   >();
 
@@ -451,28 +448,31 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       const idle = await Effect.runPromise(
         makeIdleTimeout(idleLimitMs, this.#providerToolCallPauseLimitMs()),
       );
-      const execution = Effect.scoped(
-        this.#execute(input, idle, meter, { strict, idleLimitMs, stallAction }).pipe(
-          Effect.catch((error) => Effect.succeed<WorkTurnRuntimeOutcome>(failureOutcome(error))),
-        ),
-      ).pipe(Effect.map((outcome): LifecycleResult => ({ kind: "outcome", outcome })));
-      const abortBoundary = waitForTurnStop(input.signal).pipe(
-        Effect.flatMap(() => {
-          const owned = this.#forceStops.get(String(input.command.requestId));
-          return owned === undefined
-            ? Effect.void
-            : owned.interrupt().pipe(Effect.catch(() => Effect.void));
+      const boundary = new TurnBoundary(input.signal);
+      const result = await Effect.runPromise(
+        boundary.run({
+          execution: this.#execute(input, idle, meter, { strict, boundary }).pipe(
+            Effect.catch((error) => Effect.succeed<WorkTurnRuntimeOutcome>(failureOutcome(error))),
+          ),
+          expired: idle.expired,
+          stallAction,
+          onStall: () =>
+            Effect.sync(() => {
+              if (idleLimitMs === null) return;
+              input.onStallNoticed?.({
+                kind: "turn-stall-noticed",
+                idleMs: idleLimitMs,
+                occurredAt: decodeTimestamp(input.clock?.() ?? new Date().toISOString()),
+              });
+            }),
+          interrupt: (reason) => {
+            // Shared-process sessions use bounded cleanup in the finalizer.
+            // An owned process stays available for Force stop until it answers.
+            const owned = this.#forceStops.get(String(input.command.requestId));
+            return reason === "timeout" || owned === undefined ? Effect.void : owned.interrupt;
+          },
         }),
-        Effect.as<LifecycleResult>({ kind: "cancelled" }),
       );
-      const boundary =
-        stallAction === "stop"
-          ? Effect.raceFirst(
-              abortBoundary,
-              idle.expired.pipe(Effect.as<LifecycleResult>({ kind: "timeout" })),
-            )
-          : abortBoundary;
-      const result = await Effect.runPromise(Effect.raceFirst(execution, boundary));
       if (result.kind === "cancelled") return { kind: "cancelled" };
       if (result.kind === "timeout") {
         return {
@@ -496,8 +496,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
     meter: WorkTurnMeter,
     guard: {
       readonly strict: boolean;
-      readonly idleLimitMs: number | null;
-      readonly stallAction: "notice" | "stop";
+      readonly boundary: TurnBoundary;
     },
   ): Effect.Effect<WorkTurnRuntimeOutcome, ProviderFailure, Scope.Scope> {
     const cleanupTimeoutMs = this.#cleanupTimeoutMs;
@@ -517,23 +516,6 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       const shareEventLoop = makeEventLoopShare();
       let loopState = INITIAL_TURN_LOOP_STATE;
       const loopStopped = yield* Deferred.make<void>();
-      if (guard.stallAction === "notice" && guard.idleLimitMs !== null) {
-        const noticedIdleMs = guard.idleLimitMs;
-        yield* Effect.forkScoped(
-          idle.expired.pipe(
-            Effect.tap(() =>
-              Effect.sync(() => {
-                input.onStallNoticed?.({
-                  kind: "turn-stall-noticed",
-                  idleMs: noticedIdleMs,
-                  occurredAt: decodeTimestamp(clock()),
-                });
-              }),
-            ),
-            Effect.catch(() => Effect.void),
-          ),
-        );
-      }
       const outsideContentMarks = input.outsideContentMarks ?? NO_RUNTIME_OUTSIDE_CONTENT_MARKS;
       // An earlier turn's read that could not be marked is still in the
       // session this turn would resume.
@@ -690,10 +672,12 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
         providerInstanceId: input.command.authority.providerInstanceId,
         takesSteeredResults: input.harnessAutoReviewEnabled !== true,
       });
+      let ownedStopRequested = false;
+      const interrupt = yield* makeTurnInterrupt(connection, input.providerSessionId);
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
-          if (!reachedTerminalEvent) {
-            yield* boundedCleanup(connection.interrupt(input.providerSessionId), cleanupTimeoutMs);
+          if (!reachedTerminalEvent && !ownedStopRequested) {
+            yield* boundedCleanup(interrupt, cleanupTimeoutMs);
           }
           yield* boundedCleanup(connection.stop(input.providerSessionId), cleanupTimeoutMs);
         }),
@@ -737,7 +721,10 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                 Effect.catch(() => Effect.succeed(false)),
               ),
             ),
-          interrupt: () => connection.interrupt(input.providerSessionId),
+          interrupt: Effect.suspend(() => {
+            ownedStopRequested = true;
+            return interrupt;
+          }),
         });
       if (input.onSessionReady !== undefined) {
         yield* Effect.try({
@@ -750,7 +737,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       }
 
       if (input.signal.aborted) {
-        yield* connection.interrupt(input.providerSessionId).pipe(Effect.catch(() => Effect.void));
+        yield* interrupt;
         return { kind: "cancelled" };
       }
       let handledEvents = 0;
@@ -773,7 +760,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       };
       const answeredToolRequests = new AnsweredRequests();
       const compactions = new TurnCompactions();
-      const events = yield* subscribeThenSend({
+      const events = yield* guard.boundary.subscribeThenSend({
         connection,
         consume: (runtimeEvents) =>
           runtimeEvents.pipe(
@@ -900,9 +887,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                     };
                     if (loopCheck.loop.kind === "stop") {
                       input.onLoopStopped?.(notice);
-                      yield* connection
-                        .interrupt(input.providerSessionId)
-                        .pipe(Effect.catch(() => Effect.void));
+                      yield* interrupt;
                       yield* Deferred.succeed(loopStopped, undefined);
                       return;
                     }
@@ -984,9 +969,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                     };
                     if (loopCheck.loop.kind === "stop") {
                       input.onLoopStopped?.(notice);
-                      yield* connection
-                        .interrupt(input.providerSessionId)
-                        .pipe(Effect.catch(() => Effect.void));
+                      yield* interrupt;
                       yield* Deferred.succeed(loopStopped, undefined);
                       return;
                     }
@@ -1222,6 +1205,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                   return;
                 }
                 if (isTerminalTurnEvent(event)) {
+                  yield* guard.boundary.acceptTerminal;
                   terminal = event;
                   const closed = turnTiming.closeReasoningAt(event.occurredAt);
                   if (closed !== undefined) input.onReasoningMs?.(closed);
@@ -1328,6 +1312,8 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
         };
       }
       reachedTerminalEvent = terminal !== undefined;
+      if (terminal?.kind === "interrupted" && guard.boundary.stopRequested)
+        return { kind: "cancelled" };
       const outcome = outcomeFromEvents(terminal, response);
       const prediction = input.prediction;
       if (outcome.kind !== "completed" || outcome.outputLimited || prediction === undefined)
@@ -1339,11 +1325,6 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
     });
   }
 }
-
-type LifecycleResult =
-  | { readonly kind: "outcome"; readonly outcome: WorkTurnRuntimeOutcome }
-  | { readonly kind: "cancelled" }
-  | { readonly kind: "timeout" };
 
 function boundedCleanup<E, R>(
   effect: Effect.Effect<void, E, R>,

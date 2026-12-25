@@ -90,6 +90,40 @@ describe("database recovery", () => {
     connection.close();
   });
 
+  it("returns only exceptions to the host during the full aggregate walk", () => {
+    const connection = openConnection();
+    try {
+      const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
+      const journal = createJournal(connection, projections);
+      appendTwo(journal);
+      let transferred = 0;
+      const observed: SqliteConnection = {
+        ...connection,
+        prepare(sql) {
+          const statement = connection.prepare(sql);
+          if (!/\b(?:event_journal|aggregate_heads)\b/i.test(sql)) return statement;
+          return {
+            get: (...parameters) => statement.get(...parameters),
+            run: (...parameters) => statement.run(...parameters),
+            all(...parameters) {
+              const rows = statement.all(...parameters);
+              transferred += rows.length;
+              return rows;
+            },
+          };
+        },
+      };
+      const input = { connection: observed, journal, projections };
+      expect(verifyDatabase(input).valid).toBe(true);
+      expect(transferred).toBe(0);
+      connection.prepare("DELETE FROM aggregate_heads").run();
+      expect(verifyDatabase(input).valid).toBe(false);
+      expect(transferred).toBe(1);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("returns valid for a consistent store after PRAGMA integrity_check", () => {
     const connection = openConnection();
     const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
@@ -229,6 +263,23 @@ describe("database recovery", () => {
       aggregateCount: 1,
       state: "invalid",
     });
+    expect(verifyDatabase({ connection, journal, projections }).issues).toEqual([
+      {
+        kind: "aggregate-version-gap",
+        aggregateType: "fixture",
+        expectedVersion: 2,
+        actualVersion: 3,
+      },
+      {
+        kind: "aggregate-head-mismatch",
+        aggregateType: "fixture",
+        journalVersion: 3,
+        journalSequence: 2,
+        headVersion: null,
+        headSequence: null,
+      },
+      { kind: "aggregate-head-orphan", aggregateType: "orphan" },
+    ]);
     connection.close();
   });
 

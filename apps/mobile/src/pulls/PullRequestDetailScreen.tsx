@@ -65,6 +65,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
+import { KeyboardScroll } from "../ui/KeyboardScroll";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { pullRequestStateInk, STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
 import { SegmentedControl } from "../ui/SegmentedControl";
@@ -1960,13 +1961,10 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           title={numberLabel}
         />
       )}
-      <ScrollView
+      <KeyboardScroll
         key={tab}
         {...(tab === "changes" || tab === "conversation" ? pageScroll : {})}
-        automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.content}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             onRefresh={() => void loadAll(true)}
@@ -3326,7 +3324,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             view={guideView}
           />
         ) : null}
-      </ScrollView>
+      </KeyboardScroll>
       <BottomSheet
         visible={reviewPreview !== undefined}
         onClose={() => setReviewPreview(undefined)}

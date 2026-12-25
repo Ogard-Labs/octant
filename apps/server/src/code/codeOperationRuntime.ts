@@ -326,6 +326,7 @@ import {
   type CodeTurnEvent,
   type CodeTurnOutcome,
   type CodeTurnRunnerOptions,
+  type CodeTurnSession,
 } from "./codeTurnRunner";
 import {
   carriedSentContext,
@@ -4673,7 +4674,7 @@ interface ActiveTurn {
   readonly providerQuestionnaires: Map<string, Questionnaire>;
   /** Questions the native harness asked on this turn; answered by the host, not the provider. */
   readonly harnessQuestions: Set<string>;
-  connection?: ProviderConnection;
+  providerSession?: CodeTurnSession;
   cursor: number;
   firstMessageJournaled?: boolean;
   /** Streamed text of one channel not yet journaled; see `#bufferDelta`. */
@@ -6674,7 +6675,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               : "That question asks for a secret. Answer it in its thread.",
         },
       };
-    if (active.connection === undefined) {
+    if (active.providerSession === undefined) {
       return turnState("failed", { category: "failed", message: APPROVAL_SESSION_GONE_MESSAGE });
     }
     const questionnaire = active.providerQuestionnaires.get(input.requestId);
@@ -6703,7 +6704,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active.providerQuestionnaires.delete(input.requestId);
     try {
       await Effect.runPromise(
-        active.connection.answerUserInput({
+        active.providerSession.connection.answerUserInput({
           sessionId: active.sessionId as never,
           requestId: input.requestId,
           answer: input.response,
@@ -6829,7 +6830,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     this.#observeTurnTiming(active, event);
     const shield = this.#options.shield;
     const requestId = event.requestId;
-    if (requestId === undefined || active.connection === undefined) {
+    if (requestId === undefined || active.providerSession === undefined) {
       if (
         event.levelChange?.kind === "exit-plan" &&
         event.levelChange.structuredPlan !== undefined
@@ -6839,7 +6840,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#persistNormalized(active, event);
       return;
     }
-    const connection = active.connection;
+    const connection = active.providerSession.connection;
     // A runtime that has not yet answered a Stop can keep working and ask for
     // more. The person asked for the turn to end, so nothing new is put to
     // them; the request is declined and the turn waits for the runtime.
@@ -6910,7 +6911,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const summary = event.text ?? "Provider approval requested.";
     let call: ReturnType<NonNullable<ProviderConnection["approvalCall"]>>;
     try {
-      call = active.connection.approvalCall?.({
+      call = connection.approvalCall?.({
         sessionId: active.sessionId as never,
         requestId,
       });
@@ -6958,7 +6959,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // call to the person after repeated denials.
     try {
       await Effect.runPromise(
-        active.connection.answerApproval({
+        connection.answerApproval({
           sessionId: active.sessionId as never,
           requestId,
           approved: decision.verdict === "allow",
@@ -7785,7 +7786,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           }),
           get action() {
             try {
-              return active.connection?.approvalCall?.({
+              return active.providerSession?.connection.approvalCall?.({
                 sessionId: decodeProviderSessionId(active.sessionId),
                 requestId: callback,
               })?.ownerAction;
@@ -7923,10 +7924,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     if (active === undefined || providerRequestId === undefined)
       return this.#settleDeadTurnRequest(input.thread, "approval", String(input.approvalId));
-    if (active.connection === undefined)
+    if (active.providerSession === undefined)
       return turnState("failed", { category: "failed", message: APPROVAL_SESSION_GONE_MESSAGE });
     if (input.decision === "approved" && turnPosture === "plan") return refusedInPlan;
-    const connection = active.connection;
+    const connection = active.providerSession.connection;
     // The provider session was opened with the persistence the turn started
     // with. After the person changed it, an allow is delivered for this one
     // call, so nothing is remembered beyond what either setting allows. An
@@ -8113,7 +8114,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       readonly finishTool?: (outcome: PlanApprovalOutcome) => void;
     },
   ) {
-    const connection = active.connection;
+    const session = active.providerSession;
+    const connection = session?.connection;
     if (
       asked.finishTool === undefined &&
       (connection === undefined || providerRequestId === undefined)
@@ -8303,11 +8305,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     this.#revokeBrowserGrants(active);
     this.#persistRuntimeWork(active, "interrupted");
     active.abort.abort();
-    if (connection !== undefined) {
-      await Effect.runPromise(
-        connection.interrupt(active.sessionId as never).pipe(Effect.catch(() => Effect.void)),
-      );
-    }
+    if (session !== undefined) await Effect.runPromise(session.interrupt);
     return turnState("interrupted");
   }
 
@@ -8727,7 +8725,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active === undefined ||
       String(active.operationId) !== String(input.turnOperationId) ||
       !active.abort.signal.aborted ||
-      active.connection?.forceStop === undefined
+      active.providerSession?.settling === true ||
+      active.providerSession?.connection.forceStop === undefined
     )
       return turnState("failed", {
         category: "failed",
@@ -8735,7 +8734,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           "Only this host's exact stopped attempt on a supported runtime can be force-stopped.",
       });
     this.#journalTurnStopRequested(active, input.stopRequestedBy, input.stopRequestedAs);
-    const connection = active.connection;
+    const connection = active.providerSession.connection;
     const kill = connection.forceStop;
     if (kill === undefined) return turnState("failed");
     try {
@@ -8777,6 +8776,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         category: "failed",
         message: "That turn has already ended, so Stop left the turn running now alone.",
       });
+    if (active.providerSession?.settling === true) {
+      return turnState("failed", {
+        category: "failed",
+        message: "That turn has already ended.",
+      });
+    }
     this.#journalTurnStopRequested(active, input.stopRequestedBy, input.stopRequestedAs);
     const lostText = this.#flushBeforeStop(active);
     if (lostText !== undefined) {
@@ -8788,12 +8793,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     this.#revokeBrowserGrants(active);
     this.#persistRuntimeWork(active, "interrupted");
     active.abort.abort();
-    const connection = active.connection;
-    if (connection !== undefined) {
+    const session = active.providerSession;
+    if (session !== undefined) {
       const confirmed = await settlesWithin(
-        Effect.runPromise(
-          connection.interrupt(active.sessionId as never).pipe(Effect.catch(() => Effect.void)),
-        ),
+        Effect.runPromise(session.interrupt),
         this.#options.stopConfirmationMs ?? STOP_CONFIRMATION_MS,
       );
       // A Stop is only a request, and the caller hears back within the bound.
@@ -8808,7 +8811,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...turnState("interrupted", {
             category: "failed",
             message:
-              connection.forceStop === undefined
+              session.connection.forceStop === undefined
                 ? STOP_UNCONFIRMED_MESSAGE
                 : `${STOP_UNCONFIRMED_MESSAGE} Force stop can end it.`,
           }),
@@ -8845,15 +8848,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           // turn's operation record is left as a crash leaves it.
         }
         active.abort.abort();
-        if (active.connection === undefined) return;
-        await Effect.runPromise(
-          active.connection
-            .interrupt(active.sessionId as never)
-            .pipe(Effect.catch(() => Effect.void)),
-        );
-        await Effect.runPromise(
-          active.connection.stop(active.sessionId as never).pipe(Effect.catch(() => Effect.void)),
-        );
+        const session = active.providerSession;
+        if (session === undefined) return;
+        await Effect.runPromise(session.interrupt);
+        await Effect.runPromise(session.stop.pipe(Effect.ignore));
       }),
     );
   }
@@ -9844,33 +9842,28 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               // The posture is the runner's, read from the values its session
               // start uses; it is the host's, never the driver's.
               const { credentialPosture, ...driverInput } = acquireInput;
-              return (
-                keeper === undefined
-                  ? active.driver.acquire(driverInput)
-                  : keeper.acquire(
-                      codeSessionKey(active.thread.id),
-                      JSON.stringify([
-                        String(active.thread.providerInstanceId),
-                        acquireInput.projectRoot,
-                        acquireInput.extraFolders ?? [],
-                        acquireInput.permissionPersistence,
-                        // A kept runtime holds the folder it started with, so
-                        // a change (Leave no trace marked) starts a new one.
-                        acquireInput.runtimeScratch ?? null,
-                      ]),
-                      active.driver.acquire(driverInput),
-                      active.sessionTerms,
-                      credentialPosture,
-                      active.runtimeTurn,
-                    )
-              ).pipe(
-                Effect.tap((connection) =>
-                  Effect.sync(() => {
-                    active.connection = connection;
-                  }),
-                ),
-              );
+              return keeper === undefined
+                ? active.driver.acquire(driverInput)
+                : keeper.acquire(
+                    codeSessionKey(active.thread.id),
+                    JSON.stringify([
+                      String(active.thread.providerInstanceId),
+                      acquireInput.projectRoot,
+                      acquireInput.extraFolders ?? [],
+                      acquireInput.permissionPersistence,
+                      // A kept runtime holds the folder it started with, so
+                      // a change (Leave no trace marked) starts a new one.
+                      acquireInput.runtimeScratch ?? null,
+                    ]),
+                    active.driver.acquire(driverInput),
+                    active.sessionTerms,
+                    credentialPosture,
+                    active.runtimeTurn,
+                  );
             },
+          },
+          onProviderAcquired: (session) => {
+            active.providerSession = session;
           },
           ...(this.#options.outsideContentMarks === undefined
             ? {}

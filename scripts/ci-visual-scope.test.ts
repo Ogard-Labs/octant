@@ -1,9 +1,9 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { visualShots } from "../apps/web/src/visualCheck/sceneList";
 import { selectVisualScope } from "./ci-scope";
-import { baselineShards } from "./ci-visual-scope";
 
 describe("rendered checks", () => {
   it("exercises paired Canvas independently of the screen comparisons", () => {
@@ -16,6 +16,13 @@ describe("rendered checks", () => {
       "apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts",
       "apps/server/src/canvas/canvasDesignPage.ts",
       "apps/server/src/browser/hostChromium.ts",
+      "apps/server/src/browser/hostChromium.smoke.ts",
+      "scripts/smoke-packaged-chromium.ts",
+      "scripts/package-desktop.ts",
+      "scripts/verify-headless-build.ts",
+      "apps/server/package.json",
+      "package.json",
+      "bun.lock",
       "packages/client-runtime/src/connectorAppCalls.ts",
       "packages/contracts/src/connectorApps.ts",
       "packages/domain/src/canvasHtmlImport.ts",
@@ -42,56 +49,21 @@ describe("rendered checks", () => {
     );
   });
 
-  it("compares just the owning shards when only known pictures change", () => {
-    const files = [
-      "apps/web/visual-baselines/new-thread-dark-1280.png",
-      "apps/web/visual-baselines/new-thread-light-760.png",
-    ];
-    expect(selectVisualScope(files)).toMatchObject({ draw: true, baselineOnly: true });
-    const shards = baselineShards(files);
-    expect(shards).toHaveLength(2);
-    const compared = shards.flatMap((index) =>
-      visualShots({ index, count: 10 }).map((shot) => shot.name),
-    );
-    expect(compared).toEqual(
-      expect.arrayContaining(["new-thread-dark-1280", "new-thread-light-760"]),
-    );
-  });
-
-  it("checks every shard if the diff is uncertain, a picture is unknown or another input changes", () => {
-    const picture = "apps/web/visual-baselines/new-thread-dark-1280.png";
-    for (const files of [
-      [],
-      [picture, "apps/web/visual-baselines/unrecognized.png"],
-      [picture, "apps/web/src/styles.css"],
-      [picture, "packages/theme/src/color.ts"],
-      [picture, "apps/web/src/visualCheck/sceneList.ts"],
-      [picture, "packages/client-runtime/src/canvasClient.ts"],
-    ]) {
-      expect(selectVisualScope(files).draw).toBe(true);
-      expect(baselineShards(files)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    }
-  });
-
-  it("draws every shard when a picture changes alongside a renderer input", () => {
+  it("draws the screens for a scene, the design rules and the theme", () => {
     for (const file of [
       "apps/web/src/visualCheck/fixture.ts",
+      "apps/web/src/visualCheck/chosenPictures.test-support.ts",
       "DESIGN.md",
       "packages/theme/src/theme.ts",
       "packages/contracts/src/theme.ts",
     ]) {
-      expect(selectVisualScope([file])).toMatchObject({ draw: true, baselineOnly: false });
-      expect(
-        selectVisualScope([file, "apps/web/visual-baselines/new-thread-dark-1280.png"])
-          .baselineOnly,
-      ).toBe(false);
+      expect(selectVisualScope([file]).draw, file).toBe(true);
     }
   });
 
   it("runs both suites on uncertain diffs and changes to their shared plan", () => {
     for (const files of [
       [],
-      ["scripts/ci-visual-scope.ts"],
       ["scripts/ci-scope.ts"],
       [".github/workflows/ci-scope.yml"],
       [".github/workflows/visual-check.yml"],
@@ -118,6 +90,66 @@ describe("required Visual check", () => {
       "!cancelled() && github.event.pull_request.draft != true && inputs.suite != 'paired'",
     );
   });
+
+  it("gives a manual run, which compares nothing, a check name of its own", () => {
+    expect(job).toContain(
+      "name: ${{ github.event_name == 'workflow_dispatch' && 'Visual check (manual)' || 'Visual check' }}",
+    );
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "compares a pull request with its merge commit’s first parent, and refuses any other checkout",
+    () => {
+      const step = workflow.split("- name: Check out the base beside it\n")[1] ?? "";
+      const script = step.match(/ run: \|\n((?: {10}.*\n)+)/)?.[1] ?? "";
+      expect(script).not.toBe("");
+      const temp = mkdtempSync(join(tmpdir(), "octant-visual-"));
+      const [cwd, bin, base] = ["checkout", "bin", "base"].map((name) => join(temp, name));
+      if (!cwd || !bin || !base) throw new Error("Missing fixture folders");
+      const git = (...args: string[]) =>
+        execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+      const commit = (path: string) => {
+        writeFileSync(join(cwd, path), path);
+        git("add", path);
+        git("commit", "-qm", path);
+        return git("rev-parse", "HEAD");
+      };
+      try {
+        mkdirSync(cwd);
+        mkdirSync(bin);
+        // The step installs the base's dependencies, which this fixture has none of.
+        writeFileSync(join(bin, "bun"), "#!/bin/sh\n", { mode: 0o755 });
+        git("init", "-q", "-b", "main");
+        git("config", "user.email", "fixture@example.test");
+        git("config", "user.name", "CI fixture");
+        git("config", "commit.gpgsign", "false");
+        const start = commit("README.md");
+        git("switch", "-qc", "topic");
+        const head = commit("screen.ts");
+        git("switch", "-q", "main");
+        const main = commit("unrelated.ts");
+        git("merge", "--no-ff", "-qm", "check", "topic");
+        const checkOut = (HEAD_SHA: string) =>
+          spawnSync("bash", ["-e", "-c", script], {
+            cwd,
+            env: {
+              ...process.env,
+              PATH: `${bin}:${process.env.PATH ?? ""}`,
+              RUNNER_TEMP: temp,
+              GITHUB_ENV: join(temp, "env"),
+              HEAD_SHA,
+            },
+          }).status;
+        expect(checkOut(start)).toBe(1);
+        expect(existsSync(base)).toBe(false);
+        expect(checkOut(head)).toBe(0);
+        expect(git("-C", base, "rev-parse", "HEAD")).toBe(main);
+        expect(readFileSync(join(temp, "env"), "utf8")).toBe(`OCTANT_VISUAL_BASE=${base}\n`);
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
+    },
+  );
 
   it.skipIf(process.platform === "win32")(
     "accepts only the results planned by the selector",

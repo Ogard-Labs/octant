@@ -46,6 +46,7 @@ type Structure = NonNullable<Extract<PreviewChunk["payload"], { kind: "document"
 export interface ParsedDocument {
   readonly blocks: readonly string[];
   readonly structure: ReadonlyMap<number, Structure>;
+  readonly textBytes: number;
   readonly structuredBytes: number;
   readonly truncated: boolean;
 }
@@ -317,7 +318,7 @@ export function parseDocument(
       },
     });
     if (!bodySeen) return undefined;
-    return { blocks, structure, structuredBytes: textBytes + structureBytes, truncated };
+    return { blocks, structure, textBytes, structuredBytes: textBytes + structureBytes, truncated };
   } catch {
     return undefined;
   }

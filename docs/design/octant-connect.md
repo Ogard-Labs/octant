@@ -883,6 +883,8 @@ own clock.
   lists the computers, each with a way to take it off the phone. The phone's key
   and a sign-in that waits are in protected storage, because the app locks while
   the person reads their mail or is in the browser; it opens again where it was.
+  An address or email address that was only typed is kept in memory for the same
+  return. Opening the keyboard leaves a step's question in view.
   Accepting others, signing a computer out, ways to sign in, profile and
   thread settings sync and signing out everywhere are on a computer.
 - **A computer without a window** uses `octant connect`: `sign-in <address>`

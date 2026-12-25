@@ -12,7 +12,7 @@ import {
   type BranchIntegrationSourceObservation,
 } from "@octant/domain";
 import type { CodeFileRootResolution } from "./codeService";
-import type { GitObservationPort } from "./gitObservationPort";
+import type { GitConflictResolution, GitObservationPort } from "./gitObservationPort";
 
 type Root = Pick<CodeFileRootResolution, "rootPath" | "rootIdentity" | "current">;
 
@@ -136,12 +136,22 @@ export async function previewBoardBranches(
   return result.kind === "checked" ? result.preview : result;
 }
 
+/** An offline review choice. Neither the Board query nor merge evidence supplies it. */
+interface ResolutionReview {
+  readonly threadId: CodeThread["id"];
+  readonly parent: string;
+  readonly attempt: number;
+  readonly favor: GitConflictResolution["favor"];
+}
+
 /** Keep the verified trees with the host recheck, outside the Board response. */
 export async function reviewBoardBranches(
   query: CodeBranchPreviewQuery,
   access: BoardBranchAccess,
+  choice?: ResolutionReview,
 ): Promise<BranchIntegrationRecheck> {
   const { projectId, baseBranch, sources, acceptanceCriteria } = query;
+  const resolution = choice && { ...choice };
   const { git, signal } = access;
   if (!access.current() || signal.aborted) return refused(unavailable);
   if (!access.canAccessProject())
@@ -255,6 +265,20 @@ export async function reviewBoardBranches(
   if (!root || !current()) return refused(unavailable);
   const review = preflightBranchIntegration(facts, facts);
   if (review.kind === "refused") return reviewRefusal(review);
+  const resolutionStep =
+    review.sources.findIndex((source) => source.threadId === resolution?.threadId) + 1;
+  if (
+    resolution &&
+    (!resolutionStep ||
+      (resolution.favor !== "ours" && resolution.favor !== "theirs") ||
+      !Number.isSafeInteger(resolution.attempt) ||
+      resolution.attempt < 1 ||
+      typeof resolution.parent !== "string" ||
+      resolution.parent.length !== review.base.commit.length ||
+      !/^[a-f0-9]+$/.test(resolution.parent) ||
+      /^0+$/.test(resolution.parent))
+  )
+    return refused("Review the conflict and its parent again.");
   const selection = checksum([
     access.windowId,
     review,
@@ -268,6 +292,9 @@ export async function reviewBoardBranches(
       checkout.kind,
       checkout.kind === "managed-worktree" ? checkout.ownershipReceiptId : null,
     ]),
+    ...(resolution
+      ? [[resolutionStep, resolution.parent, resolution.attempt, resolution.favor]]
+      : []),
   ]);
   if (query.expectedRevision !== undefined && !query.expectedRevision.startsWith(selection)) {
     return refused(
@@ -279,6 +306,7 @@ export async function reviewBoardBranches(
     review.base.commit,
     review.sources.map((source) => source.commit),
     signal,
+    ...(resolution ? [{ step: resolutionStep, favor: resolution.favor }] : []),
   );
   if (!current()) return refused(unavailable);
   if (!ordered || (ordered.kind === "conflict" && !review.sources[ordered.step - 1]))
@@ -294,6 +322,14 @@ export async function reviewBoardBranches(
   }
   if (ordered.kind === "conflict")
     return refused("This branch conflicts with the base or an earlier source.", ordered.step);
+  if (
+    resolution
+      ? ordered.kind !== "resolved" ||
+        ordered.resolution?.step !== resolutionStep ||
+        ordered.resolution.favor !== resolution.favor
+      : ordered.kind !== "checked"
+  )
+    return refused("Git could not confirm the reviewed conflict.");
   const plan = reviewBranchIntegrationOrder(checked, ordered.steps);
   if (plan.kind === "refused") return reviewRefusal(plan);
   const revision =
@@ -309,9 +345,21 @@ export async function reviewBoardBranches(
     ]);
   if (query.expectedRevision !== undefined && query.expectedRevision !== revision)
     return refused("The simulated branch order changed. Preview the current branches again.");
+  const trees = new Map(plan.trees);
+  if (resolution) {
+    const result = trees.get(resolution.threadId);
+    if (!result) return refused("Git could not verify the resolved tree.", resolutionStep);
+    trees.set(resolution.threadId, {
+      kind: "resolution",
+      revision,
+      tree: result.tree,
+      parent: resolution.parent,
+      attempt: resolution.attempt,
+    });
+  }
   return {
     kind: "checked",
-    trees: plan.trees,
+    trees,
     preview: {
       kind: "preview",
       revision,

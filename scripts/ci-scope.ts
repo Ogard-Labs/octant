@@ -83,8 +83,6 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
       jobs.add("server");
     if (path === "docs/design/provider-confinement.md") jobs.add("server-process");
     if (/^(docs\/|[^/]+\.md$|\.coderabbit\.yaml$)/.test(path)) continue;
-    // The rendered check is the only consumer of committed screenshots.
-    if (/^apps\/web\/visual-baselines\/[^/]+\.png$/.test(path)) continue;
     // The static job always measures these budgets and checks module wiring.
     if (
       [
@@ -174,8 +172,6 @@ function nodeCompatibilityInput(path: string): boolean {
   );
 }
 
-export const allShards: ReadonlyArray<number> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-
 function isUnitTest(path: string): boolean {
   // The visual runner is itself a .test.ts file. Native probes and shared
   // fixtures can also feed the package or the scenes directly.
@@ -193,7 +189,6 @@ export function selectVisualScope(files: ReadonlyArray<string>) {
         ".github/workflows/visual-check.yml",
         ".github/workflows/ci-scope.yml",
         "scripts/ci-scope.ts",
-        "scripts/ci-visual-scope.ts",
       ].includes(path),
     );
   const draw =
@@ -216,16 +211,20 @@ export function selectVisualScope(files: ReadonlyArray<string>) {
           path,
         ) ||
         path === "apps/server/src/browser/hostChromium.ts" ||
+        path === "apps/server/src/browser/hostChromium.smoke.ts" ||
+        path === "scripts/smoke-packaged-chromium.ts" ||
+        path === "scripts/package-desktop.ts" ||
+        path === "scripts/verify-headless-build.ts" ||
+        path === "apps/server/package.json" ||
+        path === "package.json" ||
+        path === "bun.lock" ||
         path === "packages/client-runtime/src/connectorAppCalls.ts" ||
         path === "packages/contracts/src/connectorApps.ts" ||
         path === "packages/domain/src/canvasHtmlImport.ts" ||
         path === "packages/domain/src/canvasNetworkPolicy.ts" ||
         path === "packages/client-runtime/src/canvasClient.ts",
     );
-  const baselineOnly =
-    files.length > 0 &&
-    files.every((path) => /^apps\/web\/visual-baselines\/[^/]+\.png$/.test(path));
-  return { draw, paired, baselineOnly };
+  return { draw, paired };
 }
 
 function windowsPackageInput(path: string): boolean {
@@ -351,15 +350,14 @@ if (import.meta.main) {
   const output = process.env.GITHUB_OUTPUT;
   if (!output) throw new Error("Missing GitHub step output path");
   const plan = selectCiScope(ciChangedPaths(root, process.env));
-  const redraw = process.env.DESIGN_CHANGE === "true";
   const outputs = {
     jobs: plan.jobs,
     filters: plan.filters,
     macos: plan.macos,
     node_suites: plan.nodeSuites,
-    draw: process.env.GITHUB_EVENT_NAME !== "merge_group" && (plan.draw || redraw),
-    baseline_only: plan.baselineOnly && !redraw,
-    visual_shards: allShards,
+    draw:
+      process.env.GITHUB_EVENT_NAME !== "merge_group" &&
+      (plan.draw || process.env.DESIGN_CHANGE === "true"),
     paired: process.env.GITHUB_EVENT_NAME === "pull_request" && plan.paired,
     windows: plan.windows,
     native: plan.native,

@@ -32,7 +32,8 @@ export interface NewDeviceAlertRouteDependencies {
  * `GET /api/new-device-alerts`: every device connected to this host is told
  * when a new device joins, with its name and private address (maintainer
  * decision, 2026-11-19). Unlike the person's own reads, a hub guest is admitted
- * too: telling more devices is the point, and the read changes nothing. An
+ * too: telling more devices is the point, and the read changes nothing. The new
+ * device itself is told of the others and not of its own joining. An
  * agent grant is no device and is refused. Remove stays with a window on this
  * host and an owner device with an unlock, on their own routes.
  */
@@ -56,6 +57,7 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
       return refuse(405, "New-device alerts take a plain GET.", origin);
     }
     let removesHere: boolean;
+    let asking: string | undefined;
     try {
       const { principal } = authenticateRoutePrincipal({
         request,
@@ -66,6 +68,7 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
         return refuse(403, "New-device alerts are for devices, not agent grants.", origin);
       }
       removesHere = principalActsAsHostPerson(principal);
+      if (principal.kind === "remote-device") asking = principal.deviceId;
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return refuse(401, "New-device alert read is unauthorized.", origin);
@@ -78,10 +81,9 @@ export function createNewDeviceAlertRouteHandler(dependencies: NewDeviceAlertRou
           kind: "hub-member",
           ...alert,
         })),
-        ...(dependencies.pairedAlerts?.() ?? []).map((alert) => ({
-          kind: "paired-device",
-          ...alert,
-        })),
+        ...(dependencies.pairedAlerts?.() ?? [])
+          .filter((alert) => alert.deviceId !== asking)
+          .map((alert) => ({ kind: "paired-device", ...alert })),
       ],
       removesHere,
     });

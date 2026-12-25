@@ -70,12 +70,11 @@ export interface WindowSize {
   readonly height: number;
 }
 
-/** A pixel differs when any colour channel is off by more than this. */
+/** A pixel clearly differs when any colour channel is off by more than this. */
 export const CHANNEL_TOLERANCE = 24;
 
 /**
- * The ground scenes' tolerance. Their baselines are drawn on the same CI
- * runner that checks them, and two runs of the same ground differ by at most
+ * The ground scenes' tolerance. Two runs of the same ground differ by at most
  * 1 per channel, so 6 leaves room for that and still sees a faint field go.
  */
 export const GROUND_TOLERANCE = 6;
@@ -617,38 +616,24 @@ export const FULL = { width: 1600, height: 1000 } as const;
 /**
  * Scenes that are measured for layout faults and never pictured: every
  * Settings page, opened with no host behind it, loaded once and measured wide
- * and then narrow. Pictures of them all would add four baselines a page for
- * looks the Settings scenes above already hold. What no picture held was a
- * page wider than its window: Permissions scrolled about 2,000px sideways
- * (2026-12-17).
+ * and then narrow. Pictures of them all would add four a page for looks the
+ * Settings scenes above already hold. What no picture held was a page wider
+ * than its window: Permissions scrolled about 2,000px sideways (2026-12-17).
  */
 export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = SETTINGS_PAGES.map((page) => ({
   id: `${SETTINGS_PAGE_SCENE}${page}`,
   measureAt: [NARROW],
 }));
 
-export type UpdateMode = "off" | "changed" | "all";
-
-/**
- * Whether the visual check writes baselines. Only the exact words turn it on:
- * CI passes an empty string on a run that must compare, and an empty string
- * (or anything else) once wrote baselines and let a changed screen pass.
- */
-export function updateMode(value: string | undefined): UpdateMode {
-  if (value === "1") return "changed";
-  if (value === "all") return "all";
-  return "off";
-}
-
-/** One drawing the check makes: a scene, in one scheme, at one window size. */
+/** One drawing the check makes: a scene, in one theme, at one window size. */
 export interface VisualShot {
   readonly name: string;
   readonly scene: string;
   readonly scheme: "light" | "dark";
   readonly size: WindowSize;
-  /** How far a colour channel may move before a pixel counts as changed. */
+  /** How far a colour channel may move before a pixel clearly differs. */
   readonly tolerance: number;
-  /** Whether the drawing is compared with a baseline, or only measured. */
+  /** Whether the drawing is compared with the base's, or only measured. */
   readonly picture: boolean;
   /** Whether it is drawn with motion as a person has it, not reduced. */
   readonly motion: boolean;
@@ -656,35 +641,34 @@ export interface VisualShot {
   readonly measureAt: ReadonlyArray<WindowSize>;
 }
 
-/** One of the equal parts the check's pictures are split into, counted from 1. */
+/** One of the equal parts a run's drawings are split into, counted from 1. */
 export interface VisualShard {
   readonly index: number;
   readonly count: number;
 }
 
 /**
- * Which part of the pictures this run draws, from `OCTANT_VISUAL_SHARD`
- * ("1/2"). Anything else draws them all: a typo must never leave pictures
+ * Which part of the drawings this run makes, from `OCTANT_VISUAL_SHARD`
+ * ("1/2"). Anything else makes them all: a typo must never leave pictures
  * unchecked by quietly drawing none.
  */
-export function visualShard(value: string | undefined): VisualShard | undefined {
+export function visualShard(value: string | undefined): VisualShard {
   const match = /^(\d+)\/(\d+)$/.exec(value ?? "");
-  if (match === null) return undefined;
-  const index = Number(match[1]);
-  const count = Number(match[2]);
-  return count >= 1 && index >= 1 && index <= count ? { index, count } : undefined;
+  const index = Number(match?.[1]);
+  const count = Number(match?.[2]);
+  return count >= 1 && index >= 1 && index <= count ? { index, count } : { index: 1, count: 1 };
 }
 
-/**
- * Every drawing the check makes, each picture with the tolerance it is
- * compared at; with a shard, every count-th drawing starting at its index, so
- * the shards together make each exactly once. The measured scenes come last
- * and in one scheme: a page is as wide in light as in dark.
- */
-export function visualShots(shard?: VisualShard): ReadonlyArray<VisualShot> {
+/** Every count-th item from the shard's own on, so the shards together take each exactly once. */
+export function inShard<T>(items: ReadonlyArray<T>, shard: VisualShard): ReadonlyArray<T> {
+  return items.filter((_, position) => position % shard.count === shard.index - 1);
+}
+
+/** Every picture these scenes can be drawn as: in both themes, at each width a scene takes. */
+export function picturesOf(scenes: ReadonlyArray<SceneMeta>): ReadonlyArray<VisualShot> {
   const sizesOf = (scene: SceneMeta) =>
     scene.full === true ? [FULL] : [WIDE, ...(scene.narrow === true ? [NARROW] : [])];
-  const pictures = SCENE_LIST.flatMap((scene) =>
+  return scenes.flatMap((scene) =>
     (["light", "dark"] as const).flatMap((scheme) =>
       sizesOf(scene).map((size, position) => ({
         name: `${scene.id}-${scheme}-${String(size.width)}`,
@@ -699,6 +683,15 @@ export function visualShots(shard?: VisualShard): ReadonlyArray<VisualShot> {
       })),
     ),
   );
+}
+
+/**
+ * The drawings the check makes: every scene's pictures, or only those `chosen`
+ * names, and in both cases the measured scenes, last and in one theme: a page
+ * is as wide in light as in dark.
+ */
+export function visualShots(chosen?: ReadonlyArray<string>): ReadonlyArray<VisualShot> {
+  const pictures = picturesOf(SCENE_LIST);
   const measured = MEASURED_SCENES.map((scene) => ({
     name: `${scene.id}-dark-${String(WIDE.width)}`,
     scene: scene.id,
@@ -709,8 +702,8 @@ export function visualShots(shard?: VisualShard): ReadonlyArray<VisualShot> {
     motion: false,
     measureAt: scene.measureAt ?? [],
   }));
-  const all: ReadonlyArray<VisualShot> = [...pictures, ...measured];
-  return shard === undefined
-    ? all
-    : all.filter((_, position) => position % shard.count === shard.index - 1);
+  return [
+    ...(chosen === undefined ? pictures : pictures.filter((shot) => chosen.includes(shot.name))),
+    ...measured,
+  ];
 }

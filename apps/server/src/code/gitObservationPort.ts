@@ -24,6 +24,12 @@ export interface GitStatusEntry {
   readonly worktree: string;
 }
 
+/** Host-only rehearsal of one choice for conflicting hunks at one step. */
+export interface GitConflictResolution {
+  readonly step: number;
+  readonly favor: "ours" | "theirs";
+}
+
 /**
  * A checkout that has no commits yet still has a HEAD: it points at a branch
  * that does not exist. That branch has a name but no object, so an unborn head
@@ -1323,14 +1329,22 @@ export class GitObservationPort {
     base: string,
     commits: ReadonlyArray<string>,
     signal: AbortSignal,
-    mode: "ordered" | "pair" = "ordered",
+    mode: "ordered" | "pair" | GitConflictResolution = "ordered",
   ) {
+    const resolution = typeof mode === "object" ? { ...mode } : undefined;
+    const validId = (oid: string | undefined): oid is string =>
+      !!oid && oid.length === base.length && OBJECT_ID_PATTERN.test(oid) && !/^0+$/.test(oid);
     if (
       signal.aborted ||
       (mode === "pair" && commits.length !== 2) ||
+      (resolution &&
+        (!Number.isInteger(resolution.step) ||
+          resolution.step < 1 ||
+          resolution.step > commits.length ||
+          (resolution.favor !== "ours" && resolution.favor !== "theirs"))) ||
       commits.length < 2 ||
       commits.length > 6 ||
-      ![base, ...commits].every((oid) => OBJECT_ID_PATTERN.test(oid))
+      ![base, ...commits].every(validId)
     )
       return undefined;
     return this.#withQuarantine(root, signal, async (quarantine) => {
@@ -1343,7 +1357,7 @@ export class GitObservationPort {
       const mergeBase = async (a: string, b: string) => {
         const result = await run("merge-base", a, b);
         const oid = result.stdout.trim();
-        return result.exitCode === 0 && OBJECT_ID_PATTERN.test(oid) ? oid : undefined;
+        return result.exitCode === 0 && validId(oid) ? oid : undefined;
       };
       // A selected ancestor already in the base is not a dependency. Check both
       // directions so a reversed stack still names the prerequisite step.
@@ -1378,35 +1392,50 @@ export class GitObservationPort {
                 commit === source || dependencies[prior]?.has(commits.indexOf(source) + 1),
             );
         if (included) {
+          if (resolution?.step === step) return undefined;
           steps.push({ state: "included", commit: source, dependsOn });
           continue;
         }
         // Step one already checks the first source alone. Step two can only
         // implicate the pair if the other source also fits the original base.
         const pair = mode === "pair";
-        const merge = (onto: string) =>
+        const resolving = resolution?.step === step;
+        const merge = (onto: string, favor?: GitConflictResolution["favor"]) =>
           run(
             "merge-tree",
             "--write-tree",
-            ...(pair ? ["--name-only", "-z", "--no-messages"] : []),
+            ...(favor ? [favor === "ours" ? "-Xours" : "-Xtheirs"] : []),
+            ...(pair || resolving ? ["--name-only", "-z", "--no-messages"] : []),
             "--end-of-options",
             onto,
             source,
           );
         if (pair && step === 2) {
           const alone = await merge(base);
-          if (alone.exitCode !== 0 || !OBJECT_ID_PATTERN.test(alone.stdout.split("\0")[0] ?? ""))
-            return undefined;
+          if (alone.exitCode !== 0 || !validId(alone.stdout.split("\0")[0])) return undefined;
         }
-        const merged = await merge(tip);
-        const [tree, ...names] = merged.stdout.split(pair ? "\0" : "\n");
-        if (!tree || !OBJECT_ID_PATTERN.test(tree)) return undefined;
+        let merged = await merge(tip);
+        if (resolving) {
+          // First reproduce the conflict without a preference. Never carry a
+          // choice into a clean step or a different conflict further along.
+          const [conflictedTree, ...paths] = merged.stdout.split("\0");
+          if (
+            merged.exitCode !== 1 ||
+            !validId(conflictedTree) ||
+            paths.pop() !== "" ||
+            !paths.some(Boolean)
+          )
+            return undefined;
+          merged = await merge(tip, resolution.favor);
+        }
+        const [tree, ...names] = merged.stdout.split(pair || resolving ? "\0" : "\n");
+        if (!validId(tree)) return undefined;
         if (merged.exitCode === 1) {
           if (!pair) return { kind: "conflict" as const, step };
           if (step !== 2 || names.pop() !== "") return undefined;
           return { kind: "conflict" as const, step, paths: names.filter(Boolean) };
         }
-        if (merged.exitCode !== 0) return undefined;
+        if (merged.exitCode !== 0 || (resolving && merged.stdout !== tree + "\0")) return undefined;
         steps.push({ state: "clean", commit: source, tree, dependsOn });
         if (step === commits.length) continue;
         // Preserve both parents for the next merge-base calculation, including stacked branches.
@@ -1427,9 +1456,11 @@ export class GitObservationPort {
           "Branch preview",
         );
         tip = parent.stdout.trim();
-        if (parent.exitCode !== 0 || !OBJECT_ID_PATTERN.test(tip)) return undefined;
+        if (parent.exitCode !== 0 || !validId(tip)) return undefined;
       }
-      return { kind: "checked" as const, steps };
+      return resolution
+        ? { kind: "resolved" as const, resolution, steps }
+        : { kind: "checked" as const, steps };
     });
   }
 

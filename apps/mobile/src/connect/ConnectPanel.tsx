@@ -19,6 +19,7 @@ import { SkeletonRows } from "../ui/SkeletonRows";
 import { messageTime } from "../ui/turnTime";
 import { ConnectAcceptance, ConnectArrival } from "./ConnectAcceptance";
 import { ConnectSignIn } from "./ConnectSignIn";
+import { dropSignInDraft } from "./signInDraft";
 import { askSignOutHere } from "./signOutHere";
 import { useConnectStatus } from "./useConnectStatus";
 import { refusalWords, useStep } from "./useStep";
@@ -76,6 +77,10 @@ export function ConnectPanel(props: ConnectPanelProps) {
   useEffect(() => {
     if (onTheWay) setArriving(true);
   }, [onTheWay]);
+  const isSignedIn = inNow !== undefined;
+  useEffect(() => {
+    if (isSignedIn) dropSignInDraft(connect);
+  }, [connect, isSignedIn]);
   if (status === undefined) return <SkeletonRows plain rows={2} />;
   if (problem !== undefined) {
     return (
