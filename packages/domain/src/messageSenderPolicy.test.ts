@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MessageSender, MessageSenderKind } from "@octant/contracts/message-sender";
 import {
   copiedMessageSender,
+  copiedTurnSender,
   HOST_CARRIED_ON,
   messageFirstWords,
   messageSenderAfterEdit,
@@ -80,6 +81,12 @@ describe("a sender's own words", () => {
     expect(sharedMessageWords(note, "Note:\n\nLook")).toBe("Look");
     expect(sharedMessageWords({ kind: "wake", confirmedByPerson: true }, "Blue.")).toBe("Blue.");
   });
+});
+
+it("a copy reads a delivered result as a turn Octant started, and never overrules a recorded sender", () => {
+  expect(copiedTurnSender({})).toBeUndefined();
+  expect(copiedTurnSender({ delivery: { kind: "agent-result" } })).toEqual({ kind: "wake" });
+  expect(copiedTurnSender({ sender, delivery: { kind: "agent-result" } })).toBe(sender);
 });
 
 it("marks as outside content only what another agent wrote", () => {

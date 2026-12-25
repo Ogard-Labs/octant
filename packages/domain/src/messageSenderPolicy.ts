@@ -107,6 +107,18 @@ export function sharedMessageWords(sender: MessageSender, prompt: string): strin
 }
 
 /**
+ * Who started a turn, for a copy that leaves the person's own page. What an
+ * agent or a side task hands back arrives as a turn the host starts by itself,
+ * marked as a delivery and not with a sender, so there it reads as a wake.
+ */
+export function copiedTurnSender(turn: {
+  readonly sender?: MessageSender | undefined;
+  readonly delivery?: unknown;
+}): MessageSender | undefined {
+  return turn.sender ?? (turn.delivery === undefined ? undefined : { kind: "wake" });
+}
+
+/**
  * Whether another agent wrote the words, which the transcript marks as outside
  * content. A routine carries the instructions the person set up. A wake is
  * Octant's own sentence, or a note the thread's agent left itself, unless it

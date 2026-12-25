@@ -57,6 +57,7 @@ import {
 } from "@octant/contracts";
 import { browserCaptureExportAttachments, generatedImageExportAttachments } from "@octant/domain";
 import {
+  copiedTurnSender,
   HOST_CARRIED_ON,
   readableMessageSender,
   sharedMessageWords,
@@ -479,7 +480,7 @@ export class ThreadExportService {
       } else {
         entries.push({
           role: "user",
-          ...write(turn.sender, user.body),
+          ...write(copiedTurnSender(turn), user.body),
           occurredAt: turn.createdAt,
           status: "completed",
         });
@@ -581,7 +582,7 @@ export class ThreadExportService {
       if (turn.transcript.length === 0) {
         entries.push({
           role: "user",
-          ...write(turn.sender, turn.prompt),
+          ...write(copiedTurnSender(turn), turn.prompt),
           occurredAt: turn.acceptedAt,
           status: "completed",
         });
@@ -601,7 +602,9 @@ export class ThreadExportService {
       for (const line of turn.transcript) {
         entries.push({
           role: line.role,
-          ...(line.role === "user" ? write(turn.sender, line.text) : { text: line.text }),
+          ...(line.role === "user"
+            ? write(copiedTurnSender(turn), line.text)
+            : { text: line.text }),
           occurredAt: line.role === "user" ? turn.acceptedAt : turn.updatedAt,
           status: transcriptStatus(line.status ?? turn.status, false),
         });
@@ -766,7 +769,7 @@ export class ThreadExportService {
       else {
         entries.push({
           role: "user",
-          ...write(turn.sender, prompt),
+          ...write(copiedTurnSender(turn), prompt),
           occurredAt: turn.startedAt,
           status: "completed",
         });

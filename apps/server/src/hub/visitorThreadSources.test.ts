@@ -126,7 +126,7 @@ describe("a Work thread as a visitor reads it", () => {
   it("never shows another sender's message as the owner's, nor the frame that names its thread", () => {
     const words = "Use the totals from March.";
     const prompt = `Message from thread "Private budget" (aaaaaaaa-0000-4000-8000-000000000001):\n\n${words}`;
-    const readFrom = (sender: MessageSender) =>
+    const readFrom = (from: { readonly sender: MessageSender } | { readonly delivery: object }) =>
       visitorThreadSource(
         unusedConnection,
         () => ({}),
@@ -136,7 +136,7 @@ describe("a Work thread as a visitor reads it", () => {
               requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
               turnId: "turn-1",
               status: "completed",
-              sender,
+              ...from,
               transcript: [
                 { role: "user", text: prompt },
                 { role: "assistant", text: "Done." },
@@ -148,7 +148,7 @@ describe("a Work thread as a visitor reads it", () => {
     const start = prompt.indexOf(words);
 
     expect(
-      readFrom({ kind: "thread", textAt: { start, end: start + words.length } }),
+      readFrom({ sender: { kind: "thread", textAt: { start, end: start + words.length } } }),
     ).toMatchObject({
       messages: [
         { role: "agent", text: `Another thread:\n${words}` },
@@ -157,10 +157,12 @@ describe("a Work thread as a visitor reads it", () => {
     });
     // A turn Octant started holds the host's own sentence, which can name a
     // thread or an account, whether or not a mailbox message's words are gone.
+    // One that brings an agent's result is such a turn, and has no sender.
     for (const wake of [
-      { kind: "wake", textNotKept: true },
-      { kind: "wake" },
-    ] satisfies ReadonlyArray<MessageSender>)
+      { sender: { kind: "wake", textNotKept: true } },
+      { sender: { kind: "wake" } },
+      { delivery: { kind: "agent-result" } },
+    ] satisfies ReadonlyArray<Parameters<typeof readFrom>[0]>)
       expect(readFrom(wake)).toMatchObject({
         messages: [{ role: "agent", text: "Octant:\nCarried this thread on." }, { text: "Done." }],
       });

@@ -25,6 +25,7 @@ import {
 } from "@octant/contracts";
 import { activeChatTurns, parkedStopReleased } from "@octant/domain";
 import {
+  copiedTurnSender,
   MESSAGE_SENDER_KIND_LABELS,
   sharedMessageWords,
   steeredMessageSender,
@@ -203,7 +204,7 @@ function readWork(work: WorkVisitorThreads | undefined, threadId: string): Visit
       .map(
         (entry): Message =>
           entry.role === "user"
-            ? asked(entry.text, turn.sender)
+            ? asked(entry.text, copiedTurnSender(turn))
             : { role: "agent", text: entry.text },
       );
   });
@@ -279,7 +280,8 @@ function readCode(
       SELECT search.operation_id, search.content_role,
         CASE search.content_role WHEN 'user' THEN coalesce(prompt.body_text, '')
           ELSE ${codeTranscriptText("search", "body_text")} END AS body_text,
-        work.state AS turn_state, json_extract(started.payload_json, '$.event.sender') AS sender
+        work.state AS turn_state, json_extract(started.payload_json, '$.event.sender') AS sender,
+        json_type(started.payload_json, '$.event.delivery') AS delivery
       FROM code_transcript_search_projection AS search
       LEFT JOIN code_runtime_projection AS work
         ON work.runtime_work_id = search.operation_id
@@ -301,6 +303,7 @@ function readCode(
     readonly body_text: string;
     readonly turn_state: CodeRuntimeWorkState | null;
     readonly sender: string | null;
+    readonly delivery: string | null;
   }>;
   const turnActivity = activity(id);
   const running = turnActivity.executing === true || turnActivity.awaitingInput === true;
@@ -327,7 +330,7 @@ function readCode(
       const sender =
         typeof row.sender === "string" ? decodeMessageSender(JSON.parse(row.sender)) : undefined;
       return [
-        asked(row.body_text, sender),
+        asked(row.body_text, copiedTurnSender({ sender, delivery: row.delivery ?? undefined })),
         ...threadMessagesSteeredInto(steered, row.operation_id).map((message) =>
           asked(message.body, steeredMessageSender(message)),
         ),
@@ -372,7 +375,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
   const lastStopReleased = parkedStopReleased(view.thread, lastAttemptId);
   for (const turn of turns) {
     const prompt = textOf(String(turn.userMessageRef.contentId), "user");
-    if (prompt !== undefined) messages.push(asked(prompt, turn.sender));
+    if (prompt !== undefined) messages.push(asked(prompt, copiedTurnSender(turn)));
     const latest = turn.attempts.at(-1);
     const reply = (latest?.responseRefs ?? [])
       .map((ref) => textOf(String(ref.contentId), "assistant"))

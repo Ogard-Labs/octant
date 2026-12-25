@@ -6527,8 +6527,12 @@ export class ChatService {
             ? {}
             : { sideChatSourceReceipt: prepared.sideChatSourceReceipt }),
           userMessageRef,
-          // The answer is the person's; the words that carry it are Octant's.
-          sender: { kind: "wake", confirmedByPerson: true },
+          // The words that carry the answer are Octant's. The answer is the
+          // person's only when they gave it; an outside agent can answer too.
+          sender:
+            initiator === "user" && context?.fromOutsideAgent !== true
+              ? { kind: "wake", confirmedByPerson: true }
+              : { kind: "wake" },
           trackerMentions: findTrackerMentions(continuationPrompt),
           sequence,
           expectedVersion: command.expectedVersion,

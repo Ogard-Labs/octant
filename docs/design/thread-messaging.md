@@ -803,7 +803,9 @@ maintainer decision, 2026-12-23). The transcript draws it
   [visitor link](hub-and-spokes.md#visitor-links) opens name only the kind,
   never the thread, the computer or the routine. A message Octant sent by itself
   holds the host's sentence, not a sender's words, and that sentence can name
-  another thread, an account or a check. A shared snapshot and a visitor's page
+  another thread, an account or a check. A turn that brings an agent's result, a
+  side task's report or an agent's question counts as one of these in every
+  copy. A shared snapshot and a visitor's page
   say "Carried this thread on." in its place, unless the person asked for it. An
   export, which is the person's own file, keeps the sentence, except the one for
   a mailbox message, whose text the host never kept. The provider that writes a
@@ -827,7 +829,7 @@ maintainer decision, 2026-12-23). The transcript draws it
 - **After a restart** the turn that carries on, and the one that brings the
   person's answer to a Chat question asked before it, are Octant's, marked as
   confirmed by the person: they asked for it, and the words round the answer
-  are not theirs.
+  are not theirs. An answer an outside agent gave carries no such mark.
 
 Rationale: the same framed text can be typed by hand, so reading a sender from
 the text can show a person's words as an agent's. The host's record therefore

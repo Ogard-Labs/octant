@@ -732,10 +732,12 @@ describe("ThreadExportService", () => {
   it("a shared snapshot says of a turn Octant started only that it carried the thread on", async () => {
     const asked = "Octant started this turn because the usage limit on Client account was reached.";
     const left = "Octant started this turn because thread 8f2c left you a message.";
+    const result = "A subagent has finished in Client account.";
     const fixture = workFixture();
     const turns = [
       { prompt: asked, sender: { kind: "wake" } },
       { prompt: left, sender: { kind: "wake", threadId: "8f2c", textNotKept: true } },
+      { prompt: result, delivery: { kind: "agent-result" } },
     ].map((fields) => ({
       ...fixture.turns[0],
       ...fields,
@@ -745,13 +747,19 @@ describe("ThreadExportService", () => {
     const request = { mode: "work", threadId: workThreadId };
     const snapshot = await exports.shareSnapshot(windowId as never, request);
     expect(JSON.stringify(snapshot)).not.toMatch(/Client account|8f2c/u);
-    expect(JSON.stringify(snapshot).match(/Carried this thread on\./gu)).toHaveLength(2);
+    expect(JSON.stringify(snapshot).match(/Carried this thread on\./gu)).toHaveLength(3);
     // The person's own file keeps the sentence, but names no other thread.
     const outcome = await exports.exportThread(windowId as never, "local-window", request);
     if (outcome.kind !== "exported") throw new Error(outcome.reason);
     expect(outcome.bundle.transcript.entries.map((entry) => entry.text)).toEqual([
       asked,
       "Carried this thread on.",
+      result,
+    ]);
+    expect(outcome.bundle.transcript.entries.map((entry) => entry.sender)).toEqual([
+      "wake",
+      "wake",
+      "wake",
     ]);
   });
 
