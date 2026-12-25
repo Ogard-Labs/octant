@@ -2,6 +2,7 @@ import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { HUB_GRANT_ITEMS, type HubGrantItem } from "@octant/contracts";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import {
   SettingRow,
   SettingsFactList,
@@ -450,7 +451,13 @@ export function HubSettingsSection({
     await ownerUnlock?.ownerUnlockForgetKey().catch(() => undefined);
   }, [ownerUnlock]);
   const [state, setState] = useState<StatusState>({ kind: "loading" });
-  const [message, setMessage] = useState<string>();
+  const display = useSettingsDisplay();
+  // Reapply masking at render time, including replies received after the display changed.
+  const [feedback, setMessage] = useState<
+    string | { readonly text: string; readonly masked: string }
+  >();
+  const message =
+    typeof feedback === "object" ? (display.enabled ? feedback.masked : feedback.text) : feedback;
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<ReadonlyArray<RemotePendingPairingRequest>>([]);
   const [removing, setRemoving] = useState<Member>();
@@ -567,13 +574,16 @@ export function HubSettingsSection({
       const reply = await request(operation, body);
       if (reply.status === 200 && field(reply.body, "status") === expected) return reply;
       const kind = field(reply.body, "kind");
-      setMessage(
+      const text =
         typeof kind === "string" && refusals[kind] !== undefined
           ? refusals[kind]
-          : refusalText(reply, failure),
-      );
+          : refusalText(reply, failure);
+      setMessage({ text, masked: "That action could not be completed." });
     } catch (error) {
-      setMessage(failureMessage(error, failure));
+      setMessage({
+        text: failureMessage(error, failure),
+        masked: "That action could not be completed.",
+      });
     } finally {
       setBusy(false);
     }
@@ -601,7 +611,8 @@ export function HubSettingsSection({
       "removed",
       "Octant could not remove that member.",
     );
-    if (reply !== undefined) setMessage(`Removed ${member.name}.`);
+    if (reply !== undefined)
+      setMessage({ text: `Removed ${member.name}.`, masked: "Removed the member." });
     await refresh();
   };
 
@@ -620,8 +631,26 @@ export function HubSettingsSection({
   };
 
   const heldStandbyOrder = status?.standbyOrder ?? [];
+  // Use one identity for the alert, any hold, the roster and an open removal.
+  const memberLabel = useNumberedNames(
+    [
+      ...(status?.alerts ?? []),
+      ...(status?.link?.alerts ?? []),
+      ...(status?.link?.heldMembers ?? []),
+      ...(status?.members ?? []),
+      ...(status?.link?.roster ?? []),
+      ...(status?.signIn?.targets ?? []),
+      ...(removing ? [removing] : []),
+    ].map(({ memberId }) => memberId),
+    (number) => `Member ${number}`,
+  );
+  const memberName = (member: Pick<Member, "memberId" | "name">) =>
+    memberLabel(member.memberId, member.name);
   const nameOf = (memberId: string) =>
-    status?.members.find((member) => member.memberId === memberId)?.name ?? memberId;
+    memberLabel(
+      memberId,
+      status?.members.find((member) => member.memberId === memberId)?.name ?? memberId,
+    );
 
   const saveStandbyOrder = async () => {
     const reply = await act(
@@ -754,9 +783,10 @@ export function HubSettingsSection({
       SIGN_IN_REFUSAL_COPY,
     );
     if (reply !== undefined) {
-      setMessage(
-        `Asked ${member.name} to sign in to its ${signInKindLabel(kind)}. Its person decides, and finishes the sign-in on that computer.`,
-      );
+      setMessage({
+        text: `Asked ${member.name} to sign in to its ${signInKindLabel(kind)}. Its person decides, and finishes the sign-in on that computer.`,
+        masked: "Asked the computer to sign in.",
+      });
     }
     await refresh();
   };
@@ -956,7 +986,8 @@ export function HubSettingsSection({
       "confirmed",
       "Octant could not confirm that member.",
     );
-    if (reply !== undefined) setMessage(`Confirmed ${name}.`);
+    if (reply !== undefined)
+      setMessage({ text: `Confirmed ${name}.`, masked: "Confirmed the member." });
     await refresh();
   };
 
@@ -968,13 +999,13 @@ export function HubSettingsSection({
       "Octant could not settle that alert.",
     );
     if (reply !== undefined) {
-      setMessage(
+      const result = (name: string) =>
         how === "dismiss"
-          ? `Dismissed the alert about ${alert.name}.`
+          ? `Dismissed the alert about ${name}.`
           : hubOn
-            ? `Removed ${alert.name} from this hub.`
-            : `Removed ${alert.name} from this computer. Check the hub too.`,
-      );
+            ? `Removed ${name} from this hub.`
+            : `Removed ${name} from this computer. Check the hub too.`;
+      setMessage({ text: result(alert.name), masked: result("the member") });
     }
     await refresh();
   };
@@ -1117,7 +1148,7 @@ export function HubSettingsSection({
     askingMemberId === member.memberId ? (
       SIGN_IN_KINDS.map((entry) => (
         <OctantButton
-          aria-label={`Ask ${member.name} to sign in to its ${entry.label}`}
+          aria-label={`Ask ${memberName(member)} to sign in to its ${entry.label}`}
           disabled={busy}
           key={entry.kind}
           onClick={() => void askToSignIn(member, entry.kind)}
@@ -1130,7 +1161,7 @@ export function HubSettingsSection({
       ))
     ) : (
       <OctantButton
-        aria-label={`Ask ${member.name} to sign in`}
+        aria-label={`Ask ${memberName(member)} to sign in`}
         disabled={busy}
         onClick={() => setAskingMemberId(member.memberId)}
         size="sm"
@@ -1307,9 +1338,9 @@ export function HubSettingsSection({
           <ul aria-label="Ask another computer to sign in" className="setgroup">
             {targets.map((target) => (
               <li className="setrow" key={target.memberId}>
-                <span className="setrow-label">{target.name}</span>
+                <span className="setrow-label">{memberName(target)}</span>
                 <p className="setrow-hint">
-                  Finish signing in on {target.name}
+                  Finish signing in on {memberName(target)}
                   {signInResults(target.memberId)}
                 </p>
                 <div className="setrow-control">
@@ -1469,6 +1500,7 @@ export function HubSettingsSection({
         <SettingsSection title="New members">
           <NewMemberAlertsList
             alerts={status.alerts}
+            memberName={memberName}
             busy={busy}
             onDismiss={(alert) => void settleAlert(alert, "dismiss")}
             onRemove={(alert) => void settleAlert(alert, "remove")}
@@ -1485,7 +1517,7 @@ export function HubSettingsSection({
             <ul aria-label="Hub members" className="setgroup">
               {status.members.map((member) => (
                 <li className="setrow" key={member.memberId}>
-                  <span className="setrow-label">{member.name}</span>
+                  <span className="setrow-label">{memberName(member)}</span>
                   <p className="setrow-hint">
                     {member.role}
                     {member.owner ? " · owner" : ""}
@@ -1497,7 +1529,7 @@ export function HubSettingsSection({
                         ? null
                         : signInButtons(member)}
                       <OctantButton
-                        aria-label={`Remove ${member.name}`}
+                        aria-label={`Remove ${memberName(member)}`}
                         onClick={() => setRemoving(member)}
                         ref={removing?.memberId === member.memberId ? removeOpener : undefined}
                         size="sm"
@@ -1512,15 +1544,15 @@ export function HubSettingsSection({
               ))}
             </ul>
           )}
-          <OctantDialogPresence>
+          <OctantDialogPresence key={String(display.enabled)}>
             {removing === undefined ? null : (
               <OctantConfirmDialog
                 destructive
-                confirmLabel={`Remove ${removing.name}`}
+                confirmLabel={`Remove ${memberName(removing)}`}
                 onCancel={() => setRemoving(undefined)}
                 onConfirm={() => void removeMember(removing)}
                 restoreFocus={removeOpener}
-                title={`Remove ${removing.name} from this hub?`}
+                title={`Remove ${memberName(removing)} from this hub?`}
               >
                 It loses its place in the roster. Every other member drops what it held for it at
                 the next roster. It can join again with a new code.
@@ -1769,6 +1801,7 @@ export function HubSettingsSection({
           <SettingsSection title="New members">
             <NewMemberChecks
               alerts={linked.alerts}
+              memberName={memberName}
               awaiting={linked.heldMembers}
               busy={busy}
               confirmNewMembers={linked.confirmNewMembers}
@@ -1790,7 +1823,7 @@ export function HubSettingsSection({
           <div className="settings-panel__stack">
             <SettingsFactList
               facts={[
-                { label: "Hub", value: linked.hubName },
+                { label: "Hub", value: display.enabled ? "This hub" : linked.hubName },
                 {
                   label: "State",
                   value:
@@ -1813,7 +1846,7 @@ export function HubSettingsSection({
               <ul aria-label="Members of this hub" className="setgroup">
                 {linked.roster.map((member) => (
                   <li className="setrow" key={member.memberId}>
-                    <span className="setrow-label">{member.name}</span>
+                    <span className="setrow-label">{memberName(member)}</span>
                     <p className="setrow-hint">
                       {member.role}
                       {member.owner ? " · owner" : ""} ·{" "}

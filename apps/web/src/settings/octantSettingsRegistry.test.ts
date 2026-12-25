@@ -595,6 +595,7 @@ describe("octantSettingsRegistry", () => {
     expect(page?.settings.map((setting) => setting.id)).toEqual([
       "orchestration-computer",
       "code-coordinator-starting",
+      "code-coordinator-auto-review",
       "code-coordinator-show-workers",
       "code-coordinator-open-workers",
       "coordinators-per-project",

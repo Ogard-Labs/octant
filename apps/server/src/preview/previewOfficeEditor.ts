@@ -13,6 +13,7 @@ import { reviseOfficeStructure } from "../work/workOfficeRevision";
 import { revisePreviewSlides } from "./previewSlideEditor";
 import { officeSave } from "../work/workOfficeSave";
 import { DEFAULT_DOCUMENT_BUDGET, parseDocument } from "./previewDocumentChunker";
+import { visibleWorkbookRows } from "./previewWorkbookChunker";
 import "../work/workFormatAdapters";
 
 interface OfficeEditInput {
@@ -127,6 +128,14 @@ async function editCurrent(
   // The patch must still be viewable when the editor reopens the saved file.
   if (format === "docx" && !matchesWordPreview(bytes, text, maxRenderBytes))
     return { kind: "unsupported" };
+  if (format === "xlsx") {
+    // Workbook revisions preserve grid positions. Allow partial previews and
+    // different chunk boundaries as long as every visible row still fits.
+    const before = visibleWorkbookRows(source, maxRenderBytes);
+    const after = visibleWorkbookRows(bytes, maxRenderBytes);
+    if (!before || !after || before.some((rows, index) => rows > (after[index] ?? 0)))
+      return { kind: "unsupported" };
+  }
   let installed: WorkFileStat | undefined;
   const outcome = await officeSave({
     filesystem,

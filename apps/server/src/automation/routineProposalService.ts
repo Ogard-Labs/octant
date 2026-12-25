@@ -1,3 +1,4 @@
+import type { WaitingAskListener } from "../waitingAsk";
 import {
   decodeRoutineChangeRequest,
   decodeRoutineFinishWaitProposal,
@@ -58,7 +59,7 @@ export interface RoutineProposalServiceOptions {
    * An ask began to wait. Wired at composition to the paired phones'
    * notifications; it names the thread and the ask and nothing of its content.
    */
-  readonly onAsked?: (ask: { readonly threadId: string; readonly askId: string }) => void;
+  readonly onAsked?: WaitingAskListener;
 }
 
 /**
@@ -477,7 +478,10 @@ export class RoutineProposalService {
           };
           this.#pending.set(key, { view, windowId, settle, answered });
           this.#options.onChanged?.();
-          this.#options.onAsked?.({ threadId: String(view.threadId), askId: key });
+          this.#options.onAsked?.(
+            { threadId: String(view.threadId), askId: key },
+            () => this.#pending.get(key)?.view === view,
+          );
           signal?.addEventListener("abort", onAbort, { once: true });
         }),
     );

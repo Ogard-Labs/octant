@@ -42,6 +42,7 @@ import {
 import { readWorkZip } from "../work/workZipPort";
 import { MAX_PREVIEW_CHUNK_TEXT_BYTES } from "./previewFormatBudget";
 import { PreviewService, type PreviewAuthorityContext } from "./previewService";
+import { buildReviewWorkbookFixture, buildXlsxFixture } from "./previewTestFixtures";
 
 let root: string;
 const windowId = decodeWindowId(randomUUID());
@@ -312,6 +313,113 @@ it("round-trips styled Word text beside a table and running headers from Canvas"
       { kind: "table", header: ["Team"], rows: [["North"]] },
     ],
   });
+});
+
+it("keeps a visible Excel row at 256 KiB and refuses one extra UTF-8 byte", async () => {
+  // Each inline string costs its UTF-8 length plus one byte in the preview.
+  const row = Array.from("ABCDEFGH", (letter) => letter.repeat(32_767));
+  const { path, bytes, open, send, preview } = file("xlsx", buildXlsxFixture([row]));
+  const source = await open();
+  expect((await preview()).content).toMatchObject([{ rows: [row] }]);
+
+  const edit = (text: string) => send({ revision: source.revision, text });
+  const refused = await edit(source.text.replace("A", "é"));
+  expect([refused.kind, (await preview()).content.length]).toEqual(["unsupported", 1]);
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+  expect(await open()).toEqual(source);
+
+  const text = source.text.replace("AA", "é");
+  const saved = await edit(text);
+  expect(saved).toMatchObject({ kind: "saved", text });
+  expect(saved).toEqual({ ...(await open()), kind: "saved" });
+  expect((await preview()).content).toMatchObject([{ rows: [text.split(",")] }]);
+});
+
+it("allows new Excel chunk boundaries when a column is already outside the preview", async () => {
+  const row = Array.from("ABCDEFGH", (letter) => letter.repeat(32_767));
+  row[0] = "A".repeat(32_765); // Leave two bytes for the next visible row.
+  const parts = readWorkZip(buildXlsxFixture([row, ["Y", "Outside"]]));
+  substitute(parts, "xl/worksheets/sheet1.xml", 'r="B2"', 'r="ALM2"'); // Column 1,001.
+  const { open, send, preview } = file("xlsx", parts);
+  const source = await open();
+  expect((await preview()).content).toMatchObject([{ rows: [row, ["Y"]] }]);
+
+  const text = source.text.replace("A", "é");
+  expect((await send({ revision: source.revision, text })).kind).toBe("saved");
+  expect((await open()).text).toBe(text);
+  expect((await preview()).content).toMatchObject([
+    { rows: [row.map((value) => value.replace("A", "é"))] },
+    { rows: [["Y"]] },
+  ]);
+});
+
+it("allows edits in a partial Excel preview without losing another visible row", async () => {
+  const rows = [["One"], ["Two"], ["Three"]];
+  const { path, bytes, open, send, preview } = file("xlsx", buildXlsxFixture(rows), 8);
+  const source = await open();
+  expect((await preview()).content).toMatchObject([{ rows: rows.slice(0, 2) }]);
+  const edit = (value: string) =>
+    send({ revision: source.revision, text: source.text.replace("One", value) });
+
+  const refused = await edit("Öne");
+  expect(refused.kind).toBe("unsupported");
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+  expect(await open()).toEqual(source);
+
+  expect((await edit("Én")).kind).toBe("saved");
+  expect((await open()).text).toBe("Én\nTwo\nThree");
+  expect((await preview()).content).toMatchObject([{ rows: [["Én"], ["Two"]] }]);
+});
+
+it("allows the last visible Excel row to fill the render budget before an empty sheet", async () => {
+  const parts = readWorkZip(buildReviewWorkbookFixture());
+  const first = "xl/worksheets/sheet1.xml";
+  const second = "xl/worksheets/sheet2.xml";
+  const input = readWorkZip(buildXlsxFixture([["A"]])).get(first);
+  const empty = readWorkZip(buildXlsxFixture([])).get(first);
+  if (!input || !empty) throw new Error("Missing test worksheet");
+  parts.set(first, input);
+  parts.set(second, empty);
+  const { open, send, preview, path } = file("xlsx", parts, 3);
+  const source = await open();
+  expect((await preview()).content).toMatchObject([{ rows: [["A"]] }, { rows: [] }]);
+
+  expect((await send({ revision: source.revision, text: "é" })).kind).toBe("saved");
+  expect((await open()).text).toBe("é");
+  expect((await preview()).content).toMatchObject([{ rows: [["é"]] }]);
+  expect(readWorkZip(readFileSync(path)).get(second)).toEqual(empty);
+});
+
+it("keeps later Excel sheets visible when dates, formula details and frozen panes share the render limit", async () => {
+  const parts = workbookParts();
+  substitute(
+    parts,
+    "xl/worksheets/sheet1.xml",
+    "<cols>",
+    '<sheetViews><sheetView workbookViewId="0"><pane state="frozen" ySplit="1"/></sheetView></sheetViews><cols>',
+  );
+  const frozenPane = { rows: 1, columns: 0 };
+  // The two sheets cost 41 and 35 bytes for values, plus 57 and 65 for formula details.
+  const limit = 41 + 35 + 57 + 65 + Buffer.byteLength(JSON.stringify({ frozenPane }));
+  const { path, bytes, open, send, preview } = file("xlsx", parts, limit);
+  const source = await open();
+  const totals = { worksheetName: "Totals", rows: [[42], ["Year", "Sales"], [2025, 19]] };
+  expect((await preview()).content).toMatchObject([{ frozenPane }, totals]);
+  const edit = (label: string) =>
+    send({ revision: source.revision, text: source.text.replace("Label", label) });
+
+  // Clearing both numeric caches frees six bytes each, exactly enough for this longer label.
+  const label = "Annual sales 2026";
+  expect((await edit(label + "!")).kind).toBe("unsupported");
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+  expect(await open()).toEqual(source);
+
+  expect((await edit(label)).kind).toBe("saved");
+  expect((await open()).text).toBe(label + ",19,TRUE,45000,");
+  expect((await preview()).content).toMatchObject([
+    { frozenPane, rows: [[label, 19, true, "2023-03-15", ""]] },
+    { worksheetName: "Totals", rows: [[""], ["Year", "Sales"], [2025, 19]] },
+  ]);
 });
 
 it("round-trips a Canvas Excel input and clears the dependent cache on another sheet", async () => {

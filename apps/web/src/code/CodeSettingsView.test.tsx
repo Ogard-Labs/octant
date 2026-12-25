@@ -143,6 +143,20 @@ describe("CodeSettingsView", () => {
     expect(update.mock.lastCall?.[0]).not.toHaveProperty("coordinatorStarting");
   });
 
+  it("turns Automatic worker review on, and it is off until then", async () => {
+    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    render(<CodeSettingsView onUpdate={update} part="coordinators" settings={settings as never} />);
+    const review = screen.getByRole("switch", { name: "Automatic worker review" });
+    expect(review).not.toBeChecked();
+
+    await userEvent.setup().click(review);
+
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ coordinatorAutoReview: true }),
+    );
+    expect(review).toBeChecked();
+  });
+
   it("saves where workers are listed from one select, nowhere else by default", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
     render(<CodeSettingsView onUpdate={update} part="coordinators" settings={settings as never} />);

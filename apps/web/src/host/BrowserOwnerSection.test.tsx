@@ -9,6 +9,7 @@ import {
 } from "@octant/client-runtime";
 import { OWNER_UNLOCK_HEADER } from "@octant/contracts";
 import { ownerUnlockSigningPayload } from "@octant/domain";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { BrowserOwnerSection } from "./BrowserOwnerSection";
 import {
   browserOwnerOffered,
@@ -225,6 +226,59 @@ describe("BrowserOwnerSection", () => {
       />,
     );
     expect(screen.queryByText("Owner alerts")).toBeNull();
+  });
+
+  it("keeps browsing and confirmation on their original computers without exposing their identities", async () => {
+    const user = userEvent.setup();
+    const { credentials, gets } = fakePasskeys();
+    const { spoke, proofs, paths } = browserSpoke(credentials);
+    const away = {
+      ...spoke,
+      name: "Backup",
+      memberId: "away-id",
+      openAt: "https://backup.private",
+    };
+    const spokes = [away, spoke];
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <BrowserOwnerSection
+          credentials={credentials}
+          hubAdministration={undefined}
+          spokes={spokes}
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(false));
+    expect(await screen.findByRole("link", { name: "Open Backup to act" })).toHaveAttribute(
+      "href",
+      away.openAt,
+    );
+    mounted.rerender(view(true));
+    expect(screen.getByText("Member 1 joined Computer 1")).toBeVisible();
+    expect(screen.getByText("Member 1 joined Computer 2")).toBeVisible();
+    const identities = /Unknown tablet|Mac mini|Backup|backup\.private|c{64}|00000000|away-id/;
+    expect(mounted.container.innerHTML).not.toMatch(identities);
+    const open = vi.spyOn(globalThis, "open").mockReturnValue(null);
+    try {
+      await user.click(screen.getByRole("button", { name: "Open Computer 1 to act" }));
+      expect(open).toHaveBeenCalledWith(away.openAt, "_blank", "noopener,noreferrer");
+    } finally {
+      open.mockRestore();
+    }
+    expect(gets).toHaveLength(0);
+    await user.click(screen.getByRole("combobox", { name: "Approval computer" }));
+    await user.click(await screen.findByRole("option", { name: "Computer 2" }));
+    expect(await screen.findByRole("button", { name: "Unlock and read approvals" })).toBeVisible();
+    mounted.rerender(view(false));
+    expect(screen.getByRole("combobox", { name: "Approval computer" })).toHaveTextContent(
+      "Mac mini",
+    );
+    mounted.rerender(view(true));
+    await user.click(screen.getByRole("button", { name: "Confirm Member 1" }));
+    await waitFor(() => expect(proofs).toHaveLength(1));
+    expect(gets).toHaveLength(2);
+    expect(paths).toContain("/api/hub/owner/confirm-member");
+    expect(mounted.container.innerHTML).not.toMatch(identities);
   });
 
   it("asks for the passkey before removing, with the host's unlock text hashed as the challenge, and sends the assertion", async () => {

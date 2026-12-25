@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  coordinatorAutoReviewFor,
   coordinatorNoticeFor,
   coordinatorStartingFor,
   decideCoordinatorRole,
   decideCoordinatorStart,
   coordinatorTurnPosture,
   decideMessageWake,
+  formatCoordinatorEvidenceFacts,
   readsAsCoordinator,
+  validateCoordinatorAfter,
 } from "./coordinatorPolicy";
 import { threadsToolOperations } from "./siblingThreadPolicy";
 
@@ -333,6 +336,63 @@ describe("waking for a message", () => {
     expect(coordinatorNoticeFor("idle", "working")).toBe(false);
     expect(coordinatorNoticeFor(undefined, "idle")).toBe(false);
   });
+
+  it("formats closed-set host evidence facts without carrying free text", () => {
+    expect(formatCoordinatorEvidenceFacts(undefined)).toBe("");
+    expect(formatCoordinatorEvidenceFacts({ changedFiles: 0 })).toBe("");
+    expect(
+      formatCoordinatorEvidenceFacts({
+        pullRequest: { number: 42, state: "open", checks: "passing" },
+        changedFiles: 3,
+        insertions: 48,
+        deletions: 12,
+      }),
+    ).toBe(", PR #42 open checks:passing, 3 files +48/-12");
+    expect(
+      formatCoordinatorEvidenceFacts({
+        pullRequest: { number: 7, state: "draft", checks: "unknown" },
+        changedFiles: 1,
+      }),
+    ).toBe(", PR #7 draft, 1 file");
+  });
+
+  it("validates staged worker after dependencies and baseFromDependency rules", () => {
+    const ownWorkers = new Map([
+      ["w1", { id: "w1", lifecycle: "active", settled: true, branchIntent: "octant/worker-1" }],
+      ["w2", { id: "w2", lifecycle: "active", settled: false, branchIntent: "octant/worker-2" }],
+      ["w3", { id: "w3", lifecycle: "archived", settled: false, branchIntent: "octant/worker-3" }],
+    ]);
+    expect(validateCoordinatorAfter({ after: undefined, ownWorkers })).toEqual({
+      status: "ready",
+      dependencyIds: [],
+    });
+    expect(
+      validateCoordinatorAfter({ after: undefined, baseFromDependency: true, ownWorkers }).status,
+    ).toBe("refused");
+    expect(
+      validateCoordinatorAfter({
+        after: ["w1@proj"],
+        baseFromDependency: true,
+        ownWorkers,
+      }),
+    ).toEqual({
+      status: "ready",
+      dependencyIds: ["w1"],
+      baseBranch: "octant/worker-1",
+    });
+    expect(validateCoordinatorAfter({ after: ["w1", "w2"], ownWorkers })).toEqual({
+      status: "wait",
+      dependencyIds: ["w1", "w2"],
+      pendingIds: ["w2"],
+    });
+    expect(
+      validateCoordinatorAfter({ after: ["w1", "w2"], baseFromDependency: true, ownWorkers })
+        .status,
+    ).toBe("refused");
+    expect(validateCoordinatorAfter({ after: ["w1", "w1"], ownWorkers }).status).toBe("refused");
+    expect(validateCoordinatorAfter({ after: ["foreign"], ownWorkers }).status).toBe("refused");
+    expect(validateCoordinatorAfter({ after: ["w3"], ownWorkers }).status).toBe("refused");
+  });
 });
 
 describe("the threads tool for a coordinator", () => {
@@ -358,5 +418,49 @@ describe("the threads tool for a coordinator", () => {
       threadsToolOperations({ ...code, coordinatorLevel: "plan", profileAllowsStart: true }),
     ).toEqual(["help", "list", "read", "wait"]);
     expect(threadsToolOperations({ ...code, profileAllowsStart: true })).not.toContain("start");
+  });
+
+  it("lets a Project's own auto-review choice win over Settings and defaults to off", () => {
+    expect(
+      coordinatorAutoReviewFor({ settings: undefined, overrides: undefined, projectId: "p" }),
+    ).toBe(false);
+    expect(
+      coordinatorAutoReviewFor({
+        settings: false,
+        overrides: { p: true } as never,
+        projectId: "p",
+      }),
+    ).toBe(true);
+    expect(
+      coordinatorAutoReviewFor({
+        settings: true,
+        overrides: { p: false } as never,
+        projectId: "p",
+      }),
+    ).toBe(false);
+  });
+
+  it("offers escalate only to a Code worker thread outside Plan", () => {
+    expect(
+      threadsToolOperations({
+        ...code,
+        posture: "auto-accept-edits",
+        workerOfCoordinator: true,
+      }),
+    ).toContain("escalate");
+    expect(
+      threadsToolOperations({
+        ...code,
+        posture: "plan",
+        workerOfCoordinator: true,
+      }),
+    ).not.toContain("escalate");
+    expect(
+      threadsToolOperations({
+        ...code,
+        posture: "auto-accept-edits",
+        workerOfCoordinator: false,
+      }),
+    ).not.toContain("escalate");
   });
 });

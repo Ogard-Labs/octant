@@ -9,7 +9,7 @@
       "laterTurnBytes": 0
     },
     "code": {
-      "firstPromptBytes": 85695,
+      "firstPromptBytes": 85972,
       "laterTurnBytes": 0
     },
     "chat-child": {
@@ -35,7 +35,7 @@
       "laterTurnBytes": 0
     },
     "code": {
-      "firstPromptBytes": 86284,
+      "firstPromptBytes": 86561,
       "laterTurnBytes": 0
     },
     "chat-child": {
@@ -61,7 +61,7 @@
       "laterTurnBytes": 0
     },
     "code": {
-      "firstPromptBytes": 87929,
+      "firstPromptBytes": 88206,
       "laterTurnBytes": 0
     },
     "chat-child": {
@@ -87,7 +87,7 @@
       "laterTurnBytes": 10223
     },
     "code": {
-      "firstPromptBytes": 87929,
+      "firstPromptBytes": 88206,
       "laterTurnBytes": 11244
     },
     "chat-child": {
@@ -113,7 +113,7 @@
       "laterTurnBytes": 0
     },
     "code": {
-      "firstPromptBytes": 87929,
+      "firstPromptBytes": 88206,
       "laterTurnBytes": 0
     },
     "chat-child": {
@@ -139,8 +139,8 @@
       "laterTurnBytes": 79549
     },
     "code": {
-      "firstPromptBytes": 98557,
-      "laterTurnBytes": 98557
+      "firstPromptBytes": 98834,
+      "laterTurnBytes": 98834
     },
     "chat-child": {
       "firstPromptBytes": 5880,

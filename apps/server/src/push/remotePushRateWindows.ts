@@ -1,6 +1,7 @@
 import {
   admitRemotePushByRate,
   REMOTE_PUSH_RATE_LIMITS,
+  remotePushRateBucket,
   type RemotePushRateState,
 } from "@octant/domain/push-notification-policy";
 import type { RemotePushAlertKind } from "@octant/contracts";
@@ -32,6 +33,30 @@ export class RemotePushRateWindows {
     this.#recent.set(deviceKey, admission.recent);
     if (admission.kind === "rate-limited" && countsWhenHeld(kind)) this.#hold(deviceKey);
     return admission.kind;
+  }
+
+  /** Counts the send immediately. Release it only when dispatch was definitively cancelled. */
+  reserve(
+    deviceKey: string,
+    kind: RemotePushAlertKind,
+    now: number,
+  ): "rate-limited" | (() => void) {
+    if (this.admit(deviceKey, kind, now) === "rate-limited") return "rate-limited";
+    const bucket = remotePushRateBucket(kind);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      // Another sender can share this millisecond. Remove just one slot from
+      // the live window, leaving later admissions and the other bucket alone.
+      const recent = this.#recent.get(deviceKey);
+      if (!recent) return;
+      const times = [...recent[bucket]];
+      const index = times.indexOf(now);
+      if (index < 0) return;
+      times.splice(index, 1);
+      this.#recent.set(deviceKey, { ...recent, [bucket]: times });
+    };
   }
 
   /** Whether a slot is free for the alert, without taking it. */

@@ -23,6 +23,9 @@ const LAUNCHD_LABEL = "app.octant.server";
 const LAUNCHD_STOP_POLL_MS = 50;
 const LAUNCHD_STOP_ATTEMPTS = 200;
 const SYSTEMD_UNIT = "octant.service";
+// systemctl waits for the supervisor to finish. Allow the default 90-second
+// stop window plus time for the user manager to report the result.
+const SYSTEMD_STOP_TIMEOUT_MS = 95_000;
 
 export type ServiceManagerKind = "launchd" | "systemd" | "run-key" | "task-scheduler";
 export type ServiceSessionState = "active" | "logged-out" | "unknown";
@@ -804,10 +807,13 @@ function parseSystemdProperties(output: string): Record<string, string> {
 
 export const nodeServiceCommandRunner: ServiceCommandRunner = {
   run: async (command, args) => {
+    const waitsForStop =
+      command === "/usr/bin/systemctl" &&
+      (args.includes("stop") || (args.includes("disable") && args.includes("--now")));
     try {
       return await execFileAsync(command, [...args], {
         shell: false,
-        timeout: 5_000,
+        timeout: waitsForStop ? SYSTEMD_STOP_TIMEOUT_MS : 5_000,
         maxBuffer: 64 * 1_024,
         env: { ...process.env, LC_ALL: "C" },
       });

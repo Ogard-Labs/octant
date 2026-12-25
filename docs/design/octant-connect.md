@@ -480,6 +480,17 @@ out.
   for an address that has gone silent. A refused key, or a failure after a
   request may have left, is never retried through Connect. The window and
   phone say **Through a relay** while it is in use.
+- **Recovery is per computer.** When a relay cannot open, the phone can
+  retry the connection with the saved pairing. The relay cannot tell the
+  phone whether the computer would accept it. If the computer refuses
+  authorization or the protocol is incompatible, automatic retries stop.
+  Waking the app, learning a new address or changing networks leaves the
+  refusal in place. The person can try again. If the phone cannot reach the
+  computer during that attempt, automatic retries stay off for that pairing
+  until the computer accepts it. Locking the phone closes live connections.
+  During the same app run, unlocking keeps the refusal for the same pairing.
+  The phone forgets the refusal on removal or replacement of that pairing.
+  Reconnecting never repeats a write whose answer was lost.
 - **A computer away from its own address stays reachable.** A laptop that starts
   on another network has no address to listen on. Remote access stays on and
   waits for it, so the laptop is reached through Connect meanwhile, and listens
@@ -994,13 +1005,15 @@ forgets its key at once and says that the service may still list it.
 - One account sees and reaches nothing of another's.
 - In the [loopback recovery test](../../apps/server/src/connect/connectReach.smoke.test.ts),
   a synthetic phone already paired with Studio and Office reads from each over
-  pinned TLS. Its Studio key cannot open a relay to Office. Stopping Connect
-  interrupts both routes. Office revokes the phone while Connect is down.
-  Both computers reconnect automatically after the restart. The test calls
-  the phone's reconnect method directly. Neither the old session nor a new
-  attempt reaches Office. The phone reads from Studio again with its saved
-  pairing and the same device ID. Network changes and automatic retries on
-  a physical phone still need live verification.
+  pinned TLS. Its Studio key cannot open a relay to Office. Connect stops
+  after Studio receives a write and before the phone gets the answer. Both
+  session renewals fail and Office revokes the phone during the outage.
+  After the restart both computers reconnect and the phone's supervisors
+  retry automatically. Studio answers with the same device ID and sees the
+  write only once. Neither an old session nor a fresh attempt reaches Office
+  through Connect. When its direct route returns, Office refuses the phone
+  and retries stop for Office alone. Network changes and automatic retries
+  on a physical phone still need live verification.
 - Live: a phone on mobile data and a laptop on another network each reach two
   computers behind separate routers, with a stream, a file transfer and a
   terminal, across a change of network and a restart of Connect.

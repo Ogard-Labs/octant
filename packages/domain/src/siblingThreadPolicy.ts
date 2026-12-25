@@ -632,6 +632,8 @@ export function threadsToolOperations(input: {
    */
   readonly coordinatorLevel?: string;
   readonly profileAllowsStart?: boolean;
+  /** True when the caller is a worker thread of an active coordinator. */
+  readonly workerOfCoordinator?: boolean;
   /**
    * Whether the host would let this turn ask to move its own thread into a
    * worktree: a turn a person attends, on a checkout the thread shares with
@@ -701,6 +703,14 @@ export function threadsToolOperations(input: {
     input.profileAllowsStart === true
   ) {
     operations.push("start");
+  }
+  if (
+    input.mode === "code" &&
+    input.workerOfCoordinator === true &&
+    input.posture !== "plan" &&
+    input.profileAllowsSend
+  ) {
+    operations.push("escalate");
   }
   if (input.profileAllowsRead && input.extendedLifecycleOffered === true) {
     if (input.posture === "plan") {

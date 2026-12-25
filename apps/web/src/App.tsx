@@ -868,6 +868,7 @@ import {
   waitingDecisions,
 } from "./decisions/decisionAccess";
 import { coordinatorTitleByWorker } from "./code/codeBoardCoordinators";
+import { failureMessage } from "./lib/failureMessage";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
 import {
   useAnsweredRead,
@@ -7813,10 +7814,16 @@ function LaunchedShell(
       codeController.bootstrap?.settings,
       codeController.bootstrap?.projectConversationIds,
     );
+    const workConversationIds = new Set(
+      (workNavigation.bootstrap?.projectConversationIds ?? []).map(String),
+    );
+    const workSidebarThreads = workProjectThreads.filter(
+      (thread) => thread.projectConversation !== true && !workConversationIds.has(thread.threadId),
+    );
     const sidebarThreadGroups = sidebarThreadGroupsForMode({
       activeMode,
       codeThreads: coordinatorFilter ? coordinatorThreads(codeSidebarThreads) : codeSidebarThreads,
-      workThreads: workProjectThreads,
+      workThreads: workSidebarThreads,
     });
 
     // A row names its provider by mark, not by model, so the instance id every
@@ -7922,6 +7929,7 @@ function LaunchedShell(
     coordinatorFilter,
     snoozeClockNow,
     providerController.instances,
+    workNavigation.bootstrap?.projectConversationIds,
     workNavigation.navigation,
   ]);
   const chooseNavigatorModelRef = useRef((model: NavigatorAssistantModelRef) => {
@@ -9719,15 +9727,58 @@ function LaunchedShell(
     closeThreadSearch();
     closeWorkspaceReaders();
     const request = ++projectOpenRequest.current;
-    const conversation =
+    const isCodeConversation =
       project.type === "code" &&
       project.lifecycle === "active" &&
       (destination ?? rememberedProjectDestination(project.id)) === "conversation" &&
       (destination !== undefined || !failedProjectAutoOpens.current.has(project.id));
+    const isWorkConversation =
+      project.type === "work" &&
+      project.lifecycle === "active" &&
+      (destination ?? rememberedProjectDestination(project.id, "overview")) === "conversation" &&
+      (destination !== undefined || !failedProjectAutoOpens.current.has(project.id));
+    const conversation = isCodeConversation || isWorkConversation;
     const needsProjectSurface =
-      !conversation || activeMode !== "code" || activeProjectId !== project.id;
+      !conversation || activeMode !== project.type || activeProjectId !== project.id;
     if (needsProjectSurface) await controller.openProject(project.id, project.type, project.name);
     if (!conversation || projectOpenRequest.current !== request) return;
+    if (isWorkConversation) {
+      const groups = providerGroupsForProject(project, workProviderGroups);
+      const model = firstSelectableProviderSelection(groups);
+      try {
+        const opened = await workThreadClient.execute({
+          kind: "open-work-project-conversation",
+          projectId: project.id,
+          ...(model === undefined
+            ? {}
+            : { model: { providerInstanceId: model.providerInstanceId, modelId: model.modelId } }),
+        });
+        if (projectOpenRequest.current !== request) return;
+        if (!("kind" in opened) || opened.kind !== "work-project-conversation-opened") {
+          throw new Error("message" in opened ? opened.message : "");
+        }
+        failedProjectAutoOpens.current.delete(project.id);
+        workNavigation.applyThread(opened.thread);
+        void workNavigation.refresh();
+        await controller.openWorkThread(opened.thread.id, project.name, undefined, project.id);
+      } catch (error) {
+        if (projectOpenRequest.current !== request) return;
+        failedProjectAutoOpens.current.add(project.id);
+        if (!needsProjectSurface)
+          await controller.openProject(project.id, project.type, project.name);
+        setWindowNotice(
+          couldNot(
+            `open ${project.name}'s conversation`,
+            failureMessage(error, "This computer did not answer."),
+            {
+              label: "Provider settings",
+              onSelect: () => void controller.openSettings({ section: "providers" }),
+            },
+          ),
+        );
+      }
+      return;
+    }
     const groups = providerGroupsForProject(project, codeProviderGroups);
     const model =
       resolveDraftProviderSelection(groups, codeDraftPreferredSelection) ??

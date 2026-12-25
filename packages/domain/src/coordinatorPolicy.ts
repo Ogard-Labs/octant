@@ -4,6 +4,7 @@ import {
   DEFAULT_COORDINATOR_STARTS_PER_HOUR,
   DEFAULT_COORDINATOR_WAKES_PER_HOUR,
   MAX_COORDINATORS_PER_PROJECT,
+  type CoordinatorAutoReviewByProject,
   type CoordinatorBounds,
   type CoordinatorStartRefuseReason,
   type CoordinatorStartingByProject,
@@ -143,6 +144,16 @@ export function coordinatorStartingFor(input: {
 }): CoordinatorStartingChoice {
   const override = input.overrides?.[input.projectId as keyof CoordinatorStartingByProject];
   return override ?? input.settings ?? "start-without-asking";
+}
+
+/** Whether automatic cross-provider worker review applies in a Project: override, else Settings, else off. */
+export function coordinatorAutoReviewFor(input: {
+  readonly settings: boolean | undefined;
+  readonly overrides: CoordinatorAutoReviewByProject | undefined;
+  readonly projectId: string;
+}): boolean {
+  const override = input.overrides?.[input.projectId as keyof CoordinatorAutoReviewByProject];
+  return override ?? input.settings ?? false;
 }
 
 export type WorkerLevel = Exclude<ProviderExecutionPolicy, "plan">;
@@ -339,4 +350,148 @@ export function coordinatorNoticeFor(
 ): boolean {
   if (previous === undefined || previous === next) return false;
   return next !== "working";
+}
+
+/**
+ * Strictly closed-set host facts for one thread in a coordinator's roster or
+ * state notice (never agent-written titles, paths, or summaries, so carrying
+ * them never marks the coordinator as having read outside content).
+ */
+export interface CoordinatorEvidenceFacts {
+  readonly pullRequest?: {
+    readonly number: number;
+    readonly state: "open" | "merged" | "closed" | "draft";
+    readonly checks?: "passing" | "pending" | "failing" | "unknown";
+  };
+  readonly changedFiles?: number;
+  readonly insertions?: number;
+  readonly deletions?: number;
+  readonly committedAhead?: number;
+  readonly committedChanges?: true;
+}
+
+/** Formats closed-set host evidence for a single roster or notice line. */
+export function formatCoordinatorEvidenceFacts(
+  evidence: CoordinatorEvidenceFacts | undefined,
+): string {
+  if (evidence === undefined) return "";
+  const parts: string[] = [];
+  if (evidence.pullRequest !== undefined) {
+    const checks =
+      evidence.pullRequest.checks !== undefined && evidence.pullRequest.checks !== "unknown"
+        ? ` checks:${evidence.pullRequest.checks}`
+        : "";
+    parts.push(`PR #${String(evidence.pullRequest.number)} ${evidence.pullRequest.state}${checks}`);
+  }
+  if (evidence.changedFiles !== undefined && evidence.changedFiles > 0) {
+    const diff =
+      evidence.insertions !== undefined && evidence.deletions !== undefined
+        ? ` +${String(evidence.insertions)}/-${String(evidence.deletions)}`
+        : "";
+    const noun = evidence.changedFiles === 1 ? "file" : "files";
+    parts.push(`${String(evidence.changedFiles)} ${noun}${diff}`);
+  }
+  if (evidence.committedAhead !== undefined && evidence.committedAhead > 0) {
+    const noun = evidence.committedAhead === 1 ? "commit" : "commits";
+    parts.push(`${String(evidence.committedAhead)} ${noun} ahead`);
+  } else if (evidence.committedChanges === true) {
+    parts.push("committed changes");
+  }
+  return parts.length === 0 ? "" : `, ${parts.join(", ")}`;
+}
+
+export interface CoordinatorAfterWorkerFact {
+  readonly id: string;
+  readonly lifecycle: string;
+  readonly settled: boolean;
+  readonly branchIntent?: string;
+}
+
+export type CoordinatorAfterDecision =
+  | {
+      readonly status: "ready";
+      readonly dependencyIds: ReadonlyArray<string>;
+      readonly baseBranch?: string;
+    }
+  | {
+      readonly status: "wait";
+      readonly dependencyIds: ReadonlyArray<string>;
+      readonly pendingIds: ReadonlyArray<string>;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: "policy";
+      readonly message: string;
+    };
+
+/**
+ * Validates `after` and `baseFromDependency` on a coordinator `start` call.
+ * Every dependency must be a worker started by this same coordinator, must not
+ * be duplicated, and must not already be archived without settling.
+ */
+export function validateCoordinatorAfter(input: {
+  readonly after: ReadonlyArray<string> | undefined;
+  readonly baseFromDependency?: boolean;
+  readonly ownWorkers: ReadonlyMap<string, CoordinatorAfterWorkerFact>;
+}): CoordinatorAfterDecision {
+  if (input.after === undefined || input.after.length === 0) {
+    if (input.baseFromDependency === true) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: "baseFromDependency requires after to name exactly one worker.",
+      };
+    }
+    return { status: "ready", dependencyIds: [] };
+  }
+  if (input.baseFromDependency === true && input.after.length !== 1) {
+    return {
+      status: "refused",
+      reason: "policy",
+      message: "baseFromDependency requires after to name exactly one worker.",
+    };
+  }
+  const seen = new Set<string>();
+  const dependencyIds: string[] = [];
+  const pendingIds: string[] = [];
+  let singleBranch: string | undefined;
+  for (const reference of input.after) {
+    const id = reference.split("@")[0] ?? reference;
+    if (seen.has(id)) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: "after must not repeat the same worker reference.",
+      };
+    }
+    const worker = input.ownWorkers.get(id);
+    if (worker === undefined) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: `after may only name workers started by this coordinator (${reference} is unknown).`,
+      };
+    }
+    if (worker.lifecycle === "archived" && !worker.settled) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: `Worker ${reference} was archived without settling and cannot satisfy after.`,
+      };
+    }
+    seen.add(id);
+    dependencyIds.push(worker.id);
+    if (!worker.settled) pendingIds.push(worker.id);
+    singleBranch = worker.branchIntent;
+  }
+  if (pendingIds.length > 0) {
+    return { status: "wait", dependencyIds, pendingIds };
+  }
+  return {
+    status: "ready",
+    dependencyIds,
+    ...(input.baseFromDependency === true && singleBranch !== undefined
+      ? { baseBranch: singleBranch }
+      : {}),
+  };
 }

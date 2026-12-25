@@ -1689,6 +1689,13 @@ export interface CodeOperationRuntime {
    * the request gone.
    */
   turnAwaitsPerson?(threadId: string): boolean;
+  /** Whether the turn that raised this request can still take its answer. */
+  hasOpenTurnRequest?(input: {
+    readonly threadId: string;
+    readonly operationId: string;
+    readonly ask: "approval" | "input";
+    readonly requestId: string;
+  }): boolean;
   /** What that turn asks: an approval stops it before any question it also asked. */
   turnAwaiting?(threadId: string): "approval" | "user-input" | undefined;
   /** Shows one Octant Shield decision on the thread's running turn. */
@@ -3444,6 +3451,24 @@ export function createCodeOperationRuntime(
     withdrawThreadAsks: (threadId) => turns.withdrawThreadAsks(threadId),
     admitsTurn: (windowId, thread) => service.admitsTurn(windowId, thread),
     turnAwaitsPerson: (threadId) => turns.awaiting(threadId) !== undefined,
+    hasOpenTurnRequest: ({ threadId, operationId, ask, requestId }) => {
+      const active = ownership.active.get(threadId);
+      if (
+        active === undefined ||
+        active.operationId !== operationId ||
+        active.closed ||
+        active.abort.signal.aborted ||
+        (active.state !== "running" && active.state !== "waiting")
+      )
+        return false;
+      if (ask === "input")
+        return active.questions.has(requestId) && !active.harnessQuestions.has(requestId);
+      return (
+        active.approvals.has(requestId) ||
+        active.toolApprovals.has(requestId) ||
+        active.levelChanges.has(requestId)
+      );
+    },
     turnAwaiting: (threadId) => turns.awaiting(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),

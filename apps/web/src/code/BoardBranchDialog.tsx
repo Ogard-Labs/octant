@@ -10,6 +10,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { ArrowDown, ArrowUp } from "../ui/icons";
+import "./board-branch-preview.css";
 
 function sameSource(left: Choice, right: Choice) {
   return (
@@ -29,11 +30,15 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
   const reasonId = useId();
   const baseInput = useRef<HTMLInputElement>(null);
   const [projectId, setProject] = useState(props.initialProject);
-  const [base, setBase] = useState(props.initialPair?.baseBranch ?? "");
+  const [base, setBase] = useState(props.initialPair?.baseBranch ?? props.initialBaseBranch ?? "");
   const [criteria, setCriteria] = useState("");
-  const [picked, setPicked] = useState<ReadonlyArray<Choice>>(props.initialPair?.sources ?? []);
+  const [picked, setPicked] = useState<ReadonlyArray<Choice>>(
+    props.initialPair?.sources ?? props.initialSources ?? [],
+  );
   const [result, setResult] = useState<CodeBranchPreview>();
   const [busy, setBusy] = useState(false);
+  const [sendingPlan, setSendingPlan] = useState(false);
+  const [planError, setPlanError] = useState<string>();
   const pending = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => pending.current?.abort(), []);
   const candidates = props.projects.find(([id]) => id === projectId)?.[1] ?? [];
@@ -73,10 +78,15 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
               ? "Shorten the acceptance criteria."
               : undefined;
 
+  // Once a combination is checked and a coordinator can take it, sending the
+  // plan is the dialog's step and checking again stands beside the way out.
+  const canSendPlan = snapshot !== undefined && props.onIntegrateWithCoordinator !== undefined;
+
   function invalidate() {
     pending.current?.abort();
     pending.current = undefined;
     setResult(undefined);
+    setPlanError(undefined);
     setBusy(false);
   }
 
@@ -296,17 +306,53 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
           No conflicts in this order. Criteria still need testing.
         </OctantAlert>
       )}
+      {planError && (
+        <OctantAlert layout="row" tone="danger">
+          {planError}
+        </OctantAlert>
+      )}
       <OctantDialogFooter reason={reason} reasonId={reasonId}>
         <OctantButton variant="outline" onClick={props.onClose}>
           Close
         </OctantButton>
         <OctantButton
+          variant={canSendPlan ? "outline" : "default"}
           disabled={busy || !!reason}
           aria-describedby={reason ? reasonId : undefined}
           onClick={() => void check()}
         >
           {busy ? "Checking…" : snapshot ? "Recheck" : "Check branches"}
         </OctantButton>
+        {canSendPlan ? (
+          <OctantButton
+            disabled={busy || sendingPlan}
+            onClick={() => {
+              setSendingPlan(true);
+              setPlanError(undefined);
+              const sources = selected.map((row, idx) => ({
+                branch: row.branch,
+                title: row.title,
+                commit: snapshot.sources[idx]?.commit ?? row.head,
+              }));
+              void Promise.resolve(
+                props.onIntegrateWithCoordinator?.({
+                  baseBranch,
+                  baseCommit: snapshot.base.commit,
+                  acceptanceCriteria,
+                  sources,
+                }),
+              )
+                .then(() => props.onClose())
+                .catch((error: unknown) => {
+                  const detail = error instanceof Error ? ` ${error.message}`.trimEnd() : "";
+                  setPlanError(`Couldn't send the integration plan to the coordinator.${detail}`);
+                })
+                .finally(() => setSendingPlan(false));
+            }}
+          >
+            {sendingPlan ? "Sending…" : "Send integration plan to coordinator"}
+          </OctantButton>
+        ) : null}
       </OctantDialogFooter>
     </OctantDialog>
   );

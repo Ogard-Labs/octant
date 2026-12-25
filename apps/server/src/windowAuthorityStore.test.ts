@@ -13,6 +13,20 @@ const capability = () => randomBytes(32).toString("base64url");
 const rendererIdentity = () => randomBytes(32).toString("base64url");
 
 describe("WindowAuthorityStore", () => {
+  it("lists only live desktop renderers for phone notification suppression", () => {
+    const store = new WindowAuthorityStore();
+    store.registerOrRefresh({ windowId: firstWindow, capability: capability(), now: 0 });
+    store.register({
+      windowId: secondWindow,
+      capability: capability(),
+      rendererIdentity: rendererIdentity(),
+      now: 0,
+    });
+    expect(store.listDesktopWindowIds(0)).toEqual([secondWindow]);
+    expect(store.listWindowIds(0)).toEqual([firstWindow, secondWindow]);
+    expect(store.listDesktopWindowIds(WINDOW_AUTHORITY_TTL_MS)).toEqual([]);
+  });
+
   it("authenticates a canonical 256-bit capability until its exact expiry boundary", () => {
     const store = new WindowAuthorityStore();
     const token = capability();

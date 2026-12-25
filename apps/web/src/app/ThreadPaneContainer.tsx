@@ -149,6 +149,7 @@ export interface ThreadPaneContainerProps {
       | "openCodeWorkerBeside"
       | "openSelectedProject"
       | "openDraftInProject"
+      | "openCoordinatorDraftInProject"
       | "requestMoveToProject"
       | "requestPromoteScratchProject"
       | "openHome"
@@ -671,6 +672,22 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         row.coordinatorThreadId === undefined
           ? undefined
           : rows.find((thread) => thread.threadId === row.coordinatorThreadId);
+      const workProject = allProjects.find((item) => String(item.id) === row.projectId);
+      if (
+        row.coordinatorThreadId !== undefined &&
+        workProject !== undefined &&
+        workNavigation.bootstrap?.projectConversationIds?.some(
+          (id) => String(id) === row.coordinatorThreadId,
+        )
+      ) {
+        return (
+          <WorkerOfStrip
+            backLabel="Back to Project"
+            coordinatorTitle={workProject.name}
+            onBack={() => void actions.openSelectedProject(workProject, "conversation")}
+          />
+        );
+      }
       if (coordinator === undefined) return undefined;
       return (
         <WorkerOfStrip
@@ -691,8 +708,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
     if (row === undefined) {
       // The Project conversation coordinates without a row in the thread
-      // lists. Its menu holds Model routing alone, which shows the Project's
-      // choices it runs on.
+      // lists. Its menu holds Limits and Done when, and Model routing, which
+      // shows the Project's choices it runs on.
       const conversation = codeController.bootstrap?.projectConversationIds?.some(
         (id) => String(id) === String(surface.threadId),
       )
@@ -702,11 +719,23 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         : undefined;
       if (conversation === undefined) return undefined;
       const project = allProjects.find((item) => String(item.id) === conversation.projectId);
+      const workers = rows.filter(
+        (thread) => thread.coordinatorThreadId === String(conversation.id),
+      );
       return (
         <span className="coordinator-header-controls">
+          <CoordinatorWorkersToggle
+            coordinatorThreadId={String(conversation.id)}
+            needsYouCount={
+              workers.filter((candidate) => threadRowActivity(candidate) === "attention").length
+            }
+            workerCount={workers.length}
+          />
           <CoordinatorMenu
             key={String(conversation.id)}
             actions={coordinatorActions}
+            allowWatches
+            doneWhenCount={conversation.coordinatorDoneWhen?.items.length ?? 0}
             modelRouting={() =>
               coordinatorModelRouting(
                 String(conversation.id),
@@ -1016,6 +1045,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onNewThreadInProject={(projectId, options) =>
                         void openDraftInProject(projectId, options)
                       }
+                      onNewCoordinatorInProject={(projectId) =>
+                        void actions.openCoordinatorDraftInProject(projectId)
+                      }
                       onRequestMoveToProject={actions.requestMoveToProject}
                       onRequestPromoteScratchProject={actions.requestPromoteScratchProject}
                       {...(props.draftStartFrom === undefined
@@ -1151,6 +1183,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       workMutationClient={workMutationClient}
                       workThreadClient={workThreadClient}
                       workThreads={workNavigation.bootstrap?.threads ?? []}
+                      {...(workNavigation.bootstrap?.projectConversationIds === undefined
+                        ? {}
+                        : {
+                            workProjectConversationIds:
+                              workNavigation.bootstrap.projectConversationIds,
+                          })}
                       workNavigationRows={navigation.workProjectThreads}
                       onRefreshWorkThreads={() => void workNavigation.refresh()}
                       onWorkThreadUpdated={workNavigation.applyThread}
@@ -1496,6 +1534,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         void openSettings({ section: "voice", setting: "custom-image-sources" })
                       }
                       onOpenSettings={() => void openSettings()}
+                      onOpenOrchestrationSettings={openModelRouting}
                     />
                   </ComposerContextMeterProvider>
                 </OutputLimitContinueProvider>

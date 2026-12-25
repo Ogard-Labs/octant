@@ -68,7 +68,7 @@ describe("the sibling threads contract", () => {
     ).toThrow();
   });
 
-  it("names one tool whose operations cover reading, messaging, the planner's board, a coordinator's start, moving into a worktree, and asking to move to another computer", () => {
+  it("names one tool whose operations cover reading, messaging, the planner's board, a coordinator's start, worker escalation, moving into a worktree, and asking to move to another computer", () => {
     expect(SIBLING_THREADS_TOOL_NAME).toBe("octant_threads");
     expect(ThreadsToolOperation.literals).toEqual([
       "help",
@@ -82,6 +82,7 @@ describe("the sibling threads contract", () => {
       "receipts",
       "board",
       "start",
+      "escalate",
       "launch",
       "interrupt",
       "organize",

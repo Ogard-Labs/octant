@@ -31,7 +31,7 @@ function phone() {
   let status: ConnectDeviceStatus = signedIn();
   let refused: "revoked" | undefined;
   const asked: string[] = [];
-  const now = { reachable: true, home: HOME, health: "ready" };
+  const now = { reachable: true, home: HOME, health: "ready", blocked: false };
   const retryNow = vi.fn();
   const devices = new Map<string, string>();
   const storage = createInMemoryExpoSecureStringStorage();
@@ -82,7 +82,8 @@ function phone() {
     removeHost: async (hostId) => await registry.remove(hostId),
     hub: {
       health: () => [{ origin: ORIGIN, kind: now.health }] as never,
-      supervisorForOrigin: () => ({ retryNow }) as never,
+      supervisorForOrigin: () =>
+        ({ retryNow, status: () => ({ kind: now.blocked ? "blocked" : "connected" }) }) as never,
       slots: () =>
         refused === undefined
           ? []
@@ -163,6 +164,18 @@ describe("the person's computers on the phone", () => {
     now.health = "connecting";
     await computers.sync();
     expect(retryNow).toHaveBeenCalledOnce();
+  });
+
+  it("remembers a new route without retrying a refused pairing after an offline manual attempt", async () => {
+    const { computers, now, registry, retryNow } = phone();
+    now.reachable = false;
+    await computers.sync();
+    now.health = "unavailable";
+    now.blocked = true;
+    now.home = "https://192.168.1.77:8443";
+    await computers.sync();
+    expect((await registry.get(STUDIO))?.routes).toEqual([ORIGIN, now.home]);
+    expect(retryNow).not.toHaveBeenCalled();
   });
 
   it("adds nothing while the phone's own list cannot be read", async () => {

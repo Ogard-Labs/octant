@@ -271,4 +271,30 @@ describe("a coordinator's proposals on a paired browser", () => {
     });
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it("declines multiple pending proposals in one batch from a paired browser", async () => {
+    const readPlanner = vi.fn(async () =>
+      decodeCodePlannerView({
+        designation: { kind: "none", projectId: PROJECT, updatedAt: now },
+        designationVersion: 0,
+        proposals: [proposal("01"), proposal("02")],
+      }),
+    );
+    const execute = vi.fn();
+    const executePlannerProposal = vi.fn(async () => ({ status: "declined" }));
+    render(
+      <RemoteCoordinatorProposals
+        actsAsHostPerson
+        client={{ readPlanner, execute, executePlannerProposal } as never}
+        thread={coordinator}
+      />,
+    );
+
+    const declineAll = await screen.findByRole("button", { name: "Decline all" });
+    fireEvent.click(declineAll);
+
+    await screen.findByText("Declined 2 proposed workers.");
+    expect(executePlannerProposal).toHaveBeenCalledTimes(2);
+    expect(execute).not.toHaveBeenCalled();
+  });
 });

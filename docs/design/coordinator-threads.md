@@ -38,14 +38,23 @@ proposals. The Project conversation consumes no named coordinator slot.
 
 Questions are answered inline. Distinct executable assignments use separate
 workers, and revisions go to the original worker. Each confirmed assignment
-links to the worker. Propose for approval uses the ordinary coordinator cards.
-A replayed start resolves its original assignment. The Project coordinator
-can see Project work and cannot direct a different coordinator’s worker.
+links to the worker. Propose for approval uses the ordinary coordinator cards,
+with one-click **Approve all** and **Decline all** batch actions when two or
+more proposals wait. A replayed start resolves its original assignment. The
+Project coordinator carries a read-only, untainted Project-wide summary of
+other active coordinators' workers and active standalone threads (references,
+states, and cached PR/check or changed-file counts, never titles) and cannot
+direct a different coordinator’s worker.
 
-The Project conversation has no delivery or Done action. Its backing Code
-thread carries checkout and delivery defaults for the workers it starts. The
-Project owns its lifecycle. Workers assigned from a detached Project checkout start
-at the commit recorded when the conversation opened. Settled worker turns supply reports linked to the
+The Project conversation has no delivery or Done action, while still allowing
+host-checked **Done when** watches on pull requests and worker threads. Its
+backing Code thread carries checkout and delivery defaults for the workers it
+starts. The Project owns its lifecycle. Workers assigned from a detached
+Project checkout start at the commit recorded when the conversation opened.
+Work Projects support the same lasting Project conversation binding
+(`work-project-conversation` / `work.project-conversation-bound@1`, opened via
+`open-work-project-conversation`) without consuming a Project's manual Work
+coordinator designation. Settled worker turns supply reports linked to the
 worker, including blockers and decisions. A completed turn uses its recorded
 finished summary when available. A long reply without a finished summary shows
 its opening and conclusion, with the full exchange in the linked worker. Reports derive from journaled turns,
@@ -537,8 +546,35 @@ on). The person's fallback list is their consent (maintainer decision,
   before (a Needs you row), and the coordinator hears of it as an ordinary
   state notice. With the box off it pauses too, and the coordinator may start
   a worker on the fallback itself.
-
-Not built: an `escalate` reply.
+- **Staged starts (`after` and `baseFromDependency`).** A local Code `start`
+  may pass `after` (1–8 references to sibling workers of this coordinator) and,
+  with one dependency, `baseFromDependency: true`. While any prerequisite is
+  still open under Start without asking, the host queues the start durably in
+  the journal (`coordinator-staged-start`), counts it toward the open-worker
+  bound, lists it in the coordinator's host-fact roster, and dispatches it
+  through ordinary start admission once every prerequisite settles (using the
+  settled worker's delivery branch when `baseFromDependency` is set). If a
+  prerequisite is archived without settling, the staged start becomes
+  `blocked` and wakes the coordinator.
+- **Worker escalation (`escalate`) and host-fact notice evidence.** A Code
+  worker thread outside Plan may call `octant_threads escalate` with a
+  closed-set `kind` (`blocked`, `ambiguous`, `scope-change`, or
+  `needs-decision`), a bounded `summary`, and optional `options`. The summary
+  and options travel through the ordinary outside-content-marked messaging
+  channel, while the coordinator's state notice carries only the closed-set
+  kind plus cached host-verified evidence (PR state/checks and changed-file
+  counts) so the roster stays untainted.
+- **Automatic worker review.** Off by default. A person turns it on in Settings
+  › Orchestration › Coordinators › **Automatic worker review**, and a Code
+  Project's overview has the same choice with **Use Settings**, **On** and
+  **Off**, its own section after Starting workers. While it is on, a
+  coordinator under Start without asking starts a cross-provider
+  `task: "review"` worker by itself once a non-review worker finishes with
+  observed file changes or an open PR, under all normal open-worker, hourly,
+  Strict, and Reviewer ask-first bounds. When
+  the Project configures named Project actions, the auto-review prompt notes
+  their names for verification (host execution gates remain under explicit
+  Review flows / Project actions per [Review flows](review-flows.md)).
 
 ### The start setting
 
@@ -908,9 +944,9 @@ never starts work the coordinator's agent did not start.
   device is a ruling reported to the maintainer for veto (2026-12-09). The
   phone shows Playbooks runs, step statuses, waiting-step ask cards, Retry
   step, Stop run…, and Saved playbooks delete (`CoordinatorPlaybooksSheet.tsx`,
-  `useCoordinatorPlaybooks.ts`); the paired browser does not show Playbooks
-  yet, and the client takes either the paired browser's session port or the
-  phone's authenticated transport.
+  `useCoordinatorPlaybooks.ts`); a paired browser acting as the host's person
+  offers the same Playbooks dialog from a coordinator thread's toolbar over
+  the authenticated remote session port.
 - **Timeouts and retries** (maintainer decision, 2026-12-07). A work step may
   have `timeoutSeconds` and `retries` (default 0, no ceiling). `begin` journals
   the step's deadline; past it, the host records the step `failed`,
@@ -1111,7 +1147,8 @@ edits them is described in
   when it closes; **Edit in Settings** at its foot closes it and opens Model
   roles. On a designated planner the item opens the same dialog read-only. The
   Project conversation's pane header carries a **Coordinator** menu with that
-  item alone, which opens it read-only for the Project's own choices. After
+  item, which opens it read-only for the Project's own choices, and **Limits
+  and Done when…** before it. After
   **Stop coordinating** the menu, the item and an open dialog are gone.
 
 Not built: the choices on a Work Project's coordinator, and changing them from
@@ -1323,10 +1360,9 @@ CLI designation or resolution are not added. The rules are:
   version, and the proposals; it needs only the authenticated window's access
   to that Project. `POST /api/code/planner/commands` (designate or undesignate)
   and `POST /api/code/planner/proposals/commands` (confirm or decline) accept
-  only the `user` initiator, which a local window or a paired device is
-  (maintainer decision, 2026-11-12; not built yet: today a paired remote device
-  is gated as an agent and refused as unauthorized before decoding). Every
-  command
+  only the host's own person (`operationInitiator === "user"` and not an agent
+  grant session), which covers a local window and a device the host's person
+  paired while refusing agent grants and hub-introduced devices. Every command
   carries the expected aggregate version, and a stale one is refused, never
   merged. A body cannot supply window identity.
 - **Designation.** Only an active Code Project, one planner per Project, and

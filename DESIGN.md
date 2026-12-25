@@ -1770,9 +1770,9 @@ same breadcrumb in the stage's top row, at the text size (14px): the Project's m
 its name in the secondary ink, a slash in the muted ink at 60%, then the
 thread's title at medium weight in the strong ink. A pane that shows a
 Project's own page or its conversation keeps the mark and the name in that
-place and puts no slash or title after them; on a Code Project the
-Conversation and Overview switch (two 20px buttons on the 4% fill, the current
-one in the secondary paint) stands where the title would. The active thread's header
+place and puts no slash or title after them; on a Code or Work Project the
+Conversation and Overview switch (a 28px tray of 24px segments on the 4% fill,
+the chosen one in a tray's chosen wash) stands where the title would. The active thread's header
 goes on with the Project's actions, after the breadcrumb and the thread's
 own controls; a pane at rest in a split has none.
 

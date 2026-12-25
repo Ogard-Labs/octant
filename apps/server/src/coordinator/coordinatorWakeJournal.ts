@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  CoordinatorEscalationKind,
   CoordinatorWorkerNotice,
   MAX_COORDINATOR_DONE_WHEN_ITEMS,
   ThreadSettledBy,
@@ -50,6 +51,7 @@ export const CoordinatorWakeDecided = Schema.Struct({
       at: Schema.String.pipe(Schema.check(Schema.isMaxLength(64))),
       ...ThreadTurnFailedFields,
       doneReason: Schema.optional(ThreadSettledBy),
+      escalationKind: Schema.optional(CoordinatorEscalationKind),
     }),
   ),
   /** Unmet host-checked done-when items a done-when wake is reporting. */

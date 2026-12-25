@@ -15,6 +15,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The Project conversation's header has no title to give way, so its Project's
+   name was cut to a sliver of its mark by the switch, Workers and Coordinator.
+   There Workers drops its word first and keeps its icon and count, and the name
+   keeps about ten letters; the marks after the switch then go whole. */
+.workspace-pane__header[data-named-by-project="true"] .workspace-pane__context {
+  min-width: 16px;
+}
+
+@container pane-header (max-width: 640px) {
+  [data-named-by-project="true"] .coordinator-workers-toggle__word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container pane-header (min-width: 500px) and (max-width: 640px) {
+  .workspace-pane__header[data-named-by-project="true"] .workspace-pane__context {
+    flex-shrink: 0;
+    max-width: calc(16px + var(--oct-space-2) + 10ch);
+  }
+}
+
 .worker-of-strip {
   display: inline-flex;
   min-width: 0;

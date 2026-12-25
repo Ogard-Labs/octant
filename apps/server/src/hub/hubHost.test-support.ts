@@ -117,7 +117,7 @@ import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
 import { deviceLifecycleAt, SpokeLinkService } from "./spokeLinkService";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
-import type { DirectPushSendInput } from "../push/directPushSenders";
+import type { DirectPushSendInput, DirectPushSendOutcome } from "../push/directPushSenders";
 import { PushSenderService } from "../push/pushSenderService";
 import { createHubPushDeliveryTransport } from "./hubPushTransport";
 import { ProvisionService } from "./provisionService";
@@ -400,7 +400,9 @@ export async function startHubTestHost(input: {
   readonly wakeTransport?: (transport: HubTransport) => HubTransport;
   /** Wraps the transport this host hands sealed notifications to the hub through, so a test can read what is sent. */
   readonly pushHandoffTransport?: (transport: HubTransport) => HubTransport;
-  readonly sendOutcome?: () => "accepted" | "failed";
+  readonly sendOutcome?: (
+    delivery: DirectPushSendInput,
+  ) => DirectPushSendOutcome | Promise<DirectPushSendOutcome>;
   /** How many forwards one spoke may ask of this host in a minute; absent, the service's own. */
   readonly pushMaxPerMinute?: number;
   /** The release keys this host trusts for a mirrored update feed; absent, it cannot check one. */
@@ -722,7 +724,7 @@ export async function startHubTestHost(input: {
   const directSender = {
     send: async (sendInput: DirectPushSendInput) => {
       directSent.push(sendInput);
-      return input.sendOutcome?.() ?? ("accepted" as const);
+      return input.sendOutcome?.(sendInput) ?? ("accepted" as const);
     },
     sendDetailed: async (sendInput: DirectPushSendInput) => {
       directSent.push(sendInput);

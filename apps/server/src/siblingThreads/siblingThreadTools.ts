@@ -23,6 +23,9 @@ import {
   THREADS_TOOL_SEND_ALLOWLIST_ENTRY,
   THREADS_TOOL_START_ALLOWLIST_ENTRY,
   MAX_CODE_OPERATION_TEXT_BYTES,
+  MAX_COORDINATOR_ESCALATION_OPTION_LENGTH,
+  MAX_COORDINATOR_ESCALATION_OPTIONS,
+  MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH,
   MAX_COORDINATOR_START_FLOW_LENGTH,
   MAX_COORDINATOR_START_WHY_LENGTH,
   MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
@@ -1064,7 +1067,8 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   move: "move suggests moving only this thread to another of the person's computers. Give a reason and optionally the computer id as member. Finish this turn normally. The person reviews and confirms any move or next turn.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
-  start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
+  start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
+  escalate: `escalate sends a structured escalation from a worker thread back to its coordinator when blocked or needing an architectural decision: kind (blocked, ambiguous, scope-change or needs-decision), summary (at most ${String(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH)} characters), and optional options (1–${String(MAX_COORDINATOR_ESCALATION_OPTIONS)} concise choices). Wakes the coordinator immediately.`,
 };
 
 const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
@@ -1124,6 +1128,7 @@ export function threadsToolDefinition(
         : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
     ...(offers.has("start") ? ["start local or linked workers as this Project's coordinator"] : []),
+    ...(offers.has("escalate") ? ["escalate a blocker or decision back to your coordinator"] : []),
     ...(offers.has("move") ? ["suggest moving this thread to another computer"] : []),
     ...(offers.has("move-to-worktree") ? ["move this thread into a worktree of its own"] : []),
   ];
@@ -1330,6 +1335,17 @@ export function threadsToolDefinition(
                   description:
                     "For start: a review flow's name, from this turn's review flows. Not for a review or a linked worker.",
                 },
+                after: {
+                  type: "array",
+                  items: { type: "string", maxLength: 160 },
+                  minItems: 1,
+                  maxItems: 8,
+                  description: "For start: sibling worker refs that must settle first.",
+                },
+                baseFromDependency: {
+                  type: "boolean",
+                  description: "For start with one after worker: branch from its branch.",
+                },
                 providerInstanceId: {
                   type: "string",
                   description:
@@ -1348,6 +1364,27 @@ export function threadsToolDefinition(
                   description: "For start: the worker's guardrail level; omit to use yours.",
                 },
               }
+          : {}),
+        ...(offers.has("escalate")
+          ? {
+              kind: {
+                type: "string",
+                enum: ["blocked", "ambiguous", "scope-change", "needs-decision"],
+                description: "For escalate: why you are escalating to your coordinator.",
+              },
+              summary: {
+                type: "string",
+                maxLength: MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH,
+                description: "For escalate: concise description of the blocker or decision.",
+              },
+              options: {
+                type: "array",
+                items: { type: "string", maxLength: MAX_COORDINATOR_ESCALATION_OPTION_LENGTH },
+                minItems: 1,
+                maxItems: MAX_COORDINATOR_ESCALATION_OPTIONS,
+                description: "For escalate: optional concise choices for the coordinator.",
+              },
+            }
           : {}),
         ...(offers.has("move") && !lifecycleExtended
           ? { reason: { type: "string", maxLength: 512 } }
@@ -1447,6 +1484,7 @@ const PLAN_REFUSAL_MOVE = "Plan access is read-only; this thread cannot move int
  */
 export interface CoordinatorToolPort {
   levelOf(threadId: string): ProviderExecutionPolicy | undefined;
+  isWorkerOfCoordinator?(threadId: string): boolean;
   start(input: {
     readonly linked?: LinkedPlacement;
     readonly assignmentId?: string;
@@ -1455,6 +1493,10 @@ export interface CoordinatorToolPort {
     readonly fields: Readonly<Record<string, unknown>>;
     readonly profileAllowsStart: boolean;
     readonly signal?: AbortSignal;
+  }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  escalate?(input: {
+    readonly callerThreadId: string;
+    readonly fields: Readonly<Record<string, unknown>>;
   }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
 }
 
@@ -1623,6 +1665,11 @@ export function createThreadsTools(input: {
       plannerThread: isPlanner(),
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
+      ...(input.helper !== true &&
+      input.mode === "code" &&
+      input.coordinator?.isWorkerOfCoordinator?.(String(callerThreadId)) === true
+        ? { workerOfCoordinator: true }
+        : {}),
       moveRequestOffered: moveRequest() !== undefined,
       worktreeMoveOffered: input.worktreeMove !== undefined,
       ...(actions === undefined ? {} : { extendedLifecycleOffered: true }),
@@ -2500,6 +2547,22 @@ export function createThreadsTools(input: {
           ...(linked === undefined ? {} : { linked }),
           profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
           ...(signal === undefined ? {} : { signal }),
+        });
+      }
+      if (operation === "escalate") {
+        if (
+          input.helper === true ||
+          input.mode !== "code" ||
+          input.coordinator?.escalate === undefined
+        ) {
+          return policy("Only a worker thread may escalate to its coordinator.");
+        }
+        const profile = profileRefusal(THREADS_TOOL_SEND_ALLOWLIST_ENTRY);
+        if (profile !== undefined) return policy(profile);
+        if (input.readPosture?.() === "plan") return policy(PLAN_REFUSAL);
+        return await input.coordinator.escalate({
+          callerThreadId: String(callerThreadId),
+          fields,
         });
       }
       if (operation === "move") {

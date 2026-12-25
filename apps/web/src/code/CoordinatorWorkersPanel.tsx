@@ -18,6 +18,7 @@ import {
 import { StatusMark } from "../ui/StatusMark";
 import { type CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 import type { CoordinatorModelRoutingDialogProps } from "./CoordinatorModelRoutingDialog";
+import type { CoordinatorBranchPreviewContext } from "./CoordinatorWorkersSidePanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
 import { RetryOnLoadFailure, retryableLazy, type RetryableLazy } from "./RetryOnLoadFailure";
 import "./coordinator-workers.css";
@@ -49,11 +50,12 @@ export function CoordinatorWorkersToggle(props: {
       // begins on this control must stay a click.
       onPointerDown={(event) => event.stopPropagation()}
       size="sm"
+      title="Workers"
       type="button"
       variant="ghost"
     >
       <Network aria-hidden="true" size={16} />
-      Workers
+      <span className="coordinator-workers-toggle__word">Workers</span>
       {props.workerCount === 0 ? null : (
         <span className="coordinator-workers-toggle__count">{props.workerCount}</span>
       )}
@@ -171,6 +173,8 @@ export function CoordinatorWorkersPanelSlot(props: {
   readonly coordinatorTitle: string;
   readonly source: CoordinatorWorkersSource;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
+  readonly onPreviewBranches?: () => void;
+  readonly branchPreview?: CoordinatorBranchPreviewContext;
 }) {
   const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   return open ? (
@@ -204,9 +208,12 @@ export function CoordinatorMenu(props: {
   readonly modelRouting: () => CoordinatorModelRoutingSource;
   /**
    * The Project conversation: it coordinates without the role a person gives,
-   * so its menu holds Model routing alone.
+   * so its menu omits named-coordinator role controls and shows Model routing,
+   * with Limits and Done when before it while `allowWatches` is passed.
    */
   readonly routingOnly?: boolean;
+  /** The host takes limits and Done when on this Project conversation. */
+  readonly allowWatches?: boolean;
   readonly serverUrl: string;
   readonly windowCapability: string;
 }) {
@@ -234,9 +241,10 @@ export function CoordinatorMenu(props: {
               aria-label="Coordinator"
               onPointerDown={(event) => event.stopPropagation()}
             >
-              {bounds === undefined || routingOnly ? null : (
+              {bounds === undefined || (routingOnly && props.allowWatches !== true) ? null : (
                 <OctantMenuItem onClick={() => bounds(threadId)}>
-                  Limits and Done when{props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
+                  Limits and Done when
+                  {props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
                 </OctantMenuItem>
               )}
               {routingOnly ? null : (

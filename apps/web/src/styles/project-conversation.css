@@ -14,7 +14,7 @@
   min-height: 0;
   flex-direction: column;
 }
-/* The switch between a Code Project's Conversation and Overview, in the pane's
+/* The switch between a Project's Conversation and Overview, in the pane's
    header where a thread's title stands: two 24px segments in a 28px well, so
    the header keeps the height a thread's has. Its press chooses a view, so it
    takes the plain pointer inside the header's drag handle. */
@@ -72,6 +72,14 @@
 .project-work {
   padding: var(--oct-space-2) var(--oct-space-3);
 }
+.project-work__intro,
+.project-work__report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
 .project-work h3 {
   margin: 0;
   font-size: var(--oct-text-sm);
@@ -80,22 +88,80 @@
 .project-work article {
   margin-block-start: var(--oct-space-3);
 }
+.project-work > details {
+  margin-block-start: var(--oct-space-2);
+}
 .project-work article {
+  display: grid;
+  gap: var(--oct-space-1);
   border-inline-start: 2px solid var(--oct-border);
   padding-inline-start: var(--oct-space-3);
 }
-.project-work article header {
+/* A report reads top to bottom: whose result it is, what came of it, what the
+   worker says, then what can be done about it. */
+.project-work article header,
+.project-work__facts,
+.project-work__actions,
+.project-work__follow-up {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--oct-space-2);
+}
+.project-work article header,
+.project-work__facts,
+.project-work__actions {
+  flex-wrap: wrap;
+}
+/* Button words start on the line of the text above and below them: the row
+   steps out by the button's own padding, and a plain fact in it steps back. */
+.project-work article header,
+.project-work__actions {
+  gap: var(--oct-space-1);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+.project-work article header > span:not(:has(> button)) {
+  padding-inline-start: var(--oct-space-2);
+}
+.project-work__intro > button {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 .project-work__outcome {
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-leading-meta);
+}
+.project-work__diff {
+  font-variant-numeric: tabular-nums;
 }
 .project-work article p {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The brief's facts: the name in the muted ink, what it holds beside it, on
+   the line of the brief's own words, past the 16px chevron and its gap. */
+.project-work__brief > :not(summary) {
+  margin-inline-start: var(--oct-space-6);
+}
+.project-work__brief > button {
+  margin-inline-start: var(--oct-space-4);
+}
+.project-work__brief-facts {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: var(--oct-space-1) var(--oct-space-4);
+  margin-block: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+}
+.project-work__brief-facts:empty {
+  display: none;
+}
+.project-work__brief-facts > dt {
+  grid-column: 1;
+  color: var(--oct-muted);
+}
+.project-work__brief-facts > dd {
+  grid-column: 2;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 

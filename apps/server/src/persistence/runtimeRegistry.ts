@@ -45,6 +45,8 @@ import {
   ThreadWakeupChangedV2,
   OCTANT_IMPORT_RECORDED,
   OctantImportRecorded,
+  WORK_PROJECT_CONVERSATION_BOUND_EVENT,
+  WorkProjectConversationBound,
 } from "@octant/contracts";
 import {
   LEGACY_OWNER_BROWSER_AUDIT_EVENT,
@@ -643,6 +645,7 @@ import {
 import { registerArtifactMirrorEvents } from "../canvas/artifactMirrorEventStore";
 import { registerGoalLoopEvents } from "../goal/goalLoopEventStore";
 import { registerCoordinatorWakeEvents } from "../coordinator/coordinatorWakeJournal";
+import { registerCoordinatorStagedStartEvents } from "../coordinator/coordinatorStagedJournal";
 import {
   CLOUD_DOCUMENT_CONNECTIONS_UPDATED,
   CloudDocumentConnectionsUpdated,
@@ -933,6 +936,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("chat.deleted@1", 1, ChatDeleted)
     .register("code.settings-updated@1", 1, CodeSettingsUpdated)
     .register("code.project-conversation-bound@1", 1, CodeProjectConversationBound)
+    .register(WORK_PROJECT_CONVERSATION_BOUND_EVENT, 1, WorkProjectConversationBound)
     .register("code.thread-repositories-selected@1", 1, CodeThreadRepositoriesSelected)
     .register("code.check-wait-recorded@1", 1, CodeCheckWaitRecorded)
     .register("code.thread-created@1", 1, CodeThreadCreated, {
@@ -1317,6 +1321,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerArtifactMirrorEvents(events);
   registerGoalLoopEvents(events);
   registerCoordinatorWakeEvents(events);
+  registerCoordinatorStagedStartEvents(events);
   registerNativeHarnessEvents(events);
   registerTurnMetricsEvents(events);
   registerToolEffectEvents(events);

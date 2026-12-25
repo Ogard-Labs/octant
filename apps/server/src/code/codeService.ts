@@ -1083,6 +1083,15 @@ export interface CodeServiceOptions {
   readonly turnAwaiting?: (threadId: string) => "approval" | "user-input" | undefined;
   readonly projectReportPage?: import("./projectReports").ProjectReportReader["projectReportPage"];
   readonly projectReportActivity?: import("./projectReports").ProjectReportReader["projectReportActivity"];
+  /** Cached host-fact diff statistics attached to Project report rows. */
+  readonly readReportEvidence?: (workerIds: ReadonlyArray<CodeThreadId>) => ReadonlyMap<
+    string,
+    {
+      readonly changedFiles?: number;
+      readonly insertions?: number;
+      readonly deletions?: number;
+    }
+  >;
   /** Reads the thread's latest finished receipt so Done attaches fresh proof. */
   readonly readLatestFinishedReceipt?: (threadId: string) => ThreadFinishedReceipt | undefined;
   /** The person's Settings choice to put a thread away once it is done; absent is off. */
@@ -1831,6 +1840,7 @@ export class CodeService {
   readonly #linkedIssues: CodeLinkedIssuesPort | undefined;
   readonly #projectReportPage: CodeServiceOptions["projectReportPage"];
   readonly #projectReportActivity: CodeServiceOptions["projectReportActivity"];
+  readonly #readReportEvidence: CodeServiceOptions["readReportEvidence"];
   readonly #readLatestFinishedReceipt:
     | ((threadId: string) => ThreadFinishedReceipt | undefined)
     | undefined;
@@ -1944,6 +1954,7 @@ export class CodeService {
     this.#turnAwaiting = options.turnAwaiting;
     this.#projectReportPage = options.projectReportPage;
     this.#projectReportActivity = options.projectReportActivity;
+    this.#readReportEvidence = options.readReportEvidence;
     this.#readLatestFinishedReceipt = options.readLatestFinishedReceipt;
     this.#putAwayWhenDone = options.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = options.unfinishedWork;
@@ -3913,7 +3924,6 @@ export class CodeService {
           "complete-code-thread",
           "set-code-thread-auto-settle",
           "set-code-thread-coordinator",
-          "set-code-thread-coordinator-done-when",
           "move-code-thread",
           "move-code-thread-to-worktree",
           "rename-code-thread",
@@ -4527,8 +4537,21 @@ export class CodeService {
       project?.type === "code" &&
       project.lifecycle === "active" &&
       this.#projectReportPage !== undefined
-    )
-      return this.#projectReportPage(command.projectId, command.before);
+    ) {
+      const page = this.#projectReportPage(command.projectId, command.before);
+      if (this.#readReportEvidence === undefined || page.reports.length === 0) return page;
+      const evidenceByWorker = this.#readReportEvidence([
+        ...new Set(page.reports.map((report) => report.workerId)),
+      ]);
+      if (evidenceByWorker.size === 0) return page;
+      return {
+        ...page,
+        reports: page.reports.map((report) => {
+          const evidence = evidenceByWorker.get(String(report.workerId));
+          return evidence === undefined ? report : { ...report, evidence };
+        }),
+      };
+    }
     throw this.#failure("unavailable", "Project reports are unavailable.");
   }
 
@@ -4862,6 +4885,18 @@ export class CodeService {
         : {
             coordinatorStartingByProject:
               command.coordinatorStartingByProject ?? current.coordinatorStartingByProject,
+          }),
+      ...((command.coordinatorAutoReview ?? current.coordinatorAutoReview) === undefined
+        ? {}
+        : {
+            coordinatorAutoReview: command.coordinatorAutoReview ?? current.coordinatorAutoReview,
+          }),
+      ...((command.coordinatorAutoReviewByProject ?? current.coordinatorAutoReviewByProject) ===
+      undefined
+        ? {}
+        : {
+            coordinatorAutoReviewByProject:
+              command.coordinatorAutoReviewByProject ?? current.coordinatorAutoReviewByProject,
           }),
       ...((command.coordinatorWorkerListing ?? current.coordinatorWorkerListing) === undefined
         ? {}

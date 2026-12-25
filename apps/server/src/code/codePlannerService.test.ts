@@ -1090,4 +1090,68 @@ describe("planner work proposals", () => {
       created[1]?.kind === "create-managed-code-thread" ? created[1].modelOptionValues : undefined,
     ).toBeUndefined();
   });
+
+  it("refuses approving a dependency-bearing proposal until prerequisites settle, then branches from the dependency when baseFromDependency is set", async () => {
+    const { service, created, createdThreads } = fixture();
+    await designate(service);
+    const depId = "20000000-0000-4000-8000-000000000055";
+    const depBranch = "octant/prereq-worker";
+    const prereq = {
+      id: decodeCodeThreadId(depId),
+      projectId: decodeProjectId(ids.project),
+      coordinatorThreadId: decodeCodeThreadId(ids.thread),
+      lifecycle: "active",
+      deliveryTarget: {
+        branchIntent: depBranch,
+        remoteName: "origin",
+        proposedBaseRepository: "origin",
+        proposedBaseBranch: "main",
+        outcomeKind: "local-implementation",
+        confirmedAt: now,
+      },
+      title: "Prereq worker",
+    } as unknown as CodeThread;
+    createdThreads.set(depId, prereq);
+
+    const proposed = service.proposeForCoordinator(threadId, draft, {
+      providerInstanceId: ids.provider as never,
+      modelId: "model-1" as never,
+      executionPolicy: "approval-gated",
+      after: [depId],
+      baseFromDependency: true,
+    });
+    if (proposed.status !== "proposed") throw new Error("expected coordinator proposal");
+
+    // While prerequisite is still active and unsettled, approval is refused without creating a thread.
+    const refused = await service.resolveProposal(windowId, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: String(proposed.proposal.id),
+      expectedVersion: 1,
+      creation: managedCreation(),
+    });
+    expect(refused).toMatchObject({
+      status: "refused",
+      reason: "creation-not-started",
+    });
+    expect(created).toHaveLength(0);
+
+    // Once the prerequisite settles, approval creates the managed worktree branched from the dependency.
+    createdThreads.set(depId, {
+      ...prereq,
+      completedAt: now,
+    } as unknown as CodeThread);
+    const confirmed = await service.resolveProposal(windowId, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: String(proposed.proposal.id),
+      expectedVersion: 1,
+      creation: managedCreation(),
+    });
+    expect(confirmed.status).toBe("confirmed");
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      kind: "create-managed-code-thread",
+      sourceBranch: depBranch,
+      startFromOrigin: false,
+    });
+  });
 });

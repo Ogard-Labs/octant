@@ -666,8 +666,41 @@ export const SetWorkThreadCoordinatorWakeCommand = Schema.Struct({
 });
 export type SetWorkThreadCoordinatorWakeCommand = typeof SetWorkThreadCoordinatorWakeCommand.Type;
 
+/** Durable aggregate holding one active Work Project's lasting conversation binding. */
+export const WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE = "work-project-conversation";
+export const WORK_PROJECT_CONVERSATION_BOUND_EVENT = "work.project-conversation-bound@1";
+
+export const WorkProjectConversationBound = Schema.Struct({
+  projectId: ProjectId,
+  threadId: WorkThreadId,
+  boundAt: UtcTimestamp,
+});
+export type WorkProjectConversationBound = typeof WorkProjectConversationBound.Type;
+export const decodeWorkProjectConversationBound = Schema.decodeUnknownSync(
+  WorkProjectConversationBound,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * Opens or lazily binds an active Work Project's lasting conversation.
+ * Binding happens at expected version 0 in the same journal transaction as
+ * thread creation so concurrent opens resolve one conversation.
+ */
+export const OpenWorkProjectConversationCommand = Schema.Struct({
+  kind: Schema.Literal("open-work-project-conversation"),
+  projectId: ProjectId,
+  model: Schema.optional(
+    Schema.Struct({
+      providerInstanceId: ProviderInstanceId,
+      modelId: ProviderModelId,
+    }),
+  ),
+});
+export type OpenWorkProjectConversationCommand = typeof OpenWorkProjectConversationCommand.Type;
+
 export const WorkThreadCommand = Schema.Union([
   CreateWorkThreadCommand,
+  OpenWorkProjectConversationCommand,
   ForkWorkThreadCommand,
   RenameWorkThreadCommand,
   ChangeWorkThreadLifecycleCommand,
@@ -740,8 +773,15 @@ export const WorkSettingsUpdated = Schema.Struct({
 });
 export type WorkSettingsUpdated = typeof WorkSettingsUpdated.Type;
 
+export const WorkProjectConversationOpened = Schema.Struct({
+  kind: Schema.Literal("work-project-conversation-opened"),
+  thread: WorkThread,
+});
+export type WorkProjectConversationOpened = typeof WorkProjectConversationOpened.Type;
+
 export const WorkThreadCommandResult = Schema.Union([
   WorkThreadCreated,
+  WorkProjectConversationOpened,
   WorkThreadUpdated,
   WorkThreadCompletionConfirmed,
   WorkSettingsUpdated,
@@ -855,6 +895,8 @@ export const WorkThreadBootstrap = Schema.Struct({
    * Optional so older hosts and clients decode unchanged.
    */
   coordinatorThreadIds: Schema.optional(Schema.Array(WorkThreadId)),
+  /** Lasting Work Project conversations visible in this bootstrap. */
+  projectConversationIds: Schema.optional(Schema.Array(WorkThreadId)),
   /**
    * One entry per listed thread that has journaled turn activity, filtered by
    * the same access as `threads`. Optional so an older host's payload still
@@ -873,6 +915,8 @@ export const WorkThreadNavigation = Schema.Struct({
   runtime: Schema.Array(WorkThreadNavigationRuntime),
   /** Active designated Work coordinator thread ids visible in this navigation. */
   coordinatorThreadIds: Schema.optional(Schema.Array(WorkThreadId)),
+  /** Lasting Work Project conversations visible in this navigation. */
+  projectConversationIds: Schema.optional(Schema.Array(WorkThreadId)),
 });
 export type WorkThreadNavigation = typeof WorkThreadNavigation.Type;
 

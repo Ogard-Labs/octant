@@ -3056,6 +3056,27 @@ describe("CodeService commands", () => {
         events: [expect.objectContaining({ eventName: "code.project-conversation-bound@1" })],
       }),
     );
+
+    // Host-checked Done-when watches are permitted on the Project conversation
+    // while lifecycle mutations stay refused.
+    if (result.kind !== "project-conversation-opened") throw new Error("Expected opened thread.");
+    fixture.persistence.readCodeThread.mockReturnValue(result.thread);
+    const watched = await fixture.service.execute(ids.window, {
+      kind: "set-code-thread-coordinator-done-when",
+      threadId: result.thread.id,
+      expectedVersion: result.thread.version,
+      doneWhen: decodeCoordinatorDoneWhen({
+        items: [
+          {
+            kind: "pull-request-checks-green",
+            repositoryOwner: "octant",
+            repositoryName: "octant",
+            number: 42,
+          },
+        ],
+      }),
+    });
+    expect(watched).toMatchObject({ kind: "thread-updated" });
   });
 
   it("starts a Project thread on the default model at the level a new thread there gets", async () => {

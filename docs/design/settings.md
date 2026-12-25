@@ -632,8 +632,8 @@ sign-ins and updates on that server and replace the password through
 `octant provider key set`. [OpenCode](provider-runtimes.md#opencode) explains
 which Projects can connect. **Orchestration**
 holds what a coordinator, a worker and an agent run on, whichever provider
-runs them: it opens with **Coordinators** (Starting workers, Show workers,
-Open workers per coordinator, Coordinators per Project), then model roles with **Agents in threads you start**, the choice of whether an agent of a thread the person starts uses the thread's model (the default) or the roles, and under it **Choose agent models per thread**, a switch, off by default, that adds an Agents row to the model picker of a thread the person starts, where they choose the model its agents run on (maintainer decision, 2026-12-23; [Model endpoints: Model roles](model-endpoints.md#model-roles), [Thread view: Agents row](thread-view.md#agents-row)), **Review flows** (which checks a change gets and which role does each: the flows as strips of stages, the checks outside the flows, **Use flows in** and a **Limits** fold of six bounds; it follows Model roles because a stage names a role and edits that role's models in place, [Review flows: Settings](review-flows.md#review-flows-1)), **Agents**, **Waiting for agents**, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Step result size, 32 KB, shown and typed in KB since a bare 32768 read as a count; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), **Stalled turns** and **Automations**. **Navigator & background tasks** holds Navigator's
+runs them: it opens with **Coordinators** (Starting workers, Automatic worker
+review, Show workers, Open workers per coordinator, Coordinators per Project), then model roles with **Agents in threads you start**, the choice of whether an agent of a thread the person starts uses the thread's model (the default) or the roles, and under it **Choose agent models per thread**, a switch, off by default, that adds an Agents row to the model picker of a thread the person starts, where they choose the model its agents run on (maintainer decision, 2026-12-23; [Model endpoints: Model roles](model-endpoints.md#model-roles), [Thread view: Agents row](thread-view.md#agents-row)), **Review flows** (which checks a change gets and which role does each: the flows as strips of stages, the checks outside the flows, **Use flows in** and a **Limits** fold of six bounds; it follows Model roles because a stage names a role and edits that role's models in place, [Review flows: Settings](review-flows.md#review-flows-1)), **Agents**, **Waiting for agents**, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Step result size, 32 KB, shown and typed in KB since a bare 32768 read as a count; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), **Stalled turns** and **Automations**. **Navigator & background tasks** holds Navigator's
 models and Automatic model calls. No page is named after the built-in harness:
 a page under that name held settings that reach every provider, and a person
 who runs Claude Code or Codex did not look there (maintainer decision,
@@ -1076,7 +1076,10 @@ both asking first) and **Dismiss**; a replaced key's row has no Undo and says th
 kept, and a refused action shows the host's reason. On a window, a key's
 Undo runs through the notice route this computer's desktop sends with its
 secret, and the revoke through this computer's own device and grant
-controls. A window's notice stack
+controls. In the opt-in [Settings display scope](secret-guard.md#file-previews-and-settings),
+access history, notice rows and confirmations use numbered aliases, and a
+refusal shows a generic message. The independently loaded window toast
+identifies a device or agent by role to avoid conflicting numbers. A window's notice stack
 shows the newest notice with **Review**, which opens this section, and a
 browser paired at Full shows the notices beside its new-device alerts. The
 phone shows the same list and notices in each paired computer's Settings
