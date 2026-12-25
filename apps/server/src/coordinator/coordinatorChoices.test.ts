@@ -156,8 +156,7 @@ function harness(choices: CoordinatorChoices | undefined = ownRoles) {
     isDesignatedPlanner: (id) => id === PLANNER,
     isProjectConversation: (thread) => String(thread.id) === CONVERSATION,
     isMarked: () => false,
-    threadState: () => "idle",
-    latestTurnId: () => undefined,
+    threadActivity: () => ({ state: "idle", latestTurn: undefined }),
     providerKnown: () => true,
     readReviewFlows: () => flows,
     executeCode: async (_window, command, context) => {

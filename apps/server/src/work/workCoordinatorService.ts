@@ -70,6 +70,12 @@ import {
   type LinkedPlacement,
 } from "../coordinator/linkedWorkers";
 import type { CoordinatorCounts } from "../coordinator/coordinatorCountStore";
+import {
+  describeWorkerOutcome,
+  workerOutcome,
+  type CoordinatorTurn,
+  type WorkerOutcome,
+} from "../coordinator/workerOutcome";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
@@ -87,9 +93,15 @@ const decodeWorkThreadFailure = Schema.decodeUnknownSync(WorkThreadFailureSchema
 export const MAX_WORK_COORDINATOR_ROSTER_ROWS = 32;
 const HOUR_MS = 60 * 60_000;
 
-interface PendingWorkNotice {
+interface PendingWorkNotice extends WorkerOutcome {
   readonly state: CoordinatorWorkerState;
   readonly at: string;
+}
+
+function workDoneReason(worker: WorkThread): WorkerOutcome["doneReason"] {
+  if (worker.completedAt !== undefined && worker.settledBy !== undefined) return worker.settledBy;
+  if (worker.completionConfirmed === true) return "marked-done";
+  return worker.lifecycle === "active" ? undefined : worker.lifecycle;
 }
 
 type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
@@ -131,7 +143,7 @@ export interface WorkCoordinatorServiceOptions {
   readonly threadState: (
     threadId: WorkThreadId,
   ) => "working" | "waiting-for-person" | "idle" | undefined;
-  readonly latestTurnId: (threadId: WorkThreadId) => string | undefined;
+  readonly latestTurn: (threadId: WorkThreadId) => CoordinatorTurn | undefined;
   readonly resolveWorkingDirectory: (
     authoritativeRoot: string,
     workingDirectory: ThreadWorkingDirectory,
@@ -156,12 +168,14 @@ export interface WorkCoordinatorServiceOptions {
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly now: () => number;
-  readonly onWorkerNotice?: (input: {
-    readonly coordinatorThreadId: WorkThreadId;
-    readonly workerThreadId: WorkThreadId;
-    readonly state: CoordinatorWorkerState;
-    readonly linked?: true;
-  }) => Promise<void> | void;
+  readonly onWorkerNotice?: (
+    input: WorkerOutcome & {
+      readonly coordinatorThreadId: WorkThreadId;
+      readonly workerThreadId: WorkThreadId;
+      readonly state: CoordinatorWorkerState;
+      readonly linked?: true;
+    },
+  ) => Promise<void> | void;
 }
 
 export class WorkCoordinatorServiceError extends Error {
@@ -554,7 +568,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   /**
    * Host-written roster for a Work coordinator's turn, with worker state
    * notices that arrived since its last turn. Facts from host records only:
-   * references, closed-set states, and timestamps, never agent-written titles.
+   * references, closed-set states and outcomes, and timestamps.
    */
   contextFor(threadId: string): string | undefined {
     const coordinator = this.#readThreadByString(threadId);
@@ -562,14 +576,15 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     const workers = this.#rosterOf(coordinator);
     const rows = workers.slice(0, MAX_WORK_COORDINATOR_ROSTER_ROWS).map((worker) => {
       const state = this.#workerState(worker);
-      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state ?? "unknown"} (updated ${worker.updatedAt})`;
+      const outcome = workerOutcome(this.#options.latestTurn(worker.id), workDoneReason(worker));
+      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state ?? "unknown"}${describeWorkerOutcome(outcome)} (updated ${worker.updatedAt})`;
     });
     const linked = this.#options.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(String(coordinator.id));
     this.#notices.delete(String(coordinator.id));
     const changes = [...(notices?.entries() ?? [])].map(
       ([workerId, notice]) =>
-        `- ${workerId}@${String(coordinator.projectId)} became ${notice.state} at ${notice.at}`,
+        `- ${workerId}@${String(coordinator.projectId)} became ${notice.state}${describeWorkerOutcome(notice)} at ${notice.at}`,
     );
     const strict = this.#options.isStrict?.(String(coordinator.id)) !== false;
     return [
@@ -882,23 +897,29 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
           if (next === undefined) continue;
           const previous = this.#lastState.get(key);
           this.#lastState.set(key, next);
-          const turn = this.#options.latestTurnId(worker.id);
+          const turn = this.#options.latestTurn(worker.id);
           const previousTurn = this.#lastTurn.get(key);
-          this.#lastTurn.set(key, turn);
+          this.#lastTurn.set(key, turn?.id);
           const finishedUnseen =
             previous !== undefined &&
             next !== "working" &&
             turn !== undefined &&
-            turn !== previousTurn;
+            turn.id !== previousTurn;
           if (!coordinatorNoticeFor(previous, next) && !finishedUnseen) continue;
           const pending =
             this.#notices.get(String(coordinator.id)) ?? new Map<string, PendingWorkNotice>();
-          pending.set(key, { state: next, at: new Date(this.#options.now()).toISOString() });
+          const outcome = workerOutcome(turn, workDoneReason(worker));
+          pending.set(key, {
+            state: next,
+            at: new Date(this.#options.now()).toISOString(),
+            ...outcome,
+          });
           this.#notices.set(String(coordinator.id), pending);
           await this.#options.onWorkerNotice?.({
             coordinatorThreadId: coordinator.id,
             workerThreadId: worker.id,
             state: next,
+            ...outcome,
           });
         }
         if (this.#workerState(coordinator) !== "idle") continue;
@@ -1035,7 +1056,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
           title: existing.title,
           reference: `${String(existing.id)}@${String(caller.projectId)}`,
           firstTurn:
-            this.#options.latestTurnId(existing.id) === undefined ? "not-started" : "started",
+            this.#options.latestTurn(existing.id) === undefined ? "not-started" : "started",
         },
         isError: false,
       };

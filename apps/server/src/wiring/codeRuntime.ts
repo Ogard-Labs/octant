@@ -4155,23 +4155,27 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       isMarked: (threadId) =>
         readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested,
       isStrict: (threadId) => resolveThreadStrict(threadId),
-      threadState: (threadId) => {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        if (thread === undefined) return undefined;
-        return codeSiblingThreadState(thread, {
-          runtimeWorks: (id) => persistence.readCodeRuntimeWorks(id),
-          turnAwaitsPerson: (id) =>
-            codeOperationRuntime?.turnAwaitsPerson?.(String(id)) === true ||
-            threadAwaitsHarnessApproval(String(id)),
-          decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
-        }).state;
-      },
-      latestTurnId: (threadId) => {
-        const latest = persistence
-          .readCodeRuntimeWorks(decodeCodeThreadId(threadId))
-          .filter(({ work }) => work.kind === "provider-turn")
-          .at(-1);
-        return latest === undefined ? undefined : String(latest.work.id);
+      threadActivity: (threadId) => {
+        const id = decodeCodeThreadId(threadId);
+        const works = persistence.readCodeRuntimeWorks(id);
+        const latest = latestProviderTurn(works)?.work;
+        const thread = persistence.readCodeThread(id);
+        const state =
+          thread === undefined || thread.completedAt !== undefined
+            ? undefined
+            : codeSiblingThreadState(thread, {
+                runtimeWorks: () => works,
+                turnAwaitsPerson: (id) =>
+                  codeOperationRuntime?.turnAwaitsPerson?.(String(id)) === true ||
+                  threadAwaitsHarnessApproval(String(id)),
+                decisionPending: (candidate) =>
+                  codeTurnDecisions.forThread(candidate, works) !== undefined,
+              }).state;
+        return {
+          state,
+          latestTurn:
+            latest === undefined ? undefined : { id: latest.id, failed: latest.state === "failed" },
+        };
       },
       providerKnown: (providerInstanceId) =>
         persistence

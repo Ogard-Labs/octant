@@ -13,6 +13,7 @@ import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
 import { CoordinatorService, type CoordinatorServicePorts } from "./coordinatorService";
+import type { CoordinatorTurn } from "./workerOutcome";
 import {
   createCoordinatorWakeJournal,
   registerCoordinatorWakeEvents,
@@ -83,6 +84,7 @@ function startHost(
   });
   const wakes = createCoordinatorWakeJournal({ journal, connection, clock: () => now });
   const threads = new Map([[COORDINATOR, codeThread(COORDINATOR, { messageWake: true })]]);
+  const turns = new Map<string, CoordinatorTurn>();
   const service = new CoordinatorService({
     readThread: (id) => threads.get(id),
     readThreads: () => [...threads.values()],
@@ -90,8 +92,7 @@ function startHost(
     readSettings: () => undefined,
     isDesignatedPlanner: () => false,
     isMarked: () => false,
-    threadState: (id) => states.get(id) ?? "idle",
-    latestTurnId: () => undefined,
+    threadActivity: (id) => ({ state: states.get(id) ?? "idle", latestTurn: turns.get(id) }),
     providerKnown: () => true,
     executeCode: async () => {
       throw new Error("unexpected command");
@@ -103,7 +104,7 @@ function startHost(
     uuid: randomUUID,
     now: () => Date.parse(now),
   });
-  return { service, wakes };
+  return { service, wakes, threads, turns };
 }
 
 /** A message from another thread, as the journal would commit it. */
@@ -148,6 +149,70 @@ function ports(
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("coordinator wakes after a restart", () => {
+  it("replays an older notice without guessing its outcome and rejects free-form reasons", () => {
+    const connection = openStoreFile();
+    const first = startHost(connection, neverStarts);
+    const notice = { workerThreadId: SENDER, state: "done" as const, at: now };
+    const wake = {
+      wakeId: randomUUID(),
+      cause: "notice" as const,
+      senderThreadId: SENDER,
+      hop: 0,
+      notice,
+    };
+    first.wakes.decided(COORDINATOR, wake);
+    const next = startHost(connection, neverStarts);
+    expect(next.wakes.open()).toEqual([{ ...wake, threadId: COORDINATOR }]);
+    const invalid = { ...notice, doneReason: "private error" };
+    expect(() => next.wakes.decided(COORDINATOR, { ...wake, notice: invalid as never })).toThrow();
+  });
+
+  it("restores only the triggering notice's closed facts even if the worker has since reopened", async () => {
+    const connection = openStoreFile();
+    const first = startHost(connection, neverStarts);
+    const coordinator = codeThread(COORDINATOR, { coordinator: true, messageWake: true });
+    const worker = codeThread(SENDER, { coordinatorThreadId: COORDINATOR });
+    first.threads.set(COORDINATOR, coordinator);
+    first.threads.set(SENDER, worker);
+    first.turns.set(SENDER, { id: "turn-1", failed: true });
+    await first.service.sweep();
+    first.threads.set(
+      SENDER,
+      codeThread(SENDER, {
+        coordinatorThreadId: COORDINATOR,
+        completedAt: now,
+        settledBy: "pull-request-closed",
+      }),
+    );
+    void first.service.sweep();
+    await flush();
+    expect(first.service.contextFor(COORDINATOR)).toContain(
+      "settled (last turn failed, reason: pull-request-closed)",
+    );
+
+    const next = startHost(connection, async () => ({
+      status: "started",
+      operationId: "recovered",
+    }));
+    next.threads.set(COORDINATOR, coordinator);
+    next.threads.set(SENDER, worker);
+    expect(next.wakes.open().map((wake) => wake.notice)).toEqual([
+      {
+        workerThreadId: SENDER,
+        state: "done",
+        at: now,
+        latestTurnFailed: true,
+        doneReason: "pull-request-closed",
+      },
+    ]);
+    await continueCoordinatorWakesAfterRestart(ports(next, connection));
+    const context = next.service.contextFor(COORDINATOR);
+    expect(context).toContain(`${SENDER}@${PROJECT}: idle (updated`);
+    expect(context).toContain("became settled (last turn failed, reason: pull-request-closed)");
+    expect(next.service.contextFor(COORDINATOR)).not.toContain("failed");
+    expect(next.wakes.open()).toEqual([]);
+  });
+
   it("records a wake when it is decided and again when its turn starts", async () => {
     const connection = openStoreFile();
     const host = startHost(connection, async () => ({ status: "started", operationId: "turn-1" }));

@@ -146,6 +146,8 @@ function harness(
     readonly failNextCreate?: boolean;
     readonly canAccessProject?: (windowId: WindowId, projectId: ProjectId) => boolean;
     readonly readModelOptions?: WorkCoordinatorServiceOptions["readModelOptions"];
+    readonly latestTurn?: WorkCoordinatorServiceOptions["latestTurn"];
+    readonly onWorkerNotice?: WorkCoordinatorServiceOptions["onWorkerNotice"];
   } = {},
 ) {
   const connection = openConnection();
@@ -243,7 +245,13 @@ function harness(
       latestTurns.set(String(threadId), `turn-${startedTurns.length}`);
       return { status: "started", turnId: `turn-${startedTurns.length}` };
     },
-    latestTurnId: (threadId) => latestTurns.get(String(threadId)),
+    latestTurn:
+      overrides.latestTurn ??
+      ((threadId) => {
+        const id = latestTurns.get(threadId);
+        return id === undefined ? undefined : { id, failed: false };
+      }),
+    ...(overrides.onWorkerNotice === undefined ? {} : { onWorkerNotice: overrides.onWorkerNotice }),
     threadState: (threadId) => threadStates.get(String(threadId)) ?? "idle",
     enableMessageWake: (threadId) => {
       wakeEnabledFor.push(threadId);
@@ -716,6 +724,44 @@ describe("WorkCoordinatorService", () => {
       isError: true,
       result: { status: "refused", reason: "policy" },
     });
+  });
+
+  it("reports a failed Work turn and the cause of completion without carrying worker text", async () => {
+    const onWorkerNotice = vi.fn();
+    const turn = { id: "failed", failed: true, error: "private error", summary: "private summary" };
+    const h = harness({ latestTurn: () => turn, onWorkerNotice });
+    await h.designateCoordinator();
+    const worker = makeThread(ids.sibling, { coordinatorThreadId: ids.coordinator });
+    h.threads.set(worker.id, worker);
+    h.threadStates.set(worker.id, "working");
+    await h.service.sweep();
+    h.threadStates.set(worker.id, "idle");
+    await h.service.sweep();
+    const context = h.service.contextFor(ids.coordinator);
+    expect(context).toContain(": idle (last turn failed)");
+    expect(context).toContain("became idle (last turn failed)");
+    expect(context).not.toContain("private");
+
+    h.threads.set(worker.id, { ...worker, completionConfirmed: true });
+    await h.service.sweep();
+    const done = h.service.contextFor(ids.coordinator);
+    expect(done).toContain(": done (last turn failed, reason: marked-done)");
+    expect(done).toContain("became done (last turn failed, reason: marked-done)");
+    expect(onWorkerNotice).toHaveBeenLastCalledWith({
+      coordinatorThreadId: ids.coordinator,
+      workerThreadId: worker.id,
+      state: "done",
+      latestTurnFailed: true,
+      doneReason: "marked-done",
+    });
+    h.threads.set(worker.id, { ...worker, lifecycle: "archived" });
+    expect(h.service.contextFor(ids.coordinator)).toContain("reason: archived");
+    h.threads.set(worker.id, {
+      ...worker,
+      completedAt: decodeUtcTimestamp(baseNow),
+      settledBy: "inactivity",
+    });
+    expect(h.service.contextFor(ids.coordinator)).toContain("reason: inactivity");
   });
 
   it("exposes octant_threads start only to the designated Work coordinator outside Plan, and injects host-fact roster and notices", async () => {

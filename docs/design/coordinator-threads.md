@@ -145,9 +145,11 @@ make changes itself.
 - **Coordinator lifetime.** A coordinator stays off the Board and out of automatic settlement. A person stops it with
   **Stop coordinating**, or puts it away or archives it like any thread.
 - **Its context is built for a long life.** Every coordinator turn carries a
-  host-written roster of its workers: each worker's reference, state, and when
-  the state last changed, at most 32 rows with the most recently changed first
-  and truncation stated. The roster names no titles, since a title is text an
+  host-written roster of its workers. Each local row names the worker's
+  reference, state, outcome facts and update time. Only workers of this
+  coordinator in its Project qualify. The host shows at most 32 rows with
+  the most recently changed first and states when it truncates the list.
+  The roster names no titles, since a title is text an
   agent wrote, so it does not mark the coordinator. The host writes it again at
   every turn, so compaction never loses it. What the coordinator learns belongs
   in Project memory, as for any thread. It also carries the person's
@@ -655,10 +657,23 @@ capped ([Starting workers](#starting-workers)).
   thread a coordinator turns on its **Wake when a message arrives** switch, as
   part of the person's journaled change; the person can turn it off as on any
   thread.
+- **Local worker outcomes.** The Code and Work rosters and state notices say
+  `last turn failed` only when the latest provider turn in that thread failed.
+  A new turn replaces that fact. Interruptions, cancellations and a turn
+  copied into a fork do not count. A settled worker carries the recorded
+  `settledBy` reason when available. Work also reports `marked-done` for
+  confirmed completion or the inactive lifecycle (`archived`, `deleting` or
+  `deleted`) when that explains why the worker is done. An older settlement
+  without a recorded reason stays unqualified. These facts carry no error
+  text or summaries. They change neither the worker's state nor when the
+  coordinator wakes. Linked workers keep the facts their own protocol supplies.
 - **State notices.** When a worker's turn ends, when it starts waiting for a
   person (an approval, a question, or a usage-limit pause), and when it becomes
   Done, the host queues a notice for its coordinator: the worker's reference,
-  the new state from a closed set, and the time. When the host moved a running
+  the new state, the closed-set outcome facts observed at that change, and
+  the time. A recovered Code wake keeps that notice as recorded, even if
+  the fresh roster now shows a later turn. Earlier notices without outcome
+  facts replay as written. When the host moved a running
   worker on to its role's next model, the notice says `continued-on-fallback`
   instead, beside its state notice rather than in its place. A notice carries
   no text an agent wrote, so it does not mark the coordinator. At most one

@@ -102,6 +102,21 @@ describe("a message waking a Work thread", () => {
     expect(h.started).toEqual([]);
   });
 
+  it("includes the observed worker outcome in the Work wake prompt", async () => {
+    const h = harness();
+    h.threads.set(B, idle());
+    await h.wake.wakeForWorkerNotice({
+      coordinatorThreadId: B,
+      workerThreadId: A,
+      state: "done",
+      latestTurnFailed: true,
+      doneReason: "person",
+    });
+    expect(h.started[0]?.prompt).toContain(
+      `worker thread ${A} became done (last turn failed, reason: person)`,
+    );
+  });
+
   it("counts linked worker notices in the coordinator's rounds even when their ids change", async () => {
     const h = harness();
     h.threads.set(B, idle());

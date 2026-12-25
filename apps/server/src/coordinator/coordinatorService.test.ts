@@ -22,6 +22,7 @@ import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
 import type { PlaybookRun } from "@octant/contracts/playbook";
 import { CoordinatorService, type CoordinatorServicePorts } from "./coordinatorService";
+import type { CoordinatorTurn } from "./workerOutcome";
 
 const now = "2026-11-10T12:00:00.000Z";
 const PROJECT = "40000000-0000-4000-8000-000000000001";
@@ -106,7 +107,7 @@ interface Harness {
     readonly title: string;
     readonly level: string;
   }>;
-  readonly turnIds: Map<string, string>;
+  readonly turns: Map<string, CoordinatorTurn>;
   readonly pullRequests: Map<string, CoordinatorDoneWhenPullRequestFact>;
   readonly prChecks: Array<{
     readonly owner: string;
@@ -134,7 +135,7 @@ function harness(
   const hostTurns: Harness["hostTurns"] = [];
   const proposals: Harness["proposals"] = [];
   const planners = new Set<string>();
-  const turnIds = new Map<string, string>();
+  const turns = new Map<string, CoordinatorTurn>();
   const pullRequests = new Map<string, CoordinatorDoneWhenPullRequestFact>();
   const prChecks: Harness["prChecks"] = [];
   const satisfiedDoneWhen = new Map<string, string>();
@@ -153,9 +154,12 @@ function harness(
     isProjectConversation: () => projectConversation,
     isMarked: (id) => marked.has(id),
     isStrict: (id) => !outsideStrict.has(id),
-    threadState: (id) => states.get(id) ?? "idle",
-    latestTurnId: (id) =>
-      turnIds.get(id) ?? (hostTurns.findLast((turn) => turn.threadId === id) && `turn-${id}`),
+    threadActivity: (id) => ({
+      state: states.get(id) ?? "idle",
+      latestTurn:
+        turns.get(id) ??
+        (hostTurns.findLast((turn) => turn.threadId === id) && { id: `turn-${id}`, failed: false }),
+    }),
     providerKnown: (id) => id === "60000000-0000-4000-8000-000000000009",
     executeCode: async (_window, command, context) => {
       executed.push({ command, context });
@@ -243,7 +247,7 @@ function harness(
     hostTurns,
     proposals,
     planners,
-    turnIds,
+    turns,
     pullRequests,
     prChecks,
   });
@@ -721,10 +725,38 @@ describe("waking for messages and worker state", () => {
     expect(h.service.contextFor(COORDINATOR)).not.toContain("became idle");
     expect(h.service.contextFor(WORKER)).toBeUndefined();
   });
+
+  it("distinguishes an idle failure from a successful retry without adding a wake", async () => {
+    const h = harness();
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.turns.set(WORKER, { id: "first", failed: false });
+    await h.service.sweep();
+    const failed = {
+      id: "second",
+      failed: true,
+      error: "private error",
+      summary: "private summary",
+    };
+    h.turns.set(WORKER, failed);
+    await h.service.sweep();
+    await h.service.sweep();
+    const context = h.service.contextFor(COORDINATOR);
+    expect(context).toContain(`${WORKER}@${PROJECT}: idle (last turn failed)`);
+    expect(context).toContain(`${WORKER}@${PROJECT} became idle (last turn failed)`);
+    expect(context).not.toContain("private");
+    expect(h.hostTurns).toHaveLength(1);
+    expect(h.service.contextFor(COORDINATOR)).toContain("idle (last turn failed)");
+    h.turns.set(WORKER, { id: "retry", failed: false });
+    await h.service.sweep();
+    const retried = h.service.contextFor(COORDINATOR);
+    expect(retried).toContain("became idle at");
+    expect(retried).not.toContain("failed");
+    expect(h.hostTurns).toHaveLength(2);
+  });
 });
 
 describe("naming a coordinator's workers", () => {
-  it("lists the workers a coordinator started, leaving out archived ones and other threads", () => {
+  it("lists only its own unarchived workers and ignores notices from another Project", async () => {
     const h = harness();
     h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     const elsewhere = "20000000-0000-4000-8000-0000000000bb";
@@ -742,6 +774,13 @@ describe("naming a coordinator's workers", () => {
     h.threads.set(OTHER, codeThread(OTHER));
 
     expect(h.service.workersOf(COORDINATOR)).toEqual({ workers: [WORKER], truncated: false });
+    h.states.set(elsewhere, "working");
+    await h.service.sweep();
+    h.states.set(elsewhere, "idle");
+    h.turns.set(elsewhere, { id: "other-project-turn", failed: true });
+    await h.service.sweep();
+    expect(h.hostTurns).toEqual([]);
+    expect(h.service.contextFor(COORDINATOR)).not.toContain(elsewhere);
   });
 
   it("names nothing for a worker, an ordinary thread, or a thread that stopped coordinating", () => {
@@ -794,10 +833,10 @@ describe("a worker turn that starts and finishes between sweeps", () => {
   it("still tells the coordinator the worker finished", async () => {
     const h = harness();
     h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
-    h.turnIds.set(WORKER, "turn-a");
+    h.turns.set(WORKER, { id: "turn-a", failed: false });
     await h.service.sweep();
     expect(h.hostTurns).toEqual([]);
-    h.turnIds.set(WORKER, "turn-b");
+    h.turns.set(WORKER, { id: "turn-b", failed: false });
     await h.service.sweep();
     expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([COORDINATOR]);
     expect(h.service.contextFor(COORDINATOR)).toContain(`${WORKER}@${PROJECT} became idle`);
@@ -1213,8 +1252,7 @@ describe("coordinator host-checked done-when conditions", () => {
       readSettings: () => h.settings,
       isDesignatedPlanner: (id) => h.planners.has(id),
       isMarked: (id) => h.marked.has(id),
-      threadState: (id) => h.states.get(id) ?? "idle",
-      latestTurnId: (id) => h.turnIds.get(id),
+      threadActivity: (id) => ({ state: h.states.get(id) ?? "idle", latestTurn: h.turns.get(id) }),
       providerKnown: () => true,
       executeCode: async () => {
         throw new Error("unexpected command");
@@ -1331,8 +1369,10 @@ describe("coordinator host-checked done-when conditions", () => {
       readSettings: () => h2.settings,
       isDesignatedPlanner: (id) => h2.planners.has(id),
       isMarked: (id) => h2.marked.has(id),
-      threadState: (id) => h2.states.get(id) ?? "idle",
-      latestTurnId: (id) => h2.turnIds.get(id),
+      threadActivity: (id) => ({
+        state: h2.states.get(id) ?? "idle",
+        latestTurn: h2.turns.get(id),
+      }),
       providerKnown: () => true,
       executeCode: async () => {
         throw new Error("unexpected command");

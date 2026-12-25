@@ -423,6 +423,15 @@ export interface WorkThreadExecutionContext {
   readonly usageResumeOrigin?: "default";
 }
 
+/** A restart interruption and a turn copied from a fork source are not failures in this thread. */
+export function workTurnFailed(turn: WorkTurnState): boolean {
+  return (
+    turn.status === "failed" &&
+    turn.failure?.category !== "interrupted" &&
+    turn.carriedFrom === undefined
+  );
+}
+
 export class WorkThreadServiceError extends Error {
   override readonly name = "WorkThreadServiceError";
 
@@ -983,19 +992,14 @@ export class WorkThreadService {
     // `waiting` with nothing asked of the person, so it stays out of Needs you.
     const stoppedOnLimit = turn?.status === "waiting" && turn.failure?.usageLimit !== undefined;
     if (stoppedOnLimit && activity.waitsOnTurnAlone === true) return limited;
-    // A turn a restart cut off is journaled failed with the category
-    // `interrupted`, which Chat and Code call interrupted, not failed. A fork's
-    // copy of a source turn failed in the source thread, not in this one.
-    const failed =
-      turn?.status === "failed" &&
-      turn.failure?.category !== "interrupted" &&
-      turn.carriedFrom === undefined;
     return {
       // Carried only when true, so an idle row's payload stays as it was.
       ...(activity.awaitingInput === true ? { awaitingInput: true } : {}),
       ...(activity.awaitingKind === undefined ? {} : { awaitingKind: activity.awaitingKind }),
       ...limited,
-      ...(failed ? { latestTurnFailed: true, stoppedTurnId: turn.turnId } : {}),
+      ...(turn !== undefined && workTurnFailed(turn)
+        ? { latestTurnFailed: true, stoppedTurnId: turn.turnId }
+        : {}),
     };
   }
 
