@@ -2890,25 +2890,30 @@ export function createThreadsTools(input: {
       }
     },
   };
-  const helpCaller = callerOf(input.source, callerThreadId);
-  const reachesOtherComputers =
-    helpCaller !== undefined &&
-    (input.source.remoteActions?.members() ?? []).some((member) =>
-      mayReachMember(input.source, helpCaller, member.memberId),
+  /** Whether a linked computer is within this turn's reach, as the host holds it when help is read. */
+  const reachesOtherComputers = (): boolean => {
+    const members = input.source.remoteActions?.members() ?? [];
+    if (members.length === 0) return false;
+    const caller = callerOf(input.source, callerThreadId);
+    return (
+      caller !== undefined &&
+      members.some((member) => mayReachMember(input.source, caller, member.memberId))
     );
+  };
   return withToolFamilyHelp(tools, {
-    [SIBLING_THREADS_TOOL_NAME]: [
-      ...operations.map((operation) =>
-        helpLineFor(
-          operation,
-          input.mode,
-          input.waitLimitMs?.() ?? DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
+    get [SIBLING_THREADS_TOOL_NAME]() {
+      const takeOver = takeOverHelp(operations, input.mode, reachesOtherComputers());
+      return [
+        ...operations.map((operation) =>
+          helpLineFor(
+            operation,
+            input.mode,
+            input.waitLimitMs?.() ?? DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
+          ),
         ),
-      ),
-      ...[takeOverHelp(operations, input.mode, reachesOtherComputers)].filter(
-        (line) => line !== undefined,
-      ),
-    ].join(" "),
+        ...(takeOver === undefined ? [] : [takeOver]),
+      ].join(" ");
+    },
   });
 }
 
