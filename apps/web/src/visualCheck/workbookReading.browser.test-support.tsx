@@ -8,6 +8,7 @@ import DocumentModule from "../dockModules/DocumentModule";
 import { DocumentComposerContext } from "../preview/documentComposer";
 import { PreviewWorkspaceTab } from "../preview/PreviewWorkspaceTab";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { IconDefaults } from "../ui/IconDefaults";
 
 const host = document.createElement("div");
@@ -21,6 +22,7 @@ declare global {
   interface Window {
     showWorkbook: (mode: "work" | "code") => void;
     showSheetRange: (anchor: string, text: string) => void;
+    maskSheetRange: (enabled: boolean) => void;
   }
 }
 
@@ -34,7 +36,7 @@ window.showSheetRange = (anchor, text) => {
     access: "read-only",
   } as const;
   const refused = async () => ({ outcome: "refused" }) as const;
-  root.render(
+  const reader = (
     <IconDefaults>
       <CloudDocumentReader
         entry={{ kind: "document", title: "Forecast", opaqueRef: "forecast" }}
@@ -61,8 +63,11 @@ window.showSheetRange = (anchor, text) => {
         onBack={() => undefined}
         onChoose={() => undefined}
       />
-    </IconDefaults>,
+    </IconDefaults>
   );
+  window.maskSheetRange = (enabled) =>
+    root.render(<FileDisplayMaskContext value={{ enabled }}>{reader}</FileDisplayMaskContext>);
+  window.maskSheetRange(false);
 };
 
 // A Work dock and a Code tab reading the same two-window worksheet.
