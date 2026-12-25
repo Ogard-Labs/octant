@@ -1078,6 +1078,14 @@ the list answers, and each list says which it is (maintainer decision,
 A thread can be in the second and not the first, so the two counts differ, and
 Home's heading opens the Inbox, which lists every one.
 
+<a id="settling-a-finished-thread"></a>**A finished thread is settled where it
+is listed** (maintainer decision, 2026-12-24). Its Board card, its Inbox row and
+its [Active work](#active-work) row carry **Settle** wherever the sidebar offers
+it for that thread: the same command, refusal and Undo, and never on a thread
+that has since started or asks something, a coordinator's worker, or one on a
+paired computer. Once the host accepts, the row leaves the list and its count,
+and the focus goes to the next row, or to the heading when none is left.
+
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
@@ -1634,8 +1642,8 @@ its own to still under reduced motion.
 
 **Undo** (maintainer decision, 2026-11-26). Every sidebar state change the host
 accepts offers **Undo** in a notice for five seconds: pin, unpin, Settle, Un-settle or Reopen, snooze and wake, Archive and Restore, whether it
-came from the row menu, a drag, the palette, the Archive page or an archived
-thread's notice. Undo is a new person command, never a rewrite: it sends
+came from the row menu, a drag, the palette, a page that lists the finished
+thread, the Archive page or an archived thread's notice. Undo is a new person command, never a rewrite: it sends
 the inverse command (Un-settle for a Settle, the one for a Settle
 marked as its Undo so the row keeps its place and age; the old Done mark put
 back on a reopened thread that carried one; Wake for a snooze), and the host may
@@ -2998,7 +3006,8 @@ group heading. The title opens the thread.
   settled (maintainer decision, 2026-12-23). The heading and the rows start on the
   page's left edge, under the title and the tabs. The heading has the state's mark, the
   count and "Not settled yet"; a row has the title, the Project and the age.
-  A row opens the thread. The first 25 are drawn, then **Show all**.
+  A row opens the thread, and **Settle** at its end
+  [puts it away](#settling-a-finished-thread). The first 25 are drawn, then **Show all**.
   A finished thread asks nothing, so it counts neither in the page's count, the
   sidebar's and the rail's, nor on the dock badge. The Board holds no Chats, so
   one is never listed here. A window that cannot read the Board has no
@@ -3140,6 +3149,9 @@ When the person selects computers, it reads, lists and names only those
   feed; a row opens the thread in its mode, in the workspace already shown, so
   opening the thread that is open keeps its draft and staged attachments. The
   phone has no such list.
+- **Settling.** A finished thread of this computer carries **Settle**
+  ([where it is listed](#settling-a-finished-thread)). A run, another computer's
+  row and the paired browser's list have none.
 
 ## Boards and integrations
 

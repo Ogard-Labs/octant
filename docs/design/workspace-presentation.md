@@ -2287,7 +2287,11 @@ off, or that it is catching up after a restart. Missing Git facts alone never
 imply a blocker or a finished turn.
 
 A card keeps its place while the pointer rests on the board, and stands under
-its new lane once it leaves.
+its new lane once it leaves. A finished card can be
+[settled there](workspace.md#settling-a-finished-thread): **Settle** takes the
+age's corner while the pointer or the focus is on the card, and stands at its
+foot on a touch screen. The card then leaves at once, under the pointer too,
+and a double click settles only the card it began on.
 
 The lanes share the width evenly, each at least 240px and at most 440px, and
 the row scrolls sideways when they do not fit. Side by side they run from the

@@ -1,0 +1,51 @@
+/* Settle on a finished card or row. It is drawn while the row is under the
+   pointer or holds the focus, while its menu is open and while it settles. It
+   stands where the age is, which gives way to it, so nothing moves when it
+   appears. */
+.settle-thread-row {
+  position: relative;
+  min-width: 0;
+}
+
+.settle-thread {
+  flex: none;
+  opacity: 0;
+}
+
+.settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
+  .settle-thread {
+  opacity: 1;
+}
+
+/* With no pointer to hover with it stands at the card's foot at all times. */
+@media (hover: none) {
+  .settle-thread {
+    opacity: 1;
+  }
+
+  .board-card > .settle-thread {
+    align-self: flex-start;
+  }
+}
+
+/* Otherwise it takes the age's corner of the card, and a long Project name ends
+   before it. */
+@media (hover: hover) {
+  .board-card > .settle-thread {
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline-end: 6px;
+  }
+
+  .settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
+    > .board-card:has(> .settle-thread)
+    .board-card-eyebrow {
+    padding-inline-end: 5.6rem;
+  }
+
+  .settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
+    > .board-card:has(> .settle-thread)
+    time {
+    display: none;
+  }
+}

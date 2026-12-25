@@ -8,7 +8,7 @@ import {
 } from "@octant/domain/thread-board-policy";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
@@ -19,6 +19,7 @@ import {
   threadBoardReasonBesideGroup,
 } from "../threadBoard/threadBoardGrouping";
 import { ThreadGroupHeading } from "../threadBoard/ThreadGroupHeading";
+import { SettleThread, type SettleListed } from "../threadBoard/SettleThread";
 import { StatusMark } from "../ui/StatusMark";
 import { Bot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -48,6 +49,8 @@ export interface ActiveWorkViewProps {
   readonly canOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => boolean;
   readonly onOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => void;
   readonly onStartThread?: () => void;
+  /** Settle on this computer's finished threads; absent where the window cannot send it. */
+  readonly settleListed?: SettleListed;
 }
 
 /**
@@ -56,7 +59,20 @@ export interface ActiveWorkViewProps {
  * named as that, with no rows.
  */
 export function ActiveWorkView(props: ActiveWorkViewProps) {
-  const readings = useActiveWork(props.hosts);
+  // Settling a thread here asks its computer again, as its change signal does.
+  const [settled, setSettled] = useState(0);
+  const hosts = useMemo(
+    () =>
+      settled === 0
+        ? props.hosts
+        : props.hosts.map((host) =>
+            isThisComputer(host)
+              ? { ...host, revision: `${String(host.revision)}:${String(settled)}` }
+              : host,
+          ),
+    [props.hosts, settled],
+  );
+  const readings = useActiveWork(hosts);
   const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
   const listed = props.hosts.flatMap((host): ListedRow[] => {
@@ -79,6 +95,8 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
           key={group}
           now={now}
           onOpen={props.onOpen}
+          onSettled={() => setSettled((count) => count + 1)}
+          settleListed={props.settleListed}
           rows={listed
             .filter(({ row }) => threadBoardGroup(row.board) === group)
             .toSorted((left, right) => right.at.localeCompare(left.at))}
@@ -132,12 +150,18 @@ export function ageAt(row: ActiveWorkRow, listedAt: ReadonlyMap<string, string>)
   return listed ?? row.updatedAt;
 }
 
+function isThisComputer(host: ActiveWorkHost): boolean {
+  return host.hostId === String(LOCAL_HOST_ID);
+}
+
 function ActiveWorkSection(props: {
   readonly group: ThreadBoardGroup;
   readonly rows: ReadonlyArray<ListedRow>;
   readonly now: number;
   readonly canOpen: ActiveWorkViewProps["canOpen"];
   readonly onOpen: ActiveWorkViewProps["onOpen"];
+  readonly settleListed: SettleListed | undefined;
+  readonly onSettled: () => void;
 }) {
   const [all, setAll] = useState(false);
   if (props.rows.length === 0) return null;
@@ -157,9 +181,32 @@ function ActiveWorkSection(props: {
       <ul className="active-work__rows">
         {shown.map(({ host, row, at }) => {
           const onOpen = props.canOpen(host, row) ? () => props.onOpen(host, row) : undefined;
+          const item = (
+            <ActiveWorkRowItem at={at} host={host} now={props.now} row={row} onOpen={onOpen} />
+          );
+          // A paired computer's thread is settled there, as in the sidebar, and
+          // a subagent's or a routine's row stands for a run, not for a thread.
+          const settleable =
+            props.group === "finished" && isThisComputer(host) && row.kind === "thread";
           return (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
-              <ActiveWorkRowItem at={at} host={host} now={props.now} row={row} onOpen={onOpen} />
+              {props.settleListed === undefined || !settleable || row.mode === "chat" ? (
+                item
+              ) : (
+                <SettleThread
+                  onListChanged={props.onSettled}
+                  onOpenThread={onOpen}
+                  onSettle={props.settleListed({ mode: row.mode, threadId: row.threadId })}
+                  title={row.title ?? "Thread"}
+                >
+                  {(settle) => (
+                    <div className="active-work__finished">
+                      {item}
+                      {settle}
+                    </div>
+                  )}
+                </SettleThread>
+              )}
             </li>
           );
         })}
@@ -200,7 +247,7 @@ export function ActiveWorkRowItem(props: {
     KIND_LABEL[row.kind],
     row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
     // A row nothing opens already says which computer to open it on.
-    host.hostId === String(LOCAL_HOST_ID) || props.onOpen === undefined ? undefined : host.name,
+    isThisComputer(host) || props.onOpen === undefined ? undefined : host.name,
   ].filter((fact) => fact !== undefined);
   const details = [
     row.repository,

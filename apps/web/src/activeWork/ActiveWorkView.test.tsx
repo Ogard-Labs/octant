@@ -1,7 +1,7 @@
 import type { ActiveWorkAnswer, ActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
@@ -166,6 +166,61 @@ describe("the active-work overview", () => {
     ).toEqual(["Needs you (1)", "Finished (2)", "Paused (1)"]);
     expect(within(finished).getByRole("button", { name: /Came to an end/ })).toBeVisible();
     expect(within(finished).getByRole("button", { name: /Ended elsewhere/ })).toBeVisible();
+  });
+
+  it("settles a finished thread of this computer only, and never a run or a paired computer's", async () => {
+    const user = userEvent.setup();
+    const ended = { status: "waiting", reason: "delivery-waiting" };
+    const parser = row({ title: "Fix the parser", board: ended });
+    const brief = row({ mode: "work", threadId: id("22"), title: "Quarterly brief", board: ended });
+    const digest = row({
+      kind: "routine-run",
+      threadId: id("25"),
+      title: "Morning digest",
+      board: ended,
+    });
+    const notes = row({
+      kind: "subagent",
+      runId: id("61"),
+      threadId: id("23"),
+      title: "Read the notes",
+      parentTitle: "Draft the notes",
+      board: ended,
+    });
+    let rows = [parser, brief, digest, notes, row({ threadId: id("24"), title: "Draft notes" })];
+    const studio = client(async () => answered(rows));
+    const settleListed = vi.fn(({ threadId }: { readonly threadId: string }) => async () => {
+      rows = rows.filter((listed) => listed.threadId !== threadId);
+      return true;
+    });
+    render(
+      <section className="surface">
+        <h1>Agents</h1>
+        {view(
+          [
+            host({ hostId: String(LOCAL_HOST_ID), name: "studio", client: studio }),
+            host({
+              hostId: "mini",
+              client: client(answered([row({ title: "Ended elsewhere", board: ended })])),
+            }),
+          ],
+          { settleListed },
+        )}
+      </section>,
+    );
+
+    await screen.findByRole("region", { name: "Finished (5)" });
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Settle/ })
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Settle: Fix the parser", "Settle: Quarterly brief"]);
+    await user.click(screen.getByRole("button", { name: "Settle: Quarterly brief" }));
+    expect(settleListed).toHaveBeenLastCalledWith({ mode: "work", threadId: id("22") });
+    // The page spaces its reads of one computer a second apart.
+    const left = await screen.findByRole("region", { name: "Finished (4)" }, { timeout: 3_000 });
+    expect(within(left).queryByText("Quarterly brief")).toBeNull();
+    await waitFor(() => expect(left).toContainElement(document.activeElement as HTMLElement));
   });
 
   it("names a computer that is not connected with when it last was, and shows none of its rows", async () => {

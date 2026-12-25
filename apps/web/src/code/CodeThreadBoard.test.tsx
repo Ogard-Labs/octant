@@ -26,6 +26,12 @@ import {
   workRequest,
   codeDecisionRequest,
 } from "../threadBoard/boardPendingRequests.test-fixtures";
+import {
+  boardFixtureId,
+  boardSource,
+  codeBoardCard,
+  workBoardCard,
+} from "../threadBoard/boardCards.test-fixtures";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
 import type { ConflictScope } from "./BoardBranchConflicts";
 import { CodeThreadBoard } from "./CodeThreadBoard";
@@ -921,6 +927,86 @@ describe("CodeThreadBoard", () => {
     expect(
       within(screen.getByRole("region", { name: "Waiting (1)" })).getByText("Catches up"),
     ).toBeVisible();
+  });
+
+  it.each(["card", "list"])(
+    "settles a finished Code or Work thread from its %s, and offers it on no other",
+    async (layout) => {
+      const user = userEvent.setup();
+      const settled = new Set<string>();
+      const all = boardSource(
+        [
+          codeBoardCard("01", "Fix the parser"),
+          codeBoardCard("02", "A worker's thread"),
+          codeBoardCard("03", "Asks a question", { statusReason: "awaiting-input" }),
+        ],
+        [workBoardCard("04", "Quarterly brief")],
+      );
+      const settleListed = vi.fn(({ threadId }: { readonly threadId: string }) =>
+        threadId === boardFixtureId("02")
+          ? undefined
+          : async () => {
+              settled.add(threadId);
+              return true;
+            },
+      );
+      const listed = <T extends { readonly cards: ReadonlyArray<{ readonly threadId: unknown }> }>(
+        read: T,
+      ): T => ({ ...read, cards: read.cards.filter((c) => !settled.has(String(c.threadId))) });
+      const storage = memoryStorage();
+      storage.setItem("octant.code.board.layout", layout === "list" ? "list" : "board");
+      render(
+        <CodeThreadBoard
+          loadBoard={async (query) => listed(await all.loadCode(query))}
+          projects={projects}
+          settleListed={settleListed}
+          storage={storage}
+          work={{ loadBoard: async (query) => listed(await all.loadWork(query)) }}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Finished (3)" });
+      expect(
+        screen
+          .getAllByRole("button", { name: /^Settle/ })
+          .map((button) => button.getAttribute("aria-label"))
+          .toSorted(),
+      ).toEqual(["Settle: Fix the parser", "Settle: Quarterly brief"]);
+      expect(settleListed).toHaveBeenCalledWith({ mode: "work", threadId: boardFixtureId("04") });
+
+      // Settled under the pointer, the card leaves at once: it has been dealt with.
+      const board = document.querySelector(".code-board__body");
+      if (board === null) throw new Error("Expected the board");
+      fireEvent.pointerEnter(board, { pointerType: "mouse" });
+      await user.click(screen.getByRole("button", { name: "Settle: Quarterly brief" }));
+      const lane = await screen.findByRole("region", { name: "Finished (2)" });
+      expect(within(lane).queryByText("Quarterly brief")).toBeNull();
+      await waitFor(() => expect(lane).toContainElement(document.activeElement as HTMLElement));
+
+      await user.click(screen.getByRole("button", { name: "Settle: Fix the parser" }));
+      await screen.findByRole("region", { name: "Finished (1)" });
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "A worker's thread" })).toHaveFocus(),
+      );
+    },
+  );
+
+  it("keeps a card whose Settle the host refused, with its count and the focus", async () => {
+    const { loadCode } = boardSource([codeBoardCard("01", "Fix the parser")]);
+    render(
+      <CodeThreadBoard
+        loadBoard={loadCode}
+        projects={projects}
+        settleListed={() => async () => false}
+        storage={memoryStorage()}
+      />,
+    );
+    const settle = await screen.findByRole("button", { name: "Settle: Fix the parser" });
+    await userEvent.click(settle);
+    await waitFor(() => expect(settle).toHaveAttribute("aria-busy", "false"));
+    expect(settle).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Finished (1)" })).toContainElement(settle);
+    expect(loadCode).toHaveBeenCalledOnce();
   });
 
   it("keeps the loaded board when its host re-renders with a fresh callback", async () => {

@@ -690,7 +690,9 @@ turns are its source's), whose latest turn failed, or that was stopped or cut
 off has brought nothing to an end and stays Paused. A coordinator is never
 Finished.
 
-**Settle** puts the thread aside. **Snooze** defers it. **Archive** prevents
+**Settle** puts the thread aside, from the sidebar and from a finished thread's
+row on those three pages alike ([Finished](workspace.md#what-finished-means)).
+**Snooze** defers it. **Archive** prevents
 new work until restored. [Thread visibility and completion](workspace.md#thread-visibility-and-completion)
 defines when a thread returns. There is no separate Done action.
 Clients can still reopen old manual marks. Old commands keep their person-only

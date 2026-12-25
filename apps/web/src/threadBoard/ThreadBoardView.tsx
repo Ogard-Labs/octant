@@ -487,6 +487,8 @@ export interface ThreadBoardBodyProps<
   readonly layout: "list" | "columns";
   readonly grouping: string;
   readonly renderCard: (card: TCard, presentation: ThreadBoardCardPresentation) => ReactNode;
+  /** Cards the person settled on this board, which leave it even under the pointer. */
+  readonly settledHere?: ReadonlySet<string>;
 }
 
 export function ThreadBoardBody<
@@ -506,7 +508,7 @@ export function ThreadBoardBody<
     (column) =>
       column.group === undefined || threadBoardFilterKeeps(props.shownGroups, column.group),
   );
-  const held = useHeldBoardPlacement<TCard, TColumn>(columns);
+  const held = useHeldBoardPlacement<TCard, TColumn>(columns, props.settledHere);
   if (props.board.status === "loading") {
     return (
       <div className="code-board__body">
