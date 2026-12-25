@@ -1104,6 +1104,8 @@ async function consumeWorkTurnStream(input: {
   readonly afterSequence: number;
   readonly signal: AbortSignal;
   readonly active: () => boolean;
+  readonly officeOpen: () => boolean;
+  readonly recovering: (lost: boolean) => void;
   readonly apply: (frame: WorkTurnStreamFrame) => void;
   readonly replace: (snapshot: WorkNewestTurns) => void;
 }): Promise<void> {
@@ -1142,24 +1144,49 @@ async function consumeWorkTurnStream(input: {
       text: delta.text,
     });
   };
+  let interrupted = false;
+  const interrupt = () => {
+    if (!input.officeOpen()) return;
+    interrupted = true;
+    input.recovering(true);
+  };
+  const resume = () => {
+    if (!interrupted) return;
+    interrupted = false;
+    input.recovering(false);
+  };
+  const recover = async () => {
+    const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
+    if (!input.active() || input.signal.aborted) return false;
+    // The replaced snapshot is the authority. Pending deltas belong to the
+    // stream it replaces.
+    pending = undefined;
+    clearBeat();
+    input.replace(snapshot);
+    cursor = snapshot.liveCursor;
+    resume();
+    return true;
+  };
   try {
     while (input.active() && !input.signal.aborted) {
+      let replaced = false;
       try {
+        // Resuming at the current cursor on an idle thread yields no frame.
+        // Only the local Office editor needs a snapshot after a dropped stream.
+        // Other consumers can keep resuming from their last live cursor.
+        if (interrupted && !input.officeOpen()) resume();
+        if (interrupted && !(await recover())) return;
         let received = false;
         for await (const frame of input.client.subscribe(input.threadId, cursor, input.signal)) {
           if (!input.active() || input.signal.aborted) return;
-          received = true;
           if (frame.kind === "snapshot-required") {
-            const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
-            if (!input.active() || input.signal.aborted) return;
-            // The replaced snapshot is the authority; pending deltas belong
-            // to the stream it replaces.
-            pending = undefined;
-            clearBeat();
-            input.replace(snapshot);
-            cursor = snapshot.liveCursor;
+            interrupt();
+            if (!(await recover())) return;
+            replaced = true;
+            received = true;
             break;
           }
+          received = true;
           cursor = frame.sequence;
           if (frame.kind === "response-delta") {
             if (String(frame.requestId) !== streamedRequest) {
@@ -1209,6 +1236,7 @@ async function consumeWorkTurnStream(input: {
         if (!input.active() || input.signal.aborted) return;
         retryMs = Math.min(retryMs * 2, 2_000);
       }
+      if (!replaced && input.active() && !input.signal.aborted) interrupt();
       await waitForWorkStreamReconnect(input.signal, retryMs);
     }
   } finally {
@@ -1380,6 +1408,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const officeOpen = useRef(false);
+  // Other reads share errorMessage. Only a fresh transcript snapshot can
+  // establish recovery for an open local document.
+  const [recoveringTranscript, setRecoveringTranscript] = useState<WorkThreadId>();
   // Retry now restarts the transcript read instead of waiting out its back-off.
   const [reloadToken, setReloadToken] = useState(0);
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
@@ -2401,6 +2433,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               const permanentlyRefused =
                 error instanceof WorkTurnClientFailure && error.status >= 400 && error.status < 500;
               if (!changeDriven || permanentlyRefused) throw error;
+              setRecoveringTranscript(props.threadId);
               setErrorMessage(WORK_TRANSCRIPT_RECONNECTING_MESSAGE);
               await waitUntilDocumentVisible(streamAbort.signal);
               if (streamAbort.signal.aborted) return;
@@ -2409,6 +2442,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             }
           }
           if (cancelled || requestGeneration !== transcriptGeneration.current) return;
+          setRecoveringTranscript(undefined);
           setErrorMessage((current) =>
             current === WORK_TRANSCRIPT_RECONNECTING_MESSAGE ? undefined : current,
           );
@@ -2421,6 +2455,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               afterSequence: transcript.liveCursor,
               signal: streamAbort.signal,
               active: () => !cancelled && requestGeneration === transcriptGeneration.current,
+              officeOpen: () => officeOpen.current,
+              recovering: (lost) => setRecoveringTranscript(lost ? props.threadId : undefined),
               apply: (frame) => {
                 setTurns((current) => applyWorkTurnStreamFrame(current, frame));
                 setRetries((current) => applyWorkRetryFrame(current, frame));
@@ -2657,6 +2693,33 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       setBrowserApprovalBusy(false);
     }
   };
+
+  /** Save the thread's choice of its agents' model under its current version. */
+  const changeHelperModel = useCallback(
+    async (helperModel: WorkThread["helperModel"]) => {
+      if (thread === undefined) return;
+      setErrorMessage(undefined);
+      try {
+        const result = await props.threadClient.execute({
+          kind: "set-work-thread-helper-model",
+          threadId: thread.id,
+          expectedVersion: thread.version,
+          ...(helperModel === undefined ? {} : { helperModel }),
+        });
+        if (!("kind" in result) || result.kind !== "thread-updated") {
+          setErrorMessage("The agents' model could not be saved.");
+          return;
+        }
+        setThread(result.thread);
+        props.onThreadUpdated?.(result.thread);
+      } catch (error) {
+        setErrorMessage(
+          error instanceof Error ? error.message : "The agents' model could not be saved.",
+        );
+      }
+    },
+    [props.threadClient, thread],
+  );
 
   const changeProvider = useCallback(
     async (selection: {
@@ -3672,10 +3735,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     input: textareaRef,
     projectId: thread?.projectId,
     checkoutId: undefined,
+    reconnecting: recoveringTranscript === props.threadId,
+    // A running turn keeps its admitted level even when the next turn's
+    // default changes. Plan records both shell and Git as denied.
+    canEditOffice: thread?.access !== "plan" && stoppableTurn?.capabilities.shell !== "denied",
+    officeOpen,
     enabled:
       !readOnly &&
       !completionLocked &&
-      !connectionLost &&
       !anotherComputer &&
       !serverWorkProject &&
       thread?.id === props.threadId &&
@@ -4866,6 +4933,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           });
                         }}
                         onSelect={changeProvider}
+                        // A coordinator and a worker keep no choice of their
+                        // own: their agents follow model roles. Worker cards
+                        // are given only to a coordinator's thread.
+                        agentsChoice={
+                          thread.coordinatorThreadId !== undefined ||
+                          props.coordinatorWorkers !== undefined
+                            ? undefined
+                            : { choice: thread.helperModel, onChange: changeHelperModel }
+                        }
                         {...(props.onOpenSettings === undefined
                           ? {}
                           : { onOpenSettings: props.onOpenSettings })}

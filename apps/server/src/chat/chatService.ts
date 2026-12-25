@@ -114,6 +114,7 @@ import {
   type HarnessRetryNotice,
   type ChatSettings,
   type ChatThread,
+  type ThreadHelperModel,
   type ChatThreadId,
   type ChatTurnId,
   type ChatThreadView,
@@ -214,6 +215,11 @@ import {
   transitionChatAttempt,
   unsupportedModelOptionValues,
 } from "@octant/domain/chat-policy";
+import {
+  sameThreadHelperModel,
+  THREAD_HELPER_MODEL_REFUSALS,
+  threadHelperModelRefusal,
+} from "@octant/domain/thread-helper-model-policy";
 import { findTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import {
   completedThreadArchiveDue,
@@ -321,6 +327,7 @@ import {
   readChatAttempt,
   readChatBootstrapThreads,
   readChatThreadIdsWithRunningAttempts,
+  readChatTurnAttachmentIds,
   readThreadWorkState,
   purgeThreadContent,
   writeChatContent,
@@ -796,11 +803,11 @@ export interface ChatServiceExecutionContext {
    */
   readonly usageResumeOrigin?: "default";
   /**
-   * Called once a sent turn is journaled and before it runs, for a caller
-   * that must answer as soon as the message is in rather than when the
-   * reply ends.
+   * Called once a sent, retried or resumed turn is journaled and before it
+   * runs, for a caller that must answer as soon as the message is in rather
+   * than when the reply ends. It is handed what the command itself answers.
    */
-  readonly onTurnAccepted?: () => void;
+  readonly onTurnAccepted?: (accepted: ChatCommandResult) => void;
   /**
    * The outside-content mark a thread this command creates starts with, set
    * by a host caller that makes it from a marked thread (a follow-up).
@@ -997,6 +1004,11 @@ export interface ChatServiceOptions {
    * to the marks never alters a running thread's tools.
    */
   readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
+  /**
+   * Whether model roles are set up for helpers, read when a thread's helper
+   * choice names them. Absent, none are.
+   */
+  readonly helperModelRolesSetUp?: () => boolean;
   /**
    * Runs Verify tools for a direct-endpoint model nobody has verified yet,
    * where a turn starts. Never rejects: a model it could not verify takes the
@@ -1541,6 +1553,7 @@ export class ChatService {
   readonly #nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly #resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
   readonly #newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
+  readonly #helperModelRolesSetUp: ChatServiceOptions["helperModelRolesSetUp"];
   readonly #verifyModelToolsOnFirstUse: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly #admitPrompt: ChatServiceOptions["admitPrompt"];
   readonly #resolveComputerUseTools?: ChatServiceOptions["resolveComputerUseTools"];
@@ -1644,6 +1657,7 @@ export class ChatService {
     }
     if (options.newThreadOfferIds !== undefined)
       this.#newThreadOfferIds = options.newThreadOfferIds;
+    this.#helperModelRolesSetUp = options.helperModelRolesSetUp;
     this.#verifyModelToolsOnFirstUse = options.verifyModelToolsOnFirstUse;
     this.#admitPrompt = options.admitPrompt;
     if (options.resolveComputerUseTools !== undefined)
@@ -2487,7 +2501,15 @@ export class ChatService {
         this.#refuseUnattendedTurn(command.threadId, executionContext);
       switch (command.kind) {
         case "create-chat-thread":
+          // A thread starts at Use Settings unless the person chose otherwise.
+          if (command.helperModel !== undefined)
+            this.#requireHelperModel(command.helperModel, executionContext);
           return await this.#createThread(command, executionContext?.inheritedMark);
+        case "set-chat-thread-helper-model":
+          this.#requireHelperModel(command.helperModel, executionContext);
+          return await this.#withThreadAdmission(command.threadId, () =>
+            this.#updateThread(command, executionContext?.actor),
+          );
         case "rename-chat-thread":
         case "move-chat-thread":
         case "change-chat-thread-lifecycle":
@@ -3073,33 +3095,32 @@ export class ChatService {
     const attachmentById = new Map(
       attachments.map((attachment) => [String(attachment.id), attachment] as const),
     );
-    const referencedByThread = new Map<string, ReadonlySet<string>>();
-    for (const attachment of attachments) {
-      const key = String(attachment.threadId);
-      if (referencedByThread.has(key)) continue;
-      const referenced = new Set<string>();
-      for (const turn of this.#persistence.readChatThreadView(attachment.threadId)?.turns ?? []) {
-        for (const attachmentId of turn.attachmentIds) referenced.add(String(attachmentId));
+    // Only an unclaimed draft needs a transcript check. A turn or queue
+    // claim already accounts for the upload, even on a very long thread.
+    const referencedByThread = new Map<ChatThreadId, ReadonlySet<ChatAttachmentId>>();
+    const referenced = (attachment: ChatAttachment): boolean => {
+      const { threadId, id } = attachment;
+      if (attachment.turnId !== undefined || this.#attachmentStore.isQueued(threadId, id)) {
+        return true;
       }
-      referencedByThread.set(key, referenced);
-    }
+      let ids = referencedByThread.get(threadId);
+      if (ids === undefined) {
+        ids = readChatTurnAttachmentIds(this.#persistence.connection, threadId);
+        referencedByThread.set(threadId, ids);
+      }
+      return ids.has(id);
+    };
     const abandoned = attachments.filter(
-      (attachment) =>
-        attachment.status === "finalized" &&
-        attachment.turnId === undefined &&
-        !this.#attachmentStore.isQueued(attachment.threadId, attachment.id) &&
-        !referencedByThread.get(String(attachment.threadId))?.has(String(attachment.id)),
+      (attachment) => attachment.status === "finalized" && !referenced(attachment),
     );
     await this.#attachmentStore.recover({
       isFinalizedAttachmentReferenced: (threadId, attachmentId) => {
         const attachment = attachmentById.get(String(attachmentId));
         return (
           attachment !== undefined &&
-          String(attachment.threadId) === String(threadId) &&
+          attachment.threadId === threadId &&
           attachment.status === "finalized" &&
-          (attachment.turnId !== undefined ||
-            this.#attachmentStore.isQueued(threadId, attachmentId) ||
-            referencedByThread.get(String(threadId))?.has(String(attachmentId)) === true)
+          referenced(attachment)
         );
       },
     });
@@ -3180,6 +3201,7 @@ export class ChatService {
       researchRouting: settings.defaultResearchRouting,
       personalityInstructions: settings.defaultPersonalityInstructions,
       offeredExtensionIds: this.#newThreadOfferIds?.() ?? [],
+      ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
       createdAt: timestamp,
     });
     await this.#scratchStore.acquire(thread.id);
@@ -3213,6 +3235,37 @@ export class ChatService {
       }
     }
     return { kind: "thread-created", thread };
+  }
+
+  /**
+   * Refuses a helper choice the thread may not keep, checked the same way at
+   * creation and at a later change. Only the person sets it: the route marks
+   * their command `user`, so a host caller, a routine and an agent's tool,
+   * which carry no such mark, are refused. A Chat thread is never a
+   * coordinator or a worker.
+   */
+  #requireHelperModel(
+    choice: ThreadHelperModel | undefined,
+    context: ChatServiceExecutionContext | undefined,
+  ): void {
+    const refusal = threadHelperModelRefusal({
+      fromPerson:
+        context?.initiator === "user" &&
+        context.fromOutsideAgent !== true &&
+        (context.windowId === undefined || !isRoutineHostScope(context.windowId)),
+      coordinator: false,
+      worker: false,
+      choice,
+      rolesSetUp: this.#helperModelRolesSetUp?.() === true,
+      providerKnown: (providerInstanceId) =>
+        this.#persistence.readProviderInstance(providerInstanceId) !== undefined,
+    });
+    if (refusal !== undefined) {
+      throw new ChatServiceError({
+        category: refusal === "not-a-person" ? "unauthorized" : "invalid",
+        message: THREAD_HELPER_MODEL_REFUSALS[refusal],
+      });
+    }
   }
 
   /**
@@ -3503,6 +3556,17 @@ export class ChatService {
       next = {
         ...rest,
         ...(off ? { restartContinuationOff: true as const } : {}),
+        version: (command.expectedVersion + 1) as AggregateVersion,
+        updatedAt: timestamp,
+      };
+    } else if (command.kind === "set-chat-thread-helper-model") {
+      if (sameThreadHelperModel(current.helperModel, command.helperModel)) {
+        return { kind: "thread-updated", thread: current };
+      }
+      const { helperModel: _previous, ...rest } = current;
+      next = {
+        ...rest,
+        ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -4127,15 +4191,16 @@ export class ChatService {
         prepared,
       };
     });
-    if (accepted.kind === "existing") return { kind: "turn-created", turn: accepted.turn };
+    const result: ChatCommandResult = { kind: "turn-created", turn: accepted.turn };
+    if (accepted.kind === "existing") return result;
     await this.#runAttempt({
       ...accepted,
       prompt: command.prompt,
-      onTurnAccepted: executionContext?.onTurnAccepted,
+      onTurnAccepted: () => executionContext?.onTurnAccepted?.(result),
       mayTitleFirstTurn: true,
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
-    return { kind: "turn-created", turn: accepted.turn };
+    return result;
   }
 
   /**
@@ -5578,12 +5643,13 @@ export class ChatService {
           !turn.attempts.some((attempt) => attempt.outcome === "completed"),
       };
     });
+    const result: ChatCommandResult = { kind: "attempt-updated", attempt: accepted.attempt };
     await this.#runAttempt({
       ...accepted,
-      onTurnAccepted: executionContext?.onTurnAccepted,
+      onTurnAccepted: () => executionContext?.onTurnAccepted?.(result),
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
-    return { kind: "attempt-updated", attempt: accepted.attempt };
+    return result;
   }
 
   /**
@@ -5970,12 +6036,14 @@ export class ChatService {
         prepared,
       };
     });
+    const result: ChatCommandResult = { kind: "attempt-updated", attempt: accepted.attempt };
     await this.#runAttempt({
       ...accepted,
       mode: "resume",
+      onTurnAccepted: () => executionContext?.onTurnAccepted?.(result),
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
-    return { kind: "attempt-updated", attempt: accepted.attempt };
+    return result;
   }
 
   #settleUnconfirmedStopLater(threadId: ChatThreadId, attemptId: ChatAttempt["id"]): void {
@@ -8872,7 +8940,7 @@ export class ChatService {
   }
 
   async #runAttempt(accepted: {
-    readonly onTurnAccepted?: ChatServiceExecutionContext["onTurnAccepted"];
+    readonly onTurnAccepted?: () => void;
     readonly releaseDrain: () => void;
     readonly thread: ChatThread;
     readonly turn: ChatTurn;

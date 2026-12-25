@@ -625,6 +625,12 @@ import { providerSetupProps } from "./providers/providerSetupProps";
 import { useProviderController } from "./providers/useProviderController";
 import { ToolsOffStartContext, toolsOffGroups } from "./composer/toolsOffStart";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
+import {
+  AgentsModelSettingsContext,
+  draftAgentsModelToSend,
+  setDraftAgentsModel,
+  useAgentsModelSettingsReading,
+} from "./providers/agentsModelSettings";
 import { useDiscoveryController } from "./providers/useDiscoveryController";
 import { useProviderBootstrap } from "./providers/useProviderBootstrap";
 import { useArchivedChatThreadSearch } from "./chat/useArchivedChatThreadSearch";
@@ -747,9 +753,7 @@ import { useNavigatorShortcut } from "./navigator/useNavigatorShortcut";
 import { withProjectModels } from "./providers/useProjectModels";
 import { ThreadNativeSetupProvider } from "./providers/ThreadNativeSetupContext";
 import { ThreadNotesProvider } from "./threadNotes/ThreadNotes";
-import { useThreadTurnMetrics } from "./threadStats/useThreadTurnMetrics";
-import { useContextController } from "./context/useContextController";
-import { useSessionCompaction } from "./context/useSessionCompaction";
+import { useThreadMeters } from "./context/useThreadMeters";
 import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
@@ -4234,33 +4238,16 @@ function LaunchedShell(
     activeMode,
     activeWorkThreadId,
   ]);
-  // Chat and Work transcripts belong to pane controllers. Their host change
-  // feed includes turn updates, including the first turn of a new thread.
-  const contextRevision =
-    activeMode === "chat"
-      ? machineChanges.chatNavigation
-      : activeMode === "work"
-        ? machineChanges.workNavigation
-        : activeMode === "code"
-          ? activeCodeThreadView?.lastSequence
-          : undefined;
-  const contextController = useContextController({
-    client: contextClient,
-    ...(contextRevision === undefined ? {} : { revision: Number(contextRevision) }),
-    subject: contextSubject,
-  });
-  const threadStatsSummary = useThreadTurnMetrics({
-    client: usageClient,
-    threadId: contextSubject?.aggregateId,
-    // Turns end on the host's navigation feed in every mode; a Code view's own
-    // sequence did not move when a turn finished, and the figures only change then.
-    revision:
-      activeMode === "chat"
-        ? machineChanges.chatNavigation
-        : activeMode === "work"
-          ? machineChanges.workNavigation
-          : machineChanges.codeNavigation,
-  });
+  const { contextController, sessionCompaction, threadStatsSummary, receiptClient } =
+    useThreadMeters({
+      contextClient,
+      usageClient,
+      subject: contextSubject,
+      // Home can have its own composer while covering all of the thread panes.
+      covered: composersCovered || homeOpen,
+      navigationRevision: machineChanges[`${activeMode}Navigation`],
+      codeSequence: activeCodeThreadView?.lastSequence,
+    });
   const projectController = useProjectController({
     activeMode: controller.workspace?.activeMode ?? "chat",
     changeRevision: machineChanges.projects,
@@ -6360,24 +6347,10 @@ function LaunchedShell(
     }
     return undefined;
   }, [activeThreadProviderInstanceId, providerController.observedByInstance]);
-  // Turns starting and ending move each mode's navigation feed, which is when
-  // the host's answer about compacting the thread can change.
-  const sessionCompaction = useSessionCompaction({
-    client: contextClient,
-    subject: contextSubject,
-    revision:
-      activeMode === "chat"
-        ? machineChanges.chatNavigation
-        : activeMode === "work"
-          ? machineChanges.workNavigation
-          : machineChanges.codeNavigation,
-    // A compaction changes what the next turn is planned from.
-    onSettled: () => void contextController.retry(),
-  });
   const composerCompaction = useMemo<ComposerCompaction>(
     () => ({
       controller: sessionCompaction,
-      ...(contextClient === undefined ? {} : { client: contextClient }),
+      ...(receiptClient === undefined ? {} : { client: receiptClient }),
       names: {
         provider: (providerInstanceId) =>
           providerController.instances.find(
@@ -6390,7 +6363,7 @@ function LaunchedShell(
       },
     }),
     [
-      contextClient,
+      receiptClient,
       providerController.instances,
       providerController.observedByInstance,
       sessionCompaction,
@@ -9297,6 +9270,10 @@ function LaunchedShell(
       ? (project.extraFolders ?? []).map((folder) => folder.canonicalRoot)
       : NO_PROJECT_EXTRA_FOLDERS;
   }, [projectController.projects, activeProjectId]);
+  // What Settings says about the model a thread's agents run on, read once
+  // for every model picker in the window.
+  const agentsModelSettings = useAgentsModelSettingsReading(launchedClients.nativeHarnessClient);
+
   // What the window opens on, decided once: Home when it puts back no thread
   // and the host has threads, New thread when it has none. Decided before
   // paint once the lists are read, so New thread is not drawn and then
@@ -11521,6 +11498,18 @@ function LaunchedShell(
       : fromWelcome
         ? `chat-welcome:${paneToReset}`
         : `${mode}:new-thread`;
+    // The start screen's choice of the new thread's agents' model. A Project
+    // overview's form offers none, so its thread carries none.
+    const agentsDraftKey =
+      overview || (mode !== "chat" && mode !== "work")
+        ? undefined
+        : fromWelcome
+          ? ("chat-welcome" as const)
+          : mode;
+    const helperModel =
+      agentsDraftKey === undefined
+        ? undefined
+        : draftAgentsModelToSend(agentsDraftKey, agentsModelSettings);
     const source: FirstSendSource = {
       drafts: newTaskDrafts,
       scope,
@@ -11608,6 +11597,7 @@ function LaunchedShell(
             ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
             ...(issueContext === undefined ? {} : { issueContext }),
             ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
+            ...(helperModel === undefined ? {} : { helperModel }),
           },
           chatExecuteOptions,
         );
@@ -11621,6 +11611,8 @@ function LaunchedShell(
           return true;
         }
         createdThreadId = String(result.thread.id);
+        // A new thread starts at Use Settings: the choice went with this one.
+        if (agentsDraftKey !== undefined) setDraftAgentsModel(agentsDraftKey, undefined);
         await attempt.created(createdThreadId);
         await linkStartedTodo(sentFromTodo, "chat", String(result.thread.id));
         let thread = result.thread;
@@ -12008,12 +12000,16 @@ function LaunchedShell(
           ...(issueContext === undefined || onServer ? {} : { issueContext }),
           ...(linearIssueContext === undefined || onServer ? {} : { linearIssueContext }),
           ...(terminalSession === undefined || onServer ? {} : { terminalSession }),
+          // A thread on another computer follows that computer's settings.
+          ...(helperModel === undefined || onServer ? {} : { helperModel }),
         });
         if (!("kind" in created) || created.kind !== "thread-created") {
           showDraftError("The thread could not be created.");
           return true;
         }
         createdThreadId = String(created.thread.id);
+        if (agentsDraftKey !== undefined && !onServer)
+          setDraftAgentsModel(agentsDraftKey, undefined);
         await attempt.created(created.thread.id, created.thread.bindingRevisionId);
         await linkStartedTodo(sentFromTodo, "work", String(created.thread.id));
         if (stay === undefined) {
@@ -13812,6 +13808,10 @@ function LaunchedShell(
       })()}
     </ZenContainer>
   );
+  // Every model picker under the shell reads the same answer from Settings.
+  const shellWithAgentsModel = (
+    <AgentsModelSettingsContext value={agentsModelSettings}>{shell}</AgentsModelSettingsContext>
+  );
 
   const rootNotices = (
     <>
@@ -14440,7 +14440,7 @@ function LaunchedShell(
                                                                                                             }
                                                                                                           >
                                                                                                             {
-                                                                                                              shell
+                                                                                                              shellWithAgentsModel
                                                                                                             }
                                                                                                           </ListedThreadActivityContext>
                                                                                                         </CodeDraftComputerContext.Provider>

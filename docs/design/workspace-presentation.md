@@ -3060,7 +3060,9 @@ agents or an open tool, or when the toggle in its header asks for it, since the
 panel's + is the only way to its tools. Chat has no bottom panel. With the dock
 closed, the conversation uses the available workspace width. A Chat Canvas opens
 as a content tab beside the thread (**Open Canvas**). Work shares Code's quiet
-transcript edge, and Browser is a dock tool.
+transcript edge, and both keep Browser in the dock. Use
+[Settle](workspace.md#thread-visibility-and-completion) to put a thread aside.
+Work threads with a legacy Done mark offer **Reopen**.
 
 ## Shell edge cases
 

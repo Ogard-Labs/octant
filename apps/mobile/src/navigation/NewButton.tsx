@@ -5,8 +5,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radii, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 
-// The system bar's own height above the safe area.
-const BAR_HEIGHT = Platform.OS === "android" ? 64 : 49;
+const BUTTON_SIZE = 48;
+// Height of the system bar above the safe area, plus the gap below New.
+const ANDROID_BUTTON_BOTTOM = 64 + 16;
+export const ANDROID_NEW_BUTTON_TOP_OFFSET = ANDROID_BUTTON_BOTTOM + BUTTON_SIZE;
 
 /** New over the bar's trailing end, where the platform has no place for it in the bar. */
 export function NewButton(props: { readonly disabled: boolean; readonly onPress: () => void }) {
@@ -18,9 +20,9 @@ export function NewButton(props: { readonly disabled: boolean; readonly onPress:
         button: {
           position: "absolute",
           right: 16 + insets.right,
-          bottom: insets.bottom + BAR_HEIGHT + 16,
-          width: 48,
-          height: 48,
+          bottom: insets.bottom + (Platform.OS === "android" ? ANDROID_BUTTON_BOTTOM : 49 + 16),
+          width: BUTTON_SIZE,
+          height: BUTTON_SIZE,
           borderRadius: Platform.OS === "android" ? radii.md : radii.pill,
           overflow: Platform.OS === "android" ? "hidden" : "visible",
           alignItems: "center",

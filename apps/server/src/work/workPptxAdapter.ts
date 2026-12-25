@@ -76,7 +76,10 @@ export function parseMarkdownDeck(
     }
   }
   slides.push(parseSlide(current, mode));
-  return slides.filter((slide) => slide.title !== "" || slide.bullets.length > 0);
+  // A local edit retains a position even for a slide with no editable text.
+  return mode === "revise"
+    ? slides
+    : slides.filter((slide) => slide.title !== "" || slide.bullets.length > 0);
 }
 
 function parseSlide(lines: readonly string[], mode: "create" | "revise"): SlideContent {
@@ -344,7 +347,11 @@ function resolveSlideOrderFromPresentation(entries: Map<string, Uint8Array>): st
   return Array.from(paths);
 }
 
-function decodePptx(bytes: Uint8Array): string | undefined {
+export function decodeEditableSlides(bytes: Uint8Array): string | undefined {
+  return decodePptx(bytes, "edit");
+}
+
+function decodePptx(bytes: Uint8Array, mode: "edit" | "export" = "export"): string | undefined {
   let entries: Map<string, Uint8Array>;
   try {
     entries = readWorkZip(bytes);
@@ -383,7 +390,9 @@ function decodePptx(bytes: Uint8Array): string | undefined {
     const lines: string[] = [];
     if (slide.title !== "") lines.push(`# ${slide.title}`);
     for (const bullet of slide.bullets) lines.push(`- ${bullet}`);
-    if (lines.length === 0) lines.push("# Untitled");
+    // Only the legacy Markdown export needs a synthetic title. A real
+    // "Untitled" placeholder remains editable in a local document.
+    if (mode === "export" && lines.length === 0) lines.push("# Untitled");
     slideTexts.push(lines.join("\n"));
   }
   return slideTexts.join("\n---\n");

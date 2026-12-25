@@ -388,11 +388,11 @@ const DOWNLOADS = decodeCanvasDefinition({
   ],
 });
 
-function SaveExcelScene() {
+function SaveSpreadsheetScene(props: { readonly format: "csv" | "xlsx" }) {
   const workbooks = DOWNLOADS.blocks.filter((block) => block.kind === "spreadsheet");
   return (
     <CanvasSpreadsheetDownloadDialog
-      format="xlsx"
+      format={props.format}
       headVersionId={VERSION_ID}
       onClose={noop}
       onDownload={noop}
@@ -427,6 +427,7 @@ export const CANVAS_MAKING_RENDERERS = [
   { id: "artifacts-header-quick-start", render: () => <ArtifactsScene listing={GALLERY} /> },
   { id: "artifacts-gallery", render: () => <ArtifactsScene listing={GALLERY} /> },
   { id: "artifacts-templates", render: () => <TemplatesScene /> },
-  { id: "canvas-save-excel", render: () => <SaveExcelScene /> },
+  { id: "canvas-save-excel", render: () => <SaveSpreadsheetScene format="xlsx" /> },
+  { id: "canvas-save-csv", render: () => <SaveSpreadsheetScene format="csv" /> },
   { id: "canvas-save-powerpoint", render: () => <SavePowerPointScene /> },
 ];

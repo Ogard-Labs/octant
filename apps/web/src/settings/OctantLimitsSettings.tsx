@@ -645,12 +645,12 @@ export function OctantLimitsSettings(
   );
 }
 
-/** Coordinators per Project, a row of Agents & coordinators' Coordinators group. */
+/** Coordinators per Project, a row of Orchestration's Coordinators group. */
 export function CoordinatorsPerProjectSetting(props: LimitSettingsProps) {
   return <LimitRows {...props} rows={[COORDINATORS_PER_PROJECT]} />;
 }
 
-/** Settings › Agents & coordinators: how long one thread waits for another. */
+/** Settings › Orchestration: how long one thread waits for another. */
 export function AgentWaitSettings(props: LimitSettingsProps) {
   return (
     <SettingsSection title="Waiting for agents">
@@ -661,7 +661,7 @@ export function AgentWaitSettings(props: LimitSettingsProps) {
   );
 }
 
-/** Settings › Agents & coordinators: how an automation an agent sets up begins. */
+/** Settings › Orchestration: how an automation an agent sets up begins. */
 export function AgentAutomationSettings(props: LimitSettingsProps) {
   return (
     <SettingsSection title="Automations">

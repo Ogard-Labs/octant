@@ -48,7 +48,7 @@ public final class HostUpdatesTest extends Instrumentation {
             await("offline demo", () -> tagged("mobile-mock-banner") != null);
             tap("mobile-tab-settings");
             tap("mobile-host-" + HOST);
-            tap("mobile-computer-updates");
+            tap("mobile-computer-updates", 1, "Updates for Linux Studio");
             result.putString("rollback", follow("2.0.0", "Rolled back to 1.0.0. Data restored.", "1.0.0"));
             result.putString("success", follow("2.0.1", "Updated to 2.0.1.", "2.0.1"));
             result.putString("screen", size);
@@ -67,8 +67,10 @@ public final class HostUpdatesTest extends Instrumentation {
             return apply != null && TextUtils.equals("Update to " + target + " on Linux Studio",
                 apply.getContentDescription());
         });
+        // The last policy is read-only here. It must still scroll clear of both overlays.
+        await("Pinned above New and the tabs", () -> visible(tagged("mobile-host-updates-mode-pinned"), true));
         // Send both taps before the control can disappear on the next frame.
-        tap(APPLY, 2);
+        tap(APPLY, 2, "Update to " + target + " on Linux Studio");
         String waiting = "Waiting for the computer to confirm this update. Checking again automatically.";
         announcement(waiting);
         // The simulated session change pauses automatic polling. A new
@@ -80,7 +82,7 @@ public final class HostUpdatesTest extends Instrumentation {
         await("background", () -> root().getWindowVisibility() != View.VISIBLE);
         getTargetContext().startActivity(launch);
         announcement("Reconnect to check the update to " + target + ". No new update will start.");
-        tap("mobile-host-reconnect-" + HOST);
+        tap("mobile-host-reconnect-" + HOST, 1, "Reconnect to Linux Studio");
         // Only status reads of the prepared request advance the in-memory host.
         // A slow device can pass through either progress message between frames.
         announcement(result);
@@ -133,8 +135,15 @@ public final class HostUpdatesTest extends Instrumentation {
     }
 
     private boolean visible(View view) {
-        if (view == null || !phone.hasWindowFocus() || !view.isLaidOut()) return false;
+        return visible(view, false);
+    }
+
+    private boolean visible(View view, boolean clearNew) {
+        if (view == null || !phone.hasWindowFocus() || !view.isAttachedToWindow()) return false;
+        // React Native can leave isLaidOut() false on an already visible row.
+        // Require nonempty bounds and the entire rectangle on screen.
         Rect bounds = new Rect(0, 0, view.getWidth(), view.getHeight());
+        if (bounds.isEmpty()) return false;
         Rect shown = new Rect();
         if (!view.getLocalVisibleRect(shown) || !shown.contains(bounds)) {
             view.requestRectangleOnScreen(bounds, true);
@@ -143,30 +152,39 @@ public final class HostUpdatesTest extends Instrumentation {
         // The native tab bar overlays the Settings scroll view. Ancestor
         // clipping alone can mark a button underneath a different tab visible.
         View tab = tagged("mobile-tab-settings");
-        if (tab == null || tab == view) return true;
+        if (tab == null || tab == view) return !clearNew;
         for (ViewParent parent = view.getParent(); parent instanceof View; parent = parent.getParent()) {
             if (!(parent instanceof ScrollView)) continue;
             // The tagged item belongs to the menu inside BottomNavigationView.
             View bar = (View) tab.getParent().getParent();
             Rect barBounds = new Rect();
             if (!bar.getGlobalVisibleRect(barBounds) || !view.getGlobalVisibleRect(shown)) return false;
-            if (shown.bottom > barBounds.top) {
-                ((ScrollView) parent).scrollBy(0, shown.bottom - barBounds.top);
+            int limit = barBounds.top;
+            if (clearNew) {
+                View button = tagged("mobile-new-thread");
+                Rect buttonBounds = new Rect();
+                if (button == null || !button.getGlobalVisibleRect(buttonBounds)) return false;
+                limit = Math.min(limit, buttonBounds.top);
+            }
+            if (shown.bottom > limit) {
+                ((ScrollView) parent).scrollBy(0, shown.bottom - limit);
                 return false;
             }
-            break;
+            return true;
         }
-        return true;
+        return !clearNew;
     }
 
     private void tap(String id) throws Exception {
-        tap(id, 1);
+        tap(id, 1, null);
     }
 
-    private void tap(String id, int count) throws Exception {
+    private void tap(String id, int count, String label) throws Exception {
         await(id, () -> {
             View view = tagged(id);
             if (!visible(view) || !view.isEnabled()) return false;
+            check(label == null || TextUtils.equals(label, view.getContentDescription()),
+                "Incorrect accessible name for " + id);
             int[] point = new int[2];
             view.getLocationInWindow(point);
             for (int tap = 0; tap < count; tap++) {

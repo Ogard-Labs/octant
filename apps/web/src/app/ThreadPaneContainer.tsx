@@ -34,7 +34,13 @@ import {
   CoordinatorMenu,
   CoordinatorWorkersToggle,
   WorkerOfStrip,
+  type CoordinatorModelRoutingSource,
 } from "../code/CoordinatorWorkersPanel";
+import {
+  modelRolePickerGroups,
+  modelRoleProviderOptions,
+  nativeHarnessReadinessById,
+} from "../harness/modelRoleOptions";
 import { threadRowActivity } from "../shell/navigationModel";
 import { memo, useMemo, type ReactNode, type RefObject } from "react";
 import type { useAgentProfiles } from "../agentProfile/useAgentProfiles";
@@ -560,7 +566,35 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
   const coordinatorActions = codeThreadCoordinatorActions(actions);
-  const openModelRouting = () => void openSettings({ section: "harness", setting: "model-roles" });
+  const openModelRouting = () =>
+    void openSettings({ section: "orchestration", setting: "model-roles" });
+  // What a coordinator's Model routing dialog shows and saves. Read when the
+  // dialog opens, so a closed menu costs the pane nothing. The Project
+  // conversation and a designated planner keep no choices of their own, and
+  // the host refuses a change there, so theirs only shows what is in force.
+  const coordinatorModelRouting = (
+    threadId: string,
+    projectId: string | undefined,
+    keepsNone?: CoordinatorModelRoutingSource["keepsNone"],
+  ): CoordinatorModelRoutingSource => ({
+    choices:
+      keepsNone === undefined
+        ? codeController.bootstrap?.threads.find((thread) => String(thread.id) === threadId)
+            ?.coordinatorChoices
+        : undefined,
+    client: props.clients.nativeHarnessClient,
+    groups: modelRolePickerGroups(providerController),
+    hostId: LOCAL_HOST_ID,
+    ...(keepsNone === undefined ? {} : { keepsNone }),
+    onEditInSettings: openModelRouting,
+    onSave: (choices) =>
+      codeController.setThreadCoordinatorChoices(decodeCodeThreadId(threadId), choices),
+    projectId: projectId ?? "",
+    projectReviewFlowsOff:
+      projectId !== undefined &&
+      codeController.bootstrap?.settings.reviewFlowsByProject?.[projectId as ProjectId] === "off",
+    readiness: nativeHarnessReadinessById(modelRoleProviderOptions(providerController)),
+  });
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
     if (
       surface.kind !== "work-thread" &&
@@ -668,7 +702,43 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     if (surface.kind !== "code-overview") return undefined;
     const rows = navigation.codeProjectThreads;
     const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
-    if (row === undefined) return undefined;
+    if (row === undefined) {
+      // The Project conversation coordinates without a row in the thread
+      // lists. Its menu holds Model routing alone, which shows the Project's
+      // choices it runs on.
+      const conversation = codeController.bootstrap?.projectConversationIds?.some(
+        (id) => String(id) === String(surface.threadId),
+      )
+        ? codeController.bootstrap.threads.find(
+            (candidate) => String(candidate.id) === String(surface.threadId),
+          )
+        : undefined;
+      if (conversation === undefined) return undefined;
+      const project = allProjects.find((item) => String(item.id) === conversation.projectId);
+      return (
+        <span className="coordinator-header-controls">
+          <CoordinatorMenu
+            key={String(conversation.id)}
+            actions={coordinatorActions}
+            modelRouting={() =>
+              coordinatorModelRouting(
+                String(conversation.id),
+                conversation.projectId,
+                "project-conversation",
+              )
+            }
+            routingOnly
+            serverUrl={serverUrl}
+            thread={{
+              threadId: String(conversation.id),
+              title: project?.name ?? conversation.title,
+              coordinator: true,
+            }}
+            windowCapability={windowCapability}
+          />
+        </span>
+      );
+    }
     if (row.coordinator === true) {
       const workers = rows.filter((thread) => thread.coordinatorThreadId === row.threadId);
       const thread = codeController.bootstrap?.threads.find(
@@ -689,7 +759,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
             {...(thread?.coordinator === true
               ? { doneWhenCount: thread.coordinatorDoneWhen?.items.length ?? 0 }
               : {})}
-            onOpenModelRouting={openModelRouting}
+            modelRouting={() =>
+              coordinatorModelRouting(
+                row.threadId,
+                thread?.projectId ?? row.projectId,
+                row.planner === true ? "designated-planner" : undefined,
+              )
+            }
             serverUrl={serverUrl}
             thread={row}
             windowCapability={windowCapability}

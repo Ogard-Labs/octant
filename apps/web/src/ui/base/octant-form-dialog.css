@@ -10,11 +10,12 @@
    over a field's end. The 4px above and below keep a field's focus ring from
    being cut by the scroll box. */
 .octant-form-dialog__body {
-  display: grid;
+  --octant-form-gap: var(--oct-space-3);
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
   min-height: 0;
-  align-content: start;
-  gap: var(--oct-space-3);
+  gap: var(--octant-form-gap);
   margin: 0 calc(-1 * var(--oct-space-4));
   padding: var(--oct-space-1) var(--oct-space-4);
   overflow-x: hidden;
@@ -23,16 +24,31 @@
   container-type: scroll-state;
 }
 
+/* A part keeps its height and the body scrolls; a shared select's box stands
+   inside a wrapper that draws none. */
+.octant-form-dialog__body > *,
+.octant-form-dialog__body > .contents > *,
+.octant-form-dialog__body::before,
+.octant-form-dialog__body::after {
+  flex: none;
+}
+
+/* A notice has no box of its own, so it starts at the fields' edge. */
+.octant-form-dialog__body > .callout--row {
+  padding-inline: 0;
+}
+
 /* A body that scrolls ends on the hairline the answers stand under, and rows
    still to come fade into it; a row cut by the answers looked broken. A form
-   that fits draws neither. Its margins take back its height and the grid's
-   gap, so drawing it never changes how far the body scrolls. */
+   that fits draws neither. Its margins take back its height and the
+   gap, so drawing it never changes how far the body scrolls; a grid's row
+   cannot be less than nothing and kept the gap. */
 @container scroll-state(scrollable: y) {
   .octant-form-dialog__body::after {
     position: sticky;
     bottom: calc(-1 * var(--oct-space-1));
     height: var(--oct-space-4);
-    margin: calc(var(--oct-space-1) - var(--oct-space-3) - var(--oct-space-4))
+    margin: calc(var(--oct-space-1) - var(--octant-form-gap) - var(--oct-space-4))
       calc(-1 * var(--oct-space-4)) calc(-1 * var(--oct-space-1));
     border-bottom: 1px solid var(--oct-hairline);
     content: "";

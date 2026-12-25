@@ -83,7 +83,7 @@ export function useWorkbookPane(
       const measured = measure(panel, header, supported ?? noFreeze);
       setLayout(
         pane && !supported
-          ? { ...measured, notice: "This sheet’s pane layout is unavailable." }
+          ? { ...measured, notice: "This sheet's pane layout is unavailable." }
           : measured,
       );
     };

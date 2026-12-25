@@ -733,6 +733,12 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   min-width: 0;
 }
 
+/* A name that wraps onto a second line keeps room above and below it. One
+   line stays at the row's own height. */
+.settings-navigation .setnav-item {
+  padding-block: var(--oct-space-1);
+}
+
 .settings-navigation .setnav-section {
   color: var(--octant-text-secondary);
   margin-top: 0;
@@ -4617,9 +4623,12 @@ html[data-octant-increased-contrast="true"]
   padding-inline: 0;
 }
 
-/* An action standing in a card's sentence (Appearance's Fonts line opening
-   Text) reads as a word of it, not as a button beside it. */
-.settings-view .settings-section-line [data-slot="button"][data-variant="link"] {
+/* An action standing in a card's sentence or in a section's note (Appearance's
+   Fonts line opening Text, Coordinators' opening Instructions) reads as a word
+   of it, not as a button beside it. */
+.settings-view
+  :is(.settings-section-line, .settings-section-note)
+  [data-slot="button"][data-variant="link"] {
   height: auto;
   padding: 0;
   vertical-align: baseline;
@@ -6104,8 +6113,6 @@ html[data-octant-increased-contrast="true"]
   text-align: start;
 }
 
-/* A list's last row when adding to it opens a form: only its button, on the
-   edge the rows' own controls end on. */
 /* An empty provider list and the button that adds to it are one line, until the
    form that button opens takes the list's width. */
 .settings-view
@@ -6125,14 +6132,23 @@ html[data-octant-increased-contrast="true"]
   background-image: none;
 }
 
-.settings-view .setaddrow {
+/* A list's last row when adding to it opens a form: its button, on the edge the
+   rows' own controls end on, after the reason the last try was refused. */
+.setaddrow {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
   border-top: 1px solid var(--oct-hairline);
 }
 
-.settings-view .setempty--action {
+/* As a row of a group it already stands under the group's hairline. */
+.settings-view .settings-card-section--open > .setgroup > .setaddrow {
+  border-top: 0;
+}
+
+.setempty--action {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6140,7 +6156,7 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2) var(--oct-space-6);
 }
 
-.settings-view .setempty--action > p {
+.setempty--action > p {
   flex: 1 1 18em;
   margin: 0;
 }
@@ -6280,6 +6296,7 @@ html[data-octant-increased-contrast="true"]
     .settings-section-head__actions,
     .settings-view__actions,
     .setempty,
+    .setaddrow,
     .image-sources__foot,
     .surface-empty__action,
     .library__row-foot,

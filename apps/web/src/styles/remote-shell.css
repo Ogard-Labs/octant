@@ -298,6 +298,17 @@
   border-radius: var(--oct-radius-md);
 }
 
+/* A paired computer's Settings sections are the ones Settings draws, without
+   the page that gives them their measures: the control column, one control
+   height, and the inset the rows here keep. A part that is not a row (a role's
+   table, a review flow, a fold) reads them, so it lines up with the rows. */
+.remote-shell__device-panel .settings-section-stack {
+  --oct-settings-control: 180px;
+  --oct-settings-control-height: 28px;
+  --oct-settings-row-inset: var(--oct-space-5);
+  --oct-settings-row-bleed: 0px;
+}
+
 .remote-shell__device-copy,
 .remote-shell__device-muted {
   margin: 0;

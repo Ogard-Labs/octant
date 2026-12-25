@@ -1,7 +1,10 @@
 import {
+  DEFAULT_HELPERS_OF_STARTED_THREADS,
   DEFAULT_NATIVE_HARNESS_JOB_SLOTS,
   NATIVE_HARNESS_BUILT_IN_SLOTS,
   type AgentRunRole,
+  type CoordinatorModelRoleChoice,
+  type HelpersOfStartedThreads,
   type NativeHarnessCandidateRejectionReason,
   type NativeHarnessJob,
   type NativeHarnessRejectedCandidate,
@@ -20,7 +23,9 @@ export interface NativeHarnessCandidateFacts {
   /**
    * Whether the harness can run this candidate itself. A role may list any
    * connected provider's model; absent means runnable, and a candidate that
-   * is not is skipped like an ineligible one, never run in the harness.
+   * is not is skipped like an ineligible one, never run in the harness. A
+   * caller that runs the candidate on its own provider's runtime, as a helper
+   * does, leaves it absent and judges the candidate through `refusals`.
    */
   readonly harnessRunnable?: boolean;
   /**
@@ -38,9 +43,21 @@ export interface NativeHarnessCandidateFacts {
 
 export interface ResolveNativeHarnessRouteInput {
   readonly job: NativeHarnessJob;
+  /**
+   * The model role a helper named. Its list is walked in place of the role the
+   * job is bound to, and the decision names it. The job still says what the
+   * call is for.
+   */
+  readonly modelRole?: NativeHarnessSlotId;
   readonly host: NativeHarnessRoutingConfiguration;
   /** A Project's own configuration, consulted before the host's. */
   readonly project?: NativeHarnessRoutingConfiguration;
+  /**
+   * The roles a coordinator chose its own models for, consulted before the
+   * Project's. Passed for the coordinator's own calls and for those of the
+   * workers it started, and absent for every other thread.
+   */
+  readonly coordinator?: ReadonlyArray<CoordinatorModelRoleChoice> | undefined;
   readonly facts: (candidate: NativeHarnessSlotCandidate) => NativeHarnessCandidateFacts;
   /** Whether a slot's circuit breaker is open, which refuses the whole slot. */
   readonly circuitOpen?: (slotId: NativeHarnessSlotId) => boolean;
@@ -72,6 +89,48 @@ export function nativeHarnessJobForRole(role: AgentRunRole): NativeHarnessJob {
 }
 
 /**
+ * The built-in roles no helper may name. They live apart from these rules so
+ * the window's start-up code reads them alone.
+ */
+export { MODEL_ROLES_NOT_FOR_HELPERS } from "./helperModelRoles";
+
+/**
+ * Whether model roles route a thread's helper that names no model. They
+ * always do for a thread that reads as a coordinator and for a worker a
+ * coordinator started, since that is where the person asked for
+ * orchestration. In any other thread the helper takes the thread's own model
+ * unless the person chose Model roles for the threads they start.
+ */
+export function modelRolesRouteHelpers(input: {
+  /** The thread reads as a coordinator, or a coordinator started it. */
+  readonly coordinatorSide: boolean;
+  readonly helpersOfStartedThreads: HelpersOfStartedThreads | undefined;
+}): boolean {
+  return (
+    input.coordinatorSide ||
+    (input.helpersOfStartedThreads ?? DEFAULT_HELPERS_OF_STARTED_THREADS) === "model-roles"
+  );
+}
+
+/**
+ * The role slot a job is bound to: the Project's own binding, else the
+ * host's, explicit or default.
+ */
+export function nativeHarnessSlotIdForJob(input: {
+  readonly job: NativeHarnessJob;
+  readonly host: NativeHarnessRoutingConfiguration;
+  readonly project?: NativeHarnessRoutingConfiguration;
+}): NativeHarnessSlotId {
+  // A Project may rebind a job; a job it leaves alone keeps the host's own
+  // binding, explicit or default, rather than the built-in default.
+  return (
+    explicitBindingFor(input.job, input.project) ??
+    bindingFor(input.job, input.host) ??
+    NATIVE_HARNESS_BUILT_IN_SLOTS.default
+  );
+}
+
+/**
  * Where one job's model call goes, and why.
  *
  * Resolution is a pure function of configuration and observed facts: the
@@ -88,34 +147,27 @@ export function nativeHarnessJobForRole(role: AgentRunRole): NativeHarnessJob {
 export function resolveNativeHarnessRoute(
   input: ResolveNativeHarnessRouteInput,
 ): NativeHarnessRouteDecision {
-  // A Project may rebind a job; a job it leaves alone keeps the host's own
-  // binding, explicit or default, rather than the built-in default.
-  const requestedSlotId =
-    explicitBindingFor(input.job, input.project) ?? bindingFor(input.job, input.host);
+  const requestedSlotId = input.modelRole ?? nativeHarnessSlotIdForJob(input);
   const base = { job: input.job, decidedAt: input.now } as const;
-  let slot = requestedSlotId === undefined ? undefined : slotFor(requestedSlotId, input);
+  let slot = modelRoleListInForce(requestedSlotId, input);
   let unconfigured = false;
   if (slot === undefined && (input.job === "advisor" || input.job === "image-understanding")) {
     return {
       ...base,
       kind: "unroutable",
-      slotId:
-        requestedSlotId ??
-        (input.job === "advisor"
-          ? NATIVE_HARNESS_BUILT_IN_SLOTS.advisor
-          : NATIVE_HARNESS_BUILT_IN_SLOTS.vision),
+      slotId: requestedSlotId,
       reason: "slot-empty",
       rejected: [],
     };
   }
   if (slot === undefined) {
     unconfigured = true;
-    slot = slotFor(NATIVE_HARNESS_BUILT_IN_SLOTS.default, input);
+    slot = modelRoleListInForce(NATIVE_HARNESS_BUILT_IN_SLOTS.default, input);
     if (slot === undefined) {
       return {
         ...base,
         kind: "unroutable",
-        slotId: requestedSlotId ?? NATIVE_HARNESS_BUILT_IN_SLOTS.default,
+        slotId: requestedSlotId,
         reason: "slot-empty",
         rejected: [],
       };
@@ -171,7 +223,7 @@ export function resolveNativeHarnessRoute(
       return {
         ...base,
         kind: "unconfigured-slot",
-        requestedSlotId: requestedSlotId ?? slot.id,
+        requestedSlotId,
         slotId: slot.id,
         candidate,
         rejected,
@@ -218,12 +270,39 @@ function bindingFor(
   return DEFAULT_NATIVE_HARNESS_JOB_SLOTS.find((binding) => binding.job === job)?.slotId;
 }
 
-function slotFor(
-  slotId: NativeHarnessSlotId,
-  input: ResolveNativeHarnessRouteInput,
+/** Whose choice a role's list in force is. */
+export type ModelRoleListSource = "coordinator" | "project" | "settings";
+
+/** The three places a role's list is kept, nearest the thread first. */
+export interface ModelRoleLists {
+  readonly host: NativeHarnessRoutingConfiguration;
+  readonly project?: NativeHarnessRoutingConfiguration | undefined;
+  readonly coordinator?: ReadonlyArray<CoordinatorModelRoleChoice> | undefined;
+}
+
+/**
+ * A role's list in force: a coordinator's own choice for the role, then the
+ * Project's, then Settings'. Every route reads the list through this one
+ * function (a helper's route, a role a helper names, a worker's start), so
+ * the order is decided in one place.
+ */
+export function modelRoleListInForce(
+  slotId: NativeHarnessSlotId | string,
+  input: ModelRoleLists,
 ): NativeHarnessSlot | undefined {
-  return (
-    input.project?.slots.find((slot) => slot.id === slotId) ??
-    input.host.slots.find((slot) => slot.id === slotId)
-  );
+  return modelRoleListInForceWithSource(slotId, input)?.slot;
+}
+
+/** As `modelRoleListInForce`, saying whose choice the list is. */
+export function modelRoleListInForceWithSource(
+  slotId: NativeHarnessSlotId | string,
+  input: ModelRoleLists,
+): { readonly slot: NativeHarnessSlot; readonly source: ModelRoleListSource } | undefined {
+  const id = String(slotId);
+  const own = input.coordinator?.find((role) => String(role.id) === id);
+  if (own !== undefined) return { slot: own, source: "coordinator" };
+  const project = input.project?.slots.find((slot) => String(slot.id) === id);
+  if (project !== undefined) return { slot: project, source: "project" };
+  const settings = input.host.slots.find((slot) => String(slot.id) === id);
+  return settings === undefined ? undefined : { slot: settings, source: "settings" };
 }

@@ -5965,7 +5965,8 @@ third party and makes a core capability depend on one vendor.
   `/api/artifacts/mirror` route answers a local window or a paired device
   (maintainer decision, 2026-11-12): the server admits a device the host's own
   person paired and refuses a hub-introduced or restricted one; the paired
-  clients do not offer it yet.
+  clients do not offer it yet. [Artifact format](artifact-format.md) states
+  the bytes of the bundle the mirror writes.
 
 ## Canvas export destinations
 
@@ -6216,13 +6217,24 @@ so reopening preserves its labels and zero rows. A lone row of text in an
 unmarked workbook still counts as data.
 
 **Save as CSV…** also asks for a **Worksheet**. Changing workbooks selects
-the new workbook’s first worksheet. Before **Download CSV**, show the row and
-column counts, a sample of the outgoing CSV and what it leaves out. Explain that
-Octant replaces detected paths and secrets with `[redacted]`. The UTF-8 file
+the new workbook’s first worksheet. If the person switches versions during
+the save, stop before opening the review. Once open, keep the review on its
+chosen version. Before **Download CSV**, show the filename, size, row and
+column counts, a sample of the outgoing CSV and what it leaves out. Show up
+to three data rows and their header, capped at 512 characters. A quoted
+line break stays inside its record. Explain that Octant replaces detected
+paths and secrets with `[redacted]`. The UTF-8 file
 carries column labels and all data rows, including rows hidden by a filter.
 Formulas use values calculated with the full workbook and formula-like text
 is marked as text. Other worksheets, formatting, generated totals, summaries
 and other Canvas blocks stay out.
+
+Both the window and the host enforce the 7 MiB limit on the escaped UTF-8
+records, including the final CRLF. Check the filename again after replacing
+punctuation and use `canvas.csv` if the title or filename is unsafe. Before
+handing the file to the browser, check its Canvas, version, media type, name
+and every byte against the local review. On a mismatch, require a new
+review. Report a download request only after handing off the verified file.
 
 Only the `xlsx` form accepts `xlsx: { blockId }` and only the `csv` form
 accepts `csv: { blockId, sheetId }`. The host resolves the workbook among the

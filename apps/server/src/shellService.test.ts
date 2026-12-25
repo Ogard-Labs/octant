@@ -1947,7 +1947,7 @@ describe("ShellService", () => {
       uuid: uuidSequence(),
       clock: () => now,
     });
-    expect(service.recordUnsavedStoreSettleRules(true)).toBe(true);
+    expect(service.recordUnsavedStoreSettleRules(() => true)).toBe(true);
     expect(existing.append).toHaveBeenCalledTimes(1);
     const journaled = existing.append.mock.calls[0]?.[0] as unknown as {
       readonly expectedVersion: number;
@@ -1967,7 +1967,7 @@ describe("ShellService", () => {
     });
     // Recorded now, so threads the new store makes before any setting is saved
     // do not turn it into an existing store at the next start.
-    expect(freshService.recordUnsavedStoreSettleRules(false)).toBe(true);
+    expect(freshService.recordUnsavedStoreSettleRules(() => false)).toBe(true);
     const freshJournaled = fresh.append.mock.calls[0]?.[0] as unknown as {
       readonly events: ReadonlyArray<{
         readonly payload: { readonly settings: ReturnType<typeof decodeShellSettings> };
@@ -1983,7 +1983,9 @@ describe("ShellService", () => {
       uuid: uuidSequence(),
       clock: () => now,
     });
-    expect(savedService.recordUnsavedStoreSettleRules(true)).toBe(false);
+    const holdsThreads = vi.fn(() => true);
+    expect(savedService.recordUnsavedStoreSettleRules(holdsThreads)).toBe(false);
+    expect(holdsThreads).not.toHaveBeenCalled();
     expect(saved.append).not.toHaveBeenCalled();
   });
 

@@ -9,10 +9,10 @@ import {
   type CanvasHtmlFileXlsx,
 } from "@octant/contracts/canvas-export";
 import {
+  canvasSpreadsheetCsvPreview,
   canvasSpreadsheetExportText,
   canvasSpreadsheetXlsxPreview,
   type CanvasSpreadsheetXlsxPreview,
-  serializeCanvasSpreadsheetCsv,
 } from "@octant/domain";
 import { useMemo, useState } from "react";
 import { OctantFormDialog } from "../ui/base/OctantFormDialog";
@@ -22,7 +22,12 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 type ExcelReview = Extract<CanvasSpreadsheetXlsxPreview, { kind: "ready" }>;
 
 export type CanvasSpreadsheetDownload =
-  | { readonly versionId: CanvasVersionId; readonly form: "csv"; readonly csv: CanvasHtmlFileCsv }
+  | {
+      readonly versionId: CanvasVersionId;
+      readonly form: "csv";
+      readonly csv: CanvasHtmlFileCsv;
+      readonly preview: Extract<ReturnType<typeof canvasSpreadsheetCsvPreview>, { kind: "ready" }>;
+    }
   | {
       readonly versionId: CanvasVersionId;
       readonly form: "xlsx";
@@ -155,19 +160,16 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
       excel && book !== undefined ? canvasSpreadsheetXlsxPreview(book, definition) : undefined,
     [book, definition, excel],
   );
-  const preview = useMemo(() => {
+  const csv = useMemo(() => {
     if (excel || book === undefined || sheet === undefined) return undefined;
-    const csv = serializeCanvasSpreadsheetCsv(book, sheet.sheetId)?.replace(/\r\n$/, "");
-    if (csv === undefined) return undefined;
-    const sample = csv.slice(0, 512).split("\r\n", 4).join("\r\n");
-    return sample.length < csv.length ? `${sample}\n…` : sample;
-  }, [book, sheet, excel]);
+    return canvasSpreadsheetCsvPreview(book, sheet.sheetId, definition.title);
+  }, [book, sheet, excel, definition.title]);
   const unavailable =
     book === undefined
       ? "This workbook is unavailable."
-      : xlsx?.kind === "too-large"
+      : xlsx?.kind === "too-large" || csv?.kind === "too-large"
         ? `This file exceeds the ${formatBytes(CANVAS_HTML_FILE_MAX_BYTES)} limit.`
-        : !excel && preview === undefined
+        : !excel && csv?.kind !== "ready"
           ? "This worksheet is unavailable."
           : undefined;
   return (
@@ -187,11 +189,12 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
               xlsx: { blockId: book.blockId },
               preview: xlsx,
             });
-        } else if (sheet !== undefined) {
+        } else if (sheet !== undefined && csv?.kind === "ready") {
           props.onDownload({
             versionId,
             form: "csv",
             csv: { blockId: book.blockId, sheetId: sheet.sheetId },
+            preview: csv,
           });
         }
       }}
@@ -226,19 +229,21 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
                   onValueChange={(value) => setSheetIndex(Number(value))}
                 />
               </label>
-              {sheet === undefined || preview === undefined ? null : (
+              {sheet === undefined || csv?.kind !== "ready" ? null : (
                 <>
                   <p className="canvas-export__note" role="status">
-                    {sheet.columns.length} {sheet.columns.length === 1 ? "column" : "columns"} ·{" "}
-                    {sheet.rows.length} {sheet.rows.length === 1 ? "data row" : "data rows"}
+                    {csv.fileName} · {formatBytes(csv.byteLength)} · {sheet.columns.length}{" "}
+                    {sheet.columns.length === 1 ? "column" : "columns"} · {sheet.rows.length}{" "}
+                    {sheet.rows.length === 1 ? "data row" : "data rows"}
                   </p>
                   <pre
+                    key={`${bookIndex}-${sheetIndex}`}
                     className="canvas-export__payload"
                     aria-label="CSV preview"
                     role="region"
                     tabIndex={0}
                   >
-                    {preview}
+                    {csv.sample}
                   </pre>
                   <p className="canvas-export__note">
                     CSV includes column labels and all rows, even filtered rows. Formulas become

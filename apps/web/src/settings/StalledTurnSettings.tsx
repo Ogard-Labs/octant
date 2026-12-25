@@ -4,7 +4,7 @@ import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
 
 /**
- * Settings › Agents & coordinators › Stalled turns: when Octant decides that a
+ * Settings › Orchestration › Stalled turns: when Octant decides that a
  * turn, or a session that only runs background work, has gone quiet for good.
  */
 export function StalledTurnSettings({

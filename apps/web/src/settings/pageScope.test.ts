@@ -63,6 +63,29 @@ describe("settingsPageScope", () => {
     );
   });
 
+  it("names a section whose rows all differ once, by its heading", () => {
+    const orchestration = octantSettingsRegistry.sections.find(
+      (entry) => entry.id === "orchestration",
+    );
+    if (orchestration === undefined) throw new Error("the registry has no orchestration page");
+    expect(settingsPageScope(orchestration)).toEqual({
+      scope: "host",
+      line: "Applies to this computer, except Agents and Coordinator playbooks, which apply to this app.",
+    });
+    // With one of its rows on the other side the heading would say too much.
+    expect(
+      page("host", [
+        ["Steps per playbook", "app", "playbook-steps"],
+        ["Playbooks per Project", "app", "playbook-count"],
+        ["Step result size", "host", "playbook-result-bytes"],
+        ["Backup", "host"],
+        ["Sync", "host"],
+      ]).line,
+    ).toBe(
+      "Applies to this computer, except Steps per playbook and Playbooks per Project, which apply to this app.",
+    );
+  });
+
   it("leaves out rows that keep no choice and rows that belong to another row", () => {
     expect(
       page("host", [

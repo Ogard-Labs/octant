@@ -24,6 +24,12 @@ import type {
   HostExportProjectInstructions,
 } from "@octant/contracts/host-export";
 import type { ProjectMemoryView } from "@octant/contracts/projects";
+import {
+  MAX_REVIEW_FLOW_NAME_LENGTH,
+  MAX_REVIEW_FLOW_NOTE_LENGTH,
+  MAX_REVIEW_FLOW_WHEN_LENGTH,
+  type ReviewFlowsDocument,
+} from "@octant/contracts/review-flows";
 import type { ThreadExportBundle, ThreadExportOutcome } from "@octant/contracts/thread-export";
 import type {
   ThreadPurgeTombstone,
@@ -56,6 +62,42 @@ import { redactHostSecrets, redactHostSecretsInValue } from "./process/secretRed
 import type { ThreadExportService } from "./threadExportService";
 
 const MODES = ["chat", "work", "code"] as const;
+
+/**
+ * The review flows with the person's own words (names, "when" lines and
+ * notes) redacted as the instruction texts are, each kept to its field's size
+ * so the page still reads as the record does.
+ */
+function redactReviewFlows(document: ReviewFlowsDocument): ReviewFlowsDocument {
+  const name = (text: string) =>
+    redactHostSecrets(text).slice(0, MAX_REVIEW_FLOW_NAME_LENGTH).trim();
+  const when = (text: string) => redactHostSecrets(text).slice(0, MAX_REVIEW_FLOW_WHEN_LENGTH);
+  const note = (text: string) => redactHostSecrets(text).slice(0, MAX_REVIEW_FLOW_NOTE_LENGTH);
+  return {
+    ...document,
+    flows: document.flows.map((flow) => ({
+      ...flow,
+      name: name(flow.name),
+      when: when(flow.when),
+      steps: flow.steps.map((step) =>
+        step.map((stage) =>
+          stage.kind === "build"
+            ? stage
+            : {
+                ...stage,
+                name: name(stage.name),
+                ...(stage.note === undefined ? {} : { note: note(stage.note) }),
+              },
+        ),
+      ),
+    })),
+    otherChecks: document.otherChecks.map((check) => ({
+      ...check,
+      name: name(check.name),
+      when: when(check.when),
+    })),
+  };
+}
 type HostExportMode = (typeof MODES)[number];
 
 export interface HostExportCursorPage<T> {
@@ -105,6 +147,8 @@ export interface HostExportServiceOptions {
   readonly instructions?: () => HostExportInstructions;
   /** Each Project's instructions that are not empty, sent in bounded pages. */
   readonly projectInstructions?: () => ReadonlyArray<HostExportProjectInstructions>;
+  /** The review flows record. Absent sends no review flows page. */
+  readonly reviewFlows?: () => ReviewFlowsDocument;
   readonly canvases: {
     readonly list: (input: {
       readonly cursor: string | undefined;
@@ -219,6 +263,13 @@ export class HostExportService {
       }
     }
     if (!(yield* this.#projectInstructionsPages(limit))) return;
+    const reviewFlows = this.#options.reviewFlows?.();
+    if (
+      reviewFlows !== undefined &&
+      !(yield* this.#emit({ kind: "review-flows", reviewFlows: redactReviewFlows(reviewFlows) }))
+    ) {
+      return;
+    }
     const canvasDropped = yield* this.#canvasPages(limit);
     if (canvasDropped === undefined) return;
     unrepresentable += canvasDropped;
@@ -506,6 +557,7 @@ export interface HostExportLiveDependencies {
   readonly personMemorySync?: () => PersonMemorySyncView | undefined;
   readonly instructions: () => HostExportInstructions;
   readonly projectInstructions: () => ReadonlyArray<HostExportProjectInstructions>;
+  readonly reviewFlows?: () => ReviewFlowsDocument;
   readonly listCanvases: () => ReadonlyArray<unknown>;
   readonly readSettings: () => HostExportSettingsSource;
   readonly listProjectIds: () => ReadonlyArray<string>;
@@ -555,6 +607,7 @@ export function createLiveHostExportService(input: HostExportLiveDependencies): 
     },
     instructions: () => input.instructions(),
     projectInstructions: () => input.projectInstructions(),
+    ...(input.reviewFlows === undefined ? {} : { reviewFlows: input.reviewFlows }),
     canvases: {
       list: ({ cursor, limit }) =>
         pageHostExportSlice(input.listCanvases(), cursor, limitOf(limit)),

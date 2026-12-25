@@ -1,3 +1,4 @@
+import { OfficeEditButton } from "./OfficeEditor";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   Fragment,
@@ -152,9 +153,20 @@ export function WorkbookViewer(props: {
         )}
         {unsupportedMerges && (
           <span className="oct-meta" role="status">
-            This sheet’s merged cells are shown separately.
+            This sheet's merged cells are shown separately.
           </span>
         )}
+        {sheet?.number === 1 &&
+          selection.hasCells &&
+          !selectedDetail &&
+          !range &&
+          !unsupportedMerges &&
+          selectedValue !== "" && (
+            <OfficeEditButton
+              manifest={props.manifest}
+              selection={{ kind: "workbook", row, column, address }}
+            />
+          )}
         {sheet && selection.hasCells ? (
           <DocumentQuote
             manifest={props.manifest}

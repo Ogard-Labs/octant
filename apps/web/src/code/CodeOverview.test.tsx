@@ -1188,6 +1188,39 @@ describe("CoordinatorProposalCards", () => {
     expect(within(builderCard).queryByRole("button", { name: "Use Builder instead" })).toBeNull();
   });
 
+  it("draws the same card for a proposal that carries a review flow as for one that carries none", async () => {
+    const workerOptions = {
+      executionPolicy: "approval-gated",
+      providerInstanceId: "60000000-0000-4000-8000-000000000001",
+      modelId: "opus",
+      modelName: "Opus 5.5",
+      choice: { role: "deep", rank: "main" },
+    };
+    const drawn = async (options: object) => {
+      const rendered = render(
+        <CoordinatorProposalCards
+          controller={coordinatorController([proposal("01", { workerOptions: options })])}
+          coordinatorThreadId={ids.thread as never}
+          onOpenThread={vi.fn()}
+          projectId={ids.project as never}
+        />,
+      );
+      const card = await screen.findByRole("group", { name: "Proposed worker: Worker 01" });
+      await waitFor(() =>
+        expect(within(card).getByRole("button", { name: "Decline" })).toBeEnabled(),
+      );
+      // Generated ids differ between two renders; nothing else may.
+      const markup = card.outerHTML.replace(/(id|aria-[a-z]+|for)="[^"]*"/g, "$1");
+      rendered.unmount();
+      return markup;
+    };
+    const plain = await drawn(workerOptions);
+    const withFlow = await drawn({ ...workerOptions, flow: "Security" });
+    expect(withFlow).toBe(plain);
+    expect(withFlow).not.toContain("Security");
+    expect(withFlow).toContain("Hard problems · Opus 5.5");
+  });
+
   it("opens the ordinary creation review with the proposed worker's intent fixed", async () => {
     const onCreateThread = vi.fn();
     render(
@@ -1389,6 +1422,7 @@ function controller(): CodeController {
     setThreadPin: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinator: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorBounds: vi.fn(async () => ({ status: "ok" as const })),
+    setThreadCoordinatorChoices: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorDoneWhen: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorWake: vi.fn(async () => ({ status: "ok" as const })),
     setThreadMessageWake: vi.fn(async () => ({ status: "ok" as const })),

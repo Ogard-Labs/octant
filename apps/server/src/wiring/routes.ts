@@ -205,6 +205,7 @@ export type RoutesDependencies = {
     | "windowAuthorityStore"
     | "todoRoutes"
     | "octantInstructionsRoutes"
+    | "reviewFlowsRoutes"
   > & {
     readonly threadWaitsRoutes: (request: Request) => Promise<Response | undefined>;
   };
@@ -293,6 +294,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     projectHookRoutes,
     personMemoryRoutes,
     octantInstructionsRoutes,
+    reviewFlowsRoutes,
     protectedFilesRoutes,
     sandboxRestrictionsRoutes,
     todoRoutes,
@@ -502,6 +504,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["person-memory"], handle: personMemoryRoutes },
     { segments: ["todos"], handle: todoRoutes },
     { segments: ["octant-instructions"], handle: octantInstructionsRoutes },
+    { segments: ["review-flows"], handle: reviewFlowsRoutes },
     { segments: ["usage"], handle: usageDashboardRoutes },
     { segments: ["usage"], handle: localUsageHistoryRoutes },
     { segments: ["terminal-sessions"], handle: terminalSessionRoutes },

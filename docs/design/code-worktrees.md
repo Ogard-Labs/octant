@@ -1325,8 +1325,9 @@ the preview's quarantined first step and test the second source against
 both the original base and that step. Show up to five safe relative paths
 Git reports as conflicted that both sources changed. Verify the common
 directory, distinct physical worktrees, base, heads, status and caller's
-idle listing again before returning any warning. Discard uncertain or
-stale evidence. No pass changes refs, worktrees or journal state.
+idle listing again before returning any warning. Recheck each thread's
+eligibility, version, checkout, binding and proposed base even if its ID
+is still listed. No pass changes refs, worktrees or journal state.
 
 Resolve exact local branch refs independently of each worktree's HEAD.
 Include staged, unstaged and untracked changes. Refuse a dirty source,
@@ -1343,7 +1344,8 @@ Branches pointing to the same commit must agree on its ancestors. A later
 ancestor is already included by its earlier descendant. Require one result
 per pinned commit in order, with consistent dependencies and a full tree ID
 for each clean merge. Recheck eligibility and pins before reporting success
-or the first conflicting step.
+or the first conflicting step. Discard interrupted or incomplete Git output
+even if it contains a result tree.
 
 Two paths to the same physical worktree cannot count as distinct sources.
 The review digest covers the local Git common directory, resolved worktree

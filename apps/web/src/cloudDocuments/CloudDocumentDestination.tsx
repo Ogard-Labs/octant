@@ -333,7 +333,11 @@ function CreateForm({
     if (!send) return;
     void run(send, (result) => {
       if (operation && result.outcome === "refused") return;
-      if (result.outcome === "confirmed" && result.operation !== "create") return;
+      if (
+        (result.outcome === "confirmed" || result.outcome === "write-refused") &&
+        result.operation !== "create"
+      )
+        return;
       if (!operation && (result.outcome === "saved" || result.outcome === "unconfirmed"))
         onChange(undefined);
       creations.record({

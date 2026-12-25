@@ -3325,6 +3325,32 @@ The kit is `settings/primitives.tsx`; contents are in
   ("Default: Never.") and its select led by "Use default" (named in the select,
   "Use default (Runtime decides)" needed a 288px select beside the page's 180). A grid of every account by every rule is not used, and a
   filled pill per account read as a second fold look.
+- **Review flows**: a flow is one block of the section's group at the rows'
+  own inset, 12px above and below, divided from the next by the group's hairline: its name at
+  the row label's size, **Default** as a row's badge, its "when" line in the
+  secondary ink, a **More actions** menu at the trailing edge, then the strip
+  of its stages. A stage is a box 44px tall (the two-line row) and as wide as its lines
+  need, from 168px to 240px, with the boxes of one step at one width,
+  12px sides, `--oct-radius-sm`, one `--oct-hairline-strong` edge and no fill:
+  the stage's name (`--oct-text-detail`, medium) over what does it
+  (`--oct-type-meta`, secondary: the main model's provider mark at 12px, its
+  name, its reasoning level in the meta ink), each line cut with an ellipsis
+  at the box's width. The edge is a `border`, since the keyboard's focus ring
+  is the `outline`. Build takes `--oct-fill-4` so the work reads apart from
+  its checks (a 2% fill could not be told from no fill). A check the lead thread does itself has a dashed edge and reads "By
+  the lead thread". The pointer's wash is `--oct-wash-hover`
+  (`--oct-fill-2` over Build), and the opened box is selected with
+  `--oct-wash-selected` and keeps its edge. Steps follow one another with a
+  16px chevron in the meta ink, 8px either side, at the middle of the step's
+  first box; the stages of one step stack in one column 4px apart. **Add
+  stage** ends the strip as a 28px secondary button. The strip wraps onto
+  further lines 8px apart and never scrolls sideways; a wrapped line begins
+  with its chevron. The opened stage follows its strip under a hairline with
+  no fill of its own: its fields, the role's models as Model roles draws
+  them, then its actions as 28px secondary buttons with **Close** at the
+  trailing edge. Checks outside the flows are a second group that opens with
+  its label and one sentence; each check is a stage box with its "when" line
+  beside it.
 - **Long pages**: long lists draw as compact rows (the name opening the row's
   detail of paths, permissions and secondary actions, a short state in the
   meta ink, the one main control trailing), and only reference or empty
@@ -4038,15 +4064,16 @@ runner, scenes, fixtures and baselines still trigger drawing. If only known
 baseline PNGs change, the [selector](scripts/ci-visual-scope.ts) uses the scene
 list to run every shard that compares one of those pictures. Another input,
 an unknown picture, an uncertain diff or the `design change` label selects
-all ten shards. The required `Visual check` accepts a skip only when the
-selector explicitly omits drawing, including in the merge queue where the PR
-already compared the change.
+all ten shards. The required `Visual check` waits for each selected suite.
+It accepts a skip only when the selector omits that suite, including in the
+merge queue where the pull request already ran the checks.
 
-The same workflow runs the paired Canvas check separately on pull requests
-that touch the remote or Canvas renderer, the Canvas client or the workflow
-and its selectors. It checks public links at desktop and narrow widths in
-Chrome and keeps the `paired-canvas-rendered` artifact for 14 days. This job
-is independent of the required screen comparison. Manual runs can select
+The workflow selects paired Canvas separately on pull requests that touch
+the remote or Canvas renderer, Canvas client, visual replies, connector apps
+or the workflow and its selectors. It tests public links at desktop and narrow
+widths, visual replies and interactive apps in Chromium. It keeps the
+`paired-canvas-rendered` artifact for 14 days. A paired Canvas failure blocks
+the required check even when no screens need drawing. Manual runs can select
 the screens (default), paired Canvas or both.
 
 The scenes (`apps/web/visual-check.html`, source in

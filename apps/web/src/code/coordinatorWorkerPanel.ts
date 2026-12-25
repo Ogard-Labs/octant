@@ -29,6 +29,7 @@ export type CoordinatorWorkerSource = Pick<
   | "pullRequestSummaries"
   | "modelId"
   | "coordinatorChoice"
+  | "coordinatorFlow"
   | "updatedAt"
   | "createdAt"
 >;
@@ -39,6 +40,12 @@ export interface CoordinatorWorkerRow {
   readonly projectId: CoordinatorWorkerSource["projectId"];
   readonly state: CoordinatorWorkerState;
   readonly modelLabel: string;
+  /**
+   * The review flow the worker was started with, by name. The Workers panel
+   * shows it on the worker's row; a proposal's card and a transcript card do
+   * not.
+   */
+  readonly flow?: string;
   readonly pullRequest?: ThreadBoardPullRequestSummary;
   readonly updatedAt?: string;
   readonly createdAt?: string;
@@ -81,6 +88,7 @@ export function coordinatorWorkerRows(
         modelLabel: [modelLabel(thread), coordinatorChoiceNote(thread.coordinatorChoice)]
           .filter((part): part is string => part !== undefined)
           .join(" · "),
+        ...(thread.coordinatorFlow === undefined ? {} : { flow: thread.coordinatorFlow }),
         ...(pullRequest === undefined ? {} : { pullRequest }),
         ...(thread.updatedAt === undefined ? {} : { updatedAt: String(thread.updatedAt) }),
         ...(thread.createdAt === undefined ? {} : { createdAt: thread.createdAt }),

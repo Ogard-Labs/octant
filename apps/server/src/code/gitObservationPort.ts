@@ -148,6 +148,7 @@ function whitespaceArguments(options: GitDiffOptions): readonly string[] {
 }
 
 interface CommandResult {
+  /** -1 means the process did not return a Git exit code. Git uses 1 for conflicts. */
   readonly exitCode: number;
   readonly stdout: string;
   /** Only a bounded patch can use a prefix. Listings must always be complete. */
@@ -155,6 +156,10 @@ interface CommandResult {
   readonly utf8Valid?: boolean;
   /** Preserve the original blob bytes for strict decoding and object verification. */
   readonly blobBytes?: Uint8Array;
+}
+
+function incompleteOutput(result: CommandResult): boolean {
+  return result.truncatedStdout !== undefined || result.utf8Valid === false;
 }
 
 export interface GitObservationDependencies {
@@ -184,7 +189,7 @@ const liveDependencies: GitObservationDependencies = {
         (error, stdout) => {
           const text = stdout.toString("utf8");
           resolve({
-            exitCode: error && typeof error.code === "number" ? error.code : error ? 1 : 0,
+            exitCode: error && typeof error.code === "number" ? error.code : error ? -1 : 0,
             stdout: text,
             ...(error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" &&
             error.message.startsWith("stdout")
@@ -1193,8 +1198,7 @@ export class GitObservationPort {
         );
         if (
           result.exitCode !== 0 ||
-          result.utf8Valid === false ||
-          result.truncatedStdout !== undefined ||
+          incompleteOutput(result) ||
           (args.includes("-z") && result.stdout !== "" && !result.stdout.endsWith("\0"))
         )
           throw new Error("Git read failed");
@@ -1303,7 +1307,7 @@ export class GitObservationPort {
     );
     if (
       result.exitCode !== 0 ||
-      result.utf8Valid === false ||
+      incompleteOutput(result) ||
       Buffer.byteLength(result.stdout) > 64 * 1024
     )
       return undefined;
@@ -1322,6 +1326,7 @@ export class GitObservationPort {
     mode: "ordered" | "pair" = "ordered",
   ) {
     if (
+      signal.aborted ||
       (mode === "pair" && commits.length !== 2) ||
       commits.length < 2 ||
       commits.length > 6 ||
@@ -1398,14 +1403,7 @@ export class GitObservationPort {
         if (!tree || !OBJECT_ID_PATTERN.test(tree)) return undefined;
         if (merged.exitCode === 1) {
           if (!pair) return { kind: "conflict" as const, step };
-          if (
-            step !== 2 ||
-            signal.aborted ||
-            merged.truncatedStdout !== undefined ||
-            merged.utf8Valid === false ||
-            names.pop() !== ""
-          )
-            return undefined;
+          if (step !== 2 || names.pop() !== "") return undefined;
           return { kind: "conflict" as const, step, paths: names.filter(Boolean) };
         }
         if (merged.exitCode !== 0) return undefined;
@@ -1482,7 +1480,8 @@ export class GitObservationPort {
       { localOnly: true },
     );
     const objectDirectory = objects.stdout.trim();
-    if (objects.exitCode !== 0 || !isAbsolute(objectDirectory)) return undefined;
+    if (objects.exitCode !== 0 || incompleteOutput(objects) || !isAbsolute(objectDirectory))
+      return undefined;
     let quarantine: string;
     try {
       quarantine = await mkdtemp(join(this.#confinement.temporaryDirectory, "octant-merge-"));
@@ -1521,7 +1520,7 @@ export class GitObservationPort {
       if (controller.signal.aborted) throw new Error("Git observation aborted");
       const checkoutRoot = args[0] === "-C" ? args[1] : undefined;
       if (checkoutRoot === undefined || !isAbsolute(checkoutRoot)) {
-        return { exitCode: 1, stdout: "" };
+        return { exitCode: -1, stdout: "" };
       }
       if (this.#onServer) {
         return await this.#dependencies.execFile(
@@ -1547,7 +1546,7 @@ export class GitObservationPort {
         // does not exist for the confined process unless the launch says so.
         ...(quarantine === undefined ? {} : { additionalWriteRoots: [quarantine] }),
       });
-      return await this.#dependencies.execFile(
+      const result = await this.#dependencies.execFile(
         launch.command,
         launch.args,
         {
@@ -1558,8 +1557,16 @@ export class GitObservationPort {
         },
         controller.signal,
       );
+      // Git can print a tree before the process stops. An interrupted or
+      // truncated preview is neither a clean step nor a confirmed conflict.
+      if (
+        (localOnly && controller.signal.aborted) ||
+        (quarantine !== undefined && incompleteOutput(result))
+      )
+        return { exitCode: -1, stdout: "" };
+      return result;
     } catch (error) {
-      if (error instanceof ProcessConfinementError) return { exitCode: 1, stdout: "" };
+      if (error instanceof ProcessConfinementError) return { exitCode: -1, stdout: "" };
       throw error;
     } finally {
       clearTimeout(timeout);

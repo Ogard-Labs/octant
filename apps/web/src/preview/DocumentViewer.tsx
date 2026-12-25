@@ -1,3 +1,4 @@
+import { OfficeEditButton } from "./OfficeEditor";
 import { DocumentQuote, useDocumentQuoteAvailable } from "./DocumentQuote";
 import { useMemo, useState, type ReactNode } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
@@ -127,6 +128,12 @@ export function DocumentViewer(props: {
             {model.paragraphCount} {model.paragraphCount === 1 ? "paragraph" : "paragraphs"}
           </span>
         </div>
+        {selected && (
+          <OfficeEditButton
+            manifest={props.manifest}
+            selection={{ kind: "document", index: selected.index, text: selected.text }}
+          />
+        )}
         {selected && (
           <DocumentQuote
             manifest={props.manifest}

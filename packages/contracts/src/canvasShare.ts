@@ -1,6 +1,12 @@
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { EXPORT_SENSITIVE_QUERY_KEYS, isCanvasShareSafeText } from "./canvasExportText";
-export { isCanvasShareSafeText, isExportCredentialFreeText } from "./canvasExportText";
+export {
+  EXPORT_FILE_PATH_PATTERN,
+  EXPORT_SECRET_VALUE_PATTERN,
+  EXPORT_SENSITIVE_QUERY_KEYS,
+  isCanvasShareSafeText,
+  isExportCredentialFreeText,
+} from "./canvasExportText";
 import { Schema } from "effect";
 import {
   CANVAS_MAX_BAR_LIST_ROWS,

@@ -1,19 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
+  DEFAULT_HELPERS_OF_STARTED_THREADS,
   DEFAULT_NATIVE_HARNESS_JOB_SLOTS,
+  type HelpersOfStartedThreads,
   NATIVE_HARNESS_BUILT_IN_SLOT_IDS,
   NativeHarnessJob,
   type NativeHarnessRoutingConfiguration,
-  type NativeHarnessRoutingSettings,
   type NativeHarnessSlot,
   type ProviderInstanceId,
   type ProviderModelId,
   type ProviderReadiness,
 } from "@octant/contracts";
-import {
-  NativeHarnessClientFailure,
-  type NativeHarnessClient,
-} from "@octant/client-runtime/native-harness-client";
 import {
   MODEL_ROLE_NEEDS,
   suggestModelRoles,
@@ -25,29 +22,41 @@ import { roomOf } from "../usage/providerRoom";
 import { useProviderRooms } from "../usage/useProviderRooms";
 import type { ModelToolVerification } from "../providers/useProviderController";
 import {
+  SettingRow,
   SettingsEmptyRow,
   SettingsFold,
   SettingsSection,
+  SettingsSkeletonRows,
   useRevealedFocus,
 } from "../settings/primitives";
 import { settingId } from "../settings/registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { readableModelId } from "../providers/providerModelLabel";
 import { ModelRoleEditor } from "./ModelRoleEditor";
+import { ModelRoleModels } from "./ModelRoleModels";
+import { ModelRoleRemovalConfirm } from "./ModelRoleRemovalConfirm";
 import { nativeHarnessReadinessById, roleSuggestionModels } from "./modelRoleOptions";
 import { RoleSuggestionPreview } from "./RoleSuggestionPreview";
 import {
   ADVISOR_ROLE,
   UNRESOLVED_BUILT_IN_SLOT_IDS,
   activeBoundSlotIds,
-  rolePresentation,
+  isOwnModelRole,
+  rolePresentationIn,
   slotFromSuggestion,
   slotWithCandidates,
   visibleModelRoles,
 } from "./modelRoles";
-import "./native-harness.css";
+import {
+  modelRoleRoutingOutcomeMessage,
+  useModelRoleRouting,
+  type ModelRoleRouting,
+  type ModelRoleRoutingClient,
+} from "./useModelRoleRouting";
+import "./model-roles.css";
 
 /** A configured direct endpoint, whether or not it has listed models yet. */
 export interface NativeHarnessProviderOption {
@@ -58,8 +67,7 @@ export interface NativeHarnessProviderOption {
   readonly readiness?: ProviderReadiness;
 }
 
-export interface NativeHarnessRoutingPanelProps {
-  readonly client: Pick<NativeHarnessClient, "routing" | "updateRouting">;
+interface RoutingPanelProps {
   readonly hostId: string;
   /** Configured direct-endpoint providers. Without any, the section explains why it is empty. */
   readonly providers: ReadonlyArray<NativeHarnessProviderOption>;
@@ -71,9 +79,36 @@ export interface NativeHarnessRoutingPanelProps {
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
   ) => Promise<ModelToolVerification>;
-  /** A search result or link named Model roles: land on the Builder. */
+  /** A search result or link named this part: land on the Builder, or on the Advisor. */
   readonly focused?: boolean;
+  /** A search result or link named Agents in threads you start: land on its row. */
+  readonly focusedHelpers?: boolean;
+  /** A search result or link named Choose agent models per thread: land on its row. */
+  readonly focusedAgentModels?: boolean;
+  /**
+   * Which roles this panel draws, over the one routing record. The roles every
+   * provider's threads use are on Orchestration. The Advisor is the built-in
+   * harness's own, so it sits with the model endpoints on Providers & Models.
+   */
+  readonly part?: "roles" | "advisor";
+  /**
+   * The review flows that name a role, by the role's id. Removing a role of
+   * the person's own asks first and names them, because their stages are left
+   * with no role.
+   */
+  readonly flowsUsingRole?: (roleId: string) => ReadonlyArray<string>;
 }
+
+/**
+ * The panel reads the roles' record itself from `client`, or draws the one
+ * `routing` its page already holds, where another section edits the same
+ * record beside it.
+ */
+export type NativeHarnessRoutingPanelProps = RoutingPanelProps &
+  (
+    | { readonly client: ModelRoleRoutingClient; readonly routing?: undefined }
+    | { readonly routing: ModelRoleRouting; readonly client?: undefined }
+  );
 
 /**
  * Editable jobs the server actually resolves through the routing table.
@@ -105,7 +140,17 @@ const JOB_LABELS: Readonly<Record<EditableJob, string>> = {
   custom: "Custom agents",
 };
 
-const STALE_MESSAGE = "Changed elsewhere. Reloaded; make your change again.";
+const HELPERS_LABEL = "Agents in threads you start";
+const HELPERS_OPTIONS: ReadonlyArray<{
+  readonly id: HelpersOfStartedThreads;
+  readonly label: string;
+}> = [
+  { id: "thread-model", label: "Thread's model" },
+  { id: "model-roles", label: "Model roles" },
+];
+const AGENT_MODELS_LABEL = "Choose agent models per thread";
+const HELPERS_DEFAULT_LABEL =
+  HELPERS_OPTIONS.find((option) => option.id === DEFAULT_HELPERS_OF_STARTED_THREADS)?.label ?? "";
 
 /** The roles, by their Settings names, that list a model from this endpoint. */
 
@@ -127,87 +172,105 @@ export function nativeHarnessSlotsUsing(
           (candidate) => String(candidate.providerInstanceId) === providerInstanceId,
         ) || String(slot.overflowPromotion?.providerInstanceId) === providerInstanceId,
     )
-    .map((slot) => rolePresentation(String(slot.id)).label);
+    .map((slot) => rolePresentationIn(configuration, String(slot.id)).label);
 }
 
 /**
- * Settings → Model jobs → Model roles. A role (a slot, in the CLI and the
+ * Settings › Orchestration › Model roles. A role (a slot, in the CLI and the
  * guide) is an ordered list of models: the main one, then fallbacks. Every
  * change is sent at once with the version it was read at, so two editors
  * cannot silently overwrite each other and nothing waits behind a Save step.
  */
 export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps) {
-  const [settings, setSettings] = useState<NativeHarnessRoutingSettings>();
-  // The change being sent, shown at once so a choice never snaps back while it saves.
-  const [pending, setPending] = useState<NativeHarnessRoutingConfiguration>();
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [message, setMessage] = useState<string>();
+  return props.routing === undefined ? (
+    <OwnRoutingPanel {...props} client={props.client} />
+  ) : (
+    <RoutingPanel {...props} routing={props.routing} />
+  );
+}
+
+function OwnRoutingPanel(props: RoutingPanelProps & { readonly client: ModelRoleRoutingClient }) {
+  const routing = useModelRoleRouting(props.client);
+  return <RoutingPanel {...props} routing={routing} />;
+}
+
+function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRouting }) {
+  const { routing } = props;
+  const { settings, pending, status } = routing;
+  // What the last change made here came to, when it was not saved.
+  const [outcome, setOutcome] = useState<string>();
+  const message = status === "error" ? routing.error : outcome;
   const landing = useRef<HTMLTableRowElement>(null);
   const rooms = useProviderRooms();
   // The suggestion being previewed. Nothing is saved until the person accepts.
   const [preview, setPreview] = useState<ReadonlyArray<RoleSuggestion>>();
+  // A role of the person's own that review flows name, held until they confirm removing it.
+  const [removing, setRemoving] = useState<{
+    readonly label: string;
+    readonly flows: ReadonlyArray<string>;
+    readonly configuration: NativeHarnessRoutingConfiguration;
+  }>();
   useRevealedFocus(landing, props.focused === true && status === "ready");
 
-  const load = useCallback(async () => {
-    try {
-      const current = await props.client.routing();
-      setSettings(current);
-      setStatus("ready");
-    } catch (error) {
-      setMessage(
-        error instanceof NativeHarnessClientFailure
-          ? error.message
-          : "Model roles are unavailable.",
-      );
-      setStatus("error");
-    }
-  }, [props.client]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
+  const send = routing.commit;
   const commit = useCallback(
-    async (configuration: NativeHarnessRoutingConfiguration) => {
+    async (
+      configuration: NativeHarnessRoutingConfiguration,
+      helpersOfStartedThreads?: HelpersOfStartedThreads,
+      helperModelsPerThread?: boolean,
+    ) => {
       if (settings === undefined || pending !== undefined) return;
-      setPending(configuration);
-      setMessage(undefined);
-      try {
-        const result = await props.client.updateRouting({
-          configuration,
-          expectedVersion: settings.version,
-        });
-        if (result.kind === "routing-settings") {
-          setSettings(result.settings);
-        } else if (result.kind === "routing-refused" && result.reason === "stale-version") {
-          setMessage(STALE_MESSAGE);
-          await load();
-        } else if (result.kind === "routing-refused") {
-          setMessage(result.message);
-        }
-      } catch (error) {
-        setMessage(
-          error instanceof NativeHarnessClientFailure
-            ? error.message
-            : "Saving model roles failed.",
-        );
-      } finally {
-        setPending(undefined);
-      }
+      setOutcome(undefined);
+      const result = await send({
+        configuration,
+        ...(helpersOfStartedThreads === undefined ? {} : { helpersOfStartedThreads }),
+        ...(helperModelsPerThread === undefined ? {} : { helperModelsPerThread }),
+      });
+      setOutcome(modelRoleRoutingOutcomeMessage(result));
     },
-    [props.client, settings, pending, load],
+    [send, settings, pending],
   );
 
-  if (status === "loading") return <p role="status">Loading model roles…</p>;
-  if (status === "error" || settings === undefined) {
+  const advisorOnly = props.part === "advisor";
+  const heading = advisorOnly
+    ? {
+        title: "Advisor",
+        description:
+          "For threads that run on a model endpoint. Threads on other providers have no Advisor.",
+      }
+    : {
+        title: "Model roles",
+        description: "Coordinators, their workers and the agents of both use these roles.",
+      };
+  // The heading stands from the first frame, over the loading rows and over a
+  // failure, so the page keeps its shape and a failure says what failed.
+  if (status !== "ready" || settings === undefined) {
     return (
-      <OctantAlert className="native-harness-panel__error" tone="danger">
-        {message ?? "Model roles are unavailable."}
-      </OctantAlert>
+      <section aria-label={heading.title} className="native-harness-panel">
+        <SettingsSection {...heading}>
+          {status === "loading" ? (
+            <SettingsSkeletonRows
+              label={advisorOnly ? "Loading the Advisor…" : "Loading model roles…"}
+              rows={advisorOnly ? 1 : 5}
+            />
+          ) : (
+            <OctantAlert tone="danger">
+              {message ??
+                (advisorOnly ? "The Advisor is unavailable." : "Model roles are unavailable.")}
+            </OctantAlert>
+          )}
+        </SettingsSection>
+      </section>
     );
   }
 
-  const configuration = pending ?? settings.configuration;
+  const configuration = pending?.configuration ?? settings.configuration;
+  const helpers =
+    pending?.helpersOfStartedThreads ??
+    settings.helpersOfStartedThreads ??
+    DEFAULT_HELPERS_OF_STARTED_THREADS;
+  const agentModelsPerThread =
+    pending?.helperModelsPerThread ?? settings.helperModelsPerThread ?? false;
   const saving = pending !== undefined;
   const activeBound = activeBoundSlotIds(configuration);
   const visibleRoles = visibleModelRoles(configuration);
@@ -225,7 +288,7 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
   const otherRoleIds = [
     ...new Set([...configuration.slots.map((slot) => String(slot.id)), ...activeBound]),
   ].filter((id) => !shownIds.has(id));
-  const otherRoles = [ADVISOR_ROLE, ...otherRoleIds.map(rolePresentation)];
+  const otherRoles = otherRoleIds.map((id) => rolePresentationIn(configuration, id));
   const standardSlot = (job: NativeHarnessJob) =>
     String(DEFAULT_NATIVE_HARNESS_JOB_SLOTS.find((binding) => binding.job === job)?.slotId);
   const boundSlot = (job: NativeHarnessJob) => {
@@ -319,23 +382,40 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
     setPreview(undefined);
     void commit(next);
   };
+  const modelsProps = {
+    disabled: saving,
+    groups: props.groups,
+    hostId: props.hostId,
+    readiness,
+    ...(props.onVerifyTools === undefined ? {} : { onVerifyTools: props.onVerifyTools }),
+  };
   const editor = (role: {
     readonly id: string;
     readonly label: string;
     readonly meaning: string;
   }) => (
     <ModelRoleEditor
-      disabled={saving}
-      groups={props.groups}
-      hostId={props.hostId}
+      {...modelsProps}
       key={role.id}
-      onChange={(next) => void commit(withSlot(role.id, next))}
-      readiness={readiness}
-      {...(props.onVerifyTools === undefined ? {} : { onVerifyTools: props.onVerifyTools })}
+      onChange={(next) => {
+        const flows =
+          next === undefined && isOwnModelRole(role.id)
+            ? (props.flowsUsingRole?.(role.id) ?? [])
+            : [];
+        if (flows.length === 0) {
+          void commit(withSlot(role.id, next));
+          return;
+        }
+        setRemoving({ label: role.label, flows, configuration: withSlot(role.id, next) });
+      }}
       role={role}
       row={
         role.id === "default"
-          ? { ref: landing, settingId: settingId("model-roles"), focused: props.focused === true }
+          ? {
+              ref: landing,
+              settingId: settingId("model-roles"),
+              focused: props.focused === true,
+            }
           : {}
       }
       slot={slotFor(role.id)}
@@ -367,14 +447,50 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
     </OctantButton>
   );
 
+  if (advisorOnly) {
+    return (
+      <section aria-label="Advisor" className="native-harness-panel">
+        <SettingsSection {...heading}>
+          <div className="setgroup native-harness-roles">
+            {message === undefined ? null : (
+              <p className="native-harness-panel__message" role="status">
+                {message}
+              </p>
+            )}
+            {/* One role is one row: a table's heads over a single line named
+                the Advisor a second time. */}
+            <SettingRow
+              description={ADVISOR_ROLE.meaning}
+              focused={props.focused === true}
+              label={ADVISOR_ROLE.label}
+              labelledBySection
+              scope="host"
+              settingId={settingId("advisor")}
+            >
+              <div className="model-role">
+                <ModelRoleModels
+                  {...modelsProps}
+                  headingId={`model-role-${ADVISOR_ROLE.id}`}
+                  noFallbackNote
+                  onChange={(next) => void commit(withSlot(ADVISOR_ROLE.id, next))}
+                  role={ADVISOR_ROLE}
+                  slot={slotFor(ADVISOR_ROLE.id)}
+                />
+              </div>
+            </SettingRow>
+          </div>
+        </SettingsSection>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Model roles" className="native-harness-panel">
       <SettingsSection
         {...(suggestAll === null || (props.providers.length === 0 && !hasSavedRouting)
           ? {}
           : { actions: suggestAll })}
-        description="Coordinator workers and agents use these. A thread you start yourself runs on the model in its composer."
-        title="Model roles"
+        {...heading}
       >
         {props.providers.length === 0 && !hasSavedRouting ? (
           <div className="setgroup">
@@ -459,13 +575,51 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
             {rolesTable(visibleRoles, "Model roles")}
             {/* The rarer choices are the group's own fold rows, as on every
                 Settings page; a 32px grey chevron line was a look of its own. */}
-            <SettingsFold
-              className="native-harness-jobs"
-              state={`${String(otherRoles.length)} ${otherRoles.length === 1 ? "role" : "roles"}`}
-              title="Other roles"
+            {otherRoles.length === 0 ? null : (
+              <SettingsFold
+                className="native-harness-jobs"
+                state={`${String(otherRoles.length)} ${otherRoles.length === 1 ? "role" : "roles"}`}
+                title="Other roles"
+              >
+                {rolesTable(otherRoles, "Other roles")}
+              </SettingsFold>
+            )}
+            <SettingRow
+              atDefault={helpers === DEFAULT_HELPERS_OF_STARTED_THREADS}
+              defaultValue={HELPERS_DEFAULT_LABEL}
+              description="An agent runs on its thread's model unless you choose model roles, and a model tagged in a message always wins."
+              focused={props.focusedHelpers === true}
+              label={HELPERS_LABEL}
+              scope="host"
+              settingId="helpers-of-started-threads"
             >
-              {rolesTable(otherRoles, "Other roles")}
-            </SettingsFold>
+              <OctantSelectField
+                aria-label={HELPERS_LABEL}
+                className="settings-view__select window-no-drag"
+                disabled={saving}
+                onValueChange={(value) => {
+                  const next = HELPERS_OPTIONS.find((option) => option.id === value)?.id;
+                  if (next === undefined || next === helpers) return;
+                  void commit(configuration, next);
+                }}
+                options={HELPERS_OPTIONS}
+                value={helpers}
+              />
+            </SettingRow>
+            <SettingRow
+              description="Adds an Agents row to the model picker of a thread you start, where you choose the model its agents run on."
+              focused={props.focusedAgentModels === true}
+              label={AGENT_MODELS_LABEL}
+              scope="host"
+              settingId="agent-models-per-thread"
+            >
+              <OctantSwitch
+                checked={agentModelsPerThread}
+                disabled={saving}
+                label={AGENT_MODELS_LABEL}
+                onCheckedChange={(checked) => void commit(configuration, undefined, checked)}
+              />
+            </SettingRow>
             <SettingsFold
               className="native-harness-jobs"
               state={standardJobs ? "Standard" : "Changed"}
@@ -488,7 +642,10 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
                         ],
                       });
                     }}
-                    options={slotIds.map((id) => ({ id, label: rolePresentation(id).label }))}
+                    options={slotIds.map((id) => ({
+                      id,
+                      label: rolePresentationIn(configuration, id).label,
+                    }))}
                     value={boundSlot(job)}
                   />
                 </div>
@@ -502,9 +659,20 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
           onCancel={() => setPreview(undefined)}
           onUse={useSuggestions}
           suggestions={preview.map((suggestion) => ({
-            label: rolePresentation(suggestion.roleId).label,
+            label: rolePresentationIn(configuration, suggestion.roleId).label,
             suggestion,
           }))}
+        />
+      )}
+      {removing === undefined ? null : (
+        <ModelRoleRemovalConfirm
+          flows={removing.flows}
+          label={removing.label}
+          onCancel={() => setRemoving(undefined)}
+          onConfirm={() => {
+            setRemoving(undefined);
+            void commit(removing.configuration);
+          }}
         />
       )}
     </section>

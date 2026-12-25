@@ -124,6 +124,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".rail-usage-ring[data-fit='logo']",
     hover: ".composer-model-picker__rail-item[aria-label^='Claude Team']",
   },
+  // The picker of a thread a person started with Choose agent models per
+  // thread on: the Agents row above the model's own settings, its menu open.
+  {
+    id: "thread-model-picker-agents",
+    narrow: true,
+    open: '.composer-model-picker__setting-row[aria-label^="Agents"]',
+    waitFor: '[role="menuitemradio"]',
+  },
   // The comparison's setup: two models chosen, the same model chosen twice, and
   // a Project with one ready model, which has nothing to compare yet.
   { id: "code-comparison", narrow: true },
@@ -145,10 +153,17 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
+  // A Word paragraph edited beside its thread, refused because the file changed.
+  { id: "office-edit-conflict", narrow: true, waitFor: ".octant-form-dialog .callout" },
   // A coordinator's pane header (Workers and the Coordinator menu) over its Workers
   // panel, and the Playbooks dialog with one run waiting at its second step.
   { id: "coordinator-header-workers" },
   { id: "coordinator-playbooks", narrow: true },
+  // A coordinator's Model routing dialog scrolled to its end: a role on the
+  // Project's list, a role on the coordinator's own, and its two flows choices.
+  { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },
+  // The same dialog as the Project conversation's own, which keeps no choices.
+  { id: "coordinator-model-routing-read-only", waitFor: ".coordinator-model-routing__row" },
   { id: "settings-appearance", narrow: true },
   {
     id: "settings-disabled-switches",
@@ -162,6 +177,21 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
+  // Orchestration scrolled to its review flows: the four example flows as
+  // strips, with the last flow's last stage pressed open under its strip.
+  {
+    id: "settings-review-flows",
+    narrow: true,
+    open: '[data-stage="flow-3-2-0"]',
+    waitFor: ".review-flow__stage",
+  },
+  // The same roles and flows as a paired browser's page draws them.
+  { id: "remote-review-flows", narrow: true, waitFor: "[data-stage='flow-0-0-0']" },
+  // The Advisor's row among the model endpoints it belongs to.
+  { id: "settings-advisor", scrollTo: '[data-setting-id="advisor"]' },
+  // A Project's own Models opened: the roles it can choose for itself, then
+  // whether its threads follow the review flows.
+  { id: "project-page-models", narrow: true },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",

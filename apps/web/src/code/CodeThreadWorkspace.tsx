@@ -2481,6 +2481,28 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
   }
 
+  /** Save the thread's choice of its agents' model under the newest version seen. */
+  async function changeHelperModel(helperModel: CodeThread["helperModel"]) {
+    await props.controller.execute({
+      kind: "set-code-thread-helper-model",
+      threadId: thread.id,
+      expectedVersion: threadVersionRef.current ?? thread.version,
+      ...(helperModel === undefined ? {} : { helperModel }),
+    });
+  }
+  // A coordinator and a worker keep no choice of their own: their agents
+  // follow model roles. The window reads a designated planner as a
+  // coordinator from the navigation, as its proposal cards do.
+  const agentsChoice =
+    thread.coordinator === true ||
+    thread.coordinatorThreadId !== undefined ||
+    props.coordinatorWorkers !== undefined ||
+    props.controller.navigation?.some(
+      (item) => String(item.threadId) === String(thread.id) && item.coordinator === true,
+    ) === true
+      ? undefined
+      : { choice: thread.helperModel, onChange: changeHelperModel };
+
   // A reasoning change keeps the model, so it neither dims the picker nor
   // announces a provider check; the picker already shows the new level.
   // Clicks that land while one is saving collapse into the latest level, sent
@@ -4391,6 +4413,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     onSelect={changeProvider}
                     // A server's providers are set up on the server.
                     onOpenSettings={serverCheckout ? undefined : props.onOpenSettings}
+                    agentsChoice={agentsChoice}
                     selectedModelId={thread.modelId}
                     selectedProviderInstanceId={thread.providerInstanceId}
                   />

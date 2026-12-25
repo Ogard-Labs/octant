@@ -452,7 +452,7 @@ sends no telemetry, and its calls count against the existing spend ceilings.
 **Automatic model calls.** The jobs Octant runs on a model without the
 person typing, today the Judge, person memory's distilling and the second
 opinion on decisions, share one
-Settings surface: Settings › Model jobs › Automatic model calls. For
+Settings surface: Settings › Navigator & background tasks › Automatic model calls. For
 each job the person keeps the default (the provider of the thread the work is
 about, with that provider's smallest model, unchanged) or picks one configured
 account and one of its models, an API-key account included. The second opinion has no default and is **off** until the person picks an

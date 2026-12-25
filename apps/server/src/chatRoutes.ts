@@ -1,5 +1,6 @@
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
@@ -80,6 +81,12 @@ const JSON_BODY_LIMIT = 1_048_576;
 const METHODS = "DELETE, GET, POST, OPTIONS";
 const HEADERS =
   "content-type, x-octant-window-capability, x-octant-chat-thread-id, x-octant-chat-attachment-id, x-octant-chat-display-name";
+/**
+ * The preference (RFC 7240) of a client that follows the thread by itself: the
+ * answer to a message comes once the message is in, not once the reply ends. A
+ * header rather than a field, because a host that predates it ignores it.
+ */
+const ANSWER_AT_ACCEPTANCE = "respond-async";
 const MAX_REPLAY_FRAMES = 100;
 const decodeGlobalSequence = Schema.decodeUnknownSync(GlobalSequence);
 
@@ -695,27 +702,56 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        const result = await dependencies.service.execute(command, {
-          windowId: authenticatedWindowId,
-          actor: eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
-          // The person: a window on this host or a device they paired. Any
-          // other device session is refused a secret answer by the service.
-          initiator: boundPrincipalIsRestricted(request) ? "agent" : "user",
-          ...(boundPrincipalIsAgent(request) ? { fromOutsideAgent: true } : {}),
-          // Believed only from the person's own window or paired device.
-          ...(command.kind === "send-chat-turn" &&
-          command.typedByPerson === true &&
-          boundPrincipalIsThePerson(request)
-            ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
-            : {}),
-          // Only a turn may describe images; other commands carry no check.
-          ...(command.kind === "send-chat-turn" ||
-          command.kind === "retry-chat-turn" ||
-          command.kind === "resume-chat-turn"
-            ? imagesCurrentFor(request, dependencies.windowAuthorityStore, now)
-            : {}),
-        });
-        return jsonResponse(readsFiles ? result : legacyEvent(result), 200, origin);
+        // Which model a thread's agents run on is the person's choice, at a
+        // window on this host or on a device they paired. An agent's grant and
+        // a hub-introduced device may change a thread's model, never this.
+        if (
+          !boundPrincipalIsThePerson(request) &&
+          (command.kind === "set-chat-thread-helper-model" ||
+            (command.kind === "create-chat-thread" && command.helperModel !== undefined))
+        ) {
+          return failureResponse(
+            { category: "unauthorized", message: THREAD_HELPER_MODEL_REFUSALS["not-a-person"] },
+            403,
+            origin,
+          );
+        }
+        const answersAtAcceptance = asksForAnswerAtAcceptance(request, command);
+        const execute = (onTurnAccepted?: (accepted: ChatCommandResult) => void) =>
+          dependencies.service.execute(command, {
+            ...(onTurnAccepted === undefined ? {} : { onTurnAccepted }),
+            windowId: authenticatedWindowId,
+            actor: eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
+            // The person: a window on this host or a device they paired. Any
+            // other device session is refused a secret answer by the service.
+            initiator: boundPrincipalIsRestricted(request) ? "agent" : "user",
+            ...(boundPrincipalIsAgent(request) ? { fromOutsideAgent: true } : {}),
+            // Believed only from the person's own window or paired device.
+            ...(command.kind === "send-chat-turn" &&
+            command.typedByPerson === true &&
+            boundPrincipalIsThePerson(request)
+              ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
+              : {}),
+            // Only a turn may describe images; other commands carry no check.
+            ...(command.kind === "send-chat-turn" ||
+            command.kind === "retry-chat-turn" ||
+            command.kind === "resume-chat-turn"
+              ? imagesCurrentFor(request, dependencies.windowAuthorityStore, now)
+              : {}),
+          });
+        // Whatever ends the turn after its acceptance is in the journal, where
+        // the caller that asked for the early answer follows the thread.
+        const result = answersAtAcceptance
+          ? await new Promise<ChatCommandResult>((resolve, reject) => {
+              execute(resolve).then(resolve, reject);
+            })
+          : await execute();
+        return jsonResponse(
+          readsFiles ? result : legacyEvent(result),
+          200,
+          origin,
+          answersAtAcceptance ? { "preference-applied": ANSWER_AT_ACCEPTANCE } : {},
+        );
       }
       if (isCitedFile) {
         if (request.method !== "POST" || url.search !== "" || commandBody?.kind !== "ok") {
@@ -1525,6 +1561,18 @@ function corsHeaders(origin: string | null): Headers {
 }
 
 export type { ChatBootstrap, ChatCommandResult, ChatThread };
+
+function asksForAnswerAtAcceptance(request: Request, command: ChatCommand): boolean {
+  if (
+    command.kind !== "send-chat-turn" &&
+    command.kind !== "retry-chat-turn" &&
+    command.kind !== "resume-chat-turn"
+  )
+    return false;
+  return (request.headers.get("prefer") ?? "")
+    .split(",")
+    .some((preference) => preference.trim().toLowerCase() === ANSWER_AT_ACCEPTANCE);
+}
 
 /**
  * Whether the request still stands while Sees images describes its images:

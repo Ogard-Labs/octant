@@ -111,6 +111,46 @@ function sheetClient(state: "opened" | "changed" | "uncertain"): CloudDocumentCl
   };
 }
 
+const CHANGE = "Sales grew 14% in the third quarter.";
+
+/** The same service with a save that was interrupted, and what checking it answers. */
+function interruptedClient(
+  answer: Awaited<ReturnType<CloudDocumentClient["reconcile"]>>,
+  after: string,
+): CloudDocumentClient {
+  let checked = false;
+  const paragraph = (text: string) => ({ kind: "paragraph", anchor: "4", text }) as const;
+  const opened = (text: string) =>
+    ({
+      outcome: "opened",
+      revision: REVISION,
+      content: paragraph(text),
+      canSave: true,
+      canCopy: true,
+      copyFormat: "docs",
+    }) as const;
+  return {
+    ...client,
+    open: async () =>
+      checked
+        ? opened(after)
+        : {
+            ...opened(ORIGINAL),
+            pendingOperationId: REVISION,
+            draft: {
+              operationId: REVISION,
+              revision: REVISION,
+              outcome: "unconfirmed",
+              edit: paragraph(CHANGE),
+            },
+          },
+    reconcile: async () => {
+      checked = true;
+      return answer;
+    },
+  };
+}
+
 const DOCUMENTS: CloudDocuments = {
   scopeKey: "scene",
   client,
@@ -202,6 +242,37 @@ const SHEET_PANELS = [
   { id: "uncertain", presses: OPEN_SHEET, documents: sheetDocuments("uncertain") },
 ];
 
+const OPEN_REPORT = ["Google Drive", "Quarterly report"];
+const CHECKED_REPORT = [...OPEN_REPORT, "Check result"];
+const SAVE_PANELS = [
+  {
+    id: "unconfirmed",
+    presses: OPEN_REPORT,
+    client: interruptedClient({ outcome: "unconfirmed" }, ORIGINAL),
+  },
+  {
+    id: "saved",
+    presses: CHECKED_REPORT,
+    client: interruptedClient({ outcome: "confirmed", operation: "replace" }, CHANGE),
+  },
+  {
+    id: "not-saved",
+    presses: CHECKED_REPORT,
+    client: interruptedClient({ outcome: "write-refused", operation: "replace" }, ORIGINAL),
+  },
+  {
+    id: "changed",
+    presses: CHECKED_REPORT,
+    client: interruptedClient(
+      { outcome: "conflict" },
+      "Sales grew 13% in the third quarter, led by returning customers.",
+    ),
+  },
+].map(({ client: service, ...panel }) => ({
+  ...panel,
+  documents: { ...DOCUMENTS, scopeKey: `save-${panel.id}`, client: service },
+}));
+
 function sheetDocuments(state: Parameters<typeof sheetClient>[0]): CloudDocuments {
   return { ...DOCUMENTS, scopeKey: `sheet-${state}`, client: sheetClient(state) };
 }
@@ -216,6 +287,24 @@ function panelsDrawn(...parts: ReadonlyArray<string>): () => Promise<void> {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
   };
+}
+
+/** The first save still waits for its check; every other panel has its answer. */
+async function resultsKnown(): Promise<void> {
+  await panelsDrawn("section:first-child .cloud-document-body .callout")();
+  const deadline = performance.now() + 10_000;
+  const waiting = () =>
+    [...document.querySelectorAll(".visual-check__cloud-panel")].filter(
+      (panel) =>
+        panel.querySelector(".cloud-document-body") === null ||
+        [...panel.querySelectorAll("button")].some(
+          (button) => button.textContent === "Check result",
+        ),
+    ).length;
+  while (waiting() !== 1) {
+    if (performance.now() > deadline) throw new Error("The saves were never checked.");
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
 }
 
 const setupClient: CloudDocumentSetupClient = {
@@ -324,8 +413,19 @@ export const CLOUD_DOCUMENT_RENDERERS: ReadonlyArray<{
     settled: panelsDrawn(
       ".cloud-document-body details[open] textarea",
       ".cloud-document-body .callout",
-      ".cloud-sheet-text",
+      "pre.document-text-well",
     ),
+  },
+  {
+    id: "cloud-documents-save",
+    render: () => (
+      <div className="visual-check__cloud">
+        {SAVE_PANELS.map(({ id, documents, presses }) => (
+          <Panel documents={documents} key={id} presses={presses} />
+        ))}
+      </div>
+    ),
+    settled: resultsKnown,
   },
   { id: "settings-cloud-documents", render: () => <CloudDocumentSettingsScene /> },
   { id: "settings-cloud-documents-connect", render: () => <CloudDocumentSettingsScene /> },

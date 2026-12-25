@@ -3,9 +3,10 @@ import type {
   CloudDocumentEdit,
   CloudDocumentEntry,
   CloudDocumentOpenResult,
+  CloudDocumentReconciliation,
   CloudDocumentResult,
 } from "@octant/contracts/cloud-documents";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -23,13 +24,22 @@ import type { CloudDocuments, CloudRoot } from "./cloudDocuments";
 import { useCloudWrite } from "./useCloudWrite";
 
 type Opened = Extract<CloudDocumentOpenResult, { outcome: "opened" }>;
-type Draft = NonNullable<Opened["draft"]>;
+type Draft = NonNullable<Opened["draft"]> & {
+  /** Local only. A copy comparison never authorizes replacing the original. */
+  readonly onCopyRefusal?: "copy-only" | "conflict" | "refused";
+};
 type Native = Exclude<CloudDocumentEdit, { kind: "bytes" }>;
+const conflictNotice = "The original changed. The earlier change wasn't saved.";
+const refusedNotice = "Couldn't save the earlier change. Check your access.";
 type Success = "Saved" | "Copy saved";
+interface CheckedSave {
+  readonly operationId: string;
+  readonly notice: Success | typeof conflictNotice | typeof refusedNotice;
+}
 interface ReadRequest {
   readonly anchor?: string;
   readonly draft?: Draft;
-  readonly confirmed?: Success;
+  readonly checked?: CheckedSave;
 }
 
 interface ReaderProps {
@@ -41,8 +51,64 @@ interface ReaderProps {
   readonly onBack: () => void;
 }
 
+// A checked operation can belong to a selection that no longer exists.
+// Report the outcome without attaching its draft to the fallback selection.
+function checkedResult(
+  result: CloudDocumentReconciliation,
+  opaqueRef: string,
+  operationId: string,
+): ReadRequest {
+  switch (result.outcome) {
+    case "confirmed":
+      return {
+        checked: { operationId, notice: result.operation === "copy" ? "Copy saved" : "Saved" },
+      };
+    case "saved":
+      return {
+        checked: { operationId, notice: result.opaqueRef === opaqueRef ? "Saved" : "Copy saved" },
+      };
+    case "conflict":
+      return { checked: { operationId, notice: conflictNotice } };
+    case "write-refused":
+      return { checked: { operationId, notice: refusedNotice } };
+    default:
+      return {};
+  }
+}
+
+function refusedCopy(draft: Draft): Draft {
+  // After a fresh open the reader no longer knows how this copy was prepared.
+  // Keep it copy-only instead of promoting the copy revision to a replacement.
+  return { ...draft, outcome: draft.onCopyRefusal ?? "copy-only" };
+}
+
 function sameSelection(a: CloudDocumentEdit, b: CloudDocumentEdit) {
   return a.kind === b.kind && (a.kind === "bytes" || (b.kind !== "bytes" && a.anchor === b.anchor));
+}
+
+/** What a checked save came to: a quiet line when it was saved, an alert when it was not. */
+function CheckedNotice(props: {
+  readonly notice: CheckedSave["notice"];
+  /** Another draft or check is on the page, so the line says which save it means. */
+  readonly earlier?: boolean;
+}) {
+  const { notice } = props;
+  if (notice === conflictNotice || notice === refusedNotice) {
+    return (
+      <OctantAlert layout="row" tone={notice === conflictNotice ? "warning" : "danger"}>
+        {notice}
+      </OctantAlert>
+    );
+  }
+  return (
+    <p className="oct-meta" role="status">
+      {props.earlier !== true
+        ? notice
+        : notice === "Saved"
+          ? "Earlier change saved."
+          : "Earlier copy saved."}
+    </p>
+  );
 }
 
 /** Reload only the same selection. Never move a draft to another revision or anchor. */
@@ -64,7 +130,11 @@ export function CloudDocumentReader(props: ReaderProps) {
         if (signal.aborted) return;
         if (opened.outcome === "refused") return setRead(opened);
         const { content } = opened;
-        const proposal = draft ?? opened.draft;
+        const pending =
+          opened.pendingOperationId ??
+          (opened.draft?.outcome === "unconfirmed" ? opened.draft.operationId : undefined);
+        const proposal =
+          pending && pending !== draft?.operationId ? opened.draft : (draft ?? opened.draft);
         if (
           (anchor && (!("anchor" in content) || content.anchor !== anchor)) ||
           (entry.kind === "message") !== (content.kind === "message") ||
@@ -92,7 +162,7 @@ export function CloudDocumentReader(props: ReaderProps) {
         {...props}
         opened={read}
         content={read.content}
-        confirmed={request.confirmed}
+        checked={request.checked}
         onReload={reload}
       />
     );
@@ -100,7 +170,7 @@ export function CloudDocumentReader(props: ReaderProps) {
   return (
     <CloudPane title={entry.title} onBack={props.onBack}>
       <p className="oct-meta">{props.detail}</p>
-      {request.confirmed && <p role="status">{request.confirmed}</p>}
+      {request.checked && <CheckedNotice notice={request.checked.notice} />}
       {!read ? (
         <OctantEmpty
           state="loading"
@@ -152,7 +222,7 @@ function Selection(
   props: ReaderProps & {
     readonly opened: Opened;
     readonly content: CloudDocumentEdit;
-    readonly confirmed: Success | undefined;
+    readonly checked: CheckedSave | undefined;
     readonly onReload: (request: ReadRequest) => void;
   },
 ) {
@@ -161,9 +231,10 @@ function Selection(
   const { opaqueRef } = entry;
   const [base, setBase] = useState({ content, revision: opened.revision });
   const [edit, setEdit] = useState(opened.draft?.edit ?? content);
-  const [draft, setDraft] = useState(opened.draft);
+  const [draft, setDraft] = useState<Draft | undefined>(opened.draft);
   const [copyTarget, setCopyTarget] = useState<string>();
-  const [success, setSuccess] = useState(props.confirmed);
+  const [success, setSuccess] = useState<Success>();
+  const [checked, setChecked] = useState(props.checked);
   const [anchor, setAnchor] = useState(edit.kind === "bytes" ? "" : edit.anchor);
   const changedAnchor = edit.kind !== "bytes" && anchor !== edit.anchor;
   const [copy, setCopy] = useState(false);
@@ -175,6 +246,11 @@ function Selection(
   const pendingId =
     opened.pendingOperationId ?? (outcome === "unconfirmed" ? draft?.operationId : undefined);
   const pending = pendingId !== undefined;
+  const matchingDraft = checked && draft && checked.operationId === draft.operationId;
+  const describedByDraft =
+    matchingDraft &&
+    ((conflict && checked.notice === conflictNotice) ||
+      (outcome === "refused" && checked.notice === refusedNotice));
   const locked = busy || pending || copy;
   const dirty =
     edit.kind !== "bytes" && base.content.kind !== "bytes" && edit.text !== base.content.text;
@@ -217,10 +293,19 @@ function Selection(
     const next: Draft = {
       operationId,
       edit,
-      revision,
+      revision: isCopy && compare && draft ? draft.revision : revision,
+      ...(isCopy
+        ? { onCopyRefusal: compare ? "conflict" : canSave ? "refused" : "copy-only" }
+        : {}),
       outcome: result.outcome === "saved" ? "unconfirmed" : result.outcome,
     };
-    if (next.outcome === "conflict" || next.outcome === "refused") {
+    if (next.outcome === "refused" && isCopy) {
+      props.onReload({
+        draft: refusedCopy(next),
+        checked: { operationId, notice: refusedNotice },
+        ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
+      });
+    } else if (next.outcome === "conflict" || next.outcome === "refused") {
       props.onReload({ draft: next, ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }) });
     } else setDraft(next);
   }
@@ -231,6 +316,7 @@ function Selection(
     const revision = destination && compare ? base.revision : (draft?.revision ?? base.revision);
     const command = { operationId, opaqueRef, revision, edit };
     setSuccess(undefined);
+    setChecked(undefined);
     setCopyTarget(destination?.destinationRef);
     void run(
       (signal) =>
@@ -261,10 +347,14 @@ function Selection(
           dirty={dirty}
           onChange={(value) => {
             setSuccess(undefined);
+            setChecked(undefined);
             setEdit({ ...edit, text: value });
           }}
           onSelect={(anchor) => props.onReload({ anchor })}
         />
+      )}
+      {checked && !describedByDraft && (
+        <CheckedNotice earlier={draft !== undefined || pending} notice={checked.notice} />
       )}
       {pending ? (
         <>
@@ -283,23 +373,28 @@ function Selection(
                     ),
                   (result) => {
                     if (result.outcome === "unconfirmed") return;
-                    if (result.outcome === "confirmed") {
-                      if (
-                        result.operation === "create" ||
-                        (copyTarget && result.operation !== "copy")
-                      )
-                        return;
-                      props.onReload({
-                        ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
-                        confirmed: result.operation === "copy" ? "Copy saved" : "Saved",
-                      });
+                    const verified =
+                      result.outcome === "confirmed" || result.outcome === "write-refused";
+                    if (
+                      verified &&
+                      (result.operation === "create" || (copyTarget && result.operation !== "copy"))
+                    )
                       return;
-                    }
-                    if (opened.pendingOperationId || result.outcome === "refused") {
+                    if (verified || opened.pendingOperationId || result.outcome === "refused") {
                       // A refused status check proves nothing about the original write.
+                      const proposal = draft?.operationId === pendingId ? draft : undefined;
                       props.onReload({
+                        ...checkedResult(result, opaqueRef, pendingId),
                         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
-                        ...(result.outcome === "refused" && draft ? { draft } : {}),
+                        ...(proposal && result.outcome === "refused" ? { draft: proposal } : {}),
+                        ...(proposal && result.outcome === "write-refused"
+                          ? {
+                              draft:
+                                result.operation === "copy"
+                                  ? refusedCopy(proposal)
+                                  : { ...proposal, outcome: "refused" },
+                            }
+                          : {}),
                       });
                       return;
                     }
@@ -393,6 +488,22 @@ function Selection(
   );
 }
 
+// Keep navigation inside the focused preview, even when the browser is still
+// scrolling in the opposite direction. Leave edits and selection to the browser.
+function navigatePreview(event: KeyboardEvent<HTMLParagraphElement | HTMLTextAreaElement>) {
+  if (event.key !== "Home" && event.key !== "End") return;
+  if (event.shiftKey || event.altKey || event.metaKey) return;
+  const preview = event.currentTarget;
+  const start = event.key === "Home";
+  if (preview instanceof HTMLTextAreaElement) {
+    if (!preview.readOnly || !event.ctrlKey) return;
+    const position = start ? 0 : preview.value.length;
+    preview.setSelectionRange(position, position);
+  } else if (event.ctrlKey) return;
+  event.preventDefault();
+  preview.scrollTop = start ? 0 : preview.scrollHeight - preview.clientHeight;
+}
+
 function NativeSelection(props: {
   readonly edit: Native;
   readonly rangePreview: ReactNode;
@@ -407,6 +518,13 @@ function NativeSelection(props: {
   const { edit, anchor } = props;
   const [restoredChanges] = useState(props.dirty);
   const label = { paragraph: "Paragraph", formula: "Formula", shape: "Shape" }[edit.kind];
+  const hint = {
+    paragraph: "Page layout and formatting aren't shown.",
+    shape: "Slide layout and formatting aren't shown.",
+    formula: edit.anchor.includes(":")
+      ? "Separate cells with tabs and rows with line breaks."
+      : undefined,
+  }[edit.kind];
   const disabled = props.locked || props.dirty;
   const id = useId();
   const field = (
@@ -415,13 +533,12 @@ function NativeSelection(props: {
         {label} · {edit.anchor}
         {props.editable ? "" : " · Read only"}
       </OctantFieldLabel>
-      {edit.kind === "formula" && edit.anchor.includes(":") && (
-        <OctantFieldDescription>
-          Separate cells with tabs and rows with line breaks.
-        </OctantFieldDescription>
-      )}
+      {hint && <OctantFieldDescription id={id + "-hint"}>{hint}</OctantFieldDescription>}
       <OctantTextarea
         id={id + "-text"}
+        aria-describedby={hint ? id + "-hint" : undefined}
+        className={edit.kind === "formula" ? undefined : "cloud-document-text"}
+        onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
         value={edit.text}
         maxLength={65536}
         readOnly={!props.editable || props.locked || anchor !== edit.anchor}
@@ -492,8 +609,23 @@ function FileBytes({ base64 }: { readonly base64: string }) {
   }
   return (
     <>
-      <p className="oct-meta">Read only · {size.toLocaleString("en-US")} bytes</p>
-      <p className="whitespace-pre-wrap">{text ?? "A preview isn't available for this file."}</p>
+      <p className="oct-meta">
+        Read only · {size.toLocaleString("en-US")} {size === 1 ? "byte" : "bytes"}
+        {text !== undefined && " · Plain text"}
+      </p>
+      {text === undefined ? (
+        <p>A preview isn't available for this file.</p>
+      ) : (
+        <p
+          className="cloud-document-text document-text-well"
+          role="region"
+          aria-label="Plain text preview"
+          tabIndex={0}
+          onKeyDown={navigatePreview}
+        >
+          {text}
+        </p>
+      )}
     </>
   );
 }

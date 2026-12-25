@@ -148,6 +148,12 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
     text: /Background work is something like a dev server/,
   },
   { where: /^settings\/AutomaticModelSettings\.tsx:/, text: /background tasks/ },
+  // The Settings page that holds those models, by its name.
+  {
+    where:
+      /^(remote\/RemoteHostSettings\.tsx|settings\/(octantSettingsNavigation\.ts|ProviderComputerPicker\.tsx)|shell\/SettingsView\.tsx):/,
+    text: /\bbackground tasks?\b/,
+  },
   // Remote provider cloud jobs (explicitly separate from the local Code thread).
   {
     where: /^(code\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,

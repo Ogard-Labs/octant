@@ -37,6 +37,7 @@ import {
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { fetchMobileCodeSettings } from "./mobileHostSettings";
+import { iterateNdjsonLines } from "./ndjsonStream";
 import { threadRoutineReceipts } from "./threadRoutineReceipts";
 import type {
   CoordinatorProposalDecisionPort,
@@ -1357,7 +1358,8 @@ export type MobileCodeOperationFollow =
  * nothing). An operation that has ended answers at once. A reply that grows
  * costs these frames and not the conversation window with every turn's text
  * behind it. The caller polls again on its own cadence from the returned
- * cursor.
+ * cursor. `onHeard` is told each time more of the answer arrives, so a caller
+ * can tell a long download from a connection that went silent.
  */
 export async function followMobileCodeOperation(
   transport: MobileRemoteTransport,
@@ -1365,6 +1367,7 @@ export async function followMobileCodeOperation(
   operationId: string,
   afterCursor: number,
   signal?: AbortSignal,
+  onHeard?: () => void,
 ): Promise<MobileCodeOperationFollow> {
   const response = await transport.authenticatedFetch({
     method: "GET",
@@ -1385,8 +1388,13 @@ export async function followMobileCodeOperation(
     await import("@octant/contracts/code-operation-events");
   const frames: CodeOperationStreamFrame[] = [];
   let cursor = afterCursor;
+  onHeard?.();
   try {
-    for (const line of (await response.text()).split("\n")) {
+    // The phone's own Response, which the demo answers with, has no body to follow.
+    const lines = response.body
+      ? iterateNdjsonLines(response.body, onHeard === undefined ? {} : { onBytes: onHeard })
+      : (await response.text()).split("\n");
+    for await (const line of lines) {
       if (line.length === 0) continue;
       const frame = decodeCodeOperationStreamFrame(JSON.parse(line));
       if (

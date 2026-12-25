@@ -69,6 +69,9 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   const lastActivitySignatureRef = useRef<string | undefined>(undefined);
   const runRef = useRef(run);
   runRef.current = run;
+  // A read that went silent may land after a newer one was shown.
+  const readsStarted = useRef(0);
+  const readShown = useRef(0);
   const turns = run?.turns;
   const [earlier, setEarlier] = useState<LoadEarlierState>("idle");
   const [toolsChanged, setToolsChanged] = useState(false);
@@ -102,6 +105,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
         !reuseLoadedThread ||
         Date.now() - lastMetadataReadAtRef.current >= WORK_METADATA_REFRESH_INTERVAL_MS;
       let outcome: LiveRefreshOutcome = "unchanged";
+      const read = (readsStarted.current += 1);
       const result = await runLoad({
         guard,
         identity,
@@ -129,6 +133,8 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
           ] as const;
         },
         onLoaded: ([loaded, transcript, signature]) => {
+          if (read < readShown.current) return "dropped";
+          readShown.current = read;
           lastTurnsSignatureRef.current = signature;
           if (loaded !== undefined) {
             lastMetadataReadAtRef.current = Date.now();

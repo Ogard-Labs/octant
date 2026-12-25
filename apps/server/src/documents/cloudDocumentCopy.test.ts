@@ -253,6 +253,49 @@ it("reconciles a retained copy from its original ref only while both sides are a
 });
 
 it.each([
+  { kind: "paragraph", anchor: "3", text: "Edited paragraph" },
+  { kind: "shape", anchor: "subtitle", text: "Edited shape" },
+] as const)("keeps Check result available when the original $kind was removed", async (edit) => {
+  const copy = copyFixture(edit);
+  const command = await copy.prepare();
+  const { opaqueRef, operationId } = command;
+  copy.read
+    .mockResolvedValueOnce({ source: copy.original, version: '"v1"', content: edit })
+    .mockResolvedValueOnce(undefined);
+  expect(await copy.service.saveCopy(scope, command)).toEqual({ outcome: "unconfirmed" });
+  const remaining = {
+    ...edit,
+    anchor: edit.kind === "paragraph" ? "1" : "title",
+    text: "Other content",
+  };
+  copy.read.mockClear().mockResolvedValueOnce(undefined);
+  expect(await copy.service.open(scope, { opaqueRef, anchor: edit.anchor })).toEqual({
+    outcome: "refused",
+  });
+  expect(copy.read).toHaveBeenCalledTimes(1);
+  copy.read.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+    source: copy.original,
+    version: '"v3"',
+    content: remaining,
+  });
+  const reopened = await copy.service.open(scope, { opaqueRef });
+  expect(reopened).toMatchObject({
+    outcome: "opened",
+    content: remaining,
+    pendingOperationId: operationId,
+    canSave: false,
+    canCopy: false,
+  });
+  expect(reopened).not.toHaveProperty("draft");
+  expect(copy.service.draft(scope, command)).toMatchObject({ edit });
+  expect(await copy.service.reconcile(scope, command)).toMatchObject({
+    outcome: "saved",
+    opaqueRef: "created",
+  });
+  expect(copy.write).toHaveBeenCalledTimes(1);
+});
+
+it.each([
   formula,
   { kind: "paragraph", anchor: "1", text: "Edit" },
   { kind: "shape", anchor: "title", text: "Edit" },
@@ -261,9 +304,12 @@ it.each([
   const command = await copy.prepare();
   copy.write.mockResolvedValueOnce({ outcome: "conflict" });
   expect(await copy.service.saveCopy(scope, command)).toEqual({ outcome: "conflict" });
+  const check = { operationId: command.operationId, opaqueRef: command.destinationRef };
+  expect(await copy.service.reconcile(scope, check)).toEqual({ outcome: "conflict" });
   const original = copy.grants.get("input");
   if (!original) throw new Error("Missing original.");
   copy.grants.delete("input");
+  expect(await copy.service.reconcile(scope, check)).toEqual({ outcome: "refused" });
   copy.grants.set("reopened", { ...original, generation: 2 });
   const newer = {
     source: copy.original,

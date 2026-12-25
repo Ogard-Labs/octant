@@ -1097,6 +1097,164 @@ describe("Code persistence contracts", () => {
     });
   });
 
+  it("carries a worker's review flow and a Project's Review flows choice, and replays journals written before either unchanged", () => {
+    const worker = {
+      ...thread,
+      coordinatorThreadId: "10000000-0000-4000-8000-0000000000c0",
+      coordinatorFlow: "Security",
+    };
+    expect(decodeCodeThread(worker)).toEqual(worker);
+    expect(decodeCodeThread(thread)).not.toHaveProperty("coordinatorFlow");
+    for (const coordinatorFlow of ["", " Security", "x".repeat(41), "two\nlines"]) {
+      expect(() => decodeCodeThread({ ...worker, coordinatorFlow })).toThrow();
+    }
+
+    const settings = {
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      version: 1,
+      updatedAt: now,
+    };
+    const reviewFlowsByProject = { [ids.project]: "off" };
+    expect(decodeCodeSettings({ ...settings, reviewFlowsByProject })).toMatchObject({
+      ...settings,
+      reviewFlowsByProject,
+    });
+    expect(decodeCodeSettings(settings)).not.toHaveProperty("reviewFlowsByProject");
+    expect(() =>
+      decodeCodeSettings({ ...settings, reviewFlowsByProject: { [ids.project]: "settings" } }),
+    ).toThrow();
+
+    const change = {
+      kind: "update-code-settings",
+      expectedVersion: 1,
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+    };
+    expect(decodeCodeCommand({ ...change, reviewFlowsByProject })).toMatchObject({
+      reviewFlowsByProject,
+    });
+    // Use Settings for every Project is the empty map.
+    expect(decodeCodeCommand({ ...change, reviewFlowsByProject: {} })).toMatchObject({
+      reviewFlowsByProject: {},
+    });
+    expect(decodeCodeCommand(change)).not.toHaveProperty("reviewFlowsByProject");
+
+    const decode = codeContracts.decodeCodePersistenceEventPayload;
+    for (const [eventName, kind] of [
+      ["code.thread-created@1", "thread-created"],
+      ["code.thread-updated@1", "thread-updated"],
+    ] as const) {
+      expect(decode(eventName, { kind, thread: worker })).toEqual({ kind, thread: worker });
+      expect(decode(eventName, { kind, thread })).toEqual({ kind, thread });
+    }
+    const saved = { kind: "settings-updated", settings };
+    expect(decode("code.settings-updated@1", saved)).toMatchObject(saved);
+    expect(decode("code.settings-updated@1", saved)).not.toHaveProperty(
+      "settings.reviewFlowsByProject",
+    );
+    expect(
+      decode("code.settings-updated@1", {
+        kind: "settings-updated",
+        settings: { ...settings, reviewFlowsByProject },
+      }),
+    ).toMatchObject({ settings: { reviewFlowsByProject } });
+  });
+
+  it("carries a coordinator's own choices, and replays journals written before them unchanged", () => {
+    const model = {
+      hostId: "80000000-0000-4000-8000-000000000001",
+      providerInstanceId: ids.provider,
+      modelId: "model-a",
+    };
+    const coordinatorChoices = {
+      modelRoles: [
+        {
+          id: "slow",
+          candidates: [{ ...model, reasoning: "high" }],
+          askBeforeUsing: true,
+          continueOnFallback: false,
+        },
+      ],
+      reviewFlows: "off",
+      defaultFlow: "Security",
+    };
+    const coordinator = { ...thread, coordinator: true, coordinatorChoices };
+    expect(decodeCodeThread(coordinator)).toEqual(coordinator);
+    expect(decodeCodeThread(thread)).not.toHaveProperty("coordinatorChoices");
+    // Each part stands alone: a coordinator may keep only one of the three.
+    for (const part of [{}, { reviewFlows: "off" }, { defaultFlow: "Security" }]) {
+      expect(decodeCodeThread({ ...thread, coordinatorChoices: part })).toMatchObject({
+        coordinatorChoices: part,
+      });
+    }
+    for (const refused of [
+      { reviewFlows: "on" },
+      { defaultFlow: " Security" },
+      { defaultFlow: "x".repeat(41) },
+      { modelRoles: [{ id: "slow", candidates: [] }] },
+      { modelRoles: [{ id: "slow", candidates: [model, model] }] },
+      {
+        modelRoles: [
+          { id: "slow", candidates: [model] },
+          { id: "slow", candidates: [model] },
+        ],
+      },
+      { modelRoles: [{ id: "slow", label: "Mine", candidates: [model] }] },
+    ]) {
+      expect(() => decodeCodeThread({ ...thread, coordinatorChoices: refused })).toThrow();
+    }
+
+    const decode = codeContracts.decodeCodePersistenceEventPayload;
+    for (const [eventName, kind] of [
+      ["code.thread-created@1", "thread-created"],
+      ["code.thread-updated@1", "thread-updated"],
+    ] as const) {
+      expect(decode(eventName, { kind, thread: coordinator })).toEqual({
+        kind,
+        thread: coordinator,
+      });
+      expect(decode(eventName, { kind, thread })).toEqual({ kind, thread });
+    }
+
+    const change = {
+      kind: "set-code-thread-coordinator-choices",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    };
+    expect(decodeCodeCommand({ ...change, choices: coordinatorChoices })).toEqual({
+      ...change,
+      choices: coordinatorChoices,
+    });
+    // Returning every part to the Project's is the empty set of choices.
+    expect(decodeCodeCommand({ ...change, choices: {} })).toEqual({ ...change, choices: {} });
+    expect(() => decodeCodeCommand(change)).toThrow();
+    expect(() => decodeCodeCommand({ ...change, choices: { reviewFlows: "on" } })).toThrow();
+  });
+
+  it("refuses a managed thread creation command that carries a coordinator's own choices", () => {
+    const managed = {
+      kind: "create-managed-code-thread",
+      threadId: ids.thread,
+      projectId: ids.project,
+      bindingRevisionId: ids.bindingRevision,
+      title: "Managed work",
+      providerInstanceId: ids.provider,
+      modelId: "model-a",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      deliveryTarget,
+      sourceBranch: "development",
+      startFromOrigin: true,
+      remoteName: "origin",
+    };
+    expect(decodeCodeCommand(managed).kind).toBe("create-managed-code-thread");
+    expect(() =>
+      decodeCodeCommand({ ...managed, coordinatorChoices: { reviewFlows: "off" } }),
+    ).toThrow();
+    expect(() => decodeCodeCommand({ ...managed, choices: { reviewFlows: "off" } })).toThrow();
+  });
+
   it("replays pre-outcome thread journals by defaulting a missing delivery outcome", () => {
     // Compatibility rule: delivery outcome kinds were introduced after Code
     // threads already persisted delivery targets. Historical

@@ -1,10 +1,13 @@
 # Artifact replica sync
 
 This topic specification owns how artifact replicas are written, read, and
-reconciled: the entry format, the store contract, membership derivation,
-publish, pull, restore, comment and decision-form answer sync, the synced
-library, binding, and store selection. Architecture owns what a replica is and
-its boundaries
+reconciled: what each entry kind means, the store contract, membership
+derivation, publish, pull, restore, comment and decision-form answer sync, the
+synced library, binding, and store selection.
+[Artifact format](artifact-format.md) owns the bytes: the canonical text of an
+entry and a bundle, the keys a store holds them under, what a store is asked
+on the wire, and the conformance vectors. Architecture owns what a replica is
+and its boundaries
 ([Architecture: persistence](../architecture.md#persistence)) and the membership
 and store-endpoint security rules
 ([Architecture: security and authority](../architecture.md#security-and-authority)).
@@ -16,7 +19,10 @@ write-once JSON entry per committed artifact version or deletion, at
 `<instanceId>/<sequence>.json`, with a detached signature beside it at
 `<instanceId>/<sequence>.sig`. The payload is the artifact bundle the
 artifact mirror writes (`octant.artifact-bundle/1`),
-not a second document. Reconciling an artifact entry appends a version, keeps both
+not a second document; on the computer that wrote a version the two differ
+in one header line, as [Artifact format](artifact-format.md#artifact-bundle)
+says. Reconciling an
+artifact entry appends a version, keeps both
 heads when two computers revise the same parent, or records a tombstone. It
 cannot overwrite. An unknown or revoked instance, a bad or missing
 signature, a content-hash mismatch, or an entry that names a local artifact
@@ -92,9 +98,13 @@ and secret live in the host credential store — macOS Keychain or freedesktop
 Secret Service — in the bucket-key namespace described under replica store
 selection, and are never journaled. A plaintext endpoint is refused and
 no credential is sent on it. A publish uses a conditional create
-(`If-None-Match: *`); a provider that does not enforce it is configured to
-fall back to HEAD-then-PUT, where a key is already unique to one host's
-instance and sequence so a lost race cannot overwrite another host's entry. A
+(`If-None-Match: *`), and an endpoint has to enforce it:
+[Artifact format: store](artifact-format.md#store) says why a store that
+replaces a key is no store for this format. The store module also holds a
+HEAD-then-PUT fallback for a provider without the header. It can race, no
+setting selects it, and a host always sends the conditional create.
+[Artifact format: a bucket](artifact-format.md#a-bucket) lists the requests
+a bucket is sent and the answers the host acts on. A
 failure is a typed outcome — unauthorized, not-found, throttled, unreachable;
 a throttled or unreachable answer is retried a bounded number of times with
 backoff, while a rejected credential or a missing object is not. A Test
@@ -119,7 +129,31 @@ them in.
   verifies under that key; an approval is valid only when its subject is
   its subject key's id. Nothing else is consulted, so every reader reaches
   the same verdict, a key once admitted cannot be replaced, and an old key
-  is always the old identity. The kinds are `replica-founded` (the
+  is always the old identity. A file is a record only in its canonical
+  bytes: the body is exactly the encoding of the entry it decodes to, a key
+  is written as its own base64 text, and the signature file is exactly the
+  signature's 88 base64 characters. A copy with a byte-order mark in front
+  or an invalid UTF-8 sequence decodes to the same entry, and one with spare
+  bits set in a key's last character names the same key bytes in another
+  text, so its writer could file one record in several byte forms, each with
+  a valid signature and a different hash; such a copy is unreadable, or a bad
+  signature when the signature file is the odd one. The key has to be sound
+  as well: the 44 bytes of an Ed25519 SubjectPublicKeyInfo, its number below
+  the field prime, and not a point of small order. The runtimes a host runs
+  on disagree about such keys, and a key of small order has no secret: under
+  the neutral point one fixed signature verifies for any bytes, and under
+  the others for one text in two, four, or eight. So a record under one is a
+  bad signature on every host. The first half of a signature is held to the last of those
+  rules for the same reason: a key holder can choose one of small order, one
+  runtime then takes the signature and the other refuses it, and two
+  computers reading one store would hold different records. A file signed
+  that way is a bad signature on every host. A record longer than the
+  journal keeps is unreadable too: 65,536 UTF-16 code units for a membership
+  record and 8,388,608 for an entry about a Canvas, which is twice the number
+  of the bundle bound and past anything a host publishes. A host could not
+  keep such an entry once it applied it, and a pull that stopped on it would
+  stop at the same slot on every computer, every time. The kinds are
+  `replica-founded` (the
   founder's sequence 1), `join-request` (a joiner's sequence 1, with the
   time it was written), `join-approved` (subject, key, and name),
   `join-accepted` (signed by the joiner, naming the one approval it
@@ -680,7 +714,10 @@ Tests beside the implementation in `apps/server/src/replica/`:
 `replicaMembershipRoutes.test.ts`, `replicaArtifactSync.test.ts`,
 `replicaDeviceKeyService.test.ts`, `replicaStoreSettingsService.test.ts`,
 `replicaStoreSettingsRoutes.test.ts`, `syncedFolderReplicaStore.test.ts`,
-`s3ReplicaStore.test.ts`, and `syncedArtifactRoutes.test.ts`.
+`s3ReplicaStore.test.ts`, `syncedArtifactRoutes.test.ts`, and
+`artifactFormatVectors.test.ts` and `artifactFormatMembers.test.ts`, which
+hold the formats to the [conformance vectors](artifact-format.md#vectors) and
+the [member listing](artifact-format.md#member-listing).
 
 ## Artifact replicas
 
@@ -727,10 +764,11 @@ Tests beside the implementation in `apps/server/src/replica/`:
   publish, pull, refusal, and failure is journaled. A failed upload never
   unwinds a local version. Plan access, and a host with sync off, make no store
   calls.
-- **Artifact replica sync.** The entry format, store contract, membership
-  derivation, publish, pull, restore, comment sync, synced library, binding, and
-  store selection are specified in
-  [Artifact replica sync](). Their boundaries:
+- **Artifact replica sync.** What each entry kind means, the store contract,
+  membership derivation, publish, pull, restore, comment sync, synced library,
+  binding, and store selection are specified in
+  [Artifact replica sync](), and the bytes of an entry and of a bundle in
+  [Artifact format](artifact-format.md). Their boundaries:
   membership is derived from signed, write-once records and never journaled as
   a fact; only an admitted computer's entries within its cut are imported, and
   an import enters no thread until a person binds it under that thread's
@@ -761,8 +799,9 @@ Tests beside the implementation in `apps/server/src/replica/`:
   before any cut on it and, when a revocation names the slots its writer read
   as the subject's own (`kept`), in every such revocation's kept slots, so a
   slot the revoker did not read as the subject's stays closed to its key. A new computer joins by writing a join request into
-  the store, signed over the time it was written; a request older than a day
-  is not offered for approval. A member in good standing approves it by name,
+  the store, signed over the time it was written; a request older than a day,
+  or stamped later than the approving computer's clock, is not offered for
+  approval. A member in good standing approves it by name,
   and only the store's own copy of the request can be approved, not a copy a
   caller hands over. A short matching code, compared on both screens, is a
   consistency check that the request, the approving computer's key, and the

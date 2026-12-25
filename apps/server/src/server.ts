@@ -107,6 +107,7 @@ import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatThreadWindow, readChatAttempt } from "./persistence/chatProjection";
+import { hasChatOrCodeThreads } from "./persistence/shellProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
@@ -472,6 +473,9 @@ export function startOctantServer(
       personMemoryRoutes,
       octantInstructions,
       octantInstructionsRoutes,
+      reviewFlows,
+      reviewFlowsRoutes,
+      modelRoleNamesSlot,
       protectedFilesRoutes,
       sandboxRestrictionsRoutes,
       todoRoutes,
@@ -619,6 +623,7 @@ export function startOctantServer(
         ]),
       isProjectPolicyTargetAllowed,
       liveTurns,
+      modelRoleNamesSlot,
       nativeHarnessSessions,
       nativeHarnessApprovals,
       nativeHarnessQuestions,
@@ -1241,6 +1246,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
@@ -1622,6 +1628,8 @@ export function startOctantServer(
       browserModelBindings,
       personMemoryAccess,
       octantInstructions,
+      reviewFlows,
+      agentRunAdmission,
       serverAttachmentCleanup,
       serverConnection,
       serverProjectStore,
@@ -1874,6 +1882,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      nativeHarnessRoutingStore,
       agentMentionSearch,
       hostDrain,
       newThreadOfferIds,
@@ -2188,6 +2197,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadRuntimeScratch,
       workThreadActionsSlot,
@@ -2855,6 +2865,7 @@ export function startOctantServer(
       workArtifactProjection,
       workThreadProjection,
       workThreadService,
+      workTurnService,
       workTurnProjection,
     });
     issueVideoClipTicketSlot = videoRoutes.issueClipTicket;
@@ -2934,9 +2945,7 @@ export function startOctantServer(
       threadSecretFacts,
     });
     shellService.recordUnsavedStoreSettleRules(
-      persistence.readChatThreads().length > 0 ||
-        persistence.readCodeThreads().length > 0 ||
-        workThreadProjection.list().length > 0,
+      () => workThreadProjection.hasThreads() || hasChatOrCodeThreads(persistence.connection),
     );
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
@@ -4107,6 +4116,7 @@ export function startOctantServer(
       projectRoutes,
       personMemoryRoutes,
       octantInstructionsRoutes,
+      reviewFlowsRoutes,
       protectedFilesRoutes,
       sandboxRestrictionsRoutes,
       todoRoutes,
@@ -4286,6 +4296,7 @@ export function startOctantServer(
       browserCaptureStore,
       personMemory,
       octantInstructions,
+      reviewFlows,
       canvasRoutes,
       chatAttachmentStore,
       codeAttachments,
@@ -4630,10 +4641,8 @@ export function startOctantServer(
           // The completed-thread timer starts only once the host is serving,
           // so a host that fails to bind never archives anything on its own,
           // and the stop below is registered before the first pass runs. It
-          // and the three beside it read every Code thread row on their first
-          // pass; started at once, those reads ran just after the listener
-          // bound and held the host's first answers (about 60 ms at 6,000
-          // threads), so they start once launch is over.
+          // and the three beside it select candidates after launch so their
+          // first passes leave the host free for the window's first requests.
           codeThreadSweepsStart = setTimeout(() => {
             completedThreadArchiveSweep.start();
             mergedThreadPutAway?.start();

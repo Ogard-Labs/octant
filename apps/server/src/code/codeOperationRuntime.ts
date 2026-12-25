@@ -9,6 +9,7 @@ import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/pr
 import { strictKeptForLaunch } from "../strictResolution";
 import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/turnBudget";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
+import type { ReviewFlowsBlock } from "../reviewFlows/reviewFlowsBlock";
 import type { DesignSystemTurnContext } from "../designSystems/designSystemContext";
 import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import type {
@@ -1180,6 +1181,16 @@ export interface CodeOperationRuntimeOptions {
     /** Whether the thread reads as a coordinator now, so it gets orchestration. */
     readonly orchestrates: boolean;
   }) => ReadonlyArray<OctantInstructionsBlock>;
+  /**
+   * The review flows this thread reads, as one standing block placed after
+   * the person's texts, or undefined when it reads none. Every turn of such a
+   * thread gets it, whoever started the turn: it grants nothing.
+   */
+  readonly reviewFlowsBlock?: (input: {
+    readonly thread: CodeThread;
+    /** Whether the thread reads as a coordinator now. */
+    readonly coordinates: boolean;
+  }) => ReviewFlowsBlock | undefined;
   /**
    * The background tasks a restart cut off on a thread, named once in the
    * next turn that launches on it. Absent, no turn carries the note.
@@ -9482,11 +9493,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // with Octant's instructions as person memory is.
     // The role is decided again on every turn, so Stop coordinating takes the
     // orchestration text away at the next turn.
-    const instructionBlocks =
-      this.#options.octantInstructionBlocks?.({
+    const coordinates = this.#options.isCoordinatorThread?.(String(active.thread.id)) === true;
+    // Review flows follow everything the person wrote in words, and are
+    // counted with Octant's instructions as those texts are.
+    const reviewFlows = this.#options.reviewFlowsBlock?.({ thread: active.thread, coordinates });
+    const instructionBlocks = [
+      ...(this.#options.octantInstructionBlocks?.({
         thread: active.thread,
-        orchestrates: this.#options.isCoordinatorThread?.(String(active.thread.id)) === true,
-      }) ?? [];
+        orchestrates: coordinates,
+      }) ?? []),
+      ...(reviewFlows === undefined ? [] : [reviewFlows]),
+    ];
     const personMemoryText = this.#options.personMemoryBlock?.({
       thread: active.thread,
       windowId: active.windowId,

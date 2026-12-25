@@ -1,14 +1,17 @@
+import { LOCAL_HOST_DISPLAY_NAME, LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   MEMBER_UPDATE_MAX_WAIT_MINUTES,
   type MemberUpdateDrain,
   type MemberUpdateDrainKind,
 } from "@octant/contracts/shield-servers";
 import {
+  fleetUpdateSkipMessage,
   planFleetUpdate,
   type FleetUpdateMachinePlan,
   type FleetUpdateStep,
 } from "@octant/domain/fleet-update-policy";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -24,6 +27,7 @@ import {
   type FleetUpdateStepState,
   type FleetUpdateStepStatus,
 } from "./fleetUpdateEngine";
+import { maskedHostUpdateGuidance } from "./pairedHostUpdateClient";
 
 const DEFAULT_WAIT_MINUTES = 10;
 
@@ -40,20 +44,24 @@ function minutesText(minutes: number): string {
   return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 }
 
-function stepLabel(step: FleetUpdateStep): string {
+function maskedSkipMessage(machine: FleetUpdateMachinePlan): string {
+  if (machine.skipReason === "incompatible" && machine.skipMessage !== undefined) {
+    return maskedHostUpdateGuidance(machine.skipMessage);
+  }
+  return machine.skipReason ? fleetUpdateSkipMessage(machine.skipReason) : "••••";
+}
+
+function stepSummary(step: FleetUpdateStep): string {
   switch (step.phase) {
     case "provider-cli":
-      return `${step.hostDisplayName} · ${step.providerDisplayName}${
+      return `${step.providerDisplayName}${
         step.toVersion === undefined ? "" : ` → ${step.toVersion}`
       }`;
     case "remote-octant-ssh":
-      return `${step.hostDisplayName} · Octant ${step.fromVersion} → ${step.toVersion}`;
     case "remote-octant-host-control":
-      return `${step.hostDisplayName} · Octant ${step.fromVersion} → ${step.toVersion}`;
+      return `Octant ${step.fromVersion} → ${step.toVersion}`;
     case "local-app":
-      return `${step.hostDisplayName} · Octant${
-        step.toVersion === undefined ? "" : ` → ${step.toVersion}`
-      } (restarts last)`;
+      return `Octant${step.toVersion === undefined ? "" : ` → ${step.toVersion}`} (restarts last)`;
   }
 }
 
@@ -87,6 +95,7 @@ export interface FleetUpdateDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly sources: FleetUpdateSources;
+  readonly pairedAlias?: (id: string) => string | undefined;
 }
 
 /**
@@ -96,6 +105,7 @@ export interface FleetUpdateDialogProps {
  * app last (with Later deferring only this app).
  */
 export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
+  const display = useSettingsDisplay();
   const titleId = useId();
   const sourcesRef = useRef(props.sources);
   sourcesRef.current = props.sources;
@@ -174,6 +184,24 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
   const currentDrain: MemberUpdateDrain =
     drainKind === "wait" ? { kind: "wait", minutes: waitMinutes } : { kind: "stop-now" };
 
+  // Hub and SSH entries may not appear in the paired picker. Give them a
+  // separate set of labels so they cannot take a paired computer's number.
+  const machineName = useHostNames(
+    plan?.machines
+      .filter((machine) => machine.kind === "remote" && !props.pairedAlias?.(machine.hostId))
+      .map((machine) => machine.hostId) ?? [],
+    props.pairedAlias === undefined ? "Computer" : "Machine",
+  );
+  function hostName(id: string, original: string) {
+    if (!display.enabled) return original;
+    if (id === String(LOCAL_HOST_ID)) {
+      return props.sources.servingHostUpdateClient
+        ? "The computer serving this page"
+        : LOCAL_HOST_DISPLAY_NAME;
+    }
+    return props.pairedAlias?.(id) ?? machineName(id, original);
+  }
+
   async function startRun(deferLocalApp: boolean): Promise<void> {
     if (inventory === undefined) return;
     const chosenPlan = deferLocalApp ? deferredPlan : plan;
@@ -248,7 +276,11 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
         </p>
       ) : null}
 
-      {loadError !== undefined ? <OctantAlert tone="danger">{loadError}</OctantAlert> : null}
+      {loadError !== undefined ? (
+        <OctantAlert tone="danger">
+          {display.enabled ? "Octant could not check connected computers." : loadError}
+        </OctantAlert>
+      ) : null}
 
       {!loading && plan !== undefined && !inProgressOrDone ? (
         <>
@@ -260,7 +292,9 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
                 key={machine.hostId}
               >
                 <div className="fleet-update__machine-head">
-                  <span className="fleet-update__machine-name">{machine.displayName}</span>
+                  <span className="fleet-update__machine-name">
+                    {hostName(machine.hostId, machine.displayName)}
+                  </span>
                   <span className="fleet-update__machine-badges">
                     {machine.isHeadless ? (
                       <span className="fleet-update__badge">Headless server</span>
@@ -273,37 +307,49 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
                     ) : null}
                   </span>
                 </div>
-                <p className="fleet-update__machine-detail">{machineVersionSummary(machine)}</p>
+                <p className="fleet-update__machine-detail">
+                  {display.text(machineVersionSummary(machine))}
+                </p>
                 {machine.outdatedProviders.length > 0 ? (
                   <p className="fleet-update__machine-detail">
                     Provider CLIs:{" "}
-                    {machine.outdatedProviders
-                      .map((provider) =>
-                        provider.currentVersion !== undefined &&
-                        provider.latestVersion !== undefined
-                          ? `${provider.displayName} ${provider.currentVersion} → ${provider.latestVersion}`
-                          : provider.displayName,
-                      )
-                      .join(", ")}
+                    {display.text(
+                      machine.outdatedProviders
+                        .map((provider) =>
+                          provider.currentVersion !== undefined &&
+                          provider.latestVersion !== undefined
+                            ? `${provider.displayName} ${provider.currentVersion} → ${provider.latestVersion}`
+                            : provider.displayName,
+                        )
+                        .join(", "),
+                    )}
                   </p>
                 ) : machine.providers.length > 0 && machine.disposition !== "skipped" ? (
                   <p className="fleet-update__machine-meta">
                     Provider CLIs up to date (
-                    {machine.providers
-                      .map((provider) =>
-                        provider.currentVersion === undefined
-                          ? provider.displayName
-                          : `${provider.displayName} ${provider.currentVersion}`,
-                      )
-                      .join(", ")}
+                    {display.text(
+                      machine.providers
+                        .map((provider) =>
+                          provider.currentVersion === undefined
+                            ? provider.displayName
+                            : `${provider.displayName} ${provider.currentVersion}`,
+                        )
+                        .join(", "),
+                    )}
                     )
                   </p>
                 ) : null}
                 {machine.skipMessage !== undefined ? (
-                  <p className="fleet-update__machine-meta">{machine.skipMessage}</p>
+                  <p className="fleet-update__machine-meta">
+                    {display.enabled ? maskedSkipMessage(machine) : machine.skipMessage}
+                  </p>
                 ) : null}
                 {machine.octantNote !== undefined ? (
-                  <p className="fleet-update__machine-meta">{machine.octantNote}</p>
+                  <p className="fleet-update__machine-meta">
+                    {display.enabled && machine.octantSkipReason !== undefined
+                      ? fleetUpdateSkipMessage(machine.octantSkipReason)
+                      : display.text(machine.octantNote, "host")}
+                  </p>
                 ) : null}
                 {machine.providerNote !== undefined ? (
                   <p className="fleet-update__machine-meta">{machine.providerNote}</p>
@@ -392,12 +438,17 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
           <ol aria-label="Update progress" className="member-install__steps">
             {stepStates.map((entry) => (
               <li data-state={entry.status} key={entry.step.stepId}>
-                <span className="member-install__step-name">{stepLabel(entry.step)}</span>
+                <span className="member-install__step-name">
+                  {hostName(entry.step.hostId, entry.step.hostDisplayName)} ·{" "}
+                  {display.text(stepSummary(entry.step))}
+                </span>
                 <span className="member-install__step-state">
                   {STEP_STATUS_LABELS[entry.status]}
                 </span>
                 {entry.message === undefined ? null : (
-                  <span className="member-install__step-message">{entry.message}</span>
+                  <span className="member-install__step-message">
+                    {display.text(entry.message, "host")}
+                  </span>
                 )}
                 {!running &&
                 entry.retryable === true &&

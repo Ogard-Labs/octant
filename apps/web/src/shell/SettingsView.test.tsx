@@ -18,6 +18,7 @@ import { HostPlatformContext } from "../platform";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import type { DiscoveryController } from "../providers/useDiscoveryController";
@@ -277,8 +278,8 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("button", { name: "Execution profiles" })).not.toBeInTheDocument();
   });
 
-  it.each(["coordinators", "harness"] as const)(
-    "puts the helper-agent posture on Agents & coordinators, where a link to it on %s leads too",
+  it.each(["orchestration", "coordinators", "harness"] as const)(
+    "puts the helper-agent posture on Orchestration, where a link to it on %s leads too, and offers no Agents or Octant Harness page",
     async (section) => {
       renderSettings({
         agentRunSettingsClient: {
@@ -292,20 +293,137 @@ describe("SettingsView", () => {
         initialDeepLink: { section, setting: "subagent-creation-posture" },
       });
       expect(await screen.findByRole("switch", { name: "Let threads start agents" })).toBeChecked();
-      expect(screen.getByRole("button", { name: "Agents & coordinators" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Orchestration" })).toHaveAttribute(
         "aria-current",
         "page",
       );
-      expect(screen.queryByRole("button", { name: "Agents" })).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Orchestration" })).toBeVisible();
+      for (const name of ["Agents", "Octant Harness", "Agents & coordinators", "Model jobs"]) {
+        expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+      }
     },
   );
 
+  it("lists the page of models after Providers & Models and Orchestration among the pages about threads", () => {
+    renderSettings();
+    const pages = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent)
+      .filter((name) =>
+        [
+          "Providers & Models",
+          "Orchestration",
+          "Navigator & background tasks",
+          "Threads",
+          "Compaction",
+        ].includes(name ?? ""),
+      );
+    expect(pages).toEqual([
+      "Providers & Models",
+      "Navigator & background tasks",
+      "Threads",
+      "Orchestration",
+      "Compaction",
+    ]);
+  });
+
+  it("keeps Coordinators on Orchestration and off Threads", async () => {
+    renderSettings({
+      codeController: codeControllerFixture(),
+      // The link an earlier layout wrote for Threads & files.
+      initialDeepLink: { section: "code", setting: "code-coordinator-starting" },
+    });
+    expect(screen.getByRole("heading", { level: 1, name: "Orchestration" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Starting workers" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Show workers" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Open workers per coordinator" })).toBeVisible();
+
+    navigateTo("Threads");
+    expect(screen.queryByRole("heading", { name: "Coordinators" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Starting workers" })).toBeNull();
+  });
+
+  it("gives Navigator's model and the automatic model calls a page of their own", async () => {
+    renderSettings({
+      providerController: providerControllerFixture(),
+      initialDeepLink: { section: "harness", setting: "default-model" },
+    });
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Navigator & background tasks" }),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole("main"))
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["Navigator", "Automatic model calls"]);
+  });
+
   it("does not render the helper-agent posture without an AgentRunSettingsClient", () => {
-    renderSettings({ initialDeepLink: { section: "coordinators" } });
-    expect(screen.getByRole("heading", { level: 1, name: "Agents & coordinators" })).toBeVisible();
+    renderSettings({ initialDeepLink: { section: "orchestration" } });
     expect(
       screen.queryByRole("switch", { name: "Let threads start agents" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("puts Review flows between Model roles and Agents on Orchestration, with a link on the page's row", async () => {
+    const nativeHarnessClient = {
+      routing: vi.fn(async () => ({
+        configuration: { slots: [], jobSlots: [] },
+        version: 1 as never,
+        updatedAt: now as never,
+      })),
+      updateRouting: vi.fn(),
+    } as unknown as NativeHarnessClient;
+    const agentRunSettingsClient = {
+      current: vi.fn(async () => ({
+        creationPosture: "automatic" as const,
+        version: 1 as never,
+        updatedAt: now as never,
+      })),
+      update: vi.fn(),
+    };
+    const flows: ReviewFlowsView = {
+      kind: "review-flows",
+      document: {
+        flows: [
+          {
+            name: "Normal",
+            when: "Most changes.",
+            default: true,
+            steps: [[{ kind: "build", modelRole: "default" as never }]],
+          },
+        ],
+        otherChecks: [],
+      },
+      version: 1,
+      canChange: true,
+    };
+    const reviewFlowsClient = { read: vi.fn(async () => flows), change: vi.fn() };
+    renderSettings({
+      agentRunSettingsClient,
+      nativeHarnessClient,
+      providerController: providerControllerFixture(),
+      reviewFlowsClient,
+      // A search result for one limit opens the fold that holds it.
+      initialDeepLink: { section: "orchestration", setting: "review-flows-limit-steps" },
+    });
+
+    expect(await screen.findByRole("group", { name: "Normal" })).toBeVisible();
+    await screen.findByRole("switch", { name: "Let threads start agents" });
+    const sections = within(screen.getByRole("main"))
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(sections.indexOf("Model roles")).toBeGreaterThanOrEqual(0);
+    expect(sections.indexOf("Review flows")).toBe(sections.indexOf("Model roles") + 1);
+    expect(sections.indexOf("Agents")).toBe(sections.indexOf("Review flows") + 1);
+    const outline = screen.getByRole("navigation", { name: "On this page" });
+    expect(
+      within(outline)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(sections);
+    expect(reviewFlowsClient.read).toHaveBeenCalledOnce();
+    expect(screen.getByRole("spinbutton", { name: "Steps in a flow" })).toBeVisible();
   });
 
   it("offers the archive window for settled threads on Threads and reports Never as off", async () => {
@@ -858,6 +976,8 @@ describe("SettingsView", () => {
     ["github", "Integrations"],
     ["linear", "Integrations"],
     ["todos", "Data & storage"],
+    ["harness", "Orchestration"],
+    ["coordinators", "Orchestration"],
   ] as const)(
     "opens a link to the folded %s page on %s, which has no row of its own",
     (section, page) => {
@@ -958,7 +1078,7 @@ describe("SettingsView", () => {
 
   it.each([
     ["Threads", 4],
-    ["Model jobs", 1],
+    ["Navigator & background tasks", 1],
   ] as const)(
     "offers a quiet way to Providers & Models from every model row on %s while no provider is ready",
     async (page, rows) => {
@@ -1014,11 +1134,11 @@ describe("SettingsView", () => {
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveFocus();
   });
 
-  it("lands a coordinator limit's old Permissions link on its row on Agents & coordinators", () => {
+  it("lands a coordinator limit's old Permissions link on its row on Orchestration", () => {
     renderSettings({
       initialDeepLink: { section: "permissions", setting: "coordinators-per-project" },
     });
-    expect(screen.getByRole("heading", { level: 1, name: "Agents & coordinators" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Orchestration" })).toBeVisible();
     const row = screen.getByRole("group", { name: "Coordinators per Project setting" });
     expect(row).toHaveAttribute("data-focused", "true");
     expect(row).toContainElement(document.activeElement as HTMLElement);
@@ -1343,7 +1463,7 @@ describe("SettingsView", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
-  it("takes the Add a model endpoint button on a harness slot to Model endpoints on Providers & Models", async () => {
+  it("takes the Add a model endpoint button on a model role to Model endpoints on Providers & Models", async () => {
     const user = userEvent.setup();
     const nativeHarnessClient = {
       routing: vi.fn(async () => ({
@@ -1371,7 +1491,7 @@ describe("SettingsView", () => {
       nativeHarnessClient,
       providerController: providerControllerFixture(),
       discoveryController: discoveryControllerFixture(),
-      initialDeepLink: { section: "harness" },
+      initialDeepLink: { section: "orchestration" },
     });
 
     const connect = await screen.findAllByRole("button", { name: "Add a model endpoint" });
@@ -1535,7 +1655,7 @@ describe("SettingsView", () => {
     const { props } = renderSettings({
       providerController: providerControllerFixture(),
       discoveryController: discoveryControllerFixture(),
-      initialDeepLink: { section: "coordinators" },
+      initialDeepLink: { section: "orchestration" },
     });
     const limit = await screen.findByRole("combobox", { name: "Stalled-turn limit" });
     expect(limit).toHaveTextContent("30 minutes");
@@ -1552,7 +1672,7 @@ describe("SettingsView", () => {
     const { props } = renderSettings({
       providerController: providerControllerFixture(),
       discoveryController: discoveryControllerFixture(),
-      initialDeepLink: { section: "coordinators" },
+      initialDeepLink: { section: "orchestration" },
     });
     const pause = await screen.findByRole("combobox", { name: "Tool-call pause limit" });
     expect(pause).toHaveTextContent("2 hours");

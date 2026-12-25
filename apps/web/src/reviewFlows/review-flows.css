@@ -1,0 +1,323 @@
+/* Review flows on Settings › Orchestration. A flow is one block of the
+   section's group: its name and "when" line, then the strip of its stages.
+   The blocks take the rows' inset, so a flow's name starts on the edge every
+   row label on the page starts on, and the group's hairline divides them. */
+.review-flow,
+.review-flows__check,
+.review-flows__group-head {
+  display: grid;
+  gap: var(--oct-space-3);
+  min-width: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+}
+
+/* Settings' page draws the hairline between a group's parts. A paired browser
+   has no such page around it, so the flows draw the rows' own there. */
+.remote-shell__device-panel .review-flows .setgroup > * + * {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.review-flows__group-head {
+  gap: 0;
+}
+
+.review-flows__group-head > .setrow-hint {
+  margin: 0;
+}
+
+.review-flow__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  min-width: 0;
+  min-height: var(--oct-settings-control-height);
+}
+
+.review-flow__when,
+.review-flows__check-when {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
+.review-flow__menu {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+/* The strip: steps in order, a chevron before every step but the first. It
+   wraps onto further lines and never scrolls sideways; the chevron belongs to
+   the step it leads to, so a wrapped line begins with one and still reads as
+   "then". */
+.review-flow__strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-flow__step {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The chevron stands at the middle of the step's first box, whatever the
+   step's height: a step of two stages is a taller column, and a chevron
+   centred on the column pointed between its boxes. */
+.review-flow__chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  padding-inline-end: var(--oct-space-2);
+  color: var(--oct-meta);
+}
+
+/* The stages of one step run side by side, so they stack in one column. */
+.review-flow__column {
+  display: grid;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.review-flow__step--add {
+  align-items: center;
+  min-height: 44px;
+}
+
+/* A stage box: the stage's name over what does it, at the two-line row's
+   44px. It is a button whose paint is this stylesheet's: one hairline, no
+   fill, since a check is a step the work passes through. Build carries the
+   quietest tile fill so the work reads apart from its checks (the group's own
+   2% over the group could not be told from no fill), and a check the lead
+   thread does itself has a dashed edge, since no role is started for it. */
+.review-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-content: stretch;
+  justify-items: start;
+  gap: 0;
+  width: auto;
+  min-width: 168px;
+  max-width: min(240px, 100%);
+  height: auto;
+  min-height: 44px;
+  padding: 0 var(--oct-space-3);
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.review-stage[data-kind="build"] {
+  background: var(--oct-fill-4);
+}
+
+.review-stage[data-kind="lead-check"] {
+  border-style: dashed;
+}
+
+.review-stage:hover {
+  background: var(--oct-wash-hover);
+}
+
+/* Build's fill is within half a step of the hover wash, so the pointer over
+   Build takes the next fill up. */
+.review-stage[data-kind="build"]:hover:not(:active, [data-selected="true"]) {
+  background: var(--oct-fill-2);
+}
+
+.review-stage:active {
+  background: var(--oct-wash-pressed);
+}
+
+/* The opened stage is selected with a fill; its edge stays the box's own. */
+.review-stage[data-selected="true"] {
+  background: var(--oct-wash-selected);
+}
+
+.review-stage__name,
+.review-stage__by {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-stage__name {
+  color: var(--octant-text-primary);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-detail);
+}
+
+.review-stage__by {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-meta);
+}
+
+.review-stage__by > .provider-glyph {
+  flex: none;
+}
+
+.review-stage__model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-stage__level {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+/* A check outside the flows: its box, then its "when" line beside it. */
+.review-flows__check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  min-width: 0;
+}
+
+/* The opened stage follows its strip under a hairline, with no fill of its
+   own, as what a fold holds follows the fold. */
+.review-flow__stage {
+  display: grid;
+  gap: var(--oct-space-3);
+  min-width: 0;
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.review-flow__fields,
+.review-flow__form,
+.review-flow__new-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--oct-space-3);
+  min-width: 0;
+}
+
+.review-flow__fields > [data-slot="field"],
+.review-flow__form > [data-slot="field"],
+.review-flow__new-role > [data-slot="field"] {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+
+.review-flow__fields > .review-flow__field--wide,
+.review-flow__form > .review-flow__field--wide {
+  flex: 1 1 100%;
+}
+
+.review-flow__fields [data-slot="field-label"],
+.review-flow__form [data-slot="field-label"],
+.review-flow__new-role [data-slot="field-label"] {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+}
+
+/* What a field chooses from fills the field, so two fields side by side end
+   on one line each. */
+.review-flow__fields .settings-view__select,
+.review-flow__new-role .settings-view__select,
+.review-flow__new-role > [data-slot="field"] .composer-model-picker {
+  width: 100%;
+  max-width: none;
+  margin-inline-start: 0;
+}
+
+.review-flow__form-actions,
+.review-flow__new-role-actions {
+  flex: 1 1 100%;
+}
+
+.review-flow__role {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.review-flow__role-line,
+.review-flow__role-message {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
+.review-flow__role-line > strong {
+  color: var(--octant-text-primary);
+  font-weight: var(--oct-weight-medium);
+}
+
+.review-flow__stage-actions {
+  align-items: center;
+}
+
+.review-flow__close {
+  margin-inline-start: auto;
+}
+
+/* What Octant says before the flows (a change it could not keep, reading only,
+   agents off): one above the other, clear of the list under them. */
+.review-flows__notices {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin-bottom: var(--oct-space-3);
+}
+
+/* Why Add flow or Add check was refused stands before the button, or on its
+   own line under the empty row. */
+.review-flows__refusal {
+  margin-inline-end: auto;
+}
+
+.setgroup > .review-flows__refusal {
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
+  background-image: none;
+}
+
+.review-flows__size {
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+.review-flows__limit-value {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The examples' preview: each flow's name and "when" line, then its stages. */
+.review-flows-examples {
+  display: grid;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-flows-examples__flow {
+  display: grid;
+  gap: var(--oct-space-1);
+}

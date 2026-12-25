@@ -386,7 +386,10 @@ describe("the destination, sidebar and dock commands", () => {
     expect(found("settings: chat")[0]).toBe("Threads");
     expect(found("settings: code")[0]).toBe("Threads");
     expect(found("settings: background")[0]).toBe("Appearance");
-    expect(found("settings: octant harness")[0]).toBe("Model jobs");
+    expect(found("settings: octant harness")[0]).toBe("Orchestration");
+    expect(found("settings: model jobs")[0]).toBe("Orchestration");
+    expect(found("settings: agents & coordinators")[0]).toBe("Orchestration");
+    expect(found("settings: navigator")[0]).toBe("Navigator & background tasks");
     expect(found("settings: remote access")[0]).toBe("Computers & devices");
     expect(found("settings: sync")[0]).toBe("Computers & devices");
     expect(found("settings: octant connect")[0]).toBe("Computers & devices");

@@ -43,6 +43,18 @@ function WorkerRow(props: {
           <span className="coordinator-workers-panel__model" title={row.modelLabel}>
             {row.modelLabel}
           </span>
+          {/* The flow the worker was started with: one more fact on the line,
+              shortened like the model beside it. */}
+          {row.flow === undefined ? null : (
+            <span
+              className="coordinator-workers-panel__model"
+              data-fact="flow"
+              title={`Review flow: ${row.flow}`}
+            >
+              <span className="sr-only">Review flow: </span>
+              {row.flow}
+            </span>
+          )}
           {row.updatedAt === undefined ? null : (
             <span title={row.updatedAt}>{relativeTimeLabel(row.updatedAt, props.now)}</span>
           )}

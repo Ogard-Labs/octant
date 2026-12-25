@@ -43,6 +43,7 @@ import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { AttachmentStrip } from "../composer/AttachmentStrip";
 import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
+import { useDraftAgentsChoice } from "../providers/agentsModelSettings";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
@@ -106,6 +107,8 @@ export interface ChatWelcomeProps {
 
 export function ChatWelcome(props: ChatWelcomeProps) {
   const ready = props.status === undefined || props.status === "ready";
+  // The thread about to start may choose its agents' model, as an open one does.
+  const agentsChoice = useDraftAgentsChoice("chat-welcome");
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
@@ -546,6 +549,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                       });
                     }}
                     onSelect={props.onSelectProvider ?? (() => undefined)}
+                    agentsChoice={agentsChoice}
                     {...(props.onOpenSettings === undefined
                       ? {}
                       : { onOpenSettings: props.onOpenSettings })}

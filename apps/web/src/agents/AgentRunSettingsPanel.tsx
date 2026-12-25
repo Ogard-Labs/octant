@@ -16,7 +16,7 @@ import {
 } from "@octant/client-runtime/agent-run-settings-client";
 import { createPlaybookClient, type PlaybookClient } from "@octant/client-runtime/playbook-client";
 import type { PlaybookLimits, PlaybookLimitsView } from "@octant/contracts/playbook";
-import { SettingRow, SettingsSection } from "../settings/primitives";
+import { SettingRow, SettingsSection, SettingsSkeletonRows } from "../settings/primitives";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import "./agent-hierarchy.css";
@@ -32,7 +32,7 @@ const DESCRIPTION: Readonly<Record<AgentRunSelectableCreationPosture, string>> =
 };
 
 /**
- * Settings › Agents & coordinators › Agents: whether the thread's agent may
+ * Settings › Orchestration › Agents: whether the thread's agent may
  * start helper agents, as the server-authoritative Off / Automatic posture. Reads
  * and writes go straight through `AgentRunSettingsClient`; there is no local
  * override or cache that could drift from the server's own event-sourced
@@ -42,6 +42,11 @@ export function AgentRunSettingsPanel(props: {
   readonly client: AgentRunSettingsClient;
   /** A search result or link named this setting: land on its control. */
   readonly focused?: boolean;
+  /**
+   * Told whether threads may start agents, once that is read and whenever it
+   * changes, for a section beside this one that depends on it.
+   */
+  readonly onCreationPostureChange?: (posture: AgentRunSelectableCreationPosture) => void;
 }) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [settings, setSettings] = useState<AgentRunPolicySettings>();
@@ -119,14 +124,25 @@ export function AgentRunSettingsPanel(props: {
     [posture, save, settings],
   );
 
-  if (status === "loading") {
-    return <p role="status">Loading agent settings…</p>;
-  }
-  if (status === "error") {
+  const loaded = settings !== undefined;
+  const onCreationPostureChange = props.onCreationPostureChange;
+  useEffect(() => {
+    if (loaded) onCreationPostureChange?.(posture);
+  }, [loaded, posture, onCreationPostureChange]);
+
+  // The heading stands from the first frame, over the loading rows and over a
+  // failure, so the page keeps its shape and a failure says what failed.
+  if (status !== "ready") {
     return (
-      <OctantAlert className="agent-run-settings-panel__error" tone="danger">
-        {message ?? "Agent settings are unavailable."}
-      </OctantAlert>
+      <section aria-label="Agents" className="agent-run-settings-panel">
+        <SettingsSection title="Agents">
+          {status === "loading" ? (
+            <SettingsSkeletonRows label="Loading agent settings…" rows={6} />
+          ) : (
+            <OctantAlert tone="danger">{message ?? "Agent settings are unavailable."}</OctantAlert>
+          )}
+        </SettingsSection>
+      </section>
     );
   }
 
@@ -254,7 +270,7 @@ export function AgentRunSettingsPanel(props: {
 }
 
 /**
- * Settings › Agents & coordinators › Coordinator playbooks: what a
+ * Settings › Orchestration › Coordinator playbooks: what a
  * coordinator's saved playbooks may hold. Nothing where the host keeps none.
  */
 export function CoordinatorPlaybookSettings(props: {
@@ -393,10 +409,14 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
   };
 
   if (view === undefined) {
-    return message === undefined ? null : (
-      <OctantAlert className="agent-run-settings-panel__error" tone="danger">
-        {message}
-      </OctantAlert>
+    return (
+      <SettingsSection title="Coordinator playbooks">
+        {message === undefined ? (
+          <SettingsSkeletonRows label="Loading playbook limits…" />
+        ) : (
+          <OctantAlert tone="danger">{message}</OctantAlert>
+        )}
+      </SettingsSection>
     );
   }
   return (

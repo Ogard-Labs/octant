@@ -3596,6 +3596,7 @@ function renderNonCodeTab(
                   ),
                 },
               })}
+          {...(project.type === "code" ? { reviewFlowsSettings: props.codeController } : {})}
           {...(props.spendCeilingClient === undefined
             ? {}
             : { spendCeilingClient: props.spendCeilingClient })}

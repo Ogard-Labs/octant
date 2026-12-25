@@ -14,6 +14,7 @@ import {
 import type { SettingsScope } from "./registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import "./settings-skeleton.css";
 
 const SCOPE_LABELS: Readonly<Record<SettingsScope, string>> = {
   app: "This app",

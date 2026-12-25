@@ -987,6 +987,8 @@ forgets its key at once and says that the service may still list it.
 - After a restore through the command, every earlier key and passkey is refused,
   and the lists the same server had are as they were.
 - Direct connections work with Connect stopped, and after signing out.
+- A headless host is reached through Connect as the desktop app is. The two run
+  the host on different runtimes, so the relayed connection is tested on both.
 - One account sees and reaches nothing of another's.
 - In the [loopback recovery test](../../apps/server/src/connect/connectReach.smoke.test.ts),
   a synthetic phone already paired with Studio and Office reads from each over

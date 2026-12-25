@@ -201,6 +201,7 @@ import { threadQueueActions } from "./thread/queuedMessageRows";
 import { settledThreadNoticeText, threadPullRequestStatus } from "./threadRowState";
 import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
 import { runMutation } from "./thread/runMutation";
+import { orSilent } from "./thread/silence";
 import { useTurnControl } from "./thread/useTurnControl";
 import { useChatThread } from "./thread/useChatThread";
 import { useCodeThread } from "./thread/useCodeThread";
@@ -804,7 +805,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     let pace = INITIAL_LIVE_REFRESH_PACE;
     const reopen = async () => {
       if (stopped || !waitingForLive.current) return;
-      const outcome = await refresh({ quiet: true });
+      const outcome = await orSilent(refresh({ quiet: true }), "failed" as const);
       if (stopped || outcome !== "failed") return;
       pace = nextLiveRefreshPace(pace, outcome);
       timer = setTimeout(() => void reopen(), pace.delayMs);
@@ -853,9 +854,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     const tick = async () => {
       if (stopped) return;
       if (AppState.currentState !== "active") return schedule();
-      const outcome = await refresh({ quiet: true, transcriptOnly: true }).catch(
-        () => "failed" as const,
-      );
+      const outcome = await orSilent(
+        refresh({ quiet: true, transcriptOnly: true }),
+        "failed" as const,
+      ).catch(() => "failed" as const);
       if (stopped) return;
       // A read that was dropped for another thread says nothing about this one.
       if (outcome !== undefined) {
@@ -887,7 +889,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const done = () => {
         inFlight = false;
       };
-      void noticeCodeTurn().then(done, done);
+      void orSilent(noticeCodeTurn(), undefined).then(done, done);
     }, MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS);
     return () => clearInterval(timer);
   }, [codeLooksForNewTurn, noticeCodeTurn]);

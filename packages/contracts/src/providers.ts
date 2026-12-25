@@ -2196,6 +2196,7 @@ export const ProviderContextBlock = Schema.Struct({
     "person-instructions",
     "project-instructions",
     "orchestration-instructions",
+    "review-flows",
     "person-memory",
     "project-memory",
     "work-item",

@@ -12,6 +12,9 @@ export const CLOUD_DOCUMENT_SCENES: ReadonlyArray<SceneMeta> = [
   // An opened range of cells: at rest, with its text open for editing, after
   // the original changed, and one whose shape is uncertain.
   { id: "cloud-documents-sheet" },
+  // An interrupted save: before its result is known, then what Check result
+  // answers when it was saved, was not, and met a changed original.
+  { id: "cloud-documents-save" },
   {
     id: "settings-cloud-documents",
     narrow: true,

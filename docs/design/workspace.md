@@ -923,12 +923,17 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
   instead** beside Review and approve and Decline when the role is not
-  Builder. Settings › Agents & coordinators holds **Starting workers**, **Show workers**
+  Builder. Settings › Orchestration › Coordinators holds **Starting workers**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
   for approval) and its own **Show workers** choice under **Coordinator and
   workers**. The coordinator designated for board surveys always proposes.
-- **Show workers.** Settings › Agents & coordinators › **Show workers** is one
+  Under **Models** the same overview holds the Project's **Review flows**
+  choice, **Use Settings** or **Off**, drawn as the roles above it are and
+  read-only where they are: an archived Project and a stale snapshot. A
+  refused choice says so in place of its one-line description
+  ([Review flows: A Project's choice](review-flows.md#a-projects-choice)).
+- **Show workers.** Settings › Orchestration › Coordinators › **Show workers** is one
   select among the page's selects, **Nowhere else** by default: **In the
   sidebar** (workers listed folded under their coordinator), **On the board**
   (worker cards and the Coordinator filter) or **Sidebar and board**. Two
@@ -947,7 +952,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   It opens a panel beside the transcript or a sheet on a narrow window. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
   available, **Limits and Done when…** with the count of conditions and
-  **Wake when a message arrives**. Requests stay
+  **Wake when a message arrives**. **Model routing…** opens a dialog with this
+  coordinator's own models per role and its review flows choices
+  ([Coordinator threads: A coordinator's own choices](coordinator-threads.md#a-coordinators-own-choices));
+  it loads on first open and returns focus to the menu's button. On a
+  designated planner it only shows what is in force, and the Project
+  conversation's pane header carries the menu with that one item, read-only
+  too. Requests stay
   above the composer. The panel loads on first open. **Playbooks** opens
   a dialog with each live run of this
   coordinator (its steps in order with their state in words and, for a done
@@ -971,8 +982,14 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   heading gives the group's mark, state and count once, and a section with no
   worker is not drawn. Each row has the title, the model
   (with the same fallback or chosen note as the Agents dock's worker row), the
+  [review flow](coordinator-threads.md#a-workers-review-flow) it was started
+  with when it has one, the
   pull request link when there is one, and when it last changed; a row opens
-  the worker. A worker waiting on a person is always under Needs you, whatever
+  the worker. The flow is the name alone, one more quiet fact on the row's
+  line after the model, shortened the way the model is, with the full name on
+  hover and "Review flow:" before it for a screen reader. It is where a person
+  sees which flow a proposed worker carried, since the proposal's card does
+  not show it. A worker waiting on a person is always under Needs you, whatever
   else is true of it. The panel reads the same window thread list the Agents
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
@@ -1883,6 +1900,21 @@ account is numbered and its own name is revealed on the line under it.
 Changing the active pane, binding or grant retires the previous view. Cloud
 documents stay out of Canvas, artifacts and replicas.
 
+For Google Docs and Slides, show the opened paragraph number or shape ID
+with its text. Explain that page or slide layout and formatting are omitted.
+Keep the opened text in place while another address is typed. Only **Open
+selection** or Enter in the address field requests that selection. In the
+read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
+the selection without moving focus.
+
+For OneDrive files and mail attachments, show the byte count and read-only
+status. Show plain text only for valid UTF-8 up to 65,536 bytes without a
+null character. Otherwise say the preview is unavailable. Keep markup and
+links inert. Never start a browser session or fetch external content to
+fill in a preview. Let Tab reach the text and Shift+Tab return to the
+controls. Wrap long lines and scroll within the reading area. With the
+plain-text preview focused, Home and End move to its first and last lines.
+
 Show an opened Google Sheets range as a read-only table. Use only the
 returned anchor and text. Typing another address or moving between cells
 does not open a selection. Keep the original column letters and row numbers,
@@ -1901,9 +1933,10 @@ version beside the retained proposal. A single cell keeps its formula field.
 In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 `.pdf` file in Files or following a citation the host places in the same
 authorized folders opens **Document** beside the conversation. **Open in tab**
-uses the same opaque target in a workspace preview. Each view is read-only
-and uses the existing bounded viewers, fidelity notices and permitted native
-handoffs. The host checks content independently of the file extension.
+uses the same opaque target in a read-only workspace preview. Both views
+use the existing bounded viewers, fidelity notices and permitted native
+handoffs. The Work dock also offers [local Office edits](#editing-local-office-files).
+The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
 For a local PDF, use the [optional first-chunk source](host-reads-and-commands.md#local-pdf-pages)
@@ -2277,8 +2310,8 @@ regions. Code keeps its file editor and adds a file breadcrumb and a Problems
 list whose rows reveal the reported range in the current file.
 
 Work edits apply only to existing ordinary files, including files in an
-approved extra folder. Saved artifact versions, attachments, PDFs, office
-formats and images retain their viewers and external handoffs. Text source is
+approved extra folder. Saved artifact versions, attachments, PDFs and
+images retain their viewers and external handoffs. Text source is
 loaded in full through an independently authorized source route; preview chunks
 may be normalized or truncated and are never editable source. A local window
 may manually save inside the current Work Project at its existing access level;
@@ -2436,6 +2469,46 @@ comparison. Apply replacement to draft is allowed only while the complete draft
 still equals the captured baseline and the editor is writable; it writes no
 file. Save remains the explicit disk write.
 
+### Editing local Office files
+
+In **Document** beside the active local Work thread, choose **Edit** for the
+selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
+current PowerPoint slide. For a slide, choose a title or body line. Review
+the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
+the change. **Cancel** discards it. Escape keeps a changed proposal open.
+The proposal lives only in that dialog. A preview refresh keeps it and
+disables saving against changed content. A reconnect keeps the proposal
+for the same file, thread and binding, with Save disabled until a fresh
+transcript snapshot confirms recovery, including on an idle thread. Refreshing
+available accounts also keeps the proposal. Wait for the same authorized
+local preview before enabling Save again. Offer **Retry preview** in the
+dialog after a retryable failure. Leaving the file or thread or losing edit
+access clears the proposal. Switching to Plan still allows quoting.
+On a save conflict show the current value at the same position when available.
+Keep the proposal available to copy and never automatically replay a save.
+
+The existing Work source route reads the complete editable text separately
+from the preview. Require the same package digest as the view and match by
+position, including repeated text. In Word, compare every projected line
+with the complete body preview. A compatibility branch can shift paragraph
+positions even when both positions have identical text. Refuse a mismatch.
+Limit both the file and its text to 5 MiB.
+The host requires a regular single-link file, the active local window and
+thread, a current Project binding and an authorized folder. Refuse Plan,
+including a running Plan turn, Done and recorded artifacts. Code, expanded
+tabs and paired devices have no such editor.
+
+Use the [structural checks below](#legacy-work-office-revisions) even for a
+simple file. Never rebuild an ordinary file from plain text. Preserve the
+cell type and formulas, clear cached formula results across the workbook and
+request recalculation on open. Unsupported changes leave the original intact.
+Serialize by canonical path across windows, since a successful save changes
+file identity. Bind the source revision to the window, pane, thread, Project,
+physical folder and file, opaque target, change time and bytes. Stage a
+sibling file, recheck the source and authority at publication, then refresh
+the preview on success. This manual save adds no journaled artifact, backup
+or recovery store. A structural check cannot guarantee native layout.
+
 ### Legacy Work Office revisions
 
 The legacy `revise-artifact` request supplies the complete text view of an
@@ -2479,7 +2552,8 @@ existing positions and patches only the corresponding XML in memory.
   formatted text must fit one unambiguous stretch of runs with byte-identical
   or absent `rPr` properties. The host checks supported font attributes
   and their values, keeps each run and marks new edge spaces for
-  preservation. Text starting with `=` stays text.
+  preservation in both runs and plain inline strings. Text starting
+  with `=` stays text.
   The host checks references on every sheet before it reuses or adds a
   shared string. It splits off an edited copy when another cell needs the
   original. Later splits can reuse unreferenced, supported entries without
@@ -2488,6 +2562,9 @@ existing positions and patches only the corresponding XML in memory.
   references, text and formatting. The host refuses changes across styles, ambiguous
   insertions, edits to phonetic strings, unsupported run properties, formulas,
   cached results or grid structure, and edits on a sheet with table definitions.
+  Check membership in merged ranges against the worksheet itself, including
+  the top-left cell, even when a preview has no room for range metadata.
+  Reject nested formula or layout alternatives that the host cannot account for.
   The host clears cached formula values and nonnumeric result types on every
   sheet and requests full recalculation on open. A cleared result is missing,
   even when the old formula value was an error. Literal errors and cell styles
@@ -2495,7 +2572,11 @@ existing positions and patches only the corresponding XML in memory.
   formulas and unsupported dependencies block the edit. This includes formula
   cells with metadata references whose cached data the host cannot invalidate.
   Charts and pivot data are preserved without refreshing their own caches.
-- **PowerPoint** follows presentation order. A title or centered title supplies
+- **PowerPoint** follows presentation order. Keep slides with no projected
+  text in their original positions. The legacy Markdown view adds a synthetic
+  heading. Omit that heading in the file editor so a real title of “Untitled”
+  stays distinct and editable.
+  A title or centered title supplies
   the heading. Each nonempty paragraph in a subtitle (`subTitle`) or body
   placeholder supplies one `-` line in slide shape order. An empty subtitle
   takes no line, even if its shape has no text body. Grouped text and text
@@ -2514,7 +2595,9 @@ existing positions and patches only the corresponding XML in memory.
   the coordinates. Graphic frames keep `p:xfrm`.
 
 The patch path checks ZIP records and checksums, a bounded UTF-8 XML subset,
-part types, internal relationship targets and scoped identifiers. It rejects
+part types, internal relationship targets and scoped identifiers. The patcher
+uses transitional Office namespaces. Reject Strict OOXML namespaces, including
+mixed parts, so that aliases cannot hide elements from these checks. It rejects
 encrypted, signed, macro-bearing and unsupported protected packages, and
 refuses external relationships without following them. It copies untouched
 compressed entries, keeps the relationship and content-type parts intact,

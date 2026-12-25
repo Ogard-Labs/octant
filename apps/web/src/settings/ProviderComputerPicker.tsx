@@ -85,9 +85,9 @@ function remoteStatusSuffix(state: FederatedTransportState): string {
 export interface ProviderComputerPickerProps {
   readonly settingId:
     | "providers-computer"
-    | "harness-computer"
+    | "orchestration-computer"
+    | "navigator-computer"
     | "threads-computer"
-    | "coordinators-computer"
     | "compaction-computer";
   readonly focused?: boolean;
   readonly localLabel: string;
@@ -96,9 +96,9 @@ export interface ProviderComputerPickerProps {
   readonly selectedRemote: FederatedHostTransportSlot | undefined;
   readonly subject:
     | "providers"
-    | "model jobs"
+    | "orchestration settings"
+    | "Navigator and background task settings"
     | "thread rules"
-    | "agent settings"
     | "compaction settings";
   readonly onSelect: (hostId: string) => void;
 }
@@ -121,9 +121,9 @@ export function ProviderComputerPicker(props: ProviderComputerPickerProps) {
       <SettingRow
         description={description}
         more={
-          props.subject === "providers" || props.subject === "model jobs"
-            ? "Each computer keeps its own sign-ins, API keys, and linked secret stores."
-            : "In Octant Connect on each computer, choose which rules to share and turn on Sync thread settings."
+          props.subject === "thread rules" || props.subject === "compaction settings"
+            ? "In Octant Connect on each computer, choose which rules to share and turn on Sync thread settings."
+            : "Each computer keeps its own sign-ins, API keys, and linked secret stores."
         }
         {...(props.focused === true ? { focused: true } : {})}
         label="Computer"

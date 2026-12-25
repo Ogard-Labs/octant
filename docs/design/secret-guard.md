@@ -466,6 +466,20 @@ preference, reveals, clipboard actions, host commands or saved data.
   number in the selected heading, connection and access notices, and provider
   sign-in prompts. A paired browser managing a single host shows “Paired
   computer”. Changing the display never changes which host receives an action.
+- In [Updates](../../apps/web/src/settings/AppUpdateSettings.tsx), keep the
+  same computer number in the paired picker, its hidden selection value,
+  [host settings](../../apps/web/src/settings/HostUpdateManagementPanel.tsx)
+  and [fleet review and progress](../../apps/web/src/settings/FleetUpdateDialog.tsx).
+  Give other fleet machines separate numbers. Identify the local or serving
+  computer by its role. Keep private names and IDs out of accessible labels
+  and description references, including while loading and after a failure.
+  Scan version summaries, provider labels, offered notes and history. Keep
+  step states and fixed skip reasons visible, including when only provider
+  CLIs update. A note with extra host text is private. Hide free-form errors and
+  progress details in full because they can repeat a different SSH alias.
+  Selection, confirmation, retry and rollback use the original IDs, versions
+  and requests. This scope leaves editable schedule and pin drafts and
+  bundled release notes unchanged.
 - In [MCP sign-in](../../apps/web/src/extensions/McpServerSignInControl.tsx),
   mask issuer addresses, account identifiers, requested scopes, codes and
   client or redirect drafts. Keep private sign-in links out of the DOM.

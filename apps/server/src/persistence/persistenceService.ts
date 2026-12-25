@@ -155,6 +155,7 @@ import {
   readCodeRuntimeWorkAggregateVersion,
   readCodeRuntimeWorks,
   readCodeRuntimeWorksForThreads,
+  readCodeCoordinatorThreads,
   readCodeThreadsWithUnconfirmedRemoteSteps,
   readListedCodeThreads,
   readCodeReviewFinding,
@@ -327,6 +328,7 @@ export interface PersistenceService {
     threadIds: ReadonlyArray<string>,
   ) => ReturnType<typeof readChatAndCodeThreadIdsAmong>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
+  readonly readCodeCoordinatorThreads: () => ReadonlyArray<CodeThread>;
   /** The threads a list shows: those not archived. */
   readonly readListedCodeThreads: (scope?: "navigation" | "listed") => ReadonlyArray<CodeThread>;
   /** One page of archived threads, newest first. */
@@ -882,6 +884,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // were refused, or one put an empty store in place of the other's.
     let earlierBackups: Promise<unknown> = Promise.resolve();
     const listed = () => readListedCodeThreads(connection);
+    const coordinators = () => readCodeCoordinatorThreads(connection);
     const navigationHead = connection.prepare(
       "SELECT coalesce(max(global_sequence), 0) AS sequence FROM event_journal",
     );
@@ -965,9 +968,13 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readChatAndCodeThreadIdsAmong: (threadIds) =>
         readChatAndCodeThreadIdsAmong(connection, threadIds),
       readCodeThreads: () => readCodeThreads(connection),
+      readCodeCoordinatorThreads: () =>
+        navigationPublished()
+          ? keptRowsOf(connection).codeThreads.list("coordinator", connection, coordinators)
+          : coordinators(),
       readListedCodeThreads: (scope) =>
         scope === "navigation" && navigationPublished()
-          ? keptRowsOf(connection).codeThreads.navigation(connection, listed)
+          ? keptRowsOf(connection).codeThreads.list("navigation", connection, listed)
           : listed(),
       readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
       searchCodeTranscript: (query, visibleThreadIds) =>

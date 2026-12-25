@@ -121,9 +121,9 @@ describe("CodeSettingsView", () => {
     );
   });
 
-  it("saves Starting workers and the open-worker bound from the Coordinators section", async () => {
+  it("saves Starting workers and the open-worker bound from Settings › Orchestration › Coordinators", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
-    render(<CodeSettingsView part="coordinators" onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView onUpdate={update} part="coordinators" settings={settings as never} />);
     const user = userEvent.setup();
 
     const starting = screen.getByRole("combobox", { name: "Starting workers" });
@@ -145,7 +145,7 @@ describe("CodeSettingsView", () => {
 
   it("saves where workers are listed from one select, nowhere else by default", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
-    render(<CodeSettingsView part="coordinators" onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView onUpdate={update} part="coordinators" settings={settings as never} />);
     const user = userEvent.setup();
     const listing = screen.getByRole("combobox", { name: "Show workers" });
     expect(listing).toHaveTextContent("Nowhere else");
@@ -164,8 +164,8 @@ describe("CodeSettingsView", () => {
     const update = vi.fn(async () => false);
     render(
       <CodeSettingsView
-        part="coordinators"
         onUpdate={update}
+        part="coordinators"
         settings={{ ...settings, coordinatorStarting: "propose-for-approval" } as never}
       />,
     );
@@ -179,6 +179,29 @@ describe("CodeSettingsView", () => {
         "Thread settings could not be saved.",
       ),
     ).toBeVisible();
+  });
+
+  it("draws only Coordinators for Orchestration and links to the text every coordinator reads", async () => {
+    const openSettings = vi.fn();
+    render(
+      <CodeSettingsView
+        onOpenSettings={openSettings}
+        onUpdate={async () => true}
+        part="coordinators"
+        settings={settings as never}
+      />,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Coordinators",
+    ]);
+    const section = screen.getByRole("region", { name: "Coordinators" });
+    await user.click(within(section).getByRole("button", { name: "Instructions" }));
+    expect(openSettings).toHaveBeenLastCalledWith({
+      section: "chat-work",
+      setting: "orchestration-instructions",
+    });
   });
 
   it("keeps a chosen default mode the moment it is chosen, with no Save step", async () => {

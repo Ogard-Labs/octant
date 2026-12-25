@@ -195,6 +195,17 @@ describe("AgentRunSettingsPanel", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Agents settings are down."),
     );
+    expect(screen.getByRole("heading", { name: "Agents" })).toBeVisible();
+  });
+
+  it("keeps its heading while the settings load", () => {
+    render(
+      <AgentRunSettingsPanel
+        client={{ current: () => new Promise(() => undefined), update: vi.fn() }}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Agents" })).toBeVisible();
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 });
 

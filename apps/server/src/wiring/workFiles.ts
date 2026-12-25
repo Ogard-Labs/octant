@@ -47,6 +47,7 @@ import {
   resolvePreviewAuthority,
 } from "../previewRoutes";
 import { createPreviewHandoffBridgeRouteHandler } from "../previewHandoffRoutes";
+import { createOfficeScope } from "../preview/previewOfficeScope";
 import { PreviewService } from "../preview/previewService";
 import { derivePreviewHostId } from "../preview/previewHostIdentity";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -90,7 +91,7 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   Pick<HarnessWiring, "completeRepoLesson"> &
   Pick<CodeRuntimeWiring, "routeCodeService" | "codeService"> &
   Pick<CodeWiring, "roots"> &
-  Pick<WorkWiring, "workThreadService"> &
+  Pick<WorkWiring, "workThreadService" | "workTurnService"> &
   Readonly<{
     localSpeechEngine: AppleSpeechEngine;
     workThreadProjection: WorkThreadProjection;
@@ -415,6 +416,12 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     },
   });
   const previewService = new PreviewService({
+    officeScope: createOfficeScope({
+      persistence,
+      artifacts: workArtifactProjection,
+      readThread: (id) => workThreadProjection.read(id),
+      runningAccess: (id) => deps.workTurnService.runningTurnAccess(id),
+    }),
     hostId: previewHostId,
     budget: {
       maxSniffBytes: 4096,

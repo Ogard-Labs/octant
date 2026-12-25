@@ -25,6 +25,7 @@ import { ModelRoleEditor } from "../harness/ModelRoleEditor";
 import { roleSuggestionModels } from "../harness/modelRoleOptions";
 import { RoleSuggestionPreview } from "../harness/RoleSuggestionPreview";
 import { rolePresentation, slotFromSuggestion, visibleModelRoles } from "../harness/modelRoles";
+import { SettingsSkeletonRows } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
@@ -91,7 +92,7 @@ export function ProjectModelRolesSection(props: ProjectModelRolesSectionProps) {
     void load();
   }, [load]);
 
-  if (status === "loading") return <p role="status">Loading model roles…</p>;
+  if (status === "loading") return <SettingsSkeletonRows label="Loading model roles…" rows={5} />;
   if (status === "error" || loaded === undefined) {
     return <OctantAlert tone="danger">{message ?? "Model roles are unavailable."}</OctantAlert>;
   }

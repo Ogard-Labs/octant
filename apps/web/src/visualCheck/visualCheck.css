@@ -153,6 +153,15 @@ body,
   border-inline-start: 1px solid var(--oct-border);
 }
 
+/* The Document tool alone, at a side panel's width against the window's end. */
+.visual-check__document {
+  width: min(100%, 420px);
+  height: 100%;
+  margin-inline-start: auto;
+  border-inline-start: 1px solid var(--oct-border);
+  overflow: hidden;
+}
+
 /* The rail a hidden sidebar leaves: at the width the window gives it, on the
    page's own ground and parted from it by the rail's hairline (shell.css). */
 .visual-check__rail {

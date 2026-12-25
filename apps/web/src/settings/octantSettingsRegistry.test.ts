@@ -38,7 +38,7 @@ describe("octantSettingsRegistry", () => {
       query,
     );
     expect(results).toContainEqual(
-      expect.objectContaining({ kind: "setting", sectionId: "harness", settingId }),
+      expect.objectContaining({ kind: "setting", sectionId: "navigator", settingId }),
     );
     if (settingId === "automatic-model-thread-title") {
       expect(results).not.toContainEqual(
@@ -195,12 +195,12 @@ describe("octantSettingsRegistry", () => {
       "sidebar",
       "keybindings",
       "providers",
-      "harness",
+      "navigator",
       "voice",
       "usage",
       "code",
       "chat-work",
-      "coordinators",
+      "orchestration",
       "compaction",
       "worktrees",
       "editor",
@@ -259,11 +259,11 @@ describe("octantSettingsRegistry", () => {
     expect(outside).toEqual([]);
   });
 
-  it("counts a row as part of another only on Computers & devices, and only of a row that stands there", () => {
+  it("counts a row as part of another only on two pages, and only of a row that stands there", () => {
     const withParts = octantSettingsRegistry.sections.filter((section) =>
       section.settings.some((setting) => setting.partOf !== undefined),
     );
-    expect(withParts.map((section) => section.id)).toEqual(["remote-access"]);
+    expect(withParts.map((section) => section.id)).toEqual(["orchestration", "remote-access"]);
     const wholes = new Set<string>();
     for (const section of withParts) {
       const standing = new Set(
@@ -276,6 +276,7 @@ describe("octantSettingsRegistry", () => {
       }
     }
     expect([...wholes]).toEqual([
+      "review-flows-limits",
       "remote-setup-checks",
       "paired-computers-code",
       "connect-address",
@@ -588,26 +589,38 @@ describe("octantSettingsRegistry", () => {
     ]);
   });
 
-  it("gathers what bounds agents and coordinators on one page", () => {
-    const page = octantSettingsRegistry.sections.find((s) => s.id === "coordinators");
-    expect(page?.label).toBe("Agents & coordinators");
+  it("gathers coordinators, model roles, review flows and what bounds agents on Orchestration", () => {
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "orchestration");
+    expect(page?.label).toBe("Orchestration");
     expect(page?.settings.map((setting) => setting.id)).toEqual([
-      "coordinators-computer",
+      "orchestration-computer",
+      "code-coordinator-starting",
+      "code-coordinator-show-workers",
+      "code-coordinator-open-workers",
+      "coordinators-per-project",
+      "model-roles",
+      "helpers-of-started-threads",
+      "agent-models-per-thread",
+      "review-flows",
+      "review-flows-use-in",
+      "review-flows-limits",
+      "review-flows-limit-flows",
+      "review-flows-limit-steps",
+      "review-flows-limit-stages",
+      "review-flows-limit-other-checks",
+      "review-flows-limit-size",
+      "review-flows-limit-fixes",
       "subagent-creation-posture",
       "subagent-concurrency-per-thread",
       "subagent-concurrency-on-host",
       "subagent-working-minutes",
       "subagent-no-limit-full-access",
       "subagent-provider-wait-minutes",
-      "code-coordinator-starting",
-      "code-coordinator-show-workers",
-      "code-coordinator-open-workers",
-      "coordinators-per-project",
+      "child-run-wait-limit",
+      "sibling-thread-wait-limit",
       "playbook-steps",
       "playbook-count",
       "playbook-result-bytes",
-      "child-run-wait-limit",
-      "sibling-thread-wait-limit",
       "stalled-turn-limit",
       "full-access-stalled-turn-limit",
       "provider-tool-call-pause-limit",
@@ -775,6 +788,7 @@ describe("octantSettingsRegistry", () => {
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
       "model-endpoints",
+      "advisor",
       "provider-permission-persistence",
       "claude-in-chrome",
       "provider-own-telemetry",
@@ -868,14 +882,14 @@ describe("octantSettingsRegistry", () => {
     expect(disk).toContain("host-worktrees");
   });
 
-  it("keeps on Model jobs only which model does which of Octant's own jobs", () => {
+  it("keeps what every provider uses off a page named for the built-in harness", () => {
     const ids = octantSettingsRegistry.sections.map((section) => String(section.id));
     expect(ids).not.toContain("agents");
-    const jobs = octantSettingsRegistry.sections.find((s) => s.id === "harness");
-    expect(jobs?.label).toBe("Model jobs");
-    expect(jobs?.settings.map((setting) => setting.id)).toEqual([
-      "harness-computer",
-      "model-roles",
+    expect(ids).not.toContain("harness");
+    const navigator = octantSettingsRegistry.sections.find((s) => s.id === "navigator");
+    expect(navigator?.label).toBe("Navigator & background tasks");
+    expect(navigator?.settings.map((setting) => setting.id)).toEqual([
+      "navigator-computer",
       "default-model",
       "automatic-model-thread-title",
       "automatic-model-thread-title-model",
@@ -883,6 +897,10 @@ describe("octantSettingsRegistry", () => {
       "automatic-model-memory",
       "automatic-model-decision-review",
     ]);
+    const code = octantSettingsRegistry.sections.find((s) => s.id === "code");
+    expect(code?.settings.map((setting) => String(setting.id))).not.toContain(
+      "code-coordinator-starting",
+    );
     expect(
       searchSettings(
         listAvailableSections(octantSettingsRegistry, capabilities),
@@ -907,20 +925,126 @@ describe("octantSettingsRegistry", () => {
         "helper working minutes",
       ),
     ).toContainEqual(
-      expect.objectContaining({ sectionId: "coordinators", settingId: "subagent-working-minutes" }),
+      expect.objectContaining({
+        sectionId: "orchestration",
+        settingId: "subagent-working-minutes",
+      }),
     );
   });
 
   it("finds Model roles by the name Settings uses and by the slot names the CLI keeps", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    for (const query of ["model roles", "main model", "advisor", "smol"]) {
+    for (const query of ["model roles", "main model", "smol"]) {
       expect(searchSettings(sections, capabilities, query)).toContainEqual(
-        expect.objectContaining({ sectionId: "harness", settingId: "model-roles" }),
+        expect.objectContaining({ sectionId: "orchestration", settingId: "model-roles" }),
       );
     }
   });
 
-  it("finds API model endpoints on Providers & Models rather than Model jobs", () => {
+  it("finds Agents in threads you start by its name and by either of its choices", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    for (const query of [
+      "helpers of threads you start",
+      "use the thread's model",
+      "tagged model",
+    ]) {
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({
+          sectionId: "orchestration",
+          settingId: "helpers-of-started-threads",
+        }),
+      );
+    }
+  });
+
+  it("finds Choose agent models per thread by its name, by the row it adds and by what a thread chooses", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    for (const query of [
+      "choose agent models per thread",
+      "agents row",
+      "agents' model",
+      "per thread",
+    ]) {
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({
+          sectionId: "orchestration",
+          settingId: "agent-models-per-thread",
+        }),
+      );
+    }
+  });
+
+  it("finds Review flows by flow, review, check, stage and the name of an example flow", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    for (const query of [
+      "flow",
+      "review",
+      "check",
+      "stage",
+      "trivial",
+      "security",
+      "review flows",
+    ]) {
+      expect(searchSettings(sections, capabilities, query), query).toContainEqual(
+        expect.objectContaining({ sectionId: "orchestration", settingId: "review-flows" }),
+      );
+    }
+  });
+
+  it("finds Use flows in and each limit of the flows by its own label", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    for (const [query, settingId] of [
+      ["use flows in", "review-flows-use-in"],
+      ["every code thread", "review-flows-use-in"],
+      ["review flow limits", "review-flows-limits"],
+      ["steps in a flow", "review-flows-limit-steps"],
+      ["stages in a step", "review-flows-limit-stages"],
+      ["checks outside the flows", "review-flows-limit-other-checks"],
+      ["size of the flows", "review-flows-limit-size"],
+      ["fixes after a failed check", "review-flows-limit-fixes"],
+    ] as const) {
+      expect(searchSettings(sections, capabilities, query), query).toContainEqual(
+        expect.objectContaining({ sectionId: "orchestration", settingId }),
+      );
+    }
+  });
+
+  it("finds the Advisor with the model endpoints, the one role only the harness has", () => {
+    const results = searchSettings(
+      listAvailableSections(octantSettingsRegistry, capabilities),
+      capabilities,
+      "advisor",
+    );
+    expect(results).toContainEqual(
+      expect.objectContaining({ sectionId: "providers", settingId: "advisor" }),
+    );
+    expect(results).not.toContainEqual(expect.objectContaining({ settingId: "model-roles" }));
+  });
+
+  it("finds the Coordinators settings on Orchestration", () => {
+    expect(
+      searchSettings(
+        listAvailableSections(octantSettingsRegistry, capabilities),
+        capabilities,
+        "starting workers",
+      ),
+    ).toContainEqual(
+      expect.objectContaining({
+        sectionId: "orchestration",
+        settingId: "code-coordinator-starting",
+      }),
+    );
+  });
+
+  it("holds no more than thirty settings on a page that took settings in", () => {
+    for (const id of ["orchestration", "navigator", "providers"]) {
+      const page = octantSettingsRegistry.sections.find((section) => section.id === id);
+      const standing = page?.settings.filter((setting) => setting.partOf === undefined);
+      expect(standing?.length, id).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it("finds API model endpoints on Providers & Models and on no other page of models", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     for (const query of [
       "openai-compatible",
@@ -934,7 +1058,8 @@ describe("octantSettingsRegistry", () => {
       expect(results).toContainEqual(
         expect.objectContaining({ sectionId: "providers", settingId: "model-endpoints" }),
       );
-      expect(results.map((result) => result.sectionId)).not.toContain("harness");
+      expect(results.map((result) => result.sectionId)).not.toContain("orchestration");
+      expect(results.map((result) => result.sectionId)).not.toContain("navigator");
     }
   });
 

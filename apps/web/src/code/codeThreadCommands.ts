@@ -1,5 +1,6 @@
 import type {
   CoordinatorBounds,
+  CoordinatorChoices,
   CoordinatorDoneWhen,
   CoordinatorWorkerLevel,
   UtcTimestamp,
@@ -203,6 +204,22 @@ export function setCodeThreadCoordinatorBounds(
     threadId: thread.id,
     expectedVersion: thread.version,
     bounds,
+  };
+}
+
+/**
+ * A coordinator's own models per role, Review flows choice and default flow.
+ * The choices replace the stored ones; a part left out returns to the Project's.
+ */
+export function setCodeThreadCoordinatorChoices(
+  thread: CodeThread,
+  choices: CoordinatorChoices,
+): CodeCommand {
+  return {
+    kind: "set-code-thread-coordinator-choices",
+    threadId: thread.id,
+    expectedVersion: thread.version,
+    choices,
   };
 }
 

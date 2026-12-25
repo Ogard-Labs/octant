@@ -27,6 +27,8 @@ describe("SettingsSectionId", () => {
       "editor",
       "worktrees",
       "providers",
+      "orchestration",
+      "navigator",
       "harness",
       "compaction",
       "voice",
@@ -109,12 +111,18 @@ describe("SettingsDeepLink", () => {
       section: "host",
       setting: "reset-layout",
     });
-    expect(decode({ section: "agents" })).toEqual({ section: "coordinators" });
+    expect(decode({ section: "agents" })).toEqual({ section: "orchestration" });
     // Pages folded into another by the 2026-10 regrouping.
     expect(decode({ section: "provider-catalog" })).toEqual({ section: "providers" });
     expect(decode({ section: "navigator-assistant", setting: "default-model" })).toEqual({
-      section: "harness",
+      section: "navigator",
       setting: "default-model",
+    });
+    // Octant Harness was folded away; its identifier still decodes as itself
+    // and the renderer opens the page that holds each setting now.
+    expect(decode({ section: "harness", setting: "model-roles" })).toEqual({
+      section: "harness",
+      setting: "model-roles",
     });
     expect(decode({ section: "image-generation" })).toEqual({ section: "voice" });
     // A link to the removed SSH targets page.

@@ -864,7 +864,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
    * state notices when a worker settles, waits on the person, or finishes.
    */
   async sweep(): Promise<void> {
-    if (this.#sweeping) return;
+    if (this.#sweeping || this.#options.projection.designatedThreadIds().length === 0) return;
     this.#sweeping = true;
     try {
       const threads = this.#options.readThreads();

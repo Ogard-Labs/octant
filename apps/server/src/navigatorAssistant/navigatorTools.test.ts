@@ -567,9 +567,7 @@ describe("Navigator's tool", () => {
     const { call, proposals, opened, state } = harness();
 
     // A page keeps its ID when its name changes, so help says what it is called now.
-    expect(JSON.stringify((await call({ operation: "help" })).result)).toContain(
-      "harness is Model jobs",
-    );
+    expect(JSON.stringify((await call({ operation: "help" })).result)).toContain("code is Threads");
     expect((await call({ operation: "open-thread", reference })).result).toMatchObject({
       status: "opening",
     });

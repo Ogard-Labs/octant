@@ -369,6 +369,7 @@ const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
   "appearance.fonts": "appearance.typography.ui.family",
   "appearance.scheme.backdrop": "app-background",
   "computer-use-permission-actions": "computer-use-setup",
+  "harness-computer": "orchestration-computer",
   "thread-provider-icons": "sidebar-activity-rows",
 };
 
@@ -408,6 +409,7 @@ describe("a link written for an earlier Settings layout", () => {
     });
     expect(opened.filter((moved) => moved !== undefined)).toEqual([
       ["background", "appearance"],
+      ["harness", "orchestration"],
       ["sync", "remote-access"],
       ["octant-connect", "remote-access"],
     ]);
@@ -431,6 +433,8 @@ describe("a link written for an earlier Settings layout", () => {
   it.each([
     ["access", "permissions", undefined],
     ["profile", "general", undefined],
+    ["harness", "orchestration", undefined],
+    ["coordinators", "orchestration", undefined],
     ["background", "appearance", "app-background"],
     ["chat", "code", "chat-default-model"],
     ["work", "code", "work-default-model"],
@@ -466,13 +470,13 @@ describe("a link written for an earlier Settings layout", () => {
     ["text", "reply-detail", "code"],
     ["text", "terminal-scrollback", "editor"],
     ["code", "code-language-services", "editor"],
-    ["code", "code-coordinator-starting", "coordinators"],
     ["code", "project-view-switcher", "sidebar"],
     ["code", "xcode-build-data", "data"],
-    ["harness", "subagent-creation-posture", "coordinators"],
-    ["harness", "playbook-steps", "coordinators"],
-    ["limits", "coordinators-per-project", "coordinators"],
-    ["providers", "stalled-turn-limit", "coordinators"],
+    ["harness", "advisor", "providers"],
+    ["harness", "vision-reviewer", "navigator"],
+    ["limits", "coordinators-per-project", "orchestration"],
+    ["limits", "child-run-wait-limit", "orchestration"],
+    ["providers", "stalled-turn-limit", "orchestration"],
     ["limits", "browser-recording-size-limit", "browser"],
     ["permissions", "tool-call-records", "data"],
     ["permissions", "public-links", "remote-access"],
@@ -543,11 +547,46 @@ describe("a link written for an earlier Settings layout", () => {
     ["host", "save-diagnostics", "diagnostics"],
     ["host", "export-diagnostics", "diagnostics"],
     ["host", "journal-growth", "diagnostics"],
+    // Octant Harness held what every provider uses.
+    ["harness", "model-roles", "orchestration"],
+    ["harness", "subagent-creation-posture", "orchestration"],
+    ["harness", "subagent-working-minutes", "orchestration"],
+    ["harness", "playbook-steps", "orchestration"],
+    ["harness", "default-model", "navigator"],
+    ["harness", "automatic-model-thread-title", "navigator"],
+    ["harness", "automatic-model-judge", "navigator"],
+    ["providers", "automatic-model-judge", "navigator"],
+    ["code", "code-coordinator-starting", "orchestration"],
+    ["code", "code-coordinator-show-workers", "orchestration"],
+    ["code", "code-coordinator-open-workers", "orchestration"],
+    // How agents and coordinators run had a page of its own beside the roles.
+    ["coordinators", "code-coordinator-starting", "orchestration"],
+    ["coordinators", "coordinators-per-project", "orchestration"],
+    ["coordinators", "subagent-creation-posture", "orchestration"],
+    ["coordinators", "sibling-thread-wait-limit", "orchestration"],
+    ["coordinators", "playbook-count", "orchestration"],
+    ["coordinators", "stalled-turn-limit", "orchestration"],
+    ["coordinators", "agent-in-thread-routines-card", "orchestration"],
   ] as const)("lands %s's %s on %s, the page that holds it now", (page, setting, holder) => {
     const link = currentSettingsLink({ section: page, setting: settingId(setting) });
     expect(link).toEqual({ section: holder, setting });
     expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
   });
+
+  it.each([
+    ["harness", "harness-computer"],
+    ["coordinators", "coordinators-computer"],
+  ] as const)(
+    "opens Orchestration for a link to the %s page, and its Computer row",
+    (page, setting) => {
+      expect(currentSettingsLink({ section: page })).toEqual({ section: "orchestration" });
+      const computer = currentSettingsLink({ section: page, setting: settingId(setting) });
+      expect(computer).toEqual({ section: "orchestration", setting: "orchestration-computer" });
+      expect(resolveDeepLink(octantSettingsRegistry, capabilities, computer)?.settingId).toBe(
+        "orchestration-computer",
+      );
+    },
+  );
 
   it("leaves a link to Notifications, a page of its own again, alone", () => {
     const notifications = { section: "notifications" } as const;
