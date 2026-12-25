@@ -2,7 +2,8 @@
 // can carry the phone's Android stream through a real relay to a real
 // listener. The first line on stdin is `{"pins":"<comma-separated>",
 // "request":"<base64>"}`; each later line is `{"push":"<base64>"}` with
-// ciphertext from the listener, or `{"end":true}`. Each event goes out as one
+// ciphertext from the listener, `{"write":"<base64>"}` with another request,
+// or `{"end":true}`. Each event goes out as one
 // JSON line, as the iOS stream harness writes them. It is built only by that
 // test; the app's module includes only `android/`.
 
@@ -32,6 +33,7 @@ fun main() {
     while (true) {
       val line = readLine() ?: break
       field(line, "push")?.let { stream.receive(java.util.Base64.getDecoder().decode(it)) }
+      field(line, "write")?.let { stream.write(java.util.Base64.getDecoder().decode(it)) }
       if (line.contains("\"end\":true")) stream.receiveEnd()
     }
     stream.receiveEnd()

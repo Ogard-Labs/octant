@@ -86,15 +86,17 @@ export async function askConnectToAdd(
 }
 
 /**
- * Whether this app may go through Octant Connect now, so a computer that is out
- * of reach is not said to have failed there while the app is signed out. Every
- * request shares one answer for a few seconds.
+ * The sign-in this app may go through Octant Connect under now, told from any
+ * other, so a computer that is out of reach is not said to have failed there
+ * while the app is signed out. Every request shares one answer for a few seconds.
  */
 export function createConnectSignInLook(
   now: () => number = Date.now,
-): (runtime: () => HubAdministrationControlRuntime) => Promise<boolean> {
-  let looked: { readonly at: number; readonly signedIn: Promise<boolean> } | undefined;
-  const look = async (runtime: () => HubAdministrationControlRuntime): Promise<boolean> => {
+): (runtime: () => HubAdministrationControlRuntime) => Promise<string | undefined> {
+  let looked: { readonly at: number; readonly signIn: Promise<string | undefined> } | undefined;
+  const look = async (
+    runtime: () => HubAdministrationControlRuntime,
+  ): Promise<string | undefined> => {
     try {
       const status = await askHost(
         runtime(),
@@ -102,19 +104,19 @@ export function createConnectSignInLook(
         decodeConnectHostStatus,
       );
       const signedIn = status?.signedIn;
-      return (
-        signedIn !== undefined &&
+      return signedIn !== undefined &&
         signedIn.contact !== "ended" &&
         connectRoleMay(signedIn.role, "open-connection")
-      );
+        ? `${signedIn.address} ${signedIn.entryId}`
+        : undefined;
     } catch {
-      return false;
+      return undefined;
     }
   };
   return (runtime) => {
     if (looked === undefined || now() - looked.at >= SIGNED_IN_FRESH_MS) {
-      looked = { at: now(), signedIn: look(runtime) };
+      looked = { at: now(), signIn: look(runtime) };
     }
-    return looked.signedIn;
+    return looked.signIn;
   };
 }

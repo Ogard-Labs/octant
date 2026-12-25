@@ -4702,14 +4702,16 @@ between hosts on loopback; what is not built is listed below.
   a relay. A first hello gives the direct routes three seconds. After that the
   relay is asked beside a direct route that is still answering, and the first
   answer wins, since a hello carries no authority.
-  After the relay answers, requests keep going through it. Every 30 seconds
-  one look at the private network runs beside them, and they move home once it
-  answers. At home, a request goes straight there while the last answer is
-  under 10 seconds old. After a pause the device looks first, for 2.5 seconds
-  at most, then takes the way that answers. A look asks only for `/health`, so
-  it carries nothing and can be given up on, while a request that was cut off
-  may have arrived. A relay that cannot be reached, or a change to the pairing
-  or the stored address, makes the device look home at once.
+  After the relay answers, requests keep going through it. Every 30 seconds one
+  look at the private network runs beside them, and they move home once it
+  answers. A hello always has such a look beside it, and goes home itself when
+  the look is answered before the relay is, so coming home never waits for a
+  relay that has gone silent. At home, a request goes straight there while the
+  last answer is under 10 seconds old. After a pause the device looks first, for
+  2.5 seconds at most, then takes the way that answers. A look asks only for
+  `/health`, so it carries nothing and can be given up on, while a request that
+  was cut off may have arrived. A relay that cannot be reached, or a change to
+  the pairing or the stored address, makes the device look home at once.
   Revoking the phone from the phone itself, or removing the computer there,
   forgets the address.
 - **How a device learns the relay address.** The acting hub works out its

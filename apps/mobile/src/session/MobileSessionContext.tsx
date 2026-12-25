@@ -1,5 +1,5 @@
 import { mobileRemoteFetch } from "../runtime/mobileRemoteFetch";
-import { createMobileListenerFetch } from "../runtime/mobileListenerFetch";
+import { createMobileListenerFetch, type MobileReachMemory } from "../runtime/mobileListenerFetch";
 import {
   mobilePinnedListenerTransport,
   mobileRelayedListenerTransport,
@@ -25,6 +25,8 @@ import {
   createPairingIdentifier,
   createRelayAdmissionSigner,
   createRemoteSessionBridge,
+  KeptComputerConnections,
+  type ListenerConnection,
   type MobileRemoteTransport,
   type RemoteSessionBridge,
   type RemoteSessionBridgeState,
@@ -124,6 +126,7 @@ const MobileSessionContext = createContext<MobileSessionContextValue | undefined
 function LiveMobileSessionProvider(props: {
   readonly children: ReactNode;
   readonly refusals: MobilePairingRefusals | undefined;
+  readonly reach: MobileReachMemory | undefined;
 }) {
   // Earlier web builds persisted device signing keys in localStorage; run the
   // one-time cleanup before switching this session's device-key store to
@@ -145,6 +148,14 @@ function LiveMobileSessionProvider(props: {
   );
   const entrances = useMemo(() => createEntranceStore(registryStorage), [registryStorage]);
   const connect = useMemo(() => phoneConnect(), []);
+  /** Tells the phone's present sign-in to Octant Connect from any other. */
+  const connectSignIn = useCallback(async () => {
+    const { signedIn } = await connect.status();
+    return signedIn === undefined || signedIn.ended
+      ? undefined
+      : `${signedIn.address} ${signedIn.entryId}`;
+  }, [connect]);
+  const connections = useMemo(() => new KeptComputerConnections<ListenerConnection>(), []);
   const listenerFetch = useMemo(() => {
     const sign = createRelayAdmissionSigner(deviceKeyStore);
     const identify = createPairingIdentifier(deviceKeyStore);
@@ -155,12 +166,10 @@ function LiveMobileSessionProvider(props: {
       relay: {
         entranceFor: (origin) => entrances.read(origin),
         transport: mobileRelayedListenerTransport,
+        connections,
         admit: (origin, payload) => sign({ origin, payload }),
         connect: {
-          signedIn: async () => {
-            const { signedIn } = await connect.status();
-            return signedIn !== undefined && !signedIn.ended;
-          },
+          signedInAs: connectSignIn,
           open: async (origin, hostId) => {
             const pairing = await identify(origin);
             return pairing === undefined ? undefined : await connect.open({ hostId, ...pairing });
@@ -168,17 +177,19 @@ function LiveMobileSessionProvider(props: {
         },
       },
       routesFor: (origin) => registry.routesFor(origin),
+      reach: props.reach,
     });
-  }, [connect, deviceKeyStore, registry, entrances]);
+  }, [connect, connectSignIn, connections, deviceKeyStore, registry, entrances, props.reach]);
   const hub = useMemo(
     () =>
       createMobileHostSessionHub({
         fetch: listenerFetch,
+        onSessionEnded: (origin) => connections.forget(origin),
         refusals: props.refusals,
         webBuildVersion: mobileBuildVersion(),
         deviceKeyStore,
       }),
-    [deviceKeyStore, listenerFetch, props.refusals],
+    [connections, deviceKeyStore, listenerFetch, props.refusals],
   );
   /** Pairing flows still use a dedicated bridge that writes into the shared key store. */
   const bridge = useMemo(
@@ -218,12 +229,24 @@ function LiveMobileSessionProvider(props: {
     const current = new AbortController();
     lifetime.current = current;
     hub.openSession();
+    connections.resume();
     return () => {
       // A pending secure-storage read must not reconnect hosts after vault teardown.
       current.abort();
-      disconnectLiveMobileSession({ bridge, hub });
+      disconnectLiveMobileSession({ bridge, connections, hub });
     };
-  }, [bridge, hub]);
+  }, [bridge, connections, hub]);
+  // Signing out, or in as someone else, ends what the last sign-in opened.
+  useEffect(
+    () =>
+      connect.subscribe(() => {
+        void connectSignIn().then(
+          (signIn) => connections.signedInAs(signIn),
+          () => connections.signedInAs(undefined),
+        );
+      }),
+    [connect, connectSignIn, connections],
+  );
 
   const refreshHosts = useCallback(async () => {
     const signal = lifetime.current.signal;
@@ -579,6 +602,7 @@ function subscribeToStaticMock() {
 export function MobileSessionProvider(props: {
   readonly children: ReactNode;
   readonly refusals?: MobilePairingRefusals;
+  readonly reach?: MobileReachMemory;
   readonly mockScenario?: MobileMockScenario | undefined;
   readonly onLeaveDemo?: (() => void) | undefined;
 }) {
@@ -590,7 +614,7 @@ export function MobileSessionProvider(props: {
     );
   }
   return (
-    <LiveMobileSessionProvider refusals={props.refusals}>
+    <LiveMobileSessionProvider refusals={props.refusals} reach={props.reach}>
       {props.children}
     </LiveMobileSessionProvider>
   );

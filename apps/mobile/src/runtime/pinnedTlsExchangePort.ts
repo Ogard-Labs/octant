@@ -29,6 +29,8 @@ export interface OctantPinnedTlsNativeModule {
     pins: ReadonlyArray<string>,
     requestBase64: string,
   ) => void;
+  /** Another request on an open stream; absent in a build whose streams take one. */
+  readonly streamWrite?: (id: string, requestBase64: string) => void;
   readonly streamPush?: (id: string, chunkBase64: string) => void;
   readonly streamPushEnd?: (id: string) => void;
   readonly streamPull?: (id: string) => Promise<unknown>;
@@ -43,7 +45,7 @@ export interface OctantPinnedTlsNativeModule {
 export function nativePinnedTlsStreamPort(
   native: OctantPinnedTlsNativeModule,
 ): PinnedTlsStreamPort | undefined {
-  const { streamOpen, streamPush, streamPushEnd, streamPull, streamCancel } = native;
+  const { streamOpen, streamWrite, streamPush, streamPushEnd, streamPull, streamCancel } = native;
   if (
     streamOpen === undefined ||
     streamPush === undefined ||
@@ -55,6 +57,9 @@ export function nativePinnedTlsStreamPort(
   }
   return {
     open: (id, input) => streamOpen(id, null, input.pins, toBase64(input.request)),
+    ...(streamWrite === undefined
+      ? {}
+      : { write: (id: string, request: Uint8Array) => streamWrite(id, toBase64(request)) }),
     push: (id, chunk) => streamPush(id, toBase64(chunk)),
     pushEnd: (id) => streamPushEnd(id),
     pull: async (id) => readStreamEvent(await streamPull(id)),

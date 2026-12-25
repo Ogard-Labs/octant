@@ -88,6 +88,7 @@ export { base64UrlEncode } from "./hubLinkSigning";
 export * from "./remoteListenerTrust";
 export * from "./hostConnectionDiagnosis";
 export * from "./pinnedListenerExchange";
+export * from "./keptListenerConnections";
 export * from "./pairedHostRelay";
 export * from "./hostRoutes";
 export * from "./hostRouteChoice";

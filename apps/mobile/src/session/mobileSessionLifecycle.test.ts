@@ -80,8 +80,9 @@ async function pairedPhone(config: { revoked: boolean; incompatibleProtocol: boo
     };
     const hub = createMobileHostSessionHub({ ...options, refusals });
     const bridge = createRemoteSessionBridge(options);
+    const connections = { stop: vi.fn() };
     await refreshLiveMobileSession({ registry, hub, signal: new AbortController().signal });
-    return { hub, bridge };
+    return { hub, bridge, connections };
   };
   return { server, host, registry, unlock, pairHost, refusals };
 }
@@ -103,6 +104,7 @@ describe("live mobile session lifecycle", () => {
       expect(first.hub.supervisorForOrigin(ORIGIN)?.status().kind).toBe("blocked");
       disconnectLiveMobileSession(first);
       expect(first.hub.slots()).toEqual([]);
+      expect(first.connections.stop).toHaveBeenCalledOnce();
 
       await registry.upsert({ ...host, label: "Renamed" });
       vi.mocked(server.fetch).mockClear();
@@ -299,14 +301,16 @@ describe("live mobile session lifecycle", () => {
     expect(bridge.connect).toHaveBeenCalledExactlyOnceWith(approval);
   });
 
-  it("disconnects the dedicated bridge and every host bridge during vault teardown", () => {
+  it("disconnects every bridge and closes the kept connections during vault teardown", () => {
     const bridge = { disconnect: vi.fn() };
     const hub = { disconnectAll: vi.fn() };
+    const connections = { stop: vi.fn() };
 
-    disconnectLiveMobileSession({ bridge, hub });
+    disconnectLiveMobileSession({ bridge, hub, connections });
 
     expect(bridge.disconnect).toHaveBeenCalledOnce();
     expect(hub.disconnectAll).toHaveBeenCalledOnce();
+    expect(connections.stop).toHaveBeenCalledOnce();
   });
 
   describe("removing a host", () => {

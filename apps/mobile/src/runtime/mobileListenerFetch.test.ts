@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  KeptComputerConnections,
+  type ListenerConnection,
   ListenerTrustRefused,
   ListenerUnreachable,
   createInMemoryDeviceKeyStore,
@@ -12,6 +14,8 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeRelayAddress } from "@octant/contracts";
 import {
   createMobileListenerFetch,
+  createMobileReachMemory,
+  type MobileReachMemory,
   type RelayedListenerTransportPort,
 } from "./mobileListenerFetch";
 
@@ -205,17 +209,20 @@ describe("the phone's session fetch", () => {
       entrance: PairedHostEntrance | undefined,
       failure: Error = new ListenerUnreachable(),
       signedIn = false,
+      reach?: MobileReachMemory,
     ) {
+      let signIn = signedIn ? "ada" : undefined;
+      const connections = new KeptComputerConnections<ListenerConnection>();
       const relayedFetch = vi.fn(async () => new Response("relayed"));
       const relayTransport = vi.fn<RelayedListenerTransportPort>(() => ({
         status: "available",
         fetch: relayedFetch,
       }));
-      const directFetch = vi.fn(async (): Promise<Response> => {
+      const directFetch = vi.fn(async (_input: RequestInfo | URL): Promise<Response> => {
         throw failure;
       });
       const connect = {
-        signedIn: vi.fn(async () => signedIn),
+        signedInAs: vi.fn(async () => signIn),
         open: vi.fn(async () => ({ address: "https://connect.example.com", hello: "signed" })),
       };
       let known = entrance;
@@ -226,22 +233,80 @@ describe("the phone's session fetch", () => {
         relay: {
           entranceFor: async () => known,
           transport: relayTransport,
+          connections,
           admit: async () => ({ signature: "s", deviceSpki: "k" }),
           connect,
         },
+        reach,
       });
       const learn = (next: PairedHostEntrance) => {
         known = next;
       };
-      return { fetch, directFetch, relayedFetch, relayTransport, connect, learn };
+      const signInAs = (next: string | undefined) => {
+        signIn = next;
+      };
+      return { fetch, directFetch, relayedFetch, relayTransport, connect, learn, signInAs };
     }
+
+    it("shares the connections it keeps through Connect, and keeps none at an entrance", async () => {
+      const phone = away({ address: ADDRESS }, undefined, true);
+      const hello = `${PINNED_ORIGIN}/api/remote/hello`;
+      const keptOf = async () => {
+        phone.relayTransport.mockClear();
+        await phone.fetch(hello);
+        return phone.relayTransport.mock.calls.map(([{ kept }]) => kept);
+      };
+
+      const [connect, entrance] = await keptOf();
+      expect(connect).toBeDefined();
+      expect(entrance).toBeUndefined();
+      expect((await keptOf())[0]).toBe(connect);
+
+      // Another sign-in shares nothing with the last one.
+      phone.signInAs("grace");
+      const [afterwards] = await keptOf();
+      expect(afterwards).toBeDefined();
+      expect(afterwards).not.toBe(connect);
+    });
+
+    /** What was asked of the computer's own address, looks included. */
+    const dialledHome = (phone: ReturnType<typeof away>) =>
+      phone.directFetch.mock.calls.map(([url]) => new URL(String(url)).pathname);
 
     it("goes to the relay first for the next request, without dialing home again", async () => {
       const phone = away({ address: ADDRESS });
       await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`);
       await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`);
-      expect(phone.directFetch).toHaveBeenCalledTimes(1);
+      expect(dialledHome(phone)).toEqual(["/api/remote/hello", "/health"]);
       expect(phone.relayedFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes to the relay first after a lock and an unlock too", async () => {
+      const hello = `${PINNED_ORIGIN}/api/remote/hello`;
+      const reach = createMobileReachMemory();
+      await away(undefined, undefined, true, reach).fetch(hello);
+
+      const unlocked = away(undefined, undefined, true, reach);
+      expect(await (await unlocked.fetch(hello)).text()).toBe("relayed");
+      expect(dialledHome(unlocked)).toEqual(["/health"]);
+
+      // Signed out meanwhile, nothing may relay it: the computer's own address is tried.
+      const signedOut = away(undefined, undefined, false, reach);
+      await expect(signedOut.fetch(hello)).rejects.toThrow();
+      expect(signedOut.directFetch).toHaveBeenCalledTimes(1);
+      expect(signedOut.relayedFetch).not.toHaveBeenCalled();
+    });
+
+    it("goes home at once after an unlock there, though Connect no longer answers", async () => {
+      const hello = `${PINNED_ORIGIN}/api/remote/hello`;
+      const reach = createMobileReachMemory();
+      await away(undefined, undefined, true, reach).fetch(hello);
+
+      const unlocked = away(undefined, undefined, true, reach);
+      unlocked.relayedFetch.mockImplementation(() => new Promise(() => undefined));
+      unlocked.directFetch.mockImplementation(async () => new Response("home"));
+      expect(await (await unlocked.fetch(hello)).text()).toBe("home");
+      expect(dialledHome(unlocked)).toEqual(["/health", "/api/remote/hello"]);
     });
 
     it("dials home first again once the entrance's address changes", async () => {

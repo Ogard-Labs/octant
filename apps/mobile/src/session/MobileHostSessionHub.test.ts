@@ -277,6 +277,26 @@ describe("MobileHostSessionHub", () => {
     },
   );
 
+  it("says which computer's session ended, by a changed pairing, a removal or the app's lock", () => {
+    const onSessionEnded = vi.fn();
+    const hub = createMobileHostSessionHub({
+      deviceKeyStore: {} as RemoteDeviceKeyStore,
+      onSessionEnded,
+      webBuildVersion: "Octant-mobile/0.1.0",
+    });
+    hub.syncRegistrations([studio, laptop]);
+    hub.syncRegistrations([{ ...studio, label: "Studio renamed" }, laptop]);
+    expect(onSessionEnded).not.toHaveBeenCalled();
+
+    const rePaired = { ...studio, keyId: "new-key" };
+    hub.syncRegistrations([rePaired, laptop]);
+    expect(onSessionEnded.mock.calls).toEqual([[studio.origin]]);
+    hub.syncRegistrations([rePaired]);
+    expect(onSessionEnded.mock.calls).toEqual([[studio.origin], [laptop.origin]]);
+    hub.disconnectAll();
+    expect(onSessionEnded.mock.calls.at(-1)).toEqual([studio.origin]);
+  });
+
   it("reuses a host bridge when only the label changes", () => {
     const hub = createMobileHostSessionHub({
       deviceKeyStore: {} as RemoteDeviceKeyStore,
