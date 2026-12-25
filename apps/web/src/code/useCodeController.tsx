@@ -4063,6 +4063,10 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly shieldModel?: ShieldModelChoice | null;
       readonly coordinatorStarting?: CoordinatorStartingChoice;
       readonly coordinatorStartingByProject?: CoordinatorStartingByProject;
+      readonly coordinatorAutoReview?: boolean;
+      readonly coordinatorAutoReviewByProject?: NonNullable<
+        CodeBootstrap["settings"]["coordinatorAutoReviewByProject"]
+      >;
       readonly coordinatorWorkerListing?: CoordinatorWorkerListing;
       readonly coordinatorWorkerListingByProject?: CoordinatorWorkerListingByProject;
       readonly reviewFlowsByProject?: NonNullable<

@@ -27,6 +27,7 @@ import { TerminalSessionImportRequest } from "./terminalSessions";
 import { LinearIssueContextRequest } from "./linearIssueContext";
 import { BindingReceiptId, BindingRevisionId, ProjectFolderPath, ProjectId } from "./projects";
 import {
+  CoordinatorAutoReviewByProject,
   CoordinatorBounds,
   CoordinatorChoices,
   CoordinatorOpenWorkerLimit,
@@ -1039,6 +1040,13 @@ export const CodeSettings = Schema.Struct({
    */
   coordinatorStartingByProject: Schema.optional(CoordinatorStartingByProject),
   /**
+   * Optional automatic cross-provider review when a non-review coordinator
+   * worker finishes with observed changes or an open PR. Absent is off.
+   */
+  coordinatorAutoReview: Schema.optional(Schema.Boolean),
+  /** Per-Project overrides of {@link coordinatorAutoReview}. */
+  coordinatorAutoReviewByProject: Schema.optional(CoordinatorAutoReviewByProject),
+  /**
    * Settings › Orchestration › Coordinators › Show workers. Absent is off for both the
    * sidebar and the board.
    */
@@ -1508,6 +1516,10 @@ export const CodeCommand = Schema.Union([
     coordinatorStarting: Schema.optional(CoordinatorStartingChoice),
     /** Absent keeps the stored overrides; a present map replaces them. */
     coordinatorStartingByProject: Schema.optional(CoordinatorStartingByProject),
+    /** Absent keeps the stored choice. */
+    coordinatorAutoReview: Schema.optional(Schema.Boolean),
+    /** Absent keeps the stored overrides; a present map replaces them. */
+    coordinatorAutoReviewByProject: Schema.optional(CoordinatorAutoReviewByProject),
     /** Absent keeps the stored choice. */
     coordinatorWorkerListing: Schema.optional(CoordinatorWorkerListing),
     /** Absent keeps the stored overrides; a present map replaces them. */

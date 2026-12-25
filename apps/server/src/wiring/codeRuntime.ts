@@ -4147,6 +4147,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     const coordinatorService = new CoordinatorService({
       stagedStarts: coordinatorStagedStarts,
+      autoReviewWindowId: ROUTINE_HOST_SCOPE_ID,
+      sendEscalationMessage: async ({ fromThreadId, toThreadId, text }) => {
+        await agentMessageService.send({
+          senderThreadId: fromThreadId as never,
+          recipients: [{ threadId: toThreadId as never }],
+          body: text,
+        });
+      },
       linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
       isProjectConversation: (thread) =>
         projectConversationId(persistence.journal, thread.projectId) === thread.id,
@@ -4466,7 +4474,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       const fallback = codeSiblingThreadSource(codeEvidenceForThreads, windowId);
       const coordinatorToolPort: CoordinatorToolPort = {
         levelOf: (threadId) => coordinatorService.levelOf(threadId),
+        isWorkerOfCoordinator: (threadId) => coordinatorService.isWorkerOfCoordinator(threadId),
         start: (input) => coordinatorService.start(input),
+        escalate: (input) => coordinatorService.escalate(input),
       };
       const source =
         deps.hostSiblingThreadsSlot === undefined

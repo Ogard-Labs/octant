@@ -4,6 +4,7 @@ import {
   decodeCodeCommand,
   decodeCodeThread,
   decodeCoordinatorStartInput,
+  decodeCoordinatorWorkerEscalationInput,
   type CodeCommand,
   type CodeCommandResult,
   type CodePlannerWorkProposal,
@@ -12,9 +13,11 @@ import {
   type CodeThreadId,
   type CoordinatorBounds,
   type CoordinatorDoneWhen,
+  type CoordinatorEscalationKind,
   type CoordinatorStartInput,
   type CoordinatorChoices,
   type CoordinatorWorkerChoice,
+  type CoordinatorWorkerEscalationInput,
   type CoordinatorWorkerNotice,
   type CoordinatorWorkerRole,
   type CoordinatorWorkerState,
@@ -32,6 +35,7 @@ import type { PlaybookRun } from "@octant/contracts/playbook";
 import type { ReviewFlow, ReviewFlowsDocument } from "@octant/contracts/review-flows";
 import {
   chooseWorkerModel,
+  coordinatorAutoReviewFor,
   coordinatorChoicesInForce,
   coordinatorDoneWhenKey,
   coordinatorDoneWhenPullRequestKey,
@@ -246,6 +250,17 @@ export interface CoordinatorServicePorts {
   readonly wakes?: CoordinatorWakes;
   /** Durable queue of coordinator starts waiting on `after` prerequisites. */
   readonly stagedStarts?: CoordinatorStagedStarts;
+  /**
+   * Delivers a worker's escalation summary/options to its coordinator through
+   * the ordinary outside-content-marked messaging path.
+   */
+  readonly sendEscalationMessage?: (input: {
+    readonly fromThreadId: string;
+    readonly toThreadId: string;
+    readonly text: string;
+  }) => Promise<void> | void;
+  /** Window scope used when opt-in automatic cross-provider review dispatches a Reviewer worker. */
+  readonly autoReviewWindowId?: WindowId;
   readonly uuid: () => string;
   readonly now: () => number;
   /** Settings' message-wake bounds for a thread no coordinator bounded, read at each wake. */
@@ -295,6 +310,8 @@ interface PendingNotice {
   readonly at: string;
   /** The worker, when the notice's key is not its thread id alone. */
   readonly worker?: string;
+  /** Closed-set escalation reason when `state === "escalated"`. */
+  readonly escalationKind?: CoordinatorEscalationKind;
 }
 
 /** A continued-on-fallback notice sits beside the worker's state notice, never in its place. */
@@ -385,6 +402,7 @@ export class CoordinatorService {
   readonly #inMemoryStaged = new Map<string, QueuedCoordinatorStart>();
   readonly #stagedAlerts = new Map<string, Array<string>>();
   readonly #dispatchingStaged = new Set<string>();
+  readonly #autoReviewedWorkers = new Set<string>();
   /** Guards against overlapping wake starts for the same recipient thread. */
   readonly #waking = new Set<string>();
   #sweeping = false;
@@ -417,6 +435,82 @@ export class CoordinatorService {
 
   isCoordinator(threadId: string): boolean {
     return this.levelOf(threadId) !== undefined;
+  }
+
+  /** Whether this active thread is a worker of an active coordinator. */
+  isWorkerOfCoordinator(threadId: string): boolean {
+    const worker = this.#ports.readThread(threadId);
+    if (worker === undefined || worker.lifecycle === "archived") return false;
+    if (worker.coordinatorThreadId === undefined) return false;
+    const coordinator = this.#ports.readThread(String(worker.coordinatorThreadId));
+    return coordinator !== undefined && this.#readsAsCoordinator(coordinator);
+  }
+
+  /**
+   * Records a worker's structured escalation back to its coordinator. The
+   * coordinator's roster notice carries only the closed-set reason (`kind`)
+   * so the roster never taints the coordinator; the summary and options travel
+   * through the ordinary outside-content-marked messaging channel.
+   */
+  async escalate(input: {
+    readonly callerThreadId: string;
+    readonly fields: Readonly<Record<string, unknown>>;
+  }): Promise<ToolAnswer> {
+    let call: CoordinatorWorkerEscalationInput;
+    try {
+      call = decodeCoordinatorWorkerEscalationInput(input.fields);
+    } catch {
+      return refusedAnswer("policy", "The escalation input is invalid or over its bounds.");
+    }
+    const worker = this.#ports.readThread(input.callerThreadId);
+    if (
+      worker === undefined ||
+      worker.lifecycle === "archived" ||
+      worker.coordinatorThreadId === undefined
+    ) {
+      return refusedAnswer("unauthorized", "Only a worker thread may escalate to its coordinator.");
+    }
+    const coordinatorId = String(worker.coordinatorThreadId);
+    const coordinator = this.#ports.readThread(coordinatorId);
+    if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) {
+      return refusedAnswer("unauthorized", "This worker's coordinator is no longer active.");
+    }
+    const lines = [
+      `[Worker escalation · ${call.kind}]`,
+      call.summary,
+      ...(call.options === undefined || call.options.length === 0
+        ? []
+        : ["Options:", ...call.options.map((option, index) => `${String(index + 1)}. ${option}`)]),
+    ];
+    if (this.#ports.sendEscalationMessage !== undefined) {
+      await this.#ports.sendEscalationMessage({
+        fromThreadId: String(worker.id),
+        toThreadId: coordinatorId,
+        text: lines.join("\n"),
+      });
+    }
+    const at = new Date(this.#ports.now()).toISOString();
+    const pending = this.#notices.get(coordinatorId) ?? new Map<string, PendingNotice>();
+    const notice: PendingNotice = {
+      state: "escalated",
+      at,
+      worker: String(worker.id),
+      escalationKind: call.kind,
+    };
+    pending.set(String(worker.id), notice);
+    this.#notices.set(coordinatorId, pending);
+    const hop = this.#hopFrom(String(worker.id));
+    await this.#maybeWake(coordinatorId, String(worker.id), hop, { kind: "notice", notice }).catch(
+      (error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error),
+    );
+    return {
+      result: {
+        status: "escalated",
+        coordinatorReference: `${coordinatorId}@${String(coordinator.projectId)}`,
+        kind: call.kind,
+      },
+      isError: false,
+    };
   }
 
   /**
@@ -1402,11 +1496,18 @@ export class CoordinatorService {
     const linked = this.#ports.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(threadId);
     this.#notices.delete(threadId);
-    const changes = [...(notices?.entries() ?? [])].map(([key, notice]) =>
-      notice.state === "continued-on-fallback"
-        ? `- ${notice.worker ?? key}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`
-        : `- ${key}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state} at ${notice.at}`,
-    );
+    const changes = [...(notices?.entries() ?? [])].map(([key, notice]) => {
+      const workerKey = notice.worker ?? key;
+      const evidence = formatCoordinatorEvidenceFacts(evidenceById?.get(workerKey));
+      if (notice.state === "continued-on-fallback") {
+        return `- ${workerKey}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`;
+      }
+      if (notice.state === "escalated") {
+        const reason = notice.escalationKind === undefined ? "" : ` (${notice.escalationKind})`;
+        return `- ${workerKey}@${String(coordinator.projectId)} escalated${reason}${evidence} at ${notice.at}`;
+      }
+      return `- ${workerKey}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state}${evidence} at ${notice.at}`;
+    });
     const staged = this.#openStagedFor(threadId);
     const stagedRows =
       staged.length === 0
@@ -1618,6 +1719,11 @@ export class CoordinatorService {
         this.#notices.set(String(coordinator.id), pending);
         const hop = this.#hopFrom(key);
         if (noticed === undefined || hop < noticed.hop) noticed = { worker: key, hop };
+        if (next === "idle" || next === "done") {
+          await this.#maybeStartAutoReview(coordinator, worker).catch((error: unknown) =>
+            this.#ports.onError?.("Automatic worker review could not start.", error),
+          );
+        }
       }
       const linked = this.#idle(coordinator)
         ? await this.#ports.linkedWorkers?.()?.refresh(String(coordinator.id))
@@ -2525,6 +2631,56 @@ export class CoordinatorService {
     const hostTurn = this.#ports.counts.hostTurn(threadId);
     if (hostTurn === undefined) return 0;
     return this.#ports.latestTurnId(threadId) === hostTurn.operationId ? hostTurn.hop + 1 : 0;
+  }
+
+  async #maybeStartAutoReview(coordinator: CodeThread, worker: CodeThread): Promise<void> {
+    if (this.#ports.autoReviewWindowId === undefined) return;
+    const workerId = String(worker.id);
+    if (this.#autoReviewedWorkers.has(workerId)) return;
+    if (worker.coordinatorChoice?.role === "slow") return;
+    if (worker.lifecycle !== "active") return;
+    const settings = this.#ports.readSettings();
+    const projectId = String(coordinator.projectId);
+    if (
+      !coordinatorAutoReviewFor({
+        settings: settings?.coordinatorAutoReview,
+        overrides: settings?.coordinatorAutoReviewByProject,
+        projectId,
+      })
+    ) {
+      return;
+    }
+    if (
+      coordinatorStartingFor({
+        settings: settings?.coordinatorStarting,
+        overrides: settings?.coordinatorStartingByProject,
+        projectId,
+      }) !== "start-without-asking"
+    ) {
+      return;
+    }
+    const evidence = this.#ports.threadEvidence?.([worker])?.get(workerId);
+    const hasChanges =
+      (evidence?.changedFiles ?? 0) > 0 ||
+      evidence?.pullRequest?.state === "open" ||
+      evidence?.pullRequest?.state === "draft";
+    if (!hasChanges) return;
+    this.#autoReviewedWorkers.add(workerId);
+    const reference = `${workerId}@${projectId}`;
+    const title = `Review: ${worker.title}`.slice(0, 80);
+    await this.start({
+      callerThreadId: String(coordinator.id),
+      windowId: this.#ports.autoReviewWindowId,
+      fields: {
+        operation: "start",
+        title,
+        prompt: `Review the changes made by worker ${reference} (${worker.deliveryTarget.branchIntent}). Check correctness, edge cases, tests, and report clear findings back to the coordinator.`,
+        task: "review",
+        size: "normal",
+        reviews: reference,
+      },
+      profileAllowsStart: true,
+    });
   }
 
   #openStagedAll(): ReadonlyArray<QueuedCoordinatorStart> {

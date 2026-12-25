@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  coordinatorAutoReviewFor,
   coordinatorNoticeFor,
   coordinatorStartingFor,
   decideCoordinatorRole,
@@ -417,5 +418,49 @@ describe("the threads tool for a coordinator", () => {
       threadsToolOperations({ ...code, coordinatorLevel: "plan", profileAllowsStart: true }),
     ).toEqual(["help", "list", "read", "wait"]);
     expect(threadsToolOperations({ ...code, profileAllowsStart: true })).not.toContain("start");
+  });
+
+  it("lets a Project's own auto-review choice win over Settings and defaults to off", () => {
+    expect(
+      coordinatorAutoReviewFor({ settings: undefined, overrides: undefined, projectId: "p" }),
+    ).toBe(false);
+    expect(
+      coordinatorAutoReviewFor({
+        settings: false,
+        overrides: { p: true } as never,
+        projectId: "p",
+      }),
+    ).toBe(true);
+    expect(
+      coordinatorAutoReviewFor({
+        settings: true,
+        overrides: { p: false } as never,
+        projectId: "p",
+      }),
+    ).toBe(false);
+  });
+
+  it("offers escalate only to a Code worker thread outside Plan", () => {
+    expect(
+      threadsToolOperations({
+        ...code,
+        posture: "auto-accept-edits",
+        workerOfCoordinator: true,
+      }),
+    ).toContain("escalate");
+    expect(
+      threadsToolOperations({
+        ...code,
+        posture: "plan",
+        workerOfCoordinator: true,
+      }),
+    ).not.toContain("escalate");
+    expect(
+      threadsToolOperations({
+        ...code,
+        posture: "auto-accept-edits",
+        workerOfCoordinator: false,
+      }),
+    ).not.toContain("escalate");
   });
 });

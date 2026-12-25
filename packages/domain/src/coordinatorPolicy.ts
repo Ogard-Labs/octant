@@ -4,6 +4,7 @@ import {
   DEFAULT_COORDINATOR_STARTS_PER_HOUR,
   DEFAULT_COORDINATOR_WAKES_PER_HOUR,
   MAX_COORDINATORS_PER_PROJECT,
+  type CoordinatorAutoReviewByProject,
   type CoordinatorBounds,
   type CoordinatorStartRefuseReason,
   type CoordinatorStartingByProject,
@@ -143,6 +144,16 @@ export function coordinatorStartingFor(input: {
 }): CoordinatorStartingChoice {
   const override = input.overrides?.[input.projectId as keyof CoordinatorStartingByProject];
   return override ?? input.settings ?? "start-without-asking";
+}
+
+/** Whether automatic cross-provider worker review applies in a Project: override, else Settings, else off. */
+export function coordinatorAutoReviewFor(input: {
+  readonly settings: boolean | undefined;
+  readonly overrides: CoordinatorAutoReviewByProject | undefined;
+  readonly projectId: string;
+}): boolean {
+  const override = input.overrides?.[input.projectId as keyof CoordinatorAutoReviewByProject];
+  return override ?? input.settings ?? false;
 }
 
 export type WorkerLevel = Exclude<ProviderExecutionPolicy, "plan">;

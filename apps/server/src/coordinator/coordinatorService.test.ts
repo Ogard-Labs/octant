@@ -1754,4 +1754,88 @@ describe("coordinator playbook runs", () => {
     expect(h.hostTurns.some((turn) => turn.threadId === COORDINATOR)).toBe(true);
     expect(h.service.contextFor(COORDINATOR)).toContain("blocked:");
   });
+
+  it("lets a worker escalate back to its coordinator without leaking summary text into the untainted roster", async () => {
+    const delivered: Array<{ fromThreadId: string; toThreadId: string; text: string }> = [];
+    const h = harness(false, {
+      sendEscalationMessage: (message) => {
+        delivered.push(message);
+      },
+      threadEvidence: () => new Map([[WORKER, { changedFiles: 2, insertions: 20, deletions: 4 }]]),
+    });
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    expect(h.service.isWorkerOfCoordinator(WORKER)).toBe(true);
+    expect(h.service.isWorkerOfCoordinator(COORDINATOR)).toBe(false);
+
+    const answer = await h.service.escalate({
+      callerThreadId: WORKER,
+      fields: {
+        operation: "escalate",
+        kind: "needs-decision",
+        summary: "API contract conflict between v1 and v2 schema.",
+        options: ["Keep v1 backward compatible", "Bump to v2"],
+      },
+    });
+    expect(answer.isError).toBe(false);
+    expect(answer.result).toMatchObject({
+      status: "escalated",
+      coordinatorReference: `${COORDINATOR}@${PROJECT}`,
+      kind: "needs-decision",
+    });
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]?.text).toContain("API contract conflict");
+    expect(delivered[0]?.text).toContain("1. Keep v1 backward compatible");
+    // Wakes the coordinator and carries closed-set notice + host evidence without agent summary text.
+    expect(h.hostTurns.some((turn) => turn.threadId === COORDINATOR)).toBe(true);
+    const roster = h.service.contextFor(COORDINATOR);
+    expect(roster).toContain(
+      `- ${WORKER}@${PROJECT} escalated (needs-decision), 2 files +20/-4 at ${now}`,
+    );
+    expect(roster).not.toContain("API contract conflict");
+  });
+
+  it("refuses escalate from non-worker threads", async () => {
+    const h = harness();
+    const answer = await h.service.escalate({
+      callerThreadId: COORDINATOR,
+      fields: {
+        operation: "escalate",
+        kind: "blocked",
+        summary: "Cannot escalate self.",
+      },
+    });
+    expect(answer.isError).toBe(true);
+    expect(answer.result).toMatchObject({ status: "refused", reason: "unauthorized" });
+  });
+
+  it("automatically starts a review worker when opt-in coordinatorAutoReview is enabled and the worker has changes", async () => {
+    const h = harness(false, {
+      autoReviewWindowId: windowId,
+      threadEvidence: () => new Map([[WORKER, { changedFiles: 2, insertions: 15, deletions: 3 }]]),
+    });
+    h.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorAutoReview: true,
+    } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+    await h.service.sweep();
+    expect(h.executed).toHaveLength(0);
+
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+    const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+    expect(created).toBeDefined();
+    if (created?.command.kind === "create-managed-code-thread") {
+      expect(created.command.title).toMatch(/^Review:/);
+    }
+
+    // Never auto-reviews the same worker a second time.
+    const countAfterFirst = h.executed.length;
+    h.states.set(WORKER, "working");
+    await h.service.sweep();
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+    expect(h.executed.length).toBe(countAfterFirst);
+  });
 });

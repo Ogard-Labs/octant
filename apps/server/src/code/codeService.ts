@@ -4862,6 +4862,18 @@ export class CodeService {
             coordinatorStartingByProject:
               command.coordinatorStartingByProject ?? current.coordinatorStartingByProject,
           }),
+      ...((command.coordinatorAutoReview ?? current.coordinatorAutoReview) === undefined
+        ? {}
+        : {
+            coordinatorAutoReview: command.coordinatorAutoReview ?? current.coordinatorAutoReview,
+          }),
+      ...((command.coordinatorAutoReviewByProject ?? current.coordinatorAutoReviewByProject) ===
+      undefined
+        ? {}
+        : {
+            coordinatorAutoReviewByProject:
+              command.coordinatorAutoReviewByProject ?? current.coordinatorAutoReviewByProject,
+          }),
       ...((command.coordinatorWorkerListing ?? current.coordinatorWorkerListing) === undefined
         ? {}
         : {
