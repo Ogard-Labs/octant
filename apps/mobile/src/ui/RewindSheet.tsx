@@ -205,25 +205,25 @@ export function RewindSheet(props: RewindSheetProps) {
                     and {files.total - files.threadPaths.length - files.otherPaths.length} more
                   </Text>
                 ) : null}
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: wholeFolder }}
-                  disabled={props.busy}
-                  onPress={() => setWholeFolder(!wholeFolder)}
-                  style={[styles.scope, wholeFolder ? styles.scopeOn : null]}
-                  testID="mobile-rewind-folder"
-                >
-                  <Text style={[styles.scopeLabel, wholeFolder ? styles.scopeLabelOn : null]}>
-                    Restore the whole folder
-                  </Text>
-                </Pressable>
-                <Text style={styles.meta}>
-                  {wholeFolder
-                    ? "This also overwrites your edits and work from other threads."
-                    : "Your later edits, other threads’ work and files Octant can’t verify stay as they are."}
-                </Text>
               </>
             ) : null}
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: wholeFolder }}
+              disabled={props.busy}
+              onPress={() => setWholeFolder(!wholeFolder)}
+              style={[styles.scope, wholeFolder ? styles.scopeOn : null]}
+              testID="mobile-rewind-folder"
+            >
+              <Text style={[styles.scopeLabel, wholeFolder ? styles.scopeLabelOn : null]}>
+                Restore the whole folder
+              </Text>
+            </Pressable>
+            <Text style={styles.meta}>
+              {wholeFolder
+                ? "This also overwrites your edits and work from other threads."
+                : "Your later edits, other threads’ work and files Octant can’t verify stay as they are."}
+            </Text>
             <Text style={styles.meta}>{MOBILE_COPY.rewindUndoNote}</Text>
           </>
         ) : (

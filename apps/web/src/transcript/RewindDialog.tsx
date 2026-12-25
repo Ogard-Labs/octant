@@ -161,21 +161,21 @@ export function RewindDialog(props: RewindDialogProps) {
                   ))}
                 </ul>
                 {hidden > 0 ? <p className="oct-meta">and {hidden} more</p> : null}
-                <label className="rewind-dialog__folder oct-row-detail">
-                  <OctantCheckbox
-                    checked={wholeFolder}
-                    disabled={props.busy}
-                    onChange={(event) => setWholeFolder(event.target.checked)}
-                  />
-                  Restore the whole folder
-                </label>
-                <p className="oct-meta">
-                  {wholeFolder
-                    ? "This also overwrites your edits and work from other threads."
-                    : "Your later edits, other threads’ work and files Octant can’t verify stay as they are."}
-                </p>
               </>
             ) : null}
+            <label className="rewind-dialog__folder oct-row-detail">
+              <OctantCheckbox
+                checked={wholeFolder}
+                disabled={props.busy}
+                onChange={(event) => setWholeFolder(event.target.checked)}
+              />
+              Restore the whole folder
+            </label>
+            <p className="oct-meta">
+              {wholeFolder
+                ? "This also overwrites your edits and work from other threads."
+                : "Your later edits, other threads’ work and files Octant can’t verify stay as they are."}
+            </p>
             <p className="oct-meta">Undo restore stays offered afterwards.</p>
           </>
         ) : (

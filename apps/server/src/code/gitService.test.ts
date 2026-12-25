@@ -340,6 +340,51 @@ describe("GitService", () => {
     expect(maximumActive).toBe(1);
   });
 
+  it("serializes stage and rewind across Project ids on one root without blocking another root", async () => {
+    const observation = readyObservation();
+    const mutation = {
+      ...mutationPort(),
+      localCheckoutRoot: (root: string) => (root === "/alias" ? "/repo" : root),
+    };
+    const observe = vi.fn(async (checkoutRoot: string) => ({ ...observation, checkoutRoot }));
+    const service = new GitService({ observe }, mutation);
+    const otherProject = new GitService({ observe }, mutation);
+    const held = Promise.withResolvers<void>();
+    mutation.restoreWorkingTree.mockImplementationOnce(async () => {
+      await held.promise;
+      return { status: "applied" };
+    });
+    const restore = service.restoreCheckpoint({
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      snapshot: { index: "a".repeat(40), worktree: "b".repeat(40) },
+      rewind: { current: () => true, paths: "folder" },
+    });
+    const stage = (checkoutRoot: string) =>
+      otherProject.stage({
+        checkoutId: "checkout-2",
+        checkoutRoot,
+        expectedStateToken: observation.stateToken,
+        paths: ["file.txt"],
+      });
+    try {
+      await vi.waitFor(() => expect(mutation.restoreWorkingTree).toHaveBeenCalledOnce());
+      const waiting = stage("/alias");
+      await expect(stage("/other")).resolves.toMatchObject({ status: "applied" });
+      expect(mutation.stage).toHaveBeenCalledOnce();
+      expect(mutation.stage).toHaveBeenCalledWith(
+        expect.objectContaining({ checkoutRoot: "/other" }),
+        undefined,
+      );
+      held.resolve();
+      await expect(waiting).resolves.toMatchObject({ status: "applied" });
+      expect(mutation.stage).toHaveBeenCalledTimes(2);
+    } finally {
+      held.resolve();
+      await restore;
+    }
+  });
+
   it("a turn starts before its scratch index is removed, and the checkout's next Git work waits for the removal", async () => {
     const mutation = mutationPort();
     let finishRemoval: (() => void) | undefined;

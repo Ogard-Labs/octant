@@ -14,6 +14,38 @@ describe("composerAfterRewind", () => {
 });
 
 describe("Rewind file selection", () => {
+  it("keeps the folder opt-in available when every changed path matches", async () => {
+    const user = userEvent.setup();
+    const onRewind = vi.fn();
+    render(
+      <RewindDialog
+        open
+        busy={false}
+        onClose={vi.fn()}
+        onRewind={onRewind}
+        removedTurns={1}
+        files={{
+          kind: "changes",
+          previewOperationId: "preview" as never,
+          total: 1,
+          threadPaths: ["mine.ts"],
+          otherPaths: [],
+        }}
+      />,
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByText(/Other edits/)).toBeNull();
+    const checkbox = dialog.getByRole("checkbox", { name: "Restore the whole folder" });
+    expect(checkbox).not.toBeChecked();
+    const confirm = dialog.getByRole("button", { name: "Rewind and restore files" });
+    await user.click(confirm);
+    expect(onRewind).toHaveBeenLastCalledWith("both", "thread");
+    await user.click(checkbox);
+    expect(dialog.getByText(/also overwrites/)).toBeVisible();
+    await user.click(confirm);
+    expect(onRewind).toHaveBeenLastCalledWith("both", "folder");
+  });
+
   it.each([true, false])(
     "only offers the whole folder after an explicit choice (matching files %s)",
     async (matches) => {

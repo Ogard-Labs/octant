@@ -11,7 +11,6 @@ import type { GitService } from "./gitService";
 import { turnChangedFiles } from "./codeTurnChangedFiles";
 
 type Trees = Pick<GitTreeSnapshot, "worktree" | "index">;
-type PathSupport = { readonly unsupportedPaths?: ReadonlySet<string> };
 type Preview = Extract<CodeOperationResult, { kind: "rewind-preview" }>["files"];
 
 export function rewindStateToken(
@@ -46,17 +45,14 @@ export async function previewRewindFiles(input: {
   readonly checkoutId: CodeCheckoutId;
   readonly checkpoint: CodeCheckpoint;
   readonly removed: ReadonlyArray<CodeConversationTurn>;
-  readonly current: Awaited<ReturnType<GitService["changesSince"]>> & PathSupport;
+  readonly current: Awaited<ReturnType<GitService["changesSince"]>>;
   readonly compare: GitService["readTreeChanges"];
 }): Promise<Preview> {
   const { current, checkpoint, checkoutId, removed } = input;
   const unavailable = { kind: "unavailable", reason: "unreadable" } as const;
   if (current.status !== "ready" || !current.snapshot) return unavailable;
   const now = current.snapshot;
-  const compare = (
-    from: string,
-    to: string,
-  ): Promise<Awaited<ReturnType<GitService["readTreeChanges"]>> & PathSupport> =>
+  const compare = (from: string, to: string) =>
     input.compare({ checkoutRoot: input.checkoutRoot, from, to });
   const excluded = new Set(current.unsupportedPaths);
   const changes = new Map(current.changes.map((change) => [change.path, change]));

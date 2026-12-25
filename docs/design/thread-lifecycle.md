@@ -540,9 +540,11 @@ revision. Forgetting retires the marker and leaves it readable.
   threads’ changes and files the host cannot match. A checkout change alone
   never selects a file. The host must also confirm a matching file-change
   event from the turn and the same file version at its end.
-  **Restore the whole folder** starts off and explicitly warns
-  that it also replaces other work. An empty selection never expands to the
-  folder. Conversation only remains available. A runtime
+  Symlinks and other paths that cannot be restored individually
+  stay in **Other edits**. **Restore the whole folder** is available even when
+  every file matches. It starts off and explicitly warns that it also replaces
+  other work. An empty selection never expands to the folder. Conversation
+  only remains available. A runtime
   that copies its session at an anchor is promised a copy only when the last
   kept turn journaled one ([native session anchors](provider-sessions.md#native-session-anchors)).
   Nothing changes until they answer.

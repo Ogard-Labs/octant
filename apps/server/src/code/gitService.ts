@@ -92,6 +92,7 @@ export type GitCapturedChangesResult = GitTreeChangesResult & {
 };
 
 interface MutationPort {
+  localCheckoutRoot?: GitMutationPort["localCheckoutRoot"];
   applyHunks?: GitMutationPort["applyHunks"];
   stage(
     input: Parameters<GitMutationPort["stage"]>[0],
@@ -205,7 +206,9 @@ export class GitService {
     input: Parameters<GitMutationPort["applyHunks"]>[0],
     signal?: AbortSignal,
   ) {
-    return this.#serialized(checkoutId, async () => this.#mutation.applyHunks?.(input, signal));
+    return this.#serialized({ checkoutId, checkoutRoot: input.checkoutRoot }, async () =>
+      this.#mutation.applyHunks?.(input, signal),
+    );
   }
 
   get supportsCapturedDiff(): boolean {
@@ -216,6 +219,7 @@ export class GitService {
   }
   readonly #observation: ObservationPort;
   readonly #mutation: MutationPort;
+  static readonly #localQueues = new Map<string, Promise<void>>();
   readonly #queues = new Map<string, Promise<void>>();
   readonly #inFlightObservations = new Map<
     string,
@@ -326,7 +330,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitHunkComparison | { readonly status: "unavailable" }> {
-    return this.#serialized(input.checkoutId, () => this.#hunks(input, signal));
+    return this.#serialized(input, () => this.#hunks(input, signal));
   }
 
   applyHunks(
@@ -343,7 +347,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitMutationResult | { readonly status: "unavailable" }> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       if (input.executionPolicy === "plan") return { status: "rejected", reason: "read-only" };
       if (
         input.scope !== (input.action === "unstage" ? "staged" : "unstaged") ||
@@ -453,7 +457,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.changedPaths.length > 0) return { status: "rejected", reason: "dirty-checkout" };
@@ -480,7 +484,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -514,7 +518,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -556,7 +560,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -594,7 +598,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -650,7 +654,7 @@ export class GitService {
     // index's removal: the caller is answered first, and the checkout's queue
     // stays held until the removal ends, so no other Git work runs beside it.
     return new Promise<GitCheckpointResult>((resolve, reject) => {
-      this.#serialized(input.checkoutId, async () => {
+      this.#serialized(input, async () => {
         const captured =
           this.#mutation.captureWorkingTree === undefined
             ? {
@@ -728,7 +732,7 @@ export class GitService {
     if (resolvedPolicy() === "plan") return Promise.resolve({ status: "unavailable" });
     if (input.includeDiff === true && signal?.aborted === true)
       return Promise.resolve({ status: "unavailable" });
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const executionPolicy = resolvedPolicy();
       if (executionPolicy === "plan") return { status: "unavailable" as const };
       if (
@@ -822,7 +826,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult & { readonly undo?: CodeCheckpoint }> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
@@ -909,7 +913,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -949,7 +953,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       // The state token a switch is consented against is the full untracked
       // listing: a file added inside an untracked directory after the preview
       // must not pass this check.
@@ -1021,7 +1025,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
@@ -1090,7 +1094,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       if (input.authority !== "approved" && input.authority !== "full-access")
         return { status: "rejected", reason: "approval-required" };
       const current = await this.#ready(input.checkoutRoot, signal);
@@ -1156,21 +1160,30 @@ export class GitService {
     return result.status === "ready" && result.checkoutRoot === root ? result : undefined;
   }
 
-  #serialized<T>(checkoutId: string, operation: () => Promise<T>): Promise<T> {
-    if (!checkoutId) return Promise.reject(new Error("Checkout identity is required."));
-    const previous = this.#queues.get(checkoutId) ?? Promise.resolve();
+  #serialized<T>(
+    { checkoutId, checkoutRoot }: { readonly checkoutId: string; readonly checkoutRoot: string },
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    if (!checkoutId || !checkoutRoot)
+      return Promise.reject(new Error("Checkout identity is required."));
+    // Two Projects and even different local Git services can share one index.
+    // Server paths belong to that service alone and never resolve on this host.
+    const local = this.#mutation.localCheckoutRoot?.(checkoutRoot);
+    const queues = local === undefined ? this.#queues : GitService.#localQueues;
+    const root = local ?? checkoutRoot;
+    const previous = queues.get(root) ?? Promise.resolve();
     let release!: () => void;
     const tail = new Promise<void>((resolve) => {
       release = resolve;
     });
     const queued = previous.catch(() => undefined).then(() => tail);
-    this.#queues.set(checkoutId, queued);
+    queues.set(root, queued);
     return previous
       .catch(() => undefined)
       .then(operation)
       .finally(() => {
         release();
-        if (this.#queues.get(checkoutId) === queued) this.#queues.delete(checkoutId);
+        if (queues.get(root) === queued) queues.delete(root);
       });
   }
 }

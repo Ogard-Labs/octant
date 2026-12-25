@@ -973,6 +973,26 @@ esac
     ).toEqual({ status: "ready", changes: [] });
   });
 
+  it("lists symlinks, gitlinks and file to directory changes but excludes them from selective restore", async () => {
+    const checkoutRoot = createRepository();
+    const commit = gitOutput(checkoutRoot, "rev-parse", "HEAD").trim();
+    const blob = gitOutput(checkoutRoot, "rev-parse", "HEAD:README.md").trim();
+    git(checkoutRoot, "update-index", "--add", "--cacheinfo", "120000", blob, "old-link");
+    const from = gitOutput(checkoutRoot, "write-tree").trim();
+    git(checkoutRoot, "update-index", "--force-remove", "old-link", "README.md");
+    git(checkoutRoot, "update-index", "--add", "--cacheinfo", "120000", blob, "new-link");
+    git(checkoutRoot, "update-index", "--add", "--cacheinfo", "160000", commit, "module");
+    git(checkoutRoot, "update-index", "--add", "--cacheinfo", "100644", blob, "README.md/child");
+    git(checkoutRoot, "update-index", "--add", "--cacheinfo", "100755", blob, "script");
+    const to = gitOutput(checkoutRoot, "write-tree").trim();
+    const port = new GitObservationPort(confinedOptions());
+    const result = await port.readTreeChanges({ checkoutRoot, from, to });
+    if (result.status !== "ready") throw new Error("Expected tree comparison");
+    const unsupported = ["README.md", "README.md/child", "module", "new-link", "old-link"];
+    expect(result.changes.map((file) => file.path).sort()).toEqual([...unsupported, "script"]);
+    expect(result.unsupportedPaths).toEqual(new Set(unsupported));
+  });
+
   it("leaves out the files a merge from upstream brought in and keeps the agent's own commit", async () => {
     const upstream = createRepository();
     const work = join(temporaryDirectory(), "work");

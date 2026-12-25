@@ -17,7 +17,7 @@ vi.mock("../../design-system", async () => ({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-it("shows the two file groups on a phone and resets whole folder when the scope changes", async () => {
+it.each([true, false])("keeps the folder opt-in with other edits %s", async (otherEdits) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -36,10 +36,10 @@ it("shows the two file groups on a phone and resets whole folder when the scope 
             onRewind,
             files: {
               kind: "changes",
-              total: 2,
+              total: otherEdits ? 2 : 1,
               previewOperationId: "preview" as never,
               threadPaths: ["mine.ts"],
-              otherPaths: ["theirs.ts"],
+              otherPaths: otherEdits ? ["theirs.ts"] : [],
             },
           }),
         }),
@@ -50,11 +50,13 @@ it("shows the two file groups on a phone and resets whole folder when the scope 
       await act(async () => control.click());
     };
     expect(host.textContent).toContain("Changed during this thread’s turns · Restoremine.ts");
-    expect(host.textContent).toContain("Other edits · Keeptheirs.ts");
+    if (otherEdits) expect(host.textContent).toContain("Other edits · Keeptheirs.ts");
+    else expect(host.textContent).not.toContain("Other edits");
     await click("confirm");
     expect(onRewind).toHaveBeenLastCalledWith("both", "thread");
     await click("folder");
-    expect(host.textContent).toContain("Other edits · Restoretheirs.ts");
+    if (otherEdits) expect(host.textContent).toContain("Other edits · Restoretheirs.ts");
+    expect(host.textContent).toContain("also overwrites");
     await click("confirm");
     expect(onRewind).toHaveBeenLastCalledWith("both", "folder");
     await click("scope-files");
