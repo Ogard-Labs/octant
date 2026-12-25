@@ -273,6 +273,7 @@ function harness(
 
   return {
     service,
+    options,
     readThreads: options.readThreads,
     journal,
     projection,
@@ -870,5 +871,30 @@ describe("WorkCoordinatorService", () => {
     });
     expect(confirmedOtherModel).toMatchObject({ status: "confirmed" });
     expect(h.createdCommands[1]?.command.modelOptionValues).toBeUndefined();
+  });
+
+  it("recognizes a bound Work Project conversation as an active coordinator without consuming designation", async () => {
+    const h = harness({ coordinatorAccess: "ask-first" });
+    const service = new WorkCoordinatorService({
+      ...h.options,
+      isProjectConversation: (thread) => String(thread.id) === String(ids.coordinator),
+    });
+    expect(service.isCoordinator(String(ids.coordinator))).toBe(true);
+    expect(service.designatedThreadIds()).toContain(ids.coordinator);
+    const context = service.contextFor(String(ids.coordinator));
+    expect(context).toContain("This is the lasting Work Project conversation.");
+
+    const proposed = await service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Draft vendor checklist",
+        prompt: "Prepare the vendor review checklist.",
+      },
+    });
+    expect(proposed.isError).toBe(false);
+    expect(proposed.result).toMatchObject({ status: "proposed" });
   });
 });

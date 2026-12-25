@@ -99,6 +99,7 @@ import {
 import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
 
 const RemoteHarnessQuestions = lazy(() => import("./RemoteHarnessQuestions"));
+const RemoteCoordinatorPlaybooksPanel = lazy(() => import("../code/CoordinatorPlaybooksPanel"));
 
 const RemoteDesktopPane = lazy(async () => ({
   default: (await import("../desktop/DesktopPane")).DesktopPane,
@@ -1254,6 +1255,7 @@ function RemoteCodeConversation(
     : undefined;
   const canOpenTerminal = props.actsAsHostPerson && !threadReadOnly;
   const [tool, setTool] = useState<RemoteThreadTool>();
+  const [playbooksOpen, setPlaybooksOpen] = useState(false);
   const activeTool =
     (!showGit && (tool === "review" || tool === "pull-request")) ||
     (tool === "vitals" && serverResources === undefined) ||
@@ -1427,8 +1429,37 @@ function RemoteCodeConversation(
                 </OctantButton>
               ) : null,
             )}
+            {activeThread.coordinator === true &&
+            props.actsAsHostPerson &&
+            !threadReadOnly &&
+            props.clients.playbooks !== undefined ? (
+              <OctantButton
+                aria-expanded={playbooksOpen}
+                onClick={() => setPlaybooksOpen(true)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Playbooks
+              </OctantButton>
+            ) : null}
           </div>
         )}
+        {playbooksOpen &&
+        activeThread?.coordinator === true &&
+        props.actsAsHostPerson &&
+        !threadReadOnly &&
+        props.clients.playbooks !== undefined ? (
+          <Suspense fallback={null}>
+            <RemoteCoordinatorPlaybooksPanel
+              client={props.clients.playbooks}
+              coordinatorThreadId={String(activeThread.id)}
+              onClose={() => setPlaybooksOpen(false)}
+              serverUrl=""
+              windowCapability=""
+            />
+          </Suspense>
+        ) : null}
         <div
           className="remote-code-thread"
           data-tool={activeTool === undefined ? "closed" : "open"}

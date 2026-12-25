@@ -2164,6 +2164,23 @@ function renderCodeTab(
             expectedVersion: worker.version,
           });
         }}
+        brief={{
+          startingLabel:
+            (codeController.bootstrap?.settings.coordinatorStartingByProject?.[project.id] ??
+              codeController.bootstrap?.settings.coordinatorStarting ??
+              "start-without-asking") === "propose-for-approval"
+              ? "Propose for approval"
+              : "Start without asking",
+          autoReviewLabel:
+            (codeController.bootstrap?.settings.coordinatorAutoReviewByProject?.[project.id] ??
+            codeController.bootstrap?.settings.coordinatorAutoReview ??
+            false)
+              ? "On (cross-provider Reviewer)"
+              : "Off",
+          ...(props.onOpenSettings === undefined
+            ? {}
+            : { onOpenSettings: () => props.onOpenSettings?.("orchestration") }),
+        }}
       />
     ) : undefined;
   const content = (

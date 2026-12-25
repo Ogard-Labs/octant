@@ -5,6 +5,8 @@ import {
   pageOfArchivedThreads,
 } from "../archivedThreadsPage";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
+import type { Journal } from "../persistence/journal";
+import { workProjectConversationId } from "./workProjectConversationBinding";
 import {
   ActorId,
   CorrelationId,
@@ -13,6 +15,9 @@ import {
   UtcTimestamp,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
+  decodeWorkThreadId,
+  WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
+  WORK_PROJECT_CONVERSATION_BOUND_EVENT,
   GlobalSequence,
   decodeThreadWorkingDirectory,
   decodeWorkThreadCommand,
@@ -243,6 +248,8 @@ export interface WorkThreadServiceDependencies {
       }) => void;
       /** One journal unit; a creation with an inherited mark needs it. */
       readonly transaction?: <A>(body: () => A) => A;
+      /** Aggregate replay; Work Project conversation bindings read it. */
+      readonly replayAggregate?: Journal["replayAggregate"];
     };
   };
   readonly projects: {
@@ -795,6 +802,7 @@ export class WorkThreadService {
         );
       const runtime = await this.#runtimeRows(threads, "bootstrap");
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
+      const projectConversationIds = this.#visibleProjectConversationIds(threads);
       const activity = this.#visibleActivity(threads, runtime);
       return decodeWorkThreadBootstrap({
         threads,
@@ -802,6 +810,7 @@ export class WorkThreadService {
         ...(activity === undefined ? {} : { activity }),
         settings: this.#currentSettings(),
         ...(coordinatorThreadIds === undefined ? {} : { coordinatorThreadIds }),
+        ...(projectConversationIds === undefined ? {} : { projectConversationIds }),
       });
     } catch (error) {
       throw this.#mapFailure(error);
@@ -919,7 +928,8 @@ export class WorkThreadService {
     threads: ReadonlyArray<WorkThread>,
   ): ReadonlyArray<WorkThreadId> | undefined {
     const raw = this.#coordinatorThreadIds?.();
-    if (raw === undefined || raw.length === 0) return raw;
+    const conversations = this.#visibleProjectConversationIds(threads) ?? [];
+    if ((raw === undefined || raw.length === 0) && conversations.length === 0) return raw;
     const listed = new Set(
       threads
         .filter(
@@ -927,7 +937,37 @@ export class WorkThreadService {
         )
         .map((thread) => String(thread.id)),
     );
-    return raw.filter((id) => listed.has(String(id)));
+    const merged = new Set<string>();
+    const ids: WorkThreadId[] = [];
+    for (const id of [...(raw ?? []), ...conversations]) {
+      const key = String(id);
+      if (!listed.has(key) || merged.has(key)) continue;
+      merged.add(key);
+      ids.push(id);
+    }
+    return ids;
+  }
+
+  #visibleProjectConversationIds(
+    threads: ReadonlyArray<WorkThread>,
+  ): ReadonlyArray<WorkThreadId> | undefined {
+    const byProject = new Map<string, WorkThreadId | undefined>();
+    const ids: WorkThreadId[] = [];
+    for (const thread of threads) {
+      if (thread.lifecycle !== "active" || thread.coordinatorThreadId !== undefined) continue;
+      const key = String(thread.projectId);
+      let bound: WorkThreadId | undefined;
+      if (byProject.has(key)) {
+        bound = byProject.get(key);
+      } else {
+        bound = workProjectConversationId(this.#persistence.journal, thread.projectId);
+        byProject.set(key, bound);
+      }
+      if (bound !== undefined && String(bound) === String(thread.id)) {
+        ids.push(thread.id);
+      }
+    }
+    return ids.length === 0 ? undefined : ids;
   }
 
   #visibleWaits(threads: ReadonlyArray<WorkThread>): ReadonlyMap<string, string> | undefined {
@@ -1156,12 +1196,14 @@ export class WorkThreadService {
       const { threads, projects } = this.#activeThreads();
       const runtime = await this.#runtimeRows(threads, "navigation", projects);
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
+      const projectConversationIds = this.#visibleProjectConversationIds(threads);
       // The projection already checked the thread records. Only the current
       // runtime facts above are assembled here.
       return {
         threads,
         runtime,
         ...(coordinatorThreadIds === undefined ? {} : { coordinatorThreadIds }),
+        ...(projectConversationIds === undefined ? {} : { projectConversationIds }),
       };
     } catch (error) {
       throw this.#mapFailure(error);
@@ -1671,6 +1713,10 @@ export class WorkThreadService {
         return { kind: "thread-created", thread: created };
       }
 
+      if (command.kind === "open-work-project-conversation") {
+        return await this.#openProjectConversation(authenticatedWindowId, command, actor);
+      }
+
       if (command.kind === "fork-work-thread")
         return await this.#fork(authenticatedWindowId, command, actor);
 
@@ -1685,6 +1731,25 @@ export class WorkThreadService {
       const current = this.#projection.read(command.threadId);
       if (current === undefined || current.lifecycle === "deleted") {
         throw this.#failure("invalid", "Work thread was not found.");
+      }
+      if (
+        workProjectConversationId(this.#persistence.journal, current.projectId) === current.id &&
+        [
+          "change-work-thread-lifecycle",
+          "complete-work-thread",
+          "confirm-work-thread-completion",
+          "set-work-thread-auto-settle",
+          "rename-work-thread",
+          "pin-work-thread",
+          "snooze-work-thread",
+          "snooze-work-thread-at-usage-reset",
+          "move-work-thread",
+        ].includes(command.kind)
+      ) {
+        throw this.#failure(
+          "invalid",
+          "The Work Project owns this conversation and its lifecycle.",
+        );
       }
       // The mark holds queued messages, child results and resumes; a host
       // scope lifting it would let an agent start the turns the person closed.
@@ -3245,6 +3310,143 @@ export class WorkThreadService {
         updatedAt: decodeTimestamp(this.#clock()),
       }
     );
+  }
+
+  async #openProjectConversation(
+    authenticatedWindowId: WindowId,
+    command: Extract<WorkThreadCommand, { kind: "open-work-project-conversation" }>,
+    actor: EventActor,
+  ): Promise<WorkThreadCommandResult> {
+    if (isRoutineHostScope(authenticatedWindowId)) {
+      throw this.#failure("unauthorized", "This window cannot open the Work Project conversation.");
+    }
+    const project = await this.#requireAccessibleActiveWorkProject(
+      authenticatedWindowId,
+      command.projectId,
+    );
+    const existingId = workProjectConversationId(this.#persistence.journal, command.projectId);
+    if (existingId !== undefined) {
+      const existing = this.#projection.read(existingId);
+      if (existing === undefined || existing.projectId !== command.projectId) {
+        throw this.#failure("unavailable", "The Work Project conversation could not be recovered.");
+      }
+      return { kind: "work-project-conversation-opened", thread: existing };
+    }
+    const settings = this.#currentSettings();
+    const model = command.model ?? settings.defaultModel;
+    if (model === undefined) {
+      throw this.#failure(
+        "unavailable",
+        "No ready Work model was selected for this Project. Check its provider access and configured models.",
+      );
+    }
+    const latestBinding = project.bindingHistory.at(-1);
+    if (latestBinding === undefined || project.binding.canonicalRoot.trim() === "") {
+      throw this.#failure("unavailable", "Work Project root is unavailable.");
+    }
+    const workingDirectory = "." as ThreadWorkingDirectory;
+    try {
+      const root = approvedWorkingFolderRoot(project, undefined);
+      if (root === undefined) throw new Error("Working folder is unavailable");
+      await this.#workingDirectories.resolve(root, workingDirectory);
+    } catch {
+      throw this.#failure("invalid", "Work working directory is unavailable.");
+    }
+    await this.#requireProviderModel(
+      model.providerInstanceId,
+      model.modelId,
+      project,
+      undefined,
+      {
+        windowId: authenticatedWindowId,
+        modelId: model.modelId,
+        request: {
+          kind: "draft-mentions",
+          mode: "work",
+          projectId: project.id,
+          providerInstanceId: model.providerInstanceId,
+          modelsFor: model.providerInstanceId,
+        },
+      },
+      true,
+    );
+    const access =
+      project.defaultPermissionMode === undefined
+        ? settings.defaultAccess
+        : workAccessOfPermissionMode(project.defaultPermissionMode);
+    const timestamp = decodeTimestamp(this.#clock());
+    const created = decodeWorkThread({
+      id: decodeWorkThreadId(this.#uuid()),
+      projectId: project.id,
+      title: project.name,
+      lifecycle: "active",
+      providerInstanceId: model.providerInstanceId,
+      modelId: model.modelId,
+      bindingRevisionId: latestBinding.revisionId,
+      workingDirectory,
+      access,
+      messageWake: true,
+      ...(access === "full-access" && defaultFullAccessSandboxFor({ project, settings })
+        ? { fullAccessSandbox: true }
+        : {}),
+      ...this.#offeredAtCreation(),
+      version: 1,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    });
+    this.#requireInitialSandbox(created);
+    const runTransaction = this.#persistence.journal.transaction;
+    if (runTransaction === undefined || this.#persistence.journal.replayAggregate === undefined) {
+      throw this.#failure(
+        "unavailable",
+        "The Work Project conversation needs transactional storage.",
+      );
+    }
+    try {
+      runTransaction(() => {
+        this.#append(
+          created.id,
+          0,
+          "work.thread-created@1",
+          { kind: "thread-created", thread: created },
+          actor,
+        );
+        this.#persistence.journal.append({
+          aggregate: {
+            aggregateType: WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
+            aggregateId: project.id,
+          },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: decodeEventId(this.#uuid()),
+              eventName: WORK_PROJECT_CONVERSATION_BOUND_EVENT,
+              eventVersion: 1,
+              correlationId: decodeCorrelationId(this.#uuid()),
+              actor,
+              occurredAt: timestamp,
+              payload: {
+                projectId: project.id,
+                threadId: created.id,
+                boundAt: timestamp,
+              },
+            },
+          ],
+        });
+      });
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) {
+        const committedId = workProjectConversationId(this.#persistence.journal, project.id);
+        const committed =
+          committedId === undefined ? undefined : this.#projection.read(committedId);
+        if (committed !== undefined && committed.projectId === project.id) {
+          return { kind: "work-project-conversation-opened", thread: committed };
+        }
+      }
+      throw error;
+    }
+    this.#projection.apply({ kind: "thread-created", thread: created });
+    return { kind: "work-project-conversation-opened", thread: created };
   }
 
   /**

@@ -13,6 +13,12 @@ import { OctantButton } from "../ui/base/OctantButton";
 
 type ProjectReportFilter = "all" | "needs-you" | "mine" | "other";
 
+export interface ProjectCoordinatorBrief {
+  readonly startingLabel: string;
+  readonly autoReviewLabel: string;
+  readonly onOpenSettings?: () => void;
+}
+
 export function CodeProjectWork(props: {
   readonly projectId: ProjectId;
   readonly conversationId: CodeThreadId;
@@ -26,6 +32,7 @@ export function CodeProjectWork(props: {
   readonly onSelectPullRequest?: (identity: PullRequestIdentity) => void;
   readonly onSettleWorker?: (id: CodeThreadId) => Promise<void> | void;
   readonly onNewCoordinator?: () => void;
+  readonly brief?: ProjectCoordinatorBrief;
 }) {
   const { projectId, client, reportCount, reportSequence } = props;
   const [page, setPage] = useState<CodeProjectReportPage>();
@@ -199,6 +206,20 @@ export function CodeProjectWork(props: {
           </OctantButton>
         )}
       </div>
+      {props.brief === undefined ? null : (
+        <details className="project-work__brief">
+          <summary>Project brief &amp; orchestration rules</summary>
+          <p className="oct-row-detail">
+            Starting workers: {props.brief.startingLabel} · Automatic review:{" "}
+            {props.brief.autoReviewLabel}
+          </p>
+          {props.brief.onOpenSettings === undefined ? null : (
+            <OctantButton size="sm" variant="ghost" onClick={props.brief.onOpenSettings}>
+              Edit Orchestration settings
+            </OctantButton>
+          )}
+        </details>
+      )}
       {workers.length > 0 && (
         <details>
           <summary>

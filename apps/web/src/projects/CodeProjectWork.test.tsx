@@ -251,4 +251,36 @@ describe("the Project report", () => {
     expect(screen.queryByText("Own worker finished cleanly.")).toBeNull();
     expect(screen.getByText("Owned by release coordinator.")).toBeVisible();
   });
+
+  it("surfaces Project brief rules and a shortcut to start a focused coordinator", async () => {
+    const { props } = await projectReportFixture();
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [],
+    });
+    const onNewCoordinator = vi.fn();
+    const onOpenSettings = vi.fn();
+    render(
+      <CodeProjectWork
+        {...props}
+        brief={{
+          startingLabel: "Start without asking",
+          autoReviewLabel: "On (cross-provider Reviewer)",
+          onOpenSettings,
+        }}
+        onNewCoordinator={onNewCoordinator}
+        reportCount={0}
+        reportSequence={0}
+        threads={[]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New focused coordinator" }));
+    expect(onNewCoordinator).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Project brief & orchestration rules/)).toBeVisible();
+    expect(
+      screen.getByText(/Starting workers: Start without asking · Automatic review: On/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Orchestration settings" }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
 });

@@ -121,6 +121,7 @@ import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/im
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { WorkThreadService, WorkThreadServiceError } from "../work/workThreadService";
 import { WorkCoordinatorService } from "../work/workCoordinatorService";
+import { workProjectConversationId } from "../work/workProjectConversationBinding";
 import { WorkTurnRuntime, workSessionKey, workSessionTerms } from "../work/workTurnRuntime";
 import { WorkTurnService, wakeupTurnOutcome } from "../work/workTurnService";
 import { withWorkflowLifecycle } from "../work/workThreadWorkflowHook";
@@ -4364,6 +4365,8 @@ export function wireWork(deps: WorkDependencies) {
     });
     const workCoordinatorService = new WorkCoordinatorService({
       linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
+      isProjectConversation: (thread) =>
+        workProjectConversationId(persistence.journal, thread.projectId) === thread.id,
       journal: persistence.journal,
       projection: workCoordinatorProjection,
       readProject: (projectId) => persistence.readProject(projectId),

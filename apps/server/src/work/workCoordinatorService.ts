@@ -96,6 +96,7 @@ type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 
 export interface WorkCoordinatorServiceOptions {
   readonly linkedWorkers?: () => LinkedWorkerPort | undefined;
+  readonly isProjectConversation?: (thread: WorkThread) => boolean;
   readonly journal: {
     readonly append: (request: {
       readonly aggregate: {
@@ -533,10 +534,28 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   }
 
   designatedThreadIds(): ReadonlyArray<WorkThreadId> {
-    return this.#options.projection.designatedThreadIds().filter((threadId) => {
+    const ids = new Set<string>();
+    const result: WorkThreadId[] = [];
+    for (const threadId of this.#options.projection.designatedThreadIds()) {
       const thread = this.#options.readThread(threadId);
-      return thread !== undefined && this.#readsAsCoordinator(thread);
-    });
+      if (thread !== undefined && this.#readsAsCoordinator(thread)) {
+        ids.add(String(threadId));
+        result.push(threadId);
+      }
+    }
+    if (this.#options.isProjectConversation !== undefined) {
+      for (const thread of this.#options.readThreads()) {
+        if (
+          !ids.has(String(thread.id)) &&
+          this.#isProjectConversation(thread) &&
+          this.#readsAsCoordinator(thread)
+        ) {
+          ids.add(String(thread.id));
+          result.push(thread.id);
+        }
+      }
+    }
+    return result;
   }
 
   workersOf(
@@ -572,11 +591,17 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         `- ${workerId}@${String(coordinator.projectId)} became ${notice.state} at ${notice.at}`,
     );
     const strict = this.#options.isStrict?.(String(coordinator.id)) !== false;
+    const isProjectConv = this.#isProjectConversation(coordinator);
     return [
       "Work coordinator roster, written by Octant from its own records (no agent wrote this).",
       strict
         ? "This turn is read-only under Strict: start Work workers with octant_threads start and message them with send."
         : "You coordinate this Work Project: start sibling Work workers with octant_threads start and message them with send.",
+      ...(isProjectConv
+        ? [
+            "This is the lasting Work Project conversation. Answer questions inline. Start separate Work workers for distinct tasks inside this Project's folders, and send revisions to the worker already assigned.",
+          ]
+        : []),
       LINKED_WORKER_GUIDANCE,
       workers.length === 0
         ? linked.length === 0
@@ -711,8 +736,9 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
               current !== undefined &&
               this.#readsAsCoordinator(current) &&
               current.access === caller.access &&
-              designationNow?.kind === "designated" &&
-              designationNow.workerLevel === fixedWorkerLevel &&
+              (this.#isProjectConversation(current) ||
+                (designationNow?.kind === "designated" &&
+                  designationNow.workerLevel === fixedWorkerLevel)) &&
               (decision.level !== "full-access" ||
                 fixedWorkerLevel !== undefined ||
                 this.#options.isStrict?.(input.callerThreadId) === false ||
@@ -1070,7 +1096,18 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     return { result: { status: "proposed", proposalId: proposal.id }, isError: false };
   }
 
+  #isProjectConversation(thread: WorkThread): boolean {
+    return this.#options.isProjectConversation?.(thread) === true;
+  }
+
   #readsAsCoordinator(thread: WorkThread): boolean {
+    if (
+      this.#isProjectConversation(thread) &&
+      thread.lifecycle === "active" &&
+      thread.coordinatorThreadId === undefined
+    ) {
+      return true;
+    }
     const designation = this.#options.projection.readDesignation(thread.projectId);
     return readsAsWorkCoordinator({
       thread: {
