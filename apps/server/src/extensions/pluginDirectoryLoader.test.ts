@@ -47,6 +47,19 @@ describe("local Code packages", () => {
   });
 
   it.each(["language-server", "debug-adapter"])(
+    "refuses a %s folder that also holds a retired package document",
+    async (kind) => {
+      for (const retired of ["provider-driver", "media-tool", "cloud-machine", "canvas-export"]) {
+        const root = await folder({
+          [`octant-${kind}.json`]: "{}",
+          [`octant-${retired}.json`]: "unused",
+        });
+        await expect(loadPluginDirectory(root)).rejects.toThrow(/one package document/i);
+      }
+    },
+  );
+
+  it.each(["language-server", "debug-adapter"])(
     "loads only the %s document and ignores git history",
     async (kind) => {
       const root = await folder({

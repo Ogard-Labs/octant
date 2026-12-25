@@ -77,6 +77,7 @@ function baseActivation(overrides: Partial<Activation> = {}): Activation {
 }
 
 interface InstalledSnapshotOptions {
+  readonly retiredDriver?: boolean;
   readonly activation?: Activation;
   readonly componentActivation?: Activation;
   readonly componentEffectiveState?: EffectiveState;
@@ -127,7 +128,7 @@ function installedSnapshot(options: InstalledSnapshotOptions = {}): ExtensionSna
           {
             component: {
               id: "server" as never,
-              kind: "mcp-server",
+              kind: options.retiredDriver ? "provider-driver" : "mcp-server",
               displayName: "Server",
               declaredCapabilities: ["mcp"],
               entryPoint: "runtime/main.mjs",
@@ -686,6 +687,35 @@ describe("ExtensionsSettingsView", () => {
     expect(toggle).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText(/Blocked on this computer/)).toBeVisible();
   });
+
+  it.each([true, false])(
+    "keeps cleanup available for a retired driver with desired state %s",
+    async (desired) => {
+      const snapshot = installedSnapshot({
+        retiredDriver: true,
+        activation: baseActivation({
+          trusted: desired,
+          pluginDesired: desired,
+          componentDesired: desired,
+          unavailable: true,
+        }),
+        componentEffectiveState: { kind: "blocked", reason: desired ? "unavailable" : "untrusted" },
+      });
+      render(<ExtensionsSettingsView initialView="installed" client={client({ snapshot })} />);
+      expect(
+        await screen.findByRole("status", { name: "No longer supported" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Uninstall" })).toBeEnabled();
+      for (const name of ["Trust source", "Enable plugin", "Enable component"]) {
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      }
+      if (desired) {
+        for (const name of ["Revoke trust", "Disable plugin", "Disable component"]) {
+          expect(screen.getByRole("button", { name })).toBeEnabled();
+        }
+      }
+    },
+  );
 
   it("shows an honest blocked state and reason when a component is not effective", async () => {
     const snapshot = installedSnapshot();

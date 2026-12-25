@@ -476,7 +476,10 @@ Rebuilding projections must preserve those records without reactivating a
 retired component. In particular, a stored `provider-driver`, `media-tool`,
 `canvas-export-target`, `cloud-machine-target`, `theme`, `ground`,
 `home-widget` or `code-tool` declaration cannot launch code, add a tool
-or supply a renderer contribution. A saved `outside-*` provider instance
+or supply a renderer contribution. A package that contains only retired
+components can still be disabled, have trust revoked or be uninstalled.
+It cannot be trusted or enabled again. A retained MCP server in a mixed
+package still uses its own controls. A saved `outside-*` provider instance
 remains unavailable. Its presence must never block startup or admit a
 different driver. The host still resolves its own bundled components and
 [stored MCP connections](connectors.md#connectors-and-user-added-mcp-servers)

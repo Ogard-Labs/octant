@@ -1,4 +1,7 @@
-import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
+import {
+  OH_MY_PI_MINIMUM_VERSION,
+  isOutsideDriverProviderInstance,
+} from "@octant/contracts/providers";
 import type { VideoProviderConfiguration } from "./configuration/configurationValues";
 import {
   acpAgentChangeCommandKind,
@@ -2319,6 +2322,7 @@ export function useProviderController(options: ProviderControllerOptions) {
           return false;
         }
         const mustClear =
+          (isOutsideDriverProviderInstance(instance) && instance.configuration.key !== undefined) ||
           instance.driverKind === "openai-compatible" ||
           instance.driverKind === "azure-foundry" ||
           instance.driverKind === "openai-image" ||

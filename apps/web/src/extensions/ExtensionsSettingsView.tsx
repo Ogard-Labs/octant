@@ -1,3 +1,4 @@
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import { BookOpen, ChevronDown, ChevronUp, Puzzle, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
@@ -1221,8 +1222,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                     }}
                     title={`Uninstall ${uninstallName}?`}
                   >
-                    This removes {uninstallName} from Octant and revokes its active grants. You can
-                    install it again later.
+                    This removes {uninstallName} from Octant and revokes its active grants.
                   </OctantConfirmDialog>
                 ) : null}
               </OctantDialogPresence>
@@ -1802,8 +1802,12 @@ function BundledPluginCard(props: {
 
 function InstalledPackageCard(props: InstalledPackageCardProps) {
   const pkg = props.packageState;
+  const retired =
+    pkg.components.length > 0 &&
+    pkg.components.every(({ component }) => isRetiredStoredComponent(component));
   const pluginRuntimeBlocked = pkg.components.some(
     (component) =>
+      !isRetiredStoredComponent(component.component) &&
       component.effectiveState.kind === "blocked" &&
       ENABLE_BLOCKING_STATES.has(component.effectiveState.reason),
   );
@@ -1826,30 +1830,34 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
       </span>
       <span className="extcard-name">{installedPackageName(pkg, props.serverName)}</span>
       <span className="extcard-right">
-        <OctantButton
-          size="sm"
-          variant="secondary"
-          aria-label={pkg.activation.trusted ? "Revoke trust" : "Trust source"}
-          // The host refuses to trust a package held for a new publisher; the
-          // hold line above explains what to do instead.
-          disabled={props.busy || (publisherHeld && !pkg.activation.trusted)}
-          onClick={() => void props.onTrust(!pkg.activation.trusted)}
-          type="button"
-        >
-          {pkg.activation.trusted ? "Revoke trust" : "Trust source"}
-        </OctantButton>
+        {!retired || pkg.activation.trusted ? (
+          <OctantButton
+            size="sm"
+            variant="secondary"
+            aria-label={pkg.activation.trusted ? "Revoke trust" : "Trust source"}
+            // The host refuses to trust a package held for a new publisher; the
+            // hold line above explains what to do instead.
+            disabled={props.busy || (publisherHeld && !pkg.activation.trusted)}
+            onClick={() => void props.onTrust(!pkg.activation.trusted)}
+            type="button"
+          >
+            {pkg.activation.trusted ? "Revoke trust" : "Trust source"}
+          </OctantButton>
+        ) : null}
         {/* Disabling revokes what the plugin was granted, so the control is a
             button that names the action, not a preference switch. */}
-        <OctantButton
-          size="sm"
-          variant="secondary"
-          aria-label={pkg.activation.pluginDesired ? "Disable plugin" : "Enable plugin"}
-          disabled={pluginEnableDisabled}
-          onClick={() => void props.onPluginDesired(!pkg.activation.pluginDesired)}
-          type="button"
-        >
-          {pkg.activation.pluginDesired ? "Disable plugin" : "Enable plugin"}
-        </OctantButton>
+        {!retired || pkg.activation.pluginDesired ? (
+          <OctantButton
+            size="sm"
+            variant="secondary"
+            aria-label={pkg.activation.pluginDesired ? "Disable plugin" : "Enable plugin"}
+            disabled={pluginEnableDisabled}
+            onClick={() => void props.onPluginDesired(!pkg.activation.pluginDesired)}
+            type="button"
+          >
+            {pkg.activation.pluginDesired ? "Disable plugin" : "Enable plugin"}
+          </OctantButton>
+        ) : null}
         <OctantButton
           size="sm"
           variant="secondary"
@@ -1882,7 +1890,7 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
           </span>
         ))}
       </div>
-      {pkg.updated === undefined ? null : (
+      {retired || pkg.updated === undefined ? null : (
         <UpdatedNotice
           busy={props.busy}
           digest={pkg.digest}
@@ -1891,7 +1899,7 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
           version={pkg.version}
         />
       )}
-      {pkg.publisher === undefined ? null : (
+      {retired || pkg.publisher === undefined ? null : (
         <PublisherKeys
           busy={props.busy}
           onForgetPublisher={props.onForgetPublisher}
@@ -1902,6 +1910,10 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
       {pkg.components.length > 0 ? (
         <div className="extensions-settings__components">
           {pkg.components.map((componentState) => {
+            const componentRetired = isRetiredStoredComponent(componentState.component);
+            const label = componentRetired
+              ? "No longer supported"
+              : effectiveLabel(componentState.effectiveState);
             const componentRuntimeBlocked =
               componentState.effectiveState.kind === "blocked" &&
               ENABLE_BLOCKING_STATES.has(componentState.effectiveState.reason);
@@ -1927,31 +1939,33 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
                   className="extensions-settings__effective"
                   data-blocked={componentState.effectiveState.kind === "blocked" ? "true" : "false"}
                   role="status"
-                  aria-label={effectiveLabel(componentState.effectiveState)}
+                  aria-label={label}
                 >
-                  {effectiveLabel(componentState.effectiveState)}
+                  {label}
                 </p>
-                <OctantButton
-                  size="sm"
-                  variant="secondary"
-                  aria-label={
-                    componentState.activation.componentDesired
+                {!componentRetired || componentState.activation.componentDesired ? (
+                  <OctantButton
+                    size="sm"
+                    variant="secondary"
+                    aria-label={
+                      componentState.activation.componentDesired
+                        ? "Disable component"
+                        : "Enable component"
+                    }
+                    disabled={componentEnableDisabled}
+                    onClick={() =>
+                      void props.onComponentDesired(
+                        componentState.component.id,
+                        !componentState.activation.componentDesired,
+                      )
+                    }
+                    type="button"
+                  >
+                    {componentState.activation.componentDesired
                       ? "Disable component"
-                      : "Enable component"
-                  }
-                  disabled={componentEnableDisabled}
-                  onClick={() =>
-                    void props.onComponentDesired(
-                      componentState.component.id,
-                      !componentState.activation.componentDesired,
-                    )
-                  }
-                  type="button"
-                >
-                  {componentState.activation.componentDesired
-                    ? "Disable component"
-                    : "Enable component"}
-                </OctantButton>
+                      : "Enable component"}
+                  </OctantButton>
+                ) : null}
                 {/* The host's sign-in status decides: it answers
                     "not-applicable" for every server but a hosted one it
                     wrote, and the control then shows nothing. */}
@@ -1968,7 +1982,8 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
           })}
         </div>
       ) : null}
-      {props.projectPins !== undefined &&
+      {!retired &&
+      props.projectPins !== undefined &&
       props.onPin !== undefined &&
       props.projectPins.projects.length > 0 &&
       pkg.activation.installed ? (

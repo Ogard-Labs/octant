@@ -1,3 +1,4 @@
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import type {
   DiscoveredAgentToolingListing,
   DiscoveredAgentToolingOrigin,
@@ -556,9 +557,16 @@ export function buildLibrary(sources: LibrarySources): ReadonlyArray<LibraryItem
   const packages = (sources.snapshot?.packages ?? []).filter(
     (pkg) => pkg.activation.installed && pkg.source.kind !== "bundled",
   );
-  const installed = packages.map((pkg) =>
-    connectionFor(packageItem(pkg, connectors), sources.connections ?? []),
-  );
+  const installed = packages.flatMap((pkg) => {
+    // Keep retired components under Installed for cleanup only.
+    const components = pkg.components.filter(
+      ({ component }) => !isRetiredStoredComponent(component),
+    );
+    if (pkg.components.length > 0 && components.length === 0) return [];
+    return [
+      connectionFor(packageItem({ ...pkg, components }, connectors), sources.connections ?? []),
+    ];
+  });
   const connected = new Set(
     installed.flatMap((item) => (item.connectorId ? [item.connectorId] : [])),
   );

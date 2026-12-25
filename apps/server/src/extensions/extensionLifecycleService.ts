@@ -15,6 +15,7 @@ import {
 } from "../persistence/extensionProjection";
 import type { InspectedExtensionPackage } from "./packageInspector";
 import type { ExtensionPackageManifest } from "@octant/contracts/extensions";
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import type { ExtensionPackageStore, ExtensionVersionReference } from "./extensionPackageStore";
 import {
   decideExtensionNewPublisher,
@@ -262,6 +263,7 @@ export class ExtensionLifecycleService {
     ) {
       throw new ExtensionLifecycleServiceError("invalid", "Rollback version is not verified.");
     }
+    assertSupportedPackage(retained.manifest);
     if (!(await this.#store.verifyVersion(target))) {
       await this.#store.quarantineVersion(target, "integrity-mismatch");
       this.#append(
@@ -311,7 +313,11 @@ export class ExtensionLifecycleService {
           ? [{ kind: "plugin-desired-state-changed" as const, desired: true }]
           : []),
         ...retained.manifest.components
-          .filter((component) => record.componentDesired[component.id] === true)
+          .filter(
+            (component) =>
+              !isRetiredStoredComponent(component) &&
+              record.componentDesired[component.id] === true,
+          )
           .map((component) => ({
             kind: "component-desired-state-changed" as const,
             componentId: component.id,
@@ -330,6 +336,7 @@ export class ExtensionLifecycleService {
   ): Promise<ExtensionSnapshot> {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
     if (record.trusted === command.trusted) return this.snapshot();
+    if (command.trusted) assertSupportedPackage(installedManifest(record));
     // Trust is not how a new publisher is accepted; that is its own action,
     // which shows the person both keys.
     if (command.trusted && record.publisherChanged === true) {
@@ -375,6 +382,7 @@ export class ExtensionLifecycleService {
   ): Promise<ExtensionSnapshot> {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
     const manifest = installedManifest(record);
+    assertSupportedPackage(manifest);
     const decision = decideExtensionNewPublisher({
       pinned: record.publisherPin,
       selected: manifest.provenance.publisherKey,
@@ -434,6 +442,7 @@ export class ExtensionLifecycleService {
   ): Promise<ExtensionSnapshot> {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
     if (record.pluginDesired === command.desired) return this.snapshot();
+    if (command.desired) assertSupportedPackage(installedManifest(record));
     this.#append(
       command.extensionId,
       { kind: "plugin-desired-state-changed", desired: command.desired },
@@ -448,8 +457,17 @@ export class ExtensionLifecycleService {
     actor?: EventActor,
   ): Promise<ExtensionSnapshot> {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
-    if (!record.current!.components.some((component) => component.id === command.componentId)) {
+    const component = installedManifest(record).components.find(
+      (item) => item.id === command.componentId,
+    );
+    if (component === undefined) {
       throw new ExtensionLifecycleServiceError("invalid", "Extension component is invalid.");
+    }
+    if (command.desired && isRetiredStoredComponent(component)) {
+      throw new ExtensionLifecycleServiceError(
+        "unavailable",
+        "This component is no longer supported.",
+      );
     }
     if ((record.componentDesired[command.componentId] ?? false) === command.desired) {
       return this.snapshot();
@@ -875,6 +893,12 @@ export class ExtensionLifecycleService {
             : "Extension version is missing from private storage.",
       },
     });
+  }
+}
+
+function assertSupportedPackage(manifest: ExtensionPackageManifest): void {
+  if (manifest.components.every(isRetiredStoredComponent)) {
+    throw new ExtensionLifecycleServiceError("unavailable", "This package is no longer supported.");
   }
 }
 

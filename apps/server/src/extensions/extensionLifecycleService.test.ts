@@ -358,6 +358,24 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
       digest: original.digest,
       manifest,
     });
+    const service = context.makeService();
+    const expectedStateVersion = service.snapshot().packages[0]!.stateVersion;
+    const target = { extensionId: original.extensionId, expectedStateVersion };
+    const head = context.journal.headSequence();
+    await expect(service.setSourceTrust({ ...target, trusted: true })).rejects.toMatchObject({
+      category: "unavailable",
+    });
+    await expect(service.setPluginDesired({ ...target, desired: true })).rejects.toMatchObject({
+      category: "unavailable",
+    });
+    await expect(
+      service.setComponentDesired({
+        ...target,
+        componentId: original.components[0]!.id,
+        desired: true,
+      }),
+    ).rejects.toMatchObject({ category: "unavailable" });
+    expect(context.journal.headSequence()).toBe(head);
     appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
     appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
     appendLifecycle(context, {
