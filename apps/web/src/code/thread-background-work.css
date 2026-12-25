@@ -112,6 +112,15 @@
   justify-self: end;
   gap: var(--oct-space-2);
 }
+/* One stop for every agent, under the column of single ones. */
+.thread-background-work__all {
+  display: flex;
+  justify-content: flex-end;
+  padding-block: var(--oct-space-2);
+}
+.thread-background-work__all .thread-background-work__action {
+  font-size: var(--oct-text-xs);
+}
 .thread-background-work__entry .thread-background-work__command {
   font-size: var(--oct-text-xs);
 }

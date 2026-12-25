@@ -27,6 +27,7 @@ import {
   AgentRunCoordinatorGraph,
   AgentRunConversationResponse,
   AgentRunConversationStreamFrame,
+  type AgentRunConversationTool,
   AgentRunCommandResult,
   type AgentRunId,
   type AgentRunParentThreadId,
@@ -122,6 +123,12 @@ export interface AgentRunParentSummaryClientEntry {
     readonly truncated: boolean;
   };
   readonly recoveryReason?: string;
+  /**
+   * The tool step a working run is on, or took last. Absent while it is not
+   * running, before its first step, for a provider-native run, and from a host
+   * that predates the field.
+   */
+  readonly latestStep?: Pick<AgentRunConversationTool, "toolName" | "summary">;
   /**
    * The host holds the run before it starts (for another run, the subagent
    * limit, or a provider slot), so it has no session a message could reach.

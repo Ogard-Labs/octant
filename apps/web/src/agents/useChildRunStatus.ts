@@ -1,7 +1,6 @@
 import {
   createAgentRunClient,
   type AgentRunClient,
-  type AgentRunClientCommandResult,
   type AgentRunParentSummaryClientEntry,
 } from "@octant/client-runtime";
 import type { AgentObservedChild, AgentRunParentThreadId } from "@octant/contracts";
@@ -217,35 +216,35 @@ export function useChildRunStatus(options: ChildRunStatusOptions): ChildRunStatu
       setBusy(true);
       setFailure(undefined);
       try {
-        const receipts: AgentRunClientCommandResult[] = [];
+        // One refused run never keeps the rest running, so each is asked.
+        const refused = new Set<string>();
         for (const runId of runIds) {
-          // `subtree` is the existing cancel scope: nested descendants are in
-          // scope only because the server's own cancel already includes them.
-          const { results } = await client.cancel({ runId: runId as never, scope: "subtree" });
-          receipts.push(...results);
+          try {
+            // `subtree` is the existing cancel scope: nested descendants are in
+            // scope only because the server's own cancel already includes them.
+            const { results } = await client.cancel({ runId: runId as never, scope: "subtree" });
+            // The host answers with ordinary command receipts. A failed receipt
+            // is still a recorded outcome, not a successful stop.
+            if (results.some((receipt) => receipt.kind === "run-command-failed"))
+              refused.add(runId);
+          } catch {
+            refused.add(runId);
+          }
         }
-        // The host answers with ordinary command receipts. A failed receipt is
-        // still a recorded outcome, not a successful stop.
-        if (receipts.some((receipt) => receipt.kind === "run-command-failed")) {
-          if (mounted.current) {
+        // The host refuses a run that has already ended too: one that finished
+        // meanwhile, or that waited for a run this stop just ended. Only a run
+        // it still lists as live was not stopped.
+        const failed = refused.size > 0 && (await anyStillLive(client, parentThreadId, refused));
+        if (mounted.current) {
+          if (failed) {
             setFailure({
               parentThreadId,
               message: "Agents could not be stopped. They are still running.",
             });
-            refresh();
           }
-          return false;
+          refresh();
         }
-        if (mounted.current) refresh();
-        return true;
-      } catch {
-        if (mounted.current) {
-          setFailure({
-            parentThreadId,
-            message: "Agents could not be stopped. They are still running.",
-          });
-        }
-        return false;
+        return !failed;
       } finally {
         if (mounted.current) setBusy(false);
       }
@@ -309,23 +308,63 @@ export function useChildRunStatus(options: ChildRunStatusOptions): ChildRunStatu
  * successful stop as a failure. Only ancestry the server itself reported is
  * used: this walks the summary's own `parentRunId` links and decides nothing
  * about which runs a cancel reaches.
+ *
+ * Runs that have not started come first. Stopping a working run frees its slot
+ * and settles what waited for it, so a held run left for later would start, or
+ * be recorded as failed, moments before its own stop.
  */
 function selectTopLevelStoppableRunIds(
   entries: ReadonlyArray<AgentHierarchyInputEntry>,
   stoppableRunIds: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
   const stoppable = new Set(stoppableRunIds);
-  const parentOf = new Map(entries.map((entry) => [entry.runId, entry.parentRunId]));
-  return stoppableRunIds.filter((runId) => {
-    const seen = new Set<string>([runId]);
-    let ancestor = parentOf.get(runId);
-    while (ancestor !== undefined && !seen.has(ancestor)) {
-      if (stoppable.has(ancestor)) return false;
-      seen.add(ancestor);
-      ancestor = parentOf.get(ancestor);
-    }
+  const parentOf = parentLinks(entries);
+  const topLevel = stoppableRunIds.filter((runId) => !hasAncestorIn(runId, parentOf, stoppable));
+  const held = new Set(
+    entries
+      .filter((entry) => entry.lifecycleStatus === "waiting" || entry.lifecycleStatus === "queued")
+      .map((entry) => entry.runId),
+  );
+  return [
+    ...topLevel.filter((runId) => held.has(runId)),
+    ...topLevel.filter((runId) => !held.has(runId)),
+  ];
+}
+
+type ParentLinks = ReadonlyMap<string, string | undefined>;
+
+function parentLinks(entries: ReadonlyArray<AgentHierarchyInputEntry>): ParentLinks {
+  return new Map(entries.map((entry) => [entry.runId, entry.parentRunId]));
+}
+
+/** Whether a run sits under any of these runs, by the links the host reported. */
+function hasAncestorIn(runId: string, parentOf: ParentLinks, runs: ReadonlySet<string>): boolean {
+  const seen = new Set<string>([runId]);
+  let ancestor = parentOf.get(runId);
+  while (ancestor !== undefined && !seen.has(ancestor)) {
+    if (runs.has(ancestor)) return true;
+    seen.add(ancestor);
+    ancestor = parentOf.get(ancestor);
+  }
+  return false;
+}
+
+/** Whether the host still lists any of these runs, or a run under one, as live. An unread answer counts as live. */
+async function anyStillLive(
+  client: AgentRunClient,
+  parentThreadId: AgentRunParentThreadId | undefined,
+  runs: ReadonlySet<string>,
+): Promise<boolean> {
+  if (parentThreadId === undefined) return true;
+  try {
+    const entries = (await client.parentSummary(parentThreadId)).entries.map(toHierarchyEntry);
+    const parentOf = parentLinks(entries);
+    return buildChildRunStatusSummary(entries).stoppableRunIds.some(
+      (runId) => runs.has(runId) || hasAncestorIn(runId, parentOf, runs),
+    );
+  } catch {
     return true;
-  });
+  }
 }
 
 /**
@@ -349,6 +388,7 @@ function toHierarchyEntry(entry: AgentRunParentSummaryClientEntry): AgentHierarc
       ? {}
       : { normalizedReasoning: entry.normalizedReasoning }),
     ...(entry.recoveryReason === undefined ? {} : { recoveryReason: entry.recoveryReason }),
+    ...(entry.latestStep === undefined ? {} : { latestStep: entry.latestStep }),
     ...(entry.resultDeliveryOutcome === undefined
       ? {}
       : { resultDeliveryOutcome: entry.resultDeliveryOutcome }),

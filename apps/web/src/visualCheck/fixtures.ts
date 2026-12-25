@@ -1142,6 +1142,7 @@ function subagentEntry(
     readonly lifecycleStatus: "running" | "completed";
     readonly createdAt: string;
     readonly updatedAt: string;
+    readonly latestStep?: NonNullable<AgentHierarchyInputEntry["latestStep"]>;
   },
 ): AgentHierarchyInputEntry {
   return {
@@ -1165,6 +1166,7 @@ export const SUBAGENT_ROW_ENTRIES: ReadonlyArray<AgentHierarchyInputEntry> = [
     lifecycleStatus: "running",
     createdAt: "2026-08-18T08:56:30.000Z",
     updatedAt: "2026-08-18T08:59:50.000Z",
+    latestStep: { toolName: "Grep", summary: "ThreadSubagentsContext in apps/web/src" },
   }),
   subagentEntry(2, {
     role: "review",

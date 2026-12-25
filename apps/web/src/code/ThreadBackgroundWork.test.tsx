@@ -13,7 +13,9 @@ import {
   type CodeThreadPullRequestWait,
 } from "@octant/contracts/code-project-pull-request-switches";
 import { decodeThreadWaits, type ThreadWaits } from "@octant/contracts/thread-waits";
-import { ThreadSubagentOpenContext } from "../agents/threadSubagents";
+import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
+import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
+import type { ChildRunStatusController } from "../agents/useChildRunStatus";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
 import { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
@@ -560,6 +562,179 @@ describe("the unified waiting row", () => {
     expect(within(region).getByText("Waiting on 1 wake-up, 1 agent")).toBeTruthy();
     expect(within(region).getByText("Verify migration scripts")).toBeTruthy();
     expect(within(region).getByText(/^Wakes /)).toBeTruthy();
+  });
+
+  const agentIds = [
+    "33333333-3333-4333-8333-333333333331",
+    "33333333-3333-4333-8333-333333333332",
+    "33333333-3333-4333-8333-333333333333",
+  ] as const;
+
+  function workingAgent(id: string, task: string) {
+    return {
+      kind: "managed",
+      id,
+      task,
+      status: "running",
+      startedAt: "2026-11-26T09:05:00.000Z",
+      stoppable: true,
+    };
+  }
+
+  function waitsClient(read: () => ThreadWaits): UnifiedThreadWaitsClient {
+    return {
+      read: vi.fn(async () => read()),
+      execute: vi.fn(async () => ({ kind: "thread-wait-updated" as const, changed: true })),
+    };
+  }
+
+  /** The pane's read of its agents, with these statuses by run id. */
+  function paneAgents(
+    statuses: Readonly<Record<string, string>>,
+    stopAll: ChildRunStatusController["stopAll"],
+  ): ChildRunStatusController {
+    const entries = Object.entries(statuses).map(([runId, lifecycleStatus]) => ({
+      runId,
+      role: "research",
+      task: `Task ${runId}`,
+      lifecycleStatus,
+      executionKind: "octant-managed",
+      usageQuality: "provider-reported",
+      resultAcknowledgement: { required: false, acknowledged: false },
+      version: 1,
+      updatedAt: "2026-11-26T09:05:00.000Z",
+    }));
+    return {
+      status: "ready",
+      entries,
+      observations: [],
+      observationsTruncated: false,
+      summary: buildChildRunStatusSummary(entries),
+      reconnecting: false,
+      busy: false,
+      errorMessage: undefined,
+      stopAll,
+      cancelRun: async () => true,
+      acknowledge: async () => undefined,
+      refresh: () => undefined,
+    };
+  }
+
+  function rowWithAgents(waits: UnifiedThreadWaitsClient, agents: ChildRunStatusController) {
+    return (
+      <ThreadSubagentsContext value={agents}>
+        <ThreadBackgroundWork
+          threadId={threadId}
+          unified={{ mode: "work", client: waits, turnRunning: false, resting: false }}
+        />
+      </ThreadSubagentsContext>
+    );
+  }
+
+  it("wears the Agents mark only while it waits on agents alone", async () => {
+    const task = { taskId: "dev", description: "bun run dev" };
+    const markOf = async (over: Record<string, unknown>) => {
+      const view = render(
+        <ThreadBackgroundWork
+          threadId={threadId}
+          unified={{
+            mode: "work",
+            client: waitsClient(() => unifiedWaits(over)),
+            turnRunning: false,
+            resting: false,
+          }}
+        />,
+      );
+      const region = await screen.findByRole("region", { name: "Background work" });
+      const mark = region.querySelector(".thread-background-work__icon")?.innerHTML;
+      view.unmount();
+      return mark;
+    };
+    const agents = [workingAgent(agentIds[0], "Audit"), workingAgent(agentIds[1], "Migrate")];
+    const agentsAlone = await markOf({ subagents: agents });
+    const command = await markOf({ tasks: [task] });
+    const both = await markOf({ subagents: agents, tasks: [task] });
+    expect(agentsAlone).toBeTruthy();
+    expect(agentsAlone).not.toBe(command);
+    expect(both).toBe(command);
+  });
+
+  it("asks once before it stops every agent, the waiting one the list leaves out included", async () => {
+    const user = userEvent.setup();
+    let subagents = [workingAgent(agentIds[0], "Audit"), workingAgent(agentIds[1], "Migrate")];
+    const waits = waitsClient(() => unifiedWaits({ subagents }));
+    const stopAll = vi.fn(async () => {
+      subagents = [];
+      return true;
+    });
+    const agents = paneAgents(
+      { [agentIds[0]]: "running", [agentIds[1]]: "running", [agentIds[2]]: "waiting" },
+      stopAll,
+    );
+    render(rowWithAgents(waits, agents));
+
+    const region = await screen.findByRole("region", { name: "Background work" });
+    expect(within(region).queryByRole("button", { name: /^Stop/ })).toBeNull();
+    await user.click(within(region).getByRole("button", { name: "Show background work details" }));
+    const details = await screen.findByRole("dialog", { name: "Background work" });
+    await user.click(within(details).getByRole("button", { name: "Stop all agents" }));
+
+    const confirm = await screen.findByRole("dialog", { name: "Stop 3 agents?" });
+    expect(confirm).toHaveTextContent("That includes 1 that is waiting and not listed here.");
+    expect(stopAll).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Stop 3 agents?" })).toBeNull(),
+    );
+    expect(stopAll).not.toHaveBeenCalled();
+
+    await user.click(within(details).getByRole("button", { name: "Stop all agents" }));
+    const again = await screen.findByRole("dialog", { name: "Stop 3 agents?" });
+    await user.click(within(again).getByRole("button", { name: "Stop all agents" }));
+    expect(stopAll).toHaveBeenCalledTimes(1);
+    expect(
+      await within(details).findByText("Nothing is running or waiting in this thread."),
+    ).toBeVisible();
+  });
+
+  it("says when some agents could not be stopped", async () => {
+    const user = userEvent.setup();
+    const waits = waitsClient(() =>
+      unifiedWaits({
+        subagents: [workingAgent(agentIds[0], "Audit"), workingAgent(agentIds[1], "Migrate")],
+      }),
+    );
+    const agents = paneAgents(
+      { [agentIds[0]]: "running", [agentIds[1]]: "running" },
+      async () => false,
+    );
+    render(rowWithAgents(waits, agents));
+    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    const details = await screen.findByRole("dialog", { name: "Background work" });
+    await user.click(within(details).getByRole("button", { name: "Stop all agents" }));
+    const confirm = await screen.findByRole("dialog", { name: "Stop 2 agents?" });
+    expect(confirm).not.toHaveTextContent("not listed here");
+    await user.click(within(confirm).getByRole("button", { name: "Stop all agents" }));
+    expect(
+      await within(details).findByText("Some agents could not be stopped. Try again."),
+    ).toBeVisible();
+  });
+
+  it("offers no stop for all beside a single agent, whose own Stop is enough", async () => {
+    const user = userEvent.setup();
+    const waits = waitsClient(() =>
+      unifiedWaits({ subagents: [workingAgent(agentIds[0], "Audit")] }),
+    );
+    render(
+      rowWithAgents(
+        waits,
+        paneAgents({ [agentIds[0]]: "running" }, async () => true),
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    const details = await screen.findByRole("dialog", { name: "Background work" });
+    expect(within(details).getByRole("button", { name: "Stop agent: Audit" })).toBeVisible();
+    expect(within(details).queryByRole("button", { name: "Stop all agents" })).toBeNull();
   });
 
   it("cancels a wake-up, runs a missed wake-up, and only offers Stop on managed agents and stoppable tasks", async () => {

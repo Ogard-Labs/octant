@@ -1,4 +1,4 @@
-import { Terminal } from "../ui/icons";
+import { Bot, Terminal } from "../ui/icons";
 import type {
   AgentRunId,
   CodeLiveTask,
@@ -16,7 +16,7 @@ import type {
 } from "@octant/contracts/thread-waits";
 import { threadBackgroundSummary } from "@octant/domain/thread-background-summary";
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ThreadSubagentOpenContext } from "../agents/threadSubagents";
+import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,
@@ -99,6 +99,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   const section = useRef<HTMLElement>(null);
   const references = useContext(ThreadReferencesContext);
   const contextOpenSubagent = useContext(ThreadSubagentOpenContext);
+  const agents = useContext(ThreadSubagentsContext);
   // Each source's answers apply in the order they were asked, so a slow poll
   // asked before a Stop cannot bring the stopped entry back.
   const asked = useRef({ unified: 0, tasks: 0, waits: 0 });
@@ -333,6 +334,19 @@ export function ThreadBackgroundWork<Id extends string>(props: {
     );
   };
 
+  // Every agent a stop would end, from the pane's read: the row lists only
+  // those at work, and one held back would start once the others stopped.
+  const stoppable = new Set(agents?.summary.stoppableRunIds);
+  const stoppableAgents = stoppable.size;
+  const waitingAgents = (agents?.entries ?? []).filter(
+    (entry) => entry.lifecycleStatus === "waiting" && stoppable.has(entry.runId),
+  ).length;
+  const stopAllAgents = () => {
+    if (agents === undefined) return;
+    const failure = "Some agents could not be stopped. Try again.";
+    void act("agents", async () => ((await agents.stopAll()) ? undefined : failure), failure);
+  };
+
   const onOpenPullRequest = props.onOpenPullRequest ?? references?.onOpenPullRequest;
   const onOpenSubagent = props.onOpenSubagent ?? contextOpenSubagent;
   const onOpenThread =
@@ -392,11 +406,15 @@ export function ThreadBackgroundWork<Id extends string>(props: {
       ? shownSubagents[0]
       : undefined;
 
+  // A line that waits on agents alone wears their mark; a terminal there read
+  // as a command still running.
+  const Glyph = shownSubagents.length === totalCount ? Bot : Terminal;
+
   return (
     <section aria-label="Background work" className="thread-background-work" ref={section}>
       {shown ? (
         <div className="thread-background-work__row">
-          <Terminal aria-hidden="true" size={16} className="thread-background-work__icon" />
+          <Glyph aria-hidden="true" size={16} className="thread-background-work__icon" />
           <div className="thread-background-work__summary">
             <span className="thread-background-work__state">
               {threadBackgroundSummary({
@@ -529,6 +547,9 @@ export function ThreadBackgroundWork<Id extends string>(props: {
             onCancelWakeup={cancelWakeup}
             onRunMissedWakeup={runMissedWakeup}
             onStopSubagent={stopSubagent}
+            stoppableAgents={stoppableAgents}
+            waitingAgents={waitingAgents}
+            onStopAllAgents={stopAllAgents}
             onOpenPullRequest={onOpenPullRequest}
             onOpenSubagent={onOpenSubagent}
             onOpenThread={onOpenThread}
