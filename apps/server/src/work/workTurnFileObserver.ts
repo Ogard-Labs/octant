@@ -16,7 +16,9 @@ function isHiddenName(name: string): boolean {
 
 export interface WorkTurnObservation {
   /** Stop watching and report what changed while the turn ran. */
-  finish(options?: { readonly recordEmpty: boolean }): WorkTurnWrittenFiles | undefined;
+  finish(): WorkTurnWrittenFiles | undefined;
+  /** Keep watching until the post-run comparison has also returned. */
+  finishQuietly(before: string, signal: AbortSignal): Promise<WorkTurnWrittenFiles | undefined>;
 }
 
 export interface WorkTurnFileObserverOptions {
@@ -28,20 +30,15 @@ export interface WorkTurnFileObserverOptions {
  * What changed in a Work Project's bound folder while one turn ran.
  *
  * Work runs the provider inside the bound folder under a project-root-confined
- * posture and the provider writes with its own tools, so the host is never told
- * what a turn wrote — the mutation service is not on that path. Watching is the
- * only way the host can know, and watching observes rather than attributes: a
- * file another process touched during the turn is recorded the same as one the
- * provider wrote. That is why nothing here says "created" or "the assistant",
- * and why the record's own vocabulary is "changed while this ran".
+ * posture and the provider writes with its own tools. Those writes bypass the
+ * mutation service. A watcher sees changes from every process, so the record
+ * says "changed while this ran" without attributing the edits to a writer.
  *
  * Every name arrives from the filesystem and is therefore untrusted. A name the
  * confined relative-path contract refuses is dropped and marks the record
  * truncated rather than being normalized into a path a later read would resolve
- * somewhere else. Nothing here reads a file, resolves a name to a host path, or
- * widens what any client may fetch: the record carries identity only, and every
- * surface acting on it re-reads through the listing, which applies its own
- * confinement every time.
+ * somewhere else. The record carries identity only. Every surface acting on
+ * it re-reads through the listing, which applies its own confinement every time.
  *
  * A watcher the host drops mid-turn marks the record truncated. The changes
  * made while nothing was watching are already lost, and reporting the paths
@@ -55,6 +52,18 @@ export class WorkTurnFileObserver {
   constructor(options: WorkTurnFileObserverOptions = {}) {
     this.#watchPort = options.watchPort ?? liveWorkFileWatchPort;
     this.#maxPaths = options.maxPaths ?? MAX_WORK_TURN_WRITTEN_PATHS;
+  }
+
+  async snapshot(
+    canonicalRoot: string,
+    extraFolders: readonly string[],
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    try {
+      return await this.#watchPort.snapshot?.([canonicalRoot, ...extraFolders], signal);
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -105,19 +114,25 @@ export class WorkTurnFileObserver {
       ...extraFolders.map((folder) => watchFolder(folder, folder)),
     ];
 
+    const finish = (verified: boolean) => {
+      if (finished) return undefined;
+      finished = true;
+      for (const subscription of subscriptions) subscription.close();
+      // Hidden paths never reach the transcript, but seeing one rules out
+      // a confident empty observation for a quiet routine.
+      if (observed.size === 0 && !truncated && (!verified || ignoredChange)) return undefined;
+      return {
+        paths: [...observed].sort().slice(0, this.#maxPaths),
+        truncated,
+      };
+    };
     return {
-      finish: (options) => {
-        if (finished) return undefined;
-        finished = true;
-        for (const subscription of subscriptions) subscription.close();
-        // Hidden paths never reach the transcript, but seeing one rules out
-        // a confident empty observation for a quiet routine.
-        if (observed.size === 0 && !truncated && (!options?.recordEmpty || ignoredChange))
-          return undefined;
-        return {
-          paths: [...observed].sort().slice(0, this.#maxPaths),
-          truncated,
-        };
+      finish: () => finish(false),
+      finishQuietly: async (before, signal) => {
+        if (finished || signal.aborted || ignoredChange || truncated || observed.size > 0)
+          return finish(false);
+        const after = await this.snapshot(canonicalRoot, extraFolders, signal);
+        return finish(!signal.aborted && after !== undefined && before === after);
       },
     };
   }

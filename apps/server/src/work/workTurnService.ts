@@ -4062,6 +4062,20 @@ export class WorkTurnService {
     const providerContext = (published?.context ?? finalPlan.context).filter(
       (block) => !input.sessionHolds.has(block),
     );
+    // fs.watch can still have events queued at completion. Only opted-in,
+    // local runs need the comparison, and launch admission is checked again
+    // after this asynchronous read.
+    const quietBaseline =
+      input.routineRun?.quietWhenNothingToDo === true &&
+      input.serverTools === undefined &&
+      !input.signal.aborted &&
+      input.admissionCurrent?.() !== false
+        ? await this.#turnFileObserver?.snapshot(
+            input.projectRoot,
+            input.extraFolders,
+            input.signal,
+          )
+        : undefined;
     let refusal: WorkTurnFailure | undefined;
     if (input.callerAdmissionCurrent?.() === false) {
       refusal = {
@@ -4601,8 +4615,8 @@ export class WorkTurnService {
             : ran;
       runOutcome = outcome;
       const wroteFiles =
-        input.routineRun?.quietWhenNothingToDo === true && outcome.kind === "completed"
-          ? observation?.finish({ recordEmpty: true })
+        quietBaseline !== undefined && outcome.kind === "completed"
+          ? await observation?.finishQuietly(quietBaseline, input.signal)
           : observation?.finish();
       observation = undefined;
       const beforeCompletion = this.#projection.lookup(input.command.requestId);

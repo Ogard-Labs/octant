@@ -912,7 +912,11 @@ host that could miss the handoff evidence.
   alone, missing or partial observations, a file change, failure or
   interruption never qualifies. Neither do pending approvals, questions,
   decisions, queued messages or a later turn. A file batch copied into a
-  Code checkout is itself a change.
+  Code checkout is itself a change. Staging, unstaging or committing edits
+  counts as a change, even when the files on disk stay the same. If a Code
+  provider works outside the observed checkout, Octant keeps the usual
+  alerts. Work compares folder metadata before and after the turn as well
+  as observing events. An incomplete comparison keeps notifications on.
   Only after [automatic settlement](workspace.md) succeeds does Octant
   suppress the thread and routine completion alerts. The global switch,
   **Never settle automatically**, pins and other holds still apply. A

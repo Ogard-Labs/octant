@@ -1,4 +1,15 @@
+import {
+  MAX_WORK_FILE_LISTING_DEPTH,
+  MAX_WORK_FILE_LISTING_ENTRIES,
+} from "@octant/contracts/work-file-listing";
+import { createHash } from "node:crypto";
 import { watch, type FSWatcher } from "node:fs";
+import { liveWorkFilesystem } from "./workFilesystemPort";
+import {
+  joinWorkPath,
+  readContainedWorkDirectoryNames,
+  resolveContainedWorkPath,
+} from "./workPathConfinement";
 
 /** A live subscription to one directory tree. Closing it is always safe twice. */
 export interface WorkFileWatchSubscription {
@@ -6,7 +17,7 @@ export interface WorkFileWatchSubscription {
 }
 
 /**
- * The one filesystem observation the Work turn observer needs, behind a port so
+ * The filesystem observations the Work turn observer needs, behind a port so
  * the observer can be tested without a real tree and without waiting on the
  * kernel.
  *
@@ -15,11 +26,56 @@ export interface WorkFileWatchSubscription {
  * "something under here changed" rather than guessing a path.
  */
 export interface WorkFileWatchPort {
+  /** A watcher alone cannot prove that a quiet turn changed nothing. */
+  snapshot?(roots: readonly string[], signal: AbortSignal): Promise<string | undefined>;
   watch(
     canonicalRoot: string,
     onChange: (relativePath: string | undefined) => void,
     onFailure: () => void,
   ): WorkFileWatchSubscription;
+}
+
+/**
+ * fs.watch has no delivery barrier. Compare metadata on both sides of an
+ * opted-in run, including hidden names, without reading or retaining file
+ * contents. A partial walk can never confirm an empty observation.
+ */
+async function snapshot(
+  roots: readonly string[],
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const deadline = AbortSignal.timeout(2_000);
+  const hash = createHash("sha256");
+  const queue = roots.map((root) => ({ root, path: root, depth: 0 }));
+  if (queue.length > MAX_WORK_FILE_LISTING_ENTRIES) return;
+  for (const { root, path, depth } of queue) {
+    if (signal.aborted || deadline.aborted) return;
+    const entry = await resolveContainedWorkPath(liveWorkFilesystem, root, path);
+    if (!entry || entry.canonical !== path || entry.stat.changedAt === undefined) return;
+    const { stat } = entry;
+    if (!stat.isDirectory && (!stat.isFile || depth === 0)) return;
+    hash.update(JSON.stringify([path, stat.device, stat.inode, stat.size, String(stat.changedAt)]));
+    if (!stat.isDirectory) continue;
+    const remaining = MAX_WORK_FILE_LISTING_ENTRIES - queue.length;
+    const names = await readContainedWorkDirectoryNames(
+      liveWorkFilesystem,
+      path,
+      stat,
+      remaining + 1,
+    );
+    if (
+      !names ||
+      names.length > remaining ||
+      (depth >= MAX_WORK_FILE_LISTING_DEPTH && names.length)
+    )
+      return;
+    for (const name of names) {
+      if (!name || name === "." || name === ".." || name.includes("/") || name.includes("\uFFFD"))
+        return;
+      queue.push({ root, path: joinWorkPath(path, name), depth: depth + 1 });
+    }
+  }
+  return signal.aborted || deadline.aborted ? undefined : hash.digest("hex");
 }
 
 /**
@@ -32,6 +88,7 @@ export interface WorkFileWatchPort {
  * recorded against a turn.
  */
 export const liveWorkFileWatchPort: WorkFileWatchPort = {
+  snapshot,
   watch(canonicalRoot, onChange, onFailure) {
     let watcher: FSWatcher;
     try {

@@ -7608,17 +7608,55 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
-  it.each(["unchanged", "unavailable", "conflicting claim"])(
+  it.each([
+    "unchanged",
+    "unavailable",
+    "conflicting claim",
+    "staged only",
+    "staged only with diff",
+    "new commit",
+    "unchanged with diff",
+    "outside provider folder",
+  ])(
     "only records an empty quiet routine observation for a captured checkout (%s)",
     async (evidence) => {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const connection = providerConnection(queue);
+      let index = "e".repeat(40);
+      let head = "a".repeat(40);
       const fixture = runtimeFixture({
         provider: providerDriver(connection),
+        gitIndex: () => index,
+        ...(evidence === "new commit" ? { gitHead: () => head } : {}),
+        ...(evidence === "outside provider folder"
+          ? {
+              resolveCheckoutRoot: async () => ({
+                checkoutRoot: "/private/exact",
+                workingDirectory: "/approved/notes",
+                rootCurrent: () => true,
+                shell: "/bin/zsh",
+                credentialReferences: [],
+                environment: {},
+              }),
+            }
+          : {}),
+        ...(evidence.endsWith("with diff")
+          ? {
+              gitTreeDiff: async () => ({
+                status: "ready" as const,
+                paths: [],
+                diff: { text: "", byteLength: 0, truncated: false },
+              }),
+            }
+          : {}),
         ...(evidence !== "unavailable" ? { gitTreeChanges: [] } : {}),
       });
       const startOperation = operationId(28);
       try {
+        if (evidence === "outside provider folder")
+          fixture.setThread(
+            decodeCodeThread({ ...thread(), workingFolderId: `folder_${"a".repeat(64)}` }),
+          );
         await fixture.runtime.execute(
           windowId,
           {
@@ -7638,6 +7676,8 @@ describe("CodeOperationRuntime", () => {
           },
         );
         await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        if (evidence.startsWith("staged only")) index = "f".repeat(40);
+        if (evidence === "new commit") head = "b".repeat(40);
         if (evidence === "conflicting claim") {
           await Effect.runPromise(
             Queue.offer(
@@ -7656,7 +7696,7 @@ describe("CodeOperationRuntime", () => {
         const observation = frames.find(
           (frame) => frame.event.kind === "conversation-turn-changed-files",
         );
-        if (evidence === "unchanged")
+        if (evidence.startsWith("unchanged"))
           expect(observation?.event).toMatchObject({
             changedFiles: { files: [], total: 0, truncated: false },
           });
@@ -18243,6 +18283,8 @@ function runtimeFixture(options: {
     input: Parameters<GitObservationPort["readDiff"]>[0],
   ) => Promise<GitScopedDiffResult>;
   gitTreeDiff?: GitObservationPort["readTreeDiff"];
+  gitIndex?: () => string;
+  gitHead?: () => string;
   /** Commits that came in during the turn. Setting it gives the starting capture a HEAD. */
   gitIncoming?: GitObservationPort["readIncoming"];
   liveGit?: { readonly observation: GitObservationPort; readonly mutation: GitMutationPort };
@@ -18968,7 +19010,8 @@ function runtimeFixture(options: {
               status: "captured" as const,
               snapshot: {
                 worktree: "d".repeat(40),
-                index: "e".repeat(40),
+                index: options.gitIndex?.() ?? "e".repeat(40),
+                ...(options.gitHead === undefined ? {} : { head: options.gitHead() }),
                 ...(options.gitIncoming === undefined ? {} : { head: "a".repeat(40) }),
               },
               anchorId: "3f1b0c9a-5d42-4e77-9a1c-6b2e8f0d4c31",

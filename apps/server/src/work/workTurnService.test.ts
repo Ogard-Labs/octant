@@ -4479,25 +4479,47 @@ describe("WorkTurnService", () => {
     },
   );
 
-  it("keeps the empty observation of an opted-in quiet routine in the completed Work turn", async () => {
-    const fixture = serviceFixture({
-      turnFileObserver: new WorkTurnFileObserver({
-        watchPort: { watch: () => ({ close: () => undefined }) },
-      }),
-    });
-    await fixture.service.startFirstTurn(ids.window, startCommand(), {
-      routineRun: {
-        automationId: decodeAutomationId(randomUUID()),
-        runId: decodeAutomationRunId(randomUUID()),
-        quietWhenNothingToDo: true,
-      },
-    });
-    await fixture.waitForIdle();
-    expect(fixture.projection.lookup(ids.request)).toMatchObject({
-      status: "completed",
-      wroteFiles: { paths: [], truncated: false },
-    });
-  });
+  it.each(["unchanged", "pending write", "watcher only"])(
+    "requires verified empty evidence for an opted-in quiet Work routine (%s)",
+    async (scenario) => {
+      let revision = "before";
+      let pending: (() => void) | undefined;
+      const fixture = serviceFixture({
+        turnFileObserver: new WorkTurnFileObserver({
+          watchPort: {
+            ...(scenario === "watcher only" ? {} : { snapshot: async () => revision }),
+            watch: (_root, changed) => {
+              pending = () => changed("report.md");
+              return { close: () => undefined };
+            },
+          },
+        }),
+        turnRuntime: {
+          run: async () => {
+            if (scenario !== "unchanged") revision = "after";
+            return { kind: "completed", response: "Provider reply" };
+          },
+        },
+      });
+      await fixture.service.startFirstTurn(ids.window, startCommand(), {
+        routineRun: {
+          automationId: decodeAutomationId(randomUUID()),
+          runId: decodeAutomationRunId(randomUUID()),
+          quietWhenNothingToDo: true,
+        },
+      });
+      await fixture.waitForIdle();
+      // The kernel notification arrives after the watcher has already closed.
+      if (scenario !== "unchanged") pending?.();
+      const turn = fixture.projection.lookup(ids.request);
+      expect(turn?.status).toBe("completed");
+      if (scenario === "unchanged") {
+        expect(turn?.wroteFiles).toEqual({ paths: [], truncated: false });
+      } else {
+        expect(turn?.wroteFiles).toBeUndefined();
+      }
+    },
+  );
 
   it("carries no status instruction and writes no file in a Project that has not opted in", async () => {
     const contexts: Array<ReadonlyArray<{ readonly kind: string; readonly text: string }>> = [];

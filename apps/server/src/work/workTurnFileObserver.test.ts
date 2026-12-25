@@ -1,5 +1,8 @@
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { WorkFileWatchPort } from "./workFileWatchPort";
+import { liveWorkFileWatchPort, type WorkFileWatchPort } from "./workFileWatchPort";
 import { WorkTurnFileObserver } from "./workTurnFileObserver";
 
 interface Harness {
@@ -74,20 +77,93 @@ describe("WorkTurnFileObserver", () => {
     expect(closes).toBe(2);
   });
 
-  it("distinguishes an observed empty folder from an interrupted or hidden change for a quiet run", () => {
+  it("distinguishes an observed empty folder from an interrupted or hidden change for a quiet run", async () => {
     const harness = watchHarness();
-    const observer = new WorkTurnFileObserver({ watchPort: harness.port });
-    expect(observer.observe("/work").finish({ recordEmpty: true })).toEqual({
+    const { signal } = new AbortController();
+    const observer = new WorkTurnFileObserver({
+      watchPort: { ...harness.port, snapshot: async () => "before" },
+    });
+    expect(await observer.observe("/work").finishQuietly("before", signal)).toEqual({
       paths: [],
       truncated: false,
     });
     const interrupted = observer.observe("/work");
     harness.fail();
-    expect(interrupted.finish({ recordEmpty: true })).toEqual({ paths: [], truncated: true });
+    expect(await interrupted.finishQuietly("before", signal)).toEqual({
+      paths: [],
+      truncated: true,
+    });
     const hidden = observer.observe("/work");
     harness.change(".env");
-    expect(hidden.finish({ recordEmpty: true })).toBeUndefined();
+    expect(await hidden.finishQuietly("before", signal)).toBeUndefined();
   });
+
+  it("keeps the watcher open while checking for a late change", async () => {
+    const harness = watchHarness();
+    const observer = new WorkTurnFileObserver({
+      watchPort: {
+        ...harness.port,
+        snapshot: async () => {
+          await Promise.resolve();
+          harness.change("report.md");
+          return "before";
+        },
+      },
+    });
+    const observation = observer.observe("/work");
+    expect(await observation.finishQuietly("before", new AbortController().signal)).toEqual({
+      paths: ["report.md"],
+      truncated: false,
+    });
+    expect(harness.closed()).toBe(1);
+  });
+
+  it("refuses an empty observation when the final comparison is unavailable", async () => {
+    const harness = watchHarness();
+    const observer = new WorkTurnFileObserver({
+      watchPort: {
+        ...harness.port,
+        snapshot: async () => {
+          throw new Error("unavailable");
+        },
+      },
+    });
+    const observation = observer.observe("/work");
+    expect(await observation.finishQuietly("before", new AbortController().signal)).toBeUndefined();
+    expect(harness.closed()).toBe(1);
+  });
+
+  it.runIf(process.platform === "darwin" || process.platform === "linux")(
+    "checks hidden and nested extra-folder changes even if the watcher reports nothing",
+    async () => {
+      const directory = await realpath(await mkdtemp(join(tmpdir(), "octant-quiet-work-")));
+      try {
+        const root = join(directory, "project");
+        const extra = join(directory, "extra");
+        await mkdir(root);
+        await mkdir(join(extra, "notes"), { recursive: true });
+        const path = join(extra, "notes", ".draft");
+        await writeFile(path, "draft");
+        const observer = new WorkTurnFileObserver({
+          watchPort: { ...liveWorkFileWatchPort, watch: () => ({ close: () => undefined }) },
+        });
+        const { signal } = new AbortController();
+        const before = await observer.snapshot(root, [extra], signal);
+        if (before === undefined) throw new Error("Expected a complete baseline");
+        expect(await observer.observe(root, [extra]).finishQuietly(before, signal)).toEqual({
+          paths: [],
+          truncated: false,
+        });
+        const observation = observer.observe(root, [extra]);
+        await writeFile(path, "updated draft");
+        expect(await observation.finishQuietly(before, signal)).toBeUndefined();
+        await symlink(extra, join(root, "alias"));
+        expect(await observer.snapshot(root, [extra], signal)).toBeUndefined();
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("records nothing when the folder did not change", () => {
     const harness = watchHarness();

@@ -181,7 +181,7 @@ import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullReque
 import type { ContinuationWithheld, WorktreeMoveAnswer } from "./agentWorktreeMove";
 import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
-import { GitMutationPort } from "./gitMutationPort";
+import { GitMutationPort, type GitTreeSnapshot } from "./gitMutationPort";
 import {
   GitObservationPort,
   type GitObservationResult,
@@ -4499,6 +4499,15 @@ export function threadOfActiveSession(
   return undefined;
 }
 
+function checkoutUnchanged(before: GitTreeSnapshot, after: GitTreeSnapshot | undefined): boolean {
+  return (
+    after !== undefined &&
+    after.index === before.index &&
+    after.worktree === before.worktree &&
+    after.head === before.head
+  );
+}
+
 interface ActiveTurn {
   /**
    * A move into a worktree this turn's agent scheduled. It runs when the turn
@@ -4719,11 +4728,12 @@ interface ActiveTurn {
     readonly checkoutId: CodeCheckoutId;
     readonly label: string;
     readonly checkoutRoot: string;
-    readonly from: string;
+    readonly start: GitTreeSnapshot;
   }>;
   reviewCapture?: CodeTurnReviewCaptureScheduler;
   reviewLatest?: CodeTurnReviewCapture;
   reviewFinalCaptured?: boolean;
+  reviewTreesUnchanged?: boolean;
   exclusiveCheckpoint?: boolean;
   settledTrees?: { readonly index: string; readonly worktree: string };
   reviewCaptureGuard?: (() => boolean) | undefined;
@@ -10965,6 +10975,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
     if (final) {
       active.reviewFinalCaptured = true;
+      active.reviewTreesUnchanged = checkoutUnchanged(source.checkpoint, result.snapshot);
       if (result.snapshot && !result.incoming)
         active.settledTrees = { index: result.snapshot.index, worktree: result.snapshot.worktree };
     }
@@ -10975,12 +10986,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     thread: CodeThread,
     primaryCheckoutRoot: string,
   ): Promise<NonNullable<ActiveTurn["linkedCheckpoints"]>> {
-    const snapshots: Array<{
-      readonly checkoutId: CodeCheckoutId;
-      readonly label: string;
-      readonly checkoutRoot: string;
-      readonly from: string;
-    }> = [];
+    const snapshots: NonNullable<ActiveTurn["linkedCheckpoints"]>[number][] = [];
     const primaryCheckout = this.#options.persistence.readCodeCheckout(thread.checkoutId);
     if (primaryCheckout !== undefined && primaryCheckout.kind !== "plain-folder") {
       try {
@@ -10994,7 +11000,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             checkoutId: primaryCheckout.id,
             label: basename(primaryCheckoutRoot) || primaryCheckoutRoot,
             checkoutRoot: primaryCheckoutRoot,
-            from: captured.snapshot.worktree,
+            start: captured.snapshot,
           });
         }
       } catch {
@@ -11017,7 +11023,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             checkoutId: checkout.id,
             label: linked.label,
             checkoutRoot: resolved.checkoutRoot,
-            from: captured.snapshot.worktree,
+            start: captured.snapshot,
           });
         }
       } catch {
@@ -11038,6 +11044,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           active.providerClaimedChanges !== true &&
           active.serverPlacement === undefined &&
           active.serverTools === undefined &&
+          active.providerRoot === active.checkoutRoot &&
           active.extraFolders.every((path) => path === active.checkoutRoot);
         if (active.linkedCheckpoints !== undefined && active.linkedCheckpoints.length > 0) {
           const resolveExecutionPolicy = () =>
@@ -11063,14 +11070,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             const result = await this.#git.changesSince({
               checkoutId: String(entry.checkoutId),
               checkoutRoot: currentRoot,
-              from: entry.from,
+              from: entry.start.worktree,
+              includeSnapshot: recordEmpty,
               executionPolicy: resolveExecutionPolicy(),
               resolveExecutionPolicy,
               captureCurrent: async () => (await resolveAuthorizedRoot()) === currentRoot,
             });
             if (
               result.status !== "ready" ||
-              (result.incoming !== undefined && result.changes.length === 0)
+              (result.changes.length === 0 &&
+                (result.incoming !== undefined ||
+                  (recordEmpty && !checkoutUnchanged(entry.start, result.snapshot))))
             )
               continue;
             groups.push({
@@ -11100,7 +11110,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           if (
             changedFiles === undefined ||
             (changedFiles.total === 0 &&
-              (!completeRoot || active.reviewLatest?.incoming !== undefined))
+              (!completeRoot ||
+                active.reviewTreesUnchanged !== true ||
+                active.reviewLatest?.incoming !== undefined))
           )
             return;
           const frame = this.#appendTurnEvent(active, {
@@ -11130,24 +11142,25 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           started?.event.kind === "conversation-turn-started"
             ? started.event.checkpoint
             : undefined;
-        const from = startCheckpoint?.worktree;
-        if (from === undefined) return;
+        if (startCheckpoint === undefined) return;
         const resolveExecutionPolicy = () =>
           this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
           active.thread.executionPolicy;
         const result = await this.#git.changesSince({
           checkoutId: String(active.thread.checkoutId),
           checkoutRoot: active.checkoutRoot,
-          from,
+          from: startCheckpoint.worktree,
           includeSnapshot: true,
-          ...(startCheckpoint?.head === undefined ? {} : { startHead: startCheckpoint.head }),
+          ...(startCheckpoint.head === undefined ? {} : { startHead: startCheckpoint.head }),
           executionPolicy: resolveExecutionPolicy(),
           resolveExecutionPolicy,
         });
         if (result.status !== "ready") return;
         const changedFiles =
           turnChangedFiles(result.changes) ??
-          (completeRoot && result.incoming === undefined
+          (completeRoot &&
+          result.incoming === undefined &&
+          checkoutUnchanged(startCheckpoint, result.snapshot)
             ? { files: [], total: 0, truncated: false }
             : undefined);
         if (changedFiles === undefined) return;
