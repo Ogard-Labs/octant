@@ -4,11 +4,13 @@ import type {
   ThreadPendingRequest,
   WaitingAsk,
 } from "@octant/contracts/pending-requests";
+import type { AskPresentationState } from "@octant/theme/status-presentation";
 import type { ThreadUtilityDockSubject } from "../shell/dockModuleContext";
 import { needsThePerson, type ThreadAttentionSignal } from "../notifications/threadAttention";
 import {
   type PairedWaitingRow,
   type PairedWaitingThread,
+  type UnlistedWaitingThread,
   waitingThreadKey,
 } from "../notifications/nextWaitingThread";
 import type { ShellActions } from "../app/shellActions";
@@ -64,25 +66,36 @@ function due(item: object, now: number) {
   );
 }
 
-export function decisionCount(
+/**
+ * How many requests one thread waits on the person with, and what they ask for
+ * when they all ask for the same: a permission is not a question.
+ */
+export function waitingDecisions(
   read: PendingRequestRead,
   now: number,
   subject: ThreadUtilityDockSubject,
   paired: readonly OtherComputerAsk[] = [],
-) {
+): { readonly count: number; readonly asks?: AskPresentationState } {
   const matches = (item: { readonly threadId: string; readonly mode: string }) =>
     item.threadId === subject.threadId && item.mode === subject.mode && due(item, now);
-  if (subject.hostId !== undefined && subject.hostId !== String(LOCAL_HOST_ID)) {
-    return paired.filter(
-      (item) => item.hostId === subject.hostId && !item.readOnly && matches(item.request),
-    ).length;
-  }
-  if (read.status !== "ready" || read.unavailable) return 0;
-  return (
-    read.requests.filter(matches).length +
-    read.asks.filter(matches).length +
-    (read.suggestions?.filter(matches).length ?? 0)
-  );
+  const waiting: readonly (ThreadPendingRequest | WaitingAsk | DecisionSuggestion)[] =
+    subject.hostId !== undefined && subject.hostId !== String(LOCAL_HOST_ID)
+      ? paired.flatMap((item) =>
+          item.hostId === subject.hostId && !item.readOnly ? [item.request] : [],
+        )
+      : read.status !== "ready" || read.unavailable
+        ? []
+        : [...read.requests, ...read.asks, ...(read.suggestions ?? [])];
+  const kinds = waiting
+    .filter(matches)
+    .map((item) =>
+      "kind" in item && waitingReason(item) === "approval-required" ? "approval" : "user-input",
+    );
+  const [asks] = kinds;
+  return {
+    count: kinds.length,
+    ...(asks !== undefined && kinds.every((kind) => kind === asks) ? { asks } : {}),
+  };
 }
 
 function waitingReason(
@@ -98,14 +111,14 @@ function waitingReason(
 
 // A Browser approval can wait while navigation still says Working.
 // Give the jump a destination without raising another notice or Inbox row.
-function localTarget(request: ThreadPendingRequest | WaitingAsk): ThreadAttentionSignal {
+function localTarget(request: ThreadPendingRequest | WaitingAsk) {
   return {
     source: request.mode,
     threadId: request.threadId,
     title: request.threadTitle,
     ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
     reason: waitingReason(request),
-  };
+  } satisfies ThreadAttentionSignal;
 }
 
 /** The rail counts waiting threads once, even when several decisions and a signal overlap. */
@@ -118,6 +131,10 @@ export function inboxWaitingThreads(
   waitsWithoutDetails: readonly PairedWaitingRow[] = [],
 ) {
   const threads = new Set<string>();
+  // Home draws a request or ask as its own row. Every other thread counted
+  // here is one row that opens it, so its rows never fall short of the count.
+  const drawn = new Set<string>();
+  const undrawn = new Map<string, UnlistedWaitingThread>();
   // Only a due request of the same kind can date a thread's jump target.
   // A much older question must not move a new approval ahead in the queue.
   const requestTimes = new Map<string, number>();
@@ -138,7 +155,10 @@ export function inboxWaitingThreads(
       const key = inboxThreadKey(row);
       if (due(row, now)) {
         threads.add(key);
-        if (row.kind !== "decision" || !row.historical) recordRequest(key, row);
+        if (row.kind !== "decision" || !row.historical) {
+          recordRequest(key, row);
+          drawn.add(key);
+        } else undrawn.set(key, { ...localTarget(row), asks: row.text });
         if (row.kind === "decision" && key === watchedKey) watchedDecision = true;
         if (row.kind === "question" || isLeadQuestionPendingRequest(row)) dueQuestions.add(key);
       } else if (row.kind === "question" || isLeadQuestionPendingRequest(row))
@@ -147,12 +167,21 @@ export function inboxWaitingThreads(
     for (const ask of read.asks) {
       const key = inboxThreadKey(ask);
       threads.add(key);
+      drawn.add(key);
       recordRequest(key, ask);
     }
     for (const suggestion of read.suggestions ?? []) {
       if (!due(suggestion, now)) continue;
       const key = inboxThreadKey(suggestion);
       threads.add(key);
+      undrawn.set(key, {
+        source: suggestion.mode,
+        threadId: suggestion.threadId,
+        title: suggestion.threadTitle,
+        ...(suggestion.projectId === undefined ? {} : { projectId: suggestion.projectId }),
+        reason: "question-asked",
+        asks: suggestion.text,
+      });
       if (key === watchedKey) watchedDecision = true;
     }
   }
@@ -167,7 +196,11 @@ export function inboxWaitingThreads(
             signal.reason !== "question-asked" || !snoozedQuestions.has(inboxThreadKey(signal)),
         );
   for (const signal of current) {
-    if (needsThePerson(signal)) threads.add(inboxThreadKey(signal));
+    if (!needsThePerson(signal)) continue;
+    const key = inboxThreadKey(signal);
+    threads.add(key);
+    // A stopped agent says more about its thread than a reminder does.
+    if (signal.reason !== "follow-up-due" || !undrawn.has(key)) undrawn.set(key, signal);
   }
   const pairedTargets: PairedWaitingThread[] = [];
   const pairedDue = waitsWithoutDetails.length ? new Map<string, boolean>() : undefined;
@@ -207,6 +240,7 @@ export function inboxWaitingThreads(
     signals: current,
     pairedTargets,
     pairedWaiting,
+    unlistedWaiting: [...undrawn].flatMap(([key, row]) => (drawn.has(key) ? [] : [row])),
     requestTimes,
     inbox: threads.size - (watching ? 1 : 0),
     unfocused: threads.size,

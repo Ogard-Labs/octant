@@ -21,6 +21,9 @@ export function projectMarkInitials(name: string): string {
   return letters.join("").toLocaleUpperCase();
 }
 
+/** Letters so wide that a pair with one runs to the mark's edge at the common size. */
+const WIDE_LETTERS = /[MWÆŒЖШЩЮ\p{Lo}]/gu;
+
 /** What a mark is drawn at: 12 on a thread row, 16 beside a name, 20 on the rail and in a list, 24 on a card. */
 export type ProjectMarkSize = 12 | 16 | 20 | 24;
 
@@ -56,11 +59,14 @@ export function ProjectMark(props: {
   const hue = {
     "--project-mark-hue": hues.get(props.projectId) ?? fallbackProjectHue(props.projectId),
   } as CSSProperties;
+  const wide = { "--project-mark-wide": initials.match(WIDE_LETTERS)?.length } as CSSProperties;
   return (
     <ProjectIcon
       fallback={
         <span aria-hidden="true" className="project-mark" style={{ ...size, ...hue }}>
-          <span className="project-mark__letters">{initials}</span>
+          <span className="project-mark__letters" style={wide}>
+            {initials}
+          </span>
         </span>
       }
       projectId={props.projectId}

@@ -2813,14 +2813,15 @@ and chevron and stays, a 28px ghost icon button with the More glyph and a toolti
 then the Project's actions fold into it one at a time from the last; only when no
 action is inline does the
 Project name drop to its mark (the mark stays whole, and the slash after the name
-goes with it) and the state chip's word to its glyph, and only then does the title
-truncate, down to a floor of about 24
-characters and its ellipsis (less only where the handle itself is narrower). A mark or chip the handle would cut (the
+goes with it), then the title truncates, down to a floor of about 22
+characters and its ellipsis (less only where the handle itself is narrower), and last,
+only where the handle would still cut it, the state chip's word drops to its glyph: a
+thread that waits says so in words for as long as they fit. A mark or chip the handle would cut (the
 Project's mark, or after the title the environment mark, the pull request chip and
 the status chip) is not drawn, and keeps its room. In a split's pane too narrow for its end controls, the
 panel toggles and then Environment and the Project actions are not drawn at all
-([Workspace](docs/design/workspace.md)), so no control is ever clipped. Coming back is the reverse: the name
-and the chip's word, then the actions, then the menu's word. A Project with no actions folds
+([Workspace](docs/design/workspace.md)), so no control is ever clipped. Coming back is the reverse: the
+chip's word, the title, the name, then the actions, then the menu's word. A Project with no actions folds
 its name the same way. Pane headers read
 `--oct-pane-header-h`, the area below the window controls starts at
 `--oct-window-row-h`, and headers off the stage use `--oct-toolbar-h`.
@@ -3220,7 +3221,8 @@ The kit is `settings/primitives.tsx`; contents are in
 [Settings](docs/design/settings.md).
 
 - **Header**: the `h1` in the page title role; at most one line of 12px
-  secondary description. The header is the same on every sub-tab and in every
+  secondary description at full width, which wraps in a narrow window and is
+  never cut. The header is the same on every sub-tab and in every
   load state: a page with sub-tabs (Skills & Extensions) draws its switch in
   one strip under the header, and the views below take no actions of their
   own. Content that loads reserves its space (`SettingsSkeletonRows`, rows at a

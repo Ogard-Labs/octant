@@ -92,7 +92,7 @@ import {
 } from "@octant/domain";
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { providerTerminalOffer } from "./code/providerTerminalOffer";
-import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
+import { threadAccessOf, workThreadAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import {
   findWorkThread,
@@ -442,7 +442,7 @@ import {
   resolveDraftProject,
   resolveWorkDraftProject,
   resolveWorkDraftChoice,
-  UNRESOLVED_DRAFT_PROJECT_MESSAGE,
+  unresolvedDraftProjectMessage,
 } from "./shell/draftThreadResolution";
 import type { RepositoryIssueRow } from "./github/readIssuesAcrossRepositories";
 import {
@@ -865,11 +865,14 @@ import { usePendingRequests } from "./palette/usePendingRequests";
 import {
   createDecisionAccess,
   currentPendingRead,
-  decisionCount,
+  waitingDecisions,
 } from "./decisions/decisionAccess";
 import { coordinatorTitleByWorker } from "./code/codeBoardCoordinators";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
-import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
+import {
+  useAnsweredRead,
+  usePendingRequests as usePendingRequestRead,
+} from "./pendingRequests/usePendingRequests";
 import {
   createLazyWorkflowRunsAccess,
   WorkflowRunsContext,
@@ -1021,35 +1024,34 @@ const WorktreePreparationDialog = lazy(() =>
   })),
 );
 
-function collectWorkspaceContexts(node: WorkspaceLayoutNode, contexts: Set<string>): void {
+function collectPaneProjects(
+  node: WorkspaceLayoutNode,
+  mode: OctantMode,
+  projects: Set<string>,
+): void {
   if (node.kind === "pane") {
-    if (node.context !== undefined) contexts.add(String(node.context));
+    if (node.context !== undefined) projects.add(`${mode}:${node.context.projectId}`);
     return;
   }
-  collectWorkspaceContexts(node.first, contexts);
-  collectWorkspaceContexts(node.second, contexts);
+  collectPaneProjects(node.first, mode, projects);
+  collectPaneProjects(node.second, mode, projects);
 }
 
 /**
- * Only the contexts bound in this window affect `/api/pending-requests`.
- * Layout splits, pane focus, and tab changes inside the same Project leave
- * this key unchanged so they do not re-fetch pending requests.
+ * The Projects this window reaches, as the host decides what
+ * `/api/pending-requests` lists: each mode's own and those of its visible
+ * panes. A stowed layout reaches nothing. Layout splits, pane focus, and tab
+ * changes inside the same Projects leave this key unchanged so they do not
+ * re-fetch pending requests.
  */
 function pendingRequestWorkspaceScopeKey(workspace: WindowWorkspace | undefined): string {
   if (workspace === undefined) return "";
-  const contexts = new Set<string>([
-    String(workspace.contextByMode.chat),
-    String(workspace.contextByMode.work),
-    String(workspace.contextByMode.code),
-  ]);
-  collectWorkspaceContexts(workspace.layouts.chat, contexts);
-  collectWorkspaceContexts(workspace.layouts.work, contexts);
-  collectWorkspaceContexts(workspace.layouts.code, contexts);
-  for (const stowed of workspace.stowedLayouts) {
-    contexts.add(String(stowed.context));
-    collectWorkspaceContexts(stowed.layout, contexts);
+  const projects = new Set<string>();
+  for (const mode of ["chat", "work", "code"] as const) {
+    projects.add(`${mode}:${workspace.contextByMode[mode].projectId}`);
+    collectPaneProjects(workspace.layouts[mode], mode, projects);
   }
-  return [...contexts].sort().join("\0");
+  return [...projects].sort().join("\0");
 }
 
 // Matches the desktop's double-press window for ⌘Q.
@@ -1558,8 +1560,6 @@ function LaunchedShell(
     closeWorkspaceReaders: () => closeWorkspaceReaders(),
     clearCodeSelection() {
       setPairedProject((previous) => (previous?.fromDraft ? undefined : previous));
-      setDraftPermissionMode(undefined);
-      setDraftPermissionPersistence(undefined);
       setPendingDraftBranch(undefined);
       setPendingDraftCoordinator(undefined);
       setPendingDraftCoordinatorChoices({});
@@ -1709,12 +1709,6 @@ function LaunchedShell(
     readonly providerInstanceId: import("@octant/contracts/providers").ProviderInstanceId;
     readonly modelId: import("@octant/contracts/providers").ProviderModelId;
   }>();
-  const [draftPermissionMode, setDraftPermissionMode] = useState<
-    import("@octant/contracts/providers").PermissionMode | undefined
-  >();
-  const [draftPermissionPersistence, setDraftPermissionPersistence] = useState<
-    import("@octant/contracts/providers").PermissionPersistence | undefined
-  >();
   useEffect(() => {
     const restore = () => {
       const choice = readLastModelChoice();
@@ -4052,9 +4046,12 @@ function LaunchedShell(
     () => (controller.settings === undefined ? "" : enabledModes(controller.settings).join(",")),
     [controller.settings],
   );
+  // Read again once the host has taken the change, not on the layout shown
+  // while it decides: a read sent before it still lists the last Project's.
+  const { committedWorkspace } = controller;
   const pendingRequestWorkspaceKey = useMemo(
-    () => pendingRequestWorkspaceScopeKey(controller.workspace),
-    [controller.workspace],
+    () => pendingRequestWorkspaceScopeKey(committedWorkspace),
+    [committedWorkspace],
   );
   const settledChatRevision = useDebouncedValue(machineChanges.chatNavigation, 350);
   const decisionRevision =
@@ -4071,6 +4068,7 @@ function LaunchedShell(
     },
     "window",
   );
+  const answeredRead = useAnsweredRead(decisionRead);
   const currentThreadKey =
     openThreadId === undefined
       ? undefined
@@ -4080,6 +4078,7 @@ function LaunchedShell(
     attentionNotifications,
     waitingCount,
     pairedWaiting,
+    unlistedWaiting,
     nextWaiting,
     snoozeClockNow,
   } = useWindowThreadAttention({
@@ -4087,7 +4086,7 @@ function LaunchedShell(
     workThreads: workNavigation.navigation,
     codeThreads: codeController.navigation,
     codeProviderRequestsByThreadId,
-    pending: decisionRead.read,
+    pending: answeredRead.read,
     paired: otherComputerAsks,
     pairedWaitsWithoutDetails,
     currentPaired:
@@ -4134,7 +4133,7 @@ function LaunchedShell(
   const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
   latestJumpToNextWaiting.current = jumpToNextWaiting;
   useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
-  const windowPendingRequestRead = useMemo(() => currentPendingRead(decisionRead), [decisionRead]);
+  const windowPendingRequestRead = useMemo(() => currentPendingRead(answeredRead), [answeredRead]);
   const threadFoldersController = useThreadFolders({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
     mode: visibleModeOf(activeMode),
@@ -6227,15 +6226,6 @@ function LaunchedShell(
     else setDraftModelId(selection);
   };
   const localHost = hosts.find((host) => String(host.hostId) === String(LOCAL_HOST_ID));
-  const activeCodeProject =
-    projectController.activeProject?.type === "code" ? projectController.activeProject : undefined;
-  const codeDefaultPermissionMode = defaultPermissionModeFor({
-    project:
-      activeCodeProject?.id === draftModelProject && !isScratchProject(activeCodeProject)
-        ? activeCodeProject
-        : undefined,
-    settings: codeController.bootstrap?.settings ?? { defaultExecutionPolicy: "approval-gated" },
-  });
   const guardrailDefaults = useMemo(
     () =>
       guardrailDefaultsOf({
@@ -7722,7 +7712,7 @@ function LaunchedShell(
   }
   const nonThreadInboxCount =
     inboxAssignedWork.unseenCount +
-    (decisionRead.read.status === "ready" ? decisionRead.read.workflowQuestions.length : 0);
+    (answeredRead.read.status === "ready" ? answeredRead.read.workflowQuestions.length : 0);
   const inboxCount = waitingCount + nonThreadInboxCount;
   const navigationModel = useMemo(() => {
     // A worker names its coordinator by title only while that coordinator is
@@ -8407,10 +8397,8 @@ function LaunchedShell(
       setDockSidecarsByThread,
       setDockStatesByThread,
       setDraftError,
-      setDraftPermissionMode,
       setDraftModelId: setDraftModelIdForMode,
       setDraftPendingMessage,
-      setDraftPermissionPersistence,
       setDraftProjectSelection,
       setDraftProviderInstanceId: setDraftProviderInstanceIdForMode,
       setEnvironmentSelection,
@@ -8684,6 +8672,7 @@ function LaunchedShell(
     needsYouAskClients,
     otherComputerAsks,
     pairedWaiting,
+    unlistedWaiting,
     pairedRequestsUnavailable: pairedFailures.length > 0,
     onOpenOtherComputerAsk: openPairedComputerThreadLatest,
     now: snoozeClockNow.getTime(),
@@ -9033,11 +9022,11 @@ function LaunchedShell(
     subagentWaitRead,
   ]);
   const bottomPanelToggled = bottomPanelAvailable && !isNarrow;
-  const waitingDecisions =
+  const { count: decisionsWaiting, asks: decisionsAsk } =
     decisionSubject === undefined
-      ? 0
-      : decisionCount(
-          decisionRead.read,
+      ? { count: 0, asks: undefined }
+      : waitingDecisions(
+          answeredRead.read,
           snoozeClockNow.getTime(),
           decisionSubject,
           otherComputerAsks,
@@ -9050,9 +9039,15 @@ function LaunchedShell(
       sidePanelShown: dockColumnOpen,
       pendingSidePanelFocus: dockToggleHeldFocus,
       pendingCount,
-      ...(waitingDecisions === 0
+      ...(decisionsWaiting === 0
         ? {}
-        : { decisions: { count: waitingDecisions, onOpen: actions.openDecisions } }),
+        : {
+            decisions: {
+              count: decisionsWaiting,
+              asks: decisionsAsk,
+              onOpen: actions.openDecisions,
+            },
+          }),
       // Maximized, the bottom panel is covered, so its button offers to show it.
       ...(bottomPanelToggled
         ? { bottomPanelShown: bottomPanelPresentedOpen && !sidePanelMaximized }
@@ -9094,7 +9089,8 @@ function LaunchedShell(
       isNarrow,
       sidePanelMaximizable,
       sidePanelMaximized,
-      waitingDecisions,
+      decisionsAsk,
+      decisionsWaiting,
     ],
   );
   useSidePanelToggleShortcut(() => {
@@ -11072,7 +11068,7 @@ function LaunchedShell(
             })
           : undefined;
       if (resolution?.kind === "unresolved-selection") {
-        showDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
+        showDraftError(unresolvedDraftProjectMessage(projectController.status));
         return false;
       }
       const localProject = resolution?.project;
@@ -11108,6 +11104,12 @@ function LaunchedShell(
               : { errorMessage: codeController.errorMessage }),
           }),
         );
+        return false;
+      }
+      // Sent before the composer could name an access level. What it falls back
+      // on may have arrived since, but the person has not seen it.
+      if (input.executionPolicy === undefined) {
+        showDraftError(codeUnavailableMessage({ status: "loading" }));
         return false;
       }
       // A send can outrun the Project the user just chose. Wait for that
@@ -11726,7 +11728,7 @@ function LaunchedShell(
           activeProject: projectController.activeProject,
         });
         if (resolution.kind === "unresolved-selection") {
-          setDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
+          setDraftError(unresolvedDraftProjectMessage(projectController.status));
           return false;
         }
         const project = resolution.project;
@@ -11806,12 +11808,11 @@ function LaunchedShell(
           lifecycle: "active",
           providerInstanceId,
           modelId,
-          executionPolicy:
-            executionPolicy ?? codeController.bootstrap.settings.defaultExecutionPolicy,
-          ...(executionPolicy === undefined &&
-          codeController.bootstrap.settings.defaultAutoApprove === true
-            ? { autoApprove: true }
-            : {}),
+          ...(executionPolicy === undefined
+            ? threadAccessOf(
+                defaultPermissionModeFor({ project, settings: codeController.bootstrap.settings }),
+              )
+            : { executionPolicy }),
           permissionPersistence:
             permissionPersistence ?? codeController.bootstrap.settings.defaultPermissionPersistence,
           deliveryTarget: {
@@ -11947,7 +11948,7 @@ function LaunchedShell(
             activeProject: activeWorkProject,
           });
           if (resolution.kind === "unresolved-selection") {
-            showDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
+            showDraftError(unresolvedDraftProjectMessage(projectController.status));
             return false;
           }
           const serverWorkProject = resolution.kind === "server" ? resolution.project : undefined;
@@ -13049,7 +13050,6 @@ function LaunchedShell(
                         ? { workDefaultStrict: true }
                         : {})}
                       codeController={codeController}
-                      codeDefaultPermissionMode={codeDefaultPermissionMode}
                       codeProviderChoices={codeProviderChoices}
                       codeProviderGroups={codeProviderGroups}
                       codeThreadControllers={codeThreadControllers}
@@ -13075,11 +13075,7 @@ function LaunchedShell(
                           })}
                       draftCreating={draftCreating}
                       {...(draftError === undefined ? {} : { draftError })}
-                      {...(draftPermissionMode === undefined ? {} : { draftPermissionMode })}
                       {...(draftPendingMessage === undefined ? {} : { draftPendingMessage })}
-                      {...(draftPermissionPersistence === undefined
-                        ? {}
-                        : { draftPermissionPersistence })}
                       draftProjectBinding={draftProjectBinding}
                       draftProjectSelection={draftProjectSelection}
                       draftProviderGroups={draftProviderGroups}

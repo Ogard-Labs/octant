@@ -54,6 +54,27 @@ describe("TurnActions", () => {
     );
   });
 
+  it("names a model its endpoint only gives an id for as the composer does", () => {
+    const gateway = {
+      ...ACCOUNT,
+      sections: [
+        { models: [{ model: { id: "claude-opus-5-5", displayName: "claude-opus-5-5" } }] },
+      ],
+    } as unknown as PickerGroup;
+    const line = (groups: ReadonlyArray<PickerGroup>) =>
+      render(
+        <TurnActions
+          answeredBy={{ providerInstanceId: "account-1", modelId: "claude-opus-5-5" }}
+          latest
+          outcome="completed"
+          providerGroups={groups}
+        />,
+      ).container.querySelector(".turn-actions__model");
+    expect(line([gateway])).toHaveTextContent(/^Claude Opus 5\.5$/);
+    // Also once the picker no longer lists it.
+    expect(line([])).toHaveTextContent(/^Claude Opus 5\.5$/);
+  });
+
   it("leaves out what the turn did not record", () => {
     const { container } = render(<TurnActions latest outcome="completed" />);
     expect(container.querySelector(".turn-actions__facts")).toBeEmptyDOMElement();

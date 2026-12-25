@@ -55,7 +55,8 @@ including a saved 13px size. Editor, terminal and transcript sizes stay independ
 project rows, conversation text, a request, the composer and an inspector with
 a selected tool, on the two grounds and the one line of the window itself, opaque
 or as the glass would tint them. Beyond which screen it shows (**Start screen** or **Thread**) and its size it has no controls of its own: it follows the real theme, scheme, transparency and background as they are chosen, and draws the
-chosen background with the renderer the window uses, so what is seen is what the
+chosen background with the renderer the window uses, faded toward the foot and calm behind the question and
+the composer as the workspace draws it, so what is seen is what the
 workspace gets; Light, Dark and Glass switches for the preview alone stood beside
 the real ones and answered to neither. The
 small cards that choose Transparency draw the same two tones, see-through where

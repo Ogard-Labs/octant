@@ -1951,7 +1951,7 @@ html[data-octant-native-host="true"]
 
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
    rule gives it its share of the row and truncates it. It names the pane, so
-   it goes last: it keeps about 24 characters with its ellipsis (18ch, since a
+   it goes last: it keeps about 22 characters with its ellipsis (17ch, since a
    0 is wider than the letters of a sentence), less only where the handle
    itself is narrower. At ten, two threads about the same thing
    read the same. What follows it then overflows the handle and is hidden
@@ -1960,7 +1960,7 @@ html[data-octant-native-host="true"]
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
-  min-width: min(18ch, 100%);
+  min-width: min(17ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2089,7 +2089,7 @@ html[data-octant-native-host="true"]
 .workspace-pane__header[data-name-folded="true"]
   .workspace-pane__context
   ~ .workspace-pane__title:not([data-short]) {
-  min-width: min(18ch, 100% - 16px - var(--oct-space-2));
+  min-width: min(17ch, 100% - 16px - var(--oct-space-2));
 }
 
 /* Without the mark the title takes its room back. After the rule above, which
@@ -2102,14 +2102,15 @@ html[data-octant-native-host="true"]
   .workspace-pane__header[data-name-folded="true"]
     .workspace-pane__context
     ~ .workspace-pane__title:not([data-short]) {
-    min-width: min(18ch, 100%);
+    min-width: min(17ch, 100%);
   }
 }
 
-/* The state chip's word goes with the name: its glyph and colour still say
-   that the thread waits, in the room the title needs. The word stays in the
-   accessible name and the tooltip. */
-.workspace-pane__header[data-name-folded="true"] .workspace-pane__status {
+/* The state chip's word is the last to fold, once the title is at its floor
+   and the handle would still cut the chip (headerMarkWhole.ts): its glyph and
+   colour still say that the thread waits. The word stays in the accessible name
+   and the tooltip. */
+.workspace-pane__status[data-word-folded] {
   width: calc(var(--oct-icon-md) + 2 * var(--oct-space-1));
   padding-inline: var(--oct-space-1);
   overflow: hidden;

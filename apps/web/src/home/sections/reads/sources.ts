@@ -1,4 +1,7 @@
-import type { PairedWaitingRow } from "../../../notifications/nextWaitingThread";
+import type {
+  PairedWaitingRow,
+  UnlistedWaitingThread,
+} from "../../../notifications/nextWaitingThread";
 import type { AutomationClient, LocalServerClient } from "@octant/client-runtime";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -204,7 +207,9 @@ export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
   readonly threadProviders: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly onOpenThread: (request: ThreadPendingRequest) => void;
   /** Opens the thread of an ask its own card answers; absent, an ask row has nowhere to go. */
-  readonly onOpenAsk?: ((ask: WaitingAsk) => void) | undefined;
+  readonly onOpenAsk?:
+    | ((ask: { readonly mode: OctantMode; readonly threadId: string }) => void)
+    | undefined;
   /** Opens the Inbox, which holds every row a section leaves out. */
   readonly onOpenInbox: () => void;
   /**
@@ -213,6 +218,8 @@ export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
    * no answer here.
    */
   readonly otherComputerAsks?: ReadonlyArray<OtherComputerAsk>;
+  /** This computer's threads that wait with no request here to answer them by. */
+  readonly unlistedWaiting?: readonly UnlistedWaitingThread[];
   readonly pairedWaiting?: readonly PairedWaitingRow[];
   readonly pairedRequestsUnavailable?: boolean;
   readonly onOpenOtherComputerAsk?: (hostId: string, threadId: string) => void;

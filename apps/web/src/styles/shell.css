@@ -1855,10 +1855,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 /* The initials are part of a fixed-size icon. Scaling them with the text
-   would let them overlap the Project name at larger interface sizes. */
+   would let them overlap the Project name at larger interface sizes. A pair
+   keeps a sixteenth of the mark clear on each side (1px at 16): each wide
+   letter in it (ProjectMark.tsx) takes 15% off, or "WE" ran to the edge and
+   "WM" over it. */
 .project-mark__letters {
+  --project-mark-fit: calc(1 - var(--project-mark-wide, 0) * 0.15);
   display: block;
-  scale: calc(var(--project-mark-size, 16) * 0.0525);
+  scale: calc(var(--project-mark-size, 16) * 0.05 * var(--project-mark-fit));
 }
 
 /* A thread with no Project draws the folder glyph alone, never scaled: a 16px

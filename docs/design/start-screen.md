@@ -609,6 +609,13 @@ stand in the side column instead of under the box.
   thread. A refused start leaves Home open and says why at the composer.
 - **Choosing a Project** opens the draft in that Project under the page, as it
   does on New thread, and Back finds it there.
+- **Access** is the level a thread in the Project the draft names would start
+  at: that Project's own, else the default from Settings, and never that of the
+  Project the window has open. A level the person picks stays when they choose
+  another Project; an untouched one follows the Project. Until the settings and
+  the Project have been read the composer names no level, and Send starts
+  nothing and says that threads are still loading. New thread keeps the same rules in
+  every place it opens from.
 - **Discard** empties the draft. Neither it nor Escape closes a pane under the
   page, which is not Home's.
 - **A paired computer.** While new Code threads start on another computer, that
@@ -663,7 +670,11 @@ starts with, then eleven in the gallery.
 **Needs you** lists the approvals and questions a provider is waiting on, the
 decisions finished Work and Code turns asked, and the host's waiting asks, from
 the window's own pending-request read, the one the Inbox badge and the sidebar
-list from, so Home neither asks the host again nor disagrees with them. Then
+list from, so Home neither asks the host again nor disagrees with them. That
+read holds the Projects the window has open. Every other thread the sidebar
+counts as waiting is one row after them, with its Project and **Permission**,
+**Input**, the follow-up that is due or what it suggested, and **Open**: the
+line under Home's title never says more threads than the section lists. Then
 come the requests the person's other computers hold, which open on that
 computer. When a computer's requests cannot be read, each thread there that
 still waits is one row that opens it, and a line under the section says that not

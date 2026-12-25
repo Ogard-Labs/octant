@@ -13,23 +13,33 @@ function thread(options: { readonly panes?: number; readonly ground?: "welcome" 
   scroll.append(list);
   document.querySelector(".workspace-pane")?.append(scroll);
   let end = 300;
-  scroll.getBoundingClientRect = () => new DOMRect(0, 40, 800, 700);
+  let height = 700;
+  scroll.getBoundingClientRect = () => new DOMRect(0, 40, 800, height);
   list.getBoundingClientRect = () => new DOMRect(0, 60, 800, end - 60);
-  Object.defineProperty(scroll, "clientHeight", { value: 700 });
-  Object.defineProperty(scroll, "scrollHeight", { get: () => Math.max(700, end - 40) });
+  Object.defineProperty(scroll, "clientHeight", { get: () => height });
+  Object.defineProperty(scroll, "scrollHeight", { get: () => Math.max(height, end - 40) });
+  const edge = (name: string) =>
+    document
+      .querySelector<HTMLElement>(".app-backdrop")
+      ?.style.getPropertyValue(`--oct-thread-${name}`);
   return {
     scroll,
     list,
     grow(to: number) {
       end = to;
     },
+    /** What stands under the transcript takes this much of the pane from it. */
+    shorten(by: number) {
+      height = 700 - by;
+    },
     get marked() {
       return document.querySelector("main.workspace")?.hasAttribute("data-octant-short-thread");
     },
     get start() {
-      return document
-        .querySelector<HTMLElement>(".app-backdrop")
-        ?.style.getPropertyValue("--oct-thread-end");
+      return edge("end");
+    },
+    get foot() {
+      return edge("foot");
     },
   };
 }
@@ -77,6 +87,32 @@ describe("the ground under a short thread", () => {
     expect(view.marked).toBe(true);
     stop();
     expect(view.marked).toBe(false);
+  });
+
+  it("ends the ground above what stands under the transcript, whichever that is", () => {
+    const view = thread();
+    // The frame's foot padding is the room it keeps clear: more of it where the
+    // transcript runs on behind the composer.
+    view.scroll.style.paddingBottom = "32px";
+    const stop = watchShortThread(view.scroll, [view.list, null]);
+    expect(view.foot).toBe("708px");
+    view.scroll.style.paddingBottom = "120px";
+    resized?.();
+    expect(view.foot).toBe("620px");
+
+    // A note field, then a card, stand between the transcript and the composer.
+    view.scroll.style.paddingBottom = "32px";
+    view.shorten(48);
+    resized?.();
+    expect(view.foot).toBe("660px");
+    view.shorten(200);
+    resized?.();
+    expect(view.foot).toBe("508px");
+    // A card that leaves under 160px between the text and itself leaves no room.
+    view.shorten(260);
+    resized?.();
+    expect(view.marked).toBe(false);
+    stop();
   });
 
   it("leaves a split, and a ground shown behind everything, as they are", () => {

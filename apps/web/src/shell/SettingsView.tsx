@@ -956,17 +956,14 @@ export function SettingsView(props: SettingsViewProps) {
                   {/* The page scope stands in for every matching row's own mark,
                       so it shows whether or not the page has a description:
                       a page without one left its host-scoped rows with no
-                      scope at all. The description keeps to one line and the
-                      scope sits outside its ellipsis, so a long one never hides
-                      the scope. */}
+                      scope at all. The description wraps in a narrow window and
+                      the scope stands after it, so a long one never hides the
+                      scope. */}
                   {!hasQuery &&
                   (activeSectionDescription !== undefined || activeSectionScope !== undefined) ? (
                     <p className="settings-view__description">
                       {activeSectionDescription === undefined ? null : (
-                        <span
-                          className="settings-view__description-text"
-                          title={activeSectionDescription}
-                        >
+                        <span className="settings-view__description-text">
                           {activeSectionDescription}
                         </span>
                       )}

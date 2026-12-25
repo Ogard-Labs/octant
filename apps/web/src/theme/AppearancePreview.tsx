@@ -179,7 +179,11 @@ export function AppearancePreview(props: {
             />
           </ProjectIconContext.Provider>
         </div>
-        <div className="settings-appearance-preview__conversation" data-octant-ground-sample>
+        <div
+          className="settings-appearance-preview__conversation"
+          data-ground-scope={ground.scope}
+          data-octant-ground-sample
+        >
           {drawn && (view === "start" || ground.scope === "everywhere") ? (
             <AppBackdrop
               fetcher={props.photoFetcher ?? NO_PHOTO}

@@ -77,10 +77,20 @@ describe("the ordinary composer on a paired computer", () => {
               binding: { canonicalRoot: "/project" },
               bindingRevisionId: "66666666-6666-4666-8666-666666666666",
             }),
-        ...(mode === "code" ? { codeAccessPersistence: "current-session" } : {}),
+        ...(mode === "code"
+          ? { codeAccessPersistence: "current-session", defaultPermissionMode: "plan" }
+          : {}),
       });
       const chat = chats();
-      const code = codes();
+      const base = codes();
+      const settingsRead = Promise.withResolvers<void>();
+      const code: CodeClient = {
+        ...base,
+        bootstrap: async (...input) => {
+          await settingsRead.promise;
+          return await base.bootstrap(...input);
+        },
+      };
       const projectClient = projects({
         active: [project],
         archived: [],
@@ -110,6 +120,14 @@ describe("the ordinary composer on a paired computer", () => {
         ),
       );
       expect(screen.getByText("On Laptop")).toBeVisible();
+      if (mode === "code") {
+        // That computer's settings decide the level; none is named before them.
+        expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
+        settingsRead.resolve();
+        expect(await screen.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+          "Access: Plan",
+        );
+      }
       expect(chat.execute).not.toHaveBeenCalled();
       expect(code.execute).not.toHaveBeenCalledWith(
         expect.objectContaining({ kind: "create-code-thread" }),

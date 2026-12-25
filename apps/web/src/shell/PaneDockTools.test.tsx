@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { EnvironmentCard, HostTower, PanelBottom, Rows2 } from "../ui/icons";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
 import {
   PaneDockToolGroup,
@@ -93,6 +94,17 @@ describe("the thread's own controls at the end of its header", () => {
     expect(decisions).toHaveTextContent("2");
     await userEvent.click(decisions);
     expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["approval", "Decisions, 1 waiting: permission", "shield"],
+    ["user-input", "Decisions, 1 waiting: input", "question"],
+    [undefined, "Decisions, 1 waiting", "question"],
+  ] as const)("marks what waits as %s by its own glyph and word", (asks, name, glyph) => {
+    header({ decisions: { count: 1, asks, onOpen: vi.fn() } });
+    const mark = screen.getByRole("button", { name }).querySelector("svg");
+    const { container } = render(<StatusGlyph glyph={glyph} size={16} />);
+    expect(mark?.innerHTML).toBe(container.querySelector("svg")?.innerHTML);
   });
 
   it("shows no decisions beside a pane that is not focused", () => {

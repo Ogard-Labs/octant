@@ -41,7 +41,10 @@ command is hidden. Once the command finishes, its recorded result and call
 duration stay in the disclosure and an ongoing turn returns to its live line.
 
 A finished turn's duration ("Worked for 1m 5s") is drawn once, in the reply's
-foot line, never in the header or the fold's summary. A finished duration
+foot line, never in the header or the fold's summary. A line narrower than
+380px leaves it out: at a phone's width the model's name, the time and the
+actions already take the line, and the duration would cut the name to a few
+letters or to nothing. A finished duration
 leaves out what is zero and what no longer matters: 37s, 1m 5s, 2m, 12m,
 1h 5m. `TurnHeader` in `apps/web/src/transcript/` is the one
 recipe; a mode maps its own lifecycle onto its vocabulary and adds nothing of
@@ -145,8 +148,11 @@ the model, and takes a row of its own when it must, so a long account name is
 cut before the model: cut as one line at the width of a model name, a move
 between two accounts on different models read the same at both ends and hid
 the model change. An end the picker leaves out takes its model's name from
-another account of the same provider, which lists the same models; a model
-nobody names keeps its id, as the turn's own header shows it. Two endpoints
+another account of the same provider, which lists the same models. A model
+nobody names, or that an endpoint gives only an id for, reads the same in the
+composer, in the line under a reply and at a handoff: the id as words
+("claude-opus-5-5" is Claude Opus 5.5; `modelName` in
+`apps/web/src/providers/providerModelLabel.ts`). Two endpoints
 or added ACP agents that only share a driver are not accounts of one provider
 (`providerInstancesAreAccounts` in `packages/domain`), so one never names the
 other's model: the same model id there is a different model.

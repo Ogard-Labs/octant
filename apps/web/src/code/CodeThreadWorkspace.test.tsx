@@ -5255,7 +5255,7 @@ describe("CodeThreadWorkspace", () => {
     const separator = screen.getByRole("separator", { name: /model switch/i });
     expect(separator).toHaveTextContent("Model switch");
     expect(separator).toHaveTextContent("Model One");
-    expect(separator).toHaveTextContent(String(alternateModelId));
+    expect(separator).toHaveTextContent("Model Two");
     expect(screen.queryByText(/context handoff/i)).not.toBeInTheDocument();
   });
 

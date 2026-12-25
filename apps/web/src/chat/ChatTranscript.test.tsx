@@ -344,8 +344,8 @@ describe("ChatTranscript", () => {
     const handoffSeparator = screen.getByRole("separator", { name: /context handoff/i });
     expect(handoffSeparator).toBeVisible();
     expect(handoffSeparator).toHaveTextContent("Context handoff");
-    expect(handoffSeparator).toHaveTextContent("model-a");
-    expect(handoffSeparator).toHaveTextContent("model-b");
+    expect(handoffSeparator).toHaveTextContent("Model A");
+    expect(handoffSeparator).toHaveTextContent("Model B");
     expect(screen.getByRole("link", { name: "Octant guide · Octant web search" })).toHaveAttribute(
       "href",
       "https://example.test/guide",
@@ -354,7 +354,7 @@ describe("ChatTranscript", () => {
     const content = screen.getByRole("list", { name: "Chat transcript" });
     expect(content.textContent).toMatch(
       // Exceptional outcomes stay visible; successful replies speak for themselves.
-      /Please summarize this\.\s*diagram\.png[\s\S]*Interrupted[\s\S]*Context handoff[\s\S]*model-a[\s\S]*model-b[\s\S]*Here is the summary\./,
+      /Please summarize this\.\s*diagram\.png[\s\S]*Interrupted[\s\S]*Context handoff[\s\S]*Model A[\s\S]*Model B[\s\S]*Here is the summary\./,
     );
   });
 
@@ -2079,7 +2079,7 @@ describe("ChatTranscript", () => {
 
       const content = screen.getByRole("list", { name: "Chat transcript" });
       expect(content.textContent).toMatch(
-        /Please summarize this\.[\s\S]*Context handoff[\s\S]*model-a[\s\S]*model-b[\s\S]*Continue on the second provider\.[\s\S]*Taking over now\./,
+        /Please summarize this\.[\s\S]*Context handoff[\s\S]*Model A[\s\S]*Model B[\s\S]*Continue on the second provider\.[\s\S]*Taking over now\./,
       );
     });
   });

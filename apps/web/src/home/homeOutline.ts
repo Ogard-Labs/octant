@@ -17,7 +17,7 @@ export function homeChoicesOf(sources: Pick<HomeSources, "settings">): HomeCardC
 
 type PairedSources = Pick<
   HomeSources,
-  "otherComputerAsks" | "pairedWaiting" | "pairedRequestsUnavailable"
+  "otherComputerAsks" | "pairedWaiting" | "pairedRequestsUnavailable" | "unlistedWaiting"
 >;
 
 /**
@@ -33,7 +33,8 @@ export function waitingRequestCount(
   // A request kept from a computer that no longer answers is not listed.
   let count =
     (paired.otherComputerAsks ?? []).filter((ask) => !ask.readOnly).length +
-    (paired.pairedWaiting ?? []).length;
+    (paired.pairedWaiting ?? []).length +
+    (paired.unlistedWaiting ?? []).length;
   // A window with nothing to read its own through has none of them to list.
   if (shared !== undefined) {
     if (shared.read.status !== "ready" || shared.read.unavailable === true) return undefined;

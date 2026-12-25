@@ -95,6 +95,14 @@ describe("how many requests the window can list", () => {
     expect(waitingRequestCount(undefined, elsewhere)).toBe(2);
   });
 
+  it("adds the threads here that wait with no request in the window's list", () => {
+    const thread = { source: "code", threadId: "elsewhere", title: "Elsewhere" } as const;
+    const unlistedWaiting = [{ ...thread, reason: "approval-required" as const }];
+    expect(waitingRequestCount(answered({ requests: [workApproval()] }), { unlistedWaiting })).toBe(
+      2,
+    );
+  });
+
   it("does not count a request kept from a computer that no longer answers", () => {
     const otherComputerAsks = [{ ...ask, readOnly: true }];
     expect(waitingRequestCount(answered(), { otherComputerAsks })).toBe(0);

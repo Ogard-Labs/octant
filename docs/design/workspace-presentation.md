@@ -55,17 +55,18 @@ the Project actions' More menu drops its word and chevron and stays, a 28px ghos
 icon button with the More glyph, named "More Project actions" with a tooltip, so its
 actions, "Run in" and "Worktrees…" stay in reach; the actions fold into it one at a
 time from the last; only when no action is inline does the Project's name drop to its
-mark (the mark stays whole, and the slash after the name goes with it) and the state
-chip's word to its glyph, which keeps its colour, its name and a tooltip; then the
-title truncates, down to a floor of about 24 characters and its ellipsis (less only
-where the handle itself is narrower), so two threads about the same thing still read
-apart. A mark or chip the handle would cut (the
+mark (the mark stays whole, and the slash after the name goes with it); then the
+title truncates, down to a floor of about 22 characters and its ellipsis (less only
+where the handle itself is narrower), and last, only where the handle would still cut
+it, the state chip's word drops to its glyph, which keeps its colour, its name and a
+tooltip: what a thread waits for is said in words for as long as they fit beside a
+title that still tells two threads about the same thing apart. A mark or chip the handle would cut (the
 Project's mark, or after the title the environment mark, the pull request chip and
 the status chip) is not drawn, and keeps its room, so nothing moves. A split's pane can be narrower than any
 of this allows for (a fifth of the stage): where the header cannot hold its end controls whole, the two panel
 toggles are not drawn (under about 166px of header), then Environment and the Project actions (under about
 102px), so a control is whole and inside its pane or absent, never clipped. Coming back is the reverse: the
-name and the chip's word return together, an action returns only while the name is
+chip's word returns first, then the rest of the title and the name, an action returns only while the name is
 shown, and the menu's word is last, once the header has room for the difference it
 makes. A Project with no actions
 folds its name the same way. The side panel and the

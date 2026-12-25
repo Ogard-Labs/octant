@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ProjectHuesContext } from "./ProjectIcon";
@@ -38,6 +40,24 @@ describe("ProjectMark", () => {
     // name of its own: lists call it No Project, and so does its mark.
     rerender(<ProjectMark name="No Project" projectId="scratch-1" />);
     expect(container.querySelector(".project-mark")).toHaveAttribute("data-neutral", "true");
+  });
+
+  it("keeps a wide pair of letters clear of its edge, as it does a common one", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "../styles/shell.css"), "utf8");
+    const rule = /^\.project-mark__letters \{([^}]*)\}/m.exec(css)?.[1] ?? "";
+    const perWide = Number(/--project-mark-wide, 0\) \* ([\d.]+)\)/.exec(rule)?.[1]);
+    const perPixel = Number(/--project-mark-size, 16\) \* ([\d.]+) \*/.exec(rule)?.[1]);
+    // Measured in the interface face at the mark's 12px, semibold.
+    const width = { WA: 20.5, WE: 19.3, WM: 22.6, WW: 23.8, OO: 18.8, ST: 15.8 };
+    for (const [pair, drawn] of Object.entries(width)) {
+      const { container } = render(<ProjectMark name={pair} projectId="p-1" />);
+      const letters = container.querySelector<HTMLElement>(".project-mark__letters");
+      expect(letters).toHaveTextContent(pair);
+      const wide = Number(letters?.style.getPropertyValue("--project-mark-wide") || 0);
+      const share = drawn * perPixel * (1 - wide * perWide);
+      // The letters' own side bearings add to this at each end.
+      expect(share, pair).toBeLessThanOrEqual(15.2 / 16);
+    }
   });
 
   it("stands before a Project named in a line of words, and before nothing without one", () => {

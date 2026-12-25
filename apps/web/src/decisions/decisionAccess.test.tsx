@@ -4,11 +4,13 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import DecisionsModule from "../dockModules/DecisionsModule";
-import { inboxThreadKey } from "../notifications/threadAttention";
+import { inboxThreadKey, type ThreadAttentionSignal } from "../notifications/threadAttention";
 import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { homeDetail } from "../home/homeCounts";
 import {
   chatQuestion,
+  codeApproval,
+  codeQuestion,
   decisionIds,
   pendingIds,
   workChildApproval,
@@ -18,13 +20,15 @@ import { usePendingRequests } from "../pendingRequests/usePendingRequests";
 import {
   createDecisionAccess,
   currentPendingRead,
-  decisionCount,
   decisionWakeTimes,
   inboxWaitingThreads,
+  waitingDecisions,
   windowWaitingThreads,
 } from "./decisionAccess";
 import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
 
+const decisionCount = (...input: Parameters<typeof waitingDecisions>) =>
+  waitingDecisions(...input).count;
 const inboxWaitingThreadCount = (...input: Parameters<typeof inboxWaitingThreads>) =>
   inboxWaitingThreads(...input).inbox;
 
@@ -92,6 +96,7 @@ describe("the window's decisions", () => {
       signals: [],
       pairedTargets: [],
       pairedWaiting: [],
+      unlistedWaiting: [],
       requestTimes: new Map(),
       inbox: 0,
       unfocused: 0,
@@ -100,6 +105,7 @@ describe("the window's decisions", () => {
       signals: [signal],
       pairedTargets: [],
       pairedWaiting: [],
+      unlistedWaiting: [],
       inbox: 1,
       unfocused: 1,
       requestTimes: new Map([
@@ -132,6 +138,55 @@ describe("the window's decisions", () => {
         reason: "question-asked",
       },
     ]);
+  });
+
+  it("names one row for every counted thread the list holds no current request for", () => {
+    const listed = workChildApproval();
+    const earlier = decodeThreadPendingRequest({
+      ...decision,
+      historical: true,
+      deferralKey: "9".repeat(64),
+    });
+    const { decisions } = decisionsFixture({ requests: [listed, earlier], suggestions: [] });
+    const read = decisions.shared?.read;
+    if (!read) throw new Error("Expected a loaded read.");
+    const signal = (
+      source: "work" | "code",
+      threadId: string,
+      reason: ThreadAttentionSignal["reason"],
+    ) => ({ source, threadId, title: threadId, reason }) as const;
+    const { inbox, unlistedWaiting } = inboxWaitingThreads(
+      read,
+      [
+        signal("work", String(listed.threadId), "approval-required"),
+        signal("code", "elsewhere", "follow-up-due"),
+        signal("code", "elsewhere", "approval-required"),
+        signal("code", "finished", "turn-finished"),
+      ],
+      decisions.now,
+    );
+    expect(unlistedWaiting).toEqual([
+      expect.objectContaining({ threadId: earlier.threadId, asks: earlier.text }),
+      signal("code", "elsewhere", "approval-required"),
+    ]);
+    // The listed thread, and one row for each of the others.
+    expect(inbox).toBe(1 + unlistedWaiting.length);
+  });
+
+  it("says what a thread's cards ask for only when they all ask for the same", () => {
+    const kinds = (...requests: ReturnType<typeof codeQuestion>[]) => {
+      const { decisions } = decisionsFixture({ requests, suggestions: [] });
+      const read = decisions.shared?.read;
+      if (!read) throw new Error("Expected a loaded read.");
+      return waitingDecisions(read, decisions.now, {
+        mode: "code",
+        threadId: pendingIds.codeThread,
+      });
+    };
+    expect(kinds(codeApproval())).toEqual({ count: 1, asks: "approval" });
+    expect(kinds(codeQuestion())).toEqual({ count: 1, asks: "user-input" });
+    expect(kinds(codeApproval(), codeQuestion())).toEqual({ count: 2 });
+    expect(kinds()).toEqual({ count: 0 });
   });
 
   it("counts cards in the active thread and distinct waiting threads across Inbox", () => {

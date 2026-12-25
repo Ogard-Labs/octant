@@ -890,18 +890,12 @@ export interface WorkspaceViewProps {
   readonly draftApprovalLabel?: string;
   readonly draftSelectedProviderInstanceId?: import("@octant/contracts/providers").ProviderInstanceId;
   readonly draftSelectedModelId?: import("@octant/contracts/providers").ProviderModelId;
-  readonly draftDefaultPermissionMode?: import("@octant/contracts/providers").PermissionMode;
-  readonly draftDefaultPermissionPersistence?: import("@octant/contracts/providers").PermissionPersistence;
-  readonly draftWorktreeSettings?:
-    | import("@octant/contracts/code").CodeWorktreeSettings
-    | undefined;
+  /** The Code settings a draft's access falls back on; null while they are unread. */
+  readonly draftCodeSettings?: import("@octant/contracts/code").CodeSettings | null;
   readonly onDraftSelectProvider?: (selection: {
     readonly providerInstanceId: import("@octant/contracts/providers").ProviderInstanceId;
     readonly modelId: import("@octant/contracts/providers").ProviderModelId;
   }) => void;
-  readonly onDraftPermissionModeChange?: (
-    mode: import("@octant/contracts/providers").PermissionMode,
-  ) => void;
   readonly onDraftCreateThread?: (
     mode: string,
     prompt: string,
@@ -2865,16 +2859,10 @@ function renderNonCodeTab(
           {...(props.draftSelectedModelId === undefined
             ? {}
             : { selectedModelId: props.draftSelectedModelId })}
-          {...(props.draftDefaultPermissionMode === undefined
+          {...(props.draftCodeSettings === undefined
             ? {}
-            : { defaultPermissionMode: props.draftDefaultPermissionMode })}
-          {...(props.draftDefaultPermissionPersistence === undefined
-            ? {}
-            : { defaultPermissionPersistence: props.draftDefaultPermissionPersistence })}
-          worktreeSettings={props.draftWorktreeSettings}
-          {...(props.onDraftPermissionModeChange === undefined
-            ? {}
-            : { onPermissionModeChange: props.onDraftPermissionModeChange })}
+            : { codeSettings: props.draftCodeSettings })}
+          worktreeSettings={props.draftCodeSettings?.worktrees}
           {...draftAutoReview(props)}
           onSelectProvider={props.onDraftSelectProvider ?? (() => {})}
           {...(props.draftCodeExecute === undefined ? {} : { codeExecute: props.draftCodeExecute })}
@@ -3703,6 +3691,7 @@ function renderNonCodeTab(
                     }}
                     projectId={project.id}
                     projectName={project.name}
+                    projectAccess={project}
                     projectRoot={project.binding.canonicalRoot}
                     showQuickStart={false}
                     {...(props.onNewThreadInProject === undefined || project.lifecycle !== "active"
@@ -4120,6 +4109,7 @@ function coordinatorProposalsFor(
         }}
         projectId={project.id}
         projectName={project.name}
+        projectAccess={project}
         projectRoot={project.binding.canonicalRoot}
         {...(project.connectedRepository === undefined
           ? {}

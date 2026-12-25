@@ -92,7 +92,7 @@
 
 /* The share of the tile the letters fill in every 12px mark. */
 .inline-reference__glyph .project-mark__letters {
-  scale: 0.63;
+  scale: calc(0.6 * var(--project-mark-fit));
 }
 
 .inline-reference__label {

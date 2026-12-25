@@ -12,16 +12,14 @@ const MARK_GAP = 8;
 /** The gap beside the breadcrumb slash inside `.workspace-pane__grip` (`--oct-space-2`). */
 const CRUMB_GAP = 8;
 
-/** What the state chip's widest word, "Permission", takes beside its glyph. */
-const STATE_WORD = 80;
-
 /**
- * Whether the Project's name has dropped to its mark, and with it the state
- * chip's word to its glyph. It is the last step of a narrow header before the
- * title truncates: the free run gives way, the More menu drops its word, the
- * Project actions fold, and only once no action stands inline does the name go.
- * It comes back first on the way out, before any action. Measured on the lead
- * so a Project with no saved action folds too.
+ * Whether the Project's name has dropped to its mark. It is the last step of a
+ * narrow header before the title truncates: the free run gives way, the More
+ * menu drops its word, the Project actions fold, and only once no action stands
+ * inline does the name go. The state chip keeps its word until the title is at
+ * its floor (headerMarkWhole.ts). The name comes back before any action, and
+ * after the title and that word. Measured on the lead so a Project with no
+ * saved action folds too.
  *
  * `shape` changes when the header gains or loses a part the fold watches.
  */
@@ -59,9 +57,9 @@ export function usePaneNameFold(lead: RefObject<HTMLElement | null>, shape: stri
           setFolded(true);
         return;
       }
-      // The chip may have come while the name was folded, so its word was never
-      // measured: the widest one stands for it.
-      const wordWidth = element.querySelector(".workspace-pane__status") === null ? 0 : STATE_WORD;
+      // What the state chip clips is its folded word, which returns first.
+      const state = element.querySelector(".workspace-pane__status");
+      const wordWidth = state === null ? 0 : state.scrollWidth - state.clientWidth;
       if (
         !headerIsSqueezed(element) &&
         headerSpareRoom(element) >= nameWidth.current + wordWidth + RETURN_MARGIN

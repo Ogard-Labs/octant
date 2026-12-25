@@ -35,8 +35,10 @@ import {
   chats,
   client,
   codeDraftShellBootstrap,
+  codeShellBootstrap,
   codeThreadId,
   codes,
+  codesRecordingCreates,
   contextClient,
   credentialHostOperations,
   hostClient,
@@ -667,6 +669,64 @@ describe("New thread's drafts", () => {
         { name: "First message" },
       ),
     ).toHaveValue("Words for the welcome");
+  });
+
+  it("shows and sends on Home the access of the Project it names while the window has another open", async () => {
+    const user = userEvent.setup();
+    const codeApi = codesRecordingCreates();
+    const directory = projectBootstrap();
+    const [octant] = directory.active;
+    if (octant === undefined) throw new Error("The fixture lists no Project.");
+    const named = (id: string, name: string, access: "plan" | "full-access") => ({
+      ...octant,
+      id: decodeProjectId(id),
+      name,
+      pinned: false,
+      defaultPermissionMode: access,
+    });
+    const active = [
+      octant,
+      named("00000000-0000-4000-8000-0000000008a1", "Open", "full-access"),
+      named(String(otherProjectId), "Careful", "plan"),
+    ] as ProjectBootstrap["active"];
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...directory, active, availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    const home = within(await screen.findByRole("region", { name: "Home" }));
+
+    for (const [project, access] of [
+      ["Octant", "Access: Ask first"],
+      ["Open", "Access: Full access"],
+      ["Careful", "Access: Plan"],
+    ] as const) {
+      await user.click(await home.findByRole("button", { name: /^Project: / }));
+      await user.click(await screen.findByRole("option", { name: new RegExp(`^${project}`) }));
+      await home.findByRole("button", { name: `Project: ${project}` });
+      expect(await home.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(access);
+    }
+
+    await user.type(home.getByRole("textbox", { name: "First message" }), "Map the parser");
+    await user.click(home.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-code-thread",
+          thread: expect.objectContaining({ projectId: otherProjectId, executionPolicy: "plan" }),
+        }),
+      ),
+    );
   });
 
   it("restores a Code draft to Saved drafts after a managed branch collision without retrying", async () => {

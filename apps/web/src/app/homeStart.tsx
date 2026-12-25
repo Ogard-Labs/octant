@@ -1,4 +1,4 @@
-import type { PairedWaitingRow } from "../notifications/nextWaitingThread";
+import type { PairedWaitingRow, UnlistedWaitingThread } from "../notifications/nextWaitingThread";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -160,6 +160,7 @@ export interface HomeStartInput {
   /** What the person's other computers hold for them, each opened on its own computer. */
   readonly otherComputerAsks: ReadonlyArray<OtherComputerAsk>;
   readonly pairedWaiting?: readonly PairedWaitingRow[];
+  readonly unlistedWaiting?: readonly UnlistedWaitingThread[];
   readonly pairedRequestsUnavailable?: boolean;
   readonly onOpenOtherComputerAsk: (hostId: string, threadId: string) => void;
   readonly now: number;
@@ -603,6 +604,9 @@ function buildHomeReadSources(
             onOpenInbox: actions.openInbox,
             otherComputerAsks,
             ...(input.pairedWaiting === undefined ? {} : { pairedWaiting: input.pairedWaiting }),
+            ...(input.unlistedWaiting === undefined
+              ? {}
+              : { unlistedWaiting: input.unlistedWaiting }),
             pairedRequestsUnavailable: input.pairedRequestsUnavailable === true,
             onOpenOtherComputerAsk,
             onOpenThread: (request) => {

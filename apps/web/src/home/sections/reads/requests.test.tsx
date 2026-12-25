@@ -1030,6 +1030,113 @@ describe("Needs you on Home", () => {
   });
 });
 
+describe("Needs you on Home with threads its list does not hold", () => {
+  const unlistedWaiting = [
+    {
+      source: "code",
+      threadId: "elsewhere",
+      title: "Retry failed webhooks",
+      projectId: "project-work",
+      reason: "approval-required",
+      detail: "Waiting for your approval.",
+    },
+    { source: "work", threadId: "asking", title: "Plan the trip", reason: "question-asked" },
+    {
+      source: "work",
+      threadId: "due",
+      title: "Call the printer",
+      reason: "follow-up-due",
+      detail: "Due 2026-10-06 — Ask for a proof",
+    },
+    {
+      source: "code",
+      threadId: "suggested",
+      title: "Name the package",
+      reason: "question-asked",
+      asks: "Use the short name?",
+    },
+  ] as const;
+
+  it("lists each as a row that opens it beside the request it can answer", async () => {
+    const user = userEvent.setup();
+    const onOpenAsk = vi.fn();
+    renderNeedsYou(
+      source({ pendingRequestClient: reader([codeApproval]), unlistedWaiting, onOpenAsk }),
+    );
+    const card = await findCard();
+    expect(await within(card).findByRole("button", { name: "Approve" })).toBeVisible();
+    expect(within(card).getByText("5")).toBeInTheDocument();
+    expect(within(card).getByText("Finance · Permission")).toBeInTheDocument();
+    expect(within(card).getByText("Input")).toBeInTheDocument();
+    // The sidebar's own marks for the two: a shield and a question.
+    const mark = (title: string) =>
+      within(card).getByText(title).closest("li")?.querySelector("[data-glyph]");
+    expect(mark("Retry failed webhooks")).toHaveAttribute("data-glyph", "shield");
+    expect(mark("Plan the trip")).toHaveAttribute("data-glyph", "question");
+    expect(within(card).getByText("Due 2026-10-06 — Ask for a proof")).toBeInTheDocument();
+    expect(within(card).getByText("Use the short name?")).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Open Retry failed webhooks" }));
+    expect(onOpenAsk).toHaveBeenLastCalledWith({ mode: "code", threadId: "elsewhere" });
+    await user.click(within(card).getByText("Plan the trip"));
+    expect(onOpenAsk).toHaveBeenLastCalledWith({ mode: "work", threadId: "asking" });
+  });
+
+  it("keeps them when the window's own list could not be read", async () => {
+    const user = userEvent.setup();
+    const refresh = vi.fn();
+    renderNeedsYou(
+      source({
+        shared: {
+          read: {
+            status: "ready",
+            requests: [],
+            workflowQuestions: [],
+            asks: [],
+            lostOfferModes: new Set(),
+            read: 0,
+            unavailable: true,
+          },
+          refresh,
+        },
+        unlistedWaiting,
+        onOpenAsk: vi.fn(),
+      }),
+    );
+    const card = await findCard();
+    expect(within(card).getByText("Retry failed webhooks")).toBeInTheDocument();
+    expect(screen.getByText("Octant could not read what waits for you.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("does not list a thread again for the moment after it was answered here", async () => {
+    const user = userEvent.setup();
+    const answeredThread = {
+      source: "code",
+      threadId: String(codeApproval.threadId),
+      title: codeApproval.threadTitle,
+      reason: "approval-required",
+    } as const;
+    const shown = source({
+      pendingRequestClient: reader([codeApproval], []),
+      onOpenAsk: vi.fn(),
+    });
+    const { rerenderSection } = renderNeedsYou(shown);
+    await user.click(await screen.findByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Approve" })).toBeNull());
+    // The thread's own row still says it waits until its list is read again.
+    rerenderSection(
+      homeSources({
+        needsYou: { ...shown, unlistedWaiting: [answeredThread, unlistedWaiting[0]] },
+      }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Open Retry failed webhooks" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Fix the flaky build" })).toBeNull();
+  });
+});
+
 describe("Needs you on Home with other computers", () => {
   it("never claims an empty list when a paired computer has not answered", async () => {
     const user = userEvent.setup();

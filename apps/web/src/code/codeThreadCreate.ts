@@ -7,6 +7,7 @@ import {
 import type { AgentProfileId } from "@octant/contracts/agent-profile";
 import type { CodeNewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
+import { codeUnavailableMessage } from "../shell/draftThreadResolution";
 import type { CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
 
 /** A provider/model pair the Code create path may start a thread with. */
@@ -49,6 +50,10 @@ export type CodeThreadCreatePlan =
   | { readonly kind: "rejected"; readonly message: string };
 
 export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCreatePlan {
+  const { executionPolicy } = input.composer;
+  if (executionPolicy === undefined) {
+    return { kind: "rejected", message: codeUnavailableMessage({ status: "loading" }) };
+  }
   const workspace: CodeNewThreadWorkspace = input.composer.workspace;
   // A thread can be sent before the host has listed the repository's refs, and
   // the composer then carries a stand-in base branch. The host reads the base
@@ -120,7 +125,7 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
         ...(input.composer.helperModel === undefined
           ? {}
           : { helperModel: input.composer.helperModel }),
-        executionPolicy: input.composer.executionPolicy,
+        executionPolicy,
         permissionPersistence: input.composer.permissionPersistence,
         ...(input.composer.autoApprove === true ? { autoApprove: true } : {}),
         deliveryTarget,
@@ -190,7 +195,7 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
         ...(input.composer.helperModel === undefined
           ? {}
           : { helperModel: input.composer.helperModel }),
-        executionPolicy: input.composer.executionPolicy,
+        executionPolicy,
         permissionPersistence: input.composer.permissionPersistence,
         ...(input.composer.autoApprove === true ? { autoApprove: true } : {}),
         // Work in the existing checkout lands on the branch that checkout is

@@ -277,8 +277,8 @@
   white-space: nowrap;
 }
 
-/* Where a page's settings apply names the ones that differ, so it is read
-   whole: it wraps, where the description above it ends in an ellipsis. */
+/* Where a page's settings apply names the ones that differ. It is plain text,
+   so it wraps as the description above it does. */
 .settings-view__description.settings-view__page-scope {
   display: block;
   white-space: normal;
