@@ -50,7 +50,7 @@ jobs:
     needs: scope
     if: github.event.pull_request.draft != true && needs.scope.outputs.windows != 'false'
     name: Native Windows QA package
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4

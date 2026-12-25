@@ -27,7 +27,10 @@ permissions:
 
 jobs:
   scope:
-    runs-on: ubuntu-24.04
+    # Supports drop-in fast 2-vCPU runners (e.g. blacksmith-2vcpu-ubuntu-2404 or
+    # depot-ubuntu-24.04-2) via repository variables while defaulting cleanly to
+    # hosted ubuntu-24.04.
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_SLIM || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       jobs: ${{ steps.scope.outputs.jobs }}

@@ -44,7 +44,7 @@ jobs:
     name: Packaged macOS native checks
     needs: scope
     if: needs.scope.outputs.packaged != '[]'
-    runs-on: macos-15
+    runs-on: ${{ vars.OCTANT_RUNNER_MACOS || 'macos-15' }}
     timeout-minutes: 65
     env:
       RUN_BROWSER: ${{ contains(fromJSON(needs.scope.outputs.packaged), 'browser') && inputs.suite != 'canvas' }}

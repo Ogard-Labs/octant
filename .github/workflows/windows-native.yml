@@ -91,7 +91,7 @@ jobs:
       contains(fromJSON(needs.scope.outputs.native), 'cli') &&
       (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'cli')
     name: Run the octant CLI's per-user service on Windows
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 20
     steps:
       - run: git config --global core.autocrlf false
@@ -152,7 +152,7 @@ jobs:
       contains(fromJSON(needs.scope.outputs.native), 'credentials') &&
       (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'credentials')
     name: Native Windows credential lifecycle
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -201,7 +201,7 @@ jobs:
       contains(fromJSON(needs.scope.outputs.native), 'host-owner') &&
       (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'host-owner')
     name: Own Windows control endpoints in Bun, Node and Electron
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -402,7 +402,7 @@ jobs:
       contains(fromJSON(needs.scope.outputs.native), 'confinement') &&
       (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'confinement')
     name: Measure native Windows confinement
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -446,7 +446,7 @@ jobs:
     # hosted runner (an administrator account). It runs no provider and
     # admits no Windows launch: the port still refuses Windows by default.
     name: Confine owned fixtures through the launcher
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 15
     steps:
       - run: git config --global core.autocrlf false

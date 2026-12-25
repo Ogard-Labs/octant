@@ -65,7 +65,7 @@ jobs:
     name: Visual check (${{ matrix.part }}/${{ strategy.job-total }})
     needs: scope
     if: needs.scope.outputs.draw == 'true' && inputs.suite != 'paired'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_FAST || 'ubuntu-24.04' }}
     timeout-minutes: 16
     strategy:
       fail-fast: false
@@ -142,7 +142,7 @@ jobs:
     name: Collect the pictures
     needs: visual
     if: ${{ !cancelled() && needs.visual.result != 'skipped' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_SLIM || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@v4
@@ -165,7 +165,7 @@ jobs:
     name: Paired Canvas rendered checks
     needs: scope
     if: needs.scope.outputs.paired == 'true' || inputs.suite == 'paired' || inputs.suite == 'all'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX || 'ubuntu-24.04' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -212,7 +212,7 @@ jobs:
     # change through either. A part cancelled while the run goes on is still a
     # failure below.
     if: ${{ !cancelled() && github.event.pull_request.draft != true && inputs.suite != 'paired' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_SLIM || 'ubuntu-24.04' }}
     timeout-minutes: 2
     steps:
       - name: Report every part

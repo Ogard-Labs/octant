@@ -30,7 +30,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_SLIM || 'ubuntu-24.04' }}
     timeout-minutes: 3
     steps:
       # The script imports nothing, so the one file is all the job needs.
@@ -78,7 +78,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-15' && (vars.OCTANT_RUNNER_MACOS || 'macos-15') || (vars.OCTANT_RUNNER_LINUX || 'ubuntu-24.04') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -130,7 +130,7 @@ jobs:
   static:
     name: Format, lint, typecheck, build
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_FAST || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -200,7 +200,7 @@ jobs:
     name: Windows Electron installer cleanup and recovery
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'electron-windows') && (github.event_name != 'pull_request' || github.base_ref == 'main')
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -246,7 +246,7 @@ jobs:
     name: Package tests
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'packages')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_FAST || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -274,7 +274,7 @@ jobs:
     name: Package tests on Windows (domain, contracts)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'packages-windows') && (github.event_name != 'pull_request' || github.base_ref == 'main')
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 20
     steps:
       # Keep fixtures byte-identical to the Linux checkout.
@@ -303,7 +303,7 @@ jobs:
     name: Server Full access tests on Windows
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server-windows') && (github.event_name != 'pull_request' || github.base_ref == 'main')
-    runs-on: windows-2025
+    runs-on: ${{ vars.OCTANT_RUNNER_WINDOWS || 'windows-2025' }}
     timeout-minutes: 20
     steps:
       - run: git config --global core.autocrlf false
@@ -412,7 +412,7 @@ jobs:
     name: Web tests (${{ matrix.shard }}/5)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'web')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_FAST || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       # A failing shard must not hide what the other shards would report.
@@ -434,7 +434,7 @@ jobs:
     name: Server unit tests (${{ matrix.shard }}/4)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -462,7 +462,7 @@ jobs:
     name: ${{ matrix.suite }} tests (Node 26, ${{ matrix.shard }}/4)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'node-compatibility')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_FAST || 'ubuntu-24.04' }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -494,7 +494,7 @@ jobs:
     name: Server process tests (${{ matrix.shard }}/2)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server-process')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -524,7 +524,7 @@ jobs:
     if: always() && github.event.pull_request.draft != true
     needs:
       [scope, static, packages, web, server, server-process, sandbox-native, node-compatibility]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX_SLIM || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - env:
@@ -577,7 +577,7 @@ jobs:
     name: Desktop and scripts (macOS)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'desktop') && (github.event_name != 'pull_request' || github.base_ref == 'main')
-    runs-on: macos-15
+    runs-on: ${{ vars.OCTANT_RUNNER_MACOS || 'macos-15' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -763,7 +763,7 @@ jobs:
     name: Desktop Linux client trust
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'desktop-linux')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.OCTANT_RUNNER_LINUX || 'ubuntu-24.04' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
