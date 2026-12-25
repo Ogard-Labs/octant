@@ -196,7 +196,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     issueCount: 2,
     runningTerminalCount: 1,
     runningSubagentCount: 2,
-    provider: { displayName: "Claude", driverKind: "claude-code" },
+    provider: { displayName: "Claude", driverKind: "claude" },
     age: { label: "4m" },
     state: {
       status: "working",
@@ -214,7 +214,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     ...SAMPLE_PREVIEW_PROJECTS.website,
     environment: { label: "build-linux", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "chore/settings" },
-    provider: { displayName: "Codex", driverKind: "codex-cli" },
+    provider: { displayName: "Codex", driverKind: "codex" },
     age: { label: "2m" },
     state: {
       status: "attention",
@@ -231,7 +231,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18630, "merged", "unknown"),
     issueKey: { reference: "ENG-41", name: "Linear issue ENG-41" },
-    provider: { displayName: "Claude", driverKind: "claude-code" },
+    provider: { displayName: "Claude", driverKind: "claude" },
     age: { label: "12m", title: "12 minutes ago" },
     state: {
       status: "unread",
@@ -248,7 +248,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18660, "draft", "pending"),
     runningTerminalCount: 1,
-    provider: { displayName: "Codex", driverKind: "codex-cli" },
+    provider: { displayName: "Codex", driverKind: "codex" },
     age: { label: "5m" },
     state: {
       status: "attention",
@@ -264,7 +264,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     ...SAMPLE_PREVIEW_PROJECTS.docs,
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18664, "open", "failing"),
-    provider: { displayName: "Claude", driverKind: "claude-code" },
+    provider: { displayName: "Claude", driverKind: "claude" },
     state: {
       status: "woke",
       text: "Snooze ended",

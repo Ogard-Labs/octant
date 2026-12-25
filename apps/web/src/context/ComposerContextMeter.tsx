@@ -359,7 +359,7 @@ function CompactControls(props: {
  * spinner because its track was barely visible and the arc wore the secondary
  * ink, so a short arc looked like something turning rather than filling.
  */
-function UsageRing(props: { readonly alert: boolean; readonly usedPercent: number }) {
+export function UsageRing(props: { readonly alert: boolean; readonly usedPercent: number }) {
   const centre = RING_SIZE / 2;
   return (
     <svg

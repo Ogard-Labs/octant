@@ -2352,17 +2352,78 @@ textarea.settings-view__text-input {
 
 /* The composer's own two parts: the field, and the strip a step back under it. */
 .settings-appearance-preview__composer {
+  container: appearance-sample-composer / inline-size;
   overflow: hidden;
   color: var(--oct-muted);
   background: var(--oct-composer-tint);
 }
 
 .settings-appearance-preview__strip {
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  gap: var(--oct-space-2) var(--oct-space-4);
   padding: var(--oct-space-2) var(--oct-space-3);
   border-top: 1px solid var(--oct-hairline);
   background: var(--oct-composer-strip);
+}
+
+.settings-appearance-preview__where,
+.settings-appearance-preview__how {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-4);
+  min-width: 0;
+}
+
+/* The model's name gives way before the place does, as in the real strip. */
+.settings-appearance-preview__where {
+  flex: 1 0 auto;
+}
+
+.settings-appearance-preview__how {
+  flex: 0 1 auto;
+}
+
+/* A name is cut at its end when the line is short, the access level never. */
+.settings-appearance-preview__part {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--oct-composer-mark-gap);
+  min-width: 0;
+}
+
+.settings-appearance-preview__part > svg,
+.settings-appearance-preview__part > .project-mark {
+  flex: none;
+}
+
+.settings-appearance-preview__part > span:last-child {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-appearance-preview__part[data-part] {
+  flex: none;
+}
+
+/* Short of room, the reasoning goes first, as in the composer's own strip. */
+@container appearance-sample-composer (max-width: 440px) {
+  .settings-appearance-preview__part[data-part="level"] {
+    display: none;
+  }
+}
+
+/* A phone's width: a start screen's strip is two lines, where and then how. A
+   thread's stays one, its place cut at its end. */
+@container appearance-sample-composer (max-width: 360px) {
+  .settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__strip {
+    flex-wrap: wrap;
+  }
+
+  .settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__where {
+    flex-basis: 100%;
+  }
 }
 
 .settings-appearance-preview__body[data-glass="window"] .settings-appearance-preview__composer {
@@ -2370,8 +2431,12 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__field > svg {
-  margin-inline-start: auto;
+  flex: none;
   color: var(--oct-fg);
+}
+
+.settings-appearance-preview__field > svg:last-child {
+  margin-inline-start: auto;
 }
 
 .settings-appearance-preview__inspector {
@@ -4627,16 +4692,31 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* A group a search target wraps is still the section's group. */
-.settings-view .settings-card-section--open > [data-setting-id] > .setgroup {
+.settings-view .settings-card-section--open > [data-setting-id] > .setgroup,
+.settings-view .settings-card-section--open > [data-setting-id] > section > .setgroup {
   border-top: 1px solid var(--oct-hairline);
 }
 
 .settings-view
   .settings-card-section--open
   > [data-setting-id="access-activity"]
-  > .setgroup
+  .setgroup
   > .setrow {
   padding-inline: var(--oct-settings-row-inset);
+}
+
+/* The changes that wait for an answer end before the history begins. */
+.settings-view
+  .settings-card-section--open
+  > [data-setting-id="access-activity"]
+  > section
+  + .setgroup {
+  margin-top: var(--oct-space-5);
+}
+
+/* A device's key has no place to break, and all of it is read to compare it. */
+.setrow-hint__key {
+  overflow-wrap: anywhere;
 }
 
 /* A failure is the one line that keeps a box of its own, so it stands clear of

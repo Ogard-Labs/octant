@@ -97,7 +97,10 @@ a live workspace preview at the current interface and reading sizes. New
 interfaces start at 14px. Keep saved sizes, weights, density and font choices,
 including a saved 13px size. Editor, terminal and transcript sizes stay independent. The preview shows
 project rows, conversation text, a request, the composer and an inspector with
-a selected tool, on the two grounds and the one line of the window itself, opaque
+a selected tool; the composer's strip has the parts and the order the real one
+has (a start screen's Project and branch or a thread's branch, then the model,
+its reasoning, the access level and a thread's context ring). The sample stands
+on the two grounds and the one line of the window itself, opaque
 or as the glass would tint them. Beyond which screen it shows (**Start screen** or **Thread**) and its size it has no controls of its own: it follows the real theme, scheme, transparency and background as they are chosen, and draws the
 chosen background with the renderer the window uses, faded toward the foot and calm behind the question and
 the composer as the workspace draws it, so what is seen is what the
