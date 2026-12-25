@@ -1235,7 +1235,8 @@ describe("permanent installation from the SSH review", () => {
       });
       const progress = await client.confirm(plan.planId);
       expect(progress.steps.find((entry) => entry.step === step)?.state).toBe("failed");
-      expect(calls()).not.toContain(step === "start" ? "server start" : "listener enable");
+      expect(calls()).not.toContain(step === "start" ? "server start" : "server status");
+      expect(calls()).not.toContain("listener enable");
       expect(setup.store.memberComputers()).toEqual([]);
     },
   );
