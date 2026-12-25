@@ -46,7 +46,8 @@ const recheck = (
       return [[source.threadId, result] as const];
     }),
   );
-  return { kind: "checked", preview: { ...preview, sources: order }, trees };
+  const sourceReceipts = new Map(order.map(({ checkoutId }) => [checkoutId, null] as const));
+  return { kind: "checked", preview: { ...preview, sources: order }, trees, sourceReceipts };
 };
 const reviewed = recheck();
 const destination = {
@@ -106,6 +107,44 @@ describe("ordered integration recovery from host observations", () => {
       }
     }
     expect(reviewed).toEqual(before);
+  });
+
+  it("requires distinct ownership for the whole order even before reaching the last source", () => {
+    const [parser, , examples] = sources;
+    if (!parser || !examples) throw new Error("Missing fixture source");
+    const sourceReceipts = new Map(reviewed.sourceReceipts);
+    const facts = progress([first]);
+    const assess = () => assessBranchIntegrationProgress({ ...reviewed, sourceReceipts }, facts);
+    sourceReceipts.set(examples.checkoutId, destination.receiptId);
+    expect(assess()).toEqual({ kind: "refused", reason: "destination" });
+    const receipt = decodeWorktreeReceiptId(id(61));
+    sourceReceipts.set(examples.checkoutId, receipt);
+    expect(assess()).toEqual({ kind: "remaining", step: 2, head: first.commit });
+    sourceReceipts.set(parser.checkoutId, receipt);
+    expect(assess()).toEqual({ kind: "refused", reason: "selection" });
+    sourceReceipts.delete(examples.checkoutId);
+    expect(assess()).toEqual({ kind: "refused", reason: "selection" });
+    sourceReceipts.set(destination.checkoutId, null);
+    expect(assess()).toEqual({ kind: "refused", reason: "selection" });
+  });
+
+  it("rejects incomplete destination records even when both lost the same identity", () => {
+    for (const [pin, observed] of [
+      ["receiptId", "ownershipReceiptId"],
+      ["checkoutId", "id"],
+      ["branch", "name"],
+    ] as const) {
+      const facts = structuredClone(progress([first]));
+      if (!facts.checkout) throw new Error("Missing fixture checkout");
+      Reflect.deleteProperty(facts.destination, pin);
+      Reflect.deleteProperty(pin === "branch" ? facts.checkout.head : facts.checkout, observed);
+      const before = structuredClone(facts);
+      expect(assessBranchIntegrationProgress(reviewed, facts)).toEqual({
+        kind: "refused",
+        reason: "destination",
+      });
+      expect(facts).toEqual(before);
+    }
   });
 
   it("parks interrupted and conflicting steps, accepts only the reviewed resolution and checks it before advancing", () => {
@@ -324,12 +363,15 @@ describe("ordered integration recovery from host observations", () => {
 
   it("never advances with an altered review, changed destination, lost access, pause or cancellation", () => {
     const facts = progress([first]);
+    const missingHead = checkout(first.commit);
+    Reflect.deleteProperty(missingHead, "head");
     const assess = (changes: Partial<BranchIntegrationProgress>) =>
       assessBranchIntegrationProgress(reviewed, { ...facts, ...changes });
     for (const changes of [
       { revision: "b".repeat(64) },
       { clean: false },
       { checkout: undefined },
+      { checkout: missingHead },
       { checkout: checkout(oid(1)) },
       { checkout: checkout(first.commit, { ownershipReceiptId: id(99) }) },
       { checkout: checkout(first.commit, { id: id(99) }) },

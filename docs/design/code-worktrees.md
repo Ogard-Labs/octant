@@ -1348,6 +1348,9 @@ or the first conflicting step. Discard interrupted or incomplete Git output
 even if it contains a result tree.
 
 Two paths to the same physical worktree cannot count as distinct sources.
+Each managed source needs its own ownership receipt. Reject a repeated
+receipt before resolving roots, even if the checkout IDs differ. The
+Project's own checkout and user-created linked worktrees need no receipt.
 The review digest covers the local Git common directory, resolved worktree
 paths, devices and inodes, checkout kinds, managed ownership receipts and
 ordered simulation results. Compare the values of each step in a fixed

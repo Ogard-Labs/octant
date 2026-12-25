@@ -69,7 +69,7 @@ const branchThread = (source: (typeof query.sources)[number]) =>
   });
 const threads = query.sources.map(branchThread);
 const base = "a".repeat(40);
-function fixture(selected = threads) {
+function fixture(selected = threads, receipts: Readonly<Record<string, number>> = {}) {
   const current = vi.fn(() => true);
   const resolve = vi.fn(async (thread: (typeof threads)[number]) => ({
     rootPath: `/workspace/${thread.title}`,
@@ -105,15 +105,19 @@ function fixture(selected = threads) {
     canAccessProject: () => true,
     listed: async () => selected,
     currentThread: () => true,
-    checkout: (thread) =>
-      decodeCodeCheckoutIdentity({
+    checkout: (thread) => {
+      const receipt = receipts[thread.title];
+      return decodeCodeCheckoutIdentity({
         id: thread.checkoutId,
         repositoryId: thread.repositoryId,
-        kind: "existing-worktree",
+        ...(receipt === undefined
+          ? { kind: "existing-worktree" }
+          : { kind: "managed-worktree", ownershipReceiptId: id(receipt) }),
         availability: "available",
         head: { kind: "branch", name: thread.title, oid: "f".repeat(40) },
         observedAt: now,
-      }),
+      });
+    },
     resolve,
     git: { observeIntegrationSource, previewBranchOrder },
   };
@@ -121,6 +125,7 @@ function fixture(selected = threads) {
 }
 
 const gitExecutable = "/usr/bin/git";
+const managedReceipts = { parser: 51, style: 55 };
 
 function conflictingBranches(format: string) {
   const { root, confinement, temporaryDirectory } = createFakeSandboxConfinement();
@@ -163,7 +168,7 @@ function conflictingBranches(format: string) {
   const docs = source("docs", "style");
   const examples = source("examples", "docs", true);
   function restart() {
-    const { access, resolve } = fixture(sixBranches.sources.map(branchThread));
+    const { access, resolve } = fixture(sixBranches.sources.map(branchThread), managedReceipts);
     return {
       ...access,
       git: new GitObservationPort({
@@ -196,10 +201,11 @@ function progressAt(
   { revision, repositoryId }: Extract<CodeBranchPreview, { kind: "preview" }>,
   oid: string,
   steps: BranchIntegrationProgress["steps"],
+  receiptId = decodeWorktreeReceiptId(id(71)),
 ): BranchIntegrationProgress {
   const destination = {
     checkoutId: decodeCodeCheckoutId(id(70)),
-    receiptId: decodeWorktreeReceiptId(id(71)),
+    receiptId,
     branch: "integration",
   };
   return {
@@ -343,6 +349,7 @@ describe("Board branch preview", () => {
       if (reviewed.kind !== "checked") throw new Error(reviewed.message);
       const { preview } = reviewed;
       const { revision } = preview;
+      expect(decodeCodeBranchPreview(preview)).toEqual(preview);
       expect(
         preview.sources.map(({ branch, state, dependsOn }) => [branch, state, dependsOn]),
       ).toEqual([
@@ -371,6 +378,19 @@ describe("Board branch preview", () => {
         expect(fresh).toEqual(reviewed);
         if (fresh.kind !== "checked") throw new Error(fresh.message);
         expectRecovery(fresh, steps);
+        // A merged source and an included ancestor both retain their own receipts.
+        for (const receipt of Object.values(managedReceipts)) {
+          const facts = progressAt(
+            preview,
+            last.commit,
+            steps,
+            decodeWorktreeReceiptId(id(receipt)),
+          );
+          expect(assessBranchIntegrationProgress(fresh, facts)).toEqual({
+            kind: "refused",
+            reason: "destination",
+          });
+        }
       }
 
       // Revoke Project access as the last source returns from the second Git pass.
@@ -541,6 +561,16 @@ describe("Board branch preview", () => {
     ).toMatchObject({ kind: "refused" });
     expect(previewBranchOrder).toHaveBeenCalledTimes(2);
   });
+  it("refuses separate sources claiming the same managed receipt before probing roots", async () => {
+    const { access, resolve, observeIntegrationSource } = fixture(threads, {
+      parser: 51,
+      examples: 51,
+    });
+    expect(await previewBoardBranches(query, access)).toMatchObject({ kind: "refused", step: 3 });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(observeIntegrationSource).not.toHaveBeenCalled();
+  });
+
   it("invalidates the reviewed selection if a worktree is replaced between requests", async () => {
     const { access, resolve, previewBranchOrder } = fixture();
     const managed = (receipt: number) => ({
