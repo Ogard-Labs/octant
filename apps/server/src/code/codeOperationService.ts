@@ -201,7 +201,7 @@ import type { TerminalLauncher, TerminalObserveOptions } from "./terminalService
 import { liveFramesOf } from "./terminalLiveFrames";
 import type { CodeAttachmentStore } from "./codeAttachmentStore";
 import type { CodeApprovalValidationPort } from "./codeOperationApprovalStore";
-import { codeRepositoryTestDefinitionsMatch } from "./repositoryTestDiscoveryService";
+import { RepositoryTestRuns, type RepositoryTestPassedListener } from "./repositoryTestRuns";
 import { ReviewFindingServiceError } from "./reviewFindingService";
 import type { ProjectForgeChoices } from "./standingMergeAllowance";
 import {
@@ -737,7 +737,7 @@ interface TerminalOwner {
 
 export type CodeOperationServerTestPort = CodeOperationRepositoryTestPort & {
   /** The folder's checked-out commit on the server, or undefined when it has none or cannot be reached. */
-  readonly head: () => Promise<string | undefined>;
+  readonly head: (signal?: AbortSignal) => Promise<string | undefined>;
 };
 
 export interface CodeOperationRepositoryTestPort {
@@ -751,6 +751,7 @@ export interface CodeOperationRepositoryTestPort {
     readonly rootPath: string;
     /** The Project, whose extra folders offer tests of their own. */
     readonly projectId?: string;
+    readonly signal?: AbortSignal;
   }) => Promise<ReadonlyArray<CodeRepositoryTestDefinition>>;
   readonly run: (input: {
     readonly runId: string;
@@ -767,12 +768,8 @@ export interface CodeOperationRepositoryTestPort {
     readonly environment: Readonly<Record<string, string | undefined>>;
     /** The thread's resolved Strict value, passed on a host without Octant's sandbox. */
     readonly strict?: boolean;
+    readonly signal: AbortSignal;
   }) => Promise<CodeRepositoryTestRun>;
-  readonly cancel: (input: {
-    readonly testRunId: string;
-    readonly threadId: CodeThread["id"];
-    readonly checkoutId: CodeThread["checkoutId"];
-  }) => Promise<boolean>;
 }
 
 /**
@@ -2165,15 +2162,7 @@ export class CodeOperationService {
    * reader collected when another surface opens the terminal.
    */
   readonly #liveReaderOperations = new Map<string, number>();
-  readonly #pendingTests = new Map<
-    string,
-    {
-      readonly threadId: CodeThreadId;
-      readonly checkoutId: CodeCheckoutId;
-      readonly controller: AbortController;
-      readonly done: Promise<void>;
-    }
-  >();
+  readonly #testRuns = new RepositoryTestRuns();
   /**
    * Turns between their checkpoint capture and the runtime taking them on.
    * The runtime reports a turn as live only once credentials, session seeding
@@ -2206,10 +2195,12 @@ export class CodeOperationService {
     readonly settled: Promise<unknown>;
   }>();
 
-  async cancelPendingRepositoryTests(): Promise<void> {
-    const pending = [...this.#pendingTests.values()];
-    for (const test of pending) test.controller.abort();
-    await Promise.all(pending.map((test) => test.done));
+  closeRepositoryTests(): Promise<void> {
+    return this.#testRuns.close();
+  }
+
+  onRepositoryTestPassed(listener: RepositoryTestPassedListener): () => void {
+    return this.#testRuns.onPassed(listener);
   }
 
   /** Counts reads, so the least recently read terminal reader is identifiable. */
@@ -5819,60 +5810,35 @@ export class CodeOperationService {
         );
       }
       case "run-repository-test": {
-        // The renderer selects a definition; it never authors one. Re-deriving
-        // the checkout's definitions here is what stops a submitted definition
-        // from carrying argv the server never discovered.
         const serverTests =
           checkout.kind === "remote-root"
             ? this.#options.serverRepositoryTests?.(thread)
             : undefined;
-        const tests = serverTests ?? this.#options.repositoryTests;
-        // A server folder's checkout names no commit here, so the server's own
-        // Git says which one the run is against.
-        const revision =
-          serverTests !== undefined
-            ? await serverTests.head()
-            : checkout.head.kind === "none"
-              ? undefined
-              : checkout.head.oid;
-        if (revision === undefined) {
-          return this.#failed(
-            command.operationId,
-            "unavailable",
-            serverTests === undefined
-              ? "Repository tests need a Git repository; this folder has none."
-              : "Repository tests need a Git repository on the server, and the server must answer. Nothing ran.",
-          );
-        }
-        if (this.#pendingTests.has(command.testRunId))
-          return this.#failed(
-            command.operationId,
-            "unavailable",
-            "Repository test is already starting.",
-          );
-        const controller = new AbortController();
-        let finish = () => {};
-        const done = new Promise<void>((resolve) => {
-          finish = resolve;
-        });
-        this.#pendingTests.set(command.testRunId, {
-          threadId: thread.id,
-          checkoutId: checkout.id,
-          controller,
-          done,
-        });
-        let discovered: ReadonlyArray<CodeRepositoryTestDefinition>;
-        try {
-          discovered = await tests.discover({
-            checkoutId: String(checkout.id),
-            rootPath: root.checkoutRoot,
+        if (checkout.kind === "remote-root" && serverTests === undefined)
+          return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
+        const outcome = await this.#testRuns.run(
+          serverTests === undefined
+            ? {
+                kind: "host",
+                tests: this.#options.repositoryTests,
+                revision: checkout.head.kind === "none" ? undefined : checkout.head.oid,
+              }
+            : { kind: "server", tests: serverTests },
+          {
+            runId: command.testRunId,
             projectId: String(thread.projectId),
-          });
-        } finally {
-          this.#pendingTests.delete(command.testRunId);
-          finish();
-        }
-        if (controller.signal.aborted)
+            definition: command.definition,
+            threadId: thread.id,
+            checkoutId: checkout.id,
+            executionPolicy: thread.executionPolicy,
+            checkoutRoot: root.checkoutRoot,
+            environment: root.environment,
+            ...this.#windowsStrict(thread),
+          },
+        );
+        if (outcome.status === "refused")
+          return this.#failed(command.operationId, outcome.category, outcome.message);
+        if (outcome.status === "interrupted")
           return decodeCodeOperationResult({
             kind: "repository-test-state",
             operationId: command.operationId,
@@ -5880,35 +5846,7 @@ export class CodeOperationService {
             state: "interrupted",
             concerns: [],
           });
-        if (
-          !discovered.some((candidate) =>
-            codeRepositoryTestDefinitionsMatch(candidate, command.definition),
-          )
-        ) {
-          return this.#failed(
-            command.operationId,
-            "unauthorized",
-            "Repository test definition was not discovered in this checkout.",
-          );
-        }
-        const run = await tests.run({
-          runId: command.testRunId,
-          projectId: String(thread.projectId),
-          definition: command.definition,
-          threadId: thread.id,
-          checkoutId: checkout.id,
-          checkoutRevision: revision,
-          executionPolicy: thread.executionPolicy,
-          checkoutRoot: root.checkoutRoot,
-          environment: root.environment,
-          ...this.#windowsStrict(thread),
-        });
-        if (
-          run.id !== command.testRunId ||
-          run.threadId !== thread.id ||
-          run.checkoutId !== checkout.id
-        )
-          return this.#failed(command.operationId, "stale", "Repository test identity is invalid.");
+        const { run } = outcome;
         const evidence = this.#options.evidence.put(`${run.stdout.text}\n${run.stderr.text}`);
         const state =
           run.termination === "unavailable"
@@ -5927,30 +5865,7 @@ export class CodeOperationService {
         });
       }
       case "cancel-repository-test": {
-        const pending = this.#pendingTests.get(command.testRunId);
-        if (
-          pending !== undefined &&
-          pending.threadId === thread.id &&
-          pending.checkoutId === checkout.id
-        ) {
-          pending.controller.abort();
-          return decodeCodeOperationResult({
-            kind: "repository-test-state",
-            operationId: command.operationId,
-            testRunId: command.testRunId,
-            state: "interrupted",
-            concerns: [],
-          });
-        }
-        const cancelled = await (
-          checkout.kind === "remote-root"
-            ? this.#options.serverRepositoryTests?.(thread)
-            : this.#options.repositoryTests
-        )?.cancel({
-          testRunId: command.testRunId,
-          threadId: thread.id,
-          checkoutId: checkout.id,
-        });
+        const cancelled = this.#testRuns.cancel(command);
         return cancelled
           ? decodeCodeOperationResult({
               kind: "repository-test-state",

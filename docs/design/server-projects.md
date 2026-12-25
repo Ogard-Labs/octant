@@ -1419,7 +1419,8 @@ listed in the host data map as an unused leftover; Octant never deletes it. An
 export written before the removal still assembles: its `ssh-targets` page is
 read and dropped.
 
-An authorized repository test remains cancellable while the host rediscovers its
-command definition. Cancellation during discovery prevents process launch; runtime
-shutdown also cancels pending discovery and waits for it to settle. Thread and
-checkout authority checks still precede both run and cancellation.
+Each authorized repository test has a single owner from revision lookup through
+discovery, execution and cleanup. Cancellation during lookup or discovery prevents
+launch. Only the matching thread and checkout may cancel a run. Shutdown stops
+new runs, cancels local and server tests and waits for cleanup. Only a local
+pass for the requested revision can notify a local delivery check.
