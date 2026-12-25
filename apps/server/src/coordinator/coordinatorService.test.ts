@@ -1926,14 +1926,100 @@ describe("coordinator playbook runs", () => {
     expect(answer.result).toMatchObject({ status: "refused", reason: "unauthorized" });
   });
 
-  it("automatically starts a review worker when opt-in coordinatorAutoReview is enabled and the worker has changes", async () => {
+  it("propagates escalation delivery refusal without waking the coordinator", async () => {
     const h = harness(false, {
+      sendEscalationMessage: () => ({
+        status: "refused" as const,
+        reason: "rate-limited",
+        message: "This worker already has eight in-flight messages.",
+      }),
+    });
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    const answer = await h.service.escalate({
+      callerThreadId: WORKER,
+      fields: {
+        operation: "escalate",
+        kind: "blocked",
+        summary: "Waiting on schema decision.",
+      },
+    });
+    expect(answer.isError).toBe(true);
+    expect(answer.result).toMatchObject({
+      status: "refused",
+      reason: "rate-limited",
+      message: "This worker already has eight in-flight messages.",
+    });
+    expect(h.hostTurns).toHaveLength(0);
+    expect(h.service.contextFor(COORDINATOR)).not.toContain("escalated");
+  });
+
+  it("automatically starts a cross-provider review worker when enabled, skips same-provider setups, and retries after capacity frees up", async () => {
+    const reviewerProvider = "60000000-0000-4000-8000-000000000010";
+    // Without configured cross-provider Reviewer roles, auto-review never falls back to same-provider.
+    const unconfigured = harness(false, {
       autoReviewWindowId: windowId,
       threadEvidence: () => new Map([[WORKER, { changedFiles: 2, insertions: 15, deletions: 3 }]]),
     });
+    unconfigured.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorAutoReview: true,
+    } as unknown as CodeSettings;
+    unconfigured.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    unconfigured.states.set(WORKER, "working");
+    await unconfigured.service.sweep();
+    unconfigured.states.set(WORKER, "idle");
+    await unconfigured.service.sweep();
+    expect(unconfigured.executed).toHaveLength(0);
+
+    // With cross-provider Reviewer roles configured, auto-review retries after open-worker capacity frees up.
+    const h = harness(false, {
+      autoReviewWindowId: windowId,
+      providerKnown: () => true,
+      threadEvidence: () => new Map([[WORKER, { changedFiles: 2, insertions: 15, deletions: 3 }]]),
+      readRoles: () => ({
+        host: {
+          slots: [
+            {
+              id: "default",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: "60000000-0000-4000-8000-000000000009",
+                  modelId: "builder-model",
+                },
+              ],
+            },
+            {
+              id: "slow",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: reviewerProvider,
+                  modelId: "reviewer-model",
+                },
+              ],
+            },
+          ] as never,
+          jobSlots: [],
+        },
+      }),
+      candidateFacts: (_project, model) => ({
+        label: String(model.modelId),
+        providerKind:
+          String(model.providerInstanceId) === reviewerProvider ? "codex" : "claude-code",
+        providerName:
+          String(model.providerInstanceId) === reviewerProvider ? "OpenAI" : "Anthropic",
+        allowed: true,
+        toolsVerified: true,
+        readsImages: true,
+        contextTokens: 200_000,
+      }),
+    });
+    // Start at open-worker capacity (1) so the first auto-review attempt is refused.
     h.settings = {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
+      coordinatorOpenWorkerLimit: 1,
     } as unknown as CodeSettings;
     h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
@@ -1942,13 +2028,24 @@ describe("coordinator playbook runs", () => {
 
     h.states.set(WORKER, "idle");
     await h.service.sweep();
+    // Refused because open-worker limit (1) is reached by WORKER itself.
+    expect(h.executed).toHaveLength(0);
+
+    // Raise open-worker capacity: the next sweep retries and starts the cross-provider review worker.
+    h.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorAutoReview: true,
+      coordinatorOpenWorkerLimit: 4,
+    } as unknown as CodeSettings;
+    await h.service.sweep();
     const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
     expect(created).toBeDefined();
     if (created?.command.kind === "create-managed-code-thread") {
       expect(created.command.title).toMatch(/^Review:/);
+      expect(String(created.command.providerInstanceId)).toBe(reviewerProvider);
     }
 
-    // Never auto-reviews the same worker a second time.
+    // Never auto-reviews the same worker a second time once started.
     const countAfterFirst = h.executed.length;
     h.states.set(WORKER, "working");
     await h.service.sweep();

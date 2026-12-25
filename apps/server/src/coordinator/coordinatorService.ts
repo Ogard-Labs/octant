@@ -261,7 +261,15 @@ export interface CoordinatorServicePorts {
     readonly fromThreadId: string;
     readonly toThreadId: string;
     readonly text: string;
-  }) => Promise<void> | void;
+  }) =>
+    | Promise<
+        | { readonly status: "sent" }
+        | { readonly status: "refused"; readonly reason?: string; readonly message: string }
+        | void
+      >
+    | { readonly status: "sent" }
+    | { readonly status: "refused"; readonly reason?: string; readonly message: string }
+    | void;
   /** Window scope used when opt-in automatic cross-provider review dispatches a Reviewer worker. */
   readonly autoReviewWindowId?: WindowId;
   /**
@@ -410,6 +418,7 @@ export class CoordinatorService {
   readonly #stagedAlerts = new Map<string, Array<string>>();
   readonly #dispatchingStaged = new Set<string>();
   readonly #autoReviewedWorkers = new Set<string>();
+  readonly #pendingAutoReviewWorkers = new Set<string>();
   /** Guards against overlapping wake starts for the same recipient thread. */
   readonly #waking = new Set<string>();
   #sweeping = false;
@@ -494,11 +503,17 @@ export class CoordinatorService {
         : ["Options:", ...call.options.map((option, index) => `${String(index + 1)}. ${option}`)]),
     ];
     if (this.#ports.sendEscalationMessage !== undefined) {
-      await this.#ports.sendEscalationMessage({
+      const delivery = await this.#ports.sendEscalationMessage({
         fromThreadId: String(worker.id),
         toThreadId: coordinatorId,
         text: lines.join("\n"),
       });
+      if (delivery?.status === "refused") {
+        return refusedAnswer(
+          delivery.reason === "rate-limited" ? "rate-limited" : "policy",
+          delivery.message,
+        );
+      }
     }
     const at = new Date(this.#ports.now()).toISOString();
     const pending = this.#notices.get(coordinatorId) ?? new Map<string, PendingNotice>();
@@ -1773,10 +1788,12 @@ export class CoordinatorService {
         if (!isLocalWorker(liveWorker, current)) continue;
         const hop = this.#hopFrom(worker);
         if (!noticed || hop < noticed.hop) noticed = { worker, hop, notice };
-        if (liveWorker !== undefined && (notice.state === "idle" || notice.state === "done")) {
-          await this.#maybeStartAutoReview(current, liveWorker).catch((error: unknown) =>
-            this.#ports.onError?.("Automatic worker review could not start.", error),
-          );
+        if (
+          liveWorker !== undefined &&
+          (notice.state === "idle" || notice.state === "done") &&
+          !this.#autoReviewedWorkers.has(worker)
+        ) {
+          this.#pendingAutoReviewWorkers.add(worker);
         }
       }
       if (linked !== undefined && noticed === undefined) {
@@ -1791,6 +1808,7 @@ export class CoordinatorService {
         }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
       }
     }
+    await this.#processPendingAutoReviews();
     await this.#processStagedStarts();
     await this.#wakeForPlaybookChanges();
     await this.#checkDoneWhenConditions(threads);
@@ -2689,12 +2707,49 @@ export class CoordinatorService {
       : 0;
   }
 
+  async #processPendingAutoReviews(): Promise<void> {
+    if (this.#pendingAutoReviewWorkers.size === 0) return;
+    for (const workerId of [...this.#pendingAutoReviewWorkers]) {
+      if (this.#autoReviewedWorkers.has(workerId)) {
+        this.#pendingAutoReviewWorkers.delete(workerId);
+        continue;
+      }
+      const worker = this.#ports.readThread(workerId);
+      const coordinatorId =
+        worker?.coordinatorThreadId === undefined ? undefined : String(worker.coordinatorThreadId);
+      const coordinator =
+        coordinatorId === undefined ? undefined : this.#ports.readThread(coordinatorId);
+      if (
+        worker === undefined ||
+        worker.lifecycle !== "active" ||
+        coordinator === undefined ||
+        !this.#readsAsCoordinator(coordinator) ||
+        !isLocalWorker(worker, coordinator)
+      ) {
+        this.#pendingAutoReviewWorkers.delete(workerId);
+        continue;
+      }
+      await this.#maybeStartAutoReview(coordinator, worker).catch((error: unknown) =>
+        this.#ports.onError?.("Automatic worker review could not start.", error),
+      );
+    }
+  }
+
   async #maybeStartAutoReview(coordinator: CodeThread, worker: CodeThread): Promise<void> {
     if (this.#ports.autoReviewWindowId === undefined) return;
     const workerId = String(worker.id);
-    if (this.#autoReviewedWorkers.has(workerId)) return;
-    if (worker.coordinatorChoice?.role === "slow") return;
-    if (worker.lifecycle !== "active") return;
+    if (this.#autoReviewedWorkers.has(workerId)) {
+      this.#pendingAutoReviewWorkers.delete(workerId);
+      return;
+    }
+    if (
+      worker.coordinatorChoice?.role === "slow" ||
+      worker.coordinatorChoice?.reviewedProviderKind !== undefined ||
+      worker.lifecycle !== "active"
+    ) {
+      this.#pendingAutoReviewWorkers.delete(workerId);
+      return;
+    }
     const settings = this.#ports.readSettings();
     const projectId = String(coordinator.projectId);
     if (
@@ -2704,6 +2759,7 @@ export class CoordinatorService {
         projectId,
       })
     ) {
+      this.#pendingAutoReviewWorkers.delete(workerId);
       return;
     }
     if (
@@ -2713,6 +2769,7 @@ export class CoordinatorService {
         projectId,
       }) !== "start-without-asking"
     ) {
+      this.#pendingAutoReviewWorkers.delete(workerId);
       return;
     }
     const evidence = this.#ports.threadEvidence?.([worker])?.get(workerId);
@@ -2720,13 +2777,41 @@ export class CoordinatorService {
       (evidence?.changedFiles ?? 0) > 0 ||
       evidence?.pullRequest?.state === "open" ||
       evidence?.pullRequest?.state === "draft";
-    if (!hasChanges) return;
-    this.#autoReviewedWorkers.add(workerId);
+    if (!hasChanges) {
+      this.#pendingAutoReviewWorkers.delete(workerId);
+      return;
+    }
+    // Require an eligible cross-provider Reviewer model rather than falling
+    // back to the coordinator's own provider when roles are unconfigured.
+    const project = this.#ports.readProject(coordinator.projectId);
+    const roles = this.#rolesFor(coordinator);
+    if (project === undefined || roles === undefined || !workerRolesConfigured(roles)) {
+      this.#pendingAutoReviewWorkers.delete(workerId);
+      return;
+    }
+    const reviewedKind = this.#ports.candidateFacts?.(project, worker).providerKind;
+    const choice = chooseWorkerModel(roles, this.#choiceFacts(project, roles), {
+      task: "review",
+      size: "normal",
+      ...(reviewedKind === undefined ? {} : { reviewedProviderKind: reviewedKind }),
+    });
+    if (choice.kind === "refused") {
+      this.#pendingAutoReviewWorkers.delete(workerId);
+      return;
+    }
+    const chosenKind = this.#ports.candidateFacts?.(project, choice.candidate).providerKind;
+    if (
+      (reviewedKind !== undefined && chosenKind !== undefined && chosenKind === reviewedKind) ||
+      (reviewedKind === undefined &&
+        String(choice.candidate.providerInstanceId) === String(worker.providerInstanceId))
+    ) {
+      this.#pendingAutoReviewWorkers.delete(workerId);
+      return;
+    }
     const reference = `${workerId}@${projectId}`;
     const title = `Review: ${worker.title}`.slice(0, 80);
-    const project = this.#ports.readProject(coordinator.projectId);
     const projectActions =
-      project !== undefined && "actions" in project && Array.isArray(project.actions)
+      "actions" in project && Array.isArray(project.actions)
         ? project.actions
             .map((entry) =>
               typeof entry === "object" && entry !== null && "name" in entry
@@ -2739,7 +2824,7 @@ export class CoordinatorService {
       projectActions.length > 0
         ? ` Also verify relevant Project checks (${projectActions.slice(0, 4).join(", ")}) where applicable.`
         : "";
-    await this.start({
+    const answer = await this.start({
       callerThreadId: String(coordinator.id),
       windowId: this.#ports.autoReviewWindowId,
       fields: {
@@ -2752,6 +2837,10 @@ export class CoordinatorService {
       },
       profileAllowsStart: true,
     });
+    if (!answer.isError) {
+      this.#autoReviewedWorkers.add(workerId);
+      this.#pendingAutoReviewWorkers.delete(workerId);
+    }
   }
 
   #openStagedAll(): ReadonlyArray<QueuedCoordinatorStart> {

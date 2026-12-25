@@ -4279,6 +4279,13 @@ export function wireWork(deps: WorkDependencies) {
         return false;
       }
       if (thread === undefined) return false;
+      if (
+        thread.lifecycle === "active" &&
+        thread.coordinatorThreadId === undefined &&
+        workThreadProjection.projectConversationId(thread.projectId) === thread.id
+      ) {
+        return true;
+      }
       return readsAsWorkCoordinator({
         thread: {
           id: thread.id,

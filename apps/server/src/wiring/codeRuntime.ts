@@ -4161,11 +4161,19 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       autoReviewWindowId: ROUTINE_HOST_SCOPE_ID,
       hostDispatchWindowId: ROUTINE_HOST_SCOPE_ID,
       sendEscalationMessage: async ({ fromThreadId, toThreadId, text }) => {
-        await agentMessageService.send({
+        const outcomes = await agentMessageService.send({
           senderThreadId: fromThreadId as never,
           recipients: [{ threadId: toThreadId as never }],
           body: text,
         });
+        const first = outcomes[0];
+        if (first?.status === "sent") return { status: "sent" as const };
+        return {
+          status: "refused" as const,
+          ...(first?.status === "refused" ? { reason: first.reason } : {}),
+          message:
+            first?.message ?? "The escalation message could not be delivered to the coordinator.",
+        };
       },
       linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
       isProjectConversation: (thread) =>
