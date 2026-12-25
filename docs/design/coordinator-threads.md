@@ -865,6 +865,11 @@ a way to keep a plan and see it resume. Journaling the plan and its results, and
 leaving the running to the coordinator, keeps authority where it was: the host
 never starts work the coordinator's agent did not start.
 
+- **Refreshing the Playbooks dialog.** The window reads the list as soon as
+  the dialog is visible and every five seconds while it stays visible. It skips
+  scheduled reads during a read or command. A command cancels a pending read.
+  On success the window reads the result when visible and ignores late answers
+  from the cancelled read.
 - **The person's side.** **Coordinator → Playbooks** in the
   pane header ([Workspace: Coordinators](workspace.md#coordinators))
   shows each live run and the Project's playbooks, and the person stops a

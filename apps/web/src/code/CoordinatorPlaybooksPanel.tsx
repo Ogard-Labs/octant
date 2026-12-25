@@ -12,14 +12,15 @@ import type {
   PlaybookRunStepState,
   PlaybooksView,
 } from "@octant/contracts/playbook";
-import { useCallback, useEffect, useId, useMemo, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
+import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { X } from "../ui/icons";
 import "./coordinator-playbooks.css";
 
-/** How often an open panel reads the runs again, so a step that changes shows. */
+/** How often a visible panel reads the runs again, so a step that changes shows. */
 const REFRESH_MS = 5_000;
 
 const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>> = {
@@ -69,34 +70,61 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setView(await hostClient.read(coordinatorThreadId));
-      setMessage(undefined);
-    } catch (error) {
-      setMessage(
-        error instanceof PlaybookClientFailure ? error.message : "Playbooks are unavailable.",
-      );
-    }
-  }, [hostClient, coordinatorThreadId]);
+  // A command supersedes any pending poll. Keep its controls busy until the
+  // host answers the follow-up read, and never publish the superseded answer.
+  const pending = useRef<AbortController | undefined>(undefined);
+  const refresh = useCallback(
+    async (command?: PlaybookPersonCommand) => {
+      if (command === undefined && pending.current !== undefined) return;
+      pending.current?.abort();
+      const request = new AbortController();
+      pending.current = request;
+      try {
+        if (command !== undefined) {
+          setBusy(true);
+          const result = await hostClient.execute(command);
+          if (request.signal.aborted) return;
+          if (result.status !== "ok") {
+            setBusy(false);
+            setMessage(result.message);
+            return;
+          }
+        }
+        if (!documentIsVisible()) return;
+        const next = await hostClient.read(coordinatorThreadId, request.signal);
+        if (request.signal.aborted) return;
+        setView(next);
+        // A successful command can finish while hidden. Only a fresh answer
+        // can make those controls safe to use again.
+        setBusy(false);
+        setMessage(undefined);
+      } catch (error) {
+        if (request.signal.aborted) return;
+        setMessage(
+          error instanceof PlaybookClientFailure ? error.message : "Playbooks are unavailable.",
+        );
+      } finally {
+        if (pending.current === request) pending.current = undefined;
+      }
+    },
+    [hostClient, coordinatorThreadId],
+  );
 
   useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [load]);
+    setView(undefined);
+    setMessage(undefined);
+    setBusy(false);
+    const stop = scheduleVisibleInterval(() => void refresh(), REFRESH_MS, {
+      runImmediately: true,
+    });
+    return () => {
+      stop();
+      pending.current?.abort();
+      pending.current = undefined;
+    };
+  }, [refresh]);
 
-  const act = async (command: PlaybookPersonCommand) => {
-    setBusy(true);
-    try {
-      // The client answers every refusal, including one it could not send, as a value.
-      const result = await hostClient.execute(command);
-      if (result.status === "ok") await load();
-      else setMessage(result.message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const act = (command: PlaybookPersonCommand) => refresh(command);
 
   const liveRuns = view?.runs.filter((run) => run.settled === undefined) ?? [];
   return (

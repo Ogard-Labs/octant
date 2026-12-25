@@ -35,7 +35,9 @@ export function RemoteActiveWork(props: RemoteActiveWorkProps) {
         name: hostName,
         reach,
         ...(lastReadyAt === undefined ? {} : { lastReadyAt }),
-        client: pairedActiveWorkClient(bridge),
+        get client() {
+          return pairedActiveWorkClient(bridge);
+        },
         revision,
       },
     ],
