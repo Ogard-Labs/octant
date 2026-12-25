@@ -272,14 +272,14 @@ jobs:
         run: |
           $octantSelectedBun = (bun --version).Trim()
           if ($LASTEXITCODE -ne 0 -or $octantSelectedBun -ne '1.4.4') { throw 'Selected Bun version differs from the pinned runtime' }
-      - name: Install locked workspace dependencies without unused frontend packages
+      - name: Install locked workspace dependencies without unused mobile packages
         run: >-
           bun install --frozen-lockfile --ignore-scripts
           --filter @octant/monorepo --filter @octant/scripts --filter @octant/desktop
-          --filter @octant/server --filter @octant/client-runtime --filter @octant/cli
-          --filter @octant/host-runtime --filter @octant/contracts --filter @octant/domain
-          --filter @octant/plugin-api --filter @octant/plugin-host --filter @octant/provider-sdk
-          --filter @octant/theme
+          --filter @octant/server --filter @octant/web --filter @octant/client-runtime
+          --filter @octant/cli --filter @octant/host-runtime --filter @octant/contracts
+          --filter @octant/domain --filter @octant/plugin-api --filter @octant/plugin-host
+          --filter @octant/provider-sdk --filter @octant/theme
       - name: Prepare the public Node-API SDK
         run: |
           $octantNodeVersion = (node -p process.version).Trim()
