@@ -1,3 +1,4 @@
+import { closeSync, constants, fstatSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Schema } from "effect";
 import {
@@ -15,11 +16,26 @@ import {
 import { activePaneContext } from "@octant/domain/shell-policy";
 import { authorizeCodeOperation, defaultShellSettings, enabledModes } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import { openConfinedPathSync } from "../confinedPathOpen";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { isRoutineHostScope } from "../routineHostScope";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
 import type { WorkArtifactProjection } from "../work/workArtifactProjection";
 import type { PreviewTarget } from "@octant/contracts/previews";
+
+function physicalFileIdentity(path: string): string | undefined {
+  try {
+    const fd = openConfinedPathSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      const file = fstatSync(fd, { bigint: true });
+      return file.isFile() ? `${file.dev}:${file.ino}` : undefined;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+}
 
 function activeThread(
   node: WorkspaceLayoutNode,
@@ -141,13 +157,23 @@ export function createOfficeScope(input: {
     if (!main || !selected) return;
     // An ordinary listing and a recorded artifact can refer to the same file.
     // Keep the journaled version on its own mutation path, including across Project aliases.
+    const name = basename(path).normalize("NFD").toUpperCase();
+    let identity: string | undefined;
     for (const entry of input.artifacts.snapshot().values()) {
-      if (entry.deleted || basename(entry.relativePath) !== target.displayName) continue;
+      if (entry.deleted || basename(entry.relativePath).normalize("NFD").toUpperCase() !== name)
+        continue;
       const owner =
         entry.projectId === project.id ? project : persistence.readProject(entry.projectId);
       const folder =
         owner?.type === "work" && approvedWorkingFolderRoot(owner, entry.workingFolderId);
-      if (folder && join(folder, entry.relativePath) === path) return;
+      if (!folder) continue;
+      const recorded = join(folder, entry.relativePath);
+      if (recorded === path) return;
+      // Case and normalization can differ in any component on the same
+      // volume. Open the projection's canonical relative path directly
+      // beneath the approved root so a substituted link cannot redirect it.
+      identity ??= physicalFileIdentity(path);
+      if (!identity || physicalFileIdentity(recorded) === identity) return;
     }
     return JSON.stringify([
       windowId,

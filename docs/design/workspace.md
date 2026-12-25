@@ -2437,8 +2437,9 @@ another sheet. A change in chunk boundaries alone is safe.
 
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
-including a running Plan turn, Done and recorded artifacts. Expanded tabs
-and paired devices have no such editor.
+including a running Plan turn, Done and recorded artifacts. Check the
+physical file for a recorded artifact even when the selected folder or
+filename differs in case. Expanded tabs and paired devices have no such editor.
 
 In Code, use only a checkout-relative file chosen in this window for the
 active thread. Extra folders, Git metadata and server checkouts stay outside
@@ -2446,8 +2447,11 @@ this editor. Resolve the opaque target through Code on every open and save.
 Require the same live checkout, repository, binding and worktree ownership,
 and apply the person's normal Code edit policy, including the current turn.
 After any queued save, check the confined bytes against the desktop file
-helper's inspection of the file identity and digest. Refuse editing if the
-helper or checkout proof is unavailable. This keeps Code's device and link
+helper's inspection of the file identity and digest. Repeat the inspection
+after staging, immediately before publication. Recheck live checkout
+ownership after each inspection, since a branch switch or a pending
+worktree cleanup can leave the directory and journal unchanged. Refuse editing
+if the helper or checkout proof is unavailable. This keeps Code's device and link
 checks while using the same guarded package replacement as Work.
 
 Use the [structural checks below](#legacy-work-office-revisions) even for a

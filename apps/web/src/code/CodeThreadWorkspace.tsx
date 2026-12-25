@@ -1357,7 +1357,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     input: textareaRef,
     projectId: view?.thread.projectId,
     checkoutId: view?.checkout.id,
-    reconnecting: props.controller.status !== "ready",
+    ...(props.controller.officeOpen && { officeOpen: props.controller.officeOpen }),
+    reconnecting:
+      props.controller.status !== "ready" ||
+      !displayReady ||
+      props.controller.recoveringTranscript === true,
     canEditOffice:
       view?.checkout.availability === "available" &&
       view.thread.checkoutId === view.checkout.id &&

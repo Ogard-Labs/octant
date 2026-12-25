@@ -36,6 +36,8 @@ interface SaveInput {
   readonly path: string;
   readonly change: OfficeChange;
   readonly isCurrent: (() => boolean) | undefined;
+  /** Recheck asynchronous checkout ownership after staging, before publication. */
+  readonly authorizePublication?: () => Promise<boolean>;
   readonly signal: AbortSignal | undefined;
   readonly saved?: (file: Revision) => void;
   readonly restored?: (file: WorkFileIdentity) => void;
@@ -151,7 +153,14 @@ export function officeSave(input: SaveInput) {
         const root = await parent.stat();
         if (!root.isDirectory || !permitted()) return false;
         const destination = { directory, root, current: permitted, authorized: current };
-        const result = await install(filesystem, destination, parent, path, change);
+        const result = await install(
+          filesystem,
+          destination,
+          parent,
+          path,
+          change,
+          input.authorizePublication,
+        );
         if (typeof result !== "object") return result;
         committed = { destination: { ...destination, current }, file: result };
         input.saved?.(result);
@@ -206,6 +215,7 @@ async function install(
   parent: WorkOpenDirectory,
   path: string,
   change: OfficeChange,
+  authorizePublication?: () => Promise<boolean>,
 ): Promise<Revision | false | "stale" | "uncertain"> {
   const { directory, current } = destination;
   const { publishFile, removeRevision } = filesystem;
@@ -258,6 +268,8 @@ async function install(
     }
     if (!staged || !current()) return false;
     if (source && !(await verified(filesystem, source))) return "stale";
+    if (authorizePublication && (!current() || !(await authorizePublication()) || !current()))
+      return false;
     try {
       await publishFile({
         ...destination,

@@ -12,10 +12,14 @@ import type { CodeFileMetadata } from "../code/codeFileService";
 import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
 import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
 
-export interface CodeOfficeEdit {
+interface CheckoutFile {
   readonly checkout: CodeCheckoutIdentity;
   readonly current: () => boolean;
   readonly inspect: () => Promise<CodeFileMetadata | undefined>;
+}
+
+export interface CodeOfficeEdit extends CheckoutFile {
+  readonly revalidate: () => Promise<boolean>;
 }
 
 type ResolveFile = (
@@ -28,7 +32,7 @@ type ResolveFile = (
       readonly relativePath: CodeRelativePath;
       readonly identity: string;
       readonly current: () => boolean;
-      readonly codeEdit?: CodeOfficeEdit;
+      readonly codeEdit?: CheckoutFile;
     }
   | undefined
 >;
@@ -107,29 +111,31 @@ export class CodeFilePreviews {
         placed.relativePath !== record.choice.relativePath
       )
         return { ...source, confinedRead };
+      // Directory identity and the journal can stay unchanged while Git
+      // switches branches or a managed worktree enters cleanup.
+      const resolveEdit = async () => {
+        const live = await this.#resolve(windowId, record.choice);
+        if (
+          !live?.codeEdit ||
+          live.identity !== record.identity ||
+          live.folder !== placed.folder ||
+          live.relativePath !== placed.relativePath ||
+          live.codeEdit.checkout.id !== edit.checkout.id ||
+          !live.current() ||
+          !live.codeEdit.current() ||
+          !source.current() ||
+          !edit.current()
+        )
+          return undefined;
+        return live.codeEdit;
+      };
       return {
         ...source,
         confinedRead,
         codeEdit: {
           ...edit,
-          inspect: async () => {
-            // A save can wait behind another window. Re-prove read access and
-            // checkout ownership after the wait, before inspecting the file.
-            const live = await this.#resolve(windowId, record.choice);
-            if (
-              !live?.codeEdit ||
-              live.identity !== record.identity ||
-              live.folder !== placed.folder ||
-              live.relativePath !== placed.relativePath ||
-              live.codeEdit.checkout.id !== edit.checkout.id ||
-              !live.current() ||
-              !live.codeEdit.current() ||
-              !source.current() ||
-              !edit.current()
-            )
-              return undefined;
-            return live.codeEdit.inspect();
-          },
+          inspect: async () => (await resolveEdit())?.inspect(),
+          revalidate: async () => (await resolveEdit()) !== undefined,
         },
       };
     }

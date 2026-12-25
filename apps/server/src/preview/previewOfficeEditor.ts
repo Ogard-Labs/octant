@@ -24,7 +24,7 @@ interface OfficeEditInput {
   readonly path: string;
   readonly root: string;
   readonly relativePath: string;
-  readonly code?: { readonly bytes: Buffer; readonly inspect: CodeOfficeEdit["inspect"] };
+  readonly code?: CodeOfficeEdit & { readonly bytes: Buffer };
   readonly scope: () => string | undefined;
   readonly current: () => Promise<boolean>;
 }
@@ -99,7 +99,11 @@ async function editCurrent(
   // desktop helper to see the very same file and bytes after that wait.
   const inspected = await input.code?.inspect();
   if (input.code && !inspected) return { kind: "unavailable" };
-  if (!(await input.current()) || !current()) return { kind: "unauthorized" };
+  const authorized = async () =>
+    (await input.current()) &&
+    current() &&
+    (!input.code || ((await input.code.revalidate()) && current()));
+  if (!(await authorized())) return { kind: "unauthorized" };
 
   function version(file: WorkFileStat, bytes: Uint8Array) {
     // The editor uses the package digest to match the selection to its
@@ -111,14 +115,12 @@ async function editCurrent(
     return { fileKey, revision };
   }
   const baseline = version(stat, source);
-  if (
-    inspected &&
-    (inspected.identity.device !== stat.device ||
-      inspected.identity.inode !== stat.inode ||
-      inspected.byteLength !== stat.size ||
-      inspected.digest !== baseline.fileKey)
-  )
-    return { kind: "conflict" };
+  const matches = (file: NonNullable<typeof inspected>) =>
+    file.identity.device === stat.device &&
+    file.identity.inode === stat.inode &&
+    file.byteLength === stat.size &&
+    file.digest === baseline.fileKey;
+  if (inspected && !matches(inspected)) return { kind: "conflict" };
   const { change } = request;
   if (change && change.revision !== baseline.revision) return { kind: "conflict" };
   if (change && Buffer.byteLength(change.text) > MAX_PREVIEW_EDITOR_BYTES)
@@ -153,17 +155,28 @@ async function editCurrent(
       return { kind: "unsupported" };
   }
   let installed: WorkFileStat | undefined;
+  let refusal: "unauthorized" | "conflict" | undefined;
+  const code = input.code;
   const outcome = await officeSave({
     filesystem,
     path,
     change: { kind: "replace", source: { path, identity: stat, bytes: source }, bytes },
     isCurrent: current,
+    ...(code && {
+      authorizePublication: async () => {
+        const latest = await code.inspect();
+        if (!latest || !(await authorized())) refusal = "unauthorized";
+        else if (!matches(latest)) refusal = "conflict";
+        return !refusal;
+      },
+    }),
     signal: undefined,
     saved: (file) => {
       installed = file;
     },
   }).persist();
   if (!current()) return { kind: "unauthorized" };
+  if (refusal) return { kind: refusal };
   if (outcome === "stale") return { kind: "conflict" };
   if (outcome !== true || !installed) return { kind: "failed" };
   return { kind: "saved", ...version(installed, bytes), text };

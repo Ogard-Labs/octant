@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  existsSync,
+  linkSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -11,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   decodeCodeCheckoutId,
   decodeCodeThread,
@@ -21,9 +24,14 @@ import {
   type PreviewCodeFileRequest,
   type WindowId,
 } from "@octant/contracts";
-import type { PreviewTextRequest } from "@octant/contracts/previews";
+import { decodePreviewSourceVersion, type PreviewTextRequest } from "@octant/contracts/previews";
+import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
+import {
+  observedCheckoutHeadMatches,
+  resolveCodeCheckoutRoot,
+} from "../code/codeCheckoutRootResolver";
 import {
   documentTask,
   now,
@@ -31,6 +39,7 @@ import {
   workspaceFor,
 } from "../documents/cloudDocumentScope.test-support";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import type { WorkArtifactEntry } from "../work/workArtifactProjection";
 import {
   packageBytes,
   speakerNotesParts,
@@ -48,14 +57,22 @@ afterEach(() => vi.restoreAllMocks());
 async function fixture(
   name = "Draft.docx",
   bytes = packageBytes(wordParts()),
-  maxRenderBytes = 4_194_304,
+  options: { readonly maxRenderBytes?: number; readonly managed?: boolean } = {},
 ) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "code-office-")));
-  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
-  const { code, owner, context, checkout } = documentTask("code", root);
+  const { maxRenderBytes = 4_194_304, managed = false } = options;
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "code-office-")));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const root = managed ? join(folder, "checkout") : folder;
+  const { code, owner, context, checkout } = documentTask(
+    "code",
+    folder,
+    managed ? "managed-worktree" : undefined,
+  );
+  const work = documentTask("work", root).owner;
+  const artifacts = new Map<WorkArtifactEntry["artifactId"], WorkArtifactEntry>();
   const state = {
     thread: code,
-    workspace: workspaceFor(context, windowId, root),
+    workspace: workspaceFor(context, windowId, folder),
     posture: code.executionPolicy,
     canOpen: true,
     canRead: true,
@@ -63,9 +80,12 @@ async function fixture(
     current: true,
     canEdit: true,
     identity: "original",
+    branch: "feature",
+    cleanup: false,
   };
   const hostId = decodePreviewHostId(randomUUID());
   const path = join(root, name);
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, bytes);
   const choice = decodePreviewCodeFileRequest({
     projectId: owner.id,
@@ -85,6 +105,29 @@ async function fixture(
   });
   const resolve = async (_id: WindowId, request: PreviewCodeFileRequest) => {
     if (!state.canRead) return;
+    if (checkout.kind === "managed-worktree") {
+      const placement = await resolveCodeCheckoutRoot({
+        thread: code,
+        checkout,
+        project: owner,
+        loadManagedReceipt: async (receiptId) => ({
+          receiptId,
+          repositoryId: code.repositoryId,
+          checkoutId: checkout.id,
+          threadId: code.id,
+          canonicalRepositoryPath: folder,
+          canonicalWorktreePath: root,
+          state: state.cleanup ? "cleanup-pending" : "ready",
+        }),
+      });
+      const observed = {
+        detached: false,
+        head: "a".repeat(40),
+        branch: "refs/heads/" + state.branch,
+      };
+      if (placement?.rootPath !== root || !observedCheckoutHeadMatches(observed, checkout.head))
+        return;
+    }
     return {
       port: liveCodeTestSourcePort,
       folder: root,
@@ -110,7 +153,7 @@ async function fixture(
     projectRootResolver: { resolve: async () => ({ ok: true, canonicalRoot: root }) },
     officeScope: createOfficeScope({
       persistence: {
-        readProject: () => owner,
+        readProject: (id) => (id === work.id ? work : owner),
         readWindowWorkspace: () => ({
           workspace: state.workspace,
           aggregateVersion: state.workspace.version,
@@ -121,7 +164,7 @@ async function fixture(
       readThread: () => undefined,
       runningAccess: () => undefined,
       effectiveCode: () => (state.canOpen ? state.posture : undefined),
-      artifacts: { snapshot: () => new Map() },
+      artifacts: { snapshot: () => artifacts },
     }),
   });
   const authority = {
@@ -141,8 +184,107 @@ async function fixture(
     if (result.kind !== "ready") throw new Error(result.kind);
     return result;
   }
-  return { root, state, code, path, bytes, inspect, files, target, service, request, send, open };
+  return {
+    root,
+    state,
+    code,
+    work,
+    artifacts,
+    path,
+    bytes,
+    inspect,
+    files,
+    target,
+    service,
+    request,
+    send,
+    open,
+  };
 }
+
+it.each(["Reports/draft.docx", "reports/Draft.docx"])(
+  "protects a recorded Work artifact also chosen through the Code alias %s",
+  async (relativePath) => {
+    const { root, path, bytes, work, artifacts, target, send, open } =
+      await fixture("Reports/Draft.docx");
+    const artifactId = decodeWorkArtifactId(randomUUID());
+    const recordedEntry: WorkArtifactEntry = {
+      artifactId,
+      projectId: work.id,
+      hostId: target.hostId,
+      displayName: "Draft.docx",
+      relativePath,
+      format: "docx",
+      artifactRef: "recorded",
+      sequence: 1,
+      lastMutation: "created",
+      deleted: false,
+      currentSourceVersion: decodePreviewSourceVersion({
+        contentSha256: createHash("sha256").update(bytes).digest("hex"),
+        byteSize: bytes.length,
+        observedAt: now,
+      }),
+    };
+    // A separate file with the same name and bytes remains independent.
+    writeFileSync(join(root, "Draft.docx"), bytes);
+    artifacts.set(artifactId, { ...recordedEntry, relativePath: "Draft.docx" });
+    const { revision, text } = await open();
+    const recorded = join(root, relativePath);
+    if (!existsSync(recorded)) {
+      // Exercise the same physical identity on case-sensitive test volumes.
+      mkdirSync(dirname(recorded), { recursive: true });
+      linkSync(path, recorded);
+    }
+    artifacts.set(artifactId, recordedEntry);
+    expect(await send({ revision, text: text.replace("Draft", "Final") })).toEqual({
+      kind: "unauthorized",
+    });
+    expect(readFileSync(recorded).equals(bytes)).toBe(true);
+  },
+);
+
+it.each([
+  ["branch switch", "inspect"],
+  ["cleanup-pending receipt", "inspect"],
+  ["branch switch", "staging"],
+  ["cleanup-pending receipt", "staging"],
+  ["branch switch", "final inspection"],
+  ["cleanup-pending receipt", "final inspection"],
+] as const)(
+  "refuses a %s during %s even while the journal and directory stay unchanged",
+  async (reason, when) => {
+    const { state, open, send, root, path, bytes, inspect } = await fixture(
+      "Draft.docx",
+      undefined,
+      { managed: true },
+    );
+    const { revision, text } = await open();
+    const revoke = () => {
+      if (reason === "branch switch") state.branch = "another";
+      else state.cleanup = true;
+    };
+    if (when !== "staging") {
+      const before = await inspect();
+      if (when === "final inspection") inspect.mockResolvedValueOnce(before);
+      inspect.mockImplementationOnce(async () => {
+        revoke();
+        return before;
+      });
+    } else {
+      const stat = liveWorkFilesystem.stat;
+      vi.spyOn(liveWorkFilesystem, "stat").mockImplementation(async (name) => {
+        const file = await stat(name);
+        if (name.endsWith(".tmp")) revoke();
+        return file;
+      });
+    }
+    const saved = await send({ revision, text: text.replace("Draft", "Final") });
+    expect(await send()).toEqual({ kind: "unavailable" });
+    expect(saved).toEqual({ kind: "unauthorized" });
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+    expect(readdirSync(root)).toEqual(["Draft.docx"]);
+  },
+);
 
 it.each([
   ["Draft.docx", wordParts, "Annual Draft", "Annual Final", ["word/document.xml"]],
@@ -194,7 +336,7 @@ it("protects the other visible Excel row in a partial Code preview", async () =>
   const { path, open, send, bytes } = await fixture(
     "Sheet.xlsx",
     buildXlsxFixture([["One"], ["Two"], ["Three"]]),
-    8,
+    { maxRenderBytes: 8 },
   );
   const source = await open();
   expect(
