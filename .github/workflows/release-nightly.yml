@@ -64,6 +64,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          filter: blob:none
           # The decide script peels the latest published preview tag to a
           # commit. Depth 0 already fetches tags; this keeps that explicit.
           fetch-tags: true
@@ -190,6 +191,7 @@ jobs:
       - name: Run the Nightly preflight
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          OCTANT_PREFLIGHT_PREBUILT: "1"
         run: bun run nightly:preflight
 
   # Linux Nightly's equivalents: the client trust tests the "Desktop Linux

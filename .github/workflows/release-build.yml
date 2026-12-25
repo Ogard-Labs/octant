@@ -126,12 +126,9 @@ jobs:
         if: steps.support.outputs.supported == 'true' && inputs.source_commit != ''
         working-directory: release-source
         run: bun install --frozen-lockfile
-      - if: steps.support.outputs.supported == 'true'
-        run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
-        working-directory: ${{ env.SOURCE_DIR }}
-      - if: steps.support.outputs.supported == 'true'
-        run: bun run --cwd apps/desktop build
-        working-directory: ${{ env.SOURCE_DIR }}
+      # `package:desktop` invokes `buildPackagedApps` (`bun run build`) and
+      # compiles platform helpers directly into the staged bundle, avoiding
+      # ~90s of duplicate compilation on Apple Silicon.
 
       # Values that are not credentials are repository variables rather than
       # secrets: the team id and the identity appear in the signature.
