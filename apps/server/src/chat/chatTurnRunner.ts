@@ -105,10 +105,9 @@ import { heldTurnContext } from "../providers/heldTurnContext";
 import {
   isTerminalTurnEvent,
   observeCompletedTurn,
-  subscribeThenSend,
   type TurnCompletionObserver,
-  waitForTurnStop,
 } from "../providers/providerEventDelivery";
+import { makeTurnInterrupt, TurnBoundary } from "../providers/turnBoundary";
 import {
   AnsweredRequests,
   countsTowardTurnEventBudget,
@@ -657,6 +656,7 @@ export class ChatTurnRunner {
       // may have been charged, so it leaves a ledger row however it ends.
       let promptSent = false;
       let sawVisibleResponse = false;
+      const boundary = new TurnBoundary(input.signal);
       let terminalOutcome: ChatAttemptOutcome | undefined;
       // Set when the provider itself ended the turn (a reply, a refusal, a
       // stop of its own), as opposed to the runner abandoning a request that
@@ -698,6 +698,7 @@ export class ChatTurnRunner {
 
       const persistOutcome = (outcome: ChatAttemptOutcome, failure?: ChatAttemptFailure) =>
         Effect.gen(function* () {
+          if (outcome !== "streaming" && outcome !== "queued") boundary.beginSettlement();
           if (currentAttempt.outcome === outcome) return;
           currentAttempt = transitionChatAttempt(currentAttempt, {
             outcome,
@@ -901,6 +902,7 @@ export class ChatTurnRunner {
               ? "interrupted"
               : "failed";
         return Effect.gen(function* () {
+          boundary.beginSettlement();
           if (currentAttempt.outcome !== outcome) {
             currentAttempt = transitionChatAttempt(currentAttempt, {
               outcome,
@@ -975,14 +977,18 @@ export class ChatTurnRunner {
         );
       }
 
+      const interrupt = yield* makeTurnInterrupt(connection, input.attempt.providerSessionId);
+      const recordCancellation = () =>
+        Effect.gen(function* () {
+          yield* persistOutcome("cancelled");
+          terminalOutcome = "cancelled";
+        });
       const cancelOwnedSession = () =>
         Effect.gen(function* () {
           if (terminalOutcome !== undefined) return;
-          yield* connection
-            .interrupt(input.attempt.providerSessionId)
-            .pipe(Effect.catch(() => Effect.void));
-          yield* persistOutcome("cancelled");
-          terminalOutcome = "cancelled";
+          boundary.beginSettlement();
+          yield* interrupt;
+          yield* recordCancellation();
         });
 
       const persistAmbiguousRecovery = () =>
@@ -1134,7 +1140,7 @@ export class ChatTurnRunner {
             // Reattaching a session sends no prompt, so there is no turn to measure.
             if (input.mode !== "resume") {
               input.onTurnEnded?.(
-                endOfTurn(stopReasonOf(terminalOutcome, input.signal?.aborted, outputLimited)),
+                endOfTurn(stopReasonOf(terminalOutcome, boundary.stopRequested, outputLimited)),
               );
             }
           } catch {
@@ -1318,13 +1324,6 @@ export class ChatTurnRunner {
         );
       }
 
-      const abortWatcher =
-        input.signal === undefined
-          ? undefined
-          : yield* Effect.forkScoped(
-              waitForTurnStop(input.signal).pipe(Effect.flatMap(cancelOwnedSession)),
-            );
-
       // Chat never runs at Full access.
       const strict = input.strict !== false;
       const idleLimitMs = stalledTurnLimitMs({ fullAccess: false, strict });
@@ -1349,9 +1348,7 @@ export class ChatTurnRunner {
             yield* input.persistAttempt(currentAttempt);
           }
           if (loop.kind === "stop") {
-            yield* connection
-              .interrupt(input.attempt.providerSessionId)
-              .pipe(Effect.catch(() => Effect.void));
+            yield* interrupt;
             yield* persistOutcome("interrupted", {
               code: decodeDiagnosticFailureCode("interrupted"),
               message: `Stopped under Strict after ${toolName} ran ${loop.count} times in a row with the same input.`,
@@ -1380,37 +1377,8 @@ export class ChatTurnRunner {
             yield* input.persistAttempt(currentAttempt);
           }
         });
-      const timeoutWatcher = yield* Effect.forkScoped(
-        idle.expired.pipe(
-          Effect.flatMap(() =>
-            Effect.gen(function* () {
-              if (terminalOutcome !== undefined) return;
-              if (stallAction === "notice") {
-                if (idleLimitMs !== null) {
-                  yield* recordStallNotice(idleLimitMs).pipe(Effect.catch(() => Effect.void));
-                }
-                return yield* Effect.never;
-              }
-              yield* connection
-                .interrupt(input.attempt.providerSessionId)
-                .pipe(Effect.catch(() => Effect.void));
-              yield* persistOutcome("interrupted", {
-                code: decodeDiagnosticFailureCode("timed-out"),
-              });
-              terminalOutcome = "interrupted";
-              return yield* Effect.fail(
-                decodeChatFailure({
-                  category: "interrupted",
-                  message: "Chat turn timed out after provider inactivity.",
-                }),
-              );
-            }),
-          ),
-        ),
-      );
-
       const compactions = new TurnCompactions();
-      const collected = yield* subscribeThenSend({
+      const collect = boundary.subscribeThenSend({
         connection,
         consume: (runtimeEvents) =>
           runtimeEvents.pipe(
@@ -1421,6 +1389,15 @@ export class ChatTurnRunner {
             Stream.runForEach((event) =>
               Effect.gen(function* () {
                 yield* shareEventLoop;
+                // Drain late output without restarting the idle clock or
+                // showing new work. Outside reads still need their marks.
+                if (
+                  boundary.stopRequested &&
+                  !isTerminalTurnEvent(event) &&
+                  event.kind !== "outside-content-read" &&
+                  event.kind !== "outside-content-result"
+                )
+                  return;
                 yield* idle.observe(event);
                 // Liveness only restarts the idle clock; nothing else sees it.
                 if (event.kind === "liveness") return;
@@ -1494,9 +1471,7 @@ export class ChatTurnRunner {
                 if (event.kind === "outside-content-result") {
                   const watched = outsideContentMarks.watch(String(input.thread.id), event);
                   if (watched.status === "refused") {
-                    yield* connection
-                      .interrupt(input.attempt.providerSessionId)
-                      .pipe(Effect.catch(() => Effect.void));
+                    yield* interrupt;
                     return yield* unmarked();
                   }
                   yield* markToolRow(event.toolCallId, event.toolName, watched.labels);
@@ -1508,9 +1483,7 @@ export class ChatTurnRunner {
                   if (
                     outsideContentMarks.mark(String(input.thread.id), event).status === "refused"
                   ) {
-                    yield* connection
-                      .interrupt(input.attempt.providerSessionId)
-                      .pipe(Effect.catch(() => Effect.void));
+                    yield* interrupt;
                     return yield* unmarked();
                   }
                   yield* markToolRow(event.toolCallId, event.toolName, []);
@@ -1528,8 +1501,14 @@ export class ChatTurnRunner {
                     }),
                   );
                 }
-                if (input.signal?.aborted) {
-                  yield* cancelOwnedSession();
+                if (isTerminalTurnEvent(event)) yield* boundary.acceptTerminal;
+                if (boundary.stopRequested) {
+                  // While Stop is pending, drain until the runtime itself
+                  // confirms the end. A final event is sufficient even if
+                  // the interrupt call never returns.
+                  if (!isTerminalTurnEvent(event)) return;
+                  yield* recordCancellation();
+                  providerEndedTurn = true;
                   return yield* Effect.fail(
                     decodeChatFailure({
                       category: "interrupted",
@@ -1559,9 +1538,7 @@ export class ChatTurnRunner {
                     updatedAt: updatedAt(),
                   };
                   yield* input.persistAttempt(currentAttempt);
-                  yield* connection
-                    .interrupt(input.attempt.providerSessionId)
-                    .pipe(Effect.catch(() => Effect.void));
+                  yield* interrupt;
                   yield* persistOutcome("interrupted", {
                     code: decodeDiagnosticFailureCode(STREAMED_OUTPUT_BUDGET_CODE),
                   });
@@ -1676,9 +1653,7 @@ export class ChatTurnRunner {
                       return;
                     }
                     if (parkedQuestionRequestId !== undefined) {
-                      yield* connection
-                        .interrupt(input.attempt.providerSessionId)
-                        .pipe(Effect.catch(() => Effect.void));
+                      yield* interrupt;
                       return;
                     }
                     let parsedInput: {
@@ -2039,9 +2014,7 @@ export class ChatTurnRunner {
                     // surface. A multi-question set queues behind the park and
                     // is asked right after its predecessor is answered, so
                     // this interrupt is only for genuinely concurrent asks.
-                    yield* connection
-                      .interrupt(input.attempt.providerSessionId)
-                      .pipe(Effect.catch(() => Effect.void));
+                    yield* interrupt;
                     return;
                   }
                   const reply = yield* parkOnQuestion(
@@ -2132,7 +2105,7 @@ export class ChatTurnRunner {
                   const closed = turnTiming.closeReasoningAt(event.occurredAt);
                   if (closed !== undefined) yield* noteReasoningTotal(closed);
                   if (
-                    !input.signal?.aborted &&
+                    !boundary.stopRequested &&
                     terminalOutcome !== "cancelled" &&
                     answeredApprovalRequests.count > 0 &&
                     sawVisibleResponse &&
@@ -2181,9 +2154,6 @@ export class ChatTurnRunner {
             ),
           ),
         send: Effect.gen(function* () {
-          // The abort and timeout watchers forked above get a turn to record a
-          // cancellation before this send commits the turn to the provider.
-          yield* Effect.sleep(1);
           if (input.signal?.aborted || terminalOutcome !== undefined) {
             yield* cancelOwnedSession();
             return yield* Effect.fail(
@@ -2227,19 +2197,33 @@ export class ChatTurnRunner {
         }),
       });
 
-      const waitForEvents =
-        abortWatcher === undefined
-          ? Effect.raceFirst(Fiber.join(collected), Fiber.join(timeoutWatcher))
-          : Effect.raceFirst(
-              Fiber.join(collected),
-              Effect.raceFirst(Fiber.join(abortWatcher), Fiber.join(timeoutWatcher)),
-            );
-
-      const exit = yield* Effect.exit(waitForEvents);
-      yield* Fiber.interrupt(collected);
-      yield* Fiber.interrupt(timeoutWatcher);
-      if (abortWatcher !== undefined) {
-        yield* Fiber.interrupt(abortWatcher);
+      const exit = yield* Effect.exit(
+        boundary.run({
+          execution: collect.pipe(Effect.flatMap(Fiber.join)),
+          expired: idle.expired,
+          stallAction,
+          onStall: () =>
+            idleLimitMs === null
+              ? Effect.void
+              : recordStallNotice(idleLimitMs).pipe(Effect.catch(() => Effect.void)),
+          interrupt: () => interrupt,
+        }),
+      );
+      if (exit._tag === "Success") {
+        if (exit.value.kind === "cancelled") {
+          yield* recordCancellation();
+        } else if (exit.value.kind === "timeout") {
+          yield* persistOutcome("interrupted", {
+            code: decodeDiagnosticFailureCode("timed-out"),
+          });
+          terminalOutcome = "interrupted";
+          return yield* Effect.fail(
+            decodeChatFailure({
+              category: "interrupted",
+              message: "Chat turn timed out after provider inactivity.",
+            }),
+          );
+        }
       }
       if (exit._tag === "Failure") {
         // A provider failure that left a connection call inside the event
@@ -2254,7 +2238,9 @@ export class ChatTurnRunner {
         if (terminalOutcome === undefined) {
           yield* persistAmbiguousRecovery();
         }
-        if (terminalOutcome === "cancelled") {
+        // A refused continuation closes its unused session too. Keep the
+        // refusal's explanation unless the person actually asked to stop.
+        if (terminalOutcome === "cancelled" && boundary.stopRequested) {
           return yield* Effect.fail(
             decodeChatFailure({
               category: "interrupted",

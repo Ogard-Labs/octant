@@ -3,12 +3,16 @@ import {
   readHostContribution,
   type FederatedReadItem,
   type HostReadModelCache,
+  type HostReadModelContribution,
 } from "@octant/client-runtime/host-federation-merged-reads";
 import type {
   FederatedHostTransportSlot,
   HostFederationTransports,
 } from "@octant/client-runtime/host-federation-transports";
-import { isPairedComputerAsk } from "@octant/client-runtime/paired-computer-reads";
+import {
+  isPairedComputerAsk,
+  pairedComputerReadItems,
+} from "@octant/client-runtime/paired-computer-reads";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
@@ -62,8 +66,20 @@ export function usePairedComputerReads(input: {
     // A reconnect replaces just that computer's reader, even when its bridge
     // survives. A slow computer never blocks the other lists or the run monitor.
     type Reader = ReturnType<typeof pairedComputerNavigation>;
+    interface Projection {
+      readonly input: Awaited<ReturnType<Reader["forSidebar"]>>;
+      readonly output: HostReadModelContribution;
+    }
     const current = new Map<string, Reader>();
+    const projected = new WeakMap<Reader, Projection>();
     const pending = new Set<Reader>();
+    const disconnect = (hostId: string) => {
+      const reader = current.get(hostId);
+      if (!reader) return;
+      reader.invalidate();
+      projected.delete(reader);
+      current.delete(hostId);
+    };
     const listed = new Set<string>();
     const failures = new Map<string, PairedReadFailure>();
     const publish = () => {
@@ -79,18 +95,33 @@ export function usePairedComputerReads(input: {
       onChange?.();
     };
     const read = async (slot: FederatedHostTransportSlot, reader: Reader) => {
-      const { hostId, bridge } = slot;
-      if (!bridge || pending.has(reader)) return;
+      const { hostId } = slot;
+      if (pending.has(reader)) return;
       pending.add(reader);
       const isCurrent = () =>
         current.get(hostId) === reader && reader.isCurrent(transports.get(hostId));
       try {
-        let requestsUnavailable = false;
-        const contribution = await readHostContribution(slot, async () => {
-          const sidebar = await reader.forSidebar(hostId);
-          requestsUnavailable = sidebar.requestStatus === "unavailable";
-          return sidebar.items;
-        });
+        const sidebar = await reader.forSidebar();
+        if (!isCurrent()) return;
+        // Empty deltas retain their decoded tables. If the independent Inbox
+        // answer also matches, there is no need to rebuild every thread row.
+        // A disconnect, failure or external cache change invalidates the result.
+        const last = projected.get(reader);
+        if (
+          last &&
+          last.output === cache.get(hostId) &&
+          last.output.hostDisplayName === slot.displayName &&
+          last.input.navigation.threads === sidebar.navigation.threads &&
+          last.input.navigation.runtime === sidebar.navigation.runtime &&
+          last.input.navigation.activity === sidebar.navigation.activity &&
+          last.input.requestStatus === sidebar.requestStatus &&
+          samePollingData(last.input.pendingRequests, sidebar.pendingRequests)
+        )
+          return;
+        const requestsUnavailable = sidebar.requestStatus === "unavailable";
+        const contribution = await readHostContribution(slot, async () =>
+          pairedComputerReadItems({ hostId, ...sidebar }),
+        );
         if (!isCurrent()) return;
         const previous = cache.get(hostId);
         // Only the thread list answered. Keep its live status and mark cached
@@ -105,13 +136,17 @@ export function usePairedComputerReads(input: {
         const next = stale.length
           ? { ...contribution, items: [...contribution.items, ...stale] }
           : contribution;
-        const changed = requestsUnavailable !== failures.has(hostId);
+        const changed =
+          requestsUnavailable !== failures.has(hostId) || !samePollingData(previous, next);
         if (requestsUnavailable) failures.set(hostId, { hostId, computer: slot.displayName });
         else failures.delete(hostId);
-        if (!changed && samePollingData(previous, next)) return;
-        cache.put(next);
+        if (changed) cache.put(next);
+        const output = cache.get(hostId);
+        if (output) projected.set(reader, { input: sidebar, output });
+        if (!changed) return;
       } catch {
         if (!isCurrent()) return;
+        projected.delete(reader);
         failures.set(hostId, { hostId, computer: slot.displayName });
         cache.markStale(hostId);
       } finally {
@@ -141,7 +176,7 @@ export function usePairedComputerReads(input: {
         if (!bound) {
           // An inherited row stays read-only until this session has answered.
           // Invalidate on disconnect or replacement even in a hidden window.
-          current.delete(hostId);
+          disconnect(hostId);
           // On retry, keep the previous warning until the new session answers.
           if ((!reader || !visible) && failures.delete(hostId)) changed = true;
           if (cache.get(hostId)?.freshness === "ready") {
@@ -155,7 +190,7 @@ export function usePairedComputerReads(input: {
       }
       for (const hostId of current.keys()) {
         if (!listed.has(hostId)) {
-          current.delete(hostId);
+          disconnect(hostId);
           failures.delete(hostId);
           changed = true;
         }
