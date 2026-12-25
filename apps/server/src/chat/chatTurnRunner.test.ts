@@ -179,7 +179,11 @@ function steppedTurn(
     readonly responses: string[];
     readonly stallNotices: Array<{ readonly kind: string; readonly idleMs: number }>;
   },
-  options: { readonly strict?: boolean; readonly driverKind?: string } = {},
+  options: {
+    readonly strict?: boolean;
+    readonly driverKind?: string;
+    readonly signal?: AbortSignal;
+  } = {},
 ) {
   return Effect.scoped(
     runner.run({
@@ -202,6 +206,7 @@ function steppedTurn(
       researchRoute: researchRoute({ kind: "disabled" }),
       attachments: [],
       ...(options.strict === undefined ? {} : { strict: options.strict }),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
       persistAttempt: (next) => {
         record.updates.push(next);
         return Effect.void;
@@ -1571,8 +1576,6 @@ describe("ChatTurnRunner", () => {
       Effect.gen(function* () {
         const turn = yield* Effect.forkChild(steppedTurn(runner, provider, record));
         yield* provider.ready;
-        // The runner gives its watchers 1 ms before it sends.
-        yield* TestClock.adjust(1);
         expect(provider.send).toHaveBeenCalledTimes(1);
         // 800 ms of liveness alone, more than five idle windows, each beat
         // 100 ms after the last.
@@ -1588,6 +1591,75 @@ describe("ChatTurnRunner", () => {
 
     expect(record.updates.at(-1)?.outcome).toBe("completed");
     expect(record.responses).toEqual(["Hello"]);
+  });
+
+  it.each(["accepted", "blocked"])(
+    "accepts a final interruption after Stop when interrupt hangs and send is %s",
+    async (send) => {
+      const provider = steppedProvider();
+      if (send === "blocked") provider.send.mockReturnValue(Effect.never);
+      provider.interrupt.mockReturnValue(Effect.never);
+      const controller = new AbortController();
+      const record = { updates: [] as ChatAttempt[], responses: [] as string[], stallNotices: [] };
+      const { scheduler } = makeScheduler();
+      const runner = new ChatTurnRunner({
+        capacityScheduler: scheduler,
+        contextHarness: makeHarness(),
+        researchRouter: new ResearchRouter({
+          webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
+        }),
+      });
+
+      const exit = await Effect.runPromise(
+        Effect.gen(function* () {
+          const turn = yield* Effect.forkChild(
+            steppedTurn(runner, provider, record, { signal: controller.signal }),
+          );
+          yield* provider.ready;
+          controller.abort();
+          yield* provider.emit({ kind: "text-delta", text: "Late" });
+          expect(record.updates).toEqual([]);
+          yield* provider.finish({ kind: "interrupted" });
+          return yield* Fiber.await(turn);
+        }).pipe(Effect.timeout(5000)),
+      );
+      expect(exit._tag).toBe("Failure");
+      expect(provider.interrupt).toHaveBeenCalledOnce();
+      expect(record.responses).toEqual([]);
+      expect(record.updates.map((update) => update.outcome)).toEqual(["cancelled"]);
+    },
+  );
+
+  it("keeps the inactivity deadline while an early terminal event waits for send to finish", async () => {
+    const provider = steppedProvider();
+    provider.send.mockReturnValue(
+      provider.finish({ kind: "completed" }).pipe(Effect.andThen(Effect.never)),
+    );
+    const record = { updates: [] as ChatAttempt[], responses: [] as string[], stallNotices: [] };
+    const { scheduler } = makeScheduler();
+    const runner = new ChatTurnRunner({
+      capacityScheduler: scheduler,
+      contextHarness: makeHarness(),
+      researchRouter: new ResearchRouter({
+        webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
+      }),
+      timeoutMs: 150,
+    });
+
+    const exit = await Effect.runPromise(
+      Effect.gen(function* () {
+        const turn = yield* Effect.forkChild(steppedTurn(runner, provider, record));
+        yield* provider.ready;
+        expect(provider.send).toHaveBeenCalledOnce();
+        yield* TestClock.adjust(150);
+        return yield* Fiber.await(turn);
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    expect(exit._tag).toBe("Failure");
+    expect(provider.interrupt).toHaveBeenCalledOnce();
+    expect(record.updates.map((update) => update.outcome)).toEqual(["interrupted"]);
+    expect(record.updates[0]?.failure?.code).toBe("timed-out");
   });
 
   it("ends a turn once its liveness stops for a full idle window", async () => {

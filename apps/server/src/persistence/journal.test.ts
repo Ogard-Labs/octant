@@ -1234,6 +1234,30 @@ describe("Journal", () => {
     expect(rowCount(connection, "event_journal")).toBe(1);
     connection.close();
   });
+  it("checks persisted actors and legacy actor columns on both compatibility paths", async () => {
+    const connection = openMigratedConnection();
+    const journal = createJournal(connection);
+    try {
+      journal.append(appendRequest([pendingEvent(ids.event1), pendingEvent(ids.event2)]));
+      const change = connection.prepare(
+        "UPDATE event_journal SET actor_json = ?, actor_kind = ? WHERE global_sequence = 2",
+      );
+      change.run(null, "system");
+      expect(journal.inspectCompatibility(1)).toEqual({ compatible: true });
+      for (const actor of [JSON.stringify({ kind: "agent", actorId: ids.actor }), null]) {
+        change.run(actor, "unknown");
+        const expected = {
+          compatible: false,
+          issue: { globalSequence: 2, reason: "event-envelope-invalid" },
+        };
+        expect(journal.inspectCompatibility(1, 1)).toMatchObject(expected);
+        expect(await journal.inspectCompatibilityYielding(1, 1)).toMatchObject(expected);
+      }
+    } finally {
+      connection.close();
+    }
+  });
+
   it("decodes only the rows after a verified sequence and still finds a bad row there", () => {
     const connection = openMigratedConnection();
     const journal = createJournal(connection);
