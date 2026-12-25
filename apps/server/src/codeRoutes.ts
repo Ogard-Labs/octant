@@ -1365,7 +1365,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can link or unlink a task's issues.",
+                  "Only you, from a window or a device you paired, can link or unlink a thread's issues.",
               },
               403,
               origin,
@@ -1480,7 +1480,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can move a task into a worktree.",
+                  "Only you, from a window or a device you paired, can move a thread into a worktree.",
               },
               403,
               origin,
@@ -1490,7 +1490,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Choose the default Browser profile through this task’s Browser control.",
+                message:
+                  "Choose the default Browser profile through this thread’s Browser control.",
               },
               403,
               origin,

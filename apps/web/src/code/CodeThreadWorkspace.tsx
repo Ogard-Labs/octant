@@ -1512,14 +1512,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // same thing louder; the composer says it for a history the host cannot
   // read, where the retry offer lives, and for a send the host refused before
   // any turn existed to carry the reason.
+  const turnErrorToldInTranscript =
+    (props.controller.turnStatus === "failed" || props.controller.turnStatus === "interrupted") &&
+    props.controller.turnErrorInTranscript &&
+    props.controller.conversationHistory !== "unavailable";
   const turnErrorUnsaid =
     props.controller.turnStatus !== "waiting" &&
     props.controller.turnError !== undefined &&
-    !(
-      (props.controller.turnStatus === "failed" || props.controller.turnStatus === "interrupted") &&
-      props.controller.turnErrorInTranscript &&
-      props.controller.conversationHistory !== "unavailable"
-    );
+    !turnErrorToldInTranscript;
   // The resume opt-in rides the ordinary serialized command path; the host
   // re-checks the whole premise before it schedules, so a stale offer here is
   // refused honestly rather than firing on an older turn.
@@ -2736,6 +2736,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             // own notice; the generic waiting row has nothing honest to add.
             null
           ) : null}
+
+          {/* A turn that ended is static text in the transcript, which is not
+              announced, and no pill says it: this says its reason aloud once. */}
+          <div aria-live="polite" className="sr-only">
+            {turnErrorToldInTranscript ? props.controller.turnError : null}
+          </div>
 
           {/* The transcript row repeats the failure's own sentence; only this
           one-line record carries what the provider reported about the limit

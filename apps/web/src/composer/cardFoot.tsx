@@ -37,6 +37,11 @@ export function InCardFoot(props: {
   return slot === undefined ? props.children : createPortal(props.children, slot);
 }
 
+/** Whether the note field is a row of the waiting card now, one folded to its line included. */
+export function useNoteInCard(): boolean {
+  return useContext(CardFootContext) !== undefined;
+}
+
 /** Whether the message queue's line is the waiting card's last row now. */
 export function useQueueInCard(): boolean {
   return useContext(CardFootContext)?.queue !== undefined;

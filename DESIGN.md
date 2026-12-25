@@ -3057,12 +3057,18 @@ nothing to say in it (a subagent's).
     at once, or on by asking for them, since a pool of one is none.
 - **Narrow composers.** Every rule follows the composer's own width, never the
   window's. At 600px and below the marks between the two ends are glyphs. At
-  440px and below a thread's strip is still one line: the place keeps its name,
-  cut with an ellipsis where the line is full, and the level is in the model
-  menu. A start screen's strip is two lines there,
-  where the thread will run and then how. The model's name gives way before
-  anything else is cut. Where the pointer is a finger every target is 44px, and
-  the field and the strip grow to suit.
+  440px and below a thread's strip is still one line, and the level is in the
+  model menu. The place there is read whole or not at all (maintainer decision,
+  2026-12-25: "featur…" beside "Claude Op…" told neither). Its name stands where
+  all of it fits beside the model's whole name, as "main" often does. Otherwise
+  its glyph stands alone, in the same spot, with the full name in its tooltip
+  and accessible name. The place's hover fill, its focus edge and what a press
+  answers stand round what is seen, never on the room its name left. The model's
+  name is cut only when it does not fit even then, and the access word never. A
+  start screen's strip is two lines there, where the thread will run and then
+  how, and on the second the model's name gives way before anything else is cut.
+  Where the pointer is a finger every target is 44px, and the field and the
+  strip grow to suit.
 - **The keyboard** goes through the message first and then the strip: the plus,
   the prompt, the drafts button, the microphone, Stop or Send, then the strip
   from the left.
@@ -3572,17 +3578,18 @@ nothing either.
 permission card redesign on 2026-12-13). Every kind uses this same surface.
 Changing the fill, edge, corners, kind, layout, answer treatment or distance
 above the composer requires a specific maintainer request. The lock was opened
-for two things only, the card's width and the fold (maintainer decision,
-2026-12-23), and both are part of it now. A general polish
-pass or redesign leaves these rules intact. If the lock in
-`visualLanguageContract.test.ts` blocks a change, stop and ask as
-[AGENTS.md](AGENTS.md#building-within-the-product-rules) requires.
+for three things only, the card's width and the fold (maintainer decision,
+2026-12-23) and the folded line's distance (maintainer decision, 2026-12-25),
+and all are part of it now. A general polish pass or redesign leaves these
+rules intact. If the lock in `visualLanguageContract.test.ts` blocks a change,
+stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) requires.
 
 - **Stack.** Show one complete decision at a time, 24px above the composer's
-  box and centred over it. The stack uses at most 60% of the pane height. Its
-  padding is the room the card's shadow fades out in, 16px at each side (what
-  the pane leaves beside the composer when that is less) and 32px under it over
-  a composer, taken back so it never moves or resizes the card. Long commands,
+  box and centred over it; folded, its line stands 8px above. The stack uses at
+  most 60% of the pane height. Its padding is the room the card's shadow fades
+  out in, 16px at each side (what the pane leaves beside the composer when that
+  is less) and 32px under it over a composer, taken back so it never moves or
+  resizes the card. The line casts none and has 16px under it. Long commands,
   options and fields scroll between the question
   and its answers. If the pane cannot hold even those fixed rows, the whole
   decision scrolls together. An empty stack takes no room.
@@ -3608,9 +3615,12 @@ pass or redesign leaves these rules intact. If the lock in
   change the count, which is said aloud, and the line stays folded. The card is
   open again whenever the thread is opened again. The note field folds away with
   the card and keeps what is written in it, so one line is left, and the queue
-  is the composer's pill again. Folding moves the
-  keyboard to the line, and opening moves it to the card's head, never to an
-  answer.
+  is the composer's pill again. The line stands 8px above what is under it, the
+  box or the queue's pill, and 24px under the transcript, as every pill there
+  does (maintainer decision, 2026-12-25: at the card's 24px it stood apart from
+  the other pills). Folding and opening never move the composer, and passing
+  progress goes above the line as above any pill. Folding moves the keyboard to
+  the line, and opening moves it to the card's head, never to an answer.
 - **Navigation.** Start with the first card in document order. A provider's
   approvals and questions come before Browser requests, sign-ins, tool
   approvals, proposals and offers, followed by the pane's own requests from
@@ -3772,7 +3782,9 @@ in the stack of cards, and nothing at a thread's foot is a second card.
   glyph's ink and nothing else.
 - **Controls.** At most one safe action, a cross where the message may be put
   away, and a chevron when there is more to read or do. They are 26px high and
-  round inside the pill's end, with a 44px target for a finger. The cross puts
+  round inside the pill's end, with a 44px target for a finger. The chevron
+  points to where the messages open, up over the box and down under a start
+  screen's, and the other way while they stand open. The cross puts
   away the message the pill shows; in the popover each message has its own
   **Dismiss**. In a composer narrower than 440px the words come before the
   action: where both do not fit, the action stands only in the popover.
@@ -3783,7 +3795,8 @@ in the stack of cards, and nothing at a thread's foot is a second card.
   the whole text, and opening the popover never puts the keyboard on it.
 - **Aloud.** Each message is announced once, when it comes, as an alert or a
   status. One behind the count stays in the page for assistive technology, and
-  the prompt's description names them all.
+  the prompt's description names them all. A failure the conversation tells
+  instead of the pill is still announced once, as it comes.
 
 - **The queue's pill.** Messages waiting for the thread's next turn are a pill
   of their own in the same shape and width, 8px above the box and above the
@@ -3794,6 +3807,21 @@ in the stack of cards, and nothing at a thread's foot is a second card.
   in full with its controls in a popover over the page, so the box stands still
   for a queue of any length
   ([thread view](docs/design/thread-view.md#message-queue-and-stop)).
+- **The note's pill.** While a harness lead works, the field for a note to it is
+  a pill of its own, 8px above the queue's pill or whatever stands next
+  (maintainer decision, 2026-12-25: a grey field at the composer's width read as
+  a second box to write in). At rest it is a note's glyph and the hint in the
+  quiet ink, as wide as those words. While it has the keyboard or holds text it
+  takes the whole `--oct-foot-width`, so the words never slide as they are typed.
+  The field has no frame of its own: the pill's line steps up to the focus edge
+  while the keyboard is in it, and is 2px of `Highlight` under forced colours.
+  **Send note** stands in the pill's end only while something is written or on
+  its way, and Enter sends it. After either the keyboard is in the field. A
+  finger has 44px of the field. Notes already given, and **Discard unsent
+  notes**, stand centred in its place or over it. Passing progress goes above
+  this pill too, and is only announced where notes given stand there. While a
+  card asks, the field is a row of that card
+  ([Cards above the composer](#cards-above-the-composer)).
 
 Where a message goes:
 
@@ -3805,6 +3833,15 @@ Where a message goes:
 | A turn failed                                                         | The transcript, where the turn stands |
 | The app, the window, or a thread that is not in front                 | A toast                               |
 | A part of a card or panel failed                                      | In that card or panel                 |
+
+A send that comes back refused often leaves a failed turn that carries the
+reason. Once that turn stands in the conversation the pill does not say it
+again, and a Code thread reads the turn first, so the pill does not show for a
+moment before it. Where no such turn stands (a refusal before a turn began, a
+lost connection, a turn not read yet) the pill says it, so a failure is never
+told nowhere (maintainer decision, 2026-12-25). A Code thread the person left
+before its refused send was told says it when it is shown again, and a newer send
+takes its place.
 
 ### A dictation in the pill's place
 
@@ -3918,13 +3955,19 @@ of its rows is here.
 - **A message the person did not write** (`.sender-line`, [Thread
   view](docs/design/thread-view.md#messages-from-another-thread-or-agent)) is
   one line in the pill shape, 36px high: the card's fill, one solid hairline,
-  no shadow. It is as wide as its words up to `min(100%, 50% + 240px)` of the
-  column and stands at the left edge, as a reply does; one this thread's agent
-  sent stands there too. A 16px mark, the name at 13px and weight 500 in the strong ink,
-  the first words in the muted ink, a 16px outside-content glyph and a 16px
-  chevron. Opened, the text follows at the transcript size over a 1px rule in
-  the strong border at its leading edge, with no box. On a narrow or touch
-  screen the line takes a 44px target round its 36px.
+  no shadow. It is as wide as its words and never wider than what stands at the
+  thread's foot, `--oct-foot-width` of the column, and stands at the left edge,
+  as a reply does; one this thread's agent sent stands there too, in the same
+  width. A 16px mark, the name at 13px and weight 500 in the strong ink, the
+  first words in the muted ink, a 16px outside-content glyph and a 16px chevron.
+  Where the name and the first words do not both fit, the name is cut first,
+  down to two fifths of their room, and the words take the rest; words that need
+  less leave it to the name (maintainer decision, 2026-12-25: a long title left
+  a few words of the message). Opened, the line keeps its width, so the chevron
+  stays under the pointer, and the name has the room the words gave up. The text
+  follows at the transcript size over a 1px rule in the strong border at its
+  leading edge, with no box. On a narrow or touch screen the line takes a 44px
+  target round its 36px.
 - **A tool row** (`.toolrow`) is one line: a 16px glyph in the meta ink, the
   words in the body size (13px) and the secondary
   ink, 8px padding, `--oct-radius-sm`, `--oct-wash-hover` under the pointer, a chevron that rotates when open. Its body is

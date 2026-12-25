@@ -242,15 +242,15 @@ export function importedThreadContinuationMessage(
 ): string {
   switch (reason) {
     case "branch-missing":
-      return "This task came from Octant, and its worktree and branch there are both gone, so Octant Nightly has nothing to continue it from.";
+      return "This thread came from Octant, and its worktree and branch there are both gone, so Octant Nightly has nothing to continue it from.";
     case "not-a-repository":
-      return "This task came from Octant and works in a folder that is not a Git repository, so Octant Nightly cannot give it a worktree of its own. Continue it in Octant, or start a new task here.";
+      return "This thread came from Octant and works in a folder that is not a Git repository, so Octant Nightly cannot give it a worktree of its own. Continue it in Octant, or start a new thread here.";
     case "working-folder":
-      return "This task came from Octant and works in another of the Project's folders, so Octant Nightly cannot give it a worktree of its own. Continue it in Octant, or start a new task here.";
+      return "This thread came from Octant and works in another of the Project's folders, so Octant Nightly cannot give it a worktree of its own. Continue it in Octant, or start a new thread here.";
     case "turn-running":
-      return "This task is already being given a worktree of its own. Send the message again in a moment.";
+      return "This thread is already being given a worktree of its own. Send the message again in a moment.";
     case "unavailable":
-      return "This task came from Octant, and Octant Nightly could not give it a worktree of its own. Check that its repository is available and send the message again.";
+      return "This thread came from Octant, and Octant Nightly could not give it a worktree of its own. Check that its repository is available and send the message again.";
   }
 }
 
