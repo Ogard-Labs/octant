@@ -318,7 +318,11 @@ flowchart LR
   those rows for version gaps and stale aggregate heads (every stored head must
   still name a journal row) and skips SQLite's integrity check; a tail that
   looks wrong falls back to the full inspection, and a refused start clears the
-  watermark. A different fingerprint, a
+  watermark. SQLite checks every unverified version above one against its
+  immediate predecessor in commit order. Every head must match the latest row,
+  and the head versions must account for all rows. A mismatch runs the detailed
+  diagnostic walk. Neither check copies a healthy tail into host memory.
+  A different fingerprint, a
   migration in the same start (which scans, then records the watermark again), a missing, malformed or too-high watermark, or
   any rewrite or delete of a journal row (a trigger clears it in the same
   transaction, so purge, compaction and host-identity rewrites are covered;
