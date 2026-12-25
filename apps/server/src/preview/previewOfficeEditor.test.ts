@@ -14,7 +14,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { decodeWindowId } from "@octant/contracts";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  decodeCanvasSpreadsheetBlock,
+} from "@octant/contracts/canvas";
 import { decodePreviewTarget, type PreviewTextRequest } from "@octant/contracts/previews";
+import {
+  buildCanvasDocx,
+  buildCanvasEditablePptx,
+  buildCanvasSpreadsheetXlsx,
+  canvasEditableDeck,
+  parseCanvasSpreadsheetXlsx,
+} from "@octant/domain";
+import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
+import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import { getWorkFormatAdapter } from "../work/workFormatAdapter";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import {
@@ -25,6 +39,7 @@ import {
   substitute,
 } from "../work/workOfficeRevisionFixtures";
 import { readWorkZip } from "../work/workZipPort";
+import { MAX_PREVIEW_CHUNK_TEXT_BYTES } from "./previewFormatBudget";
 import { PreviewService, type PreviewAuthorityContext } from "./previewService";
 
 let root: string;
@@ -40,7 +55,7 @@ afterEach(() => {
 
 function file(
   format: "docx" | "pptx" | "xlsx",
-  parts: Map<string, Uint8Array>,
+  source: Map<string, Uint8Array> | Uint8Array,
   maxRenderBytes = 4_194_304,
 ) {
   const displayName = "Review." + format;
@@ -53,7 +68,7 @@ function file(
     displayName,
   });
   const path = join(root, displayName);
-  const bytes = packageBytes(parts);
+  const bytes = source instanceof Uint8Array ? source : packageBytes(source);
   writeFileSync(path, bytes);
   const authority: PreviewAuthorityContext = {
     mode: "work",
@@ -179,6 +194,206 @@ it.each([
     expect(readdirSync(root)).toHaveLength(1);
   },
 );
+
+// Leave the exporter ZIP intact on input. Only the expected XML changes below
+// may differ after saving, including in the parts that contain the edit.
+async function roundTripCanvasFile(
+  format: "docx" | "pptx" | "xlsx",
+  bytes: Uint8Array,
+  before: string,
+  text: string,
+  edits: ReadonlyArray<readonly [string, string, string]>,
+) {
+  const { path, open, send, preview } = file(format, bytes);
+  const source = await open();
+  expect(source.text).toBe(before);
+  expect((await preview()).digest).toBe(source.fileKey);
+  const result = await send({ revision: source.revision, text });
+  expect(result.kind).toBe("saved");
+  const reopened = await open();
+  expect(reopened.text).toBe(text);
+  expect(result).toEqual({ ...reopened, kind: "saved" });
+  expect((await preview()).digest).toBe(reopened.fileKey);
+  const saved = new Uint8Array(readFileSync(path));
+  const expected = readWorkZip(bytes);
+  for (const [name, from, to] of edits) substitute(expected, name, from, to);
+  expect(readWorkZip(saved)).toEqual(expected);
+  return saved;
+}
+
+const schemaVersion = CANVAS_SCHEMA_VERSION;
+const teams = decodeCanvasBlock({
+  schemaVersion,
+  kind: "table",
+  blockId: "teams",
+  columns: [{ id: "team", label: "Team", type: "text" }],
+  rows: [{ id: "north", cells: ["North"] }],
+});
+
+function canvasWordFile() {
+  return buildCanvasDocx({
+    title: "Review",
+    document: { page: { size: "a4", header: "Internal", footer: "Board" } },
+    blocks: [
+      decodeCanvasBlock({
+        schemaVersion,
+        kind: "rich-text",
+        blockId: "status",
+        text: "Annual **Draft**",
+      }),
+      teams,
+    ],
+  });
+}
+
+it("refuses a Word paragraph one UTF-8 byte over the preview limit and reopens at the limit", async () => {
+  const { path, bytes, open, send, preview } = file("docx", canvasWordFile());
+  const source = await open();
+  // Both runs count toward the limit. The XML escape for & still contributes just one byte.
+  const prefix = "Annual ";
+  const value = "x".repeat(MAX_PREVIEW_CHUNK_TEXT_BYTES - Buffer.byteLength(prefix + "&🌍"));
+  const edit = (suffix: string) =>
+    send({ revision: source.revision, text: source.text.replace("Draft", value + suffix) });
+
+  const refused = await edit("&x🌍");
+  const reopened = await send();
+  expect([refused.kind, reopened.kind]).toEqual(["unsupported", "ready"]);
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect(reopened).toEqual(source);
+
+  const saved = await edit("&🌍");
+  expect(saved.kind).toBe("saved");
+  const current = await open();
+  expect(saved).toEqual({ ...current, kind: "saved" });
+  expect(current.text).toBe(source.text.replace("Draft", value + "&🌍"));
+  expect((await preview()).content[1]).toMatchObject({ text: prefix + value + "&🌍" });
+});
+
+it("refuses editing when the Word preview already omits the last paragraph", async () => {
+  const limit = Buffer.byteLength("ReviewAnnual DraftTeamNorth") - 1;
+  const { path, send, preview, bytes } = file("docx", canvasWordFile(), limit);
+  expect((await preview()).content.at(-1)).toMatchObject({ text: "" });
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("counts only visible UTF-8 text across all Word paragraphs against the render limit", async () => {
+  const blocks = ["Review", "Annual 🌍OK", "Team", "North"];
+  const limit = Buffer.byteLength(blocks.join(""));
+  const { path, open, send, preview, bytes } = file("docx", canvasWordFile(), limit);
+  const source = await open();
+  const text = blocks.join("\n");
+  // One extra byte in the edited paragraph would hide the last, untouched cell.
+  const tooLong = text.replace("OK", "OK!");
+  expect(await send({ revision: source.revision, text: tooLong })).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect(await open()).toEqual(source);
+
+  const saved = await send({ revision: source.revision, text });
+  expect(saved.kind).toBe("saved");
+  expect((await open()).text).toBe(text);
+  expect((await preview()).content).toMatchObject(blocks.map((text) => ({ text })));
+});
+
+it("round-trips styled Word text beside a table and running headers from Canvas", async () => {
+  const saved = await roundTripCanvasFile(
+    "docx",
+    canvasWordFile(),
+    "Review\nAnnual Draft\nTeam\nNorth",
+    "Review\nAnnual R&D\nTeam\nNorth",
+    [["word/document.xml", ">Draft<", ">R&amp;D<"]],
+  );
+  expect(readCanvasWordImport(saved, undefined)).toMatchObject({
+    ok: true,
+    parts: [
+      { text: "Review" },
+      { markdown: "Annual **R&D**" },
+      { kind: "table", header: ["Team"], rows: [["North"]] },
+    ],
+  });
+});
+
+it("round-trips a Canvas Excel input and clears the dependent cache on another sheet", async () => {
+  const sheet = decodeCanvasSpreadsheetBlock({
+    schemaVersion,
+    kind: "spreadsheet",
+    blockId: "budget",
+    title: "Budget",
+    sheets: [
+      {
+        sheetId: "plan",
+        name: "Plan",
+        frozenColumns: 1,
+        columns: [
+          { id: "team", label: "Team", type: "text", widthPx: 160 },
+          { id: "cost", label: "Cost", type: "currency", currencyCode: "EUR" },
+        ],
+        rows: [{ id: "north", cells: ["North", 17] }],
+      },
+      {
+        sheetId: "summary",
+        name: "Summary",
+        columns: [{ id: "total", label: "Total", type: "number" }],
+        rows: [{ id: "both", cells: [{ formula: "=Plan!B1*2" }] }],
+      },
+    ],
+  });
+  const saved = await roundTripCanvasFile(
+    "xlsx",
+    buildCanvasSpreadsheetXlsx(sheet),
+    "Team,Cost\nNorth,17",
+    "Team,Cost\nNorth,23",
+    [
+      ["xl/worksheets/sheet1.xml", "<v>17</v>", "<v>23</v>"],
+      ["xl/worksheets/sheet2.xml", "<f>Plan!B2*2</f><v>34</v>", "<f>Plan!B2*2</f>"],
+      ["xl/workbook.xml", "</sheets>", '</sheets><calcPr fullCalcOnLoad="1"/>'],
+    ],
+  );
+  expect(parseCanvasSpreadsheetXlsx(saved, { blockId: "ledger", title: "Budget" })).toMatchObject({
+    ok: true,
+    block: {
+      sheets: [
+        { name: "Plan", frozenColumns: 1, rows: [{ cells: ["North", 23] }] },
+        { name: "Summary", rows: [{ cells: [{ formula: "=Plan!B1*2" }] }] },
+      ],
+    },
+  });
+});
+
+it("round-trips a Canvas PowerPoint bullet and preserves the second slide's table", async () => {
+  const list = decodeCanvasBlock({
+    schemaVersion,
+    kind: "rich-text",
+    blockId: "list",
+    text: "- North\n- South",
+  });
+  const deck = decodeCanvasBlock({
+    schemaVersion,
+    kind: "deck",
+    blockId: "report",
+    title: "Report",
+    slides: [
+      { slideId: "a", blockId: list.blockId, title: "Regions" },
+      { slideId: "b", blockId: teams.blockId, title: "Teams" },
+    ],
+  });
+  const choice = canvasEditableDeck([list, teams, deck], deck.blockId);
+  if (choice.kind !== "ready") throw new Error(choice.message);
+  const saved = await roundTripCanvasFile(
+    "pptx",
+    buildCanvasEditablePptx(choice, new Date("2026-01-01T00:00:00Z"), {}),
+    "# Regions\n- North\n- South\n---\n# Teams",
+    "# Regions\n- North\n- East & West\n---\n# Teams",
+    [["ppt/slides/slide1.xml", ">South<", ">East &amp; West<"]],
+  );
+  expect(readCanvasPowerPointImport(saved, undefined)).toMatchObject({
+    ok: true,
+    parts: expect.arrayContaining([
+      expect.objectContaining({ markdown: expect.stringContaining("- East & West") }),
+      { kind: "table", header: ["Team"], rows: [["North"]] },
+    ]),
+  });
+});
 
 it("refuses partial, invalid, cross-style and tracked changes, even at Full access", async () => {
   const { path, bytes, open, send, authority } = file("docx", wordParts());
