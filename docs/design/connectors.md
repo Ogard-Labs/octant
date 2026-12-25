@@ -2006,6 +2006,18 @@ Do not expose unrestricted MCP calls under a document grant.
   approval. Even `drive.file` alone is write-capable. No consent expansion,
   creation, copy, edit or write continuation in Plan. Full access and Strict
   off cannot supply missing authority or make an unsafe replacement reliable.
+  For both Ask and Allow, verify the selected grant against the connector's
+  live account. For a replacement, finish provider preparation before
+  the baseline read. Recheck the connector's live account after preparation,
+  after the baseline read, at dispatch, after the write and after read-back.
+  A timed-out account check invalidates the approval. The lookup deadline
+  does not limit how long the person may take to answer.
+  If the final host check fails after the journal claim, record a refusal
+  and release the claim without sending. Otherwise dispatch immediately.
+  Write permission expires when that call settles. A later approval cannot
+  revive it. If access changes, withhold the result from the agent. A write
+  that may have reached the provider stays unconfirmed until independently
+  verified, even after access returns.
 - Apply outside-content provenance and [Shield](shield.md) to tool references,
   retrieved content, results and errors before model use. Preserve the
   connector binding for later transfers. Fetch only on demand. No background

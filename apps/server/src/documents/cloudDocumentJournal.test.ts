@@ -2,10 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
-import { createCloudDocumentJournal } from "./cloudDocumentJournal";
+import { withJournal } from "./cloudDocumentJournal.test-support";
 import { createCloudDocumentOperations } from "./cloudDocumentOperations";
 import type {
   CloudDocumentAdapter,
@@ -14,32 +12,6 @@ import type {
   CloudDocumentAccess,
 } from "./cloudDocumentTypes";
 import { at, book, content, files, graph, item, mail } from "./graphDocumentAdapter.test-support";
-
-async function withJournal(
-  directory: string,
-  run: (journal: CloudDocumentJournal, records: () => string) => void | Promise<void>,
-) {
-  return Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { journal, connection } = yield* Persistence;
-        const records = () =>
-          JSON.stringify(
-            connection
-              .prepare(
-                "SELECT * FROM event_journal WHERE aggregate_type = 'cloud-document-operation'",
-              )
-              .all(),
-          );
-        yield* Effect.promise(async () => run(createCloudDocumentJournal(journal), records));
-      }).pipe(
-        Effect.provide(
-          makePersistenceLive({ dataDirectory: directory, clock: () => new Date().toISOString() }),
-        ),
-      ),
-    ),
-  );
-}
 
 it("replays only status, quarantines interrupted writes and deduplicates across sources and restarts", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octant-cloud-journal-"));

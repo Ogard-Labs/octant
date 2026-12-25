@@ -1,11 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { decodeEventActor, decodeProviderInstanceId, decodeUtcTimestamp } from "@octant/contracts";
+import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  ConnectorAccessStore,
+  type ConnectorAccessTarget,
+} from "../extensions/connectorAccessStore";
 import {
   createCloudDocumentAgentTools,
   documentToolsForTurn,
   type DocumentAgentTurn,
 } from "./cloudDocumentAgentTools";
-import { documentTask, windowId } from "./cloudDocumentScope.test-support";
+import { sourceKey } from "./cloudDocumentAuthority";
+import { withJournal } from "./cloudDocumentJournal.test-support";
+import { documentTask, now, windowId } from "./cloudDocumentScope.test-support";
 import type {
   CloudDocumentAdapter,
   CloudDocumentJournal,
@@ -13,6 +24,7 @@ import type {
 } from "./cloudDocumentTypes";
 
 const name = "octant_document";
+const refused = { result: { status: "refused" }, isError: true };
 const connectorSource = "sha256:" + "a".repeat(64);
 const paragraph = {
   kind: "paragraph",
@@ -23,6 +35,33 @@ const invoke = (operation: string, input: object = {}) => ({
   name,
   inputJson: JSON.stringify({ operation, ...input }),
 });
+
+async function savedConnector(target: ConnectorAccessTarget, mode: "ask" | "allow") {
+  const providerInstanceId = decodeProviderInstanceId(randomUUID());
+  const readConnection = vi.fn(
+    async (): Promise<{ binding?: string }> => ({ binding: connectorSource }),
+  );
+  const connector = new ConnectorAccessStore({
+    journal: { append: vi.fn(), replayAggregateType: () => [] },
+    uuid: randomUUID,
+    now: () => decodeUtcTimestamp(now),
+    providerDestinations: () => [{ id: providerInstanceId, label: "Destination" }],
+    readConnection,
+  });
+  const owner = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
+  for (const choice of [
+    { kind: "set", revision: 0, mode },
+    { kind: "set-provider-destination", revision: 1, mode: "allow", providerInstanceId },
+  ]) {
+    const result = await connector.execute(
+      decodeConnectorAccessRequest({ ...target, ...choice, binding: connectorSource }),
+      owner,
+      async () => undefined,
+    );
+    expect(result.kind).toBe("access");
+  }
+  return { connector, providerInstanceId, readConnection };
+}
 
 function fixture(mode: "work" | "code", plan = false) {
   const scope = {
@@ -59,11 +98,13 @@ function fixture(mode: "work" | "code", plan = false) {
   } as const;
   let snapshot: CloudDocumentSnapshot = { source, version: "v1", content: paragraph };
   const read = vi.fn<CloudDocumentAdapter["read"]>(async () => snapshot);
-  const write = vi.fn<CloudDocumentAdapter["write"]>(async (request) => {
+  const commit: CloudDocumentAdapter["write"] = async (request) => {
     if (request.kind !== "replace" || !request.authorized()) return { outcome: "refused" };
     snapshot = { source, content: request.edit, version: "v2" };
     return { outcome: "committed", source, version: "v2" };
-  });
+  };
+  const write = vi.fn(commit);
+  const prepareReplace = vi.fn(async () => write);
   const grant = {
     clientId: "agent-client",
     access,
@@ -72,7 +113,7 @@ function fixture(mode: "work" | "code", plan = false) {
     selectionId: selected.id,
     anchor: selected.anchor,
     target: { extensionId: randomUUID(), componentId: "native" },
-    adapter: { read, write },
+    adapter: { read, prepareReplace },
   };
   const current = vi.fn<DocumentAgentTurn["current"]>(() => ({ selected, grant }));
   const confirm = vi.fn<DocumentAgentTurn["confirm"]>(async () => true);
@@ -86,7 +127,7 @@ function fixture(mode: "work" | "code", plan = false) {
     pending: () => undefined,
   };
   const connector = {
-    modeFor: vi.fn(async () => "allow" as const),
+    modeFor: vi.fn<DocumentAgentTurn["connector"]["modeFor"]>(async () => "allow"),
     providerModeForHistory: vi.fn(() => "allow" as const),
     historyPolicyRevision: vi.fn(() => 1),
     turnedOff: vi.fn(() => false),
@@ -114,12 +155,17 @@ function fixture(mode: "work" | "code", plan = false) {
     createCloudDocumentAgentTools({ ...options, ...changes });
   const tools = offer();
   if (!tools) throw new Error("Expected the verified synthetic binding.");
-  const open = async () => {
-    const answer = await tools.execute(invoke("read"));
+  const open = async (port = tools, text: string = paragraph.text) => {
+    const answer = await port.execute(invoke("read"));
     expect(answer.result).toMatch(/^<<<OCTANT_EXTERNAL_DATA/);
-    expect(answer.outsideContent?.labels).toContain("agent-instructions");
+    expect(answer.outsideContent).toBeDefined();
+    if (text === paragraph.text)
+      expect(answer.outsideContent?.labels).toContain("agent-instructions");
     expect(JSON.stringify(answer)).not.toContain(source.item);
-    const { opaqueRef, revision } = JSON.parse(String(answer.result).split("\n")[1] ?? "");
+    const { opaqueRef, revision, ...region } = JSON.parse(
+      String(answer.result).split("\n")[1] ?? "",
+    );
+    expect(region).toEqual({ status: "read", kind: "paragraph", text });
     return { opaqueRef, revision, text: "Revised" };
   };
   return {
@@ -130,6 +176,8 @@ function fixture(mode: "work" | "code", plan = false) {
     scope,
     read,
     write,
+    commit,
+    prepareReplace,
     offer,
     tools,
     open,
@@ -217,7 +265,7 @@ describe.each(["work", "code"] as const)("a selected document on a %s turn", (mo
   });
 
   it("confirms exact reads and changes, claims once and verifies the committed region", async () => {
-    const { tools, open, read, write, grant, record, confirm, journal } = fixture(mode);
+    const { tools, open, read, write, grant, record, confirm, journal, commit } = fixture(mode);
     const change = await open();
     expect(confirm).toHaveBeenCalledOnce();
     expect(record).toHaveBeenCalledWith(
@@ -230,9 +278,19 @@ describe.each(["work", "code"] as const)("a selected document on a %s turn", (mo
       tools.execute(invoke("replace", { ...change, revision: "other" })),
     ).resolves.toMatchObject({ isError: true });
     expect(confirm).toHaveBeenCalledOnce();
+    let authorizedDuringVerification: boolean | undefined;
+    write.mockImplementationOnce(async (request, signal) => {
+      const receipt = await commit(request, signal);
+      read.mockImplementationOnce(async () => {
+        authorizedDuringVerification = request.authorized();
+        return { source: request.target.source, version: "v2", content: request.edit };
+      });
+      return receipt;
+    });
     await expect(tools.execute(invoke("replace", change))).resolves.toMatchObject({
       result: { status: "replaced" },
     });
+    expect(authorizedDuringVerification).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(confirm.mock.calls[1]?.[0]).toMatchObject({
       operation: "replace",
@@ -410,11 +468,202 @@ describe.each(["work", "code"] as const)("a selected document on a %s turn", (mo
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("stops before claiming a write when the connector loses its account during the baseline read", async () => {
+    const { tools, open, connector, read, write, journal } = fixture(mode);
+    const change = await open();
+    read.mockImplementationOnce(async ({ source }) => {
+      connector.modeFor.mockResolvedValue("off");
+      return { source, version: "v1", content: paragraph };
+    });
+    await expect(tools.execute(invoke("replace", change))).resolves.toEqual(refused);
+    expect(write).not.toHaveBeenCalled();
+    expect(journal.claim).not.toHaveBeenCalled();
+  });
+
+  it.each(["ask", "allow"] as const)(
+    "withdraws %s when the live account changes during preparation",
+    async (choice) => {
+      const { offer, grant, open, write, read, prepareReplace, journal } = fixture(mode);
+      const { connector, providerInstanceId, readConnection } = await savedConnector(
+        grant.target,
+        choice,
+      );
+      const other = "sha256:" + "b".repeat(64);
+      expect(await connector.modeFor(grant.target, other)).toBe("off");
+      const tools = offer({ connector, providerInstanceId });
+      if (!tools) throw new Error("Expected a bound connector.");
+      const change = await open(tools);
+      prepareReplace.mockImplementationOnce(async () => {
+        readConnection.mockResolvedValue(choice === "ask" ? { binding: other } : {});
+        return write;
+      });
+      await expect(tools.execute(invoke("replace", change))).resolves.toEqual(refused);
+      expect(write).not.toHaveBeenCalled();
+      expect(journal.claim).not.toHaveBeenCalled();
+      expect(read).toHaveBeenCalledOnce();
+      expect(connector.providerModeForHistory(connectorSource, providerInstanceId)).toBe("allow");
+      expect(await connector.modeFor(grant.target)).toBe(choice === "ask" ? "ask" : "off");
+    },
+  );
+
+  it.each(["grant", "connector account"])(
+    "releases the claim across restart if the %s disappears in the last check before dispatch",
+    async (loss) => {
+      const directory = await mkdtemp(join(tmpdir(), "octant-agent-claim-"));
+      onTestFinished(() => rm(directory, { recursive: true, force: true }));
+      const { offer, open, selected, current, connector, write } = fixture(mode);
+      const key = sourceKey(selected.source);
+      await withJournal(directory, async (journal, records) => {
+        const claim = journal.claim;
+        vi.spyOn(journal, "claim").mockImplementationOnce((input) => {
+          const claimed = claim(input);
+          connector.modeFor.mockImplementationOnce(async () => {
+            if (loss === "connector account") return "off";
+            current.mockReturnValue({ selected });
+            return "allow";
+          });
+          return claimed;
+        });
+        const tools = offer({ journal });
+        if (!tools) throw new Error("Expected the original binding.");
+        const change = await open(tools);
+        await expect(tools.execute(invoke("replace", change))).resolves.toEqual(refused);
+        expect(write).not.toHaveBeenCalled();
+        expect(records()).toContain("refused");
+      });
+      await withJournal(directory, (journal) => {
+        expect(journal.pending(key)).toBeUndefined();
+      });
+    },
+  );
+
+  it.each(["initial", "dispatch"])(
+    "releases the tool after a stalled %s account check and ignores a late Allow",
+    async (phase) => {
+      const { tools, connector, open, journal, write } = fixture(mode);
+      const change = await open();
+      const late = Promise.withResolvers<"allow">();
+      const stall = () => connector.modeFor.mockReturnValue(late.promise);
+      if (phase === "initial") stall();
+      else
+        vi.mocked(journal.claim).mockImplementationOnce(() => {
+          stall();
+          return true;
+        });
+      vi.useFakeTimers();
+      try {
+        const result = vi.fn();
+        const saving = tools.execute(invoke("replace", change)).then(result);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(result).toHaveBeenCalledWith(refused);
+        await saving;
+        connector.modeFor.mockResolvedValue("allow");
+        await open();
+        late.resolve("allow");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(write).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([
+    ["selection", "write"],
+    ["permission", "read-back"],
+    ["grant generation", "write"],
+    ["connector account", "write"],
+    ["connector account", "read-back"],
+  ] as const)(
+    "withholds the result and blocks replay after a %s change during %s",
+    async (loss, phase) => {
+      const directory = await mkdtemp(join(tmpdir(), "octant-agent-write-"));
+      onTestFinished(() => rm(directory, { recursive: true, force: true }));
+      const file = fixture(mode);
+      const { current, selected, grant, connector, offer, open, write, read } = file;
+      const { access } = grant;
+      const key = sourceKey(access.source);
+      function withdraw() {
+        if (loss === "connector account") connector.modeFor.mockResolvedValue("off");
+        else if (loss === "selection") {
+          const id = randomUUID();
+          current.mockReturnValue({
+            selected: { ...selected, id },
+            grant: { ...grant, selectionId: id },
+          });
+        } else {
+          const changed =
+            loss === "permission"
+              ? { ...access, permission: "read-only" as const }
+              : { ...access, generation: 2 };
+          current.mockReturnValue({ selected, grant: { ...grant, access: changed } });
+        }
+      }
+      write.mockImplementationOnce(async (request, signal) => {
+        const receipt = await file.commit(request, signal);
+        if (phase === "write") withdraw();
+        else
+          read.mockImplementationOnce(async () => {
+            withdraw();
+            return { source: access.source, version: "v2", content: request.edit };
+          });
+        return receipt;
+      });
+      await withJournal(directory, async (journal, records) => {
+        const tools = offer({ journal });
+        if (!tools) throw new Error("Expected the original binding.");
+        const change = await open(tools);
+        file.record.mockClear();
+        await expect(tools.execute(invoke("replace", change))).resolves.toEqual(refused);
+        expect(file.record).not.toHaveBeenCalled();
+        expect(read).toHaveBeenCalledTimes(phase === "write" ? 2 : 3);
+        const stored = records();
+        expect(stored).toContain("agent");
+        expect(stored).toContain(change.revision);
+        expect(stored).toContain("dispatch");
+        expect(stored).toContain("unconfirmed");
+        expect(stored).not.toContain("verifiedRevision");
+        for (const value of [
+          change.text,
+          change.opaqueRef,
+          paragraph.text,
+          access.source.account,
+          access.source.item,
+        ])
+          expect(stored).not.toContain(value);
+        await tools.close?.();
+      });
+      const request = write.mock.calls[0]?.[0];
+      if (!request) throw new Error("Expected one dispatched write.");
+      connector.modeFor.mockResolvedValue("allow");
+      const id = randomUUID();
+      current.mockReturnValue({
+        selected: { ...selected, id },
+        grant: { ...grant, selectionId: id, access: { ...access, generation: 3 } },
+      });
+      await withJournal(directory, async (journal) => {
+        expect(journal.pending(key)).toBe(request.operationId);
+        const reopened = offer({ journal });
+        if (!reopened) throw new Error("Expected the renewed binding.");
+        const change = await open(reopened, "Revised");
+        await expect(reopened.execute(invoke("replace", change))).resolves.toEqual(refused);
+        expect(journal.pending(key)).toBe(request.operationId);
+        expect(file.confirm).toHaveBeenCalledTimes(3);
+        expect(write).toHaveBeenCalledOnce();
+      });
+    },
+  );
+
   it("leaves conflicts and ambiguous mutations unreplayed", async () => {
     const { tools, open, write, journal } = fixture(mode);
     for (const outcome of ["conflict", "unconfirmed"] as const) {
       const change = await open();
-      write.mockResolvedValueOnce({ outcome });
+      const previous = write.mock.calls[0]?.[0];
+      let replayable = false;
+      write.mockImplementationOnce(async () => {
+        replayable = previous?.authorized() === true;
+        return { outcome };
+      });
       await expect(tools.execute(invoke("replace", change))).resolves.toMatchObject({
         result: { status: outcome },
         isError: true,
@@ -425,6 +674,7 @@ describe.each(["work", "code"] as const)("a selected document on a %s turn", (mo
         outcome,
         undefined,
       );
+      expect(replayable).toBe(false);
       await expect(tools.execute(invoke("replace", change))).resolves.toMatchObject({
         isError: true,
       });
