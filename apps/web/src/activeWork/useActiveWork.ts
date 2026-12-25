@@ -1,5 +1,5 @@
 import type { ActiveWorkAnswer, ActiveWorkClient } from "@octant/client-runtime/active-work-client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import { documentIsVisible } from "../polling/documentVisibility";
 
 /** A computer this window is paired with, and what its session last said of it. */
@@ -9,7 +9,8 @@ export interface ActiveWorkHost {
   readonly reach: "ready" | "connecting" | "refused" | "unreachable";
   /** When this window was last connected to it; absent when it never was. */
   readonly lastReadyAt?: string;
-  readonly client?: ActiveWorkClient;
+  /** Paired hosts resolve this on access. A bridge can renew while it stays ready. */
+  readonly client?: ActiveWorkClient | undefined;
   /**
    * The existing change signal for that computer. A new value asks for one more
    * read; nothing here runs on a timer of its own.
@@ -46,39 +47,33 @@ interface HostReader {
 export function useActiveWork(
   hosts: ReadonlyArray<ActiveWorkHost>,
 ): ReadonlyMap<string, ActiveWorkReading> {
-  const [readings, setReadings] = useState<ReadonlyMap<string, ActiveWorkReading>>(new Map());
+  const [, refresh] = useReducer((count: number) => count + 1, 0);
   const readers = useRef(new Map<string, HostReader>());
 
+  // Reconcile the current clients after each render. The host list can be
+  // unchanged across a renewal, even when the reader itself notices it.
   useEffect(() => {
     const live = readers.current;
     // An answer from before a computer dropped out is not what it is doing
     // when it comes back, so it is not shown again while the next read runs.
-    for (const host of hosts) {
-      if (host.reach !== "ready" && host.client !== undefined) lastAnswers.delete(host.client);
-    }
-    const wanted = new Map(
-      hosts.flatMap((host) =>
-        host.reach === "ready" && host.client !== undefined
-          ? [[host.hostId, { client: host.client, revision: host.revision }] as const]
-          : [],
-      ),
-    );
+    const wanted = new Map(hosts.map((host) => [host.hostId, host]));
     for (const [hostId, reader] of live) {
-      if (wanted.get(hostId)?.client === reader.client) continue;
+      const host = wanted.get(hostId);
+      if (host?.reach === "ready" && host.client === reader.client) continue;
+      if (host !== undefined) lastAnswers.delete(reader.client);
       reader.stop();
       live.delete(hostId);
-      setReadings((current) => {
-        const next = new Map(current);
-        next.delete(hostId);
-        return next;
-      });
     }
-    for (const [hostId, { client, revision }] of wanted) {
+    for (const host of hosts) {
+      const { hostId, client, revision } = host;
+      if (client === undefined) continue;
+      if (host.reach !== "ready") {
+        lastAnswers.delete(client);
+        continue;
+      }
       const existing = live.get(hostId);
       if (existing === undefined) {
-        const reader = startReader(client, revision, (reading) =>
-          setReadings((current) => new Map(current).set(hostId, reading)),
-        );
+        const reader = startReader(host, client, refresh);
         live.set(hostId, reader);
         reader.request();
       } else if (existing.revision !== revision) {
@@ -86,7 +81,7 @@ export function useActiveWork(
         existing.request();
       }
     }
-  }, [hosts]);
+  });
 
   useEffect(() => {
     const live = readers.current;
@@ -97,21 +92,21 @@ export function useActiveWork(
   }, []);
 
   return new Map(
-    hosts.map((host) => [
-      host.hostId,
-      host.reach === "ready" && host.client !== undefined
-        ? (readings.get(host.hostId) ?? lastAnswers.get(host.client) ?? { status: "loading" })
-        : host.reach === "connecting"
+    hosts.map(({ hostId, client, reach }) => [
+      hostId,
+      reach === "ready" && client !== undefined
+        ? (lastAnswers.get(client) ?? { status: "loading" })
+        : reach === "connecting"
           ? { status: "loading" }
-          : { status: host.reach === "refused" ? "refused" : "not-connected" },
+          : { status: reach === "refused" ? "refused" : "not-connected" },
     ]),
   );
 }
 
 function startReader(
+  host: ActiveWorkHost,
   client: ActiveWorkClient,
-  revision: unknown,
-  onReading: (reading: ActiveWorkAnswer) => void,
+  refresh: () => void,
 ): HostReader {
   const controller = new AbortController();
   let inFlight = false;
@@ -119,7 +114,17 @@ function startReader(
   let lastStart = Number.NEGATIVE_INFINITY;
   let hold: ReturnType<typeof setTimeout> | undefined;
 
+  // A read itself can renew the session without a transport notice. Drop
+  // the old answer and bind the new reader even if no revision has moved.
+  const current = () => {
+    if (controller.signal.aborted) return false;
+    if (host.client === client) return true;
+    lastAnswers.delete(client);
+    refresh();
+    return false;
+  };
   const read = async (): Promise<void> => {
+    if (!current()) return;
     inFlight = true;
     pending = false;
     lastStart = Date.now();
@@ -127,9 +132,9 @@ function startReader(
       AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
     );
     inFlight = false;
-    if (controller.signal.aborted) return;
+    if (!current()) return;
     lastAnswers.set(client, answer);
-    onReading(answer);
+    refresh();
     if (pending) request();
   };
   const request = () => {
@@ -147,12 +152,12 @@ function startReader(
     }, wait);
   };
   const onVisible = () => {
-    if (pending) request();
+    if (documentIsVisible() && current() && pending) request();
   };
   document.addEventListener("visibilitychange", onVisible);
   return {
     client,
-    revision,
+    revision: host.revision,
     request,
     stop: () => {
       controller.abort();

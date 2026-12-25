@@ -1,4 +1,8 @@
-import { threadLimitHolds, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import {
+  hasTurnStop,
+  threadLimitHolds,
+  type ChatThreadNavigationItem,
+} from "../shell/navigationModel";
 import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
 import { limitResetsInWords } from "../projects/threadRowState";
 import { threadRest } from "../shell/shellModeRouting";
@@ -48,8 +52,7 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
       !due &&
       !thread.followUp &&
       !thread.unread &&
-      !thread.limited &&
-      !thread.latestTurnFailed &&
+      !hasTurnStop(thread) &&
       !providerRequests?.length
     )
       return;
@@ -124,6 +127,7 @@ export function collectThreadAttention(
         });
       }
     }
+    const stopped = hasTurnStop(thread);
     const limited =
       thread.limited !== undefined && threadLimitHolds({ limited: thread.limited }, now);
     const resting = threadRest(thread, { now: at, awaitingInput: asking }).shelf !== undefined;
@@ -131,8 +135,7 @@ export function collectThreadAttention(
       signals.push({ ...shared, reason: "question-asked" });
     } else if (
       thread.unread &&
-      !thread.latestTurnFailed &&
-      !thread.limited &&
+      !stopped &&
       !working &&
       !asking &&
       !providerRequests?.length &&
@@ -141,7 +144,7 @@ export function collectThreadAttention(
       signals.push({ ...shared, reason: "turn-finished" });
     }
 
-    if (resting || (!thread.latestTurnFailed && !thread.limited)) continue;
+    if (resting || !stopped) continue;
     if (thread.latestTurnFailed && !limited && !working && !asking && !providerRequests?.length)
       failed.push(shared);
     // Work has no read cursor. Chat and Code only announce unread stops.

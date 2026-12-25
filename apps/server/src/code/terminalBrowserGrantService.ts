@@ -36,10 +36,7 @@ import {
 } from "../browser/browserAppManagedTools";
 import { BROWSER_TOOL_DEFINITION, browserToolDefinition } from "../browser/browserToolDefinition";
 import type { Journal } from "../persistence/journal";
-import {
-  createAcpManagedToolsBridge,
-  type AcpManagedToolsBridge,
-} from "../providers/acpManagedTools";
+import type { AcpManagedToolsBridge } from "../providers/acpManagedTools";
 import type { ManagedToolAnswer } from "../providers/managedMcpTools";
 import type { TerminalLauncher } from "./terminalService";
 
@@ -219,6 +216,7 @@ export class TerminalBrowserGrantService {
     let grant: LiveGrant | undefined;
     let endpoint: AcpManagedToolsBridge;
     try {
+      const { createAcpManagedToolsBridge } = await import("../providers/acpManagedTools");
       endpoint = await createAcpManagedToolsBridge(
         [browserToolDefinition(this.#options.browser?.automation.pageToolsEnabled?.() === true)],
         (name, inputJson, signal) =>

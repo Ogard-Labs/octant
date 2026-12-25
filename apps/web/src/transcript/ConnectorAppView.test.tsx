@@ -224,7 +224,69 @@ describe("a connector call's app in the thread", () => {
     }));
     render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
     expect(await screen.findByText("That app is not kept in this thread.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("reopens a saved app after a disconnect without repeating the connector call", async () => {
+    const run = host(kept()).mockRejectedValueOnce(new TypeError("offline"));
+    const callConnectorAppTool = vi.fn();
+    const askConnectorApp = vi.fn();
+    render(
+      <TurnActivityRows
+        activity={activity}
+        connectorApps={{
+          ...turn(run),
+          client: { runConnectorApp: run, callConnectorAppTool, askConnectorApp },
+        }}
+        running={false}
+      />,
+    );
+    const retry = await screen.findByRole("button", { name: "Retry" }, APP_LOAD);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("iframe")).toBeNull();
+    await userEvent.click(retry);
+    expect((await appFrame()).getAttribute("src")).toBe(PAGE);
+    expect(run.mock.calls.map(([request]) => request.run)).toEqual([false, false, true]);
+    expect(callConnectorAppTool).not.toHaveBeenCalled();
+    expect(askConnectorApp).not.toHaveBeenCalled();
+  });
+
+  it("reads Strict again after losing the ticket request and waits for Run", async () => {
+    const run = host(kept({ strict: true }))
+      .mockResolvedValueOnce(kept())
+      .mockRejectedValueOnce(new TypeError("offline"));
+    render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }, APP_LOAD));
+    expect(run.mock.calls.map(([request]) => request.run)).toEqual([false, true, false]);
+    expect(document.querySelector("iframe")).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Run" }));
+    expect((await appFrame()).getAttribute("src")).toBe(PAGE);
+    expect(run).toHaveBeenCalledTimes(4);
+  });
+
+  it("waits for Run if Strict turns on while fetching a ticket", async () => {
+    const run = host(kept({ strict: true })).mockResolvedValueOnce(kept());
+    render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
+    expect(await screen.findByRole("button", { name: "Run" }, APP_LOAD)).toBeEnabled();
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("never requests a ticket for a retry that arrives after the view closed", async () => {
+    const pending = Promise.withResolvers<ConnectorAppRunOutcome>();
+    const run = host(kept())
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockReturnValueOnce(pending.promise);
+    const { unmount } = render(
+      <TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }, APP_LOAD));
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.getByText("Opening app…")).toBeInTheDocument();
+    unmount();
+    await act(async () => pending.resolve(kept()));
+    expect(run.mock.calls.map(([request]) => request.run)).toEqual([false, false]);
   });
 
   it("on desktop asks for the app as the desktop and draws it in the prototype host, never in a frame", async () => {

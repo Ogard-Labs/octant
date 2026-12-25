@@ -1,7 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { PlaybookClientFailure } from "@octant/client-runtime/playbook-client";
+import { PlaybookClientFailure, type PlaybookClient } from "@octant/client-runtime/playbook-client";
 import type { PlaybooksView } from "@octant/contracts/playbook";
 import CoordinatorPlaybooksPanel from "./CoordinatorPlaybooksPanel";
 
@@ -162,5 +162,104 @@ describe("the coordinator's Playbooks panel", () => {
       playbookRunId: RUN,
       step: 1,
     });
+  });
+
+  it("pauses while hidden, refreshes on return and skips ticks during a slow read", async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const read = vi.fn<PlaybookClient["read"]>().mockReturnValue(new Promise(() => undefined));
+    const { unmount } = render(
+      <CoordinatorPlaybooksPanel
+        client={{ read, execute: vi.fn() }}
+        coordinatorThreadId={THREAD}
+        onClose={() => undefined}
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="cap"
+      />,
+    );
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(read).not.toHaveBeenCalled();
+      visibility.mockReturnValue("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      expect(read).toHaveBeenCalledOnce();
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(read).toHaveBeenCalledOnce();
+      unmount();
+      expect(read.mock.calls[0]?.[1]?.aborted).toBe(true);
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the old controls disabled when an answer finishes while hidden", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const updated = Promise.withResolvers<PlaybooksView>();
+    const read = vi
+      .fn<PlaybookClient["read"]>()
+      .mockResolvedValueOnce(view())
+      .mockReturnValue(updated.promise);
+    const command = Promise.withResolvers<{ status: "ok" }>();
+    const execute = vi.fn(() => command.promise);
+    try {
+      render(
+        <CoordinatorPlaybooksPanel
+          client={{ read, execute }}
+          coordinatorThreadId={THREAD}
+          onClose={() => undefined}
+          serverUrl="http://127.0.0.1:1"
+          windowCapability="cap"
+        />,
+      );
+      const answer = await screen.findByRole("button", { name: "Revert" });
+      fireEvent.click(answer);
+      visibility.mockReturnValue("hidden");
+      fireEvent(document, new Event("visibilitychange"));
+      await act(async () => command.resolve({ status: "ok" }));
+      expect(read).toHaveBeenCalledOnce();
+      visibility.mockReturnValue("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(answer).toBeDisabled();
+      await act(async () => updated.resolve(view()));
+      expect(answer).toBeEnabled();
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it("drops the pending poll when an answer changes the playbook", async () => {
+    vi.useFakeTimers();
+    const stale = Promise.withResolvers<PlaybooksView>();
+    const read = vi
+      .fn<PlaybookClient["read"]>()
+      .mockResolvedValueOnce(view())
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue({ runs: [], playbooks: [] });
+    const execute = vi.fn(async () => ({ status: "ok" as const }));
+    try {
+      render(
+        <CoordinatorPlaybooksPanel
+          client={{ read, execute }}
+          coordinatorThreadId={THREAD}
+          onClose={() => undefined}
+          serverUrl="http://127.0.0.1:1"
+          windowCapability="cap"
+        />,
+      );
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(read).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Revert" }));
+      });
+      expect(execute).toHaveBeenCalledOnce();
+      expect(read.mock.calls[1]?.[1]?.aborted).toBe(true);
+      expect(read).toHaveBeenCalledTimes(3);
+      await act(async () => stale.resolve(view()));
+      expect(screen.queryByRole("article", { name: "Fix the build" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -25,6 +25,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import {
   hydrateWorkTurnProjectionFromJournal,
+  scanWorkTurns,
   settleWorkTurnsCutOffByRestart,
   WorkTurnProjection,
 } from "./workTurnProjection";
@@ -305,6 +306,68 @@ function startFrom(connection: SqliteConnection, journalFingerprint: string) {
   ).toBe("ok");
   return { projection, seen };
 }
+
+describe("Work turns from a full compatibility scan", () => {
+  it.each([5, head])(
+    "reuses turns through %i and still replays later turns and all steering",
+    (through) => {
+      const scan = scanWorkTurns();
+      for (const row of journalRows) if (row.globalSequence <= through) scan.accept(row);
+      const scannedTurns = scan.take();
+      if (scannedTurns === undefined) throw new Error("Missing turn projection");
+      expect(scan.take()).toBeUndefined();
+      const seen: number[] = [];
+      expect(
+        hydrateWorkTurnProjectionFromJournal({
+          projection: scannedTurns.projection,
+          scannedTurns,
+          replay: replayOf(journalRows, seen),
+        }),
+      ).toBe("ok");
+      expect(seen.toSorted((a, b) => a - b)).toEqual(
+        journalRows
+          .filter((row) => row.aggregateType !== "work-turn" || row.globalSequence > through)
+          .map((row) => row.globalSequence),
+      );
+      expect(reads(scannedTurns.projection)).toEqual(reads(rebuild(journalRows)));
+    },
+  );
+
+  it("prefers a current snapshot that already includes earlier steering", () => {
+    const scan = scanWorkTurns();
+    for (const row of journalRows) scan.accept(row);
+    const scannedTurns = scan.take();
+    if (!scannedTurns) throw new Error("Missing turn projection");
+    const expected = rebuild(journalRows);
+    const seen: number[] = [];
+    expect(
+      hydrateWorkTurnProjectionFromJournal({
+        projection: scannedTurns.projection,
+        scannedTurns,
+        snapshot: { throughSequence: head, state: expected.snapshotState() },
+        replay: replayOf(journalRows, seen),
+        maxScan: 1,
+      }),
+    ).toBe("ok");
+    expect(seen).toEqual([]);
+    expect(reads(scannedTurns.projection)).toEqual(reads(expected));
+  });
+
+  it("discards the entire fold on overflow so ordinary replay enforces the cap", () => {
+    const scan = scanWorkTurns(1);
+    for (const row of journalRows) scan.accept(row);
+    expect(scan.take()).toBeUndefined();
+    const projection = new WorkTurnProjection();
+    expect(
+      hydrateWorkTurnProjectionFromJournal({
+        projection,
+        maxScan: 1,
+        replay: replayOf(journalRows),
+      }),
+    ).toBe("snapshot-required");
+    expect(projection.latestForThread(decodeWorkThreadId(threads.a))).toBeUndefined();
+  });
+});
 
 describe("the Work turn snapshot", () => {
   it("a second start replays only Work events recorded after the watermark", () => {

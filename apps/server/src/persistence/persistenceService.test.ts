@@ -996,6 +996,39 @@ describe("PersistenceLive", () => {
       }
     }
 
+    it.each(["unchanged", "rewritten", "advanced"] as const)(
+      "only hands off a complete scan of the unchanged journal prefix once (%s)",
+      async (change) => {
+        const directory = temporaryDirectory();
+        seedVerifiedJournal(directory).close();
+        await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const store = yield* Persistence;
+              if (change === "rewritten") {
+                store.connection.exec(
+                  "UPDATE event_journal SET payload_json = payload_json WHERE global_sequence = 1",
+                );
+              }
+              if (change === "advanced") insertFixtureEvent(store.connection, { index: 4 });
+              expect(store.takeScannedWorkTurns?.()?.throughSequence).toBe(
+                change === "rewritten" ? undefined : 3,
+              );
+              expect(store.takeScannedWorkTurns?.()).toBeUndefined();
+            }).pipe(
+              Effect.provide(
+                makePersistenceLive({
+                  dataDirectory: directory,
+                  clock: () => now,
+                  buildIdentity: () => "build-a",
+                }),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
     it("decodes no already-verified row on a second start with an unchanged registry", async () => {
       const directory = temporaryDirectory();
       seedVerifiedJournal(directory).close();

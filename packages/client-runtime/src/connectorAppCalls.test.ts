@@ -4,7 +4,10 @@ import {
   type ConnectorAppToolCallOutcome,
 } from "@octant/contracts/connector-apps";
 import { describe, expect, it } from "vitest";
+import { CanvasClientFailure } from "./canvasClient";
+import { RemoteConnectionError } from "./remoteConnection";
 import {
+  connectorAppLoadFailure,
   connectorAppResultPayload,
   connectorAppPairedShell,
   readConnectorAppCall,
@@ -16,6 +19,37 @@ const call = (id: number, payload = '{"name":"save-note","arguments":{"text":"hi
   type: "app-call",
   id,
   payload,
+});
+
+describe("opening a saved connector app", () => {
+  it("distinguishes a refused session renewal from a temporary network interruption", () => {
+    for (const category of ["unauthorized", "incompatible", "host-changed", "invalid"] as const) {
+      const failure = connectorAppLoadFailure(
+        new RemoteConnectionError(category, "private detail"),
+      );
+      expect(failure.kind).toBe("unavailable");
+      expect(failure.reason).not.toContain("private detail");
+    }
+    const paused = new RemoteConnectionError("unavailable", "paused", "remote-access-paused");
+    expect(connectorAppLoadFailure(paused)).toMatchObject({
+      kind: "unavailable",
+      reason: expect.stringContaining("Remote access is paused"),
+    });
+    expect(connectorAppLoadFailure(new RemoteConnectionError("unavailable", "timeout")).kind).toBe(
+      "disconnected",
+    );
+  });
+
+  it("distinguishes interrupted reads from denied or malformed replies on both transports", () => {
+    expect(connectorAppLoadFailure(new TypeError("offline")).kind).toBe("disconnected");
+    for (const status of [200, 400, 401, 403, 404, 408, 429, 502, 503]) {
+      const expected = [408, 429, 502, 503].includes(status) ? "disconnected" : "unavailable";
+      expect(connectorAppLoadFailure(new CanvasClientFailure("failed", status)).kind).toBe(
+        expected,
+      );
+      expect(connectorAppLoadFailure(new Response(null, { status })).kind).toBe(expected);
+    }
+  });
 });
 
 describe("a connector app page's tool calls", () => {

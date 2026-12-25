@@ -523,8 +523,14 @@ flowchart LR
   match, its sequence is at or below the journal head, and its state decodes
   (each turn once through the turn schema, as a rebuild checks each rebuilt
   turn): it restores the state and replays only the Work rows after that
-  sequence; anything else means a full rebuild that replaces the row. Restart
-  settlement then runs as before. The journal stays authoritative: a trigger
+  sequence. On a bundled start that verifies the entire journal, the host
+  folds Work turns as it verifies them. It can reuse that state once, only
+  with the verified prefix intact and a matching watermark, after all
+  storage checks pass. It replays subsequent turns, checks every rebuilt
+  turn and applies steering before restart settlement. A valid snapshot
+  still takes priority because it includes steering. Recovery, an invalidated
+  scan or a scan over the normal replay bound falls back to ordinary replay.
+  A database trigger
   clears the row when a Work turn or steering row is rewritten or deleted,
   `db:rebuild` and an import drop it, and a run whose memory may lack a
   journaled row (a live apply failed, or a purge deleted rows the projection

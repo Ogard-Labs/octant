@@ -1,4 +1,8 @@
-import { createRemoteProductFetch, type RemoteSessionBridge } from "@octant/client-runtime";
+import {
+  createRemoteProductFetch,
+  type RemoteSessionBridge,
+  type RemoteSessionFacts,
+} from "@octant/client-runtime";
 import {
   createActiveWorkClient,
   type ActiveWorkClient,
@@ -20,18 +24,32 @@ import type { ActiveWorkHost } from "./useActiveWork";
 // the base URL only shapes the path, and no window capability leaves here.
 const REMOTE_CLIENT_BASE_URL = "http://127.0.0.1";
 
-const pairedClients = new WeakMap<RemoteSessionBridge, ActiveWorkClient>();
+const pairedClients = new WeakMap<
+  RemoteSessionBridge,
+  WeakMap<RemoteSessionFacts, ActiveWorkClient>
+>();
 
 /** One client per session, so a new session never shows what an earlier one was answered. */
-export function pairedActiveWorkClient(bridge: RemoteSessionBridge): ActiveWorkClient {
-  const existing = pairedClients.get(bridge);
-  if (existing !== undefined) return existing;
-  const created = createActiveWorkClient({
+export function pairedActiveWorkClient(bridge: RemoteSessionBridge): ActiveWorkClient | undefined {
+  const session = bridge.getState().kind === "ready" ? bridge.connection()?.session() : undefined;
+  if (session === undefined) {
+    pairedClients.delete(bridge);
+    return undefined;
+  }
+  const existing = pairedClients.get(bridge)?.get(session);
+  if (existing) return existing;
+  const client = createActiveWorkClient({
     baseUrl: REMOTE_CLIENT_BASE_URL,
-    fetch: createRemoteProductFetch({ bridge }),
+    fetch: createRemoteProductFetch({
+      bridge,
+      sessionCurrent: () =>
+        bridge.getState().kind === "ready" && bridge.connection()?.session() === session,
+    }),
   });
-  pairedClients.set(bridge, created);
-  return created;
+  // A long-lived bridge must not keep an expired session or its rows alive.
+  // Replace the single entry on rotation, even if the old session is still referenced.
+  pairedClients.set(bridge, new WeakMap([[session, client]]));
+  return client;
 }
 
 export interface ActiveWorkHostsInput {
@@ -72,7 +90,9 @@ export function useActiveWorkHosts(input: ActiveWorkHostsInput): ReadonlyArray<A
               name: snapshot.displayName,
               reach: reachOf(snapshot.state),
               ...(snapshot.lastReadyAt === undefined ? {} : { lastReadyAt: snapshot.lastReadyAt }),
-              ...(bridge === undefined ? {} : { client: pairedActiveWorkClient(bridge) }),
+              get client() {
+                return bridge === undefined ? undefined : pairedActiveWorkClient(bridge);
+              },
               revision: pairedRevision,
             };
           }),

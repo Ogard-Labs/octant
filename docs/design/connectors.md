@@ -477,6 +477,13 @@ with the call and draws it under the tool row
   **Stop**
   sits outside the frame. The row names the server and says the app is
   outside content.
+- **Retry.** If the connection drops while reading a saved app, requesting
+  its page ticket or fetching its paired document, the row offers **Retry**. This reads the saved app again
+  under the current permissions and checks Strict before opening a new page.
+  If Strict turns on while the ticket is in flight, wait for **Run**.
+  Closing the row discards pending answers. A refusal from the host keeps
+  its explanation. Retry never repeats the original tool call or a request
+  the app made.
 - **Desktop app.** The page runs in the prototype host, never in a frame of
   the app's renderer, and is asked for with `platform: "desktop"`. A page with
   no declared host, and every page in Strict, runs in the no-route host; one

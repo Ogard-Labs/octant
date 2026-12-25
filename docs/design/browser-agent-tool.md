@@ -2112,9 +2112,12 @@ hold either way.
   paired Canvas job also runs the connector fixture against that same cache.
   The script removes the temporary package and browser after the checks.
 - The provider checks are opt-in. Each makes one live request per mode
-  with the installed, signed-in CLI in a temporary Project. They exercise
-  the HTML tool and import its reply in memory. They do not exercise the
-  browser, the saved thread or a physical phone. Run from the repository root
+  with the installed, signed-in CLI in a temporary Project. A natural request
+  asks for an interactive comparison. Each case saves the HTML tool's reply
+  in a disposable thread, reopens the store and finds the visual by title.
+  The separate Chromium check searches for text produced by a script after
+  reopening the store and renders the saved visual again. Physical device
+  checks remain separate. Run the provider checks from the repository root
   with either of the following commands.
 
   ```sh

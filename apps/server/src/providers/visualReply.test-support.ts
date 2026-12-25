@@ -1,5 +1,6 @@
 import {
   decodeProviderSessionId,
+  type CanvasDesignBlock,
   type ProviderInstanceId,
   type OctantMode,
 } from "@octant/contracts";
@@ -7,36 +8,39 @@ import { importCanvasHtmlPage } from "@octant/domain";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect, Fiber, Stream } from "effect";
 import { expect } from "vitest";
-import { budgetVisualHtml } from "../canvas/htmlVisualFixture.test-support";
-import { createHtmlVisualTools, HTML_VISUAL_TOOL_NAME } from "../canvas/htmlVisualTools";
+import { reopenSavedVisual } from "../canvas/savedVisual.test-support";
+import { createHtmlVisualTools } from "../canvas/htmlVisualTools";
 import { isTerminalTurnEvent, subscribeThenSend } from "./providerEventDelivery";
 
-// One live request with an in-memory publication target. The Chromium suites
-// cover preview and interaction independently, without a provider account.
-export async function verifyVisualReply(
+// The scripted native endpoint and the opt-in live providers use the same
+// prompt and saving path. Browser interaction is covered separately.
+async function runVisualTurn(
   driver: ProviderDriver,
   instanceId: ProviderInstanceId,
   projectRoot: string,
   mode: OctantMode,
+  publish: (title: string, block: CanvasDesignBlock) => string,
 ) {
   const sessionId = decodeProviderSessionId(crypto.randomUUID());
-  const published: string[] = [];
+  let published = 0;
   const replies: string[] = [];
   const tools = createHtmlVisualTools({
     mode,
     previewHtml: async () => ({
       status: "unavailable",
-      message: "Browser checks run separately. Render the supplied self-contained HTML.",
+      message: "Browser checks run separately. Render a self-contained visual.",
     }),
-    renderInlineHtml: async ({ html }) => {
+    renderInlineHtml: async ({ html, title }) => {
       const imported = importCanvasHtmlPage(html, {
         blockId: "inline-visual",
+        title,
         theme: "workspace",
       });
       if (imported.status !== "imported")
         return { status: "refused", message: "Invalid inline HTML" };
-      published.push(html);
-      return { status: "rendered", canvasId: crypto.randomUUID() };
+      const canvasId = publish(title, imported.block);
+      published += 1;
+      return { status: "rendered", canvasId };
     },
   });
 
@@ -83,7 +87,7 @@ export async function verifyVisualReply(
               sessionId,
               attachments: [],
               tools: tools.definitions,
-              prompt: `Use only ${HTML_VISUAL_TOOL_NAME} to render an interactive budget control above your reply. Publish it once. Browser preview is unavailable for this test. Use this self-contained HTML exactly: ${budgetVisualHtml} Then reply: Published.`,
+              prompt,
             }),
           });
           return yield* Fiber.join(events);
@@ -93,10 +97,28 @@ export async function verifyVisualReply(
     expect(outcome.at(-1)).toBe("completed");
     // A provider can finish a text answer even when it never used the tool.
     // Report only event kinds and dispositions, never prompts or reply text.
-    expect(published, JSON.stringify({ events: [...new Set(outcome)], replies })).toHaveLength(1);
-    expect(published[0]).toContain("<button");
-    expect(published[0]).toContain("75");
+    expect(published, JSON.stringify({ events: [...new Set(outcome)], replies })).toBe(1);
   } finally {
     await tools.close?.();
   }
+}
+
+const prompt =
+  "Show me an interactive cost comparison called Seatmeter right here in this reply. Plan A is $12 per seat per month. Plan B is $40 per month plus $5 per seat. Include a slider that updates both totals as I move it. Keep it small, self-contained and usable offline. Publish it once, even if preview is unavailable. No files or external data.";
+
+export async function verifySavedVisualReply(
+  driver: ProviderDriver,
+  instanceId: ProviderInstanceId,
+  projectRoot: string,
+  mode: OctantMode,
+) {
+  const block = await reopenSavedVisual(mode, "Seatmeter", (publish) =>
+    runVisualTurn(driver, instanceId, projectRoot, mode, publish),
+  );
+  // Inspect the saved markup as data. Only the isolated browser runs scripts.
+  expect(
+    block.frames.some(
+      (frame) => /type\s*=\s*["']?range/i.test(frame.html) && /input/i.test(frame.html),
+    ),
+  ).toBe(true);
 }

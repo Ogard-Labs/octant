@@ -5,6 +5,7 @@ import { importCanvasHtmlPage } from "@octant/domain";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/hostChromium";
 import { CanvasNetworkProxy } from "./canvasNetworkProxy";
 import { createPlaywrightCanvasPreviewRenderer } from "./canvasPreviewRenderer";
+import { reopenSavedVisual } from "./savedVisual.test-support";
 import { previewHtmlForThread, publishedVisualText } from "./htmlVisualPreview";
 
 const renderer = createPlaywrightCanvasPreviewRenderer({
@@ -69,6 +70,13 @@ assert.equal(source.status, "imported");
 const text = await publishedVisualText(renderer, source.block);
 assert.match(text ?? "", /Monthly 60/);
 assert.doesNotMatch(text ?? "", /Private draft|querySelector/);
+// The number exists only after script execution. Its search hit must still
+// open the correct turn after the browser and the first store have let go.
+assert.ok(text);
+const reopened = await reopenSavedVisual("chat", "Monthly 60", async (publish) => {
+  publish("Budget", source.block, text);
+});
+assert.match((await publishedVisualText(renderer, reopened)) ?? "", /Monthly 60/);
 console.log(
   "Passed viewport and theme, asset refusal and approval, offline isolation and visible text at publication.",
 );

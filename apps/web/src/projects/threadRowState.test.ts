@@ -1,3 +1,4 @@
+import type { UtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   describeProjectRollup,
@@ -28,6 +29,20 @@ describe("a sidebar row stopped on a usage limit", () => {
     expect(
       threadRowState({ ...row, limited: { resetsAt: "2026-07-19T10:59:00.000Z" as never } }),
     ).toEqual({});
+  });
+
+  it("keeps an unread stop out of Finished across the exact reset and until a new result", () => {
+    const unread = { ...row, unread: true };
+    const stopped = {
+      ...unread,
+      limited: { resetsAt: "2026-07-19T11:00:00.000Z" as UtcTimestamp },
+    };
+    expect(threadRowState({ ...stopped, now: now - 60_000 }).label).toBe(
+      "Limited, resets in 1 minute, Unread",
+    );
+    expect(threadRowState(stopped)).toEqual({ label: "Unread" });
+    expect(threadRowState({ ...stopped, now: now + 60_000 })).toEqual({ label: "Unread" });
+    expect(threadRowState(unread).label).toBe("Finished");
   });
 
   it("names what a waiting thread asks for, as Needs you, in every layout", () => {
@@ -135,7 +150,7 @@ describe("a sidebar row's accessible name", () => {
         updatedAt: "2026-07-19T10:59:00.000Z",
         limited: {},
       }).label,
-    ).toBe("Needs you: permission, 1 minute, Limited, Finished");
+    ).toBe("Needs you: permission, 1 minute, Limited, Unread");
   });
 });
 
