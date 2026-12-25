@@ -63,6 +63,8 @@ describe("per-user service managers", () => {
       );
       const calls: string[] = [];
       let replace = false;
+      let blocked = true;
+      let override: "fragment" | "drop-in" | undefined;
       const manager = (
         kind === "systemd" ? createSystemdUserServiceManager : createLaunchdUserServiceManager
       )({
@@ -71,8 +73,34 @@ describe("per-user service managers", () => {
         uid: process.getuid?.() ?? 0,
         executable: "/opt/octant/bin/octant",
         runner: {
-          run: async (_command, args) => {
+          run: async (command, args) => {
+            if (command === "/bin/ps") {
+              expect(args).toEqual(["-p", expect.stringMatching(/^(42|43)$/), "-o", "ppid="]);
+              return { stdout: args[1] === "42" ? "  41\n" : "37\n", stderr: "" };
+            }
             const verb = args[kind === "systemd" ? 2 : 0] ?? "";
+            if (verb === "print") {
+              if (blocked) return { stdout: "state = not running", stderr: "" };
+              if (calls.includes("bootstrap"))
+                return { stdout: "state = running\npid = 41\n", stderr: "" };
+              throw Object.assign(new Error("missing"), { code: 113 });
+            }
+            if (verb === "show") {
+              expect(args).toContain("--property=LoadState,FragmentPath,DropInPaths,MainPID");
+              const loaded = calls.includes("daemon-reload");
+              const foreign = blocked || (loaded && override === "fragment");
+              const fragment = foreign
+                ? join(root, "other/systemd/user/octant.service")
+                : loaded
+                  ? path
+                  : "";
+              const dropIn =
+                loaded && override === "drop-in" ? join(root, "octant.service.d/local.conf") : "";
+              return {
+                stdout: `LoadState=${fragment ? "loaded" : "not-found"}\nFragmentPath=${fragment}\nDropInPaths=${dropIn}\nMainPID=41\n`,
+                stderr: "",
+              };
+            }
             calls.push(verb);
             if (replace && verb === "enable") await writeFile(path, "other descriptor");
             return { stdout: "", stderr: "" };
@@ -80,12 +108,29 @@ describe("per-user service managers", () => {
         },
       });
       if (!manager.createAndStart) throw Error("Missing exclusive creation");
+      // No expected file yet, but an inactive manager entry still owns the name.
+      await expect(manager.createAndStart()).rejects.toMatchObject({ code: "unsafe-descriptor" });
+      await expect(stat(path)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(calls).toEqual([]);
+      blocked = false;
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, "existing private job", { mode: 0o600 });
       await expect(manager.createAndStart()).rejects.toMatchObject({ code: "unsafe-descriptor" });
       expect(await readFile(path, "utf8")).toBe("existing private job");
       expect(calls).toEqual([]);
       await rm(path);
+      if (kind === "systemd") {
+        for (const change of ["fragment", "drop-in"] as const) {
+          override = change;
+          await expect(manager.createAndStart()).rejects.toMatchObject({
+            code: "unsafe-descriptor",
+          });
+          expect(calls).toEqual(["daemon-reload"]);
+          calls.length = 0;
+          await rm(path);
+        }
+        override = undefined;
+      }
       replace = true;
       await expect(manager.createAndStart()).rejects.toMatchObject({ code: "unsafe-descriptor" });
       expect(await readFile(path, "utf8")).toBe("other descriptor");
@@ -100,7 +145,8 @@ describe("per-user service managers", () => {
       expect(calls).toEqual(
         kind === "systemd" ? ["daemon-reload", "enable", "start"] : ["enable", "bootstrap"],
       );
-      await verify();
+      await verify(42);
+      await expect(verify(43)).rejects.toMatchObject({ code: "unsafe-descriptor" });
       expect((await stat(path)).ino).toBe(created.ino);
       await writeFile(path, "different after start");
       await expect(verify()).rejects.toMatchObject({ code: "unsafe-descriptor" });

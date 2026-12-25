@@ -483,11 +483,14 @@ For a [new permanent installation over SSH](hub-and-spokes.md#ssh-only-devbox-se
 `octant server start --create-service` on macOS and Linux requires no prior
 service or runtime owner. Publish a complete, private descriptor exclusively.
 If another descriptor wins, leave it alone. Enable and start only the
-unchanged job. On macOS the launch agent starts at bootstrap. Wait for the
-same authenticated service instance to finish opening storage and require
-an active, enabled manager. Pending diagnostics are never proof of readiness.
-This command does not pair a device. Ordinary start and enable keep their
-existing behavior.
+unchanged job. A loaded launch agent or an existing systemd unit in another
+directory still owns the name, even when inactive. Verify systemd loaded the
+new unit without unit-specific overrides. On macOS the launch agent starts
+at bootstrap. Wait for the same authenticated service instance to finish
+opening storage. Require an active, enabled manager and verify its supervisor
+is the parent of the authenticated host process. Pending diagnostics are
+never proof of readiness. This command does not pair a device. Ordinary
+start and enable keep their existing behavior.
 
 Linux headless units use `KillMode=mixed`. On stop, systemd sends SIGTERM
 to the `octant server run` supervisor, which forwards it to the host and

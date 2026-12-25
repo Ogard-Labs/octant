@@ -168,6 +168,7 @@ describe("server lifecycle commands", () => {
       expect(attempt).toBe(4);
       expect(createAndStart).toHaveBeenCalledOnce();
       expect(verify.mock.calls.length).toBeGreaterThanOrEqual(4);
+      expect(verify).toHaveBeenCalledWith(42);
       expect(bootstrap.install).not.toHaveBeenCalled();
       expect(bootstrap.start).not.toHaveBeenCalled();
     },

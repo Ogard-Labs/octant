@@ -50,7 +50,7 @@ export interface UserServiceStatus {
 export interface UserServiceManager {
   readonly kind: ServiceManagerKind;
   /** Publish a new login service without replacement. Recheck it through readiness. */
-  createAndStart?(): Promise<() => Promise<void>>;
+  createAndStart?(): Promise<(ownerPid?: number) => Promise<void>>;
   /** Check an existing service descriptor without writing it or stopping the owner. */
   checkInstallTarget?(): Promise<void>;
   install(): Promise<void>;
@@ -196,6 +196,15 @@ export function createLaunchdUserServiceManager(
   return {
     kind: "launchd",
     createAndStart: async () => {
+      // A stopped job can remain loaded after its plist disappears.
+      const loaded = await runManagerStatusCommand(
+        runner,
+        "/bin/launchctl",
+        ["print", `gui/${options.uid}/${LAUNCHD_LABEL}`],
+        [3, 113],
+      );
+      if (loaded !== undefined)
+        throw new ServiceManagerError("unsafe-descriptor", "A launch agent is already loaded.");
       const verify = await createPrivateDescriptor(
         descriptorPath,
         launchdDescriptor(invocation),
@@ -213,7 +222,20 @@ export function createLaunchdUserServiceManager(
         descriptorPath,
       ]);
       await verify();
-      return verify;
+      return async (ownerPid) => {
+        await verify();
+        if (ownerPid === undefined) return;
+        const job = await runManagerCommand(runner, "/bin/launchctl", [
+          "print",
+          `gui/${options.uid}/${LAUNCHD_LABEL}`,
+        ]);
+        if (!/^\s*state\s*=\s*running\s*$/m.test(job.stdout))
+          throw new ServiceManagerError(
+            "unsafe-descriptor",
+            "The new launch agent is not running.",
+          );
+        await verifySupervisor(runner, ownerPid, /^\s*pid\s*=\s*(\d+)\s*$/m.exec(job.stdout)?.[1]);
+      };
     },
     install: async () => {
       const descriptor = launchdDescriptor(invocation);
@@ -358,14 +380,43 @@ export function createSystemdUserServiceManager(
       expectedExitCodes,
     );
 
+  // An inactive, disabled unit need not live at our default path. Ask the
+  // manager which fragment and overrides it would actually execute.
+  const requireUnit = async (expected: "absent" | "created") => {
+    const result = await runSystemctl([
+      "show",
+      SYSTEMD_UNIT,
+      "--all",
+      "--property=LoadState,FragmentPath,DropInPaths,MainPID",
+    ]);
+    const { LoadState, FragmentPath, DropInPaths, MainPID } = parseSystemdProperties(result.stdout);
+    if (
+      LoadState !== (expected === "absent" ? "not-found" : "loaded") ||
+      FragmentPath !== (expected === "absent" ? "" : unitPath) ||
+      DropInPaths === undefined ||
+      DropInPaths.includes("/octant.service.d/")
+    )
+      throw new ServiceManagerError(
+        "unsafe-descriptor",
+        "Octant cannot verify the systemd user unit.",
+      );
+    return MainPID;
+  };
+
   return {
     kind: "systemd",
     createAndStart: async () => {
-      const verify = await createPrivateDescriptor(
+      await requireUnit("absent");
+      const verifyDescriptor = await createPrivateDescriptor(
         unitPath,
-        systemdUnit(invocation, false),
+        systemdUnit(invocation, options.hostArguments !== undefined),
         options.uid,
       );
+      const verify = async (ownerPid?: number) => {
+        const supervisor = await requireUnit("created");
+        await verifyDescriptor();
+        if (ownerPid !== undefined) await verifySupervisor(runner, ownerPid, supervisor);
+      };
       await runSystemctl(["daemon-reload"]);
       await verify();
       await runSystemctl(["enable", SYSTEMD_UNIT]);
@@ -788,6 +839,26 @@ async function checkPrivateDescriptor(path: string, uid: number): Promise<void> 
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
+}
+
+/** The managed CLI supervises one direct host child. A separate service may have won ownership. */
+async function verifySupervisor(
+  runner: ServiceCommandRunner,
+  ownerPid: number,
+  supervisor: string | undefined,
+) {
+  if (
+    !supervisor ||
+    !/^[1-9][0-9]*$/.test(supervisor) ||
+    supervisor === "1" ||
+    (
+      await runManagerCommand(runner, "/bin/ps", ["-p", String(ownerPid), "-o", "ppid="])
+    ).stdout.trim() !== supervisor
+  )
+    throw new ServiceManagerError(
+      "unsafe-descriptor",
+      "The running owner does not belong to the new service.",
+    );
 }
 
 /** Publish a complete file atomically. An existing name, including a link, always wins. */

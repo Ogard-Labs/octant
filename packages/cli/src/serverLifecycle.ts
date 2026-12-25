@@ -216,7 +216,7 @@ async function executeServerLifecycleCommand(input: {
     if (manager.active) await serviceManager.stop();
   }
 
-  let verifyNewService: (() => Promise<void>) | undefined;
+  let verifyNewService: ((ownerPid?: number) => Promise<void>) | undefined;
   if (dependencies.createService) {
     const prior = await serviceManager.status();
     if (
@@ -245,7 +245,9 @@ async function executeServerLifecycleCommand(input: {
     readiness,
   });
   if (verifyNewService) {
-    await verifyNewService();
+    await verifyNewService(
+      report.state === "ready" ? serviceOwnerPid(readiness.response?.owner) : undefined,
+    );
     if (!report.manager.active || !report.manager.enabled || !report.manager.installed)
       throw new ServiceManagerError(
         "unsafe-descriptor",
@@ -398,16 +400,19 @@ async function waitForReady(
   control: HostLifecycleControl,
   sleep = (milliseconds: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, milliseconds)),
-  verifyNewService?: () => Promise<void>,
+  verifyNewService?: (ownerPid?: number) => Promise<void>,
 ): Promise<ReadinessObservation> {
   const deadline = performance.now() + SERVICE_READY_TIMEOUT_MS;
   let lastResponse: HostRuntimeControlResponse | undefined;
   let firstOwner: HostRuntimeDiagnostics | undefined;
   do {
-    await verifyNewService?.();
     const response = await control.request({ type: "status", principal: "local" });
     lastResponse = response;
     if (response && controlRefusal(response)) return { response };
+    if (verifyNewService)
+      await verifyNewService(
+        response?.ok && response.owner !== undefined ? serviceOwnerPid(response.owner) : undefined,
+      );
     if (response?.ok === true && response.owner !== undefined) {
       if (verifyNewService) {
         const owner = diagnosticsFromOwner(response.owner);
@@ -447,6 +452,22 @@ async function waitForReady(
     if (remaining > 0) await sleep(Math.min(100, remaining));
   } while (performance.now() < deadline);
   return lastResponse === undefined ? {} : { response: lastResponse };
+}
+
+function serviceOwnerPid(owner: unknown): number {
+  if (
+    typeof owner !== "object" ||
+    owner === null ||
+    !("pid" in owner) ||
+    typeof owner.pid !== "number" ||
+    !Number.isSafeInteger(owner.pid) ||
+    owner.pid <= 1
+  )
+    throw new ServiceManagerError(
+      "unsafe-descriptor",
+      "The new service owner has no valid process ID.",
+    );
+  return owner.pid;
 }
 
 function sameService(left: HostRuntimeDiagnostics, right: HostRuntimeDiagnostics) {
