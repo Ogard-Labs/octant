@@ -1,3 +1,4 @@
+import type { WaitingAskListener } from "../waitingAsk";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { BrowserDownloadSource } from "@octant/contracts";
 import {
@@ -108,7 +109,7 @@ interface BrowserToolApprovalServiceOptions {
    * An ask began to wait. Wired at composition to the paired phones'
    * notifications; it names the thread and the ask and nothing of its content.
    */
-  readonly onAsked?: (ask: { readonly threadId: string; readonly askId: string }) => void;
+  readonly onAsked?: WaitingAskListener;
 }
 
 /**
@@ -292,7 +293,10 @@ export class BrowserToolApprovalService {
       };
       this.#pending.set(String(approvalId), pending);
       this.#options.onChanged?.();
-      this.#options.onAsked?.({ threadId: input.threadId, askId: String(approvalId) });
+      this.#options.onAsked?.(
+        { threadId: input.threadId, askId: String(approvalId) },
+        () => this.#pending.get(String(approvalId)) === pending,
+      );
       if (input.signal !== undefined && onAbort !== undefined) {
         input.signal.addEventListener("abort", onAbort, { once: true });
       }

@@ -89,9 +89,9 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
     "credentialResolver" | "imageJobService" | "providerDataDirectory" | "videoJobService"
   > &
   Pick<HarnessWiring, "completeRepoLesson"> &
-  Pick<CodeRuntimeWiring, "routeCodeService" | "codeService"> &
+  Pick<CodeRuntimeWiring, "routeCodeService" | "codeService" | "codeOperationRuntime"> &
   Pick<CodeWiring, "roots"> &
-  Pick<WorkWiring, "workThreadService" | "workTurnService"> &
+  Pick<WorkWiring, "workThreadService" | "workTurnService" | "canOpenWorkOrCodeThread"> &
   Readonly<{
     localSpeechEngine: AppleSpeechEngine;
     workThreadProjection: WorkThreadProjection;
@@ -388,6 +388,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
   const codeFiles = new CodeFilePreviews({
     hostId: previewHostId,
     uuid: randomUUID,
+    withOfficeSave: deps.codeOperationRuntime?.withOfficeSave,
     async resolve(windowId, request) {
       const project = persistence.readProject(request.projectId);
       if (
@@ -421,6 +422,12 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       artifacts: workArtifactProjection,
       readThread: (id) => workThreadProjection.read(id),
       runningAccess: (id) => deps.workTurnService.runningTurnAccess(id),
+      effectiveCode: (windowId, thread) => {
+        if (!deps.canOpenWorkOrCodeThread(windowId, "code", thread.id)) return;
+        const session = deps.codeSessionAuthority.effectiveThread(windowId, thread);
+        return (deps.codeOperationRuntime?.threadWithActiveTurnPosture?.(session) ?? session)
+          .executionPolicy;
+      },
     }),
     hostId: previewHostId,
     budget: {

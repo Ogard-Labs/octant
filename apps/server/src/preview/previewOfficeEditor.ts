@@ -6,6 +6,7 @@ import {
   type PreviewTextRequest,
 } from "@octant/contracts/previews";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
+import type { CodeOfficeEdit } from "./codeFilePreviews";
 import { readConfinedWorkFile } from "../work/workConfinedRead";
 import { liveWorkFilesystem as filesystem, type WorkFileStat } from "../work/workFilesystemPort";
 import { getWorkFormatAdapter } from "../work/workFormatAdapter";
@@ -23,6 +24,7 @@ interface OfficeEditInput {
   readonly path: string;
   readonly root: string;
   readonly relativePath: string;
+  readonly code?: CodeOfficeEdit & { readonly bytes: Buffer };
   readonly scope: () => string | undefined;
   readonly current: () => Promise<boolean>;
 }
@@ -46,11 +48,23 @@ export async function editPreviewOffice(input: OfficeEditInput): Promise<Preview
       const current = () =>
         input.scope() === scope && physicalDirectoryIdentity(root) === directory;
       if (!current()) return { kind: "unauthorized" };
-      return await editCurrent(
-        input,
-        JSON.stringify([scope, root, directory, relativePath, input.request.target]),
-        current,
-      );
+      const binding = JSON.stringify([scope, root, directory, relativePath, input.request.target]);
+      const code = input.code;
+      if (input.request.change && code) {
+        // Wait for the file queue and any managed receipt before taking
+        // the checkout. The last step never waits for another overwrite.
+        const managed = code.checkout.kind === "managed-worktree";
+        const save = () =>
+          code.withCheckout(async (): Promise<PreviewTextReply> => {
+            if (!current()) return { kind: "unauthorized" };
+            if (managed && (!(await input.current()) || !(await code.revalidate()) || !current()))
+              return { kind: "unauthorized" };
+            return editCurrent(input, binding, current);
+          });
+        const result = managed ? await code.publication?.withReceipt?.(save) : await save();
+        return result ?? { kind: "unavailable" };
+      }
+      return await editCurrent(input, binding, current);
     } finally {
       next.resolve();
       if (operations.get(path) === next.promise) operations.delete(path);
@@ -83,15 +97,25 @@ async function editCurrent(
   if (!stat.isFile || stat.links !== 1 || stat.changedAt === undefined)
     return { kind: "unsupported" };
   if (stat.size > MAX_PREVIEW_EDITOR_BYTES) return { kind: "too-large" };
-  const source = await readConfinedWorkFile({
-    filesystem,
-    canonicalPath: path,
-    expected: stat,
-    unchangedSince: stat.changedAt,
-    maximumBytes: MAX_PREVIEW_EDITOR_BYTES,
-  });
+  const source =
+    input.code?.bytes ??
+    (await readConfinedWorkFile({
+      filesystem,
+      canonicalPath: path,
+      expected: stat,
+      unchangedSince: stat.changedAt,
+      maximumBytes: MAX_PREVIEW_EDITOR_BYTES,
+    }));
   if (!source) return { kind: "conflict" };
-  if (!(await input.current()) || !current()) return { kind: "unauthorized" };
+  // The Code read may predate another window's queued save. Require the
+  // desktop helper to see the very same file and bytes after that wait.
+  const inspected = await input.code?.inspect();
+  if (input.code && !inspected) return { kind: "unavailable" };
+  const authorized = async () =>
+    (await input.current()) &&
+    current() &&
+    (!input.code || ((await input.code.revalidate()) && current()));
+  if (!(await authorized())) return { kind: "unauthorized" };
 
   function version(file: WorkFileStat, bytes: Uint8Array) {
     // The editor uses the package digest to match the selection to its
@@ -103,6 +127,12 @@ async function editCurrent(
     return { fileKey, revision };
   }
   const baseline = version(stat, source);
+  const matches = (file: NonNullable<typeof inspected>) =>
+    file.identity.device === stat.device &&
+    file.identity.inode === stat.inode &&
+    file.byteLength === stat.size &&
+    file.digest === baseline.fileKey;
+  if (inspected && !matches(inspected)) return { kind: "conflict" };
   const { change } = request;
   if (change && change.revision !== baseline.revision) return { kind: "conflict" };
   if (change && Buffer.byteLength(change.text) > MAX_PREVIEW_EDITOR_BYTES)
@@ -137,17 +167,30 @@ async function editCurrent(
       return { kind: "unsupported" };
   }
   let installed: WorkFileStat | undefined;
+  let refusal: "unauthorized" | "conflict" | undefined;
+  const code = input.code;
   const outcome = await officeSave({
     filesystem,
     path,
     change: { kind: "replace", source: { path, identity: stat, bytes: source }, bytes },
     isCurrent: current,
+    ...(code && {
+      authorizePublication: async () => {
+        const latest = await code.inspect();
+        if (!latest || !(await authorized())) refusal = "unauthorized";
+        else if (!matches(latest)) refusal = "conflict";
+        else if (code.checkout.kind !== "plain-folder" && !(await code.publication?.confirm()))
+          refusal = "unauthorized";
+        return !refusal;
+      },
+    }),
     signal: undefined,
     saved: (file) => {
       installed = file;
     },
   }).persist();
   if (!current()) return { kind: "unauthorized" };
+  if (refusal) return { kind: refusal };
   if (outcome === "stale") return { kind: "conflict" };
   if (outcome !== true || !installed) return { kind: "failed" };
   return { kind: "saved", ...version(installed, bytes), text };

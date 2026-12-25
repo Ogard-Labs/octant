@@ -8,7 +8,11 @@ import {
   CodeClientSnapshotRequiredError,
   type CodeClient,
 } from "@octant/client-runtime/code-client";
-import { decodeUtcTimestamp, type CodeOperationCommand } from "@octant/contracts";
+import {
+  decodeCodeRelativePath,
+  decodeUtcTimestamp,
+  type CodeOperationCommand,
+} from "@octant/contracts";
 import type {
   CodeBootstrap,
   CodeCommand,
@@ -23,7 +27,8 @@ import type {
 } from "@octant/contracts";
 import { foldCodeTurnUsage } from "@octant/domain";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   forgetTypedComposerText,
@@ -38,6 +43,10 @@ import {
 import { createComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
 import { sendLineNotesAsFollowUp } from "../dockModules/ReviewModule";
 import { resumeStoppedPromptNow } from "./resumeStoppedPrompt";
+import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
+import DocumentModule from "../dockModules/DocumentModule";
+import { DocumentComposerProvider, DocumentPaneActive } from "../preview/documentComposer";
+import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 
 const now = "2026-07-21T12:00:00.000Z";
 const ids = {
@@ -598,6 +607,101 @@ describe("useCodeController", () => {
     expect(result.current.activeView).toBe(firstView);
     unmount();
   });
+
+  it.each(["gap", "ended"])(
+    "holds a dirty Office edit through an idle Code stream %s until the transcript recovers",
+    async (reason) => {
+      const user = userEvent.setup();
+      const drop = Promise.withResolvers<void>();
+      const recovered = Promise.withResolvers<CodeThreadView>();
+      const transcript = Promise.withResolvers<CodeConversationPage>();
+      const empty = await fakeClient().conversation(
+        ids.thread,
+        0,
+        50,
+        new AbortController().signal,
+      );
+      const client = fakeClient({
+        subscribe: vi.fn(async function* () {
+          await drop.promise;
+          if (reason === "gap") throw new CodeClientSnapshotRequiredError(ids.thread, 1, 3);
+          yield* [];
+        }),
+        thread: vi.fn().mockResolvedValueOnce(view(1)).mockReturnValue(recovered.promise),
+        conversation: vi.fn().mockResolvedValueOnce(empty).mockReturnValue(transcript.promise),
+      });
+      function Pane() {
+        const controller = useCodeController({
+          activeThreadId: ids.thread,
+          client,
+          reconnectDelayMs: 60_000,
+        });
+        return <CodeThreadWorkspace controller={controller} threadId={ids.thread} />;
+      }
+      const base = buildManifest({
+        kind: "document",
+        displayName: "Draft.docx",
+        bounds: { blocks: 1 },
+      });
+      const target = { ...base.target, projectId: ids.project, boundCodeThreadId: ids.thread };
+      const manifest = { ...base, target };
+      const chunk = buildChunk({
+        kind: "document",
+        sequence: 0,
+        descriptor: { kind: "document", blockIndex: 0 },
+        payload: { kind: "document", text: "Draft" },
+        isFinal: true,
+      });
+      const text = vi.fn().mockResolvedValue({
+        kind: "ready",
+        text: "Draft",
+        fileKey: manifest.sourceVersion.contentSha256,
+        revision: "1".repeat(64),
+      });
+      render(
+        <DocumentComposerProvider scope="checkout">
+          <DocumentPaneActive value={true}>
+            <Pane />
+          </DocumentPaneActive>
+          <DocumentModule
+            subject={{
+              mode: "code",
+              projectId: ids.project,
+              threadId: ids.thread,
+              checkoutId: checkout().id,
+            }}
+            localDocuments={[
+              { target, origin: "Local", checkoutPath: decodeCodeRelativePath(target.displayName) },
+            ]}
+            previewClient={{
+              open: vi.fn().mockResolvedValue({ kind: "limited-fidelity", manifest }),
+              readChunks: vi.fn().mockResolvedValue({ kind: "chunks", chunks: [chunk] }),
+              cancel: vi.fn(),
+              refresh: vi.fn(),
+              handoff: vi.fn(),
+              text,
+            }}
+            onOpenFile={vi.fn()}
+          />
+        </DocumentComposerProvider>,
+      );
+      await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+      const draft = await screen.findByRole("textbox", { name: "Proposed change" });
+      await user.type(draft, " pending");
+      const save = () => screen.getByRole("button", { name: "Save" });
+      expect(save()).toBeEnabled();
+      await act(async () => drop.resolve());
+      expect(save()).toBeDisabled();
+      await act(async () => recovered.resolve(view(3)));
+      expect(client.conversation).toHaveBeenCalledTimes(2);
+      expect(save()).toBeDisabled();
+      await user.keyboard("{Control>}{Enter}{/Control}");
+      expect(text).toHaveBeenCalledTimes(1);
+      await act(async () => transcript.resolve(empty));
+      await waitFor(() => expect(save()).toBeEnabled());
+      expect(draft).toHaveValue("Draft pending");
+    },
+  );
 
   it("recovers a replay gap from a snapshot without dropping the pending draft", async () => {
     const gap = deferred<void>();

@@ -1296,6 +1296,12 @@ this same destructive-operation gate, own-turn refusal and root writer hold.
 It reverses only the selected patch; it never substitutes whole-file discard.
 No command here reaches commit revert.
 
+[Saving an Office file in Code](workspace.md#editing-local-office-files)
+and merging a local run back into the Project take the same overwrite hold
+on the destination checkout. Refuse either operation if another overwrite
+holds that root. Even a clean Git observation can miss a save that is about
+to replace a file. The run's separate source worktree stays available.
+
 Current Review can select exact text hunks from **Index → Working tree** for
 stage or reversal, or **HEAD → Index** for unstage. A combined HEAD-to-working-tree
 view is not an unstaged comparison. The host retains the canonical comparison,
@@ -1475,7 +1481,8 @@ temporary tree IDs. An unavailable Git answer never counts as a clean result.
   `/proc/self/fd/N`; a macOS listing resolves the path once more, so every name
   it yields is re-resolved and a name present in both the root and the
   swapped-in folder is the remaining residual there. General reads allow hard
-  links. [Work Office saves](workspace.md#legacy-work-office-revisions) require
+  links. [Local Office edits](workspace.md#editing-local-office-files) and
+  [Work Office revisions](workspace.md#legacy-work-office-revisions) require
   a single-link source and use guarded publication in the proved directory.
   On Linux a top-level exclusive create that loses the race can leave
   one empty file at the swapped-in location; it never receives bytes.

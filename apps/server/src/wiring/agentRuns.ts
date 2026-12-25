@@ -797,7 +797,9 @@ function outsideContentGatesHelpers(
  */
 export function helpersFollowModelRoles(input: {
   readonly persistence: Pick<PersistenceService, "readCodeThread">;
-  readonly workThreadProjection: Pick<WorkThreadProjection, "read">;
+  readonly workThreadProjection: Pick<WorkThreadProjection, "read"> & {
+    readonly projectConversationId?: WorkThreadProjection["projectConversationId"];
+  };
   readonly workCoordinatorProjection: Pick<
     AgentRunsDependencies["workCoordinatorProjection"],
     "readDesignation"
@@ -818,6 +820,8 @@ export function helpersFollowModelRoles(input: {
           if (thread === undefined) return false;
           return (
             thread.coordinatorThreadId !== undefined ||
+            (thread.lifecycle === "active" &&
+              input.workThreadProjection.projectConversationId?.(thread.projectId) === thread.id) ||
             readsAsWorkCoordinator({
               thread,
               designation: input.workCoordinatorProjection.readDesignation(thread.projectId),
@@ -1380,10 +1384,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           const coordinatorPlan =
             forComposer &&
             strict &&
-            readsAsWorkCoordinator({
-              thread,
-              designation: deps.workCoordinatorProjection.readDesignation(thread.projectId),
-            });
+            ((thread.coordinatorThreadId === undefined &&
+              workThreadProjection.projectConversationId(thread.projectId) === thread.id) ||
+              readsAsWorkCoordinator({
+                thread,
+                designation: deps.workCoordinatorProjection.readDesignation(thread.projectId),
+              }));
           return {
             toolConstraints: [],
             inPlan: coordinatorPlan || (runningWorkTurnAccess(id) ?? thread.access) === "plan",

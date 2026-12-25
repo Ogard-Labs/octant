@@ -163,7 +163,12 @@ export async function startConnectService(
 export function pairingKey() {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const der = publicKey.export({ format: "der", type: "spki" });
+  const algorithm = { name: "ECDSA", namedCurve: "P-256" };
   return {
+    asCryptoKeyPair: () => ({
+      publicKey: publicKey.toCryptoKey(algorithm, true, ["verify"]),
+      privateKey: privateKey.toCryptoKey(algorithm, false, ["sign"]),
+    }),
     pem: String(publicKey.export({ format: "pem", type: "spki" })).trim(),
     spki: der.toString("base64url"),
     fingerprint: createHash("sha256").update(der).digest("hex"),

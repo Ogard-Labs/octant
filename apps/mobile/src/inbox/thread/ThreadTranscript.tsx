@@ -1,5 +1,6 @@
 import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
 import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
+import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
 import {
   Fragment,
   memo,
@@ -56,6 +57,7 @@ import {
   type MobileTranscriptHandoffEntry,
 } from "../../ui/transcriptHandoffPresentation";
 import { MessageActionsDisabledContext } from "../../ui/MessageActionsDisabledContext";
+import { ThreadLinksContext, type ThreadLinks } from "../../ui/threadLinks";
 import type { MessageActionItem } from "../../ui/MessageActions";
 import { messageTime } from "../../ui/turnTime";
 import {
@@ -75,7 +77,7 @@ import {
   workTurnOutcome,
 } from "./turnOutcome";
 import { TurnNote, TurnNotices, TurnOutcomeLine } from "./TurnNotes";
-import { DeliveredMessage } from "./DeliveredMessage";
+import { AgentMessage, DeliveredMessage } from "./DeliveredMessage";
 import { placeAttachments } from "./attachmentPlacement";
 import { chatTranscriptMessages } from "./chatTranscriptMessages";
 import { SentAttachments, type SentAttachment, type SentAttachmentSource } from "./SentAttachments";
@@ -100,6 +102,8 @@ export interface ThreadTranscriptProps {
   readonly onOpenReview?: (() => void) | undefined;
   /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
   readonly onOpenCitedFile?: ((path: string) => void) | undefined;
+  /** The threads a reply's links and a message's sender are named and opened by. */
+  readonly threadLinks?: ThreadLinks | undefined;
   /** A held transcript exposes no message actions, including local copy and speech. */
   readonly awaitingLiveRead?: boolean;
   readonly allowProductMutations: boolean;
@@ -288,7 +292,8 @@ function SentWithTurn(props: {
 }
 
 /**
- * The person's message that opened a turn. A follow-up sends its own at the
+ * The message that opened a turn: the person's, or another thread's agent's,
+ * which stands under the thread it came from. A follow-up sends its own at the
  * time the person set, which stays their message, said to be scheduled and
  * without the heading the computer wrote over it for the agent.
  */
@@ -297,6 +302,9 @@ function PersonMessage(
 ) {
   const { shared, body, ...bubble } = props;
   const { colors } = useTheme();
+  const fromThread = parseAgentThreadMessage(body);
+  if (fromThread !== undefined)
+    return <AgentMessage message={fromThread} testID={props.testID ?? "mobile-agent-message"} />;
   const scheduled = parseAutomationFollowUpTurnPrompt(body);
   const message = (
     <MessageBubble
@@ -321,9 +329,10 @@ function PersonMessage(
 }
 
 /**
- * The person's messages the runtime took into a turn while it ran. The agent
- * read them mid-turn rather than in a turn of their own, so they sit inside
- * that turn, after its reply, and say so, as on the desktop.
+ * The messages the runtime took into a turn while it ran: the person's, or
+ * another thread's agent's. The agent read them mid-turn rather than in a turn
+ * of their own, so they sit inside that turn, after its reply, and say so, as
+ * on the desktop.
  */
 function SteeredMessages(props: {
   readonly steered: WorkTurnState["steeredMessages"];
@@ -336,6 +345,16 @@ function SteeredMessages(props: {
     const heading =
       entry.sentBy === "peer-agent" ? MOBILE_COPY.steeredByAgent : MOBILE_COPY.steeredMessage;
     const time = messageTime(entry.steeredAt, new Date());
+    const fromThread = parseAgentThreadMessage(entry.body);
+    if (fromThread !== undefined)
+      return (
+        <AgentMessage
+          key={entry.messageId}
+          message={fromThread}
+          note={time === "" ? heading : `${heading} · ${time}`}
+          testID={`${props.testID}-${entry.messageId}`}
+        />
+      );
     return (
       // No accessibilityLabel: on a View it would replace the message's own text
       // for a screen reader, and the visible heading already says how it was sent.
@@ -1181,6 +1200,7 @@ export function useThreadTranscriptRows(
           .find((turn) => String(turn.id) === focusTurnId)
           ?.userMessageRef.contentId.toString());
   const { awaitingLiveRead = false, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
+  const { threadLinks } = props;
   const { activeAttempt, retryableAttempt } = chat;
   const canRetry = !awaitingLiveRead && props.allowProductMutations && activeAttempt === undefined;
   const { agentLabels } = props;
@@ -1232,7 +1252,11 @@ export function useThreadTranscriptRows(
         focused,
         node: (
           <MessageActionsDisabledContext.Provider value={awaitingLiveRead}>
-            {node}
+            {threadLinks === undefined ? (
+              node
+            ) : (
+              <ThreadLinksContext.Provider value={threadLinks}>{node}</ThreadLinksContext.Provider>
+            )}
           </MessageActionsDisabledContext.Provider>
         ),
         ...(mark === undefined ? {} : { mark }),
@@ -1571,6 +1595,7 @@ export function useThreadTranscriptRows(
     view,
     workHandoffs,
     workTurns,
+    threadLinks,
   ]);
 }
 

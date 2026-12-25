@@ -15,6 +15,7 @@ import {
   MAX_PEER_THREAD_ACT_BODY_BYTES,
   ReplayCursor,
   SIBLING_THREAD_EVENT_NAMES,
+  SIBLING_THREADS_TOOL_NAME,
   SIBLING_THREAD_OBSERVATION_AGGREGATE,
   THREAD_MEMBER_ACTIONS_AGGREGATE,
   UtcTimestamp,
@@ -39,6 +40,7 @@ import { readThreadExternalContentTaint } from "../context/externalContentTaintP
 import { Journal } from "../persistence/journal";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import {
+  createThreadsTools,
   SiblingThreadsService,
   type SiblingThreadSource,
 } from "../siblingThreads/siblingThreadTools";
@@ -3172,6 +3174,59 @@ describe("the act route through the receiving computer's real thread-actions hos
     );
     expect(strictSend).toMatchObject({ status: 200, body: { isError: true } });
     expect(calls.at(-1)?.input.strict).toBe(true);
+  });
+
+  it("lets an agent take over a thread here in the order its help gives, by the reference this computer's list gave it", async () => {
+    const { spokeA, spokeB, calls } = await actingPair();
+    const { service, source } = makeAskerService(spokeA);
+    const tools = createThreadsTools({
+      mode: "code",
+      windowId: decodeWindowId(randomUUID()),
+      service,
+      source,
+      callerThreadId: String(callerThreadId),
+      toolConstraints: [],
+      profileDisplayName: "Lead",
+      lifecycle: {} as never,
+      messaging: {} as never,
+      strict: () => false,
+      callerAccess: () => "full-access",
+    });
+    const call = async (input: Record<string, unknown>) => {
+      const { result, isError } = await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify(input),
+      });
+      expect(isError, JSON.stringify(result)).toBe(false);
+      return result;
+    };
+    expect(JSON.stringify(await call({ operation: "help" }))).toContain(
+      "For a thread on another computer",
+    );
+    const { members } = unframe(await call({ operation: "list" })) as {
+      readonly members: ReadonlyArray<{ readonly memberId: string; readonly mayDo?: unknown }>;
+    };
+    const there = members.find((member) => member.memberId === spokeB.hostId);
+    expect(there?.mayDo).toMatchObject({
+      threadActions: { fullAccess: [String(grantedProjectId)] },
+    });
+    const { threads } = unframe(await call({ operation: "list", member: spokeB.hostId })) as {
+      readonly threads: ReadonlyArray<{ readonly reference: string; readonly branch?: string }>;
+    };
+    const row = threads.find(({ reference }) => reference.startsWith(String(remoteThreadId)));
+    expect(row?.branch).toBe("feat/remote");
+    const reference = row?.reference;
+    expect(JSON.stringify(await call({ operation: "read", reference }))).toContain("CI check #7");
+    const message = "I take this over. Commit, push your branch and name it.";
+    await call({ operation: "send", reference, message, mode: "steer" });
+    await call({ operation: "wait", reference });
+    await call({ operation: "read", reference });
+    await call({ operation: "organize", reference, action: "settle" });
+    const local = `${String(remoteThreadId)}@${String(grantedProjectId)}`;
+    expect(calls).toMatchObject([
+      { method: "sendDirect", input: { reference: local, message, mode: "steer" } },
+      { method: "organize", input: { reference: local, action: "settle" } },
+    ]);
   });
 
   it("answers with a reference that names this computer, so the agent's next action with it reaches the same thread here", async () => {

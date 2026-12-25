@@ -41,7 +41,8 @@ export interface ThreadReferenceChipProps {
   /**
    * `chip` stands in a prompt as one unit; `reference` is the shared reference
    * in reading text, such as a sent message; `link` is the bare name in a
-   * sentence, and the name alone for a thread this window does not list.
+   * sentence, and the name alone for a thread this window does not list, here
+   * or from another of the person's computers.
    */
   readonly look?: "chip" | "reference" | "link";
 }
@@ -68,16 +69,25 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
   const [open, setOpen] = useState(false);
   const unavailable = props.unavailableReason;
   const reference = unavailable === undefined ? references.find(props.threadId) : undefined;
-  if (props.look === "link" && reference === undefined) return <>{props.title}</>;
+  const elsewhere =
+    unavailable === undefined && reference === undefined
+      ? references.findElsewhere(props.threadId)
+      : undefined;
+  if (props.look === "link" && reference === undefined && elsewhere === undefined)
+    return <>{props.title}</>;
+  const fallback =
+    elsewhere === undefined
+      ? props.fallback
+      : { mode: elsewhere.mode, placement: elsewhere.computer };
   const state = liveState(reference);
   const place =
     unavailable !== undefined
       ? undefined
       : reference !== undefined
         ? [threadModeLabel(reference.mode), reference.projectName]
-        : props.fallback === undefined
+        : fallback === undefined
           ? undefined
-          : [threadModeLabel(props.fallback.mode), props.fallback.placement];
+          : [threadModeLabel(fallback.mode), fallback.placement];
   const label = [
     `Thread: ${props.title}`,
     ...(unavailable === undefined ? [] : [`Unavailable: ${unavailable}`]),
@@ -92,6 +102,9 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
     ...(reference === undefined || openThread === undefined
       ? []
       : [{ label: "Open thread", onSelect: () => openThread(reference) }]),
+    ...(elsewhere?.open === undefined
+      ? []
+      : [{ label: `Open on ${elsewhere.computer}`, onSelect: elsewhere.open }]),
     ...(props.actions ?? []),
   ];
   const look = props.look ?? "chip";
@@ -161,9 +174,9 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
         <ThreadRowInfoCard
           actions={NO_ROW_ACTIONS}
           projectName={
-            props.fallback === undefined
+            fallback === undefined
               ? undefined
-              : `${threadModeLabel(props.fallback.mode)} · ${props.fallback.placement}`
+              : `${threadModeLabel(fallback.mode)} · ${fallback.placement}`
           }
           thread={{ threadId: props.threadId, title: props.title }}
         />

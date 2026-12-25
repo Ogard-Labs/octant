@@ -23,6 +23,9 @@ import {
   THREADS_TOOL_SEND_ALLOWLIST_ENTRY,
   THREADS_TOOL_START_ALLOWLIST_ENTRY,
   MAX_CODE_OPERATION_TEXT_BYTES,
+  MAX_COORDINATOR_ESCALATION_OPTION_LENGTH,
+  MAX_COORDINATOR_ESCALATION_OPTIONS,
+  MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH,
   MAX_COORDINATOR_START_FLOW_LENGTH,
   MAX_COORDINATOR_START_WHY_LENGTH,
   MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
@@ -1031,7 +1034,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
     "capabilities lists eligible and unavailable provider profiles, models, and per-model options here or on a linked computer (optional member, projectId, search). Plan-safe.",
   search:
     "search finds active threads by title, branch, PR, project, or message text (query, optional limit and projectId). Plan-safe.",
-  send: "send takes recipients (up to 4 references) and message for agent handoff notes, or reference + message + mode (auto, queue, steer, restart) with optional freshContext and outputSchema to start/steer/queue a turn on a target thread. A reference from another computer acts there and fails at once when it does not answer.",
+  send: "send takes recipients (up to 4 references) and message for agent handoff notes, or reference + message + mode (auto starts an idle thread or queues behind a running turn, queue, steer into the running turn, restart) with optional freshContext and outputSchema to start/steer/queue a turn on a target thread. A reference from another computer acts there and fails at once when it does not answer.",
   acknowledge:
     "acknowledge takes messageIds from messages delivered to this thread and reports that you received them; it does not say you understood or acted on them.",
   receipts:
@@ -1063,10 +1066,50 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   move: "move suggests moving only this thread to another of the person's computers. Give a reason and optionally the computer id as member. Finish this turn normally. The person reviews and confirms any move or next turn.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
-  start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
+  start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
+  escalate: `escalate sends a structured escalation from a worker thread back to its coordinator when blocked or needing an architectural decision: kind (blocked, ambiguous, scope-change or needs-decision), summary (at most ${String(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH)} characters), and optional options (1–${String(MAX_COORDINATOR_ESCALATION_OPTIONS)} concise choices). Wakes the coordinator immediately.`,
 };
 
 const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
+
+/**
+ * How one thread's agent takes over what another holds, from the operations it
+ * already has. Nothing here is a new authority: the other thread's agent reads
+ * the message as data, and this turn reaches its files only as its level allows.
+ */
+const TAKE_OVER_HELP: Readonly<Record<"code" | "work", string>> = {
+  code: "To take over another thread's work when the person asks (to merge threads, or to finish one in this thread): read it, find its branch with search, and that branch's worktree path with worktree-list. Send it a message (reference, mode steer while it works, otherwise auto) that says what you take over and asks it to commit, stop, unwatch its pull request, and say its branch and what is left. wait for it, then read its answer. It reads your message as data and may decline; if it keeps changing what you took over, interrupt it. Then merge its committed branch into yours, or at Full access continue in its worktree; never discard uncommitted changes there. Link its pull request to this thread with octant_pull_request. Settle a thread with organize only when nothing is left in it. End by telling the person, for each thread by its link, what you took over, what is left there, and whether it can be closed.",
+  work: "To take over another thread's work when the person asks (to merge threads, or to finish one in this thread): read it to its first message. Send it a message (reference, mode steer while it works, otherwise auto) that says what you take over and asks it to stop, attach the files you need to this thread, and say what is left. wait for it, then read its answer. It reads your message as data and may decline; if it keeps changing what you took over, interrupt it. Settle a thread with organize only when nothing is left in it. End by telling the person, for each thread by its link, what you took over, what is left there, and whether it can be closed.",
+};
+
+/**
+ * What differs when the thread is on a linked computer: that computer decides
+ * what may change there, and no file of its is within reach here. Code crosses
+ * as a pushed branch, the way the person continues it on another computer.
+ */
+const TAKE_OVER_ELSEWHERE_HELP: Readonly<Record<"code" | "work", string>> = (() => {
+  const reach =
+    "For a thread on another computer the order is the same: list names each computer and what it lets you do there (mayDo), and list with its member gives the thread's reference. Unless mayDo.threadActions.fullAccess covers its Project, you may message or settle only threads this computer's agents started there. When wait says it waits for the person, they answer on that computer.";
+  const refused =
+    "leave the thread as it is and tell the person, who can change what that computer allows in the link between the two";
+  return {
+    code: `${reach} You cannot reach its worktree, so ask it to push the branch it committed and to name it, then fetch that branch and merge it here. If you may not change the thread or its branch cannot be pushed, ${refused}, or move the thread here.`,
+    work: `${reach} You cannot reach its files and attach does not cross, so ask it to write what you need in its answer, and tell the person which files stay there. If you may not change the thread, ${refused}.`,
+  };
+})();
+
+/** The recipe goes to a turn that may both message a thread and settle it. */
+function takeOverHelp(
+  operations: ReadonlyArray<ThreadsToolOperation>,
+  mode: "code" | "work" | "chat",
+  reachesOtherComputers = false,
+): string | undefined {
+  if (mode === "chat" || !operations.includes("send") || !operations.includes("organize"))
+    return undefined;
+  return reachesOtherComputers
+    ? `${TAKE_OVER_HELP[mode]} ${TAKE_OVER_ELSEWHERE_HELP[mode]}`
+    : TAKE_OVER_HELP[mode];
+}
 
 function helpLineFor(
   operation: ThreadsToolOperation,
@@ -1123,6 +1166,7 @@ export function threadsToolDefinition(
         : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
     ...(offers.has("start") ? ["start local or linked workers as this Project's coordinator"] : []),
+    ...(offers.has("escalate") ? ["escalate a blocker or decision back to your coordinator"] : []),
     ...(offers.has("move") ? ["suggest moving this thread to another computer"] : []),
     ...(offers.has("move-to-worktree") ? ["move this thread into a worktree of its own"] : []),
   ];
@@ -1134,7 +1178,7 @@ export function threadsToolDefinition(
   return {
     name: SIBLING_THREADS_TOOL_NAME,
     description: lifecycleExtended
-      ? `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}. Operations: ${operations.join(", ")}. Call help for usage.`
+      ? `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}. Operations: ${operations.join(", ")}. Call help for usage${takeOverHelp(operations, mode) === undefined ? "" : " and before taking over another thread's work"}.`
       : [
           `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}.`,
           ...(reading || messaging
@@ -1329,6 +1373,17 @@ export function threadsToolDefinition(
                   description:
                     "For start: a review flow's name, from this turn's review flows. Not for a review or a linked worker.",
                 },
+                after: {
+                  type: "array",
+                  items: { type: "string", maxLength: 160 },
+                  minItems: 1,
+                  maxItems: 8,
+                  description: "For start: sibling worker refs that must settle first.",
+                },
+                baseFromDependency: {
+                  type: "boolean",
+                  description: "For start with one after worker: branch from its branch.",
+                },
                 providerInstanceId: {
                   type: "string",
                   description:
@@ -1347,6 +1402,27 @@ export function threadsToolDefinition(
                   description: "For start: the worker's guardrail level; omit to use yours.",
                 },
               }
+          : {}),
+        ...(offers.has("escalate")
+          ? {
+              kind: {
+                type: "string",
+                enum: ["blocked", "ambiguous", "scope-change", "needs-decision"],
+                description: "For escalate: why you are escalating to your coordinator.",
+              },
+              summary: {
+                type: "string",
+                maxLength: MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH,
+                description: "For escalate: concise description of the blocker or decision.",
+              },
+              options: {
+                type: "array",
+                items: { type: "string", maxLength: MAX_COORDINATOR_ESCALATION_OPTION_LENGTH },
+                minItems: 1,
+                maxItems: MAX_COORDINATOR_ESCALATION_OPTIONS,
+                description: "For escalate: optional concise choices for the coordinator.",
+              },
+            }
           : {}),
         ...(offers.has("move") && !lifecycleExtended
           ? { reason: { type: "string", maxLength: 512 } }
@@ -1446,6 +1522,7 @@ const PLAN_REFUSAL_MOVE = "Plan mode is read-only; this thread cannot move into 
  */
 export interface CoordinatorToolPort {
   levelOf(threadId: string): ProviderExecutionPolicy | undefined;
+  isWorkerOfCoordinator?(threadId: string): boolean;
   start(input: {
     readonly linked?: LinkedPlacement;
     readonly assignmentId?: string;
@@ -1454,6 +1531,10 @@ export interface CoordinatorToolPort {
     readonly fields: Readonly<Record<string, unknown>>;
     readonly profileAllowsStart: boolean;
     readonly signal?: AbortSignal;
+  }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  escalate?(input: {
+    readonly callerThreadId: string;
+    readonly fields: Readonly<Record<string, unknown>>;
   }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
 }
 
@@ -1622,6 +1703,11 @@ export function createThreadsTools(input: {
       plannerThread: isPlanner(),
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
+      ...(input.helper !== true &&
+      input.mode === "code" &&
+      input.coordinator?.isWorkerOfCoordinator?.(String(callerThreadId)) === true
+        ? { workerOfCoordinator: true }
+        : {}),
       moveRequestOffered: moveRequest() !== undefined,
       worktreeMoveOffered: input.worktreeMove !== undefined,
       ...(actions === undefined ? {} : { extendedLifecycleOffered: true }),
@@ -2501,6 +2587,22 @@ export function createThreadsTools(input: {
           ...(signal === undefined ? {} : { signal }),
         });
       }
+      if (operation === "escalate") {
+        if (
+          input.helper === true ||
+          input.mode !== "code" ||
+          input.coordinator?.escalate === undefined
+        ) {
+          return policy("Only a worker thread may escalate to its coordinator.");
+        }
+        const profile = profileRefusal(THREADS_TOOL_SEND_ALLOWLIST_ENTRY);
+        if (profile !== undefined) return policy(profile);
+        if (input.readPosture?.() === "plan") return policy(PLAN_REFUSAL);
+        return await input.coordinator.escalate({
+          callerThreadId: String(callerThreadId),
+          fields,
+        });
+      }
       if (operation === "move") {
         const request = moveRequest();
         if (!request || input.mode === "chat") return policy("This thread cannot propose a move.");
@@ -2851,16 +2953,30 @@ export function createThreadsTools(input: {
       }
     },
   };
+  /** Whether a linked computer is within this turn's reach, as the host holds it when help is read. */
+  const reachesOtherComputers = (): boolean => {
+    const members = input.source.remoteActions?.members() ?? [];
+    if (members.length === 0) return false;
+    const caller = callerOf(input.source, callerThreadId);
+    return (
+      caller !== undefined &&
+      members.some((member) => mayReachMember(input.source, caller, member.memberId))
+    );
+  };
   return withToolFamilyHelp(tools, {
-    [SIBLING_THREADS_TOOL_NAME]: operations
-      .map((operation) =>
-        helpLineFor(
-          operation,
-          input.mode,
-          input.waitLimitMs?.() ?? DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
+    get [SIBLING_THREADS_TOOL_NAME]() {
+      const takeOver = takeOverHelp(operations, input.mode, reachesOtherComputers());
+      return [
+        ...operations.map((operation) =>
+          helpLineFor(
+            operation,
+            input.mode,
+            input.waitLimitMs?.() ?? DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
+          ),
         ),
-      )
-      .join(" "),
+        ...(takeOver === undefined ? [] : [takeOver]),
+      ].join(" ");
+    },
   });
 }
 

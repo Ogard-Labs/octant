@@ -2,6 +2,7 @@ import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-al
 import type { NewDeviceAlertList, NewDeviceAlertView } from "@octant/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /** Often enough that a device that just joined is seen while the person is still looking. */
@@ -40,6 +41,12 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
   const shown = (list?.alerts ?? []).filter(
     (alert) => props.kinds === undefined || props.kinds.includes(alert.kind),
   );
+  const display = useSettingsDisplay();
+  const deviceName = useNumberedNames(
+    shown.map(({ alertId }) => String(alertId)),
+    (number) => `New device ${number}`,
+  );
+  const nameOf = (alert: NewDeviceAlertView) => deviceName(String(alert.alertId), alert.name);
   if (list === undefined || shown.length === 0) return null;
 
   const act = async (action: () => Promise<unknown>) => {
@@ -58,16 +65,21 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
         <li className="setrow" key={alert.alertId}>
           <span className="setrow-label">
             {alert.kind === "hub-member"
-              ? `${alert.name} joined the hub`
-              : `${alert.name} paired with this computer`}
+              ? `${nameOf(alert)} joined the hub`
+              : `${nameOf(alert)} paired with this computer`}
           </span>
           <p className="setrow-hint">
-            {alert.privateAddress === undefined ? null : `${alert.privateAddress} · `}
+            {alert.privateAddress === undefined
+              ? null
+              : `${display.text(alert.privateAddress, "host")} · `}
             {alert.kind === "hub-member" ? alert.role : "paired device"} · device key{" "}
             <code className="oct-meta--mono">
-              {alert.kind === "hub-member"
-                ? alert.identityKeyFingerprint
-                : alert.deviceKeyFingerprint}
+              {display.text(
+                alert.kind === "hub-member"
+                  ? alert.identityKeyFingerprint
+                  : alert.deviceKeyFingerprint,
+                "secret",
+              )}
             </code>
             {list.removesHere
               ? ". If you did not add it, choose Remove."
@@ -77,7 +89,7 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
             <div className="setrow-control">
               {props.onRemoveDevice === undefined ? null : (
                 <OctantButton
-                  aria-label={`Remove ${alert.name} from this computer`}
+                  aria-label={`Remove ${nameOf(alert)} from this computer`}
                   disabled={busy}
                   onClick={() => {
                     const remove = props.onRemoveDevice;
@@ -91,7 +103,7 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
                 </OctantButton>
               )}
               <OctantButton
-                aria-label={`Dismiss ${alert.name}`}
+                aria-label={`Dismiss ${nameOf(alert)}`}
                 disabled={busy}
                 onClick={() => void act(() => client.dismiss(String(alert.alertId)))}
                 size="sm"

@@ -8,7 +8,7 @@ import {
   CreateManagedCodeThreadCommand,
   MAX_CODE_THREAD_TITLE_LENGTH,
 } from "./code";
-import { CoordinatorWorkerChoice } from "./coordinator";
+import { CoordinatorWorkerChoice, MAX_COORDINATOR_START_AFTER } from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ReviewFlowName } from "./reviewFlowNames";
@@ -124,6 +124,15 @@ const CodePlannerProposalFields = {
        * show it.
        */
       flow: Schema.optional(ReviewFlowName),
+      /** Earlier sibling workers of the same coordinator this start depends on. */
+      after: Schema.optional(
+        Schema.Array(CodeThreadId).check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
+        ),
+      ),
+      /** When true with one `after` worker, branch from that settled worker's branch. */
+      baseFromDependency: Schema.optional(Schema.Literal(true)),
     }),
   ),
   /** Host-authored admission; a draft cannot assert that creation did not start. */

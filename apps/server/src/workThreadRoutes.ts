@@ -665,7 +665,8 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         );
       }
       if (
-        (command.kind === "set-work-thread-coordinator-wake" ||
+        (command.kind === "open-work-project-conversation" ||
+          command.kind === "set-work-thread-coordinator-wake" ||
           (command.kind === "update-work-settings" &&
             (command.coordinatorStarting !== undefined ||
               command.coordinatorStartingByProject !== undefined ||

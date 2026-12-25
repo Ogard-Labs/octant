@@ -63,6 +63,7 @@ import {
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
 import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import { createPlaybookClient, type PlaybookClient } from "@octant/client-runtime/playbook-client";
 import {
   createFolderBrowseClient,
   type FolderBrowseClient,
@@ -306,6 +307,8 @@ export interface RemoteProductClients {
   readonly canvas: CanvasClient;
   readonly desktop?: DesktopPaneClient;
   readonly code: CodeClient;
+  /** Coordinator playbooks read and control over a paired host-person session. */
+  readonly playbooks?: Pick<PlaybookClient, "read" | "execute">;
   readonly harnessQuestions?: Pick<NativeHarnessClient, "session" | "answerQuestion">;
   /**
    * A Code thread's files, listed, searched and watched for the Files panel.
@@ -664,6 +667,7 @@ export function createRemoteProductClients(
       }),
     }),
     codeFileListing: createCodeFileListingClient(port),
+    playbooks: createPlaybookClient(port),
     appleToolchain: createAppleToolchainClient(port),
     codeOperationApprovals: createCodeOperationApprovalClient(port),
     desktop: createDesktopPaneClient(port),

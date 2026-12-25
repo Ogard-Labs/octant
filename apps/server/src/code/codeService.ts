@@ -892,6 +892,11 @@ export interface ManagedCodeThreadCreationPort {
 export interface CodeFileRootResolution {
   /** Host-only retained binding/physical proof; never a renderer assertion. */
   readonly current?: () => boolean;
+  /** Late checks for guarded replacements in the thread's own Git checkout. */
+  readonly publication?: {
+    readonly confirm: () => Promise<boolean>;
+    readonly withReceipt?: <T>(run: () => Promise<T>) => Promise<T | undefined>;
+  };
   readonly fileId: CodeFileId;
   readonly rootPath: string;
   readonly rootIdentity: FileIdentity;
@@ -1083,6 +1088,15 @@ export interface CodeServiceOptions {
   readonly turnAwaiting?: (threadId: string) => "approval" | "user-input" | undefined;
   readonly projectReportPage?: import("./projectReports").ProjectReportReader["projectReportPage"];
   readonly projectReportActivity?: import("./projectReports").ProjectReportReader["projectReportActivity"];
+  /** Cached host-fact diff statistics attached to Project report rows. */
+  readonly readReportEvidence?: (workerIds: ReadonlyArray<CodeThreadId>) => ReadonlyMap<
+    string,
+    {
+      readonly changedFiles?: number;
+      readonly insertions?: number;
+      readonly deletions?: number;
+    }
+  >;
   /** Reads the thread's latest finished receipt so Done attaches fresh proof. */
   readonly readLatestFinishedReceipt?: (threadId: string) => ThreadFinishedReceipt | undefined;
   /** The person's Settings choice to put a thread away once it is done; absent is off. */
@@ -1138,7 +1152,8 @@ export interface CodeServiceOptions {
    * compiling and answers `unavailable` rather than pretending the repository
    * is empty.
    */
-  readonly files: Pick<CodeFileService, "open" | "save"> & Partial<Pick<CodeFileService, "list">>;
+  readonly files: Pick<CodeFileService, "open" | "save"> &
+    Partial<Pick<CodeFileService, "list" | "inspect">>;
   /**
    * Discovery of the repository tests a thread's checkout offers. Optional for
    * the same reason as `files.list`: a host that wired no discovery answers an
@@ -1766,7 +1781,7 @@ export class CodeService {
   readonly #gitHistory: CodeServiceOptions["gitHistory"];
   readonly #lineAttribution: CodeServiceOptions["lineAttribution"];
   readonly #serverGitHistory: CodeServiceOptions["serverGitHistory"];
-  readonly #files: Pick<CodeFileService, "open" | "save"> & Partial<Pick<CodeFileService, "list">>;
+  readonly #files: CodeServiceOptions["files"];
   readonly #tests: CodeRepositoryTestDiscoveryPort | undefined;
   readonly #serverCheckout: CodeServiceOptions["serverCheckout"];
   readonly #watcher: Pick<CodeFileWatchService, "watch"> | undefined;
@@ -1831,6 +1846,7 @@ export class CodeService {
   readonly #linkedIssues: CodeLinkedIssuesPort | undefined;
   readonly #projectReportPage: CodeServiceOptions["projectReportPage"];
   readonly #projectReportActivity: CodeServiceOptions["projectReportActivity"];
+  readonly #readReportEvidence: CodeServiceOptions["readReportEvidence"];
   readonly #readLatestFinishedReceipt:
     | ((threadId: string) => ThreadFinishedReceipt | undefined)
     | undefined;
@@ -1944,6 +1960,7 @@ export class CodeService {
     this.#turnAwaiting = options.turnAwaiting;
     this.#projectReportPage = options.projectReportPage;
     this.#projectReportActivity = options.projectReportActivity;
+    this.#readReportEvidence = options.readReportEvidence;
     this.#readLatestFinishedReceipt = options.readLatestFinishedReceipt;
     this.#putAwayWhenDone = options.putAwayWhenDone ?? (() => false);
     this.#unfinishedWork = options.unfinishedWork;
@@ -3913,7 +3930,6 @@ export class CodeService {
           "complete-code-thread",
           "set-code-thread-auto-settle",
           "set-code-thread-coordinator",
-          "set-code-thread-coordinator-done-when",
           "move-code-thread",
           "move-code-thread-to-worktree",
           "rename-code-thread",
@@ -4527,8 +4543,21 @@ export class CodeService {
       project?.type === "code" &&
       project.lifecycle === "active" &&
       this.#projectReportPage !== undefined
-    )
-      return this.#projectReportPage(command.projectId, command.before);
+    ) {
+      const page = this.#projectReportPage(command.projectId, command.before);
+      if (this.#readReportEvidence === undefined || page.reports.length === 0) return page;
+      const evidenceByWorker = this.#readReportEvidence([
+        ...new Set(page.reports.map((report) => report.workerId)),
+      ]);
+      if (evidenceByWorker.size === 0) return page;
+      return {
+        ...page,
+        reports: page.reports.map((report) => {
+          const evidence = evidenceByWorker.get(String(report.workerId));
+          return evidence === undefined ? report : { ...report, evidence };
+        }),
+      };
+    }
     throw this.#failure("unavailable", "Project reports are unavailable.");
   }
 
@@ -4862,6 +4891,18 @@ export class CodeService {
         : {
             coordinatorStartingByProject:
               command.coordinatorStartingByProject ?? current.coordinatorStartingByProject,
+          }),
+      ...((command.coordinatorAutoReview ?? current.coordinatorAutoReview) === undefined
+        ? {}
+        : {
+            coordinatorAutoReview: command.coordinatorAutoReview ?? current.coordinatorAutoReview,
+          }),
+      ...((command.coordinatorAutoReviewByProject ?? current.coordinatorAutoReviewByProject) ===
+      undefined
+        ? {}
+        : {
+            coordinatorAutoReviewByProject:
+              command.coordinatorAutoReviewByProject ?? current.coordinatorAutoReviewByProject,
           }),
       ...((command.coordinatorWorkerListing ?? current.coordinatorWorkerListing) === undefined
         ? {}
@@ -6832,10 +6873,45 @@ export class CodeService {
       );
     };
     if (!current()) return undefined;
+    // A preview may also name an extra folder or run without the desktop
+    // helper. Neither supplies a checkout file for manual Office editing.
+    const inspect = this.#files.inspect?.bind(this.#files);
+    const codeEdit =
+      inspect &&
+      root.current &&
+      root.relativePath === undefined &&
+      isCodeRelativePath(input.relativePath) &&
+      !input.relativePath.split("/").some((part) => part.toLowerCase() === ".git")
+        ? {
+            checkout: authorized.checkout,
+            ...(root.publication && { publication: root.publication }),
+            inspect: () =>
+              inspect({
+                rootPath: root.rootPath,
+                rootIdentity: root.rootIdentity,
+                path: input.relativePath,
+              }),
+            current: () => {
+              const file = this.#persistence.readCodeFileReference(root.fileId);
+              return (
+                !this.#moveHeld?.(input.threadId) &&
+                repeatsJournaledCheckout(
+                  this.#persistence.readCodeCheckout(input.checkoutId),
+                  authorized.checkout,
+                ) &&
+                (!file ||
+                  (file.threadId === input.threadId &&
+                    file.checkoutId === input.checkoutId &&
+                    file.state !== "saving"))
+              );
+            },
+          }
+        : undefined;
     return {
       port: this.#fileSource,
       folder: root.rootPath,
       relativePath: pathInResolvedRoot(root, input.relativePath),
+      ...(codeEdit && { codeEdit }),
       identity: JSON.stringify([
         authorized.thread.bindingRevisionId,
         root.rootPath,

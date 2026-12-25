@@ -162,6 +162,7 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
+import { useThreadLinks } from "../ui/threadLinks";
 import { useKeptThreadPage } from "./thread/useKeptThreadPage";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
@@ -1790,7 +1791,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
       })) ?? []
     );
   }, [mode, offlineDemo, transport, shownChat?.turns, work.turns, code.conversation?.turns]);
+  const threadLinks = useThreadLinks(allThreadRows, hostId, props.onOpenThread);
   const transcriptRows = useThreadTranscriptRows({
+    threadLinks,
     agentLabels: historyOnly ? undefined : library?.agentLabels,
     toolsOff,
     awaitingLiveRead,
@@ -3847,6 +3850,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ) : null}
             {turnControl.queue === undefined ? null : (
               <QueuedMessages
+                threadLinks={threadLinks}
                 agentLabels={library?.agentLabels}
                 collapsed={typing}
                 providerDirectory={models.providerDirectory}

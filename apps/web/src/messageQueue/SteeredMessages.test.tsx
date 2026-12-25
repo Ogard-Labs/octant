@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { decodeUtcTimestamp } from "@octant/contracts";
+import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { SteeredMessages } from "./SteeredMessages";
 
 describe("a message the person sent while the turn ran", () => {
@@ -40,6 +41,26 @@ describe("a message the person sent while the turn ran", () => {
     expect(message).toHaveTextContent(
       "Sent by the agent that started this thread, while the turn ran",
     );
+    expect(screen.queryByRole("article", { name: /^Your message/ })).toBeNull();
+  });
+
+  it("attributes another thread's message to that thread and not to the person", () => {
+    render(
+      <SteeredMessages
+        steered={[
+          {
+            messageId: "92000000-0000-4000-8000-000000000043",
+            body: agentThreadMessageText("I take over the release."),
+            steeredAt: decodeUtcTimestamp("2026-11-21T12:00:00.000Z"),
+          },
+        ]}
+      />,
+    );
+    const message = screen.getByRole("article", {
+      name: "Message from another thread, sent while the turn ran",
+    });
+    expect(message).toHaveTextContent("I take over the release.");
+    expect(message).not.toHaveTextContent("grants no authority");
     expect(screen.queryByRole("article", { name: /^Your message/ })).toBeNull();
   });
 

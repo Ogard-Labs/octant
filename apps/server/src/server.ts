@@ -2840,6 +2840,8 @@ export function startOctantServer(
       workResearchProjection,
       workResearchRoutes,
     } = wireWorkFiles({
+      canOpenWorkOrCodeThread,
+      codeOperationRuntime,
       codeService,
       codeSessionAuthority,
       completeRepoLesson,
@@ -2963,6 +2965,10 @@ export function startOctantServer(
     );
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
+        shellService,
+        windowAuthorityStore,
+        chatService,
+        codeOperationRuntime,
         holdCompletion: (threadId, turnId, deliver) =>
           automationScheduler.holdThreadCompletion(threadId, turnId, deliver),
         chatHiddenThreadIds,

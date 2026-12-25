@@ -1,3 +1,6 @@
+import { buildFederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
+import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
+import { decodeHostId } from "@octant/contracts";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadReferenceLists } from "./ThreadReferences";
 
@@ -14,4 +17,28 @@ export function listsOf(
     projects: [{ id: "project-1", name: "octant" }],
     onOpen,
   };
+}
+
+/** A Code thread the window lists from another of the person's computers. */
+export function threadOnComputer(input: {
+  readonly hostId: string;
+  readonly computer: string;
+  readonly threadId: string;
+  readonly title: string;
+}): NonNullable<ThreadReferenceLists["elsewhere"]>[number] {
+  return buildFederatedReadItem<PairedComputerThreadPayload>({
+    hostId: decodeHostId(input.hostId),
+    entityId: input.threadId,
+    kind: "thread",
+    hostDisplayName: input.computer,
+    title: input.title,
+    sortKey: "2026-12-25T10:00:00.000Z",
+    payload: {
+      mode: "code",
+      threadId: input.threadId,
+      projectId: "project-2",
+      state: "idle",
+      updatedAt: "2026-12-25T10:00:00.000Z",
+    },
+  });
 }

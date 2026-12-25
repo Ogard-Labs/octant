@@ -767,6 +767,7 @@ describe("octantSettingsRegistry", () => {
     expect(orchestration?.settings.map((setting) => setting.id)).toEqual([
       "orchestration-computer",
       "code-coordinator-starting",
+      "code-coordinator-auto-review",
       "code-coordinator-show-workers",
       "code-coordinator-open-workers",
       "model-roles",
@@ -879,7 +880,7 @@ describe("octantSettingsRegistry", () => {
     }
     // The page stays within what one page holds.
     const orchestration = octantSettingsRegistry.sections.find((s) => s.id === "orchestration");
-    expect(orchestration?.settings).toHaveLength(25);
+    expect(orchestration?.settings).toHaveLength(26);
     expect(orchestration?.settings.length).toBeLessThanOrEqual(30);
   });
 

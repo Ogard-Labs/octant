@@ -5656,3 +5656,117 @@ describe("the model a Work thread's agents run on", () => {
     expect((created as { thread: object }).thread).not.toHaveProperty("helperModel");
   });
 });
+
+describe("open-work-project-conversation", () => {
+  it("binds one lasting conversation per Work Project, reuses it, and refuses lifecycle changes", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-work-project-conv-"));
+    const connection = openSqlite(join(directory, "events.sqlite3"));
+    try {
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const registries = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: registries.events,
+        projections: registries.projections,
+        clock: () => now,
+      });
+      let sequence = 300;
+      const fixture = serviceFixture({
+        threads: [],
+        uuid: () => `72000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+      });
+      fixture.persistence.journal.append.mockImplementation((input) => {
+        journal.append(input);
+      });
+      fixture.persistence.journal.transaction.mockImplementation((body) =>
+        journal.transaction(body),
+      );
+      Object.assign(fixture.persistence.journal, {
+        replayAggregate: (query: Parameters<Journal["replayAggregate"]>[0]) =>
+          journal.replayAggregate(query),
+      });
+
+      const first = await fixture.service.execute(ids.window, {
+        kind: "open-work-project-conversation",
+        projectId: ids.project,
+        model: { providerInstanceId: ids.provider, modelId: "model-a" as never },
+      });
+      if (!("kind" in first) || first.kind !== "work-project-conversation-opened") {
+        throw new Error("expected work-project-conversation-opened");
+      }
+      expect(first.thread.projectId).toBe(ids.project);
+      expect(first.thread.autoSettle).toBe("never");
+
+      // Host automatic inactivity settlement and archival never settle or archive it.
+      await expect(
+        fixture.service.settleInactiveThread(first.thread.id, {
+          afterDays: 1,
+          now: "2027-06-01T00:00:00.000Z",
+          readLastActivityAt: () => now,
+        }),
+      ).resolves.toEqual({ status: "skipped", reason: "not-due" });
+      expect(
+        fixture.service.archiveCompletedThread(first.thread.id, {
+          afterDays: 1,
+          now: "2027-06-01T00:00:00.000Z",
+        }),
+      ).toEqual({ status: "skipped", reason: "not-due" });
+
+      const second = await fixture.service.execute(ids.window, {
+        kind: "open-work-project-conversation",
+        projectId: ids.project,
+      });
+      expect(second).toMatchObject({
+        kind: "work-project-conversation-opened",
+        thread: { id: first.thread.id },
+      });
+
+      const boot = await fixture.service.bootstrap(ids.window);
+      expect(boot.projectConversationIds).toContain(first.thread.id);
+      const nav = await fixture.service.navigation(ids.window);
+      expect(nav.projectConversationIds).toContain(first.thread.id);
+
+      await expect(
+        fixture.service.execute(ids.window, {
+          kind: "change-work-thread-lifecycle",
+          threadId: first.thread.id,
+          expectedVersion: first.thread.version,
+          lifecycle: "archived",
+        }),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "invalid",
+          message: "The Work Project owns this conversation and its lifecycle.",
+        },
+      });
+      await expect(
+        fixture.service.execute(ids.window, {
+          kind: "complete-work-thread",
+          threadId: first.thread.id,
+          expectedVersion: first.thread.version,
+        }),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "invalid",
+          message: "The Work Project owns this conversation and its lifecycle.",
+        },
+      });
+      await expect(
+        fixture.service.execute(ids.window, {
+          kind: "rename-work-thread",
+          threadId: first.thread.id,
+          expectedVersion: first.thread.version,
+          title: "Renamed",
+        }),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "invalid",
+          message: "The Work Project owns this conversation and its lifecycle.",
+        },
+      });
+    } finally {
+      connection.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});

@@ -281,6 +281,7 @@ function harness(
 
   return {
     service,
+    options,
     readThreads: options.readThreads,
     journal,
     projection,
@@ -952,5 +953,118 @@ describe("WorkCoordinatorService", () => {
     });
     expect(confirmedOtherModel).toMatchObject({ status: "confirmed" });
     expect(h.createdCommands[1]?.command.modelOptionValues).toBeUndefined();
+  });
+
+  it("recognizes a bound Work Project conversation as an active coordinator without consuming designation", async () => {
+    const notices: Array<{ coordinatorThreadId: WorkThreadId; workerThreadId: WorkThreadId }> = [];
+    const h = harness({ coordinatorAccess: "ask-first" });
+    const service = new WorkCoordinatorService({
+      ...h.options,
+      isProjectConversation: (thread) => String(thread.id) === String(ids.coordinator),
+      hasProjectConversations: () => true,
+      onWorkerNotice: (notice) => {
+        notices.push({
+          coordinatorThreadId: notice.coordinatorThreadId,
+          workerThreadId: notice.workerThreadId,
+        });
+      },
+    });
+    expect(service.isCoordinator(String(ids.coordinator))).toBe(true);
+    expect(service.designatedThreadIds()).toContain(ids.coordinator);
+    const context = service.contextFor(String(ids.coordinator));
+    expect(context).toContain("This is the lasting Work Project conversation.");
+
+    // Refuses manually designating the lasting Project conversation.
+    const designated = await service.execute(ids.window, {
+      kind: "designate-work-coordinator-thread",
+      projectId: ids.project,
+      threadId: ids.coordinator,
+      expectedVersion: decodeAggregateVersion(0),
+    });
+    expect(designated).toMatchObject({
+      status: "refused",
+      reason: "coordinator-already-designated",
+    });
+
+    const proposed = await service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Draft vendor checklist",
+        prompt: "Prepare the vendor review checklist.",
+      },
+    });
+    expect(proposed.isError).toBe(false);
+    expect(proposed.result).toMatchObject({ status: "proposed" });
+
+    // Sweeps workers of the lasting Project conversation even with no manual designation.
+    const workerId = decodeWorkThreadId("20000000-0000-4000-8000-000000000077");
+    h.threads.set(
+      String(workerId),
+      makeThread(workerId, {
+        title: "Checklist worker",
+        coordinatorThreadId: ids.coordinator,
+      }),
+    );
+    h.threadStates.set(String(workerId), "working");
+    await service.sweep();
+    h.threadStates.set(String(workerId), "idle");
+    await service.sweep();
+    expect(notices).toEqual([{ coordinatorThreadId: ids.coordinator, workerThreadId: workerId }]);
+  });
+
+  it("does not inherit a manually designated coordinator's fixed workerLevel on the Project conversation", async () => {
+    const manualCoordId = decodeWorkThreadId("20000000-0000-4000-8000-000000000088");
+    const h = harness({
+      coordinatorAccess: "full-access",
+      settings: { coordinatorStarting: "start-without-asking" },
+      markedThreadIds: new Set([String(ids.coordinator)]),
+    });
+    h.threads.set(
+      String(ids.coordinator),
+      makeThread(ids.coordinator, {
+        title: "Work Project",
+        access: "full-access",
+        strict: true,
+      }),
+    );
+    h.threads.set(
+      String(manualCoordId),
+      makeThread(manualCoordId, {
+        title: "Manual coordinator",
+        access: "full-access",
+      }),
+    );
+    const service = new WorkCoordinatorService({
+      ...h.options,
+      isProjectConversation: (thread) => String(thread.id) === String(ids.coordinator),
+      hasProjectConversations: () => true,
+    });
+    const designated = await service.execute(ids.window, {
+      kind: "designate-work-coordinator-thread",
+      projectId: ids.project,
+      threadId: manualCoordId,
+      expectedVersion: decodeAggregateVersion(0),
+      workerLevel: "full-access",
+    });
+    expect(designated).toMatchObject({ status: "designated" });
+
+    // The marked, Strict Project conversation must NOT inherit manualCoordId's
+    // fixed full-access workerLevel exception; it falls back to policy checks.
+    const answer = await service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: {
+        operation: "start",
+        title: "Marked strict worker",
+        prompt: "Try to start at full access.",
+        level: "full-access",
+      },
+    });
+    expect(answer.isError).toBe(true);
+    expect(answer.result).toMatchObject({ status: "refused", reason: "policy" });
   });
 });

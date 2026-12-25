@@ -6,7 +6,13 @@ import type { PreviewChunk, PreviewManifest, PreviewTextReply } from "@octant/co
 import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
 import DocumentModule from "../dockModules/DocumentModule";
 import { useRef, type ReactNode } from "react";
-import { decodeWorkThread, decodeWorkTurnState } from "@octant/contracts";
+import {
+  decodeCodeCheckoutId,
+  decodeCodeThreadId,
+  decodeCodeRelativePath,
+  decodeWorkThread,
+  decodeWorkTurnState,
+} from "@octant/contracts";
 import { workTurnCapabilityFacts } from "@octant/domain";
 import { WorkThreadWorkspace } from "../work/WorkThreadWorkspace";
 import {
@@ -39,6 +45,18 @@ const paragraphs = ["Draft", "Notes"].map((text, index) =>
   }),
 );
 
+const threadId = decodeCodeThreadId("10000000-0000-4000-8000-000000000001");
+const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000002");
+const inBothModes = it.each(["work", "code"] as const);
+function forMode(mode: "work" | "code", manifest: PreviewManifest): PreviewManifest {
+  return mode === "work"
+    ? manifest
+    : {
+        ...manifest,
+        target: { ...manifest.target, boundCodeThreadId: threadId },
+      };
+}
+
 function fixture(
   manifest: PreviewManifest = word,
   chunks: readonly PreviewChunk[] = paragraphs,
@@ -56,16 +74,18 @@ function fixture(
     text,
   };
   const subject = {
-    mode: "work" as const,
+    ...(target.boundCodeThreadId
+      ? { mode: "code" as const, checkoutId }
+      : { mode: "work" as const }),
     projectId: target.projectId,
-    threadId: "10000000-0000-4000-8000-000000000001",
+    threadId,
   };
   function Composer({ reconnecting }: { readonly reconnecting: boolean }) {
     const input = useRef<HTMLTextAreaElement>(null);
     useDocumentComposer({
       ...subject,
       enabled: true,
-      checkoutId: undefined,
+      checkoutId: subject.mode === "code" ? subject.checkoutId : undefined,
       reconnecting,
       input,
       typedScope: subject.threadId,
@@ -79,15 +99,22 @@ function fixture(
     scope = "primary",
     cloudDocuments?: CloudDocuments,
     pane = workspace,
+    checkout = subject.mode === "code" ? subject.checkoutId : undefined,
   ) => (
     <DocumentComposerProvider scope={scope}>
       <DocumentPaneActive value={active}>
         {pane ?? <Composer reconnecting={reconnecting} />}
       </DocumentPaneActive>
       <DocumentModule
-        subject={subject}
+        subject={{ ...subject, ...(checkout && { checkoutId: checkout }) }}
         {...(cloudDocuments ? { cloudDocuments } : {})}
-        localDocuments={[{ target, origin: "Local" }]}
+        localDocuments={[
+          {
+            target,
+            origin: "Local",
+            ...(checkout && { checkoutPath: decodeCodeRelativePath(target.displayName) }),
+          },
+        ]}
         previewClient={client}
         onOpenFile={vi.fn()}
       />
@@ -98,6 +125,17 @@ function fixture(
     client,
     text,
     user: userEvent.setup(),
+    switchCheckout: () =>
+      rerender(
+        view(
+          true,
+          false,
+          "primary",
+          undefined,
+          workspace,
+          decodeCodeCheckoutId("20000000-0000-4000-8000-000000000003"),
+        ),
+      ),
     reconnect: (lost: boolean) => rerender(view(true, lost)),
     grants: (documents?: CloudDocuments) => rerender(view(true, false, "primary", documents)),
     replacePane: (pane: ReactNode, documents?: CloudDocuments) =>
@@ -110,8 +148,9 @@ function fixture(
 const button = (name: string) => screen.getByRole("button", { name });
 const edit = () => screen.findByRole("textbox", { name: "Proposed change" });
 
-it("edits only the selected paragraph from the complete host text and refreshes the preview", async () => {
-  const { user, text, client } = fixture();
+inBothModes("edits the selected paragraph and refreshes the %s preview", async (mode) => {
+  const manifest = forMode(mode, word);
+  const { user, text, client } = fixture(manifest);
   const article = await screen.findByRole("article");
   article.focus();
   await user.keyboard("{ArrowDown}");
@@ -126,12 +165,23 @@ it("edits only the selected paragraph from the complete host text and refreshes 
   await user.keyboard("{Control>}{Enter}{/Control}");
   await waitFor(() =>
     expect(text).toHaveBeenLastCalledWith({
-      target: word.target,
+      target: manifest.target,
       change: { revision: ready.revision, text: "Draft\nNext" },
     }),
   );
   await waitFor(() => expect(client.open).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("withdraws a pending edit when the Code checkout no longer matches the composer", async () => {
+  const { user, text, switchCheckout } = fixture(forMode("code", word));
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  switchCheckout();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await screen.findByRole("article");
+  expect(screen.queryByRole("button", { name: /Edit paragraph/ })).toBeNull();
+  expect(text).toHaveBeenCalledTimes(1);
 });
 
 it("retains the proposal beside current text after a conflict and never overwrites the new version", async () => {
@@ -167,12 +217,15 @@ it("never uses an old selection against a newer package or after the active thre
   expect(screen.queryByRole("button", { name: /Edit paragraph/ })).toBeNull();
 });
 
-it("edits a quoted Excel cell in place, preserves multiline neighbors and keeps formula results read-only", async () => {
-  const manifest = buildManifest({
-    kind: "workbook",
-    displayName: "Costs.xlsx",
-    bounds: { worksheets: 1, rows: 2, columns: 2 },
-  });
+inBothModes("%s edits a quoted cell beside multiline text and protects formulas", async (mode) => {
+  const manifest = forMode(
+    mode,
+    buildManifest({
+      kind: "workbook",
+      displayName: "Costs.xlsx",
+      bounds: { worksheets: 1, rows: 2, columns: 2 },
+    }),
+  );
   const { user, text } = fixture(manifest, [
     buildChunk({
       kind: "workbook",
@@ -217,12 +270,15 @@ it("edits a quoted Excel cell in place, preserves multiline neighbors and keeps 
   expect(await screen.findByText(/preserve/)).toBeVisible();
 });
 
-it("changes the selected PowerPoint line without replacing the title or the notes", async () => {
-  const manifest = buildManifest({
-    kind: "slides",
-    displayName: "Plan.pptx",
-    bounds: { slides: 2 },
-  });
+inBothModes("%s edits one PowerPoint line and preserves the title and notes", async (mode) => {
+  const manifest = forMode(
+    mode,
+    buildManifest({
+      kind: "slides",
+      displayName: "Plan.pptx",
+      bounds: { slides: 2 },
+    }),
+  );
   const { user, text } = fixture(
     manifest,
     [1, 2].map((slide) =>
@@ -675,12 +731,15 @@ it.each(["ended", "snapshot-required"])(
   },
 );
 
-function notesEditor(notes: string) {
-  const manifest = buildManifest({
-    kind: "slides",
-    displayName: "Plan.pptx",
-    bounds: { slides: 2 },
-  });
+function notesEditor(notes: string, mode: "work" | "code" = "work") {
+  const manifest = forMode(
+    mode,
+    buildManifest({
+      kind: "slides",
+      displayName: "Plan.pptx",
+      bounds: { slides: 2 },
+    }),
+  );
   const editor = fixture(
     manifest,
     [1, 2].map((slide) =>
@@ -726,8 +785,8 @@ it("reviews only the second slide’s speaker notes, protects delimiters and kee
   expect(text).toHaveBeenCalledTimes(3);
 });
 
-it("creates notes without changing the identical title on either slide and refreshes on Save", async () => {
-  const { user, text, manifest, client } = notesEditor("");
+inBothModes("%s adds notes without changing slides and refreshes on Save", async (mode) => {
+  const { user, text, manifest, client } = notesEditor("", mode);
   text
     .mockResolvedValueOnce({ ...ready, text: "# Plan\n---\n# Plan" })
     .mockResolvedValueOnce(saved);

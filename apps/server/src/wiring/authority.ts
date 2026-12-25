@@ -1,3 +1,4 @@
+import type { WaitingAskListener } from "../waitingAsk";
 import {
   isAuthenticatedPairedDeviceSessionCurrent as checkAuthenticatedPairedDeviceSessionCurrent,
   isPairedDeviceSessionCurrent as checkPairedDeviceSessionCurrent,
@@ -164,12 +165,12 @@ export function waitingAsksForTurns(codeActiveTurns: CodeActiveTurns) {
   // A child or terminal can ask on its parent's thread outside the turn's
   // tool call. Count the ask when it opens, even without a paired phone.
   const waitingAskAnnouncement: {
-    notify?: (ask: { readonly threadId: string; readonly askId: string }) => void;
+    notify?: WaitingAskListener;
   } = {};
-  const onWaitingAsk = (ask: { readonly threadId: string; readonly askId: string }): void => {
+  const onWaitingAsk: WaitingAskListener = (ask, isPending) => {
     const turn = codeActiveTurns.get(ask.threadId);
     if (turn !== undefined && !turn.closed) turn.hostAsked = true;
-    waitingAskAnnouncement.notify?.(ask);
+    waitingAskAnnouncement.notify?.(ask, isPending);
   };
   return { onWaitingAsk, waitingAskAnnouncement };
 }

@@ -1,5 +1,9 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
+import {
+  parseAgentThreadMessage,
+  type AgentThreadMessage,
+} from "@octant/domain/agent-thread-message";
 import { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
@@ -11,11 +15,19 @@ import { IconButton } from "../../ui/IconButton";
 import { transcriptTarget } from "../../ui/transcriptLayout";
 import { agentMentionDraft } from "../../ui/agentMentionDraft";
 import type { DraftSelection } from "../../ui/composerInserts";
+import type { ThreadLinks } from "../../ui/threadLinks";
+import { agentMessageSender } from "./agentMessageSender";
 import { queuedMessageRows } from "./queuedMessageRows";
 import { waitingBubble } from "./waitingBubble";
 
 function editScope(messageId: string): string {
   return `queue-edit:${messageId}`;
+}
+
+/** A waiting message from another thread in one line: who sent it, then what it says. */
+function waitingAgentMessage(message: AgentThreadMessage, threads: ThreadLinks | undefined) {
+  const from = MOBILE_COPY.messageFrom(agentMessageSender(message, threads));
+  return message.kind === "message" ? `${from}: ${message.text}` : from;
 }
 
 /**
@@ -28,6 +40,8 @@ export function QueuedMessages(props: {
   readonly queue: ThreadMessageQueueSnapshot;
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly agentLabels?: ReadonlyMap<string, string> | undefined;
+  /** What names the thread a waiting message came from, when the person did not write it. */
+  readonly threadLinks?: ThreadLinks | undefined;
   /** A change is on its way, so no second one starts. */
   readonly changing: boolean;
   /** The composer shows a shortcut to the queue while it holds the keyboard. */
@@ -179,17 +193,18 @@ export function QueuedMessages(props: {
               </View>
             );
           }
+          const fromThread = parseAgentThreadMessage(item.payload?.prompt ?? "");
           return (
             <View key={messageId}>
               <View style={styles.bubble}>
                 <Text numberOfLines={3} style={styles.text}>
-                  {
-                    agentMentionDraft(
-                      item.payload?.prompt ?? MOBILE_COPY.queueUnreadable,
-                      props.agentLabels,
-                      props.providerDirectory,
-                    ).shown
-                  }
+                  {fromThread !== undefined
+                    ? waitingAgentMessage(fromThread, props.threadLinks)
+                    : agentMentionDraft(
+                        item.payload?.prompt ?? MOBILE_COPY.queueUnreadable,
+                        props.agentLabels,
+                        props.providerDirectory,
+                      ).shown}
                 </Text>
               </View>
               <View style={styles.line}>

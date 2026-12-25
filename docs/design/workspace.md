@@ -779,14 +779,27 @@ Work list opens in Chat
 
 ### Project conversations
 
-The pane's header names the Code Project and offers Conversation and Overview
-after the name, where a thread's title stands
+The pane's header names the Code or Work Project and offers Conversation and
+Overview after the name, where a thread's title stands
 ([Navigation and Projects](#navigation-and-projects)).
 The conversation stays outside thread lists (the Project page's Threads among
 them), status buckets, and the Board.
 Opening Conversation gets or creates the Project’s permanent coordinator on
-demand. It shows worker activity, pending decisions and reports. Each report
-links to its worker and names its coordinator. A report from another active
+demand (Code Projects default to Conversation; Work Projects default to
+Overview until switched). Its pane header keeps **Workers** beside
+**Coordinator** (which offers **Watches (Done when)…** and read-only **Model
+routing…** on Code). On Code it shows an inspectable **Project brief &
+orchestration rules** drawer (policies, active model roles, Project and
+orchestration instructions, and active Project memory loaded on expand), a
+**New focused coordinator** shortcut, worker activity, pending decisions, and
+filterable reports (_All_, _Needs you_, _This conversation_, _Other
+coordinators_). Each report links to its worker, names its coordinator, shows
+cached diff stats and any linked pull request chip, and offers inline
+**Follow up**, **Request review**, and **Settle** actions without leaving the
+Project conversation. From a coordinator's **Workers** panel, **Preview branch
+combination** opens the branch preview dialog directly for eligible worker
+branches and can send a verified integration plan back to the coordinator for
+explicitly authorized integration. A report from another active
 coordinator links there, one from this conversation says so, and a former or
 unavailable owner has no action. Opening a report never transfers ownership.
 Opening a worker lets the
@@ -1872,7 +1885,8 @@ In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 authorized folders opens **Document** beside the conversation. **Open in tab**
 uses the same opaque target in a read-only workspace preview. Both views
 use the existing bounded viewers, fidelity notices and permitted native
-handoffs. The Work dock also offers [local Office edits](#editing-local-office-files).
+handoffs. The dock also offers [local Office edits](#editing-local-office-files)
+in Work and in the active Code checkout.
 The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
@@ -2266,7 +2280,7 @@ the preceding operation completes; concurrent stale saves return a conflict.
 It never creates a missing source. Saves flush the descriptor;
 an I/O failure can leave a partial write and its outcome is never retried
 implicitly. This is a human file save, not a new artifact version or a multi-file
-transaction. Code retains its existing file-helper save path.
+transaction. Code retains its existing file-helper save path for text.
 
 Both editors share Commands, Find, Replace, Format, Go to line and Editor
 settings. Preferences cover wrapping, indentation, spaces or tabs, visible
@@ -2408,7 +2422,7 @@ file. Save remains the explicit disk write.
 
 ### Editing local Office files
 
-In **Document** beside the active local Work thread, choose **Edit** for the
+In **Document** beside the active local Work or Code thread, choose **Edit** for the
 selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
 current PowerPoint slide. For a slide, choose a title, a body line or
 **Speaker notes**. A slide without editable text still offers notes. Review
@@ -2425,7 +2439,7 @@ access clears the proposal. Switching to Plan still allows quoting.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
 
-The existing Work source route reads the complete editable text separately
+The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by
 position, including repeated text. Limit both the file and its text to 5 MiB.
 In Word, compare every projected line with the complete body preview for
@@ -2445,8 +2459,34 @@ another sheet. A change in chunk boundaries alone is safe.
 
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
-including a running Plan turn, Done and recorded artifacts. Code, expanded
-tabs and paired devices have no such editor.
+including a running Plan turn, Done and recorded artifacts. Check the
+physical file for a recorded artifact even when the selected folder or
+filename differs in case. Expanded tabs and paired devices have no such editor.
+
+In Code, use only a checkout-relative file chosen in this window for the
+active thread. Extra folders, Git metadata and server checkouts stay outside
+this editor. Resolve the opaque target through Code on every open and save.
+Require the same live checkout, repository, binding and worktree ownership,
+and apply the person's normal Code edit policy, including the current turn.
+After any queued save, check the confined bytes against the desktop file
+helper's inspection of the file identity and digest. Repeat the inspection
+after staging, immediately before publication. Recheck live checkout
+ownership after each inspection. Refuse editing if the helper or checkout
+proof is unavailable. This keeps Code's device and link checks while using
+the same guarded package replacement as Work.
+
+When saving in Code, wait for the file queue first. In managed worktrees,
+then take the receipt lock shared with cleanup and restore. Refuse if that
+wait times out. For every checkout, reserve the resolved root in the same
+registry as branch switches, pulls, restores and discards. Refuse immediately
+if another overwrite holds the root, even through a different Project.
+Recheck authority under these locks and hold them through publication and
+staging cleanup. This keeps Octant from switching branches during a save.
+
+For every Git checkout, check the branch or detached head again after the
+final directory probe, then confirm any ownership record. External Git
+clients do not use Octant's registry and can still switch branches between
+that observation and the filesystem replacement.
 
 Use the [structural checks below](#legacy-work-office-revisions) even for a
 simple file. Never rebuild an ordinary file from plain text. Preserve the
@@ -4420,7 +4460,7 @@ a local window or a paired device (maintainer decision, 2026-11-12; not built ye
 today the route is local-window only). Full source, physical identity and revision are checked
 independently of preview chunks; no agent or remote write authority is added.
 Draft recovery remains on the client. Code keeps its authoritative file-helper
-save path. [Workspace: File editing](#file-editing) owns
+save path for text. [Workspace: File editing](#file-editing) owns
 source restrictions, recovery, conflict comparison, reviewed workspace
 replacements and selection-to-agent proposals.
 
