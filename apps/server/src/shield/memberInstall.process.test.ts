@@ -35,6 +35,7 @@ import { decodeHeadlessBuildRelease } from "@octant/contracts/app-updates";
 import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts/remote-access";
 import { canonicalHeadlessReleaseBytes } from "@octant/domain";
 import {
+  deriveHostRuntimeHostId,
   encodeHostInfoReceipt,
   encodeOwnerReceipt,
   encodeHeadlessArtifactManifest,
@@ -123,17 +124,22 @@ printf '%s\\n' "$*" >> "$HOME/octant-calls.log"
 version_of() { sed -n 's/.*"artifactVersion": *"\\([^"]*\\)".*/\\1/p' "$1/octant-artifact.json"; }
 store_of() { sed -n 's/.*"storeVersion": *\\([0-9]*\\).*/\\1/p' "$1/octant-artifact.json"; }
 service_report() {
+  manager=systemd
   owner="$HOME/.local/share/octant/run/owner.json"
+  if [ "$(uname -s)" = Darwin ]; then
+    manager=launchd
+    owner="$HOME/Library/Application Support/Octant/run/owner.json"
+  fi
   if [ ! -f "$owner" ]; then echo ready; return; fi
   node -e '
     const owner = require(process.argv[1]);
     console.log("Octant server service: ready");
-    console.log("Manager: systemd (active)");
+    console.log("Manager: " + process.argv[2] + " (active)");
     console.log("Host:", owner.hostId);
     console.log("Instance:", owner.instanceId);
     console.log("Version:", owner.serverVersion);
     console.log("Service mode:", owner.serviceMode);
-  ' "$owner"
+  ' "$owner" "$manager"
 }
 case "$1 $2" in
   "server install")
@@ -164,6 +170,15 @@ case "$1 $2" in
     fi
     echo "Octant upgraded from \${from##*/} to $v." ;;
   "server enable")
+    if [ "$(uname -s)" = Darwin ]; then
+      mkdir -p "$HOME/Library/LaunchAgents"
+      echo "<plist/>" > "$HOME/Library/LaunchAgents/app.octant.server.plist"
+      cp -R "$HOME/staged-host/." "$HOME/Library/Application Support/Octant/"
+      echo "Octant server service: $(cat "$HOME/enable-state")"
+      echo "Manager: launchd (active)"
+      echo "Policy: enabled"
+      exit 1
+    fi
     mkdir -p "$HOME/.config/systemd/user" && echo "[Unit]" > "$HOME/.config/systemd/user/octant.service"
     echo "enabled" ;;
   "server run") exec node "$HOME/temporary-host.cjs" ;;
@@ -174,7 +189,9 @@ case "$1 $2" in
       mv "$HOME/staged-host" "$HOME/.local/share/octant"
     fi
     service_report ;;
-  "server status") service_report ;;
+  "server status")
+    if [ -f "$HOME/swap-job" ]; then echo replaced > "$HOME/Library/LaunchAgents/app.octant.server.plist"; fi
+    service_report ;;
   "server stop")
     [ -f "$HOME/stop-fails" ] && { echo "Octant did not stop." >&2; exit 1; }
     touch "$HOME/owner-stopped"; echo "stopped" ;;
@@ -221,16 +238,18 @@ function keyPair() {
   };
 }
 
-/** A headless build for linux-x64 signed with `signingKey`, packed as the release names it. */
+/** A headless build signed with `signingKey`, packed as the release names it. */
 function signedBuild(
   folder: string,
   signingKey: string,
   version = "1.2.3",
   storeVersion = 1,
   ring: ReleaseRing = "preview",
+  platform: "linux" | "darwin" = "linux",
 ): string {
   const work = scratchDirectory();
-  const name = `octant-${version}-linux-x64`;
+  const arch = platform === "darwin" ? "arm64" : "x64";
+  const name = `octant-${version}-${platform}-${arch}`;
   const root = join(work, name);
   const files: ReadonlyArray<
     readonly [HeadlessArtifactManifest["components"][number]["role"], string, string, number]
@@ -261,7 +280,7 @@ function signedBuild(
     schemaVersion: 1,
     product: "octant",
     artifactVersion: version,
-    target: { platform: "linux", arch: "x64" },
+    target: { platform, arch },
     wireVersion: "1",
     storeVersion,
     components,
@@ -280,9 +299,9 @@ function signedBuild(
 /**
  * A stand-in server: `ssh` runs the remote command in `sh` with `$HOME` set to
  * the server's home and stand-ins for `uname`, `ip` and `loginctl` first on
- * its PATH, so the probe reads a Linux x64 machine with the addresses given.
+ * its PATH, so the probe reads a Linux x64 or Apple silicon machine.
  */
-function standInServer(addresses: ReadonlyArray<string>) {
+function standInServer(addresses: ReadonlyArray<string>, platform: "linux" | "darwin" = "linux") {
   const scratch = scratchDirectory();
   const bin = join(scratch, "bin");
   const home = join(scratch, "home");
@@ -292,7 +311,12 @@ function standInServer(addresses: ReadonlyArray<string>) {
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  script("uname", 'if [ "$1" = "-s" ]; then echo Linux; else echo "Linux x86_64"; fi');
+  script(
+    "uname",
+    platform === "darwin"
+      ? 'if [ "$1" = "-s" ]; then echo Darwin; else echo "Darwin arm64"; fi'
+      : 'if [ "$1" = "-s" ]; then echo Linux; else echo "Linux x86_64"; fi',
+  );
   script(
     "ip",
     [
@@ -351,7 +375,14 @@ child.on('exit', (code) => process.exit(code ?? 1));`,
     system,
     calls,
     sshPath: ssh,
-    state: join(home, ".local", "state", "octant"),
+    state: join(
+      home,
+      platform === "darwin" ? "Library/Application Support/Octant" : ".local/state/octant",
+    ),
+    data: join(
+      home,
+      platform === "darwin" ? "Library/Application Support/Octant" : ".local/share/octant",
+    ),
   };
 }
 
@@ -657,11 +688,11 @@ function writeTemporaryHost(home: string, counts: ReadonlyArray<number>, incompl
 /** The production probe reads these receipts and challenges the instance via curl. */
 async function startInstalledHost(
   server: ReturnType<typeof standInServer>,
-  hostId: string,
   stagedVersion?: string,
 ) {
-  const data = join(server.home, stagedVersion ? "staged-host" : ".local/share/octant");
-  const endpoint = join(server.home, ".local/share/octant/run/control.sock");
+  const hostId = deriveHostRuntimeHostId(server.data);
+  const data = stagedVersion ? join(server.home, "staged-host") : server.data;
+  const endpoint = join(server.data, "run/control.sock");
   const instanceId = randomUUID();
   const serverVersion =
     stagedVersion ?? basename(readlinkSync(join(server.state, "install/current")));
@@ -704,7 +735,7 @@ async function startInstalledHost(
       createdAt: now,
     }),
   );
-  return { host, instanceId };
+  return { host, hostId, instanceId };
 }
 
 function sshClient(setup: ReturnType<typeof setUp>) {
@@ -729,7 +760,7 @@ function sshClient(setup: ReturnType<typeof setUp>) {
   const install = async () => {
     const { planId, artifactVersion } = planOf(await ask(adopt));
     if (!existsSync(join(setup.server.state, "install")))
-      await startInstalledHost(setup.server, MEMBER_ID, artifactVersion);
+      await startInstalledHost(setup.server, artifactVersion);
     const started = await ask({
       kind: "confirm-member-install",
       planId,
@@ -838,7 +869,9 @@ describe("permanent installation from the SSH review", () => {
     // Identification uses the private network fixture to challenge a signed hello over loopback.
     const address = "100.101.102.103";
     const target = await startHubTestHost({ name: "Devbox", address, network, cleanups });
-    const first = await startInstalledHost(server, target.hostId, version);
+    const first = await startInstalledHost(server, version);
+    expect(first.hostId).not.toBe(target.hostId);
+    if (!target.listener.tlsPin) throw Error("The test listener must present a TLS pin.");
     writeFileSync(join(server.home, "listener-pin"), target.listener.tlsPin);
     const confirm = { kind: "confirm-member-install", planId: plan.planId, listenAddress: address };
     const started = await client.ask(confirm);
@@ -872,11 +905,12 @@ describe("permanent installation from the SSH review", () => {
     const reviewed = await client.inspect();
     expect(reviewed.existing).toMatchObject({
       kind: "running-compatible",
-      hostId: target.hostId,
+      hostId: first.hostId,
       owner: "self-managed",
     });
     await first.host.stop(true);
-    const restarted = await startInstalledHost(server, target.hostId);
+    const restarted = await startInstalledHost(server);
+    expect(restarted.hostId).toBe(first.hostId);
     expect(restarted.instanceId).not.toBe(first.instanceId);
     expect(
       await client.ask(
@@ -884,7 +918,7 @@ describe("permanent installation from the SSH review", () => {
           kind: "open-ssh-host-session",
           mode: "reuse",
           planId: reviewed.planId,
-          expectedHostId: target.hostId,
+          expectedHostId: first.hostId,
         },
         409,
       ),
@@ -910,19 +944,19 @@ describe("permanent installation from the SSH review", () => {
     const current = await inspect();
     expect(current).toMatchObject({
       recommendedAction: "reuse-running",
-      existing: { kind: "running-compatible", hostId: target.hostId, version },
+      existing: { kind: "running-compatible", hostId: restarted.hostId, version },
     });
     const reuse = {
       kind: "open-ssh-host-session",
       planId: current.planId,
       mode: "reuse",
-      expectedHostId: target.hostId,
+      expectedHostId: restarted.hostId,
       renewableAttachment: true,
     };
     expect(await ask({ ...reuse, mode: "temporary" }, 409)).toMatchObject({
       reason: "existing-running",
     });
-    expect(await ask({ ...reuse, expectedHostId: randomUUID() }, 409)).toMatchObject({
+    expect(await ask({ ...reuse, expectedHostId: target.hostId }, 409)).toMatchObject({
       reason: "identity-mismatch",
     });
     const connect = async (planId: string) => {
@@ -930,7 +964,7 @@ describe("permanent installation from the SSH review", () => {
       if (result.kind !== "ssh-host-session") throw Error(JSON.stringify(result));
       expect(result.session).toMatchObject({
         ownership: "pre-existing",
-        hostId: target.hostId,
+        hostId: restarted.hostId,
         state: "connected",
         attachmentId: expect.any(String),
       });
@@ -969,6 +1003,39 @@ describe("permanent installation from the SSH review", () => {
     );
     expect(existsSync(join(server.state, "ssh-sessions"))).toBe(false);
   }, 30_000);
+
+  it.each(["starting", "degraded", "changed descriptor"])(
+    "waits only for the original launchd job during bootstrap (%s)",
+    async (condition) => {
+      const server = standInServer(["100.101.102.103"], "darwin");
+      const setup = setUp({ server, placed: "none" });
+      signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.3", 1, "preview", "darwin");
+      writeFileSync(
+        join(server.home, "enable-state"),
+        condition === "degraded" ? "degraded" : "starting",
+      );
+      if (condition === "changed descriptor") writeFileSync(join(server.home, "swap-job"), "");
+      const { install, inspect } = sshClient(setup);
+      const progress = await install();
+      const calls = server.calls().trim().split("\n");
+      expect(calls.slice(0, 2)).toEqual([
+        expect.stringMatching(/^server install /),
+        "server enable",
+      ]);
+      if (condition === "starting") {
+        expect(progress.state).toBe("installed");
+        expect(calls.slice(2)).toEqual([
+          "server status",
+          "server status",
+          "listener enable --hostname 100.101.102.103 --port 8443",
+        ]);
+      } else {
+        expect(progress.steps.find(({ step }) => step === "start")?.state).toBe("failed");
+        expect(calls.slice(2)).toEqual(condition === "degraded" ? [] : ["server status"]);
+        expect((await inspect()).canRetryInstall).toBeUndefined();
+      }
+    },
+  );
 
   it("never switches an existing service to another version, even if installed after review", async () => {
     const setup = setUp();
@@ -1049,7 +1116,7 @@ describe("permanent installation from the SSH review", () => {
       const result = await run(server, input);
       if (input.args?.[4] === "ssh-adoption") {
         occupy();
-        if (kind === "user service") await startInstalledHost(setup.server, MEMBER_ID);
+        if (kind === "user service") await startInstalledHost(setup.server);
       }
       return result;
     });
@@ -1101,7 +1168,7 @@ describe("permanent installation from the SSH review", () => {
       expect((await install()).steps.find(({ step }) => step === "listen")?.state).toBe("failed");
       rmSync(failure);
       const before = calls();
-      const swap = () => startInstalledHost(setup.server, MEMBER_ID);
+      const swap = () => startInstalledHost(setup.server);
       if (phase === "review") await swap();
       else if (phase === "confirmation") {
         const { planId } = planOf(await ask(adopt));

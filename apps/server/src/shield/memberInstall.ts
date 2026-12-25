@@ -245,9 +245,28 @@ if [ "$2" = ssh-adoption ]; then
     exit 0
   fi
   if service_present; then echo "${EXISTING_INSTALL_MESSAGE}" >&2; exit 1; fi
-  "$1" server enable >/dev/null || exit 1
+  status=$("$1" server enable)
+  code=$?
   default_location && descriptor=$(file_digest "$unit") || refuse
-  status=$("$1" server start) || exit 1
+  # A RunAtLoad job can already be starting when launchd returns from bootstrap.
+  # Wait only for this precise transitional report, without rewriting the job.
+  if [ "$manager" = launchd ] && { [ "$code" != 0 ] || printf '%s\\n' "$status" | grep -Fxq 'Octant server service: ready'; }; then
+    attempts=0
+    while [ "$code" != 0 ]; do
+      [ "$code" = 1 ] && [ "$attempts" -lt 40 ] || refuse
+      for line in 'Octant server service: starting' 'Manager: launchd (active)' 'Policy: enabled'; do
+        printf '%s\\n' "$status" | grep -Fxq "$line" || refuse
+      done
+      attempts=$((attempts + 1))
+      sleep 0.25
+      default_location && [ "$(file_digest "$unit")" = "$descriptor" ] || refuse
+      status=$("$1" server status)
+      code=$?
+    done
+  else
+    [ "$code" = 0 ] || refuse
+    status=$("$1" server start) || exit 1
+  fi
   verify_service
   [ "$(file_digest "$unit")" = "$descriptor" ] || refuse
   printf '%s' "$proof"
@@ -691,8 +710,9 @@ export class MemberInstallService {
           output: listenerOutput,
           version: plan.artifactVersion,
         });
-        if (!current() || (serviceProof && direct?.hostId !== serviceProof.split(" ")[0]))
-          direct = undefined;
+        // The runtime ID identifies its data directory. The private listener
+        // proves a separate, stable signing identity through its pinned hello.
+        if (!current()) direct = undefined;
         return direct
           ? { ok: true }
           : failed(

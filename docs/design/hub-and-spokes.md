@@ -5418,7 +5418,9 @@ inspection when ready. No connection starts from inspection alone.
   explicit install root, data directory override or stored data location
   prevents proving an empty default target, so decline adoption there.
   Reserve a fresh install directory exclusively and check for a service
-  again before enabling it.
+  again before enabling it. On macOS a launch agent can start during
+  bootstrap. If the active manager reports an enabled job still starting,
+  wait briefly for that same job to become ready without writing it again.
 - **Interrupted adoption.** Only the same running controller can offer a retry
   after it installed the build, verified the running user service and a
   later step failed. Its optional
@@ -5428,8 +5430,10 @@ inspection when ready. No connection starts from inspection alone.
   Before enabling the listener, require the original service descriptor and
   owner receipt, an active manager and an authenticated ready service with
   the same host, instance and version. A ready foreground host does not
-  qualify. Never enable or restart a service on retry. Match the private
-  listener's signed identity to the service's host. After controller restart, recover the verified
+  qualify. Never enable or restart a service on retry. The runtime host ID
+  identifies its data directory. Verify the private listener's independent
+  identity through its signed hello, using the origin and TLS pin seen over
+  SSH. After controller restart, recover the verified
   maintenance identity from the journal for a successful installation. An
   interrupted attempt grants no maintenance access. Reusing the running host
   over SSH still requires a fresh inspection after a host restart.
