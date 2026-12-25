@@ -2433,8 +2433,56 @@ function renderCodeTab(
       />
     </Suspense>
   );
+  const workersPanel =
+    coordinatorWorkers === undefined ? null : (
+      <CoordinatorWorkersPanelSlot
+        coordinatorThreadId={String(tab.threadId)}
+        coordinatorTitle={activeThread?.title ?? tab.title}
+        {...(project !== undefined &&
+        activeThread !== undefined &&
+        codeController.bootstrap !== undefined &&
+        codeController.client.previewBranches !== undefined
+          ? {
+              branchPreview: {
+                projectId: project.id,
+                projectName: project.name,
+                coordinatorThread: activeThread,
+                codeClient: codeController.client,
+                threads: codeController.bootstrap.threads,
+                checkouts: codeController.bootstrap.checkouts,
+                onOpenThread: (target) => {
+                  const found = codeController.bootstrap?.threads.find(
+                    (candidate) => String(candidate.id) === String(target.threadId),
+                  );
+                  props.onOpenCodeThread(
+                    target.threadId,
+                    found?.title ?? "Worker",
+                    target.projectId,
+                  );
+                },
+              },
+            }
+          : {})}
+        {...(project === undefined || props.onOpenProjectDestination === undefined
+          ? {}
+          : {
+              onPreviewBranches: () => void props.onOpenProjectDestination?.(project, "overview"),
+            })}
+        onSelectPullRequest={(row) =>
+          row.pullRequest === undefined
+            ? undefined
+            : props.onSelectPullRequest?.(row.pullRequest.identity)
+        }
+        source={coordinatorWorkers}
+      />
+    );
   if (projectConversation && project !== undefined) {
-    return <section className="project-conversation">{content}</section>;
+    return (
+      <section className="project-conversation">
+        {content}
+        {workersPanel}
+      </section>
+    );
   }
   // Auxiliary Code surfaces (terminal, file, diff, tests, …) share the
   // thread rail and Browser/Computer Use preview with the thread tab;
@@ -2745,49 +2793,7 @@ function renderCodeTab(
                 : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
             >
               {content}
-              {coordinatorWorkers === undefined ? null : (
-                <CoordinatorWorkersPanelSlot
-                  coordinatorThreadId={String(tab.threadId)}
-                  coordinatorTitle={activeThread?.title ?? tab.title}
-                  {...(project !== undefined &&
-                  activeThread !== undefined &&
-                  codeController.bootstrap !== undefined &&
-                  codeController.client.previewBranches !== undefined
-                    ? {
-                        branchPreview: {
-                          projectId: project.id,
-                          projectName: project.name,
-                          coordinatorThread: activeThread,
-                          codeClient: codeController.client,
-                          threads: codeController.bootstrap.threads,
-                          checkouts: codeController.bootstrap.checkouts,
-                          onOpenThread: (target) => {
-                            const found = codeController.bootstrap?.threads.find(
-                              (candidate) => String(candidate.id) === String(target.threadId),
-                            );
-                            props.onOpenCodeThread(
-                              target.threadId,
-                              found?.title ?? "Worker",
-                              target.projectId,
-                            );
-                          },
-                        },
-                      }
-                    : {})}
-                  {...(project === undefined || props.onOpenProjectDestination === undefined
-                    ? {}
-                    : {
-                        onPreviewBranches: () =>
-                          void props.onOpenProjectDestination?.(project, "overview"),
-                      })}
-                  onSelectPullRequest={(row) =>
-                    row.pullRequest === undefined
-                      ? undefined
-                      : props.onSelectPullRequest?.(row.pullRequest.identity)
-                  }
-                  source={coordinatorWorkers}
-                />
-              )}
+              {workersPanel}
             </CodeThreadEnvironment>
           </Suspense>
         </ThreadActivityPictureInPicture>

@@ -14,7 +14,7 @@ import {
 } from "@octant/contracts/shell";
 import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
 import { decodeCodeBoardView } from "@octant/contracts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WindowNoticeStackContext } from "./windowNotice";
@@ -36,6 +36,7 @@ import { createChatReadCursorStore } from "../chat/useChatController";
 import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { setHomeComposerSlot } from "../home/homeComposerSlot";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
+import { useCoordinatorWorkersPanel } from "../code/coordinatorWorkersPanelStore";
 import { runningProgramOf } from "../code/terminalRunningPrograms";
 import { publishRunningProgram } from "../code/terminalShellPrograms";
 import { writeTerminalSplits } from "../code/terminalSplits";
@@ -2152,6 +2153,64 @@ function expectAskAboveComposer(card: HTMLElement) {
 }
 
 describe("WorkspaceView coordinator composer", () => {
+  it("opens the Workers panel beside a Project's conversation", async () => {
+    const workerId = "40000000-0000-4000-8000-0000000000ab";
+    const base = propsFor(codeTab("code-overview", "Octant"));
+    const controller = base.codeController as unknown as {
+      readonly bootstrap?: Record<string, unknown>;
+    };
+    function OpenWorkers() {
+      const [, setOpen] = useCoordinatorWorkersPanel(String(codeIds.thread));
+      useEffect(() => {
+        setOpen(true);
+        return () => setOpen(false);
+      }, [setOpen]);
+      return null;
+    }
+    render(
+      <>
+        <OpenWorkers />
+        <WorkspaceView
+          {...base}
+          projects={[codeProject("active")]}
+          codeController={
+            {
+              ...controller,
+              bootstrap: {
+                projects: [],
+                checkouts: [],
+                threads: [],
+                ...controller.bootstrap,
+                projectConversationIds: [codeIds.thread],
+              },
+              navigation: [
+                {
+                  threadId: codeIds.thread,
+                  projectId: ids.project,
+                  title: "Octant",
+                  coordinator: true,
+                },
+                {
+                  threadId: workerId,
+                  projectId: ids.project,
+                  title: "Fix the parser",
+                  coordinatorThreadId: codeIds.thread,
+                },
+              ],
+            } as never
+          }
+        />
+      </>,
+    );
+    const panel = await screen.findByRole(
+      "complementary",
+      { name: /^Workers of / },
+      { timeout: 10_000 },
+    );
+    expect(panel.closest(".project-conversation")).not.toBeNull();
+    expect(panel).toHaveTextContent("Fix the parser");
+  });
+
   it("lists a worker's approval above its coordinator's composer and opens that worker", async () => {
     const user = userEvent.setup();
     const workerId = "40000000-0000-4000-8000-0000000000aa";

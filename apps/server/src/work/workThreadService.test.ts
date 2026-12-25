@@ -5678,9 +5678,11 @@ describe("open-work-project-conversation", () => {
       fixture.persistence.journal.append.mockImplementation((input) => {
         journal.append(input);
       });
-      fixture.persistence.journal.transaction.mockImplementation((body) =>
-        journal.transaction(body),
-      );
+      // The real journal's method reads its own state, so a detached call must fail here too.
+      fixture.persistence.journal.transaction.mockImplementation(function (this: unknown, body) {
+        if (this !== fixture.persistence.journal) throw new TypeError("Detached journal call.");
+        return journal.transaction(body);
+      });
       Object.assign(fixture.persistence.journal, {
         replayAggregate: (query: Parameters<Journal["replayAggregate"]>[0]) =>
           journal.replayAggregate(query),

@@ -3443,15 +3443,16 @@ export class WorkThreadService {
       updatedAt: timestamp,
     });
     this.#requireInitialSandbox(created);
-    const runTransaction = this.#persistence.journal.transaction;
-    if (runTransaction === undefined || this.#persistence.journal.replayAggregate === undefined) {
+    // Called on the journal itself, whose transaction reads the journal's own state.
+    const journal = this.#persistence.journal;
+    if (journal.transaction === undefined || journal.replayAggregate === undefined) {
       throw this.#failure(
         "unavailable",
         "The Work Project conversation needs transactional storage.",
       );
     }
     try {
-      runTransaction(() => {
+      journal.transaction(() => {
         this.#append(
           created.id,
           0,

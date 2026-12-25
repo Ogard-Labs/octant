@@ -813,8 +813,9 @@ demand (Code Projects default to Conversation; Work Projects default to
 Overview until switched). Its pane header keeps **Workers** beside
 **Coordinator** (on Code **Limits and Done when…** and read-only **Model
 routing…**). In a narrow pane Workers drops its word and keeps its icon and
-count, so the Project's name stays. On Code it shows **New coordinator**,
-worker activity, pending decisions, the Project's reports, and a folded
+count, so the Project's name stays; narrower still, the switch offers only the
+view that is not open, and the Workers panel lies over the conversation. On
+Code it shows **New coordinator**, worker activity, pending decisions, the Project's reports, and a folded
 **Project brief**. The brief's
 closed line says how workers start and whether they are reviewed on their own;
 opening it loads the model roles in use by name, the Project's and the

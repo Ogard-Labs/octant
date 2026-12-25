@@ -22,6 +22,7 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { DiffStat } from "../ui/DiffStat";
+import { StatusMark } from "../ui/StatusMark";
 
 const BRIEF_SNIPPET_LIMIT = 240;
 
@@ -386,8 +387,8 @@ export function CodeProjectWork(props: {
       : undefined);
   const links = (id: CodeThreadId, title: string) => (
     <>
-      <OctantButton variant="ghost" size="sm" onClick={() => props.onOpen(id, title)}>
-        {title}
+      <OctantButton onClick={() => props.onOpen(id, title)} size="sm" title={title} variant="ghost">
+        <span className="truncate">{title}</span>
       </OctantButton>
       <OctantButton
         variant="ghost"
@@ -428,16 +429,21 @@ export function CodeProjectWork(props: {
           }
           summaryClassName="oct-row-detail"
         >
-          <ul>
-            {workers.map((worker) => (
-              <li key={worker.threadId}>
-                {links(worker.threadId, worker.title)}
-                <span>
-                  {WORKER_STATE_PRESENTATION[coordinatorWorkerState(worker)].label} ·{" "}
-                  {coordinatorFor(worker.threadId, "roster")}
-                </span>
-              </li>
-            ))}
+          <ul className="project-work__workers">
+            {workers.map((worker) => {
+              const standing = WORKER_STATE_PRESENTATION[coordinatorWorkerState(worker)];
+              return (
+                <li className="project-work__worker" key={worker.threadId}>
+                  {links(worker.threadId, worker.title)}
+                  <span className="project-work__worker-state oct-meta">
+                    <StatusMark state={standing} />
+                    <span>
+                      {standing.label} · {coordinatorFor(worker.threadId, "roster")}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </OctantCollapsible>
       )}
@@ -508,6 +514,9 @@ export function CodeProjectWork(props: {
                   </header>
                   <div className="project-work__facts">
                     <span className="project-work__outcome">
+                      {report.state === "ambiguous" ? null : (
+                        <StatusMark state={RUN_STATUS_PRESENTATION[report.state]} />
+                      )}
                       {report.state === "ambiguous"
                         ? "Outcome unknown"
                         : RUN_STATUS_PRESENTATION[report.state].label}

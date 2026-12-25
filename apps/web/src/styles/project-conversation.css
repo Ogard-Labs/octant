@@ -1,18 +1,38 @@
 .workspace-pane__panel:has(> .project-conversation) {
   grid-template-rows: minmax(0, 1fr);
-  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  /* Only the block padding: on a phone the pane's side margin is the text's. */
+  padding-block: 0;
   overflow: hidden;
 }
 .project-conversation > [data-code-tab-kind] {
   display: flex;
+  min-width: 0;
   min-height: 0;
   flex: 1 1 0;
 }
+/* The conversation, and the Workers panel beside it while its button has it
+   open. */
 .project-conversation {
+  position: relative;
   display: flex;
   height: 100%;
+  min-width: 0;
   min-height: 0;
-  flex-direction: column;
+  container: project-conversation / inline-size;
+}
+/* Beside an open tool the pane is too narrow for both, however wide the window
+   is: there the panel lies over the conversation, as it does in a narrow
+   window. */
+@container project-conversation (max-width: 720px) {
+  .project-conversation > .coordinator-workers-panel {
+    position: absolute;
+    z-index: 5;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(100%, 360px);
+    flex-basis: auto;
+  }
 }
 /* The switch between a Project's Conversation and Overview, in the pane's
    header where a thread's title stands: two 24px segments in a 28px well, so
@@ -38,6 +58,9 @@
 @container pane-header (max-width: 440px) {
   .project-destinations > [aria-current="page"] {
     display: none;
+  }
+  .workspace-pane__header[data-named-by-project="true"] .workspace-pane__window-drag-space {
+    min-width: 0;
   }
 }
 .project-conversation
@@ -73,11 +96,58 @@
 }
 .coordinator-worker-card-actions {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
 }
+.coordinator-worker-card-actions > .coordinator-worker-card {
+  flex: 0 1 auto;
+}
+/* On a phone the title keeps the room the model's name took. */
+@container project-conversation (max-width: 440px) {
+  .coordinator-worker-card__model {
+    display: none;
+  }
+}
 .project-work {
+  min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
+}
+/* A long worker title ends in an ellipsis; "Open beside" next to it stays
+   whole. */
+.project-work article header > button:first-child,
+.project-work__worker > button:first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+.project-work__workers {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* One worker to a row: its title and the way to open it beside, then a quiet
+   line with where it stands and whose it is. */
+.project-work__worker {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, auto) auto 1fr;
+  align-items: center;
+  padding-block: var(--oct-space-1);
+}
+.project-work__worker-state {
+  display: flex;
+  min-width: 0;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-2);
+}
+.project-work__worker-state > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .project-work__intro,
 .project-work__report-head {
@@ -100,6 +170,7 @@
 }
 .project-work article {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
   border-inline-start: 2px solid var(--oct-border);
   padding-inline-start: var(--oct-space-3);
@@ -133,6 +204,9 @@
   margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 .project-work__outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
   color: var(--oct-muted);
   font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-meta);
