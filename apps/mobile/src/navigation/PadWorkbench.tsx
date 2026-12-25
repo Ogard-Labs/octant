@@ -381,9 +381,10 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         },
         searchDock: {
           position: "absolute",
-          left: insets.left + 14,
-          right: 14,
-          bottom: Math.max(insets.bottom, 12) + 4,
+          // On the list's own edges, and level with the reply field beside it.
+          left: insets.left + SIDEBAR_ROW.edge,
+          right: SIDEBAR_ROW.edge,
+          bottom: Math.max(insets.bottom, 12) + 6,
         },
         searchRow: {
           height: 48,
