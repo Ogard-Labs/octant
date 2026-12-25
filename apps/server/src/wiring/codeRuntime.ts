@@ -4182,6 +4182,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           state,
           latestTurn:
             latest === undefined ? undefined : { id: latest.id, failed: latest.state === "failed" },
+          latestVisibleTurn: () => {
+            if (!latest) return undefined;
+            const removed = codeBoardEventStore.rewoundTurnIds(id);
+            const visible = removed.has(String(latest.id))
+              ? latestProviderTurn(works.filter(({ work }) => !removed.has(String(work.id))))?.work
+              : latest;
+            return visible && { id: visible.id, failed: visible.state === "failed" };
+          },
         };
       },
       providerKnown: (providerInstanceId) =>

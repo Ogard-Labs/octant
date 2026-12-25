@@ -726,6 +726,31 @@ describe("waking for messages and worker state", () => {
     expect(h.service.contextFor(WORKER)).toBeUndefined();
   });
 
+  it("reports the kept turn after rewind without repeating a wake or changing a queued notice", async () => {
+    let latest = { id: "first", failed: false };
+    let visible: typeof latest | undefined = latest;
+    const h = harness(false, {
+      threadActivity: (id) =>
+        id === WORKER
+          ? { state: "idle", latestTurn: latest, latestVisibleTurn: () => visible }
+          : { state: "idle", latestTurn: undefined },
+    });
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    await h.service.sweep();
+    const kept = latest;
+    latest = { id: "second", failed: true };
+    visible = latest;
+    await h.service.sweep();
+    visible = kept;
+    await h.service.sweep();
+    const context = h.service.contextFor(COORDINATOR);
+    expect(context).not.toContain(": idle (last turn failed)");
+    expect(context).toContain("became idle (last turn failed)");
+    visible = undefined;
+    expect(h.service.contextFor(COORDINATOR)).not.toContain("last turn failed");
+    expect(h.hostTurns).toHaveLength(1);
+  });
+
   it("distinguishes an idle failure from a successful retry without adding a wake", async () => {
     const h = harness();
     h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));

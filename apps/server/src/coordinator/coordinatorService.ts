@@ -134,6 +134,8 @@ export interface CoordinatorServicePorts {
   readonly threadActivity: (threadId: string) => {
     readonly state: "working" | "waiting-for-person" | "idle" | undefined;
     readonly latestTurn: CoordinatorTurn | undefined;
+    /** Excludes rewound turns from the roster without restarting wake accounting. */
+    readonly latestVisibleTurn?: () => CoordinatorTurn | undefined;
   };
   /** Whether a provider instance this host knows exists, for a named worker provider. */
   readonly providerKnown: (providerInstanceId: string) => boolean;
@@ -2501,12 +2503,15 @@ export class CoordinatorService {
   }
 
   #workerActivity(worker: CodeThread) {
-    const { state, latestTurn } = this.#ports.threadActivity(worker.id);
+    const { state, latestTurn, latestVisibleTurn } = this.#ports.threadActivity(worker.id);
     const settled = worker.completedAt !== undefined;
     return {
       state: settled ? ("done" as const) : state,
       turnId: latestTurn?.id,
-      outcome: workerOutcome(latestTurn, settled ? worker.settledBy : undefined),
+      outcome: workerOutcome(
+        latestVisibleTurn ? latestVisibleTurn() : latestTurn,
+        settled ? worker.settledBy : undefined,
+      ),
     };
   }
 

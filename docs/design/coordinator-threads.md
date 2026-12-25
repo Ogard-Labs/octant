@@ -659,7 +659,8 @@ capped ([Starting workers](#starting-workers)).
   thread.
 - **Local worker outcomes.** The Code and Work rosters and state notices say
   `last turn failed` only when the latest provider turn in that thread failed.
-  A new turn replaces that fact. Interruptions, cancellations and a turn
+  A new turn replaces that fact. After a conversation rewind the roster uses
+  the last kept turn, without triggering a new wake. Interruptions, cancellations and a turn
   copied into a fork do not count. A settled worker carries the recorded
   `settledBy` reason when available. Work also reports `marked-done` for
   confirmed completion or the inactive lifecycle (`archived` or `deleting`)
