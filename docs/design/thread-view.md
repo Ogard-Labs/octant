@@ -1218,8 +1218,9 @@ line in the pill shape at the transcript's left edge, where every reply starts
 (maintainer decision, 2026-12-25), in Chat, Work and Code and on the phone.
 Every message from another thread or agent has this one look. The host records
 who sent it ([Who sent a message](thread-messaging.md#who-sent-a-message)), and
-that record always wins. Text a person typed that only looks like such a
-message stays their bubble.
+that record always wins. Text a person typed stays their bubble, also when it
+resembles such a message; only the host's exact words round one, pasted whole,
+are drawn as this line.
 
 - **The closed line** holds the sender's mark (the sending thread's Project
   mark, else a glyph for the kind), its name, how the message begins, the
