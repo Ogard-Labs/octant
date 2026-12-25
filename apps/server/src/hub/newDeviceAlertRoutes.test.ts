@@ -54,6 +54,7 @@ function route(options?: {
 }
 
 function fromDevice(input: {
+  readonly deviceId?: string;
   readonly admittedBy?: "host-person" | "hub-roster";
   readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
   readonly origin?: string;
@@ -70,7 +71,7 @@ function fromDevice(input: {
   bindPrincipalRouteContext(request, {
     principal: createRemoteDevicePrincipal({
       hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
-      deviceId: "22222222-2222-4222-8222-222222222222" as DeviceId,
+      deviceId: (input.deviceId ?? "22222222-2222-4222-8222-222222222222") as DeviceId,
       credentialGeneration: 1,
       origin: input.origin ?? "https://octant.example",
       protocolVersion: 1,
@@ -149,6 +150,26 @@ describe("new-device alerts for every connected device", () => {
       kind: "paired-device",
       ...JSON.parse(JSON.stringify(phoneAlert)),
     });
+  });
+
+  it("does not tell a phone that it is itself new, while every other device hears of it", async () => {
+    const handler = route({ paired: true });
+    const named = async (request: Request) => {
+      const body = await (await handler(request))?.json();
+      return body.alerts.map((alert: { readonly name: string }) => alert.name);
+    };
+    const itself = String(phoneAlert.deviceId);
+    expect(await named(fromDevice({ admittedBy: "host-person", deviceId: itself }))).toEqual([
+      "Tablet",
+    ]);
+    expect(await named(fromDevice({ admittedBy: "host-person" }))).toEqual([
+      "Tablet",
+      "Ada's phone",
+    ]);
+    const window = new Request(`http://127.0.0.1${NEW_DEVICE_ALERTS_PATH}`, {
+      headers: { "x-octant-window-capability": capability },
+    });
+    expect(await named(window)).toEqual(["Tablet", "Ada's phone"]);
   });
 
   it("lets a local window or Full host-person paired device dismiss a paired-device alert, while refusing restricted, hub-introduced, and agent-grant devices", async () => {

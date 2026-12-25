@@ -390,6 +390,30 @@ describe("signing this phone in to Octant Connect", () => {
     expect(seen("mobile-connect-passkey")).not.toBeNull();
   });
 
+  it("keeps what was typed when the lock closes the screens, until the phone is signed in", async () => {
+    const { become, calls, connect } = phone({});
+    const reopen = async () => {
+      act(() => root.unmount());
+      root = createRoot(container);
+      await show({ connect });
+    };
+    const value = (id: string) => (seen(id) as HTMLInputElement | null)?.value;
+    await show({ connect });
+    await type("mobile-connect-address", "connect.exam");
+    await reopen();
+    expect(value("mobile-connect-address")).toBe("connect.exam");
+    await type("mobile-connect-address", "connect.example.com");
+    await press("mobile-connect-address-submit");
+    await type("mobile-connect-email", "me@exa");
+    await reopen();
+    expect(value("mobile-connect-email")).toBe("me@exa");
+    // The service answered already, so coming back asks it nothing.
+    expect(calls).toEqual([["look", ADDRESS]]);
+    await act(async () => become(signedIn));
+    await act(async () => become({}));
+    expect(value("mobile-connect-address")).toBe("");
+  });
+
   it("starts again from the same address when the sign-in ended", async () => {
     const ended = { signedIn: { ...signedIn.signedIn, ended: true } } as ConnectDeviceStatus;
     await show({ connect: phone(ended).connect });

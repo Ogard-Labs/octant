@@ -22,7 +22,6 @@ module OctantOfflineNativeTests
         'SWIFT_VERSION' => '6.0',
         'TEST_TARGET_NAME' => app.name,
         'TARGETED_DEVICE_FAMILY' => '1',
-        'CODE_SIGNING_ALLOWED' => 'NO',
       })
     end
     project.root_object.attributes['TargetAttributes'] ||= {}
