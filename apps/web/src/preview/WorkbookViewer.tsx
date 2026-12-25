@@ -286,6 +286,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
     sheet?.frozenPane,
     rows.length,
     columnCount,
+    display.enabled,
   );
   // A spacer inside a native rowspan would push the cells below it into the
   // wrong columns. Mount the bounded group around each visible or pinned row.

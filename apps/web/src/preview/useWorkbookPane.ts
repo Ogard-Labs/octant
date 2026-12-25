@@ -58,12 +58,19 @@ function measure(
   };
 }
 
+// Cell edges are fractional, but the scroll position and client size can
+// round to whole pixels. Keep an oversized cell only at its leading edge.
+function visibleOnAxis(start: number, end: number, leading: number, trailing: number) {
+  return start >= leading - 1 && (start <= leading + 1 || end <= trailing + 1);
+}
+
 export function useWorkbookPane(
   panelRef: RefObject<HTMLDivElement | null>,
   sheet: string | undefined,
   pane: WorkbookFrozenPane | undefined,
   rows: number,
   columns: number,
+  masked: boolean,
 ) {
   const [layout, setLayout] = useState(scrolling);
   useLayoutEffect(() => {
@@ -98,9 +105,9 @@ export function useWorkbookPane(
     }
     return () => observer.disconnect();
   }, [panelRef, sheet, pane, rows, columns]);
-  // A resize can move both the cell and the frozen edge before the observer
-  // runs. Remember visibility in the previous layout, including free scrolls
-  // that leave focus on an offscreen cell in the virtual range.
+  // Masking can resize columns and clamp scrollLeft before the resize
+  // observer runs. Reveal only cells visible before the change, since a
+  // reader can scroll away from the focused cell.
   const visibleFocus = useRef<HTMLElement | undefined>(undefined);
   useLayoutEffect(() => {
     const panel = panelRef.current;
@@ -119,13 +126,9 @@ export function useWorkbookPane(
       const top = focused.hasAttribute("data-frozen-row") ? 0 : layout.paddingTop;
       const left =
         bounds.left + (focused.hasAttribute("data-frozen-column") ? 0 : layout.paddingLeft);
-      // Preserve the leading edge of oversized cells without snapping back
-      // after a partial scroll.
       if (
-        rect.top >= bounds.top + top &&
-        (rect.top === bounds.top + top || rect.bottom <= bounds.top + panel.clientHeight) &&
-        rect.left >= left &&
-        (rect.left === left || rect.right <= bounds.left + panel.clientWidth)
+        visibleOnAxis(rect.top, rect.bottom, bounds.top + top, bounds.top + panel.clientHeight) &&
+        visibleOnAxis(rect.left, rect.right, left, bounds.left + panel.clientWidth)
       ) {
         visibleFocus.current = focused;
       }
@@ -137,7 +140,7 @@ export function useWorkbookPane(
       panel.removeEventListener("focusin", remember);
       panel.removeEventListener("scroll", remember, true);
     };
-  }, [layout, panelRef, sheet]);
+  }, [layout, panelRef, sheet, masked]);
   return { layout, visibleFocus };
 }
 
