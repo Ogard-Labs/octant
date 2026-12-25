@@ -1520,6 +1520,8 @@ export class GitMutationPort {
       readonly snapshot: CodeCheckpoint;
       readonly paths?: readonly string[];
       readonly expected?: GitTreeSnapshot;
+      /** Recheck live admission at each launch that can change the checkout. */
+      readonly current?: () => boolean;
     } & GitMutationPolicy,
     signal?: AbortSignal,
   ): Promise<GitMutationResult> {
@@ -1585,6 +1587,16 @@ export class GitMutationPort {
         );
         return result.exitCode === 0 && (!checkLeaves || (await checkLeaves()));
       };
+      let revoked = false;
+      const beforeWrite = () => {
+        try {
+          if (input.current === undefined || input.current()) return true;
+        } catch {
+          // Without a fresh answer we cannot write.
+        }
+        revoked = true;
+        return false;
+      };
       if (expected) {
         const head = await this.#run(
           [...git, "rev-parse", "--verify", "--quiet", "HEAD"],
@@ -1598,12 +1610,16 @@ export class GitMutationPort {
             : head.exitCode !== 0 || head.stdout.trim() !== expected.head) ||
           (await this.#writeTree(checkoutRoot, environment, signal, executionPolicy)) !==
             expected.worktree ||
-          !(await clean()) ||
-          (await this.#writeTree(checkoutRoot, {}, signal, executionPolicy)) !== expected.index
+          (await this.#writeTree(checkoutRoot, {}, signal, executionPolicy, beforeWrite)) !==
+            expected.index ||
+          // A save may have arrived during the real-index probe, even when
+          // there is no staged change and the next write goes straight to disk.
+          !(await clean())
         )
           return stale;
       }
-      if (!expected || targetIndex !== expected.index) {
+      const writesIndex = !expected || targetIndex !== expected.index;
+      if (writesIndex) {
         // A two-tree merge checks for conflicting entries under Git's own
         // index lock, closing the gap after the last real-index comparison.
         const index = await this.#run(
@@ -1616,7 +1632,10 @@ export class GitMutationPort {
           signal,
           undefined,
           executionPolicy,
+          undefined,
+          beforeWrite,
         );
+        if (revoked) return stale;
         if (index.exitCode !== 0) return failedMutation(index.stderr);
         if (expected && worktreePaths?.length !== 0 && !(await clean()))
           return { status: "failed" };
@@ -1637,7 +1656,10 @@ export class GitMutationPort {
         environment,
         executionPolicy,
         worktreePaths && worktreePaths.join("\0") + "\0",
+        beforeWrite,
       );
+      // Once the index moved, only a failure keeps the undo checkpoint.
+      if (revoked && !writesIndex) return stale;
       return worktree.exitCode === 0 ? { status: "applied" } : failedMutation(worktree.stderr);
     } finally {
       await this.#discardScratchIndex(checkoutRoot, paths.scratch, executionPolicy);
@@ -1939,12 +1961,15 @@ export class GitMutationPort {
     environment: Readonly<Record<string, string>>,
     signal: AbortSignal | undefined,
     executionPolicy: ProviderExecutionPolicy | undefined,
+    beforeLaunch?: () => boolean,
   ): Promise<string | undefined> {
     const result = await this.#run(
       ["-C", checkoutRoot, "write-tree"],
       signal,
       environment,
       executionPolicy,
+      undefined,
+      beforeLaunch,
     );
     const oid = result.stdout.trim();
     return result.exitCode === 0 && isObjectId(oid) ? oid : undefined;

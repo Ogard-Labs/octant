@@ -1159,6 +1159,93 @@ describe("GitMutationPort", () => {
     },
   );
 
+  it.each([
+    ["selected", "preflight"],
+    ["folder", "preflight"],
+    ["selected", "before index"],
+    ["folder", "before index"],
+    ["selected", "worktree only"],
+    ["folder", "worktree only"],
+    ["selected", "after index"],
+    ["folder", "after index"],
+  ] as const)("rechecks rewind authority before each %s write (%s)", async (scope, phase) => {
+    const checkoutRoot = createRepository(temporaryDirectory());
+    const file = join(checkoutRoot, "README.md");
+    let current = true;
+    const port = new GitMutationPort(
+      {
+        execFile: async (command, args, environment, signal, stdin) => {
+          const result = await liveExecFile(command, args, environment, signal, stdin);
+          if (
+            (phase === "preflight" && args.includes("ls-tree")) ||
+            ((phase === "before index" || phase === "worktree only") &&
+              args.includes("diff-files")) ||
+            (phase === "after index" && !environment.GIT_INDEX_FILE && args.includes("read-tree"))
+          )
+            current = false;
+          return result;
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      confinedOptions(),
+    );
+    const original = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    writeFileSync(file, "turn staged version\n");
+    if (phase !== "worktree only") git(checkoutRoot, "add", "README.md");
+    writeFileSync(file, "working version\n");
+    const now = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    if (original.status !== "captured" || now.status !== "captured")
+      throw new Error("Checkpoint missing");
+    const result = await port.restoreWorkingTree({
+      checkoutRoot,
+      snapshot: original.snapshot,
+      expected: now.snapshot,
+      ...(scope === "selected" ? { paths: ["README.md"] } : {}),
+      current: () => current,
+    });
+    expect(current).toBe(false);
+    expect(result).toEqual(
+      phase === "after index"
+        ? { status: "failed" }
+        : { status: "rejected", reason: "stale-state" },
+    );
+    expect(gitOutput(checkoutRoot, "show", ":README.md")).toBe(
+      phase === "preflight" || phase === "before index" ? "turn staged version\n" : "initial\n",
+    );
+    expect(readFileSync(file, "utf8")).toBe("working version\n");
+  });
+
+  it("preserves an editor save during the final index check of an unstaged rewind", async () => {
+    const checkoutRoot = createRepository(temporaryDirectory());
+    const file = join(checkoutRoot, "README.md");
+    const port = new GitMutationPort(
+      {
+        execFile: async (command, args, environment, signal, stdin) => {
+          if (!environment.GIT_INDEX_FILE && args.includes("write-tree"))
+            writeFileSync(file, "saved by an editor\n");
+          return liveExecFile(command, args, environment, signal, stdin);
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      confinedOptions(),
+    );
+    const original = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    writeFileSync(file, "working version\n");
+    const now = await port.snapshotWorkingTree({ checkoutRoot, checkoutId });
+    if (original.status !== "captured" || now.status !== "captured")
+      throw new Error("Checkpoint missing");
+    await expect(
+      port.restoreWorkingTree({
+        checkoutRoot,
+        snapshot: original.snapshot,
+        expected: now.snapshot,
+        paths: ["README.md"],
+      }),
+    ).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+    expect(readFileSync(file, "utf8")).toBe("saved by an editor\n");
+    expect(gitOutput(checkoutRoot, "show", ":README.md")).toBe("initial\n");
+  });
+
   it("refuses to overwrite an ignored file created during selective restore preflight", async () => {
     const checkoutRoot = createRepository(temporaryDirectory());
     const file = join(checkoutRoot, "README.md");
