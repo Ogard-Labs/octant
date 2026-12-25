@@ -625,14 +625,16 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     }
   });
 
-  it("keeps the request card's note placeholder a hint on the card's well, lighter than typed text", () => {
+  it("keeps the placeholder of every field on a request card a hint on the card's well, lighter than typed text", () => {
     // The card restates the meta ink as its own (the reading ink in dark), so
-    // the note's hint is resolved on the root, before the card restates it.
+    // the hint is resolved on the root, before the card restates it. One rule
+    // for the note under the answers and for the fields a sign-in or a token
+    // card asks with: those kept the card's ink and read as typed values.
     const page0 = root(scheme).child(declarations(askCards, ":root"));
     const card = page0.child(declarations(components, ".ask-card:not(.canvas-choice *)"));
     const field = card.child(declarations(components, ".ask-card .oct-field"));
     const placeholder = field.child(
-      declarations(askCards, ".ask-card__tail .oct-field::placeholder"),
+      declarations(askCards, ".ask-card:not(.canvas-choice *) .oct-field::placeholder"),
     );
     const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
     const placeholderScore = score(placeholder, [field, card], page());

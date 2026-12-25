@@ -23,6 +23,7 @@ import {
   type ThreadBoardCardMetaProps,
 } from "../threadBoard/ThreadBoardCardParts";
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
+import { SettleThread, type SettleListed } from "../threadBoard/SettleThread";
 import {
   groupThreadBoardCards,
   needsYouColumnOldestFirst,
@@ -114,6 +115,8 @@ export interface CodeThreadBoardProps {
   readonly projects: readonly ThreadBoardProjectRef[];
   readonly onStartThread?: (() => void) | undefined;
   readonly onOpenThread?: (target: CodeThreadOpenTarget) => void;
+  /** Settle on a finished card, Code's or Work's; absent where the window cannot send it. */
+  readonly settleListed?: SettleListed | undefined;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly initialGrouping?: ThreadBoardGrouping;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
@@ -218,6 +221,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   const [board, setBoard] = useState<ThreadBoardState<BoardRead>>({ status: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
   const refresh = useBoardRefresh(board, () => setRefreshNonce((nonce) => nonce + 1));
+  const [settledHere, setSettledHere] = useState<ReadonlySet<string>>(NO_CARDS);
 
   const debouncedText = useDebouncedValue(filters.text, 200);
   const query = useMemo(
@@ -333,6 +337,33 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
       : undefined,
     props.conflicts,
   );
+  // A finished card always stands in its Settle control, offered or not, so the
+  // card is not built anew when the thread's row changes before the board does.
+  const settleable = (
+    entry: BoardEntry,
+    onOpenThread: (() => void) | undefined,
+    face: (settle: ReactNode) => ReactNode,
+  ) => {
+    const { settleListed } = props;
+    if (settleListed === undefined || threadBoardCardGroup(entry) !== "finished") return face(null);
+    const { card } = entry;
+    return (
+      <SettleThread
+        onListChanged={() => {
+          setSettledHere((settled) => new Set(settled).add(entry.threadId));
+          setRefreshNonce((nonce) => nonce + 1);
+        }}
+        onOpenThread={onOpenThread}
+        onSettle={settleListed({
+          mode: "binding" in card ? "work" : "code",
+          threadId: String(card.threadId),
+        })}
+        title={card.title}
+      >
+        {face}
+      </SettleThread>
+    );
+  };
   return (
     <Surface
       ariaLabel="Thread board"
@@ -575,6 +606,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           setFilters(DEFAULT_FILTERS);
           searchRef.current?.focus();
         }}
+        settledHere={settledHere}
         renderCard={(entry, presentation) => {
           const { card } = entry;
           const common = {
@@ -583,10 +615,14 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             request: pending.forCard(entry),
           };
           if ("binding" in card) {
-            return (
+            const openWork = props.work?.onOpenThread;
+            const { threadId, projectId } = card;
+            const open = openWork && (() => openWork({ threadId, projectId }));
+            return settleable(entry, open, (settle) => (
               <WorkBoardCardView
                 card={card}
                 {...common}
+                settle={settle}
                 unread={props.work?.unreadThreadIds?.has(String(card.threadId)) === true}
                 {...cardViewExtras(card, {
                   ...cardSources,
@@ -595,12 +631,16 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
                     : { onOpenThread: props.work.onOpenThread }),
                 })}
               />
-            );
+            ));
           }
-          return (
+          const openCode = props.onOpenThread;
+          const { threadId, projectId } = card;
+          const open = openCode && (() => openCode({ threadId, projectId }));
+          return settleable(entry, open, (settle) => (
             <CodeBoardCardView
               card={card}
               {...common}
+              settle={settle}
               unread={props.unreadThreadIds?.has(String(card.threadId)) === true}
               {...(resolveUnconfirmedStep === undefined
                 ? {}
@@ -622,7 +662,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
                 ...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread }),
               })}
             />
-          );
+          ));
         }}
         columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
         shownGroups={filters.groups}
@@ -654,6 +694,7 @@ function OutsideContentCardMark(props: { readonly found: boolean }) {
 }
 
 const EMPTY_COORDINATOR_TITLES: ReadonlyMap<string, string> = new Map();
+const NO_CARDS: ReadonlySet<string> = new Set();
 
 /**
  * Mark resolved, for a pull request update or merge a restart left
@@ -741,6 +782,8 @@ function CodeBoardCardView(props: {
   readonly unread: boolean;
   /** The question or approval this waiting card can answer in place. */
   readonly request?: BoardCardRequest | undefined;
+  /** A finished card's Settle. */
+  readonly settle: ReactNode;
   readonly projectName?: string;
   readonly providerLabel?: string;
   readonly providerKind?: string;
@@ -877,6 +920,7 @@ function CodeBoardCardView(props: {
           {reason}
         </span>
       ) : null}
+      {props.settle}
       {props.layout === "list" ? (
         <OctantCollapsible
           chevron="end"

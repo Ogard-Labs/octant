@@ -11,6 +11,7 @@ import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
 import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
 import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
+import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -215,6 +216,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The chart types that show change: a waterfall, a bullet, and a slope.
   ...CANVAS_CHART_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
+  // The Board, the Inbox and Active work, each with finished threads to settle.
+  ...FINISHED_THREAD_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },
   { id: "routine-webhook-detail" },

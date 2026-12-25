@@ -39,6 +39,7 @@ import type { BoardPendingRequestSource } from "../threadBoard/useBoardPendingRe
 import type { WorkThreadBoardProps, WorkThreadOpenTarget } from "../work/WorkThreadBoard";
 import type { ReviewPageProps } from "../review/ReviewPage";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
+import type { SettleListed } from "../threadBoard/SettleThread";
 import type { TodosPageProps } from "../todos/TodosView";
 import type { ArchivedThreadEntry, ArchiveProject, ArchiveViewProps } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
@@ -130,6 +131,8 @@ export interface WorkspaceRailLayersProps {
   };
   readonly agentForgeChoices?: CodeProjectPullRequestsProps["agentForgeChoices"];
   readonly onSelectBoardPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
+  /** Settle for the finished threads the Board and the Inbox list. */
+  readonly settleListed?: SettleListed;
   readonly selectedProjectPullRequestKey?: string;
   readonly unreadThreadIds?: ReadonlySet<string>;
   /** Coordinators to leave off the Code board, and each worker's coordinator. */
@@ -250,6 +253,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 : { decisionAccess: props.decisionAccess })}
               {...(props.inboxDecisions === undefined ? {} : { decisions: props.inboxDecisions })}
               finished={boards}
+              settleListed={props.settleListed}
               onOpenThread={props.onOpenInboxThread}
               {...(props.loadAssignedGithubWork === undefined
                 ? {}
@@ -357,6 +361,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               projects={props.boardProjects}
               onStartThread={props.onStartThread}
               onOpenThread={props.onOpenCodeBoardThread}
+              settleListed={props.settleListed}
               {...(props.onSelectBoardPullRequest === undefined
                 ? {}
                 : { onSelectPullRequest: props.onSelectBoardPullRequest })}

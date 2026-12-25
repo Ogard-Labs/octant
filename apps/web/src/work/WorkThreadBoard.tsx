@@ -388,6 +388,8 @@ export function WorkBoardCardView(props: {
   readonly unread: boolean;
   /** The question or approval this waiting card can answer in place. */
   readonly request?: BoardCardRequest | undefined;
+  /** A finished card's Settle, on the Board of every mode. */
+  readonly settle?: ReactNode;
   readonly projectName?: string;
   readonly providerLabel?: string;
   readonly providerKind?: string;
@@ -488,6 +490,7 @@ export function WorkBoardCardView(props: {
           {reason}
         </span>
       ) : null}
+      {props.settle}
       {props.layout === "list" ? (
         <OctantCollapsible
           chevron="end"

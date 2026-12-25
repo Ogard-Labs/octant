@@ -894,6 +894,25 @@ ul.board-col-body {
   gap: var(--oct-space-1);
 }
 
+/* Settle stands at the end of a finished row's title line; what follows keeps
+   the row's whole width. */
+.code-board__list .issuerow:has(> .settle-thread) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.code-board__list .issuerow:has(> .settle-thread) > * {
+  grid-column: 1 / -1;
+}
+
+.code-board__list .issuerow:has(> .settle-thread) > .issuerow-main {
+  grid-column: 1;
+}
+
+.code-board__list .issuerow:has(> .settle-thread) > .settle-thread {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .code-board__list .issuerow .issuerow-title,
 .code-board__list .issuerow .issuerow-meta {
   font-family: var(--oct-font-display);

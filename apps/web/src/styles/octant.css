@@ -5485,10 +5485,13 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
    inside and a 2px spread of the same wash outside, which forced colours drop
    with every shadow (a clear border would be forced to a visible edge). The
    half-step margin gives the spread its room, so the words start where a
-   request's title does. */
+   request's title does. The 16px are the glyph's own, so the box is the
+   content's: with the page's border box the padding was taken out of them and
+   left an 8px glyph on a 20px tile. */
 .callout.composer-notice > svg,
 .thread-column > .callout > svg {
   --composer-card-tile: color-mix(in oklab, var(--callout-tone) 16%, transparent);
+  box-sizing: content-box;
   margin: calc(var(--oct-space-1) / 2);
   padding: var(--oct-space-1);
   border-radius: calc(var(--oct-radius-sm) - 2px);

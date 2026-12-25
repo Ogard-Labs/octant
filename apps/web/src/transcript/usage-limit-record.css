@@ -6,6 +6,13 @@
   box-shadow: none;
   animation: none;
 }
+/* Its icon is the row's plain 16px, not the 28px tile a card in the column has. */
+.thread-column > .callout--row.usage-limit-record > svg {
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
 .usage-limit-record > .callout__body {
   flex: 1 1 16ch;
 }

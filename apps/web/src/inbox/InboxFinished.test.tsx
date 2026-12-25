@@ -1,6 +1,6 @@
 import type { CodeBoardCard } from "@octant/contracts/code-operations";
 import type { WorkBoardCard } from "@octant/contracts/work-board";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -64,7 +64,7 @@ describe("the Inbox's finished threads", () => {
     expect(screen.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });
 
-  it("opens a finished thread, and offers nothing else on its row", async () => {
+  it("opens a finished thread, and offers nothing else where the window cannot settle it", async () => {
     const user = userEvent.setup();
     const { onOpenThread } = inbox(finished([code("02", "Write the docs")]));
 
@@ -74,6 +74,56 @@ describe("the Inbox's finished threads", () => {
     expect(onOpenThread).toHaveBeenCalledWith(
       expect.objectContaining({ threadId: id("02"), source: "code", title: "Write the docs" }),
     );
+  });
+
+  it("settles a finished thread, which leaves the list and its count, and Undo brings it back", async () => {
+    const user = userEvent.setup();
+    const parser = code("01", "Fix the parser");
+    const brief = work("03", "Quarterly brief");
+    const source = finished([parser], [brief]);
+    const all = await source.loadCode({ version: 1 });
+    const undo: Array<() => void> = [];
+    const settleListed = vi.fn(({ mode }: { readonly mode: "code" | "work" }) =>
+      mode === "work"
+        ? undefined
+        : async (onUndone: () => void) => {
+            source.loadCode.mockResolvedValue({ ...all, cards: [] });
+            undo.push(onUndone);
+            return true;
+          },
+    );
+    inbox(source, { settleListed });
+
+    const list = await screen.findByRole("region", { name: "Finished (2)" });
+    expect(settleListed).toHaveBeenCalledWith({ mode: "code", threadId: id("01") });
+    expect(within(list).getAllByRole("button", { name: /^Settle/ })).toHaveLength(1);
+    await user.click(within(list).getByRole("button", { name: "Settle: Fix the parser" }));
+
+    await screen.findByRole("region", { name: "Finished (1)" });
+    expect(screen.queryByText("Fix the parser")).toBeNull();
+    expect(screen.getByText("1 finished thread to look at.")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Quarterly brief/ })).toHaveFocus(),
+    );
+
+    source.loadCode.mockResolvedValue(all);
+    act(() => undo[0]?.());
+    expect(await screen.findByRole("button", { name: "Settle: Fix the parser" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Finished (2)" })).toBeVisible();
+  });
+
+  it("moves the focus to the page's title when the last finished thread is settled", async () => {
+    const source = finished([code("01", "Fix the parser")]);
+    const all = await source.loadCode({ version: 1 });
+    inbox(source, {
+      settleListed: () => async () => {
+        source.loadCode.mockResolvedValue({ ...all, cards: [] });
+        return true;
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Settle: Fix the parser" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Inbox" })).toHaveFocus());
+    expect(screen.queryByRole("region", { name: /^Finished/ })).toBeNull();
   });
 
   it("draws the rest on Show all and moves the focus to the first of them", async () => {

@@ -2171,12 +2171,12 @@ is costly to render mounts only while open.
   apart from every other field. _Why:_
   the faint ink measured 1.9:1 (dark) and 2.4:1 (light) on the wash, so an
   example was hard to read at rest; a search field in the secondary ink and an
-  empty chooser in the reading ink read as values already typed. The note
-  field in a card above the composer sits on the card's darker well, and the
-  card restates the meta ink as the reading ink in dark: its hint is the
+  empty chooser in the reading ink read as values already typed. The fields
+  of a card above the composer sit on the card's darker well, and the
+  card restates the meta ink as the reading ink in dark: their hint is the
   page's muted ink a step toward the secondary, resolved on the root, so it
   stays 4.5–5.3:1 on the well (`ask-cards.css`). _Why:_ in dark it took the
-  card's reading ink and read as a note already typed.
+  card's reading ink and read as a value already typed.
 - **States.** Hover steps the fill and the hairline up once; focus keeps the
   resting wash and the placeholder's ink and takes the input edge (keyboard)
   or ink 30% (pointer), with no 2px focus edge round it. A focused field once took the
@@ -3543,9 +3543,11 @@ pass or redesign leaves these rules intact. If the lock in
 [AGENTS.md](AGENTS.md#building-within-the-product-rules) requires.
 
 - **Stack.** Show one complete decision at a time. The card aligns with the
-  composer's sides, 24px above its box. The stack pads its outer edges by
-  8px horizontally, within the pane width, and uses at most 60% of the pane
-  height. Long commands, options and fields scroll between the question
+  composer's sides, 24px above its box. The stack uses at most 60% of the
+  pane height. Its padding is the room the card's shadow fades out in, 16px at
+  each side (what the pane leaves beside the composer when that is less, and at
+  least 8px) and 32px under it over a composer, taken back so it never moves
+  or resizes the card. Long commands, options and fields scroll between the question
   and its answers. If the pane cannot hold even those fixed rows, the whole
   decision scrolls together. An empty stack takes no room.
 - **Navigation.** Start with the first card in document order. A provider's

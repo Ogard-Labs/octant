@@ -85,6 +85,7 @@ import {
 } from "./InboxFinished";
 import { markInboxKeySeen, useSeenInboxKeys } from "./inboxSeen";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
+import type { SettleListed } from "../threadBoard/SettleThread";
 import { StatusMark } from "../ui/StatusMark";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -115,6 +116,8 @@ export interface InboxViewProps {
   readonly onOpenThread: (signal: ThreadAttentionSignal) => void;
   /** The Board's reads, for the finished threads under what needs an answer; absent hides them. */
   readonly finished?: ThreadBoardSource | undefined;
+  /** Settle on a finished thread's row; absent where the window cannot send it. */
+  readonly settleListed?: SettleListed | undefined;
   /** Absent while the GitHub issues read is not connected; hides the section. */
   readonly loadAssignedGithubWork?: () => Promise<GithubCatalogueReadResponse>;
   /** Absent while Linear issue browsing is not connected; hides the section. */
@@ -770,6 +773,7 @@ export function InboxView(props: InboxViewProps) {
               now={today.getTime()}
               onOpenThread={openThread}
               projectNames={projectNames}
+              settleListed={props.settleListed}
             />
           ) : null}
         </InboxCard>

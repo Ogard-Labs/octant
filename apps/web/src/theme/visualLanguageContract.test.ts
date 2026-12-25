@@ -958,14 +958,36 @@ describe("the public-block visual language", () => {
     expect(readFileSync(join(webRoot, "composer/cardFoot.tsx"), "utf8")).toContain(
       'element.className = "ask-card__tail";',
     );
-    // The stack ends 12px above the composer's box and pads 12px under its
-    // last card: 24px from the card to the composer.
-    expect(block(stack, ".ask-stack.thread-pending-requests")).toContain(
-      "padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-3);",
+    // The card is as wide as the composer: the stack's width gives back the
+    // room its padding leaves the card's shadow at the sides, 16px or what the
+    // pane has beside the composer, and never under 8px.
+    const place = block(stack, ".ask-stack.thread-pending-requests").replace(/\s+/g, " ");
+    expect(place).toContain(
+      "width: calc(min(100% - var(--oct-thread-gutter), var(--oct-composer-width)) + var(--oct-space-8)); max-width: 100%; max-height: 60%;",
     );
-    expect(
-      block(stack, ".ask-stack.thread-pending-requests:has(+ .composer.thread-composer)"),
-    ).toContain("margin-bottom: calc(-1 * var(--oct-space-3));");
+    expect(place).toContain(
+      "padding: var(--oct-space-1) clamp( var(--oct-space-2), (100% - min(100% - var(--oct-thread-gutter), var(--oct-composer-width))) / 2, var(--oct-space-4) ) var(--oct-space-3);",
+    );
+    // Over a composer the last card has 32px for its shadow to fade out in,
+    // where 12px cut it off in a hard line. The margin takes them all back, so
+    // the composer's 24px top margin is the gap, and the greatest height grows
+    // by the 20px more, so the card keeps its size.
+    const over = block(
+      stack,
+      ".ask-stack.thread-pending-requests:has(+ .composer.thread-composer)",
+    );
+    expect(over).toContain("max-height: calc(60% + var(--oct-space-5));");
+    expect(over).toContain("margin-bottom: calc(-1 * var(--oct-space-8));");
+    expect(over).toContain("padding-bottom: var(--oct-space-8);");
+    // The body scrolls, so it keeps 4px under its last field for the 2px focus
+    // ring, and takes them back from the row under it. A field that focus
+    // scrolls into view stops as far from the edge.
+    const body = block(stack, ".ask-stack .ask-card__body");
+    expect(body).toContain("overflow-y: auto;");
+    expect(body).toContain("min-height: calc(2lh + var(--oct-space-1));");
+    expect(body).toContain("margin-bottom: calc(-1 * var(--oct-space-1));");
+    expect(body).toContain("padding-bottom: var(--oct-space-1);");
+    expect(body).toContain("scroll-padding-block: var(--oct-space-1);");
     expect(block(system, ".composer.thread-composer")).toContain("margin: 24px auto 12px;");
     // The answers stand from the trailing edge, each at least 72px wide.
     const answers = block(cards, ".ask-card__answers");
@@ -1115,6 +1137,33 @@ describe("the public-block visual language", () => {
       )?.[1] ?? "";
     expect(tile).toContain("color-mix(in oklab, var(--callout-tone) 16%, transparent)");
     expect(tile).toContain("box-shadow: 0 0 0 2px var(--composer-card-tile)");
+    // A 16px glyph on a 28px tile: 4px of padding outside the glyph's own 16px,
+    // not taken out of them, and 2px of the same wash.
+    expect(tile).toContain("box-sizing: content-box;");
+    expect(tile).toContain("padding: var(--oct-space-1);");
+    expect(tile).toContain("margin: calc(var(--oct-space-1) / 2);");
+    // Opaque, a notice takes the strong edge in light and in dark: the two
+    // rules that say so are the only ones to paint its outline over the card's,
+    // so no theme's own rule outweighs them.
+    const edges = [
+      ...readFileSync(join(webRoot, "styles/components.css"), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .matchAll(
+          /([^{}]*:is\(\.callout\.composer-notice, \.thread-column > \.callout\))\s*\{([^}]*)\}/g,
+        ),
+    ]
+      .filter(([, , body = ""]) => body.includes("outline"))
+      .map(([, selector = "", body = ""]) => [selector.replace(/\s+/g, " ").trim(), body.trim()]);
+    expect(edges).toEqual([
+      [
+        'html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) :is(.callout.composer-notice, .thread-column > .callout)',
+        "outline-color: var(--octant-border-strong);",
+      ],
+      [
+        ":is(.callout.composer-notice, .thread-column > .callout)",
+        "outline-color: var(--octant-border-strong);",
+      ],
+    ]);
     expect(floating).toMatch(/box-shadow:\s*var\(--oct-shadow-float\);/);
     expect(floating).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
     expect(css).toMatch(/@keyframes composer-notice-in\s*\{\s*from\s*\{[^}]*translateY\(4px\)/);

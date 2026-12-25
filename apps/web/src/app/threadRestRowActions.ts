@@ -155,7 +155,7 @@ export type ThreadRestShellActions = Pick<
  * so its Restore names what it knows of the thread itself. Inside a selection
  * the change is gathered for the batch instead, which answers for it.
  */
-function runRestChange(
+export function runRestChange(
   actions: ThreadRestShellActions,
   mode: OctantMode,
   threadId: string,

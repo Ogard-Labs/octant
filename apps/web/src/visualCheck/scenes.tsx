@@ -14,6 +14,7 @@ import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
+import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
 import { WORKFLOW_SHEET_RENDERERS } from "./workflowSheetScenes";
 import { CANVAS_CHART_RENDERERS } from "./canvasChartScenes";
@@ -1431,6 +1432,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...CANVAS_WHITEBOARD_RENDERERS,
   ...CANVAS_CHART_RENDERERS,
   ...WORKFLOW_QUESTION_RENDERERS,
+  ...FINISHED_THREAD_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
   ...CLOUD_DOCUMENT_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the

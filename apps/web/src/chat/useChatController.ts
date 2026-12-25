@@ -76,6 +76,12 @@ import {
 } from "@octant/domain/thread-completion-policy";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 
+/** Told why a command failed; `status` is absent when the host gave no readable answer. */
+export type ChatFailureListener = (
+  category: ChatClientFailure["category"],
+  status: number | undefined,
+) => void;
+
 export type ChatControllerStatus = "loading" | "ready" | "disconnected" | "conflict-reload";
 
 /** What completing, reopening, snoozing, or waking a thread answered. */
@@ -1387,7 +1393,7 @@ export function useChatController(options: ChatControllerOptions) {
       command: ChatRouteCommand,
       options?: {
         readonly silent?: boolean;
-        readonly onFailure?: (category: ChatClientFailure["category"]) => void;
+        readonly onFailure?: ChatFailureListener;
       },
     ): Promise<ChatCommandResult | undefined> => {
       const silent = options?.silent === true;
@@ -1514,7 +1520,7 @@ export function useChatController(options: ChatControllerOptions) {
       } catch (error) {
         if (!mounted.current) return undefined;
         lastExecuteError.current = failureMessage(error, CHAT_UNAVAILABLE);
-        if (error instanceof ChatClientFailure) options?.onFailure?.(error.category);
+        if (error instanceof ChatClientFailure) options?.onFailure?.(error.category, error.status);
         if (silent) return undefined;
         if (
           commandThreadId !== undefined &&
@@ -1560,7 +1566,11 @@ export function useChatController(options: ChatControllerOptions) {
   );
 
   const updateSettings = useCallback(
-    async (command: Extract<ChatCommand, { kind: "update-chat-settings" }>): Promise<boolean> => {
+    async (
+      command: Extract<ChatCommand, { kind: "update-chat-settings" }>,
+      /** The window's own write: it stands down once the settings are newer than it is. */
+      automatic?: { readonly onFailure: ChatFailureListener },
+    ): Promise<boolean> => {
       const startedAt = settingsConflicts.current;
       const started = settingsQueue.current;
       const write = started
@@ -1568,7 +1578,10 @@ export function useChatController(options: ChatControllerOptions) {
         .then(async () => {
           if (settingsConflicts.current !== startedAt) return false;
           const expectedVersion = settingsVersion.current ?? command.expectedVersion;
-          const result = await execute({ ...command, expectedVersion });
+          // Queued behind the person's own write, it would put the settings it
+          // was composed from back over theirs.
+          if (automatic !== undefined && expectedVersion > command.expectedVersion) return false;
+          const result = await execute({ ...command, expectedVersion }, automatic);
           return result?.kind === "settings-updated";
         });
       settingsQueue.current = write;

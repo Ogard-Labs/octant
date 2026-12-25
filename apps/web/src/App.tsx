@@ -634,7 +634,7 @@ import { useThreadSearchShortcut } from "./shell/useThreadSearchShortcut";
 import { searchThreadsInScope, useTranscriptSearch } from "./shell/useTranscriptSearch";
 import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
 import { createChatReadCursorStore, useChatController } from "./chat/useChatController";
-import { autoConfigureChatDefaults } from "./chat/autoConfigureChatDefaults";
+import { useAutomaticChatDefault } from "./chat/useAutomaticChatDefault";
 import { ShellFrame } from "./shell/ShellFrame";
 import { HomePinningContext, useHomePinningPort } from "./home/homePinningContext";
 import { PluginContributionsProvider, useHostPluginContributions } from "./theme/pluginGrounds";
@@ -2128,7 +2128,6 @@ function LaunchedShell(
     return next;
   }, [computerUseSessionRepresentationCounts]);
   const initialProjectTargetConsumed = useRef(false);
-  const autoChatDefaultsAttempt = useRef<string | undefined>(undefined);
   const [contextSnapshotsByProject, setContextSnapshotsByProject] = useState<
     ReadonlyMap<ProjectId, ContextInspectorSnapshot>
   >(new Map());
@@ -6045,23 +6044,11 @@ function LaunchedShell(
       toggleNavigator,
     ],
   );
-  useEffect(() => {
-    const settings = chatController.bootstrap?.settings;
-    if (settings === undefined) return;
-    const command = autoConfigureChatDefaults(settings, chatProviderGroups);
-    if (command === undefined) {
-      autoChatDefaultsAttempt.current = undefined;
-      return;
-    }
-    const attemptKey = `${String(command.expectedVersion)}:${String(command.defaultProviderInstanceId)}:${String(command.defaultModelId)}`;
-    if (autoChatDefaultsAttempt.current === attemptKey) return;
-    autoChatDefaultsAttempt.current = attemptKey;
-    void chatController.updateSettings(command).then((configured) => {
-      if (!configured && autoChatDefaultsAttempt.current === attemptKey) {
-        autoChatDefaultsAttempt.current = undefined;
-      }
-    });
-  }, [chatController, chatProviderGroups]);
+  useAutomaticChatDefault({
+    host: chatClient,
+    controller: chatController,
+    groups: chatProviderGroups,
+  });
   const bootstrapProviderGroups = useMemo(
     () => [...chatProviderGroups, ...codeProviderGroups, ...workProviderGroups],
     [chatProviderGroups, codeProviderGroups, workProviderGroups],
