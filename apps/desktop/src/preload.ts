@@ -2530,6 +2530,9 @@ function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
         headers: Object.freeze(headers),
         body: answer.body,
         ...(answer.relayed === true ? { relayed: true as const } : {}),
+        ...(answer.relay === "connect" || answer.relay === "entrance"
+          ? { relay: answer.relay }
+          : {}),
         ...(typeof answer.dialledOrigin === "string" &&
         /^https:\/\/[^/?#\s]{1,253}$/.test(answer.dialledOrigin)
           ? { dialledOrigin: answer.dialledOrigin }

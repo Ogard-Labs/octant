@@ -245,10 +245,12 @@ function Layout(
       {props.publicLinks}
       {hub === undefined && computers === undefined ? null : (
         <MachineConnectionsMap
+          connectReach={connect?.list?.reach}
           hub={hub}
           hubRevision={hubRevision}
           listenerStatus={remote.status}
           onLinksChanged={() => setLinkRevision((before) => before + 1)}
+          pairedAt={computers?.pairedAt}
           onStartDirectPairing={
             onStartPairing === undefined ? undefined : (node) => onStartPairing(node?.displayName)
           }

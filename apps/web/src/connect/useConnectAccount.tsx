@@ -91,6 +91,8 @@ export interface ConnectAccountParts {
     hostId: string,
     nameOfPaired: NameOfPaired,
   ) => PairedComputerOnConnect | undefined;
+  /** Whether Connect can carry a connection to that computer now; undefined when it is not on the account. */
+  readonly reach: (hostId: string) => "standby" | "offline" | undefined;
   /**
    * The rows of the list for everything signed in to the account, but for the
    * computers that have a row there already because this app is paired with them.
@@ -198,6 +200,7 @@ export function useConnectAccount(props: {
     return {
       count: 0,
       onConnect: () => undefined,
+      reach: () => undefined,
       rows: () => null,
       problem: null,
       account: (
@@ -390,6 +393,11 @@ export function useConnectAccount(props: {
         more: acceptedWords(entry, nameOfPaired),
         controls: controls(row),
       };
+    },
+    reach: (hostId) => {
+      const computer = entries.find((entry) => entry.computer?.hostId === hostId)?.computer;
+      if (computer === undefined) return undefined;
+      return computer.online && computer.reachable ? "standby" : "offline";
     },
     rows: (nameOfPaired) => (
       <>

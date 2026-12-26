@@ -1,27 +1,42 @@
 import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import type { FederatedHostLifecycleSnapshot } from "@octant/client-runtime/host-federation-lifecycle";
+import { hostRelayOf, carriedByRelay } from "@octant/client-runtime/host-connection-failure";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
+  MACHINE_CONNECTION_PATHS,
   buildMachineConnectionMap,
+  machineConnectionPathLabel,
+  machineConnectionWayStateLabel,
+  machinesInMapOrder,
   planMachinePairLink,
   planSelectedMachinesLinks,
   type MachineConnectionMapInput,
   type MachineConnectionNode,
+  type MachineConnectionPath,
+  type MachineConnectionWay,
+  type MachineConnectionWayState,
   type MachinePairLinkPlan,
+  type MachineRoutesInput,
   type MachineRosterEntryInput,
 } from "@octant/domain";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { failureMessage } from "../lib/failureMessage";
 import { SettingsEmptyRow, SettingsSection, SettingsState } from "../settings/primitives";
-import type { HubAdministrationBridge, PrivateListenerPublicStatus } from "../shell/hostBridge";
+import type {
+  HubAdministrationBridge,
+  PairedComputer,
+  PrivateListenerPublicStatus,
+} from "../shell/hostBridge";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { Maximize, Minus, Plus } from "../ui/icons";
+import { ChevronDown, ChevronUp, Maximize, Minus, Plus } from "../ui/icons";
 import { DisconnectComputer, hostConnectionGuidance } from "./FederatedHostsLifecyclePanel";
 import { ComputerLinkReview, SavedComputerLinks } from "./ComputerLinkReview";
+import { useConnectionLines } from "./connectionLines";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import "../styles/machine-connections-map.css";
 
@@ -158,12 +173,46 @@ function roleLabel(role: MachineConnectionNode["role"]): string {
   }
 }
 
+const WAY_STATES: ReadonlyArray<MachineConnectionWayState> = ["in-use", "standby", "offline"];
+
+/** The way a computer is reached now, or why it is not. */
+function connectionWords(node: MachineConnectionNode): string {
+  if (node.status !== "connected") return node.statusLabel;
+  switch (node.path) {
+    case "lan":
+    case "tailscale":
+      return `Connected over ${node.pathLabel}`;
+    case "connect":
+      return "Connected through Octant Connect";
+    case "entrance":
+      return "Connected through its public entrance";
+    case "unknown":
+      return "Connected";
+  }
+}
+
+const standbyWords = (node: MachineConnectionNode): string => {
+  const standby = node.ways.filter(({ state }) => state === "standby");
+  return standby.length === 0
+    ? ""
+    : ` · Standby: ${standby.map(({ path }) => machineConnectionPathLabel(path)).join(", ")}`;
+};
+
+/** A short piece of the line that a state is drawn with. */
+function LineSample({ state }: { readonly state: MachineConnectionWayState }) {
+  return <span aria-hidden="true" className="connections-map__sample" data-state={state} />;
+}
+
 export interface MachineConnectionsMapProps {
   readonly listenerStatus?: PrivateListenerPublicStatus | undefined;
   readonly hub?: HubAdministrationBridge | undefined;
   /** Bumped when hub administration actions change roster/role state on this page. */
   readonly hubRevision?: number | undefined;
   readonly onLinksChanged?: () => void;
+  /** The paired computer with that address, with every address this app may dial it at. */
+  readonly pairedAt?: ((origin: string) => PairedComputer | undefined) | undefined;
+  /** Whether Octant Connect could carry a connection to that computer; undefined when it is not on it. */
+  readonly connectReach?: ((hostId: string) => "standby" | "offline" | undefined) | undefined;
   /** Start with a suggested computer or let the owner choose one. */
   readonly onStartDirectPairing?: ((node?: MachineConnectionNode) => void) | undefined;
   /**
@@ -237,6 +286,8 @@ export function MachineConnectionsMap({
   hubRevision,
   onLinksChanged,
   onStartDirectPairing,
+  pairedAt,
+  connectReach,
   fixture,
 }: MachineConnectionsMapProps) {
   const display = useSettingsDisplay();
@@ -280,14 +331,31 @@ export function MachineConnectionsMap({
     const localHost = lifecycleHosts?.find((host) => host.kind === "local");
     const remoteRegistry = (lifecycleHosts ?? [])
       .filter((host) => host.kind === "remote")
-      .map((host) => ({
-        hostId: String(host.hostId),
-        displayName: host.displayName,
-        ...(host.origin === undefined ? {} : { origin: host.origin }),
-        ...(host.through === undefined ? {} : { through: host.through }),
-        ...(host.role === undefined ? {} : { role: host.role }),
-        state: host.state,
-      }));
+      .map((host) => {
+        const session =
+          host.state === "ready"
+            ? federation?.transports.get(host.hostId)?.connection?.session()
+            : undefined;
+        const known = host.origin === undefined ? undefined : pairedAt?.(host.origin);
+        const relay: MachineRoutesInput["relay"] = carriedByRelay(session)
+          ? (hostRelayOf(session) ?? "unnamed")
+          : undefined;
+        return {
+          hostId: String(host.hostId),
+          displayName: host.displayName,
+          ...(host.origin === undefined ? {} : { origin: host.origin }),
+          ...(host.through === undefined ? {} : { through: host.through }),
+          ...(host.role === undefined ? {} : { role: host.role }),
+          state: host.state,
+          routes: {
+            origins: known?.routeOrder,
+            offlineOrigins: known?.offlineRoutes,
+            activeOrigin: relay === undefined ? session?.origin : undefined,
+            relay,
+            connect: connectReach?.(String(host.hostId)),
+          },
+        };
+      });
     const unconfirmedByMemberIds = windowRefusals
       .filter((entry) => entry.kind === "guest-not-confirmed")
       .map((entry) => entry.memberId);
@@ -310,7 +378,16 @@ export function MachineConnectionsMap({
       heldMemberIds: rosterSnapshot.heldMemberIds,
       unconfirmedByMemberIds,
     };
-  }, [federation, fixture, lifecycleHosts, listenerStatus?.origin, rosterSnapshot, windowRefusals]);
+  }, [
+    connectReach,
+    federation,
+    fixture,
+    lifecycleHosts,
+    listenerStatus?.origin,
+    pairedAt,
+    rosterSnapshot,
+    windowRefusals,
+  ]);
 
   const connectionMap = useMemo(() => buildMachineConnectionMap(mapInput), [mapInput]);
   const hostName = useHostNames(
@@ -341,7 +418,22 @@ export function MachineConnectionsMap({
       node.origin?.toLowerCase().includes(filter),
   );
   const visibleIds = new Set(visibleNodes.map((node) => node.id));
-  const matchingPeers = visibleNodes.filter((node) => node.kind === "remote");
+  const matchingPeers = machinesInMapOrder(visibleNodes.filter((node) => node.kind === "remote"));
+  // Every path some computer here has, each drawn once however many share it.
+  const waysOn = (path: MachineConnectionPath) =>
+    matchingPeers.flatMap(({ ways }) => ways.filter((way) => way.path === path));
+  const paths = MACHINE_CONNECTION_PATHS.filter((path) => waysOn(path).length > 0);
+  const bestOf = (ways: ReadonlyArray<MachineConnectionWay>) =>
+    WAY_STATES.find((state) => ways.some((way) => way.state === state)) ?? "offline";
+  const statesShown = WAY_STATES.filter((state) =>
+    matchingPeers.some(({ ways }) => ways.some((way) => way.state === state)),
+  );
+  const [opened, setOpened] = useState<ReadonlyArray<string>>([]);
+  const [traced, setTraced] = useState<string>();
+  const detailsId = useId();
+  const board = useConnectionLines(
+    JSON.stringify([view, zoom, matchingPeers.map(({ id, ways }) => [id, ways])]),
+  );
   const connected = matchingPeers.filter((node) => node.status === "connected").length;
   const visibleEdges = connectionMap.edges.filter(
     (edge) =>
@@ -429,13 +521,14 @@ export function MachineConnectionsMap({
   }
 
   function renderComputer(node: MachineConnectionNode) {
-    const edge = directEdgeByTarget.get(node.id);
+    const name = hostName(node.id, node.displayName);
     const selected = selectedIds.includes(node.id);
+    const open = opened.includes(node.id);
     return (
       <div
-        aria-label={`${hostName(node.id, node.displayName)} map node`}
+        aria-label={`${name} map node`}
         className={`connections-map__node connections-map__node--${node.kind === "this-computer" ? "local" : "remote"}`}
-        data-connected={node.status === "connected"}
+        data-status={node.status}
         data-drop-target={dropTargetId === node.id ? "true" : "false"}
         data-node-id={node.id}
         data-selected={selected ? "true" : "false"}
@@ -457,6 +550,8 @@ export function MachineConnectionsMap({
           setDraggedId(node.id);
           event.dataTransfer?.setData("text/plain", node.id);
         }}
+        onPointerEnter={() => setTraced(node.kind === "remote" ? node.id : undefined)}
+        onPointerLeave={() => setTraced(undefined)}
         onDrop={(event) => {
           event.preventDefault();
           const source = draggedId ?? event.dataTransfer?.getData("text/plain") ?? undefined;
@@ -469,42 +564,73 @@ export function MachineConnectionsMap({
       >
         <div className="connections-map__node-header">
           {computerSelection(node)}
-          {/* Without a name of its own the node is already called "This
-              computer"; the badge would say it a second time beside it. */}
-          {node.kind === "this-computer" &&
-          node.displayName === "This computer" ? null : node.kind === "this-computer" ||
-            node.role !== "standalone" ? (
-            <OctantBadge variant="outline">
-              {node.kind === "this-computer" ? "This computer" : roleLabel(node.role)}
-            </OctantBadge>
-          ) : (
-            <span className="connections-map__node-meta">{node.statusLabel}</span>
+          {node.kind === "this-computer" || node.role === "standalone" ? null : (
+            <OctantBadge variant="outline">{roleLabel(node.role)}</OctantBadge>
           )}
+          {node.kind === "remote" ? (
+            <OctantIconButton
+              aria-controls={open ? `${detailsId}-${node.id}` : undefined}
+              aria-expanded={open}
+              label={`${open ? "Hide" : "Show"} details of ${name}`}
+              onClick={() =>
+                setOpened((before) =>
+                  open ? before.filter((id) => id !== node.id) : [...before, node.id],
+                )
+              }
+            >
+              {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </OctantIconButton>
+          ) : null}
         </div>
-        <p className="connections-map__node-meta">
+        {/* Without a name of its own it is already called "This computer". */}
+        {node.kind === "this-computer" && node.displayName !== "This computer" ? (
+          <p className="connections-map__node-meta">This computer</p>
+        ) : null}
+        <p className="connections-map__node-meta connections-map__node-state">
+          {node.kind === "remote" ? (
+            <OctantStatusDot small tone={node.status === "connected" ? "success" : "neutral"} />
+          ) : null}
           {node.kind === "this-computer"
             ? node.origin !== undefined
               ? `Listener · ${node.pathLabel}`
               : "Remote listener off"
-            : (edge?.label ?? node.trustLabel)}
+            : connectionWords(node)}
         </p>
-        {node.kind === "remote" && node.role !== "standalone" ? (
-          <p className="connections-map__node-meta">{node.statusLabel}</p>
-        ) : null}
-        {node.origin === undefined ? null : (
-          <p className="connections-map__node-origin">{display.text(node.origin, "host")}</p>
-        )}
-        {recoveryFor(node)}
-        {localNode && node.kind === "remote" && canReview(localNode) && canReview(node) ? (
-          <OctantButton
-            size="sm"
-            type="button"
-            variant="secondary"
-            aria-label={`Link ${hostName(localNode.id, localNode.displayName)} with ${hostName(node.id, node.displayName)}`}
-            onClick={() => linkPair(localNode.id, node.id)}
-          >
-            Review link
-          </OctantButton>
+        {node.status === "offline" ? recoveryFor(node) : null}
+        {open ? (
+          <div className="connections-map__details" id={`${detailsId}-${node.id}`}>
+            {node.ways.length === 0 ? null : (
+              <ul aria-label={`Paths to ${name}`} className="connections-map__ways">
+                {node.ways.map(({ path, state }) => (
+                  <li key={path}>
+                    <LineSample state={state} />
+                    {machineConnectionPathLabel(path)}
+                    <span className="connections-map__node-meta">
+                      {machineConnectionWayStateLabel(state)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="connections-map__node-meta">{node.trustLabel}</p>
+            {node.origin === undefined ? null : (
+              <p className="connections-map__node-origin">{display.text(node.origin, "host")}</p>
+            )}
+            <div className="connections-map__actions">
+              {localNode && canReview(localNode) && canReview(node) ? (
+                <OctantButton
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                  aria-label={`Link ${hostName(localNode.id, localNode.displayName)} with ${name}`}
+                  onClick={() => linkPair(localNode.id, node.id)}
+                >
+                  Review link
+                </OctantButton>
+              ) : null}
+              {node.status === "offline" ? null : recoveryFor(node)}
+            </div>
+          </div>
         ) : null}
       </div>
     );
@@ -570,46 +696,23 @@ export function MachineConnectionsMap({
                   <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
                 </OctantToggleGroup>
               </div>
-              <div className="connections-map__toolbar">
-                <p className="connections-map__hint" role="status">
-                  {matchingPeers.length === 0
-                    ? filter
-                      ? "No matching computers"
-                      : "No other computers"
-                    : `${connected} of ${matchingPeers.length} connected`}
-                </p>
-                <div className="connections-map__actions">
-                  {view === "map" ? (
-                    <>
-                      <OctantIconButton
-                        label="Zoom out"
-                        disabled={zoom <= 75}
-                        onClick={() => setZoom(zoom - 25)}
-                      >
-                        <Minus size={16} />
-                      </OctantIconButton>
-                      <OctantIconButton label="Fit to width" onClick={() => setZoom(100)}>
-                        <Maximize size={16} />
-                      </OctantIconButton>
-                      <OctantIconButton
-                        label="Zoom in"
-                        disabled={zoom >= 150}
-                        onClick={() => setZoom(zoom + 25)}
-                      >
-                        <Plus size={16} />
-                      </OctantIconButton>
-                    </>
-                  ) : null}
-                  <OctantButton
-                    disabled={selectedIds.length < 2}
-                    onClick={linkSelected}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Link selected ({selectedIds.length})
-                  </OctantButton>
-                  {selectedIds.length > 0 ? (
+              {selectedIds.length === 0 ? null : (
+                <div className="connections-map__toolbar">
+                  <p className="connections-map__hint">
+                    {selectedIds.length === 1
+                      ? "Select another computer to link them."
+                      : "Review each pair before anything is linked."}
+                  </p>
+                  <div className="connections-map__actions">
+                    <OctantButton
+                      disabled={selectedIds.length < 2}
+                      onClick={linkSelected}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Link selected ({selectedIds.length})
+                    </OctantButton>
                     <OctantButton
                       onClick={() => {
                         setSelectedIds([]);
@@ -622,9 +725,9 @@ export function MachineConnectionsMap({
                     >
                       Clear selection
                     </OctantButton>
-                  ) : null}
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
           {view === "map" && !alone ? (
@@ -633,14 +736,109 @@ export function MachineConnectionsMap({
               className="connections-map__canvas"
               role="region"
             >
-              <div className="connections-map__nodes" style={{ zoom: zoom / 100 }}>
+              <div className="connections-map__nodes" ref={board} style={{ zoom: zoom / 100 }}>
+                <svg aria-hidden="true" className="connections-map__lines">
+                  {WAY_STATES.toReversed().flatMap((state) => [
+                    ...paths
+                      .filter((path) => bestOf(waysOn(path)) === state)
+                      .map((path) => (
+                        <path
+                          data-dim={
+                            traced !== undefined &&
+                            nodeById
+                              .get(traced)
+                              ?.ways.some((way) => way.path === path && way.state !== "offline") !==
+                              true
+                          }
+                          data-line="trunk"
+                          data-path={path}
+                          data-state={state}
+                          key={path}
+                        />
+                      )),
+                    ...matchingPeers.flatMap((node) =>
+                      node.ways.map((way, index) =>
+                        way.state !== state ? null : (
+                          <path
+                            data-computer={node.id}
+                            data-dim={traced !== undefined && traced !== node.id}
+                            data-line="branch"
+                            data-path={way.path}
+                            data-state={state}
+                            data-way={index}
+                            data-ways={node.ways.length}
+                            key={`${way.path}:${node.id}`}
+                          />
+                        ),
+                      ),
+                    ),
+                  ])}
+                </svg>
                 {localNode && renderComputer(localNode)}
+                {paths.length === 0 ? null : (
+                  <ul aria-label="Paths to your computers" className="connections-map__stops">
+                    {paths.map((path) => {
+                      const inUse = waysOn(path).filter(({ state }) => state === "in-use").length;
+                      return (
+                        <li
+                          className="connections-map__stop"
+                          data-state={bestOf(waysOn(path))}
+                          data-stop={path}
+                          key={path}
+                        >
+                          <span>{machineConnectionPathLabel(path)}</span>
+                          {inUse > 1 ? (
+                            <span className="connections-map__node-meta">{inUse} in use</span>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
                 {matchingPeers.length > 0 ? (
                   <div className="connections-map__peers">{matchingPeers.map(renderComputer)}</div>
                 ) : null}
               </div>
             </div>
           ) : null}
+          {alone ? null : (
+            <div className="connections-map__toolbar">
+              <p className="connections-map__hint" role="status">
+                {matchingPeers.length === 0
+                  ? filter
+                    ? "No matching computers"
+                    : "No other computers"
+                  : `${connected} of ${matchingPeers.length} connected`}
+              </p>
+              {view === "map" ? (
+                <div className="connections-map__actions">
+                  {statesShown.map((state) => (
+                    <span className="connections-map__key" key={state}>
+                      <LineSample state={state} />
+                      {machineConnectionWayStateLabel(state)}
+                    </span>
+                  ))}
+                  <OctantIconButton
+                    label="Zoom out"
+                    disabled={zoom <= 75}
+                    onClick={() => setZoom(zoom - 25)}
+                  >
+                    <Minus size={16} />
+                  </OctantIconButton>
+                  <OctantIconButton label="Fit to width" onClick={() => setZoom(100)}>
+                    <Maximize size={16} />
+                  </OctantIconButton>
+                  <OctantIconButton
+                    label="Zoom in"
+                    disabled={zoom >= 150}
+                    onClick={() => setZoom(zoom + 25)}
+                  >
+                    <Plus size={16} />
+                  </OctantIconButton>
+                </div>
+              ) : null}
+            </div>
+          )}
           {activePlans.length === 0 ? null : (
             <div
               aria-label="Planned computer links"
@@ -721,7 +919,7 @@ export function MachineConnectionsMap({
                         <span className="connections-map__node-meta">
                           {node.kind === "this-computer"
                             ? `This computer · ${node.origin !== undefined ? node.pathLabel : "Listener off"}`
-                            : `${edge?.label ?? node.trustLabel ?? "Unknown"} · ${node.statusLabel}`}
+                            : `${edge?.label ?? node.trustLabel ?? "Unknown"} · ${node.statusLabel}${standbyWords(node)}`}
                         </span>
                         {node.origin && (
                           <span className="connections-map__node-origin">
