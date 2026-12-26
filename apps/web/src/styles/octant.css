@@ -668,8 +668,10 @@ svg :focus-visible {
    its caret and its own edge stepped up instead (the input edge in
    components.css), however focus arrived: New to-do opened by keys drew the
    2px edge round its field while New plan, opened by the pointer, only
-   stepped its edge, two focus looks for one field. */
+   stepped its edge, two focus looks for one field. A field in a pill steps up
+   the pill's line (native-harness.css). */
 .oct-field:is(input, textarea):focus-visible,
+.thread-pill input:focus-visible,
 .oct-menu-option:focus-visible,
 .octant-menu__positioner:focus-visible,
 .octant-dialog__popup:focus-visible,
@@ -5052,17 +5054,107 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
     display: none;
   }
 }
-/* A phone's width. A thread's strip stays one line: its place keeps its name,
-   cut at its end, with room for its first words beside a long model name, and
-   the level is in the model's menu. A start screen's strip is two: where the
-   thread will run, then how. */
+/* A phone's width. A thread's strip stays one line, and the level is in the
+   model's menu. Half a branch beside half a model told neither, so the place
+   gives way as a whole before the model loses a letter: with less room than its
+   words need, its name wraps under this one line, which cuts it off, and the
+   glyph stays where it was. What stands at the left joins the strip itself, so
+   one line shares out the room: first the place, then the marks' own margins,
+   then the model. A start screen's strip is two: where the thread will run,
+   then how. */
 @container composer-under (max-width: 440px) {
   .composer-row:not([data-start]) .composer-model-picker__level {
     display: none;
   }
+  .composer-row:not([data-start]) .composer-model-picker__trigger {
+    max-width: none;
+  }
+  .composer-row:not([data-start]) .composer-row__where {
+    display: contents;
+  }
+  .composer-row:not([data-start]) .composer-row__how {
+    margin-inline-start: auto;
+  }
+  /* The weights lie this far apart so that nothing is taken off the model while
+     these have room: a twentieth of a pixel cut its name. */
+  .composer-row:not([data-start]) .composer-row__where .composer-mark {
+    flex-shrink: 1000000;
+  }
+  .composer-row:not([data-start]) .composer-row__where > .composer-place {
+    flex: none;
+  }
+  .composer-row:not([data-start]) .composer-row__where > [data-place] {
+    --composer-place-cell: max(
+      var(--oct-composer-cell),
+      var(--oct-icon-md) + 2 * var(--oct-space-2)
+    );
+    flex: 0 1000000000 auto;
+    flex-wrap: wrap;
+    place-content: flex-start;
+    row-gap: var(--oct-space-1);
+    min-width: var(--composer-place-cell);
+    height: var(--oct-composer-cell);
+    padding-inline-end: var(--oct-space-1);
+    border: 0;
+    overflow: hidden;
+  }
+  /* Each as tall as the line, so the glyph is centred in it and the name's own
+     line falls outside, a gap below: on half a pixel an edge that only touched
+     the cut showed in it. */
+  .composer-row:not([data-start]) .composer-row__where > [data-place] > * {
+    height: 100%;
+  }
+  .composer-row:not([data-start]) [data-place] > .composer-mark__name {
+    padding-block: calc((var(--oct-composer-cell) - 1lh) / 2);
+  }
+  /* The box keeps the room its name did not fit in, and that room is not the
+     button's. Its fill, its edge and what is pressed hang on the name: beside
+     the glyph the first stands round both, and from the line below the second
+     stands one line up, round the glyph alone. The other one is cut off. */
+  .composer-row:not([data-start]) .composer-row__where > button[data-place][data-variant="bare"] {
+    --composer-place-fill: transparent;
+    --composer-place-edge: none;
+    background: transparent;
+    outline: none;
+    isolation: isolate;
+    pointer-events: none;
+  }
   .composer-row:not([data-start])
-    .composer-row__where:has(.composer-place, .composer-mark[data-place]) {
-    min-width: 6.5rem;
+    .composer-row__where
+    > button[data-place][data-variant="bare"]:hover {
+    --composer-place-fill: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  }
+  html:not([data-octant-input="pointer"])
+    .composer-row:not([data-start])
+    .composer-row__where
+    > button[data-place][data-variant="bare"]:focus-visible {
+    --composer-place-edge: 2px solid var(--oct-focus-edge);
+  }
+  .composer-row:not([data-start]) button[data-place] > .composer-mark__name {
+    position: relative;
+    overflow: visible;
+    pointer-events: auto;
+  }
+  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::before,
+  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::after {
+    position: absolute;
+    z-index: -1;
+    background: var(--composer-place-fill);
+    border: var(--composer-place-edge);
+    border-radius: var(--oct-radius-sm);
+    content: "";
+  }
+  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::before {
+    inset-block: 0;
+    inset-inline: calc(
+        -1 * (var(--oct-space-2) + var(--oct-icon-md) + var(--oct-composer-mark-gap))
+      )
+      calc(-1 * var(--oct-space-1));
+  }
+  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::after {
+    inset-block: calc(-100% - var(--oct-space-1)) calc(100% + var(--oct-space-1));
+    inset-inline-start: calc(-1 * var(--oct-space-2));
+    width: var(--composer-place-cell);
   }
   .composer-row[data-start] {
     flex-wrap: wrap;
@@ -5412,11 +5504,14 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The subagents tray stands directly above the frame; the line would sit on
-   it, so it is announced only. It is clipped, not removed: `display: none`
-   took it out of the accessibility tree, and "Compacting session" was then
-   never said while the tray was shown. */
-.composer:has(> .composer-subagents) .composer-progress__line {
+/* The subagents tray stands directly above the frame, and so do the notes
+   given to a harness lead; the line would sit on them, so it is announced only.
+   It is clipped, not removed: `display: none` took it out of the accessibility
+   tree, and "Compacting session" was then never said while the tray was shown.
+   Answered questions stay for the life of the thread, so over them the line is
+   drawn, in the room they leave (native-harness.css). */
+.composer:has(> .composer-subagents, > .thread-harness-steering > :not(.thread-pill))
+  .composer-progress__line {
   position: absolute;
   width: 1px;
   height: 1px;

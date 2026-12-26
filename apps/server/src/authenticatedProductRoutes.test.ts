@@ -1225,7 +1225,6 @@ describe("authenticated product route dispatch", () => {
 
   it("classifies the POST-only Extension and Context reads as reads", () => {
     for (const path of [
-      "/api/extensions/catalog",
       "/api/extensions/inspect",
       "/api/extensions/preview",
       "/api/extensions/snapshot",
@@ -1287,7 +1286,6 @@ describe("authenticated product route dispatch", () => {
     const product = createAuthenticatedProductDispatch({ dispatch });
 
     for (const path of [
-      "/api/extensions/catalog",
       "/api/extensions/inspect",
       "/api/extensions/preview",
       "/api/extensions/snapshot",
@@ -1297,9 +1295,10 @@ describe("authenticated product route dispatch", () => {
       const response = await product(handoff(path, "POST"));
       expect(response?.status).toBe(200);
     }
-    expect(dispatch).toHaveBeenCalledTimes(6);
+    expect(dispatch).toHaveBeenCalledTimes(5);
 
     for (const path of [
+      "/api/extensions/catalog",
       "/api/context/commands",
       "/api/extensions/lifecycle",
       "/api/extensions/skills",
@@ -1310,7 +1309,7 @@ describe("authenticated product route dispatch", () => {
       const response = await product(handoff(path, "POST"));
       expect(response?.status).toBe(403);
     }
-    expect(dispatch).toHaveBeenCalledTimes(6);
+    expect(dispatch).toHaveBeenCalledTimes(5);
   });
 
   it("dispatches a paired device's MCP tool prompt list and answer to the route, which judges each prompt", async () => {

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
@@ -12,6 +14,7 @@ import {
 } from "../agents/agentThreadMessage.test-support";
 import { listsOf, threadOnComputer } from "../threadReferences/threadReferenceLists.test-support";
 import { ReadingThreadContext } from "./messageSenders";
+import { TranscriptDisplayMaskContext } from "./displayMask";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import { SenderLine, SentMessageLines } from "./SenderLine";
 
@@ -76,6 +79,26 @@ function draw(
 afterEach(() => vi.restoreAllMocks());
 
 describe("a message somebody else wrote", () => {
+  it("keeps the whole masked address out of an agent's preview, accessible name and opened reply", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const text = "Check [the **guide**](https://hidden.test/target) for ops@bu**ild**er.";
+    draw(
+      <TranscriptDisplayMaskContext value={{ enabled: true }}>
+        <SenderLine prompt={text} sender={{ ...fromThread, text }} />
+      </TranscriptDisplayMaskContext>,
+    );
+    const line = screen.getByRole("button", { name: /Check the guide for ••••\./ });
+    expect(document.body.innerHTML).not.toMatch(/ops@|\*\*ild|hidden\.test/);
+    await user.click(line);
+    expect(screen.getByText("guide").tagName).toBe("STRONG");
+    expect(document.body).toHaveTextContent("Check the guide for ••••.");
+    expect(document.body.innerHTML).not.toMatch(/ops@|>ild<|hidden\.test/);
+    expect(screen.queryByRole("link")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Check [the **guide**](https://••••/target) for ••••.");
+  });
+
   it("is one button that says who, that an agent wrote it, and how it begins", () => {
     draw(<SenderLine at={undefined} prompt={framed} sender={fromThread} />);
     const line = screen.getByRole("button", {
@@ -106,6 +129,26 @@ describe("a message somebody else wrote", () => {
     await user.keyboard("{Enter}");
     expect(line).toHaveAttribute("aria-expanded", "false");
     expect(line).toHaveFocus();
+  });
+
+  it("stays as wide as it was when it opens, so its chevron does not leave the pointer", async () => {
+    draw(<SenderLine prompt={framed} sender={fromThread} />);
+    const line = screen.getByRole("button", { name: /^Message from Budget numbers,/ });
+    const words = () => line.querySelector(".sender-line__words");
+    const shown = words()?.textContent;
+    expect(shown).toMatch(/^Use the/);
+    await userEvent.click(line);
+    // The words are drawn once, under the line; here they only hold its width.
+    expect(words()).toBeEmptyDOMElement();
+    expect(words()).toHaveAttribute("data-words", shown);
+  });
+
+  it("says the whole title in its tooltip and its name, however little of it is drawn", () => {
+    const title =
+      "Write the page about limits in the API guide. Ask the thread that went through the endpoints which numbers to use.";
+    draw(<SenderLine prompt={framed} sender={fromThread} />, { title });
+    const line = screen.getByRole("button", { name: new RegExp(`^Message from ${title},`) });
+    expect(within(line).getByTitle(title)).toHaveTextContent("Use the **rounded** totals.");
   });
 
   it("goes by the thread's title now", () => {
@@ -260,4 +303,40 @@ it("lists what this thread sent, with what became of each and a refusal's reason
   ]);
   await userEvent.click(within(list).getByRole("button", { name: /next turn/ }));
   expect(screen.getByText("Octant does not keep the text of this message.")).toBeVisible();
+});
+
+// The rule in DESIGN.md "Transcript rows"; the test page lays nothing out.
+describe("the width of the line", () => {
+  const css = (file: string) =>
+    readFileSync(resolve(import.meta.dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const line = css("sender-line.css");
+  const rule = (selector: string) => line.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+
+  it("is the foot's wherever the line stands, a sent message's too, and whole only where that share is taken", () => {
+    expect(rule(".sender-line")).toContain("max-width: var(--oct-foot-width);");
+    // The menu round an agent's turn is the whole column, so it takes no share.
+    expect(line).not.toMatch(/\.turn-action-menu \.sender-line\b/);
+    expect(line).toMatch(
+      /:is\(\s*\.turn-sender > \.turn-action-menu,\s*\.turn-action-menu > \.turn-sender,\s*\.thread-message-queue__bubble,\s*\.sender-line__body\s*\)\s*> \.sender-line \{\s*max-width: 100%;/,
+    );
+    const place = css("sender-message.css");
+    expect(place).toContain("fit-content(var(--oct-foot-width))");
+    expect(place).not.toContain("240px");
+  });
+
+  it("cuts the name before the first words, down to two fifths of their room, and never the state", () => {
+    const name = rule(".sender-line__name");
+    expect(name).toContain("width: 40%;");
+    expect(name).toContain("min-width: auto;");
+    expect(name).toContain("flex: 0 1000000 max-content;");
+    // `hidden` would make the automatic minimum 0 and take the name away.
+    expect(name).toContain("overflow: clip;");
+    expect(rule(".sender-line__words")).toContain("flex: 0 1 auto;");
+    // Open, the words are not drawn but still hold the line's width, after the name.
+    const held = rule(".sender-line__words:empty");
+    expect(held).toContain("flex-shrink: 1000000000000;");
+    expect(held).toContain("visibility: hidden;");
+    expect(rule(".sender-line__words:empty::before")).toContain("content: attr(data-words);");
+    expect(rule(".sender-line__state")).toContain("flex: none;");
+  });
 });

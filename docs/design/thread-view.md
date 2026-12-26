@@ -1227,9 +1227,12 @@ are drawn as this line.
 
 - **The closed line** holds the sender's mark (the sending thread's Project
   mark, else a glyph for the kind), its name, how the message begins, the
-  outside-content glyph when an agent wrote it, and a chevron. The first words
-  give way first, then the name. The mark, the glyph and the chevron never do,
-  at any width and at any Reply detail. More actions stands after the line.
+  outside-content glyph when an agent wrote it, and a chevron. The name gives
+  way first, down to two fifths of the room the two have, and then the first
+  words (maintainer decision, 2026-12-25; on the phone the words still go
+  first). A name cut there is whole in the tooltip and the button's name. The
+  mark, what the host answered, the glyph and the chevron never give way, at any
+  width and at any Reply detail. More actions stands after the line.
 - **The name** is the sending thread's title as the window's own thread list
   has it now, so a renamed thread reads by its new title. It carries the
   thread's Project where that differs from the reader's. A thread that is gone
@@ -3042,7 +3045,10 @@ pill](../../DESIGN.md#the-composers-pill). For the person that means:
   **Remove**, never Send, so the same key pressed again cannot send the message.
 - When Send is held, the pill says why, whatever else has gone wrong.
 - A send refused before a turn began is said here, with the draft kept. A turn
-  that failed is said in the transcript, where it happened.
+  that failed is said in the transcript, where it happened. A refused send whose
+  turn stands failed there is said there alone, once on screen and once aloud,
+  and its draft still comes back (maintainer decision, 2026-12-25). In Work the
+  pill can say it for a moment, until that turn arrives.
 - An answer that lets something past a limit (a sandbox exception, this
   Project's code) is only in the popover, under the whole reason.
 - A message the person puts away stays away until something new happens, and
@@ -3248,8 +3254,8 @@ replaced nothing, so it reports nothing. The list stays on the harness
 session too, as the Task list below describes.
 
 Settings reports task progress supported for a Harness endpoint instance
-(OpenAI-compatible, Anthropic-compatible, Azure AI Foundry, Bedrock, Ollama,
-or an outside Harness endpoint) once one of its models has passed Verify
+(OpenAI-compatible, Anthropic-compatible, Azure AI Foundry, Bedrock or
+Ollama) once one of its models has passed Verify
 tools, because only such a model is offered `todo-write`; before that it
 reports the driver's own answer. The host adds this when it reports the
 instance (`hostedProviderCapabilities`, applied to the registry snapshot and

@@ -31,6 +31,7 @@ import type { ShellSettings } from "@octant/contracts/shell";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import {
+  isOutsideDriverProviderInstance,
   type ProjectId,
   type ProviderInstanceId,
   type ProviderObservedState,
@@ -259,9 +260,9 @@ import { AppUpdateSettings } from "../settings/AppUpdateSettings";
 import { DataFolderSettings } from "../settings/DataFolderSettings";
 import { BackgroundHostSettings } from "../settings/BackgroundHostSettings";
 import {
-  MarketplaceFetchDisclosure,
-  MarketplaceFetchSettings,
-} from "../settings/MarketplaceFetchSettings";
+  PackageDownloadDisclosure,
+  PackageDownloadSettings,
+} from "../settings/PackageDownloadSettings";
 import { OpenInApplicationSettings } from "../settings/OpenInApplicationSettings";
 import { SkillFolderSettingsPanel } from "../settings/SkillFolderSettings";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
@@ -2180,7 +2181,7 @@ function ActiveSectionContent({
         </div>
       );
     case "skills":
-      // Marketplace fetches is this host's own switch, so it stays reachable
+      // Package downloads is this host's own switch, so it stays reachable
       // while the extension catalog is loading or unavailable.
       return (
         <SkillsSection
@@ -2369,7 +2370,12 @@ function ProvidersSection(props: {
     // untouched until the user explicitly enables them.
     const enabledInstanceIds = props.providerController
       .readInstances()
-      .filter((instance) => instance.enabled && !isMediaProfileDriverKind(instance.driverKind))
+      .filter(
+        (instance) =>
+          instance.enabled &&
+          !isMediaProfileDriverKind(instance.driverKind) &&
+          !isOutsideDriverProviderInstance(instance),
+      )
       .map((instance) => instance.id);
     await Promise.all(
       enabledInstanceIds.map((instanceId) => props.providerController.probe(instanceId)),
@@ -2577,11 +2583,9 @@ function ProviderCatalogSection(props: {
                     onConnect: discoveryController.connect,
                   },
                 })}
-            credentialManagementAvailable={controller.credentialManagementAvailable}
             instances={controller.instances}
             {...(controller.message === undefined ? {} : { message: controller.message })}
             observedByInstance={controller.observedByInstance}
-            onAddOutsideProvider={controller.createOutsideProvider}
             {...(client === undefined
               ? {}
               : {
@@ -2590,9 +2594,6 @@ function ProviderCatalogSection(props: {
                   onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
                     stopProviderCliInstall(client, driverKind),
                 })}
-            {...(controller.snapshot?.outsideDrivers === undefined
-              ? {}
-              : { outsideDrivers: controller.snapshot.outsideDrivers })}
             onDetailChange={(entryName) => {
               setSetupOpen(entryName !== undefined);
               props.onDetailChange(entryName);
@@ -2810,7 +2811,7 @@ function NotificationsSection({
 }
 
 /**
- * Skills & Extensions with its skill folders and marketplace switch. The count
+ * Skills & Extensions with its skill folders and package download switch. The count
  * of saved skill-folder changes tells the extension list to discover again once
  * the host holds the new folders, not while the save is still in flight.
  */
@@ -2856,7 +2857,6 @@ function SkillsSection({
                 ),
               })}
           {...(otherComputers === undefined ? {} : { otherComputers })}
-          marketplaceFetchesEnabled={props.settings.marketplaceFetchesEnabled}
           skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}
           showHeading={false}
           {...(props.providerToolingClient === undefined || props.providerController === undefined
@@ -2937,20 +2937,20 @@ function SkillSourcesSection({
     >
       <div className="setgroup">
         <SettingRow
-          description="Searching for skills and extensions asks outside registries."
+          description="Allow provider version checks and downloads for providers and Connectors."
           focused={focusedSetting === settingId("marketplace-fetches")}
-          label="Marketplace fetches"
+          label="Package downloads"
           scope="host"
           settingId="marketplace-fetches"
         >
-          <MarketplaceFetchSettings
+          <PackageDownloadSettings
             enabled={props.settings.marketplaceFetchesEnabled}
             onEnabledChange={(enabled) =>
               props.onSettingsChange({ marketplaceFetchesEnabled: enabled })
             }
           />
         </SettingRow>
-        <MarketplaceFetchDisclosure />
+        <PackageDownloadDisclosure />
       </div>
       <SkillFolderSettingsPanel
         {...(props.pickSkillFolder === undefined ? {} : { pickFolder: props.pickSkillFolder })}

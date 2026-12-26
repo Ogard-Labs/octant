@@ -37,6 +37,14 @@ import {
   boundPrincipalIsThePerson,
   retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
+import {
+  HELD_STREAM_BLANK_LINE_MS,
+  heldStreamAccepted,
+  HeldStreamReaders,
+  MAX_HELD_STREAM_BLANK_LINES,
+  readsWithin,
+  type HeldStreamPlace,
+} from "./heldStream";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import {
   attachmentPictureResponse,
@@ -124,6 +132,7 @@ export interface WorkTurnRouteDependencies {
 
 export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependencies) {
   const now = dependencies.now ?? Date.now;
+  const heldStreams = new HeldStreamReaders();
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
   const fileLimit = dependencies.maxFileBodySize ?? MAX_WORK_ATTACHMENT_BYTES;
 
@@ -421,16 +430,15 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         ) {
           throw new WorkTurnRouteRejected("Work turn stream cursor is invalid.", 400);
         }
-        return workTurnStreamResponse(
-          dependencies.service.subscribe(
-            authenticatedWindowId,
-            threadId,
-            afterSequence,
-            request.signal,
-          ),
-          request.signal,
+        return workTurnStreamResponse({
+          subscribe: (signal) =>
+            dependencies.service.subscribe(authenticatedWindowId, threadId, afterSequence, signal),
+          signal: request.signal,
           origin,
-        );
+          held: heldStreamAccepted(request.headers.get("accept"))
+            ? heldStreams.join(`${authenticatedWindowId}:${threadId}`)
+            : undefined,
+        });
       }
       if (url.search !== "") {
         throw new WorkTurnRouteRejected("Work turn request is invalid.", 400);
@@ -534,30 +542,64 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
   };
 }
 
-function workTurnStreamResponse(
-  frames: AsyncIterable<WorkTurnStreamFrame>,
-  signal: AbortSignal,
-  origin: string | null,
-): Response {
+/**
+ * A Work thread's live frames as newline-delimited JSON for as long as the
+ * reader listens. One that asked for a held stream also gets a blank line at
+ * once and whenever nothing was said for a while. The headers leave with the
+ * first bytes, so without that first line it could not tell a quiet thread
+ * from a computer that does not answer.
+ *
+ * Nobody else gets the lines: a desktop app that reads another computer's
+ * stream in batches takes the first one it is sent for the end of its batch.
+ */
+function workTurnStreamResponse(input: {
+  readonly subscribe: (signal: AbortSignal) => AsyncIterable<WorkTurnStreamFrame>;
+  readonly signal: AbortSignal;
+  readonly origin: string | null;
+  readonly held: HeldStreamPlace | undefined;
+}): Response {
+  const { held } = input;
   const encoder = new TextEncoder();
-  const iterator = frames[Symbol.asyncIterator]();
-  const abort = (): void => {
-    void iterator.return?.(undefined);
+  // A subscription waiting for its next frame ends only through its signal, so
+  // a reader that lets go of the body ends it the same way a lost request does.
+  const ended = new AbortController();
+  const signal = AbortSignal.any([
+    input.signal,
+    ended.signal,
+    ...(held === undefined ? [] : [held.replaced]),
+  ]);
+  const iterator = input.subscribe(signal)[Symbol.asyncIterator]();
+  const letGo = (): void => {
+    held?.leave();
+    void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined);
   };
-  if (signal.aborted) abort();
-  else signal.addEventListener("abort", abort, { once: true });
+  if (signal.aborted) letGo();
+  else signal.addEventListener("abort", letGo, { once: true });
+  const read = readsWithin(iterator, signal);
+  let blankLines = 0;
   const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (held !== undefined) controller.enqueue(encoder.encode("\n"));
+    },
     async pull(controller) {
+      const close = () => {
+        // A cancelled body is closed already, and closing it again throws.
+        if (ended.signal.aborted) return;
+        controller.close();
+        ended.abort();
+      };
       try {
-        if (signal.aborted) {
-          controller.close();
+        if (signal.aborted) return close();
+        const next = await read(held === undefined ? undefined : HELD_STREAM_BLANK_LINE_MS);
+        if (signal.aborted) return close();
+        if (next === undefined) {
+          controller.enqueue(encoder.encode("\n"));
+          blankLines += 1;
+          if (blankLines >= MAX_HELD_STREAM_BLANK_LINES) close();
           return;
         }
-        const next = await iterator.next();
-        if (next.done === true) {
-          controller.close();
-          return;
-        }
+        blankLines = 0;
+        if (next.done === true) return close();
         const frame = decodeWorkTurnStreamFrame(next.value);
         const line = encoder.encode(JSON.stringify(frame));
         if (line.byteLength > MAX_WORK_TURN_STREAM_FRAME_BYTES) {
@@ -576,26 +618,22 @@ function workTurnStreamResponse(
               )}\n`,
             ),
           );
-          controller.close();
-          signal.removeEventListener("abort", abort);
-          abort();
-          return;
+          return close();
         }
         controller.enqueue(line);
         controller.enqueue(encoder.encode("\n"));
       } catch {
-        controller.close();
+        close();
       }
     },
-    async cancel() {
-      signal.removeEventListener("abort", abort);
-      await iterator.return?.(undefined);
+    cancel() {
+      ended.abort();
     },
   });
   return new Response(body, {
     status: 200,
     headers: {
-      ...corsHeaders(origin),
+      ...corsHeaders(input.origin),
       "content-type": "application/x-ndjson",
       "cache-control": "no-store",
     },

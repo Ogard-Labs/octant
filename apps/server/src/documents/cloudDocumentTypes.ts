@@ -131,6 +131,8 @@ export interface CloudDocumentAdapter {
     access: CloudDocumentAccess,
     anchor: string | undefined,
     signal: AbortSignal,
+    /** A baseline or verification read also depends on the other side of a copy. */
+    authorized?: () => boolean,
   ) => Promise<CloudDocumentSnapshot | undefined>;
   readonly write: (
     request: CloudDocumentMutation,

@@ -1,3 +1,4 @@
+import { Duplex } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import {
   createPrivateListener,
@@ -145,6 +146,46 @@ describe("private listener lifecycle", () => {
     await listener.stop();
     expect(listener.facts()).toMatchObject({ state: "disabled" });
   });
+
+  it.each(["stop", "restart"] as const)(
+    "ends the connections a relay carries when it is told to %s, and takes none meanwhile",
+    async (change) => {
+      const tls = { cert: PRIVATE_LISTENER_TEST_CERT, key: PRIVATE_LISTENER_TEST_KEY };
+      const back = vi.fn<() => boolean>();
+      const listener = createPrivateListener({
+        config: validConfig({ tls }),
+        fetch: () => new Response("ok"),
+        // The device whose connection ended dials again while the listener stops.
+        serve: () => ({
+          url: new URL("https://192.168.1.20:9443"),
+          stop: vi.fn(async () => {
+            back.mockReturnValue(listener.serveRelayed(carried(), facts));
+          }),
+        }),
+        validateTls: () => undefined,
+      });
+      const carried = () =>
+        new Duplex({ read: () => undefined, write: (_chunk, _encoding, done) => done() });
+      const facts = {
+        listenerTrust: "remote",
+        sourceClass: "tailscale",
+        sourceKey: "phone",
+        relayed: true,
+      } as const;
+      await listener.start();
+      const [held, gone, next] = [carried(), carried(), carried()];
+      expect(listener.serveRelayed(held, facts)).toBe(true);
+      expect(listener.serveRelayed(gone, facts)).toBe(true);
+      gone.destroy();
+      if (change === "stop") await listener.stop();
+      else await listener.restart(validConfig({ tls }));
+      expect(held.destroyed).toBe(true);
+      expect(back()).toBe(false);
+      expect(listener.serveRelayed(next, facts)).toBe(change === "restart");
+      expect(next.destroyed).toBe(false);
+      next.destroy();
+    },
+  );
 
   it("retains a failed shutdown handle so a later stop can retry", async () => {
     const stop = vi

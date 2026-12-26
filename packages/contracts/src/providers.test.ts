@@ -1997,20 +1997,22 @@ describe("provider registry contracts", () => {
     expect(decodeProviderInstanceConfigurationChanged({ instance: outside })).toEqual({
       instance: outside,
     });
-    expect(
+    // Existing records replay even though the host no longer takes new commands.
+    expect(() =>
       decodeProviderRegistryCommand({
         kind: "change-outside-harness-endpoint-configuration",
         instanceId: outside.id,
         expectedVersion: 1,
         configuration: outside.configuration,
       }),
-    ).toMatchObject({ kind: "change-outside-harness-endpoint-configuration" });
+    ).toThrow();
     expect(() =>
       decodeProviderRegistryCommand({
-        kind: "change-outside-harness-endpoint-configuration",
+        kind: "create-outside-harness-endpoint-provider",
         instanceId: outside.id,
-        expectedVersion: 1,
-        configuration: { ...outside.configuration, enabled: true },
+        expectedVersion: 0,
+        displayName: outside.displayName,
+        configuration: outside.configuration,
       }),
     ).toThrow();
     // The host's move to a newly trusted digest has its own event, for outside instances only.
@@ -2054,50 +2056,6 @@ describe("provider registry contracts", () => {
         driverQuarantine,
       }),
     ).toThrow();
-  });
-
-  it("adds an outside driver provider off, with only the models listed and a key header the person chose", () => {
-    const configuration = {
-      kind: "outside-harness-endpoint",
-      driver: {
-        extensionId: "00000000-0000-4000-8000-000000000911",
-        packageId: "00000000-0000-4000-8000-000000000912",
-        componentId: "driver",
-        version: "0.1.0",
-        digest: `sha256:${"b".repeat(64)}`,
-      },
-      baseUrl: "https://models.example.test/v1/",
-      key: { header: "x-api-key" },
-      modelIds: ["model-a", "model-b"],
-    } as const;
-    const command = {
-      kind: "create-outside-harness-endpoint-provider",
-      instanceId: ids.instance,
-      expectedVersion: 0,
-      displayName: "Team models",
-      configuration,
-    } as const;
-    expect(decodeProviderRegistryCommand(command)).toEqual(command);
-    const { key: _key, ...withoutKey } = configuration;
-    expect(decodeProviderRegistryCommand({ ...command, configuration: withoutKey })).toEqual({
-      ...command,
-      configuration: withoutKey,
-    });
-    // Created off: the command has no switch to start it on.
-    expect(() => decodeProviderRegistryCommand({ ...command, enabled: true })).toThrow();
-    for (const invalid of [
-      { ...configuration, modelIds: [] },
-      { ...configuration, modelIds: ["model-a", "model-a"] },
-      { ...configuration, key: { header: "proxy-authorization" } },
-      { ...configuration, key: { header: "cookie" } },
-      { ...configuration, key: { header: "Host" } },
-      { ...configuration, key: { header: "X-Api-Key" } },
-      { ...configuration, key: { header: "x-api-key", scheme: "Basic" } },
-      { ...configuration, key: { header: "x-api-key", value: "secret" } },
-      { ...configuration, apiKey: "secret" },
-    ]) {
-      expect(() => decodeProviderRegistryCommand({ ...command, configuration: invalid })).toThrow();
-    }
   });
 
   it("reports a driver the activation ladder does not admit as a closed refusal with no models", () => {

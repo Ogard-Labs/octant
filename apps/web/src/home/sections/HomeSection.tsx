@@ -100,15 +100,12 @@ export interface HomeToday {
 export interface HomeSectionProps {
   /** The section's widget id: kept on it, so a test or a scene can find it. */
   readonly id: string;
-  /** Absent while a plugin's widget is not known yet: its name's place holds a bar. */
-  readonly name?: string;
+  readonly name: string;
   /** Nothing can fill the section again, so Customize offers to remove it rather than hide it. */
   readonly gone?: boolean;
-  /** The plugin a widget comes from, said after its name so its controls never pass as Octant's. */
-  readonly pluginName?: string;
   /** The state every row in the section is in, for the sections that are one: its mark leads the heading. */
   readonly state?: StatusPresentation | undefined;
-  /** The piece the widget draws and, for figures and a chart, which facts; absent while the widget is not known yet. */
+  /** The piece the widget draws and, for figures and a chart, which facts. */
   readonly view?: HomeWidgetView | undefined;
   /** A read-only body (a pinned Canvas block) drawn in place of the standard piece when ready. */
   readonly body?: ReactNode | undefined;
@@ -205,27 +202,15 @@ export function HomeSection(props: HomeSectionProps) {
         : String(total);
   const label = (
     <span className="home-section__label" id={nameId}>
-      {props.name === undefined ? (
-        <>
-          <span className="sr-only">A plugin's widget</span>
-          <span aria-hidden="true" className="skeleton home-section__bar-name" />
-        </>
+      {props.lead === undefined ? (
+        <span className="home-section__title">{props.name}</span>
       ) : (
         <>
-          {props.lead === undefined ? (
-            <span className="home-section__title">{props.name}</span>
-          ) : (
-            <>
-              <span className="sr-only">{props.name}</span>
-              {props.lead === "" ? null : (
-                <span aria-hidden="true" className="home-section__title">
-                  {props.lead}
-                </span>
-              )}
-            </>
-          )}
-          {props.pluginName === undefined ? null : (
-            <span className="home-section__plugin">{` · ${props.pluginName}`}</span>
+          <span className="sr-only">{props.name}</span>
+          {props.lead === "" ? null : (
+            <span aria-hidden="true" className="home-section__title">
+              {props.lead}
+            </span>
           )}
         </>
       )}
@@ -259,7 +244,7 @@ export function HomeSection(props: HomeSectionProps) {
           ) : (
             <OctantButton
               aria-describedby={count === undefined ? undefined : `${nameId}-count`}
-              aria-label={`See all of ${props.name ?? "this widget"}${props.pluginName === undefined ? "" : ` · ${props.pluginName}`}`}
+              aria-label={`See all of ${props.name}`}
               className="home-section__destination window-no-drag"
               onClick={seeAll.onSelect}
               type="button"
@@ -317,7 +302,7 @@ function HomeSectionBody(
       <HomeChartPiece chart={reading.chart} series={view.series} />
     );
   }
-  return <HomeListPiece rows={reading.rows} title={props.name ?? ""} />;
+  return <HomeListPiece rows={reading.rows} title={props.name} />;
 }
 
 /**

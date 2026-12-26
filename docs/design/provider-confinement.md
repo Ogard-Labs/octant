@@ -8,7 +8,7 @@
   darwin-gated Seatbelt suites against the real `sandbox-exec`: the
   confinement profile's write, Keychain, home and egress denials; a confined
   child that starts its own session; a wrapped runtime's network; the secret
-  guard; a credential command; and an outside provider driver's escape tests.
+  guard and a credential command.
   The Linux client-trust job installs Bubblewrap and proves a provider
   runtime's capsule cannot read the person's credentials beside its Project
   or inside a home opened as one. The packaged Work confinement gate (App

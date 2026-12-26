@@ -52,7 +52,13 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
       header: {
         actions: [] as ReadonlyArray<{ readonly testID?: string; readonly onPress: () => void }>,
       },
-      workReads: { count: 0, turns: [] as Array<unknown>, marked: false },
+      workReads: {
+        count: 0,
+        turns: [] as Array<unknown>,
+        marked: false,
+        // Where the reads stand in the live feed; undefined for a computer without one.
+        liveCursor: undefined as undefined | number,
+      },
       // What the list was told to do, with the turns it had been given by then.
       scrolls: [] as Array<unknown>,
     };
@@ -71,10 +77,26 @@ vi.mock("@octant/client-runtime", async () => ({
       completionConfirmed: workReads.marked,
     };
   },
-  loadMobileWorkTurns: async (transport: MobileRemoteTransport) => {
+  loadMobileWorkTurns: async (
+    transport: MobileRemoteTransport,
+    _threadId: string,
+    options?: { readonly limit?: number },
+  ) => {
     await transport.authenticatedFetch({ method: "GET", path: "/transcript" });
-    workReads.count += 1;
-    return { turns: workReads.turns, hasEarlier: false };
+    if (options?.limit === undefined) workReads.count += 1;
+    const { turns, liveCursor } = workReads;
+    return { turns, hasEarlier: false, ...(liveCursor === undefined ? {} : { liveCursor }) };
+  },
+  // The live feed is there and says nothing: a turn that thinks.
+  followMobileWorkTurns: async (input: {
+    readonly signal: AbortSignal;
+    readonly onHeard: () => void;
+  }) => {
+    const beat = setInterval(input.onHeard, 5_000);
+    input.onHeard();
+    await new Promise<void>((resolve) => input.signal.addEventListener("abort", () => resolve()));
+    clearInterval(beat);
+    return { status: "closed" };
   },
 }));
 vi.mock("expo-file-system", () => ({
@@ -426,6 +448,7 @@ beforeEach(() => {
   header.actions = [];
   workReads.count = 0;
   workReads.marked = false;
+  workReads.liveCursor = undefined;
   scrolls.length = 0;
   workReads.turns = [{ turnId: "turn-live", status: "completed" }];
 });
@@ -1114,6 +1137,38 @@ it("uses only the queue for a Work follow-up and Send now while an approval wait
     await act(async () => context.composer.onChangeText?.(""));
     act(() => root.unmount());
   }
+});
+
+it("reads a running Work turn again and again only while its live frames do not come", async () => {
+  const { state, transport } = computer();
+  state.away = false;
+  workReads.turns = [{ turnId: "turn-live", requestId: "request-live", status: "running" }];
+  const withoutFeed = await openScreen(transport, { health: "ready" });
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(workReads.count).toBeGreaterThan(3);
+  await act(async () => withoutFeed.root.unmount());
+
+  workReads.count = 0;
+  workReads.liveCursor = 4;
+  const { root } = await openScreen(transport, { health: "ready" });
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(workReads.count).toBe(1);
+  await act(async () => root.unmount());
+});
+
+it("reads a running turn of a computer without the live feed only while its screen is in front", async () => {
+  const { state, transport } = computer();
+  state.away = false;
+  workReads.turns = [{ turnId: "turn-live", requestId: "request-live", status: "running" }];
+  const { root, reach } = await openScreen(transport, { health: "ready" });
+  await reach("ready", false);
+  const read = workReads.count;
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(workReads.count).toBe(read);
+  await reach("ready", true);
+  await act(async () => vi.advanceTimersByTimeAsync(5_000));
+  expect(workReads.count).toBeGreaterThan(read);
+  await act(async () => root.unmount());
 });
 
 it("closes the field for a running turn once the computer says its queue is not for this phone", async () => {

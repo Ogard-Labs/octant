@@ -993,7 +993,7 @@ export class ProjectTerminalService {
     );
     if (action === undefined) return refused("unavailable", "This Project has no such action.");
     if (command.thread !== undefined && command.workThreadId !== undefined)
-      return refused("unauthorized", "Choose one task for this action.");
+      return refused("unauthorized", "Choose one thread for this action.");
     const checkout =
       command.workThreadId !== undefined
         ? await this.#options
@@ -1155,7 +1155,7 @@ export class ProjectTerminalService {
       command.program === "provider" &&
       (action !== undefined || command.workThreadId === undefined)
     )
-      return refused("unavailable", "A provider terminal opens only for a Work task.");
+      return refused("unavailable", "A provider terminal opens only for a Work thread.");
     if (command.program === "provider" && authority.kind === "allowed-on-server")
       return refused(
         "unavailable",
@@ -1187,7 +1187,7 @@ export class ProjectTerminalService {
     if (command.workThreadId !== undefined && (workThread === undefined || !workThread.current()))
       return refused(
         "unavailable",
-        "This task's working folder is unavailable. Nothing was redirected.",
+        "This thread's working folder is unavailable. Nothing was redirected.",
       );
     const folder =
       placed?.folder ??

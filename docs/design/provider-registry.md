@@ -553,10 +553,9 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   versioned file it resolves to, and a scan points an existing runtime whose
   saved binary no longer exists at the launcher it found for the same driver,
   changing nothing else about it.
-  Providers settings may read a runtime's newest published version (one plain
-  npm `dist-tags` request, cached a day, off with the Marketplace fetches
-  switch) to say "Update available"; only the person's click runs the
-  provider's own updater, per
+  With **Package downloads** on, Providers settings may check a runtime's
+  newest published version with one npm `dist-tags` request, cached for a
+  day. Only the person's click runs the provider's own updater, per
   [Runtime updates](provider-runtimes.md#runtime-updates).
 - **Default account names.** Discovery names an account for its runtime ("Codex",
   "OpenCode"). An account saved earlier as exactly "Codex CLI" on the codex driver or
@@ -574,18 +573,10 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   properties (no install, trust, enable, credential, or capability claims),
   declared capabilities, contributions, a second component, an entry point
   other than `builtin:provider-driver/<kind>`, and any source other than
-  `bundled`. That schema stays closed: an outside driver has its own public
-  `OutsideProviderDriverEntry` schema in `@octant/plugin-api`, read from a
-  local folder or a signed npm package, installed held, and admitted at its digest when its source is
-  trusted; after the inspection, one confirmation (**Install, trust and turn
-  on**, built under the [activation ladder](extensions.md#extensions-and-skills-1)) covers
-  install, trust and enable, with digest-bound trust, admission and
-  confinement unchanged (maintainer request, 2026-11-12); the catalog lists effective outside drivers in their own group from
-  the registry snapshot. Third-party provider-driver plugins are in scope for the
-  first preview under [Outside provider drivers](outside-provider-drivers.md),
-  as harness endpoints or as media generators: an outside image or video driver
-  lists its declared models in the same group and adds an image or video profile
-  ([Outside media generation drivers](outside-provider-drivers.md#outside-media-generation-drivers)). The catalog repeats installed and trusted from the activation context
+  `bundled`. Historical `outside-*` instances remain readable but unavailable.
+  They supply no models, media profiles or tools
+  ([retired packages and replay](extensions.md#retired-packages-and-replay)).
+  The catalog reads installation and trust from the activation context
   that admits the driver; it never sets them. `resolveProviderCatalogState` in
   `@octant/domain` derives available, enabled, signed in, and ready separately.
   It reads the registry, the last observations, and the last scan, with each
@@ -706,10 +697,9 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   or given an empty prompt, records unreachable providers and unexpected
   errors as sanitized failures, and returns only bytes the host's media-type
   check accepted.
-  The OpenAI, Gemini, Black Forest Labs, and Ideogram drivers ship in-tree but
-  import only `@octant/contracts` and the image seam, as a third-party image
-  plugin would; a test fails on any other import. They declare their hosts:
-  `api.openai.com`, `generativelanguage.googleapis.com`, `*.bfl.ai` (its
+  The OpenAI, Gemini, Black Forest Labs and Ideogram drivers ship in-tree.
+  A test restricts their imports to `@octant/contracts` and the image seam.
+  The declared hosts are `api.openai.com`, `generativelanguage.googleapis.com`, `*.bfl.ai` (its
   polling URLs name regional subdomains), and `api.ideogram.ai`. The OpenAI
   and Gemini endpoints stay fixed, with no base URL. The Black Forest Labs and
   Ideogram profiles take an optional
@@ -725,19 +715,16 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   configured base URL origin, and the socket opens to that same answer, on a
   fresh connection, with the original name kept as `Host` and as the TLS
   server name the certificate is verified against. No redirect is followed,
-  so the first hop is the only one. This holds for bundled and outside image
-  drivers and for an outside video driver's clips, and closes DNS rebinding
-  between a check and the fetch.
+  so the first hop is the only one. This closes DNS rebinding between the
+  check and the fetch.
   The **Image generator** surface (opened from Artifacts, host-wide `image-library`
   scope;
   any registered window may use the `image-library` scope, while thread scopes
   keep thread authority and the agent tool generates only into its own thread)
   and an app-managed `octant_create_image` tool invoke that job service
-  through `/api/image/` when an enabled image profile exists (a dedicated
-  image provider, a profile added from an outside image driver the host
-  admits ([Outside media generation drivers](outside-provider-drivers.md#outside-media-generation-drivers)),
-  or a custom image source named in Settings › Voice, images & video, which every
-  renderer surface lists alongside them). The
+  through `/api/image/` when an enabled image profile exists. This can be a
+  dedicated image provider or a custom image source named in Settings ›
+  Voice, images & video. Every renderer surface lists both. The
   composer of an open Chat, Work, or Code thread also carries a **Create
   image…** icon beside attach and dictate. It opens the same generation sheet,
   scoped to that thread, so the result lands there as a thread artifact. The

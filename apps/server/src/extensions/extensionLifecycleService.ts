@@ -15,14 +15,14 @@ import {
 } from "../persistence/extensionProjection";
 import type { InspectedExtensionPackage } from "./packageInspector";
 import type { ExtensionPackageManifest } from "@octant/contracts/extensions";
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import type { ExtensionPackageStore, ExtensionVersionReference } from "./extensionPackageStore";
 import {
-  decideOutsideDriverNewPublisher,
-  outsideDriverPublisherPinAtTrust,
-  outsideDriverUpdateKeepsTrust,
+  decideExtensionNewPublisher,
+  extensionPublisherPinAtTrust,
   sameExtensionSource,
   unsignedUpdateKeepsApprovals,
-} from "@octant/domain/outside-driver-publisher-policy";
+} from "@octant/domain/extension-publisher-policy";
 import type { ExtensionRuntimeEvidence } from "./extensionSupervisor";
 
 export type ExtensionLifecycleFaultPoint = "after-prepared" | "after-promotion" | "after-commit";
@@ -110,7 +110,7 @@ export class ExtensionLifecycleService {
    * Installs a package. With `trust`, the person's one confirmation also
    * trusts its source, and with `enable` beside it also turns the package
    * and each of its components on. The journal holds the install, the trust,
-   * and each switch as their own events. If the trust is refused (a driver
+   * and each switch as their own events. If the trust is refused (a package
    * whose publisher changed), the package stays installed untrusted and
    * nothing is turned on; `enable` without `trust` turns nothing on either.
    */
@@ -176,94 +176,6 @@ export class ExtensionLifecycleService {
     return this.snapshot();
   }
 
-  /**
-   * The one flow that admits an outside provider driver: install, trust the
-   * source, then switch on the plugin and its driver component, on the
-   * person's one confirmation of the review. Each step is the separate
-   * action's own method, so it journals and refuses exactly as that action
-   * does. A refused step stops the flow and the steps before it stand;
-   * `stoppedAt` names it. Any other package is refused before it is
-   * installed, because enabling a plugin stays its own switch.
-   */
-  async admitOutsideDriver(
-    inspection: InspectedExtensionPackage,
-    actor?: EventActor,
-  ): Promise<{
-    readonly snapshot: ExtensionSnapshot;
-    readonly stoppedAt?: "trust" | "enable";
-  }> {
-    if (!holdsProviderDriver(inspection.manifest)) {
-      throw new ExtensionLifecycleServiceError(
-        "invalid",
-        "Only an outside provider driver installs, trusts and switches on in one step.",
-      );
-    }
-    const { extensionId } = inspection.manifest;
-    await this.install(inspection, {}, actor);
-    // Read before each step: every step advances the version the next expects.
-    const expectedStateVersion = () => {
-      const state = this.snapshot().packages.find(
-        (candidate) => String(candidate.extensionId) === String(extensionId),
-      );
-      if (state === undefined) {
-        throw new ExtensionLifecycleServiceError("invalid", "Extension package is not installed.");
-      }
-      return state.stateVersion;
-    };
-    const steps = [
-      {
-        step: "trust" as const,
-        run: () =>
-          this.setSourceTrust(
-            {
-              extensionId,
-              expectedStateVersion: expectedStateVersion(),
-              trusted: true,
-            },
-            actor,
-          ),
-      },
-      {
-        step: "enable" as const,
-        run: () =>
-          this.setPluginDesired(
-            {
-              extensionId,
-              expectedStateVersion: expectedStateVersion(),
-              desired: true,
-            },
-            actor,
-          ),
-      },
-      ...inspection.manifest.components
-        .filter((component) => component.kind === "provider-driver")
-        .map((component) => ({
-          step: "enable" as const,
-          run: () =>
-            this.setComponentDesired(
-              {
-                extensionId,
-                expectedStateVersion: expectedStateVersion(),
-                componentId: component.id,
-                desired: true,
-              },
-              actor,
-            ),
-        })),
-    ];
-    for (const { step, run } of steps) {
-      try {
-        await run();
-      } catch (error) {
-        if (error instanceof ExtensionLifecycleServiceError) {
-          return { snapshot: this.snapshot(), stoppedAt: step };
-        }
-        throw error;
-      }
-    }
-    return { snapshot: this.snapshot() };
-  }
-
   async update(
     inspection: InspectedExtensionPackage,
     actor?: EventActor,
@@ -284,32 +196,13 @@ export class ExtensionLifecycleService {
         "Extension version is already retained.",
       );
     }
-    // An outside driver's update is held until it is trusted again, because
-    // trust is given to one digest. An update the pinned publisher key signed
-    // keeps the trust and the on switch the package had: both are journaled
-    // again after the update's own commit, so the journal shows why the new
-    // version runs. A new or missing key stays held and asks.
     const previous = existing.current;
-    const driver = holdsProviderDriver(inspection.manifest);
     const capabilitiesWidened =
       previous !== undefined && hasCapabilityExpansion(previous, inspection.manifest);
-    const keepsTrust =
-      previous !== undefined &&
-      driver &&
-      outsideDriverUpdateKeepsTrust({
-        trusted: existing.trusted,
-        pinned: existing.publisherPin,
-        updated: inspection.manifest.provenance.publisherKey,
-        capabilitiesWidened,
-      });
-    // Any other package keeps its trust across an update that may do no
-    // more. What an unsigned one needs journaled is that the update came
-    // from the source the person trusted: that is what lets the approvals
-    // its tools were given hold, and what the Updated notice and its roll
-    // back read. A driver is admitted digest by digest and is left out.
+    // Only an unsigned update from the same trusted source can keep
+    // approvals without a publisher pin. Record why they still apply.
     const keptFromSource =
       previous !== undefined &&
-      !driver &&
       unsignedUpdateKeepsApprovals({
         trusted: existing.trusted,
         pinned: existing.publisherPin,
@@ -325,7 +218,7 @@ export class ExtensionLifecycleService {
     // `update-committed`: appended separately, a stop between the two left
     // the update trusted but without its Updated notice, roll back and
     // update line, and nothing at startup or on retry could rebuild them.
-    const updated = await this.#promote(
+    return this.#promote(
       inspection,
       "update",
       actor,
@@ -342,19 +235,6 @@ export class ExtensionLifecycleService {
           ]
         : [],
     );
-    if (keptFromSource || !keepsTrust) return updated;
-    this.#append(
-      inspection.manifest.extensionId,
-      [
-        { kind: "source-trust-changed", trusted: true },
-        ...(existing.pluginDesired
-          ? [{ kind: "plugin-desired-state-changed" as const, desired: true }]
-          : []),
-      ],
-      undefined,
-      actor,
-    );
-    return this.snapshot();
   }
 
   /**
@@ -383,6 +263,7 @@ export class ExtensionLifecycleService {
     ) {
       throw new ExtensionLifecycleServiceError("invalid", "Rollback version is not verified.");
     }
+    assertSupportedPackage(retained.manifest);
     if (!(await this.#store.verifyVersion(target))) {
       await this.#store.quarantineVersion(target, "integrity-mismatch");
       this.#append(
@@ -432,7 +313,11 @@ export class ExtensionLifecycleService {
           ? [{ kind: "plugin-desired-state-changed" as const, desired: true }]
           : []),
         ...retained.manifest.components
-          .filter((component) => record.componentDesired[component.id] === true)
+          .filter(
+            (component) =>
+              !isRetiredStoredComponent(component) &&
+              record.componentDesired[component.id] === true,
+          )
           .map((component) => ({
             kind: "component-desired-state-changed" as const,
             componentId: component.id,
@@ -451,6 +336,7 @@ export class ExtensionLifecycleService {
   ): Promise<ExtensionSnapshot> {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
     if (record.trusted === command.trusted) return this.snapshot();
+    if (command.trusted) assertSupportedPackage(installedManifest(record));
     // Trust is not how a new publisher is accepted; that is its own action,
     // which shows the person both keys.
     if (command.trusted && record.publisherChanged === true) {
@@ -461,7 +347,7 @@ export class ExtensionLifecycleService {
     }
     const manifest = installedManifest(record);
     const pin = command.trusted
-      ? outsideDriverPublisherPinAtTrust(record.publisherPin, manifest.provenance.publisherKey)
+      ? extensionPublisherPinAtTrust(record.publisherPin, manifest.provenance.publisherKey)
       : undefined;
     this.#append(
       command.extensionId,
@@ -496,7 +382,8 @@ export class ExtensionLifecycleService {
   ): Promise<ExtensionSnapshot> {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
     const manifest = installedManifest(record);
-    const decision = decideOutsideDriverNewPublisher({
+    assertSupportedPackage(manifest);
+    const decision = decideExtensionNewPublisher({
       pinned: record.publisherPin,
       selected: manifest.provenance.publisherKey,
       confirmed: command.publisherKey,
@@ -555,6 +442,7 @@ export class ExtensionLifecycleService {
   ): Promise<ExtensionSnapshot> {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
     if (record.pluginDesired === command.desired) return this.snapshot();
+    if (command.desired) assertSupportedPackage(installedManifest(record));
     this.#append(
       command.extensionId,
       { kind: "plugin-desired-state-changed", desired: command.desired },
@@ -569,8 +457,17 @@ export class ExtensionLifecycleService {
     actor?: EventActor,
   ): Promise<ExtensionSnapshot> {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
-    if (!record.current!.components.some((component) => component.id === command.componentId)) {
+    const component = installedManifest(record).components.find(
+      (item) => item.id === command.componentId,
+    );
+    if (component === undefined) {
       throw new ExtensionLifecycleServiceError("invalid", "Extension component is invalid.");
+    }
+    if (command.desired && isRetiredStoredComponent(component)) {
+      throw new ExtensionLifecycleServiceError(
+        "unavailable",
+        "This component is no longer supported.",
+      );
     }
     if ((record.componentDesired[command.componentId] ?? false) === command.desired) {
       return this.snapshot();
@@ -999,16 +896,17 @@ export class ExtensionLifecycleService {
   }
 }
 
+function assertSupportedPackage(manifest: ExtensionPackageManifest): void {
+  if (manifest.components.every(isRetiredStoredComponent)) {
+    throw new ExtensionLifecycleServiceError("unavailable", "This package is no longer supported.");
+  }
+}
+
 function installedManifest(record: ProjectedExtensionRecord): ExtensionPackageManifest {
   if (record.current === undefined) {
     throw new ExtensionLifecycleServiceError("invalid", "Extension package is not installed.");
   }
   return record.current;
-}
-
-/** Bundled drivers are never stored as packages, so one that holds a driver is an outside driver. */
-function holdsProviderDriver(manifest: ExtensionPackageManifest): boolean {
-  return manifest.components.some((component) => component.kind === "provider-driver");
 }
 
 export const NOOP_EXTENSION_SUPERVISOR: ExtensionSupervisorPort = {

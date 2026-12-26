@@ -1,6 +1,6 @@
 import { createHash, sign, X509Certificate } from "node:crypto";
 import { Schema, Struct } from "effect";
-import { ListenerKeyTransition } from "@octant/contracts";
+import { ListenerKeyTransition, RELAY_OPENED_MESSAGE } from "@octant/contracts";
 import {
   LISTENER_KEY_TRANSITION_HEADER,
   LISTENER_KEY_TRANSITION_WINDOW_MS,
@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   connectListener,
+  createRelayedListenerFetch,
   testOnlyListenerTls,
   type ListenerConnection,
   type ListenerConnectionOptions,
@@ -773,6 +774,110 @@ describe("a fetch held to a listener's trust", () => {
 
     for (const end of openStreams) end();
     for (const controller of controllers) controller.abort();
+  });
+
+  describe("through a relay", () => {
+    /** A hub that admits every device and carries its bytes to a listener on loopback. */
+    function relayTo(port: number) {
+      const carried = new Set<Socket>();
+      vi.stubGlobal(
+        "WebSocket",
+        class extends EventTarget {
+          readonly OPEN = 1;
+          readonly CONNECTING = 0;
+          readyState = 1;
+          binaryType = "";
+          readonly #listener = connectTcp(port, "127.0.0.1");
+          constructor() {
+            super();
+            carried.add(this.#listener);
+            this.#listener.on("data", (chunk: Buffer) => this.#say(Uint8Array.from(chunk).buffer));
+            this.#listener.on("error", () => undefined);
+            this.#listener.on("close", () => {
+              carried.delete(this.#listener);
+              this.close();
+            });
+            setTimeout(() =>
+              this.#say(
+                JSON.stringify({
+                  challenge: "c".repeat(43),
+                  hubMemberId: "33333333-3333-4333-8333-333333333333",
+                }),
+              ),
+            );
+          }
+          #say(data: unknown) {
+            this.dispatchEvent(Object.assign(new Event("message"), { data }));
+          }
+          send(data: string | Uint8Array) {
+            if (typeof data === "string") this.#say(RELAY_OPENED_MESSAGE);
+            else this.#listener.write(data);
+          }
+          close() {
+            if (this.readyState === 3) return;
+            this.readyState = 3;
+            this.#listener.destroy();
+            this.dispatchEvent(new Event("close"));
+          }
+        },
+      );
+      closers.push(async () => void vi.unstubAllGlobals());
+      const fetch = createRelayedListenerFetch({
+        origin: ORIGIN,
+        trust: pinned(SELF_MADE_PIN),
+        relay: {
+          url: "wss://hub.example.com/relay/v1",
+          targetMemberId: "44444444-4444-4444-8444-444444444444",
+          admit: async () => ({ signature: "signature", deviceSpki: "key" }),
+        },
+      });
+      return { fetch, carried };
+    }
+
+    it("lets a caller's time limit end the wait for an answer, not the picture that follows it", async () => {
+      let show: (frame: string) => void = () => undefined;
+      const listener = await startHttpsListener(undefined, (_request, response) => {
+        response.writeHead(200, { "content-type": "application/x-ndjson" });
+        show = (frame) => void response.write(frame);
+        show("first\n");
+        return true;
+      });
+      const { fetch, carried } = relayTo(listener.port);
+      const limit = new AbortController();
+
+      const response = await fetch(`${ORIGIN}/api/browser/remote-control/stream`, {
+        method: "POST",
+        body: "{}",
+        signal: limit.signal,
+      });
+      const picture = response.body!.getReader();
+      const next = async () => new TextDecoder().decode((await picture.read()).value);
+      expect(await next()).toBe("first\n");
+      limit.abort(new DOMException("Too slow.", "TimeoutError"));
+      show("second\n");
+      expect(await next()).toBe("second\n");
+
+      await picture.cancel();
+      await vi.waitFor(() => expect(carried.size).toBe(0));
+    });
+
+    it("ends the request, and its connection, while no answer has come", async () => {
+      const asked = Promise.withResolvers<void>();
+      const listener = await startHttpsListener(undefined, () => {
+        asked.resolve();
+        return true;
+      });
+      const { fetch, carried } = relayTo(listener.port);
+      const limit = new AbortController();
+      const answer = fetch(new Request(`${ORIGIN}/api/chat/threads`, { signal: limit.signal }));
+      await asked.promise;
+      limit.abort(new DOMException("Too slow.", "TimeoutError"));
+      await expect(answer).rejects.toMatchObject({ name: "TimeoutError" });
+      await vi.waitFor(() => expect(carried.size).toBe(0));
+      await expect(
+        fetch(`${ORIGIN}/api/chat/threads`, { signal: limit.signal }),
+      ).rejects.toMatchObject({ name: "TimeoutError" });
+    });
   });
 });
 

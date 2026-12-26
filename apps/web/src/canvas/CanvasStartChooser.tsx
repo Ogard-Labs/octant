@@ -1,10 +1,7 @@
 import "../styles/canvas-forms.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type {
-  CanvasContributedTemplateSummary,
-  CanvasLibraryTemplateSummary,
-} from "@octant/contracts/canvas-library";
-import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
+import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
 import {
   CANVAS_QUICK_STARTS,
   canvasQuickStart,
@@ -23,14 +20,11 @@ export interface CanvasStartSources {
   readonly recipes: ReadonlyArray<CanvasDocumentRecipe>;
   /** The templates the person kept in their library on this host. */
   readonly libraryTemplates: ReadonlyArray<CanvasLibraryTemplateSummary>;
-  /** The templates trusted, enabled skills offer. */
-  readonly skillTemplates: ReadonlyArray<CanvasContributedTemplateSummary>;
 }
 
 const NOTHING_OFFERED: CanvasStartSources = {
   recipes: [],
   libraryTemplates: [],
-  skillTemplates: [],
 };
 
 /**
@@ -54,11 +48,10 @@ export function useCanvasStartSources(client: Pick<CanvasClient, "recipes" | "li
     client.library?.().then(
       (result) => {
         if (!current || result.kind !== "canvas-library") return;
-        const { templates, contributed } = result.library;
+        const { templates } = result.library;
         setSources((before) => ({
           ...before,
           libraryTemplates: templates,
-          skillTemplates: contributed?.templates ?? [],
         }));
       },
       () => undefined,
@@ -100,7 +93,7 @@ function templateLine(template: {
 
 /**
  * Where a new Canvas starts: a quick start, one of the host's recipes, or a
- * template the person or a skill keeps.
+ * template the person keeps.
  *
  * The groups are a short tab list; the open group's starting points are tiles,
  * each a drawing of what it opens with over its name; the chosen one's line
@@ -141,12 +134,6 @@ export function CanvasStartChooser(props: {
       value: libraryStartValue(String(template.templateId)),
       title: template.title,
       description: templateLine(template),
-      blocks: KIND_BLOCKS.mixed,
-    })),
-    sources.skillTemplates.map((template) => ({
-      value: libraryStartValue(String(template.templateId)),
-      title: template.title,
-      description: `From ${template.skill}: ${template.summary ?? templateLine(template)}`,
       blocks: KIND_BLOCKS.mixed,
     })),
   );
@@ -253,7 +240,7 @@ export function chosenCanvasStart(
   if (recipe !== undefined) {
     return { templateId: String(recipe.id), title: recipe.title, untitled: recipe.title };
   }
-  const kept = [...sources.libraryTemplates, ...sources.skillTemplates].find(
+  const kept = sources.libraryTemplates.find(
     (candidate) => libraryStartValue(String(candidate.templateId)) === value,
   );
   return kept === undefined

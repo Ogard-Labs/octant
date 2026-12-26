@@ -152,13 +152,11 @@ The codebase rests on a small set of invariants that every package obeys:
   provider-neutral capabilities. Core Apple development cannot depend on an
   optional extension. App-managed tools sit alongside a provider's own tools,
   never replacing them ([Providers](#providers)).
-- **New providers, tools, and capabilities are plugin-shaped.** They reach the
-  system through the published seams (`@octant/provider-sdk`,
-  `@octant/plugin-api`, `@octant/plugin-host`) and take no shortcut a
-  third-party plugin could not take. Shipping in-tree is allowed; wiring a
-  provider or tool directly into server internals, or widening a seam for one
-  vendor, is not. A capability that cannot be expressed through a seam is a
-  reason to extend the seam in its own change, not to bypass it.
+- **New providers, tools, and capabilities use typed ports.** Bundled
+  features use `@octant/provider-sdk`, `@octant/plugin-api`, and
+  `@octant/plugin-host`. Keep these interfaces provider-neutral. Extend a
+  port in its own change when needed. Never wire a provider or tool directly
+  into server internals or grant one vendor special access.
 - **Threads and evidence.** The host reports live work and requests for input.
   Settle puts a thread aside, Snooze defers it and Archive takes it out of use
   until restored. A turn result and its checks are evidence for review.
@@ -489,7 +487,6 @@ Owning topic specifications:
 - [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule)
 - [Work fork](design/thread-lifecycle.md#work-fork)
 - [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules)
-- [Outside provider drivers](design/outside-provider-drivers.md)
 - [Providers and model endpoints](design/model-endpoints.md)
 
 ### Provider cloud jobs
@@ -558,18 +555,23 @@ inference and command egress.
 
 ## Extensions and skills
 
-Install, trust, and enable grant separate permissions, and discovery never
-grants authority. Executable extension components (MCP servers, Canvas export
-workers, and third-party cloud-machine and media-tool workers) run confined:
-macOS Seatbelt and Linux Bubblewrap confine all of them, while Windows
-AppContainer confines MCP servers and Canvas export workers and keeps
-third-party cloud-machine and media-tool workers `host-prohibited`. Outside provider-driver packages use
-dedicated digest-bound admission; non-driver package admission through the
-provider-driver path is retired (maintainer decision, 2026-12-11) — ordinary
-plugins and connectors use the standard extension install/trust/enable flow.
+People extend Octant with folder skills, curated connectors and MCP servers
+they add themselves. The host also accepts local Code packages for
+[language servers](design/language-services.md) and
+[debug adapters](design/debugger.md). Installation, trust and enablement are
+separate decisions. Discovery grants no authority. The host confines stdio
+MCP servers with Seatbelt on macOS, Bubblewrap on Linux and AppContainer on
+Windows.
+
+Octant has retired third-party plugin imports, plugin and skill marketplaces,
+CLI plugin authoring and installation, and outside provider drivers. This
+keeps executable integrations on the host's reviewed paths. Existing
+extension events still replay, without activating retired packages. Claude
+Code and Codex retain their own native setup under the
+[provider policy](design/provider-registry.md#driver-policy-catalog-and-accounts).
 
 - [Extensions and skills](design/extensions.md#extensions-and-skills-1)
-- [Marketplace and MCP session policy](design/connectors.md#marketplace-and-mcp-session-policy)
+- [MCP session policy](design/connectors.md#mcp-session-policy)
 - [Cloud documents](design/connectors.md#cloud-document-access) stay with
   their provider. The host brokers direct access separately from agent
   grants. A selection in Work or Code confers no plugin authority and
@@ -582,9 +584,9 @@ plugins and connectors use the standard extension install/trust/enable flow.
 
 ### Plugin boundaries and remaining extraction
 
-Public plugin seams enforce trust and activation. The extraction table records
-which capabilities stay in the host and which can move behind a seam in
-dedicated extraction work tracked in Linear.
+The host enforces trust and activation for bundled features. The
+[boundary table](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)
+records which capabilities each port exposes and which stay in the host.
 Forges plug in through one public forge adapter seam, routed by the
 request's forge host; GitHub is a host-private bridge over `gh` behind the same
 router. A bundled, switchable GitLab plugin signs in through the person's own
@@ -774,8 +776,8 @@ desktop and paired browser.
 | `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                | contracts, theme                                                  |
 | `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                         | contracts                                                         |
 | `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                             | contracts, `effect`                                               |
-| `packages/plugin-host`    | Extension manifests, component model, activation ladder, addressing, bundled skills and provider-driver plugins, Agent Plugins loader                                               | contracts, `yaml`                                                 |
-| `packages/plugin-api`     | Public plugin manifest, component, and contribution schemas for third parties (re-exports contracts/extensions)                                                                     | contracts                                                         |
+| `packages/plugin-host`    | Component model, activation policy, addressing, bundled skills and first-party manifests                                                                                            | contracts, `yaml`                                                 |
+| `packages/plugin-api`     | Manifest and component schemas and capability-scoped ports for bundled features                                                                                                     | contracts                                                         |
 | `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI) | —                                                                 |
 | `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                  | contracts, domain                                                 |
 | `packages/cli`            | `octant` binary: headless server run, service manager, status, `web` launcher, artifact install                                                                                     | contracts, host-runtime                                           |
@@ -827,12 +829,12 @@ Windows:
   Keychain integration, iOS Simulator workbench (`describe-ui` and
   tap-by-element), Android emulator pane, Computer use, and signed updates.
 - **Linux** ships the desktop shell, AppImage with signed feed, Bubblewrap
-  confinement for providers, tools, MCP servers, and Canvas export workers, and
+  confinement for providers, tools and MCP servers, and
   headless server / Server Project support.
 - **Windows** ships Full access with Job Object process-tree reaping, provider
   turns below Full access using each provider's own approvals (with no Octant
   sandbox claimed), packaged signed installer update handoff, AppContainer
-  confinement for Octant's confined MCP servers and Canvas export workers, and
+  confinement for Octant's stdio MCP servers, and
   [Windows Strict, phase 1](#windows-strict-phase-1) for Codex. Arbitrary
   Windows shells and non-Codex CLIs below Full access are not boxed in
   AppContainer — claiming or forcing brittle containerization over arbitrary
@@ -907,8 +909,10 @@ require an approved design change to revisit:
   mechanism (settled 2026-12-11).
 - File/event routines in Chat, `readOnlyHint` pre-suggestion, multi-repo
   submodule commits/rewinds, deferred board stack/host badges, a separate Chat
-  background-task origin marker, and non-driver package admission through the
-  provider-driver path (retired 2026-12-11).
+  background-task origin marker (retired 2026-12-11).
+- Third-party plugin packages and marketplaces, including external media tools,
+  Canvas export targets, cloud machine targets and provider drivers. See
+  [retired packages and replay](design/extensions.md#retired-packages-and-replay).
 
 Creating an external account, spending money, submitting to an app store,
 deploying a hosted service, or weakening a hard line always requires a separate
@@ -919,7 +923,7 @@ explicit maintainer action.
 Windows Strict covers Codex Work and Code turns at Full access (using Codex's
 own elevated sandbox) and Strict Codex catalog reads (using Octant's
 AppContainer launcher), alongside AppContainer confinement for Octant's
-confined MCP servers and Canvas export workers. Arbitrary Windows shells and
+stdio MCP servers. Arbitrary Windows shells and
 non-Codex CLIs below Full access are not boxed in AppContainer and remain
 refused under Strict by name.
 

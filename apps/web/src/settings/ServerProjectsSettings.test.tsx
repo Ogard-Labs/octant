@@ -651,6 +651,32 @@ describe("machines in the person's cloud account", () => {
     expect(screen.queryByRole("form", { name: "Create a cloud machine" })).toBeNull();
   });
 
+  it.each(["running", "suspended"] as const)(
+    "keeps a %s machine visible when its provider is no longer offered",
+    async (state) => {
+      const { cloudMachinesCommand } = cloudSetup({
+        cloud: {
+          targets: [TARGET],
+          machines: [{ ...MACHINE, targetId: "older.machines/legacy", state }],
+        },
+        provisioningEnabled: true,
+      });
+      const list = await screen.findByRole("list", { name: "Cloud machines" });
+      expect(list).toHaveTextContent("Build box");
+      expect(list).toHaveTextContent("0.0179 USD per hour");
+      expect(list).toHaveTextContent(
+        "Check the machine directly in your cloud account. Charges may continue.",
+      );
+      expect(
+        within(list).queryByRole("button", { name: /Refresh|Suspend|Resume|Destroy/ }),
+      ).toBeNull();
+      expect(
+        within(list).getByRole("button", { name: "Bind a Project on Build box" }),
+      ).toBeEnabled();
+      expect(cloudMachinesCommand).not.toHaveBeenCalled();
+    },
+  );
+
   it("lists each machine with its reported state, cost and pinned key, and destroys only after the host's one confirmation", async () => {
     const { cloudMachinesCommand, user } = cloudSetup({
       cloud: { targets: [TARGET], machines: [MACHINE] },

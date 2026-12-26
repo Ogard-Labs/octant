@@ -8,10 +8,12 @@ import { describe, expect, it, vi } from "vitest";
 import { OutsideContentProvider } from "./OutsideContentNotice";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { ComposerOnHomeContext } from "../home/homeComposerSlot";
+import { PaneDockToolsContext, type PaneDockTools } from "../shell/PaneDockTools";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { FrozenBarScope } from "./frozenBarScope";
 import { ComposerAttachButton } from "./ComposerAttachButton";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
+import { ComposerPlace } from "./ComposerPlace";
 import { ThreadComposer } from "./ThreadComposer";
 import { pendingTranscriptHandoff } from "../transcript/TranscriptHandoff";
 import { ThreadInfo } from "./ThreadInfo";
@@ -94,6 +96,48 @@ describe("ThreadComposer", () => {
       "Model name",
       "Access: Ask first",
     ]);
+  });
+
+  it("says a thread's place in full to assistive technology and on hover, however much of it is drawn", () => {
+    const place = (
+      <ComposerPlace
+        group="branch"
+        icon={<svg aria-hidden="true" />}
+        kind="Branch"
+        name="feature/round-order-prices"
+        title="/work/storefront"
+      />
+    );
+    const composer = (
+      <ThreadComposer
+        context={place}
+        input={<textarea aria-label="Message" className="composer-input" />}
+        presentation="follow-up"
+        row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
+      />
+    );
+    const { container, unmount } = render(composer);
+    // Without an Environment to show it is words; the narrow strip knows both
+    // forms, a direct child of its left part, by one mark.
+    const words = screen.getByRole("img", { name: "Branch feature/round-order-prices" });
+    expect(words).toHaveAttribute("title", "/work/storefront");
+    expect(container.querySelector(".composer-row__where > [data-place]")).toBe(words);
+    unmount();
+    const tools = {
+      model: { buttons: [], more: [], environment: { press: { kind: "open-dock" } } },
+      sidePanelShown: false,
+      onPress: vi.fn(),
+    } as unknown as PaneDockTools;
+    const view = render(
+      <PaneDockToolsContext.Provider value={tools}>{composer}</PaneDockToolsContext.Provider>,
+    );
+    const button = screen.getByRole("button", {
+      name: "Branch feature/round-order-prices, show in Environment",
+    });
+    expect(button).toHaveAttribute("title", "/work/storefront");
+    expect(view.container.querySelector(".composer-row__where > [data-place]")).toBe(button);
+    // The strip draws its fill and focus edge, so the button brings none.
+    expect(button).toHaveAttribute("data-variant", "bare");
   });
 
   it("draws no strip where there is nothing to say about where or how a thread runs", () => {

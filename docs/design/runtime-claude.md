@@ -116,8 +116,7 @@ A provider tool call is running from its normalized `tool-start` until the
 `tool-success` or `tool-failure` with the same `toolCallId`. Claude Code,
 Codex, OpenCode, Pi and the ACP agents report these for their own tools.
 Octant Harness and the direct model endpoints run no tools of their own:
-their tools are app-managed calls, which already pause the clock. An outside
-driver gets the pause when it emits the same events. A tool the model's
+their tools are app-managed calls, which already pause the clock. A tool the model's
 provider runs on its own servers is reported as outside content, not as a
 tool call, so the clock keeps running through it.
 
@@ -193,9 +192,6 @@ normalized JSON input, no other tool call in between; pure policy in
     not loop-checked and completing one resets any consecutive streak. Octant's
     app-managed tools bridged into them emit `tool-request` with full
     `inputJson` and are checked with the 3rd-call early warning.
-  - **Outside provider drivers:** checked for calls emitted as `tool-request`
-    or `tool-start` paired with un-truncated, non-partial `tool-call-content`
-    (`part: "input"`).
 
 Codex sends nothing while the model streams a tool call's arguments: the
 installed 0.163.0 app-server schema has no argument-delta notification, and

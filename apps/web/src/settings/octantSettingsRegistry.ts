@@ -1592,7 +1592,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.skills,
       keywords:
-        "skills extensions marketplace installed plugin package trust enable component desired effective provenance compatibility quarantine draining broken unavailable interrupted waiting offline failure mcp skill",
+        "skills extensions connectors installed plugin package trust enable component desired effective provenance compatibility quarantine draining broken unavailable interrupted waiting offline failure mcp skill",
       settings: [
         {
           id: settingId("cloud-documents"),
@@ -1603,10 +1603,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("marketplace-fetches"),
-          label: "Marketplace fetches",
+          label: "Package downloads",
           scope: "host",
           keywords:
-            "marketplace fetches skills npm github registry catalog search inspect install privacy off",
+            "package downloads providers connectors npm github registry check install privacy off",
         },
         {
           id: settingId("skill-folder-claude"),
@@ -2992,7 +2992,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Data map",
           scope: "host",
           keywords:
-            "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks marketplace",
+            "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks package downloads",
         },
       ],
     },

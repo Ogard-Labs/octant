@@ -1,19 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { decodeWindowId, type WorkThread } from "@octant/contracts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
-import { ExtensionProviderFamily, ExtensionSource } from "@octant/contracts/extensions";
+import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { resolveDraftExtensionReference } from "@octant/plugin-host";
-import { AGENT_PLUGINS_PLUGIN_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { normalizeAgentPluginPackage } from "./agentPluginIngestion";
 import {
   ExtensionActivationService,
   createLocalExtensionActivationPolicy,
@@ -21,8 +19,7 @@ import {
 import { buildCatalogs, createStoredExtensionMaterialLoader } from "./extensionChatResolver";
 import { ExtensionLifecycleService, NOOP_EXTENSION_SUPERVISOR } from "./extensionLifecycleService";
 import { ExtensionPackageStore } from "./extensionPackageStore";
-import { inspectExtensionPackage } from "./packageInspector";
-import { loadPluginDirectory } from "./pluginDirectoryLoader";
+import { calculateExtensionPackageDigest, inspectExtensionPackage } from "./packageInspector";
 import { createSelectedExtensionResolver } from "./selectedExtensions";
 
 const NOW = "2026-11-07T12:00:00.000Z";
@@ -47,40 +44,51 @@ export interface WorkExtensionCatalog {
   readonly close: () => Promise<void>;
 }
 
-/** A local plugin package holding one skill, inspected as installing it would. */
-async function inspectSkillPlugin(root: string, name: string, skill: string) {
-  const packageRoot = join(root, name);
-  await mkdir(join(packageRoot, "skills", skill), { recursive: true });
-  await writeFile(
-    join(packageRoot, "plugin.json"),
-    JSON.stringify({
-      $schema: AGENT_PLUGINS_PLUGIN_SCHEMA,
-      name,
-      version: "1.0.0",
-      license: "MIT",
-    }),
-  );
-  await writeFile(
-    join(packageRoot, "skills", skill, "SKILL.md"),
+/** Build a stored skill fixture directly, without a package import path. */
+function inspectSkillPlugin(name: string, skill: string) {
+  const content = new TextEncoder().encode(
     `---\nname: ${skill}\ndescription: Review a change.\n---\nUse the synthetic checklist.`,
   );
-  const loaded = await loadPluginDirectory(packageRoot);
-  return inspectExtensionPackage(
-    normalizeAgentPluginPackage({
-      source: Schema.decodeUnknownSync(ExtensionSource)({
-        kind: "local-folder",
-        sourceRef: `test-work-extension-${name}`,
-      }),
-      format: "directory",
-      archiveBytes: loaded.archiveBytes,
-      entries: loaded.entries.map((entry) => {
-        if (entry.kind === "other") throw new Error("Unexpected fixture file.");
-        return { ...entry, kind: entry.kind };
-      }),
-      appVersion: "0.1.0",
-      platform: process.platform,
-    }),
-  );
+  const path = `skills/${skill}/SKILL.md`;
+  const entries = [{ path, kind: "file" as const, content }];
+  const manifest = {
+    manifestVersion: 1,
+    extensionId: randomUUID(),
+    packageId: randomUUID(),
+    slug: name,
+    displayName: name,
+    version: "1.0.0",
+    source: { kind: "plugin-package", sourceRef: `test-work-extension-${name}` },
+    provenance: { canonicalUrl: "https://example.test/tools", publisher: "Test", reviewed: false },
+    license: { kind: "spdx", identifier: "MIT" },
+    compatibility: {
+      platforms: ["macos", "linux", "windows"],
+      modes: ["chat", "work", "code"],
+      providerFamilies: [],
+    },
+    declaredCapabilities: ["instructions"],
+    primaryComponentId: `skill-${skill}`,
+    components: [
+      {
+        id: `skill-${skill}`,
+        kind: "skill-instructions",
+        skillName: skill,
+        displayName: skill,
+        declaredCapabilities: ["instructions"],
+        contentReference: path,
+      },
+    ],
+  };
+  const digest = calculateExtensionPackageDigest(manifest, entries);
+  return inspectExtensionPackage({
+    format: "directory",
+    archiveBytes: content.byteLength,
+    manifest: { ...manifest, digest },
+    entries,
+    expectedDigest: digest,
+    appVersion: "0.1.0",
+    platform: process.platform,
+  });
 }
 
 async function removeOwned(root: string): Promise<void> {
@@ -98,7 +106,7 @@ export async function createWorkExtensionCatalog(
   const root = await mkdtemp(join(tmpdir(), "octant-work-extension-"));
   let connection: SqliteConnection | undefined;
   try {
-    const inspection = await inspectSkillPlugin(root, "review-tools", "review");
+    const inspection = inspectSkillPlugin("review-tools", "review");
     connection = openSqlite(join(root, "journal.sqlite3"));
     applyMigrations(connection, MIGRATIONS, () => NOW);
     const registries = createPhase1RuntimeRegistries();
@@ -205,7 +213,7 @@ export async function createWorkExtensionCatalog(
         await lifecycle.uninstall(installed().extensionId);
       },
       installAnother: async () => {
-        await lifecycle.install(await inspectSkillPlugin(root, "other-tools", "other"));
+        await lifecycle.install(inspectSkillPlugin("other-tools", "other"));
         const other = lifecycle
           .snapshot()
           .packages.find((pkg) => String(pkg.extensionId) !== String(reviewToolsId));

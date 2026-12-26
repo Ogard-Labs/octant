@@ -14,8 +14,7 @@ import type { GistCreationPort } from "../github/gistCreationPort";
 /**
  * Publishing a rendered Canvas as a GitHub Gist.
  *
- * This rides the same published export port a third-party destination does: it
- * declares a contribution, describes what the person is approving, and is
+ * The destination describes what the person is approving and is
  * called only after approval. It reuses the GitHub connection Octant already
  * has — the host-managed credential the `gh` command resolves, never a token
  * read here — so a host with no usable connection reports `not-connected` and

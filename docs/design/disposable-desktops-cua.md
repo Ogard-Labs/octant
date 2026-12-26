@@ -128,13 +128,12 @@ segment for a value the daemon minted). The host:
 
 The port is as narrow as the HTTPS port: a driver names where its calls go
 in code, the host decides whether they may, and the driver holds no socket
-or network object of its own. An outside driver reaches it through the
-same strict wire protocol and brokered requests as the HTTPS port. Rejected:
-letting the driver open the socket itself (a driver with a raw socket can
-call `Shutdown`, create share links, or link a cloud); an allow-list of Cua
-service names in the host (a vendor's semantics in a generic port); and
-Cua's MCP endpoint (`/mcp`, `CallSpaceTool`), one method that reaches every
-Cua tool, so no method list could narrow it.
+or network object of its own. Letting the driver open the socket directly
+would allow it to
+call `Shutdown`, create share links or link a cloud. A list of Cua service
+names in the host would put vendor semantics in a generic port. Cua's MCP
+endpoint (`/mcp`, `CallSpaceTool`) exposes all tools through a single method,
+so a method list cannot narrow its reach.
 
 _Why a home-relative path and owner checks are enough:_ the socket is
 `0600` and owned by the person, so any process that can connect already

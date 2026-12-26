@@ -64,9 +64,7 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
 }
 
 /**
- * Strict for something the host runs for no one thread or Project, such as an
- * outside provider driver's process: Strict when it is the default in Code or
- * Work Settings, the same reading a Chat thread takes.
+ * Host-wide Strict uses the same Code and Work defaults as a Chat thread.
  */
 export type HostStrictResolver = () => boolean;
 

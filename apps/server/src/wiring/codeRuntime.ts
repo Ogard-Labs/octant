@@ -152,17 +152,10 @@ import { createThreadPullRequestMergeObserver } from "../wakeups/threadPullReque
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
-import {
-  createThreadImageAgentTools,
-  createThreadImageGenerationHostPort,
-} from "../image/imageAgentTools";
-import {
-  createThreadVideoAgentTools,
-  createThreadVideoGenerationHostPort,
-} from "../video/videoAgentTools";
-import type { NarrationForTurn, NarrationPortForTurn } from "../speech/narrationTool";
-import type { TranscriptionForTurn, TranscriptionPortForTurn } from "../speech/transcriptionTool";
-import type { ContributedMediaToolsResolver } from "../mediaTools/mediaToolPlugins";
+import { createThreadImageAgentTools } from "../image/imageAgentTools";
+import { createThreadVideoAgentTools } from "../video/videoAgentTools";
+import type { NarrationForTurn } from "../speech/narrationTool";
+import type { TranscriptionForTurn } from "../speech/transcriptionTool";
 import { attachedImageSources, workspaceImageSources } from "../image/threadImageSourcePorts";
 import { INHERITED_MARK_REFUSAL } from "../context/inheritedExternalContentMark";
 import {
@@ -241,7 +234,7 @@ import { createCoordinatorStagedStartJournal } from "../coordinator/coordinatorS
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
-import { createThreadImageDescriptionHostPort, lookToolForThread } from "../image/lookTool";
+import { lookToolForThread } from "../image/lookTool";
 import { providerTakesFileNatively, supportsConversationInput } from "./conversationInputs";
 import { modelLabelOf } from "./imageDescriber";
 import { createThreadsTools, type CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
@@ -372,6 +365,9 @@ export function withCodeOperationRuntime(
       );
       yield* frames;
     },
+    ...(runtime.holdsRead === undefined
+      ? {}
+      : { holdsOperationRead: runtime.holdsRead.bind(runtime) }),
     conversation: (windowId, threadId, afterCursor, limit) =>
       runtime.conversation(windowId, threadId, afterCursor, limit),
     conversationWindow: (windowId, threadId, request) =>
@@ -503,6 +499,9 @@ export function withCodeBoard(
     ...(service.subscribeOperation === undefined
       ? {}
       : { subscribeOperation: service.subscribeOperation.bind(service) }),
+    ...(service.holdsOperationRead === undefined
+      ? {}
+      : { holdsOperationRead: service.holdsOperationRead.bind(service) }),
     ...(service.conversation === undefined
       ? {}
       : { conversation: service.conversation.bind(service) }),
@@ -565,10 +564,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly narrationForTurn: NarrationForTurn;
-  readonly narrationPortForTurn: NarrationPortForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
-  readonly transcriptionPortForTurn: TranscriptionPortForTurn;
-  readonly contributedMediaTools: ContributedMediaToolsResolver;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
 } & Pick<
     HarnessStateWiring,
@@ -1311,8 +1307,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             ? ("ask" as const)
             : ("allow" as const);
       };
-      const codeInPlan = () =>
-        (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan" || level() === "plan";
       const codeToolConstraints = () =>
         readThread()?.toolConstraints ?? thread.toolConstraints ?? [];
       const transcriptionInput = {
@@ -1371,9 +1365,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         fullAccess: () => level() === "full-access",
         strict: () => resolveThreadStrict(String(thread.id)),
         jobs: imageJobService,
-        admitsOutsideImageDriver: (
-          instance: Parameters<typeof imageJobService.admitsOutsideDriver>[0],
-        ) => imageJobService.admitsOutsideDriver(instance),
         imageSources: codeImageSources,
         listInstances: () => persistence.readProviderInstances(),
         readImageGenerationCustomSources: () =>
@@ -1444,68 +1435,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         ...codeVideoPortInput,
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
       });
-      const contributedImageGeneration = createThreadImageGenerationHostPort(codeImagePortInput);
-      const contributedVideoGeneration = createThreadVideoGenerationHostPort(codeVideoPortInput);
-      const contributedImageDescription =
-        imageDescriber === undefined
-          ? undefined
-          : createThreadImageDescriptionHostPort({
-              describer: imageDescriber,
-              threadId: String(thread.id),
-              threadType: "code-thread",
-              projectId: thread.projectId,
-              threadModel: modelLabelOf(
-                { persistence, providerRuntimeRegistry },
-                thread.providerInstanceId,
-                thread.modelId,
-              ),
-              readsImages: supportsConversationInput(
-                providerRuntimeRegistry.observedState(thread.providerInstanceId),
-                String(thread.modelId),
-                "image/png",
-              ),
-              attachment: async (attachmentId) => {
-                const reference = codeBoardEventStore.turnAttachmentOfThread(
-                  thread.id,
-                  attachmentId,
-                );
-                if (reference === undefined || codeAttachments === undefined) return undefined;
-                const bytes = await codeAttachments.read(thread.id, reference);
-                return { name: reference.displayName, mediaType: reference.mediaType, bytes };
-              },
-              folder: checkoutRoot,
-              fullAccess: () => readThread()?.executionPolicy === "full-access",
-            });
-      const contributedMedia = deps.contributedMediaTools({
-        projectId: thread.projectId,
-        threadId: String(thread.id),
-        toolConstraints: codeToolConstraints,
-        port: {
-          turn: {
-            mode: "code",
-            hasFolder: checkoutRoot !== undefined,
-            unattended: isRoutineHostScope(windowId),
-            inPlan: codeInPlan,
-            allowed: speechTurnAllowed,
-          },
-          ...(!speechAttended
-            ? {}
-            : {
-                transcription: deps.transcriptionPortForTurn(transcriptionInput),
-                narration: deps.narrationPortForTurn(narrationInput),
-              }),
-          ...(contributedImageDescription === undefined
-            ? {}
-            : { imageDescription: contributedImageDescription }),
-          ...(contributedImageGeneration === undefined
-            ? {}
-            : { imageGeneration: contributedImageGeneration }),
-          ...(contributedVideoGeneration === undefined
-            ? {}
-            : { videoGeneration: contributedVideoGeneration }),
-        },
-      });
-      return combineAppManagedToolSets(images, videos, narration, transcription, contributedMedia);
+      return combineAppManagedToolSets(images, videos, narration, transcription);
     });
     // Sees images: a thread whose model cannot read images may ask for one
     // to be described, from its own attachments or its own folder.

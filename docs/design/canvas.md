@@ -116,11 +116,9 @@ and a component sheet in the kit's own palette with every state), and a
 clickable prototype (a design that runs), and an app flow (typed screens and
 the flow that connects them). Together they cover the deliverables
 people ask an assistant for most: a web page, a one-page document, a deck, a
-dashboard, a system diagram, and a prototype or small app. A trusted, enabled, unscoped skill
-may add recipes through its Canvas contribution; a skill that is not enabled
-contributes none, and a contributed recipe cannot replace an in-tree id. A
-recipe is a starting shape, not a document and not authority. Describe reads no
-Project data and creates no artifact.
+dashboard, a system diagram, and a prototype or small app. Recipes are
+built-in starting shapes. They grant no authority. Describe reads no Project
+data and creates no artifact.
 A person starts a Canvas from the same list. `GET /api/canvas/recipes` returns
 it to any authenticated window (a recipe carries no Project data), with an
 optional one-line `summary` per recipe for the chooser. `create` with intent
@@ -137,9 +135,8 @@ menu, **Show canvas** opens the thread's newest Canvas when it has one; a
 thread without one offers **New canvas…** instead, which opens the Create
 Canvas panel as a dialog over the thread, the large width (820px). It opens on
 a two-pane chooser of drawn starting points: on the left the groups as a short
-vertical tab list (Documents, Engineering, Slides and data, Design, then From
-skills for a recipe the renderer's group table does not name, shown only when
-it has one); on the right the open group's starting points as tiles, each a
+vertical tab list (Documents, Engineering, Slides and data, Design). On the
+right, the open group's starting points appear as tiles, each a
 [miniature](#miniatures) of what it opens with over its name. The chosen
 tile's one-line summary stands under the frame, and each tile's own summary is
 its accessible description. **New document** is the first tile of Documents
@@ -154,8 +151,7 @@ template id the host keeps for itself and the host builds its blocks, so it
 opens at once, ready to edit by hand: a document is its title over a line to
 write over, a sheet an empty grid of six columns and twenty rows named for the
 Canvas, and a presentation a `slide`-size design in the workspace theme with a
-title slide and a content slide. A recipe a skill offers under one of those ids
-is never reached. Choosing a group chooses its first
+title slide and a content slide. Choosing a group chooses its first
 recipe, so what is chosen is always in view; the group list is a tab list
 whose arrow keys move and choose, Tab goes on into the recipes, which are one
 radio group, and then to Title. Both panes stand in one hairline frame, the
@@ -703,36 +699,6 @@ library stays on this host, and a Canvas made from it holds its own copy.
   removes one. Creating from a template copies its blocks and look into a new
   Canvas with no comments, history, or thread. A template made from a Canvas
   that held outside content keeps the outside-content mark.
-- **Looks and templates from skills.** A trusted, enabled skill may offer
-  looks and templates through its Canvas contribution
-  ([Extensions and skills](extensions.md#a-skills-canvas-contribution)). The
-  host admits each through the same checks as a kept one: a look passes
-  `checkCanvasLook`, names every look token and its scheme in hex, and loses
-  any Project face; a template's blocks pass the definition checks at its
-  schema version and are stripped as a kept template's are, with what it left
-  out listed. Neither can stand in for one of Octant's own: a look named as
-  one of the six, or a template with a recipe's id or title, is dropped. They
-  are never journaled. The library result lists them apart from the person's
-  own (`contributed`, at most 32 of each), re-read from the skills each time,
-  under ids derived from the skill and its own id, and they leave when the
-  skill is turned off, untrusted, or removed. The **Look** panel lists them
-  as **Looks from skills** after your looks, each with its scheme and its
-  skill: choosing its tile applies one by its id through the same route a kept
-  look uses, the Canvas's design system names it as `octant-skill:<lookId>`,
-  and **Save as file…** saves it as a look file; there is no **Remove**. **Save this look**
-  on a Canvas that wears one keeps a copy as the person's own. The New dialog
-  lists a skill's templates in **From skills** after its recipes, each with
-  "From <skill>:" and its summary, and creating from one reads it from the
-  skill at that moment: one no longer offered is refused with "That template
-  is no longer offered on this host." A Canvas made from one holds its own
-  copy, as one from the person's templates does. It carries no
-  outside-content mark and records no marked writer, as a Canvas started from
-  a skill's recipe does not: only a skill the person installed, trusted, and
-  turned on offers one, and text from such a skill does not mark a thread
-  ([Extensions and skills](extensions.md#extensions-and-skills)). Distrusting
-  or removing the skill later marks nothing either, because the Canvas holds
-  a copy made while the person trusted it; a template the person saved from a
-  marked Canvas is a different case and keeps its mark.
 
 ### Making a look or a template with an agent
 
@@ -3730,7 +3696,7 @@ reached from here and from the command palette, not as a place of its own (the
 sidebar, More and the account menu leave it out): its page has the same frame,
 and leaving it returns to Artifacts. **From a template…** opens the
 New dialog's chooser as a dialog of its own over the page, with the host's
-recipes, the templates skills offer and the person's own, **Start** as its
+recipes and the person's own templates, **Start** as its
 answer and **New template…** in its footer. **New look…** and **New template…**
 open the [look and template generator](#making-a-look-or-a-template-with-an-agent)
 in a window that offers it; a paired device shows neither. A window that can
@@ -5978,10 +5944,10 @@ third party and makes a core capability depend on one vendor.
 
 ## Canvas export destinations
 
-**Canvas export.** A destination plugin contributes an export target through
-`@octant/plugin-api`. The contribution names the formats it accepts. The host
-offers it only when the package is installed, trusted, enabled, and effective;
-a disabled or uninstalled target is omitted, not listed as refused. The server
+**Canvas export.** Octant offers its built-in destinations, including
+Folder, GitHub Gist and [public share links](canvas-public-links.md).
+Each declares the formats it accepts. The host omits disabled destinations
+and ignores external package declarations. The server
 renders the Canvas to Markdown or HTML, shows an approval card with that
 payload and the destination, and calls the target only after approval. PNG,
 PDF, and PowerPoint slide pictures are drawn in the host's own browser, the
@@ -5996,55 +5962,10 @@ only PNG and PDF. The window shows only the ready destination’s offered format
 for that version, with no substitute list when none apply. The host checks the
 approved format again before delivery. The call returns a receipt (a link, a
 path, or a remote id) or a typed refusal.
-A local package declares exactly one `canvas-export-target` component in
-`octant-canvas-export.json`, with a bundled JavaScript entry, its contribution
-and a bounded set of exact HTTPS origins. The host assigns identity, source,
-digest and review; package code runs no installation scripts and receives no
-filesystem, shell or credential authority. Package/component activation is
-resolved in the Canvas's current host, mode, Project and thread scope. Install,
-trust and enablement remain distinct. Duplicate target IDs are omitted.
 
-Executable exports use the portable `canvas-export/1` stdio protocol through a
-host-owned supervised worker; package modules never enter the server process.
-Each invocation gets a fresh process and private temporary directory. The OS
-profile denies ambient host data, direct network, child execution and fork.
-macOS uses deny-default Seatbelt, Linux uses Bubblewrap with Landlock
-(`LANDLOCK_ACCESS_FS_EXECUTE`) and process-deny seccomp (`--unshare-all`,
-read-only package root, private temporary directory with `/tmp` remounted
-read-only, no network, no exec beyond the runtime, and no fork), and Windows
-uses AppContainer with a kill-on-close Job Object (`octant-windows-confine.exe`,
-`--active-process-limit 1`, zero network, read-only package root, private
-temporary directory for the staged bootstrap, stripped environment, and durable
-pre-ACL lease cleanup), staying `host-prohibited` fail-closed when the launcher
-is absent. A shared protocol is not evidence of platform confinement.
-
-The reference page-host example includes a local package document naming its
-built `dist/index.mjs`. Bundle the public SDK schemas with the entry before
-installation: an isolated package cannot resolve SDK imports from the host
-checkout. Its endpoint and allowed-origin declaration belong to the reviewed
-package; a worker inherits neither host endpoint environment variables nor
-keys. The installed-example native smoke exercises the real folder loader,
-journal, separate trust and enablement, approval and supervised process with a
-controlled HTTP response. That proves package integration, not a live external
-publication or the packaged window's approval interaction.
-
-Destination descriptions may be synchronous or asynchronous, with a ten-second
-host deadline and an eight-second worker deadline. Inspection/module loading
-and description have no network access. A changed activation or package identity
-invalidates the pending card. The host binds a journal-derived admission revision,
-not the general package state version or catalogue epoch: starting/stopping one
-isolated invocation must neither invalidate itself nor drain sibling invocations.
-Explicit disable/uninstall, integrity holds and uncertain startup cleanup keep
-their ordinary gates, and replay rebuilds the admission revision.
-The approval names the declared HTTPS destinations;
-only the approved export phase may request mediated HTTP operations, with no
-ambient cookies, credentials or authorization headers. The host enforces the
-exact origin, public IP addresses at connection time, bounded requests and
-responses, and no automatic redirect following. It rechecks current activation
-before dispatch and completion. At most eight requests (four in flight) and a
-thirty-second export deadline apply; termination and revocation stop the owned
-process and abort its requests. Failure after possible external effects requires
-checking the destination before retrying; the host never retries automatically.
+The host checks that the destination is still available before dispatch.
+An export whose result is uncertain must be checked at the destination
+before retrying. The host never retries automatically.
 
 Each approved export journals its intent (`canvas.export-intent@1`) before the
 destination is called, and its outcome (`canvas.export@1`) after; both are
@@ -6253,7 +6174,7 @@ workbook or, for CSV, its first sheet.
 
 These downloads create independent files. Editing a download leaves Canvas
 unchanged. The reader gets the file directly, with no destination approval,
-receipt or export history entry. The plugin and journal formats used by
+receipt or export history entry. The destination and journal formats used by
 **Save a copy** do not include DOCX, XLSX or CSV.
 
 **Save a copy.** In the Canvas menu the person can save the selected
@@ -6283,7 +6204,6 @@ its existing port. Only the approval holds the choice and preview. The
 intent and outcome keep the same `pptx` format and digest of the reviewed
 file name and bytes. History and interruption notices say **PowerPoint
 (.pptx)** because the journal does not distinguish the two renderings.
-Plugin contributions and their `pptx` slide pictures are unchanged.
 
 **Export history.** **Save a copy** shows the folder history across versions.
 **Export…** in Canvas and the Artifacts library shows all destinations.

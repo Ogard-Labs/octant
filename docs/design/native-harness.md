@@ -198,9 +198,8 @@ the model at another size.
   to call `context-remaining` before long work, so it learned how full the
   window was only when it remembered to ask.
 - **Endpoint port.** A direct endpoint reaches the harness through the
-  provider-sdk harness endpoint port (`@octant/provider-sdk/harness-endpoint`),
-  the same seam a third-party driver would use. The port is types only: the
-  request, message, stream-event, response, and transport shapes the loop
+  provider-sdk harness endpoint port (`@octant/provider-sdk/harness-endpoint`).
+  The port defines the request, message, stream-event, response and transport shapes the loop
   consumes (the server's `NativeHarness*` transport names are aliases of them,
   so there is one definition), and a `HarnessEndpointDriver` that keeps its own
   probe, Verify tools, and authentication and supplies a `harnessEndpoint`: an
@@ -1257,7 +1256,7 @@ the result. An opt-out cannot recall a request already in flight.
   supports that extension. Neither path writes a side conversation.
 - Built-in harness endpoints use a bounded excerpt of the latest exchange
   with the same model and account, no tools or attachments and at most 96
-  output tokens. Skip fallback models and outside endpoints without a limit.
+  output tokens. Skip fallback models and endpoints without a limit.
 
 Record usage for OpenCode, Pi, Oh My Pi and built-in endpoint predictions separately from
 normal turns, even if the suggestion is discarded. When a provider supplies

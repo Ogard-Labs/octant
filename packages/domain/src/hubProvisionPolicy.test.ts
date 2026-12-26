@@ -16,7 +16,7 @@ const plugin = decodeHubOfferBody({
 
 const admit = (overrides: Partial<Parameters<typeof decideOfferAdmission>[0]> = {}) =>
   decideOfferAdmission({
-    offer: plugin,
+    offer: decodeHubOfferBody({ kind: "update-channel", channel: "stable" }),
     offerHeld: false,
     provisionGranted: true,
     supportedKinds: HUB_OFFER_KINDS,
@@ -36,6 +36,10 @@ describe("taking a hub's offer as a proposal", () => {
     expect(admit({ provisionGranted: false })).toEqual({
       status: "refuse",
       kind: "provision-not-granted",
+    });
+    expect(admit({ offer: plugin, supportedKinds: ["plugin"] })).toEqual({
+      status: "refuse",
+      kind: "kind-unsupported",
     });
     expect(admit({ supportedKinds: ["routine"] })).toEqual({
       status: "refuse",
@@ -94,8 +98,12 @@ describe("taking a hub's offer as a proposal", () => {
 });
 
 describe("applying on arrival", () => {
-  it("applies only the three kinds the person turned on", () => {
-    expect(decideAutoApply({ kind: "plugin", autoApply: ["plugin"] })).toBe(true);
+  it("applies only channels and profiles, even with a saved plugin preference", () => {
+    expect(decideAutoApply({ kind: "agent-profile", autoApply: ["plugin", "agent-profile"] })).toBe(
+      true,
+    );
+    expect(decideAutoApply({ kind: "update-channel", autoApply: ["update-channel"] })).toBe(true);
+    expect(decideAutoApply({ kind: "plugin", autoApply: ["plugin"] })).toBe(false);
     expect(decideAutoApply({ kind: "plugin", autoApply: [] })).toBe(false);
     expect(decideAutoApply({ kind: "routine", autoApply: ["plugin", "agent-profile"] })).toBe(
       false,

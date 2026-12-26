@@ -6,10 +6,7 @@ import {
   type CanvasDesignSystem,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
-import {
-  canvasContributedLookSource,
-  canvasSavedLookSource,
-} from "@octant/domain/canvas-library-policy";
+import { canvasSavedLookSource } from "@octant/domain/canvas-library-policy";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -333,7 +330,7 @@ describe("the person's own looks", () => {
     await waitFor(() => expect(screen.queryByRole("list", { name: "Your looks" })).toBeNull());
   });
 
-  it("lists the looks skills offer after the person's own, to use and save as a file but not remove", async () => {
+  it("ignores obsolete skill offers in a library response while showing personal looks", async () => {
     const offeredId = "55555555-5555-4555-8555-555555555555" as never;
     const harbor = { ...dusk, name: "Harbor" };
     const fake = {
@@ -355,30 +352,15 @@ describe("the person's own looks", () => {
       <CanvasDesignSystemPanel
         canvasId={canvasId}
         client={fake}
-        current={{ ...harbor, source: canvasContributedLookSource(offeredId) }}
+        current={undefined}
         expectedSequence={4}
         hasProject={false}
         onApplied={vi.fn(async () => undefined)}
       />,
     );
-    const offered = await screen.findByRole("list", { name: "Looks from skills" });
-    expect(offered).toHaveTextContent("Harbor");
-    expect(offered).toHaveTextContent("Dark, from Brand kit");
-    expect(screen.getByRole("list", { name: "Your looks" })).toHaveTextContent("Dusk");
-    const wear = screen.getByRole("button", { name: "Harbor, dark" });
-    expect(wear).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Dusk, dark" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    expect(screen.getByRole("button", { name: "Save as file: Harbor" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Remove Harbor from your looks" })).toBeNull();
-    await userEvent.click(wear);
-    await waitFor(() =>
-      expect(fake.applyDesignSystem).toHaveBeenLastCalledWith(
-        expect.objectContaining({ expectedSequence: 4, designSystem: { savedLook: offeredId } }),
-      ),
-    );
+    expect(await screen.findByRole("list", { name: "Your looks" })).toHaveTextContent("Dusk");
+    expect(screen.queryByRole("list", { name: "Looks from skills" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Harbor, dark" })).toBeNull();
     expect(fake.changeLibrary).not.toHaveBeenCalled();
   });
 

@@ -4,14 +4,12 @@ import {
   type HomeSections,
 } from "@octant/contracts/shell";
 import { homeSectionsOf } from "@octant/domain/home-sections";
-import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
-import { PluginHomeWidgetsContext, type PluginHomeWidgets } from "../theme/pluginGrounds";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { useHomeComposerSlot } from "./homeComposerSlot";
 import { homeDateLabel } from "./homeDate";
@@ -293,20 +291,6 @@ const ARRANGED: HomeCardCustomization = {
   ],
 };
 
-const ERROR_BUDGET: HomeWidget = {
-  id: "plugin:20000000-0000-4000-8000-000000000099:error-budget",
-  displayName: "Error budget",
-  section: "plugins",
-  pluginName: "Errors plugin",
-  declaration: {
-    glyph: "chart",
-    sizes: ["small", "wide"],
-    defaultSize: "small",
-    read: "recent-threads",
-    view: { piece: "list" },
-  },
-};
-
 const FULL: HomeSections = Array.from({ length: MAX_HOME_CARDS }, (_, index) => ({
   id: `retired-${String(index)}`,
   column: "main" as const,
@@ -318,16 +302,9 @@ function storedSections(onCustomizationChange: ReturnType<typeof vi.fn>) {
   return last?.sections;
 }
 
-function renderArranging(
-  overrides: Partial<HomePageProps> = {},
-  plugins: PluginHomeWidgets = { status: "read", widgets: [] },
-) {
+function renderArranging(overrides: Partial<HomePageProps> = {}) {
   const onCustomizationChange = vi.fn();
-  render(
-    <PluginHomeWidgetsContext.Provider value={plugins}>
-      {homePage({ customization: ARRANGED, onCustomizationChange, ...overrides })}
-    </PluginHomeWidgetsContext.Provider>,
-  );
+  render(homePage({ customization: ARRANGED, onCustomizationChange, ...overrides }));
   return { onCustomizationChange, user: userEvent.setup() };
 }
 
@@ -494,21 +471,17 @@ describe("arranging Home", () => {
     ]);
   });
 
-  it("names a widget nothing can fill in words, says one that is off apart, and lets the person remove either", async () => {
+  it("lets a person remove historical plugin placements without offering to reinstall them", async () => {
     const gonePlugin = "plugin:20000000-0000-4000-8000-00000000dead:burn-down";
-    const { onCustomizationChange, user } = renderArranging(
-      {
-        customization: {
-          ...UNARRANGED,
-          sections: [
-            { id: gonePlugin, column: "main" },
-            { id: "retired-widget", column: "main" },
-            { id: ERROR_BUDGET.id, column: "main" },
-          ],
-        },
+    const { onCustomizationChange, user } = renderArranging({
+      customization: {
+        ...UNARRANGED,
+        sections: [
+          { id: gonePlugin, column: "main" },
+          { id: "retired-widget", column: "main" },
+        ],
       },
-      { status: "read", widgets: [], off: [ERROR_BUDGET] },
-    );
+    });
     // Home itself draws none of them.
     expect(sectionOrder()).toEqual([]);
     await customize(user);
@@ -517,16 +490,10 @@ describe("arranging Home", () => {
     expect(
       within(gone).getByRole("heading", { name: "A widget that is no longer installed" }),
     ).toBeVisible();
-    expect(gone).toHaveTextContent("Install its plugin again to bring it back.");
+    expect(gone).toHaveTextContent("This widget is no longer part of Octant.");
     expect(sectionOf("retired-widget")).toHaveTextContent(
       "This widget is no longer part of Octant.",
     );
-    const off = sectionOf(ERROR_BUDGET.id);
-    expect(within(off).getByRole("heading", { name: /^Error budget/ })).toBeVisible();
-    expect(off).toHaveTextContent("Errors plugin");
-    expect(off).toHaveTextContent("This widget is off. Settings → Skills & Extensions says why.");
-    expect(within(off).getByRole("button", { name: "Hide Error budget" })).toBeVisible();
-
     // No id reaches the page, in its words or in a control's name.
     const page = screen.getByRole("region", { name: "Home" });
     expect(page).not.toHaveTextContent(/plugin:|retired-widget/);
@@ -537,7 +504,6 @@ describe("arranging Home", () => {
     await user.click(within(gone).getByRole("button", { name: "Remove this widget" }));
     expect(storedSections(onCustomizationChange)).toEqual([
       { id: "retired-widget", column: "main" },
-      { id: ERROR_BUDGET.id, column: "main" },
     ]);
   });
 
@@ -607,19 +573,14 @@ describe("Home's widget gallery", () => {
     expect(storedSections(onCustomizationChange)?.at(-1)).toEqual({ id: "usage", column: "side" });
   });
 
-  it("lists plugins' widgets with their plugin's name and finds a widget by either name", async () => {
-    const { user } = renderArranging({}, { status: "read", widgets: [ERROR_BUDGET] });
+  it("searches built-in widgets without a plugin gallery", async () => {
+    const { user } = renderArranging();
     await customize(user);
     const gallery = await openGallery(user);
+    expect(within(gallery).queryByText("From plugins")).toBeNull();
 
-    const plugins = within(gallery).getByRole("list", { name: "From plugins" });
-    expect(within(plugins).getByText(/^Error budget/)).toHaveTextContent(
-      "Error budget · Errors plugin",
-    );
-
-    await user.type(within(gallery).getByRole("searchbox", { name: "Search widgets" }), "errors");
-    expect(within(gallery).queryByRole("list", { name: "Octant" })).toBeNull();
-    expect(within(gallery).getByRole("button", { name: "Add Error budget" })).toBeVisible();
+    await user.type(within(gallery).getByRole("searchbox", { name: "Search widgets" }), "servers");
+    expect(within(gallery).getByRole("button", { name: "Add Local servers" })).toBeVisible();
 
     await user.clear(within(gallery).getByRole("searchbox", { name: "Search widgets" }));
     await user.type(within(gallery).getByRole("searchbox", { name: "Search widgets" }), "zzz");

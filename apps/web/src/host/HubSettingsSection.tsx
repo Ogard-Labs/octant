@@ -211,7 +211,7 @@ function proposalSummary(offer: ProposalOffer): string {
     case "update-channel":
       return `Follow the ${offer.channel} update channel${offer.mirror === true ? ", checking the hub's copy of the signed feed" : ""}.`;
     case "plugin":
-      return `Install ${offer.entryId} from the ${offer.catalogId} catalog. It arrives untrusted and switched off.`;
+      return `The plugin “${offer.entryId}” is no longer available.`;
     case "agent-profile":
       return `Add the profile “${offer.displayName}”.`;
     case "model-endpoint":
@@ -327,7 +327,6 @@ interface ProposalOffer {
   readonly kind: "update-channel" | "plugin" | "agent-profile" | "model-endpoint" | "routine";
   readonly channel?: string;
   readonly mirror?: boolean;
-  readonly catalogId?: string;
   readonly entryId?: string;
   readonly displayName?: string;
   readonly baseUrl?: string;
@@ -390,11 +389,10 @@ interface SignInView {
 }
 
 const AUTO_APPLY_KINDS: ReadonlyArray<{
-  readonly kind: "update-channel" | "plugin" | "agent-profile";
+  readonly kind: "update-channel" | "agent-profile";
   readonly label: string;
 }> = [
   { kind: "update-channel", label: "Update channel" },
-  { kind: "plugin", label: "Plugin install (untrusted and off)" },
   { kind: "agent-profile", label: "Agent profile (no secrets)" },
 ];
 
@@ -1246,7 +1244,7 @@ export function HubSettingsSection({
             ) : null}
             <div className="setrow-control">
               <div className="row">
-                {proposal.offer.kind !== "routine" && (
+                {proposal.offer.kind !== "routine" && proposal.offer.kind !== "plugin" && (
                   <OctantButton
                     disabled={busy}
                     onClick={() => void decideProposal(proposal.offerId, true)}
@@ -1691,7 +1689,7 @@ export function HubSettingsSection({
           <div className="setgroup">
             <SettingRow
               description="Offer your spokes configuration that each computer's own person applies or dismisses."
-              more="An offer is an update channel, a plugin from the catalog, an agent profile, a model endpoint, or an automation. Each lands on a computer as a proposal its own person applies or dismisses, and only on a computer whose person ticked Provision. An offer never installs trusted, switches anything on, or carries a key. Off by default."
+              more="Offer an update channel, an agent profile, a model endpoint, or an automation to computers that allow Provision. Each computer decides which offers to apply. Offers never carry keys. Off by default."
               label="Offers"
               scope="host"
               settingId="hub-offers"
@@ -1721,7 +1719,7 @@ export function HubSettingsSection({
                 ))}
               </div>
               <p className="settings-section-line">
-                Plugins, profiles, endpoints, and automations are offered with `octant hub offer`.
+                Offer profiles, endpoints, and automations with `octant hub offer`.
               </p>
               {sentOffers(status.provision.hub.offers, false)}
             </>
@@ -2249,7 +2247,6 @@ function readProposalOffer(value: unknown): ProposalOffer | undefined {
   return {
     kind,
     ...text("channel"),
-    ...text("catalogId"),
     ...text("entryId"),
     ...text("displayName"),
     ...text("baseUrl"),

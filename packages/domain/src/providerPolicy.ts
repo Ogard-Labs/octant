@@ -2,6 +2,7 @@ import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import {
   acpAgentChangeCommandKind,
   acpAgentCreateCommandKind,
+  isRetiredProviderDriverKind,
   OpenCodeServerUrl,
   CLAUDE_ACCOUNT_ACCENTS,
 } from "@octant/contracts/providers";
@@ -90,14 +91,6 @@ import type {
   ProviderModelId,
   ProviderModel,
   OpenCodeProviderInstance,
-  OutsideHarnessEndpointProviderConfiguration,
-  OutsideHarnessEndpointProviderInstance,
-  OutsideDriverProviderInstance,
-  OutsideImageProviderConfiguration,
-  OutsideImageProviderInstance,
-  OutsideProviderDriverReference,
-  OutsideVideoProviderConfiguration,
-  OutsideVideoProviderInstance,
 } from "@octant/contracts/providers";
 
 export type ProviderPolicyRejectionCode =
@@ -133,18 +126,12 @@ function reject(code: ProviderPolicyRejectionCode, message: string): never {
 
 export function isImageProfileDriverKind(
   driverKind: ProviderDriverKind,
-): driverKind is
-  | "openai-image"
-  | "gemini-native-image"
-  | "bfl-image"
-  | "ideogram-image"
-  | "outside-image" {
+): driverKind is "openai-image" | "gemini-native-image" | "bfl-image" | "ideogram-image" {
   return (
     driverKind === "openai-image" ||
     driverKind === "gemini-native-image" ||
     driverKind === "bfl-image" ||
-    driverKind === "ideogram-image" ||
-    driverKind === "outside-image"
+    driverKind === "ideogram-image"
   );
 }
 
@@ -154,12 +141,9 @@ export function isImageProfileDriverKind(
  */
 export function isVideoProfileDriverKind(
   driverKind: ProviderDriverKind,
-): driverKind is "gemini-video" | "runway-video" | "fal-video" | "outside-video" {
+): driverKind is "gemini-video" | "runway-video" | "fal-video" {
   return (
-    driverKind === "gemini-video" ||
-    driverKind === "runway-video" ||
-    driverKind === "fal-video" ||
-    driverKind === "outside-video"
+    driverKind === "gemini-video" || driverKind === "runway-video" || driverKind === "fal-video"
   );
 }
 
@@ -319,10 +303,7 @@ export function canLocateRuntimeBinary(driverKind: ProviderDriverKind): boolean 
 /**
  * The providers Octant drives with its own agent loop. They are inference
  * transports only: every tool they are offered is app-managed and every call
- * passes the server's authority choke point before it runs. The outside family
- * is one of them by construction: an outside driver supplies only a transport
- * through the harness endpoint port, so it is held to the same verified-model
- * tool reach as a bundled endpoint, never more.
+ * passes the server's authority check before it runs.
  */
 export function isNativeHarnessDriverKind(
   driverKind: ProviderDriverKind,
@@ -331,15 +312,13 @@ export function isNativeHarnessDriverKind(
   | "anthropic-compatible"
   | "azure-foundry"
   | "amazon-bedrock"
-  | "ollama"
-  | "outside-harness-endpoint" {
+  | "ollama" {
   return (
     driverKind === "openai-compatible" ||
     driverKind === "anthropic-compatible" ||
     driverKind === "azure-foundry" ||
     driverKind === "amazon-bedrock" ||
-    driverKind === "ollama" ||
-    driverKind === "outside-harness-endpoint"
+    driverKind === "ollama"
   );
 }
 
@@ -352,7 +331,11 @@ export function isNativeHarnessDriverKind(
  * refusal.
  */
 export function providerKeepsConversation(driverKind: ProviderDriverKind): boolean {
-  return !(isNativeHarnessDriverKind(driverKind) || isMediaProfileDriverKind(driverKind));
+  return !(
+    isNativeHarnessDriverKind(driverKind) ||
+    isMediaProfileDriverKind(driverKind) ||
+    isRetiredProviderDriverKind(driverKind)
+  );
 }
 
 /**
@@ -1545,310 +1528,6 @@ export function changeOllamaConfiguration(
     version: nextVersion(provider.version),
     updatedAt,
   };
-}
-
-interface CreateOutsideHarnessEndpointProviderInput {
-  readonly id: ProviderInstanceId;
-  readonly displayName: string;
-  readonly configuration: OutsideHarnessEndpointProviderConfiguration;
-  readonly existingInstances: ReadonlyArray<ProviderInstance>;
-  readonly expectedVersion: AggregateVersion;
-  readonly createdAt: UtcTimestamp;
-}
-
-/**
- * A provider from an admitted outside driver. It is always created off: the
- * driver's process starts only once the person turns it on and checks it.
- * Its address follows the endpoint rule (HTTPS, or HTTP on loopback), and,
- * as for any endpoint, one that takes no key must be on loopback.
- */
-export function createOutsideHarnessEndpointProvider(
-  input: CreateOutsideHarnessEndpointProviderInput,
-): OutsideHarnessEndpointProviderInstance {
-  return {
-    id: input.id,
-    displayName: normalizeName(input.displayName, input.existingInstances),
-    driverKind: "outside-harness-endpoint",
-    configuration: normalizeOutsideHarnessEndpointConfiguration(input.configuration),
-    enabled: false,
-    environmentPolicy: "inherit-host",
-    version: nextVersion(input.expectedVersion),
-    createdAt: input.createdAt,
-    updatedAt: input.createdAt,
-  };
-}
-
-function normalizeOutsideHarnessEndpointConfiguration(
-  configuration: OutsideHarnessEndpointProviderConfiguration,
-): OutsideHarnessEndpointProviderConfiguration {
-  const baseUrl = normalizeOpenAiCompatibleBaseUrl(configuration.baseUrl);
-  if (configuration.key === undefined && !isLoopbackHostname(new URL(baseUrl).hostname)) {
-    reject("invalid-authentication", "Unauthenticated providers must use a loopback endpoint.");
-  }
-  return {
-    kind: "outside-harness-endpoint",
-    driver: configuration.driver,
-    baseUrl,
-    ...(configuration.key === undefined ? {} : { key: configuration.key }),
-    modelIds: normalizeManualModelIds(
-      configuration.modelIds,
-    ) as OutsideHarnessEndpointProviderConfiguration["modelIds"],
-  };
-}
-
-/**
- * Changes the address, key placement, or listed models of an outside provider.
- * The driver reference is never part of the change: the exact package, version,
- * and digest the provider binds stay as they are, so a change here cannot admit
- * another driver (that is a new provider, or a rebind after the person trusts
- * a new digest). The provider's switch, its crash-limit hold, and its threads
- * stay as they are. The same address and key rules as adding apply.
- */
-export function changeOutsideHarnessEndpointConfiguration(
-  provider: OutsideHarnessEndpointProviderInstance,
-  configuration: OutsideHarnessEndpointProviderConfiguration,
-  updatedAt: UtcTimestamp,
-  activeSessionCount = 0,
-): OutsideHarnessEndpointProviderInstance {
-  const bound = provider.configuration.driver;
-  const named = configuration.driver;
-  if (
-    String(bound.extensionId) !== String(named.extensionId) ||
-    String(bound.packageId) !== String(named.packageId) ||
-    String(bound.componentId) !== String(named.componentId) ||
-    String(bound.version) !== String(named.version) ||
-    String(bound.digest) !== String(named.digest)
-  ) {
-    reject(
-      "invalid-configuration",
-      "A provider keeps the driver it was added with; add a new provider to use another.",
-    );
-  }
-  if (activeSessionCount > 0) {
-    reject("active-sessions", "Stop active sessions before changing this provider endpoint.");
-  }
-  return {
-    ...provider,
-    configuration: normalizeOutsideHarnessEndpointConfiguration(configuration),
-    version: nextVersion(provider.version),
-    updatedAt,
-  };
-}
-
-interface CreateOutsideMediaProviderInput<Configuration> {
-  readonly id: ProviderInstanceId;
-  readonly displayName: string;
-  readonly configuration: Configuration;
-  readonly existingInstances: ReadonlyArray<ProviderInstance>;
-  readonly expectedVersion: AggregateVersion;
-  readonly createdAt: UtcTimestamp;
-}
-
-/**
- * An image profile from an admitted outside image driver. Like an outside
- * harness endpoint it is created off, under the same address and key rules;
- * the host checks separately that every listed model is one the package
- * declares, since only a declared model has a price the host can reserve.
- */
-export function createOutsideImageProvider(
-  input: CreateOutsideMediaProviderInput<OutsideImageProviderConfiguration>,
-): OutsideImageProviderInstance {
-  return {
-    id: input.id,
-    displayName: normalizeName(input.displayName, input.existingInstances),
-    driverKind: "outside-image",
-    configuration: normalizeOutsideImageConfiguration(input.configuration),
-    enabled: false,
-    environmentPolicy: "inherit-host",
-    version: nextVersion(input.expectedVersion),
-    createdAt: input.createdAt,
-    updatedAt: input.createdAt,
-  };
-}
-
-/** The address, key and model rules an outside media profile of either family follows. */
-function normalizeOutsideMediaFields(
-  configuration: OutsideImageProviderConfiguration | OutsideVideoProviderConfiguration,
-  media: "image" | "video",
-) {
-  const baseUrl = normalizeOpenAiCompatibleBaseUrl(configuration.baseUrl);
-  if (configuration.key === undefined && !isLoopbackHostname(new URL(baseUrl).hostname)) {
-    reject("invalid-authentication", "Unauthenticated providers must use a loopback endpoint.");
-  }
-  const modelAllowlist = normalizeManualModelIds(configuration.modelAllowlist);
-  if (!modelAllowlist.some((id) => String(id) === String(configuration.defaultModel))) {
-    reject("invalid-configuration", `The default ${media} model must be one of the listed models.`);
-  }
-  return {
-    driver: configuration.driver,
-    baseUrl,
-    ...(configuration.key === undefined ? {} : { key: configuration.key }),
-    modelAllowlist: modelAllowlist as OutsideImageProviderConfiguration["modelAllowlist"],
-    defaultModel: configuration.defaultModel,
-  };
-}
-
-function normalizeOutsideImageConfiguration(
-  configuration: OutsideImageProviderConfiguration,
-): OutsideImageProviderConfiguration {
-  return { kind: "outside-image", ...normalizeOutsideMediaFields(configuration, "image") };
-}
-
-function normalizeOutsideVideoConfiguration(
-  configuration: OutsideVideoProviderConfiguration,
-): OutsideVideoProviderConfiguration {
-  return { kind: "outside-video", ...normalizeOutsideMediaFields(configuration, "video") };
-}
-
-function assertSameOutsideDriver(
-  bound: OutsideProviderDriverReference,
-  named: OutsideProviderDriverReference,
-): void {
-  if (!isSameOutsideDriver(bound, named)) {
-    reject(
-      "invalid-configuration",
-      "A provider keeps the driver it was added with; add a new provider to use another.",
-    );
-  }
-}
-
-/**
- * Changes an outside image profile's address, key placement, or models. As
- * for a harness endpoint, the driver it binds is never part of the change.
- */
-export function changeOutsideImageConfiguration(
-  provider: OutsideImageProviderInstance,
-  configuration: OutsideImageProviderConfiguration,
-  updatedAt: UtcTimestamp,
-): OutsideImageProviderInstance {
-  assertSameOutsideDriver(provider.configuration.driver, configuration.driver);
-  return {
-    ...provider,
-    configuration: normalizeOutsideImageConfiguration(configuration),
-    version: nextVersion(provider.version),
-    updatedAt,
-  };
-}
-
-/**
- * A video profile from an admitted outside video driver, under exactly the
- * rules an outside image profile is added by: created off, and the host
- * checks separately that the package declares every listed model.
- */
-export function createOutsideVideoProvider(
-  input: CreateOutsideMediaProviderInput<OutsideVideoProviderConfiguration>,
-): OutsideVideoProviderInstance {
-  return {
-    id: input.id,
-    displayName: normalizeName(input.displayName, input.existingInstances),
-    driverKind: "outside-video",
-    configuration: normalizeOutsideVideoConfiguration(input.configuration),
-    enabled: false,
-    environmentPolicy: "inherit-host",
-    version: nextVersion(input.expectedVersion),
-    createdAt: input.createdAt,
-    updatedAt: input.createdAt,
-  };
-}
-
-/** Changes an outside video profile's address, key placement, or models; never its driver. */
-export function changeOutsideVideoConfiguration(
-  provider: OutsideVideoProviderInstance,
-  configuration: OutsideVideoProviderConfiguration,
-  updatedAt: UtcTimestamp,
-): OutsideVideoProviderInstance {
-  assertSameOutsideDriver(provider.configuration.driver, configuration.driver);
-  return {
-    ...provider,
-    configuration: normalizeOutsideVideoConfiguration(configuration),
-    version: nextVersion(provider.version),
-    updatedAt,
-  };
-}
-
-function isSameOutsideDriver(
-  bound: OutsideProviderDriverReference,
-  named: OutsideProviderDriverReference,
-): boolean {
-  return (
-    String(bound.extensionId) === String(named.extensionId) &&
-    String(bound.packageId) === String(named.packageId) &&
-    String(bound.componentId) === String(named.componentId) &&
-    String(bound.version) === String(named.version) &&
-    String(bound.digest) === String(named.digest)
-  );
-}
-
-/**
- * Moves a provider to the digest its person trusted for the same driver. The
- * host makes it only once the person has trusted the new selection; the
- * address, key placement, listed models, and switch stay as the person set
- * them. A
- * reference to another package or component is refused: that is a different
- * driver, which takes a new provider.
- */
-export function rebindOutsideProviderDriver(
-  provider: OutsideDriverProviderInstance,
-  driver: OutsideProviderDriverReference,
-  updatedAt: UtcTimestamp,
-): OutsideDriverProviderInstance {
-  const bound = provider.configuration.driver;
-  if (
-    String(bound.extensionId) !== String(driver.extensionId) ||
-    String(bound.packageId) !== String(driver.packageId) ||
-    String(bound.componentId) !== String(driver.componentId)
-  ) {
-    reject("invalid-configuration", "A provider moves only to another version of its own driver.");
-  }
-  // A crash-limit hold belongs to the bytes that crashed: it stays while the
-  // provider binds that digest and is left behind when it binds another.
-  const held =
-    provider.driverQuarantine !== undefined &&
-    String(provider.driverQuarantine.digest) === String(driver.digest)
-      ? { driverQuarantine: provider.driverQuarantine }
-      : {};
-  const moved = { version: nextVersion(provider.version), updatedAt, ...held };
-  // Rebuilt per family so the compiler keeps each configuration with its own kind.
-  if (provider.driverKind === "outside-image") {
-    const { driverQuarantine: _left, ...rest } = provider;
-    return { ...rest, configuration: { ...provider.configuration, driver }, ...moved };
-  }
-  if (provider.driverKind === "outside-video") {
-    const { driverQuarantine: _left, ...rest } = provider;
-    return { ...rest, configuration: { ...provider.configuration, driver }, ...moved };
-  }
-  const { driverQuarantine: _left, ...rest } = provider;
-  return { ...rest, configuration: { ...provider.configuration, driver }, ...moved };
-}
-
-/**
- * Holds a provider's driver at the digest it binds because it crashed past
- * its limit. Returns the provider unchanged when it is already held there, so
- * a second report of the same crash loop journals nothing.
- */
-export function quarantineOutsideProviderDriver(
-  provider: OutsideDriverProviderInstance,
-  quarantinedAt: UtcTimestamp,
-): OutsideDriverProviderInstance {
-  if (isOutsideDriverQuarantined(provider)) return provider;
-  return {
-    ...provider,
-    driverQuarantine: {
-      reason: "crash-limit",
-      digest: provider.configuration.driver.digest,
-      quarantinedAt,
-    },
-    version: nextVersion(provider.version),
-    updatedAt: quarantinedAt,
-  };
-}
-
-/** Whether the provider's driver is held at the digest the provider binds now. */
-export function isOutsideDriverQuarantined(provider: OutsideDriverProviderInstance): boolean {
-  return (
-    provider.driverQuarantine !== undefined &&
-    String(provider.driverQuarantine.digest) === String(provider.configuration.driver.digest)
-  );
 }
 
 interface CreateOpenAiCompatibleProviderInput {

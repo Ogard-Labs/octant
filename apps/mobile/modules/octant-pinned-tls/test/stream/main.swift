@@ -1,8 +1,8 @@
 // Runs one PinnedTlsStream from the command line, so a test on a Mac can
 // carry the phone's iOS stream through a real relay to a real listener. The
 // first line on stdin is a JSON object naming the pins and the request; each
-// later line is `{"push":"<base64>"}` with ciphertext from the listener, or
-// `{"end":true}`. Each event goes out as one JSON line, as the module hands
+// later line is `{"push":"<base64>"}` with ciphertext from the listener,
+// `{"write":"<base64>"}` with another request, or `{"end":true}`. Each event goes out as one JSON line, as the module hands
 // it to the app. It is built only by that test; the app's pod includes only
 // `ios/`.
 
@@ -16,6 +16,7 @@ struct Start: Decodable {
 
 struct Line: Decodable {
   let push: String?
+  let write: String?
   let end: Bool?
 }
 
@@ -60,6 +61,7 @@ Thread {
   while let text = readLine() {
     guard let line = try? JSONDecoder().decode(Line.self, from: Data(text.utf8)) else { continue }
     if let push = line.push, let chunk = Data(base64Encoded: push) { stream.receive(chunk) }
+    if let write = line.write, let request = Data(base64Encoded: write) { stream.write(request) }
     if line.end == true { stream.receiveEnd() }
   }
   stream.receiveEnd()

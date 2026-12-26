@@ -14,6 +14,7 @@ import {
   decodeVideoJobQueued,
   decodeVideoJobStatusChanged,
   decodeVideoModelCapabilities,
+  VIDEO_DRIVER_KINDS,
   VIDEO_JOB_TIMEOUT_MS,
   type VideoModelCapabilities,
 } from "@octant/contracts/video-generation";
@@ -293,6 +294,36 @@ const enqueue = (service: VideoJobService, overrides: Partial<typeof options> = 
   });
 
 describe("video jobs", () => {
+  it("reads retired jobs without handing their remote IDs to a bundled provider", async () => {
+    const { service, calls, runtime } = harness({});
+    const { job } = decodeVideoJobQueued({
+      job: {
+        id: crypto.randomUUID(),
+        status: "completed",
+        threadKind: "work-thread",
+        scopeId,
+        profileInstanceId: profileId,
+        driverKind: "outside-video",
+        outsideBinding: "b".repeat(64),
+        modelId,
+        promptHash: "a".repeat(64),
+        options,
+        imageCount: 0,
+        estimatedCostUsdMicros: "unknown",
+        remoteId: "retired-job",
+        providerCopy: "held",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+    runtime.videoJobProjection.applyQueued(job);
+    await service.retryOwedRemovals();
+    expect(service.getById(job.id)).toEqual(job);
+    expect(calls.forget).toBe(0);
+    expect(VIDEO_DRIVER_KINDS).not.toContain(job.driverKind);
+  });
+
   it("keeps the clip, settles from the provider's tokens, and removes the provider's copy", async () => {
     const { service, calls, spend } = harness({ polls: [{ status: "running" }] });
     const queued = await enqueue(service);

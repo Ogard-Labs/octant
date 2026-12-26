@@ -18,6 +18,8 @@ import {
   writeSync,
 } from "node:fs";
 import { openAppPairingCode } from "@octant/client-runtime/app-pairing-code";
+import { KeptComputerConnections } from "@octant/client-runtime/kept-listener-connections";
+import type { ListenerConnection } from "@octant/client-runtime/pinned-listener-exchange";
 import { createListenerFetch } from "@octant/client-runtime/remote-listener-tls-node";
 import {
   decodeListenerOriginTrust,
@@ -138,6 +140,8 @@ export class PairedComputerPins {
   /** Which route answered last, per computer, kept in memory only. */
   readonly #lastRoute = new Map<string, HostRouteMemory>();
   readonly #routeSamples = new WeakMap<PinRecord, Map<string, RouteSample>>();
+  /** Connections through Octant Connect that wait for another request, which end with the pairing they were opened under. */
+  readonly connections = new KeptComputerConnections<ListenerConnection>();
 
   constructor(path: string, now: () => number = Date.now) {
     this.#path = path;
@@ -466,7 +470,11 @@ export class PairedComputerPins {
     ];
     if (JSON.stringify(next) === JSON.stringify(this.#records)) return;
     writePinRecords(this.#path, next);
+    const left = this.#records.filter(
+      (record) => !next.some((each) => each.origin === record.origin),
+    );
     this.#records = next;
+    for (const { origin } of left) this.connections.forget(origin);
   }
 
   pinFor(origin: string): string | undefined {
@@ -542,6 +550,7 @@ export class PairedComputerPins {
     writePinRecords(this.#path, next);
     this.#records = next;
     this.#lastRoute.delete(input.origin);
+    this.connections.forget(input.origin);
   }
 
   /**
@@ -560,6 +569,8 @@ export class PairedComputerPins {
     if (known?.throughHub === true || known?.hostId !== hostId || known.pin !== pin) {
       this.record({ origin, displayName, pin, hostId });
     }
+    // The window has a new key for it, and what waits was opened with the old one.
+    this.connections.forget(origin);
     this.rememberRoutes(origin, routes);
   }
 
@@ -570,6 +581,7 @@ export class PairedComputerPins {
     writePinRecords(this.#path, next);
     this.#records = next;
     this.#lastRoute.delete(origin);
+    this.connections.forget(origin);
     return true;
   }
 }
@@ -974,7 +986,7 @@ export function installPairedComputerIpcHandlers<Window>(options: {
       throw new Error("Octant rejected an unauthorized paired-computer request.");
     }
   };
-  const signedInToConnect = createConnectSignInLook();
+  const connectSignIn = createConnectSignInLook();
   options.handle(PAIRED_COMPUTER_CHANNELS.pair, async (event, code) => {
     authorize(event);
     return await pairFromPairingCode({
@@ -1021,7 +1033,7 @@ export function installPairedComputerIpcHandlers<Window>(options: {
                 hostId: pins.hostIdFor(origin) ?? "",
                 payload,
               }),
-            signedInToConnect: () => signedInToConnect(() => options.hubAdministration(event)),
+            connectSignIn: () => connectSignIn(() => options.hubAdministration(event)),
             openConnect: async (origin: string, hostId: string) => {
               const identity = await relaySigning.broker.identify(
                 relaySigning.windowOf(event),

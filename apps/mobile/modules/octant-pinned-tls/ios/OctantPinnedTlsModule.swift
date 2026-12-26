@@ -92,6 +92,11 @@ public class OctantPinnedTlsModule: Module {
       stream.begin()
     }
 
+    Function("streamWrite") { (id: String, request: String) in
+      guard let bytes = Data(base64Encoded: request) else { return }
+      self.lock.withLock { self.streams[id] }?.stream.write(bytes)
+    }
+
     Function("streamPush") { (id: String, chunk: String) in
       guard let bytes = Data(base64Encoded: chunk) else { return }
       self.lock.withLock { self.streams[id] }?.stream.receive(bytes)

@@ -1,5 +1,6 @@
-// One request to a paired listener over bytes the app carries itself: the
-// hub's device relay, whose WebSocket the shared client runtime holds. The
+// Requests to a paired listener over bytes the app carries itself: a
+// relay, whose WebSocket the shared client runtime holds. The first goes with
+// the handshake, and the app writes the next when an answer came whole. The
 // TLS is the same as the direct exchange's: TLS 1.3 only, and a handshake
 // whose one trust decision is whether the served leaf's SubjectPublicKeyInfo
 // hashes to a given pin. Only the transport differs: an SSLEngine wraps and
@@ -41,7 +42,9 @@ sealed class PinnedTlsStreamEvent {
   object End : PinnedTlsStreamEvent()
 }
 
-class PinnedTlsStream(serverName: String?, pins: List<String>, private val request: ByteArray) {
+class PinnedTlsStream(serverName: String?, pins: List<String>, request: ByteArray) {
+  /** The first request, let go once it was written: an open stream outlives it. */
+  private var request = request
   private val pins = pins.toSet()
   private val events = LinkedBlockingQueue<PinnedTlsStreamEvent>()
   private val lock = Any()
@@ -87,6 +90,18 @@ class PinnedTlsStream(serverName: String?, pins: List<String>, private val reque
     }
   }
 
+  /** Another request, once the stream is open and the last answer came whole. */
+  fun write(bytes: ByteArray) {
+    synchronized(lock) {
+      if (!opened || finished) return
+      try {
+        wrap(ByteBuffer.wrap(bytes))
+      } catch (error: Exception) {
+        fail()
+      }
+    }
+  }
+
   /** Ciphertext the listener sent, as the app received it. */
   fun receive(chunk: ByteArray) {
     synchronized(lock) {
@@ -107,7 +122,8 @@ class PinnedTlsStream(serverName: String?, pins: List<String>, private val reque
     synchronized(lock) {
       if (finished) return
       if (!settled) {
-        settle(refusedOrFailed("connection-failed"))
+        // The request is written with the opening, so none of it has left.
+        settle(refusedOrFailed("handshake-failed"))
         return
       }
       finish(PinnedTlsStreamEvent.End)
@@ -170,6 +186,7 @@ class PinnedTlsStream(serverName: String?, pins: List<String>, private val reque
       return
     }
     if (request.isNotEmpty()) wrap(ByteBuffer.wrap(request))
+    request = ByteArray(0)
     opened = true
     settle(PinnedTlsStreamEvent.Opened(pin))
   }

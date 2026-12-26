@@ -17,10 +17,6 @@ import {
   type OpenAiCompatibleProviderConfiguration,
   type OpenAiImageProviderConfiguration,
   type OllamaProviderConfiguration,
-  type OutsideHarnessEndpointProviderConfiguration,
-  type OutsideImageProviderConfiguration,
-  type OutsideProviderDriverListing,
-  type OutsideVideoProviderConfiguration,
   type OhMyPiProviderConfiguration,
   type PiProviderConfiguration,
   type PermissionPersistence,
@@ -248,23 +244,6 @@ export interface ProviderSettingsViewProps {
     instanceId: ProviderInstanceId,
     configuration: OllamaProviderConfiguration,
   ) => Promise<boolean>;
-  /** Changes an outside driver provider's address, key placement, and models; a new key goes to the host's keychain. */
-  readonly onChangeOutsideHarnessEndpointConfiguration?: (
-    instanceId: ProviderInstanceId,
-    configuration: OutsideHarnessEndpointProviderConfiguration,
-    credential: TransientProviderCredential,
-  ) => Promise<boolean>;
-  readonly onChangeOutsideImageConfiguration?: (
-    instanceId: ProviderInstanceId,
-    configuration: OutsideImageProviderConfiguration,
-    credential: TransientProviderCredential,
-  ) => Promise<boolean>;
-  readonly onChangeOutsideVideoConfiguration?: (
-    instanceId: ProviderInstanceId,
-    configuration: OutsideVideoProviderConfiguration,
-    credential: TransientProviderCredential,
-  ) => Promise<boolean>;
-  readonly outsideDrivers?: ReadonlyArray<OutsideProviderDriverListing> | undefined;
   readonly onBeginProviderAuthentication: (
     instance: ProviderInstance,
   ) => Promise<ProviderAuthenticationAttempt | undefined>;
@@ -555,23 +534,6 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         onChangeAcpAgentConfiguration={props.onChangeAcpAgentConfiguration}
         onChangeOhMyPiConfiguration={props.onChangeOhMyPiConfiguration}
         onChangeOllamaConfiguration={props.onChangeOllamaConfiguration}
-        {...(props.onChangeOutsideHarnessEndpointConfiguration === undefined
-          ? {}
-          : {
-              onChangeOutsideHarnessEndpointConfiguration:
-                props.onChangeOutsideHarnessEndpointConfiguration,
-            })}
-        {...(props.onChangeOutsideImageConfiguration === undefined
-          ? {}
-          : {
-              onChangeOutsideImageConfiguration: props.onChangeOutsideImageConfiguration,
-            })}
-        {...(props.onChangeOutsideVideoConfiguration === undefined
-          ? {}
-          : {
-              onChangeOutsideVideoConfiguration: props.onChangeOutsideVideoConfiguration,
-            })}
-        {...(props.outsideDrivers === undefined ? {} : { outsideDrivers: props.outsideDrivers })}
         onChangeOpenAiCompatibleConfiguration={props.onChangeOpenAiCompatibleConfiguration}
         onChangeOpenAiImageConfiguration={props.onChangeOpenAiImageConfiguration}
         onChangeGeminiImageConfiguration={props.onChangeGeminiImageConfiguration}

@@ -106,7 +106,7 @@ export async function runAllowedWorktreeMove(
   }
   const attempt = async (): Promise<CodeCommandResult | Error> => {
     const thread = deps.readThread(input.threadId);
-    if (thread === undefined) return new Error("The task is gone.");
+    if (thread === undefined) return new Error("The thread is gone.");
     try {
       return await deps.execute(input.windowId, {
         kind: "move-code-thread-to-worktree",
@@ -140,7 +140,7 @@ export async function runAllowedWorktreeMove(
   const outcome = result.outcome;
   if (outcome.status === "moved") {
     const prompt = input.continuationPrompt?.trim();
-    const moved = `Moved to worktree ${outcome.branch}. This task's uncommitted changes were copied there; the Project's folder still has them.`;
+    const moved = `Moved to worktree ${outcome.branch}. This thread's uncommitted changes were copied there; the Project's folder still has them.`;
     const notStarted = (why: string) =>
       notify(`${moved} The follow-up turn the agent asked for was not started: ${why}`);
     // Read before the prompt: a withheld follow-up arrives with no prompt, since
@@ -198,17 +198,17 @@ export function worktreeMoveRefusalText(
 ): string {
   switch (reason) {
     case "already-own-worktree":
-      return "this task already works in a worktree of its own.";
+      return "this thread already works in a worktree of its own.";
     case "not-a-repository":
       return "this folder is not a Git repository, so it has no worktrees.";
     case "server-project":
-      return "a task in a Project on a server cannot move into a worktree here.";
+      return "a thread in a Project on a server cannot move into a worktree here.";
     case "plan":
       return "Plan access is read-only.";
     case "turn-running":
-      return "a turn was still running in this task.";
+      return "a turn was still running in this thread.";
     case "checkout-in-use":
-      return "Another task is working in this checkout right now. Ask again when it finishes.";
+      return "Another thread is working in this checkout right now. Ask again when it finishes.";
     case "capture-failed":
       return "this checkout's changes could not be read. Nothing was moved.";
     case "nested-changes": {
@@ -229,8 +229,8 @@ export function worktreeMoveRefusalText(
     case "apply-failed":
       return "the changes could not be copied into the new worktree. Nothing was moved.";
     case "working-folder":
-      return "this task works in another of the Project's folders, which a worktree of the main folder does not hold. Nothing was moved.";
+      return "this thread works in another of the Project's folders, which a worktree of the main folder does not hold. Nothing was moved.";
     case "unavailable":
-      return "the worktree could not be made, or the task is no longer active. Nothing was moved.";
+      return "the worktree could not be made, or the thread is no longer active. Nothing was moved.";
   }
 }

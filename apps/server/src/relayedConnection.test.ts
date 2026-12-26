@@ -1,16 +1,17 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { request, type RequestOptions } from "node:https";
-import { checkServerIdentity, connect as connectTls } from "node:tls";
+import { checkServerIdentity, connect as connectTls, type TLSSocket } from "node:tls";
 import { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   PRIVATE_LISTENER_TEST_CERT,
   PRIVATE_LISTENER_TEST_KEY,
 } from "./privateListener.test-certs";
 import {
   drainRelayedConnection,
+  RelayedConnectionRoom,
   relayedRequestRefused,
   serveRelayedConnection,
 } from "./relayedConnection";
@@ -350,6 +351,225 @@ describe("WebSocket upgrades inside a relayed connection", () => {
   );
 });
 
+/** One relayed connection a test speaks raw HTTP on, as a device that keeps it for its next request. */
+async function openRelayed(
+  input: {
+    readonly fetch?: Parameters<typeof serveRelayedConnection>[0]["fetch"];
+    readonly idleMs?: number;
+    readonly maxBodyBytes?: number;
+    readonly room?: RelayedConnectionRoom;
+  } = {},
+) {
+  const [clientRaw, serverRaw] = duplexPair();
+  input.room?.add(serverRaw);
+  const server = serveRelayedConnection({
+    socket: serverRaw,
+    tls: { cert: PRIVATE_LISTENER_TEST_CERT, key: PRIVATE_LISTENER_TEST_KEY },
+    origin: "https://100.101.102.103:8443",
+    fetch: input.fetch ?? (async (asked) => new Response(new URL(asked.url).pathname)),
+    facts: {
+      listenerTrust: "remote",
+      sourceClass: "tailscale",
+      sourceKey: "test-relay-source",
+      relayed: true,
+    },
+    maxBodyBytes: input.maxBodyBytes ?? 64 * 1024,
+    ...(input.idleMs === undefined ? {} : { idleMs: input.idleMs }),
+  });
+  const tlsSocket = connectTls({
+    socket: clientRaw,
+    ca: PRIVATE_LISTENER_TEST_CERT,
+    checkServerIdentity: (_host, cert) => checkServerIdentity("192.168.1.20", cert),
+    minVersion: "TLSv1.3",
+  });
+  tlsSocket.on("error", () => undefined);
+  await once(tlsSocket, "secureConnect");
+  return {
+    serverRaw,
+    ask: askOver(tlsSocket),
+    end: () => {
+      tlsSocket.destroy();
+      serverRaw.destroy();
+      server.close();
+    },
+  };
+}
+
+/** Sends one request, and gives back everything up to the end of its chunked answer. */
+function askOver(tlsSocket: TLSSocket) {
+  let received = "";
+  tlsSocket.on("data", (chunk: Buffer) => {
+    received += chunk.toString("latin1");
+  });
+  return async (lines: ReadonlyArray<string>, body = ""): Promise<string> => {
+    received = "";
+    const head = [...lines, "Host: 100.101.102.103:8443", "Connection: keep-alive"].join("\r\n");
+    tlsSocket.write(`${head}\r\n\r\n${body}`);
+    await vi.waitFor(() => expect(received).toMatch(/\r\n0\r\n\r\n$/), {
+      interval: 2,
+      timeout: 10_000,
+    });
+    return received;
+  };
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe("a relayed connection that waits for another request", () => {
+  it("answers one request after another, and says for how long it waits", async () => {
+    const connection = await openRelayed();
+    try {
+      const first = await connection.ask(["GET /first HTTP/1.1"]);
+      expect(first).toContain("/first");
+      expect(first).toMatch(/keep-alive: timeout=120/i);
+      expect(await connection.ask(["GET /second HTTP/1.1"])).toContain("/second");
+    } finally {
+      connection.end();
+    }
+  });
+
+  it("ends when nothing follows, also when nothing was ever asked", async () => {
+    const answered = await openRelayed({ idleMs: 150 });
+    const silent = await openRelayed({ idleMs: 150 });
+    try {
+      await answered.ask(["GET /first HTTP/1.1"]);
+      await wait(90);
+      expect(answered.serverRaw.destroyed).toBe(false);
+      await vi.waitFor(() => {
+        expect(answered.serverRaw.destroyed).toBe(true);
+        expect(silent.serverRaw.destroyed).toBe(true);
+      });
+    } finally {
+      answered.end();
+      silent.end();
+    }
+  });
+
+  it("goes on for as long as an answer lasts", async () => {
+    let finish = () => {};
+    const connection = await openRelayed({
+      idleMs: 60,
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => {
+              controller.enqueue(Buffer.from("begun"));
+              finish = () => controller.close();
+            },
+          }),
+        ),
+    });
+    try {
+      const answer = connection.ask(["GET /events/stream HTTP/1.1"]);
+      await wait(200);
+      expect(connection.serverRaw.destroyed).toBe(false);
+      finish();
+      expect(await answer).toContain("begun");
+      await vi.waitFor(() => expect(connection.serverRaw.destroyed).toBe(true));
+    } finally {
+      connection.end();
+    }
+  });
+
+  it("takes nothing after a request too large to read", async () => {
+    const connection = await openRelayed({ maxBodyBytes: 4 });
+    try {
+      const answer = await connection.ask(
+        ["POST /api/projects HTTP/1.1", "Content-Length: 400000"],
+        "x".repeat(100_000),
+      );
+      expect(answer).toContain("HTTP/1.1 413");
+      expect(answer).toMatch(/connection: close/i);
+    } finally {
+      connection.end();
+    }
+  });
+
+  it("makes room for others, the longest waiting first, and never by ending an answer", async () => {
+    const room = new RelayedConnectionRoom(2, 1_000);
+    let finish = () => {};
+    const answering = await openRelayed({
+      room,
+      fetch: () =>
+        new Promise((resolve) => {
+          finish = () => resolve(new Response("late"));
+        }),
+    });
+    const longest = await openRelayed({ room });
+    const all = [answering, longest];
+    const open = () => all.map(({ serverRaw }) => !serverRaw.destroyed);
+    try {
+      const late = answering.ask(["GET /late HTTP/1.1"]);
+      await longest.ask(["GET /first HTTP/1.1"]);
+      const shorter = await openRelayed({ room });
+      all.push(shorter);
+      await wait(5);
+      await shorter.ask(["GET /first HTTP/1.1"]);
+      // Both just answered, so a next request may already be on its way.
+      await wait(300);
+      expect(open()).toEqual([true, true, true]);
+      await vi.waitFor(() => expect(open()).toEqual([true, false, true]), 3_000);
+      await wait(1_200);
+      expect(open()).toEqual([true, false, true]);
+
+      // Two that were asked nothing yet are not waiting for another request.
+      all.push(await openRelayed({ room }), await openRelayed({ room }));
+      await vi.waitFor(() => expect(open()).toEqual([true, false, false, true, true]), 3_000);
+      finish();
+      expect(await late).toContain("late");
+    } finally {
+      for (const connection of all) connection.end();
+    }
+  }, 15_000);
+
+  it("makes room also when connections that were in use together all start to wait", async () => {
+    const room = new RelayedConnectionRoom(2, 1_000);
+    const finish: Array<() => void> = [];
+    const all = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        openRelayed({
+          room,
+          fetch: () =>
+            new Promise((resolve) => finish.push(() => resolve(new Response("together")))),
+        }),
+      ),
+    );
+    try {
+      const answers = all.map(({ ask }) => ask(["GET /together HTTP/1.1"]));
+      await vi.waitFor(() => expect(finish).toHaveLength(5));
+      await wait(1_200);
+      expect(all.every(({ serverRaw }) => !serverRaw.destroyed)).toBe(true);
+      for (const each of finish) each();
+      for (const answer of await Promise.all(answers)) expect(answer).toContain("together");
+      await vi.waitFor(
+        () => expect(all.filter(({ serverRaw }) => !serverRaw.destroyed)).toHaveLength(2),
+        3_000,
+      );
+    } finally {
+      for (const connection of all) connection.end();
+    }
+  }, 15_000);
+
+  it("ends with an answer that breaks off, so the device does not wait for the rest", async () => {
+    const connection = await openRelayed({
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.enqueue(Buffer.from("part")),
+            pull: (controller) => controller.error(new Error("The file changed.")),
+          }),
+          { headers: { "content-length": "100" } },
+        ),
+    });
+    try {
+      void connection.ask(["GET /api/video/clip HTTP/1.1"]).catch(() => undefined);
+      await vi.waitFor(() => expect(connection.serverRaw.destroyed).toBe(true));
+    } finally {
+      connection.end();
+    }
+  });
+});
+
 /** A headless host runs on Bun, whose HTTPS server takes no stream it did not accept itself. */
 describe("a relayed connection to a headless host", () => {
   it("answers requests and carries a WebSocket", async () => {
@@ -408,6 +628,64 @@ describe("a relayed connection to a headless host", () => {
       page.send({ text: true, data: Buffer.from("hello") });
       expect(await echoed).toBe("hello");
       page.close(1000, "");
+    } finally {
+      host.kill();
+    }
+  }, 20_000);
+
+  it("sends an answer whole to a device that takes longer over it than a connection may wait", async () => {
+    const host = spawn("bun", [
+      fileURLToPath(new URL("./relayedConnection.integration-fixture.ts", import.meta.url)),
+      "300",
+      "slow",
+    ]);
+    try {
+      const [line] = (await once(host.stdout, "data")) as [Buffer];
+      const outgoing = request({
+        host: "127.0.0.1",
+        port: Number(line.toString()),
+        path: "/large",
+        ca: PRIVATE_LISTENER_TEST_CERT,
+        checkServerIdentity: (_host, cert) => checkServerIdentity("192.168.1.20", cert),
+        minVersion: "TLSv1.3",
+        agent: false,
+      });
+      outgoing.end();
+      const [response] = await once(outgoing, "response");
+      const began = performance.now();
+      let bytes = 0;
+      for await (const chunk of response) bytes += (chunk as Buffer).length;
+      expect(bytes).toBe(2_000_000);
+      expect(performance.now() - began).toBeGreaterThan(600);
+    } finally {
+      host.kill();
+    }
+  }, 20_000);
+
+  it("answers several requests on one connection, and ends it when nothing follows", async () => {
+    const host = spawn("bun", [
+      fileURLToPath(new URL("./relayedConnection.integration-fixture.ts", import.meta.url)),
+      "400",
+    ]);
+    try {
+      const [line] = (await once(host.stdout, "data")) as [Buffer];
+      const tlsSocket = connectTls({
+        host: "127.0.0.1",
+        port: Number(line.toString()),
+        ca: PRIVATE_LISTENER_TEST_CERT,
+        checkServerIdentity: (_host, cert) => checkServerIdentity("192.168.1.20", cert),
+        minVersion: "TLSv1.3",
+      });
+      tlsSocket.on("error", () => undefined);
+      await once(tlsSocket, "secureConnect");
+      const ask = askOver(tlsSocket);
+      expect(await ask(["GET /first HTTP/1.1"])).toContain("GET ");
+      await wait(250);
+      const second = await ask(["POST /second HTTP/1.1", "Content-Length: 5"], "hello");
+      expect(second).toContain("POST hello");
+      const answered = performance.now();
+      await once(tlsSocket, "close");
+      expect(performance.now() - answered).toBeGreaterThan(250);
     } finally {
       host.kill();
     }

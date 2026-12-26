@@ -49,8 +49,7 @@ function sameSections(left: HomeSections, right: HomeSections): boolean {
  */
 export function HomePage(props: HomePageProps) {
   // The sections as they stood when the page opened, and then as the person
-  // arranges them. A read that answers, or a plugin that turns out to be off,
-  // changes what a section says and never their order.
+  // arranges them. New readings change the contents and leave the order alone.
   const [sections, setSections] = useState(() => homeSectionsOf(props.customization));
   // The choices each change starts from: the person's own last change until
   // the settings bring it back. Two quick changes both started from the

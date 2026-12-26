@@ -180,7 +180,6 @@ export function createExtensionRouteHandler(options: {
     list(): Promise<DiscoveredAgentToolingListing>;
     server(id: string): UserAddedMcpServerRequest | undefined;
     refusal(id: string): DiscoveredServerRefusal | undefined;
-    pluginPath(id: string): string | undefined;
     compactionDefaults(): Promise<RuntimeCompactionDefaults>;
   };
   /**
@@ -245,7 +244,7 @@ export function createExtensionRouteHandler(options: {
         admission.status !== "admitted"
       ) {
         return response(
-          failure("unauthorized", "Local plugin folder receipt is unauthorized."),
+          failure("unauthorized", "Local folder receipt is unauthorized."),
           401,
           null,
         );
@@ -276,15 +275,15 @@ export function createExtensionRouteHandler(options: {
               }
             : undefined;
       if (payload === undefined) {
-        return response(failure("invalid", "Local plugin receipt request is invalid."), 400, null);
+        return response(failure("invalid", "Local folder receipt request is invalid."), 400, null);
       }
       const absolutePath = payload.absolutePath;
       if (typeof absolutePath !== "string" || !isAbsolute(absolutePath)) {
-        return response(failure("invalid", "Local plugin path must be absolute."), 400, null);
+        return response(failure("invalid", "Local folder path must be absolute."), 400, null);
       }
       if (!admitsWindow(admission, payload.windowId)) {
         return response(
-          failure("unauthorized", "Local plugin folder receipt is unauthorized."),
+          failure("unauthorized", "Local folder receipt is unauthorized."),
           401,
           null,
         );
@@ -298,7 +297,7 @@ export function createExtensionRouteHandler(options: {
         });
         return Response.json(receipt, { status: 201 });
       } catch {
-        return response(failure("invalid", "Local plugin receipt request is invalid."), 400, null);
+        return response(failure("invalid", "Local folder receipt request is invalid."), 400, null);
       }
     }
     if (origin !== null && !isAllowedRendererOrigin(origin)) {
@@ -611,13 +610,17 @@ export function createExtensionRouteHandler(options: {
     if (url.pathname === "/api/extensions/import-local") {
       if (principalContext.principal.kind !== "local-window") {
         return response(
-          failure("unauthorized", "Local plugin import requires a local folder picker."),
+          failure("unauthorized", "Local package import requires a local folder picker."),
           401,
           origin,
         );
       }
       if (options.localPluginFolderRegistry === undefined) {
-        return response(failure("unavailable", "Local plugin import is unavailable."), 503, origin);
+        return response(
+          failure("unavailable", "Local package import is unavailable."),
+          503,
+          origin,
+        );
       }
       const body = await readBody(request, maximumBodySize);
       if (body.kind === "too-large") {
@@ -631,7 +634,7 @@ export function createExtensionRouteHandler(options: {
           ? body.value.receiptId
           : undefined;
       if (receiptId === undefined || options.localPluginImportReceipts === undefined) {
-        return response(failure("invalid", "Local plugin receipt is invalid."), 400, origin);
+        return response(failure("invalid", "Local folder receipt is invalid."), 400, origin);
       }
       const absolutePath = options.localPluginImportReceipts.consume({
         receiptId,
@@ -639,7 +642,7 @@ export function createExtensionRouteHandler(options: {
         now: now(),
       });
       if (absolutePath === undefined) {
-        return response(failure("invalid", "Local plugin receipt is invalid."), 400, origin);
+        return response(failure("invalid", "Local folder receipt is invalid."), 400, origin);
       }
       try {
         const registered = await options.localPluginFolderRegistry.register(absolutePath);
@@ -647,13 +650,16 @@ export function createExtensionRouteHandler(options: {
           { kind: "inspect-package", source: registered.source },
           request.signal,
         );
-        return response(withLoaderNotes(inspected, registered.notes), 200, origin);
+        return response(inspected, 200, origin);
       } catch (error) {
         if (error instanceof AgentPluginsError) {
           return response(failure("invalid", error.message), 400, origin);
         }
         return response(
-          failure("invalid", "Local plugin folder could not be imported."),
+          failure(
+            "invalid",
+            "Choose a folder containing a language server or debug adapter package.",
+          ),
           400,
           origin,
         );
@@ -1112,39 +1118,12 @@ export function createExtensionRouteHandler(options: {
           actor,
         );
       }
-      const path = options.agentToolingDiscovery.pluginPath(discovered.id);
-      if (path === undefined || options.localPluginFolderRegistry === undefined) {
-        return response(
-          failure("stale", "That plugin is no longer listed. Look again."),
-          404,
-          origin,
-        );
-      }
-      try {
-        const registered = await options.localPluginFolderRegistry.register(path);
-        const inspected = await options.service.execute(
-          { kind: "inspect-package", source: registered.source },
-          request.signal,
-        );
-        return response(withLoaderNotes(inspected, registered.notes), 200, origin);
-      } catch (error) {
-        if (error instanceof AgentPluginsError) {
-          return response(failure("invalid", error.message), 400, origin);
-        }
-        return response(
-          failure("invalid", "The plugin folder could not be imported."),
-          400,
-          origin,
-        );
-      }
     }
     if (
       url.pathname !== "/api/extensions/inspect" &&
       url.pathname !== "/api/extensions/preview" &&
-      url.pathname !== "/api/extensions/catalog" &&
       url.pathname !== "/api/extensions/state" &&
       url.pathname !== "/api/extensions/lifecycle" &&
-      url.pathname !== "/api/extensions/npm" &&
       url.pathname !== "/api/extensions/skills"
     ) {
       return undefined;
@@ -1165,11 +1144,9 @@ export function createExtensionRouteHandler(options: {
     if (
       (url.pathname === "/api/extensions/inspect" && command.kind !== "inspect-package") ||
       (url.pathname === "/api/extensions/preview" && command.kind !== "preview-package") ||
-      (url.pathname === "/api/extensions/catalog" && command.kind !== "search-catalog") ||
       (url.pathname === "/api/extensions/state" && command.kind !== "query-effective-state") ||
       (url.pathname === "/api/extensions/lifecycle" && !isLifecycleCommand(command)) ||
-      (url.pathname === "/api/extensions/npm" && !isNpmCommand(command)) ||
-      (url.pathname === "/api/extensions/skills" && !isSkillCommand(command))
+      (url.pathname === "/api/extensions/skills" && command.kind !== "reconcile-skills")
     ) {
       return response(
         failure("invalid", "Extension command is unavailable on this route."),
@@ -1180,9 +1157,7 @@ export function createExtensionRouteHandler(options: {
     if (!principalActsAsHostPerson(principalContext.principal)) {
       // Remote forwarding never admits these, and the route refuses them too,
       // so no path from a paired device installs, trusts, or switches on a
-      // package. Inspecting an outside provider driver is the first step of
-      // admitting one, and inspection is remembered for install, so it stays
-      // with a local window as well.
+      // package.
       if (url.pathname === "/api/extensions/lifecycle") {
         return response(
           failure("unauthorized", "Changing a package requires the Octant window on this host."),
@@ -1196,33 +1171,6 @@ export function createExtensionRouteHandler(options: {
       if (url.pathname === "/api/extensions/skills") {
         return response(
           failure("unauthorized", "Skills are managed by the host's own person."),
-          401,
-          origin,
-        );
-      }
-      // A lookup may fetch a provider driver, and what it fetches is
-      // remembered for install, so it stays with a local window like the rest.
-      if (url.pathname === "/api/extensions/npm") {
-        return response(
-          failure(
-            "unauthorized",
-            "Looking up an npm package requires the Octant window on this host.",
-          ),
-          401,
-          origin,
-        );
-      }
-      if (
-        (command.kind === "inspect-package" || command.kind === "preview-package") &&
-        command.source.kind === "local-folder" &&
-        options.localPluginFolderRegistry?.get(command.source.sourceRef)?.format ===
-          "outside-provider-driver"
-      ) {
-        return response(
-          failure(
-            "unauthorized",
-            "Reviewing a provider driver requires the Octant window on this host.",
-          ),
           401,
           origin,
         );
@@ -1251,24 +1199,6 @@ function isLifecycleCommand(command: ExtensionCommand): boolean {
     command.kind === "trust-skill-source" ||
     command.kind === "set-skill-desired" ||
     command.kind === "select-skill-collision" ||
-    command.kind === "install-skill" ||
-    command.kind === "update-skill" ||
-    command.kind === "remove-skill" ||
-    command.kind === "reconcile-skills"
-  );
-}
-
-function isNpmCommand(command: ExtensionCommand): boolean {
-  return command.kind === "resolve-npm-package" || command.kind === "check-npm-update";
-}
-
-function isSkillCommand(command: ExtensionCommand): boolean {
-  return (
-    command.kind === "search-skills" ||
-    command.kind === "preview-skill" ||
-    command.kind === "install-skill" ||
-    command.kind === "update-skill" ||
-    command.kind === "remove-skill" ||
     command.kind === "reconcile-skills"
   );
 }
@@ -1363,28 +1293,6 @@ function hasExactKeys(
  * trusts and switches it on as one act, because the person just asked for
  * exactly that; the ladder still records each step.
  */
-/**
- * What the loader left out of another tool's plugin rides on the inspection's
- * own diagnostics, so the review that precedes Install shows the omission.
- */
-function withLoaderNotes(
-  inspected: ExtensionCommandResult,
-  notes: ReadonlyArray<string>,
-): ExtensionCommandResult {
-  if (notes.length === 0 || inspected.kind !== "package-inspected") return inspected;
-  const added = notes.map((note, index) => ({
-    code: `plugin-left-out-${index + 1}`,
-    message: note.replaceAll("/", " ").replaceAll("\\", " ").slice(0, 1024),
-  }));
-  return {
-    ...inspected,
-    preview: {
-      ...inspected.preview,
-      diagnostics: [...inspected.preview.diagnostics, ...added].slice(0, 128),
-    },
-  };
-}
-
 async function addUserMcpServer(
   service: ExtensionRouteService,
   store: {

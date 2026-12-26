@@ -183,7 +183,7 @@ describe("CanvasThreadReferenceCard", () => {
 });
 
 describe("CreateCanvasDraft", () => {
-  const noSources = { recipes: [], libraryTemplates: [], skillTemplates: [] };
+  const noSources = { recipes: [], libraryTemplates: [] };
 
   function receiptFixture() {
     return {
@@ -319,7 +319,7 @@ describe("Start a Canvas from a recipe", () => {
     {
       id: "field-notes",
       title: "Field notes",
-      whenToUse: "When a skill offers field notes.",
+      whenToUse: "When documenting a field visit.",
       skeleton: [{ kind: "rich-text", role: "The notes." }],
     },
   ];
@@ -363,12 +363,12 @@ describe("Start a Canvas from a recipe", () => {
     render(<CanvasCreatePanel client={client as unknown as CanvasClient} context={chatContext} />);
 
     const groups = await screen.findByRole("tablist", { name: "Template groups" });
-    // A recipe the renderer does not know, such as a skill's, has a group of its own.
+    // A recipe the renderer does not know has a group of its own.
     expect(
       within(groups)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Documents", "Engineering", "Slides and data", "From skills"]);
+    ).toEqual(["Documents", "Engineering", "Slides and data", "Other"]);
     const blank = screen.getByRole("radio", { name: "New document" });
     expect(blank).toHaveAttribute("aria-checked", "true");
     expect(blank).toHaveAccessibleDescription(
@@ -394,10 +394,10 @@ describe("Start a Canvas from a recipe", () => {
     expect(plan.tabIndex).toBe(0);
     expect(screen.queryByRole("radio", { name: "New document" })).toBeNull();
 
-    await user.click(screen.getByRole("tab", { name: "From skills" }));
-    // A contributed recipe without a summary still says when it fits.
+    await user.click(screen.getByRole("tab", { name: "Other" }));
+    // A recipe without a summary still says when it fits.
     expect(screen.getByRole("radio", { name: "Field notes" })).toHaveAccessibleDescription(
-      "When a skill offers field notes.",
+      "When documenting a field visit.",
     );
     expect(screen.getByRole("radio", { name: "Field notes" })).toHaveAttribute(
       "aria-checked",
@@ -570,49 +570,6 @@ describe("Start a Canvas from a recipe", () => {
     });
     expect(request).not.toHaveProperty("templateId");
     expect(request).not.toHaveProperty("prompt");
-  });
-
-  it("starts a Canvas from a template a skill offers, by its id alone", async () => {
-    const user = userEvent.setup();
-    const offered = {
-      templateId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-      skill: "Brand kit",
-      title: "Launch brief",
-      summary: "A one-page launch brief in the brand's look.",
-      blockCount: 4,
-      lookName: "Harbor",
-      omitted: [],
-    };
-    const client = {
-      ...recipeClient(),
-      library: vi.fn().mockResolvedValue({
-        kind: "canvas-library",
-        library: { looks: [], templates: [], contributed: { looks: [], templates: [offered] } },
-      }),
-      changeLibrary: vi.fn(),
-    };
-    render(<CanvasCreatePanel client={client as unknown as CanvasClient} context={chatContext} />);
-    await user.click(await screen.findByRole("tab", { name: "From skills" }));
-    const brief = await screen.findByRole("radio", { name: "Launch brief" });
-    expect(brief).toHaveAccessibleDescription(
-      "From Brand kit: A one-page launch brief in the brand's look.",
-    );
-    await user.click(brief);
-    expect(
-      screen.getByText("Opens with the Brand kit skill's 4 blocks, in Harbor."),
-    ).toBeInTheDocument();
-    // Nothing to take out: the template leaves with its skill.
-    expect(screen.queryByRole("button", { name: /Remove from your templates/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
-    const request = client.create.mock.calls[0]?.[0] as Record<string, unknown>;
-    expect(request).toMatchObject({
-      intent: "blank",
-      libraryTemplateId: offered.templateId,
-      title: "Launch brief",
-    });
-    expect(request).not.toHaveProperty("templateId");
-    expect(client.changeLibrary).not.toHaveBeenCalled();
   });
 
   it("hands New template… to the generator, stepping its own dialog aside", async () => {

@@ -55,7 +55,7 @@ childSessions?, childAnnouncement? }`, present exactly when the kind is
     ([Child processes](#child-processes)).
 - **Package.** As a user-added language server is (slice 5): a local folder
   with `octant-debug-adapter.json` at its root holding `{ manifest }`, imported
-  from Settings › Skills & Extensions › Marketplace with the native folder
+  from Settings › Skills & Extensions with the native folder
   picker. The host states the identity, digest, source, and review state, and
   refuses an author who writes them. A folder holding another Octant package
   document is refused as both. The package holds exactly one `debug-adapter`

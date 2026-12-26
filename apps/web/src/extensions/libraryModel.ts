@@ -1,12 +1,11 @@
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import type {
   DiscoveredAgentToolingListing,
   DiscoveredAgentToolingOrigin,
-  ExtensionCatalogEntry,
   ExtensionSnapshot,
   McpServerConnection,
 } from "@octant/contracts/extension-rpc";
 import type { ExtensionCapability } from "@octant/contracts/extensions";
-import { HOME_WIDGET_READ_DESCRIPTIONS } from "@octant/contracts/home-widgets";
 import {
   PAPER_LOCAL_SETUP,
   CONNECTOR_CATEGORY_LABEL,
@@ -16,7 +15,6 @@ import {
   type ConnectorAuth,
   type ConnectorCatalogEntry,
 } from "@octant/domain";
-import { homeWidgetControlsNote, type HomeWidgetTrustEntry } from "./homeWidgetReview";
 import { providerFit } from "./providerFit";
 
 export type LibraryKind = "connector" | "plugin" | "skill" | "mcp-server";
@@ -45,7 +43,7 @@ export interface LibraryAuthority {
 }
 
 /** The place an item's own flow lives, when the Library cannot finish it. */
-export type LibraryHandoff = "connectors" | "marketplace" | "installed";
+export type LibraryHandoff = "connectors" | "installed";
 
 export interface LibraryItem {
   readonly id: string;
@@ -73,8 +71,6 @@ export interface LibraryItem {
   readonly steps: LibrarySteps;
   readonly abilities: ReadonlyArray<string>;
   readonly authority: LibraryAuthority;
-  /** Home widgets contributed by this package and the read each one declares. */
-  readonly homeWidgets?: ReadonlyArray<HomeWidgetTrustEntry>;
   readonly handoff: LibraryHandoff;
   /** Set for an installed package, so trust and enable can act on it. */
   readonly packageRef?: {
@@ -94,8 +90,6 @@ export interface LibraryItem {
    * server most in need of attention when the package has several.
    */
   readonly connection?: Pick<McpServerConnection, "state" | "reason" | "catalogSetupChanged">;
-  /** The Marketplace entry this item is, so it can be reviewed and installed here. */
-  readonly marketplaceExtensionId?: string;
   readonly address?: string;
   /** The vendor's page on connecting to this service. */
   readonly docsUrl?: string;
@@ -104,8 +98,6 @@ export interface LibraryItem {
 
 export interface LibrarySources {
   readonly snapshot: ExtensionSnapshot | undefined;
-  /** Entries a person already searched for in Marketplace; never fetched here. */
-  readonly marketplace?: ReadonlyArray<ExtensionCatalogEntry>;
   readonly discovered?: DiscoveredAgentToolingListing | undefined;
   readonly connectors?: ReadonlyArray<ConnectorCatalogEntry>;
   /** The host's connection listing, already read; never fetched here. */
@@ -270,10 +262,7 @@ function packageSource(source: InstalledPackage["source"]): string {
     case "bundled":
       return "Bundled with Octant";
     case "catalog":
-      if (source.catalogId === "skills-sh") return "skills.sh";
-      if (source.catalogId === "npm") return "npm";
-      if (source.catalogId === "npm-agent-plugins") return "npm";
-      return "Marketplace";
+      return "Catalog";
     case "local-folder":
       return "Local folder";
     case "agents-skills-directory":
@@ -326,40 +315,6 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
     components.find((component) => component.description !== undefined)?.description ??
     fit.sentence;
   const abilities = abilitiesFor(capabilities);
-  const homeWidgets: ReadonlyArray<HomeWidgetTrustEntry> = components.flatMap((component) =>
-    component.kind === "home-widget" && component.homeWidget !== undefined
-      ? [
-          {
-            id: String(component.id),
-            displayName: component.displayName,
-            read: component.homeWidget.read,
-          },
-        ]
-      : [],
-  );
-  const homeWidgetAbilities = homeWidgets.map(
-    (widget) =>
-      `Adds the "${widget.displayName}" Home widget reading ${HOME_WIDGET_READ_DESCRIPTIONS[widget.read].label}`,
-  );
-  const baseAuthority = authorityFor(capabilities);
-  const homeWidgetAuthorityLines = homeWidgets.map((widget) => {
-    const read = HOME_WIDGET_READ_DESCRIPTIONS[widget.read];
-    const controls = homeWidgetControlsNote(widget.read);
-    return controls === undefined
-      ? `Reads ${read.label} on Home (${read.summary}); runs no code`
-      : `Reads ${read.label} on Home (${read.summary}). ${controls}`;
-  });
-  const combinedAbilities = [...abilities, ...homeWidgetAbilities];
-  const combinedAuthority: LibraryAuthority =
-    homeWidgetAuthorityLines.length === 0
-      ? baseAuthority
-      : {
-          level: baseAuthority.level === "none" ? "low" : baseAuthority.level,
-          lines:
-            baseAuthority.level === "none"
-              ? homeWidgetAuthorityLines
-              : [...baseAuthority.lines, ...homeWidgetAuthorityLines],
-        };
   const item: LibraryItem = {
     id: `package:${pkg.extensionId}`,
     kind,
@@ -381,9 +336,8 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
       ? { stateNote: `Blocked: ${blockedBy.effectiveState.reason.replaceAll("-", " ")}.` }
       : {}),
     steps: stepsFor(true, trusted, state === "on"),
-    abilities: combinedAbilities.length === 0 ? [fit.sentence] : combinedAbilities,
-    authority: combinedAuthority,
-    ...(homeWidgets.length === 0 ? {} : { homeWidgets }),
+    abilities: abilities.length === 0 ? [fit.sentence] : abilities,
+    authority: authorityFor(capabilities),
     handoff: "installed",
     packageRef: {
       extensionId: String(pkg.extensionId),
@@ -518,27 +472,6 @@ function connectorItem(entry: ConnectorCatalogEntry): LibraryItem {
   };
 }
 
-function marketplaceItem(entry: ExtensionCatalogEntry): LibraryItem {
-  return {
-    id: `marketplace:${entry.extensionId}`,
-    kind: "plugin",
-    name: entry.displayName,
-    summary: "Found in Marketplace. Review shows exactly what it holds before anything installs.",
-    source: packageSource(entry.source),
-    provider: EVERY_PROVIDER,
-    providers: [EVERY_PROVIDER],
-    featured: false,
-    state: "available",
-    stateLabel: LIBRARY_STATE_LABEL.available,
-    steps: stepsFor(false, false, false),
-    abilities: ["Review lists its parts before you install"],
-    authority: { level: "none", lines: ["Unknown until you review it"] },
-    handoff: "marketplace",
-    marketplaceExtensionId: String(entry.extensionId),
-    version: String(entry.version),
-  };
-}
-
 const ORIGIN_NAME: Record<DiscoveredAgentToolingOrigin, string> = {
   "claude-code": "Claude Code",
   codex: "Codex",
@@ -610,34 +543,12 @@ function discoveredItems(listing: DiscoveredAgentToolingListing): ReadonlyArray<
       handoff: "installed",
     };
   });
-  const plugins = listing.plugins.map<LibraryItem>((plugin) => {
-    const logo = ORIGIN_LOGO[plugin.origin];
-    return {
-      id: `found-plugin:${plugin.id}`,
-      kind: "plugin",
-      name: plugin.name,
-      summary: `Installed in ${ORIGIN_NAME[plugin.origin]}${plugin.enabledThere ? "" : " (off there)"}.`,
-      source: `Found in ${ORIGIN_NAME[plugin.origin]}`,
-      provider: ORIGIN_NAME[plugin.origin],
-      providers: [ORIGIN_NAME[plugin.origin]],
-      ...(logo === undefined ? {} : { providerLogo: logo }),
-      featured: false,
-      state: "available",
-      stateLabel: LIBRARY_STATE_LABEL.available,
-      steps: stepsFor(false, false, false),
-      abilities: ["Review lists its parts before you add it"],
-      authority: { level: "none", lines: ["Unknown until you review it"] },
-      handoff: "installed",
-      ...(plugin.version === undefined ? {} : { version: plugin.version }),
-    };
-  });
-  return [...servers, ...plugins];
+  return servers;
 }
 
 /**
  * Every item the Library can show, from what is already in hand: the bundled
- * connector list, the installed set, and what a person already searched for
- * or scanned. Nothing here reads the network.
+ * connector list, the installed set, and configured servers found on this computer. Nothing here reads the network.
  */
 export function buildLibrary(sources: LibrarySources): ReadonlyArray<LibraryItem> {
   const connectors = sources.connectors ?? connectorCatalog();
@@ -646,21 +557,24 @@ export function buildLibrary(sources: LibrarySources): ReadonlyArray<LibraryItem
   const packages = (sources.snapshot?.packages ?? []).filter(
     (pkg) => pkg.activation.installed && pkg.source.kind !== "bundled",
   );
-  const installed = packages.map((pkg) =>
-    connectionFor(packageItem(pkg, connectors), sources.connections ?? []),
-  );
+  const installed = packages.flatMap((pkg) => {
+    // Keep retired components under Installed for cleanup only.
+    const components = pkg.components.filter(
+      ({ component }) => !isRetiredStoredComponent(component),
+    );
+    if (pkg.components.length > 0 && components.length === 0) return [];
+    return [
+      connectionFor(packageItem({ ...pkg, components }, connectors), sources.connections ?? []),
+    ];
+  });
   const connected = new Set(
     installed.flatMap((item) => (item.connectorId ? [item.connectorId] : [])),
   );
-  const installedIds = new Set(packages.map((pkg) => String(pkg.extensionId)));
   const items: LibraryItem[] = [
     ...installed,
     ...(sources.snapshot?.skills ?? []).map(skillItem),
     ...connectors.filter((entry) => !connected.has(entry.id)).map(connectorItem),
     ...(installed.some((item) => item.localSetupId === "paper") ? [] : [paperSetupItem()]),
-    ...(sources.marketplace ?? [])
-      .filter((entry) => !installedIds.has(String(entry.extensionId)))
-      .map(marketplaceItem),
     ...(sources.discovered === undefined ? [] : discoveredItems(sources.discovered)),
   ];
   return items;
@@ -815,14 +729,13 @@ const CATEGORY_ORDER = ["Popular", "Developer tools", "Business"] as const;
 function availableGroupTitle(item: LibraryItem): string {
   if (item.category !== undefined) return item.category;
   if (item.id.startsWith("found-")) return "Found on this computer";
-  if (item.id.startsWith("marketplace:")) return "From Marketplace";
   return "More";
 }
 
 /**
  * Groups for the filtered items: what a person already has first, with what
  * needs a decision at its head, then what is not installed by the catalog's
- * own categories, Marketplace results, and tools found in Claude Code and
+ * own categories and tools found in Claude Code and
  * Codex. A search is one flat list of results; the lead row's items are left
  * out so they show once.
  */

@@ -2,6 +2,7 @@ import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChang
 import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CheckWaitSession } from "./code/codeCheckWaits";
 import type { OctantMode } from "@octant/contracts";
+import { codeOperationEventEndsOperation } from "@octant/domain/code-operation-end-policy";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
@@ -292,6 +293,8 @@ import {
   retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
 import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
+import { codeOperationLiveBody, type CodeOperationEventBatch } from "./codeOperationLiveStream";
+import { heldStreamAccepted, HeldStreamReaders } from "./heldStream";
 import { withoutMessageRecords } from "./messageSender/streamFrameRecords";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
@@ -478,6 +481,12 @@ export interface CodeRouteService {
     afterCursor: number,
     signal?: AbortSignal,
   ) => AsyncIterable<CodeOperationEventFrame>;
+  /**
+   * Whether a read of this operation that finds nothing new waits for the next
+   * frame, because a turn still runs under it. Without it an events read is
+   * never answered as a live stream.
+   */
+  readonly holdsOperationRead?: (operationId: CodeOperationId) => boolean;
   readonly conversation?: (
     authenticatedWindowId: WindowId,
     threadId: CodeThreadId,
@@ -867,6 +876,14 @@ export interface CodeRouteDependencies {
     ) => Promise<RetryCheckoutSubmodulesResult>;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
+  /**
+   * Keeps the running request's admission for the reads of an answer that
+   * outlives it; see `CodeProjectAccess`. Without it, or for a scope it keeps
+   * nothing for, such a read is judged as whatever runs it.
+   */
+  readonly retainReads?: (
+    windowId: WindowId,
+  ) => (<T>(read: () => Promise<T>) => Promise<T>) | undefined;
   readonly maxJsonBodySize?: number;
   readonly maxFileBodySize?: number;
   readonly now?: () => number;
@@ -874,6 +891,7 @@ export interface CodeRouteDependencies {
 
 export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
   const now = dependencies.now ?? Date.now;
+  const heldStreams = new HeldStreamReaders();
   const changes = new ListChanges(now);
   const jsonLimit = dependencies.maxJsonBodySize ?? MAX_CODE_JSON_BODY_SIZE;
   const fileLimit = dependencies.maxFileBodySize ?? MAX_CODE_FILE_BODY_SIZE;
@@ -1365,7 +1383,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can link or unlink a task's issues.",
+                  "Only you, from a window or a device you paired, can link or unlink a thread's issues.",
               },
               403,
               origin,
@@ -1480,7 +1498,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can move a task into a worktree.",
+                  "Only you, from a window or a device you paired, can move a thread into a worktree.",
               },
               403,
               origin,
@@ -1490,7 +1508,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Choose the default Browser profile through this task’s Browser control.",
+                message:
+                  "Choose the default Browser profile through this thread’s Browser control.",
               },
               403,
               origin,
@@ -2123,99 +2142,58 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const operationId = decodePathOperationId(route.operationId);
           const answersRead = approvalAnswersRead(url, request);
           const afterCursor = decodeOperationReplayCursor(answersRead.url);
-          const frames: CodeOperationEventFrame[] = [];
-          let cursor = afterCursor;
-          // A read of a running turn with no frame yet waits on the host for
-          // the next one until the request ends, so a reply's first words
-          // reach the window as they are journaled;
-          // `CODE_OPERATION_READ_WAIT_MS` bounds it.
-          for await (const value of dependencies.service.subscribeOperation(
-            authenticatedWindowId,
-            threadId,
-            operationId,
-            afterCursor,
-            request.signal,
-          )) {
-            const frame = decodeCodeOperationEventFrame(value);
-            if (
-              frame.threadId !== threadId ||
-              frame.operationId !== operationId ||
-              frame.cursor !== cursor + 1
-            ) {
-              throw new CodeRouteRejected("Code operation replay requires a snapshot.", 409);
-            }
-            cursor = frame.cursor;
-            frames.push(frame);
-            if (frames.length === MAX_CODE_REPLAY_FRAMES) break;
+          const readBatch = (cursor: number, signal: AbortSignal | undefined) =>
+            readOperationEventBatch({
+              service: dependencies.service,
+              windowId: authenticatedWindowId,
+              threadId,
+              operationId,
+              afterCursor: cursor,
+              signal,
+              readsNewerFields: answersRead.reads,
+            });
+          const { service } = dependencies;
+          if (
+            service.holdsOperationRead === undefined ||
+            !heldStreamAccepted(request.headers.get("accept"))
+          ) {
+            // A read of a running turn with no frame yet waits on the host for
+            // the next one until the request ends, so a reply's first words
+            // reach the window as they are journaled;
+            // `CODE_OPERATION_READ_WAIT_MS` bounds it.
+            const { lines } = await readBatch(afterCursor, request.signal);
+            return ndjsonLinesResponse(lines.join(""), origin);
           }
-          let streamFrames: ReadonlyArray<CodeOperationStreamFrame> = frames.map((frame) =>
-            decodeCodeOperationStreamFrame(frame),
+          // The first read waits for nothing, so whatever refuses the read is
+          // still answered with its status and the stream opens at once.
+          const opening = await readBatch(afterCursor, undefined);
+          // Every later read runs after this request has returned, when its own
+          // admission is over.
+          const admitted = dependencies.retainReads?.(authenticatedWindowId);
+          const place = heldStreams.join(`${authenticatedWindowId}:${operationId}`);
+          return ndjsonLinesResponse(
+            codeOperationLiveBody({
+              opening,
+              read: async (cursor, signal) => {
+                const next = () => readBatch(cursor, signal);
+                const batch = await (admitted === undefined ? next() : admitted(next));
+                // The stream outlives the check the request was admitted by,
+                // and the authority can end while a read waits.
+                if (!liveAdmissionCurrent()) {
+                  throw new CodeRouteRejected("Code request is unauthorized.", 401);
+                }
+                return batch;
+              },
+              holdsRead: () => service.holdsOperationRead?.(operationId) === true,
+              signal: AbortSignal.any([
+                request.signal,
+                place.replaced,
+                ...(principalAbortSignal === undefined ? [] : [principalAbortSignal]),
+              ]),
+              onEnd: place.leave,
+            }),
+            origin,
           );
-          if (dependencies.service.readOperationContents !== undefined) {
-            const references = new Map<
-              string,
-              { readonly operationId: CodeOperationId; readonly contentId: CodeEvidenceContentId }
-            >();
-            for (const frame of frames) {
-              // Terminal output rides along the same way: a frame per chunk
-              // that each cost the renderer a second round trip made typing
-              // feel a beat behind the shell.
-              if (
-                frame.event.kind !== "provider-content" &&
-                frame.event.kind !== "terminal-output"
-              ) {
-                continue;
-              }
-              references.set(`${frame.operationId}:${frame.event.content.contentId}`, {
-                operationId: frame.operationId,
-                contentId: frame.event.content.contentId,
-              });
-            }
-            if (references.size > 0) {
-              try {
-                const items = [...references.values()];
-                const batches = await Promise.all(
-                  Array.from(
-                    { length: Math.ceil(items.length / MAX_CODE_EVIDENCE_BATCH_ITEMS) },
-                    (_, index) =>
-                      dependencies.service.readOperationContents?.(authenticatedWindowId, {
-                        threadId,
-                        items: items.slice(
-                          index * MAX_CODE_EVIDENCE_BATCH_ITEMS,
-                          (index + 1) * MAX_CODE_EVIDENCE_BATCH_ITEMS,
-                        ),
-                      }),
-                  ),
-                );
-                const text = new Map(
-                  batches.flatMap((contents) =>
-                    (contents?.items ?? []).map((item) => [
-                      `${item.operationId}:${item.contentId}`,
-                      item.text,
-                    ]),
-                  ),
-                );
-                streamFrames = frames.map((frame) => {
-                  const displayText =
-                    frame.event.kind === "provider-content" ||
-                    frame.event.kind === "terminal-output"
-                      ? text.get(`${frame.operationId}:${frame.event.content.contentId}`)
-                      : undefined;
-                  return decodeCodeOperationStreamFrame({
-                    ...frame,
-                    ...(displayText === undefined ? {} : { displayText }),
-                  });
-                });
-              } catch {
-                // The durable reference still lets older clients recover the
-                // text through the evidence route when enrichment is unavailable.
-              }
-            }
-          }
-          const sent = streamFrames.map((frame) =>
-            withoutMessageRecords(frame, { sentMessages: answersRead.reads }),
-          );
-          return ndjsonResponse(answersRead.reads ? sent : withoutApprovalAnswers(sent), origin);
         }
         case "conversation": {
           if (request.method !== "GET" || dependencies.service.conversation === undefined) {
@@ -4602,18 +4580,136 @@ function worktreeCreationResponse(
   });
 }
 
-function ndjsonResponse(
-  frames: ReadonlyArray<CodeEventFrame | CodeOperationStreamFrame>,
+function ndjsonResponse(frames: ReadonlyArray<CodeEventFrame>, origin: string | null): Response {
+  return ndjsonLinesResponse(frames.map(serializeNdjsonFrame).join(""), origin);
+}
+
+function ndjsonLinesResponse(
+  body: string | ReadableStream<Uint8Array>,
   origin: string | null,
 ): Response {
-  const body = frames.map(serializeNdjsonFrame).join("");
   return new Response(body, {
     status: 200,
     headers: {
       ...Object.fromEntries(corsHeaders(origin).entries()),
       "content-type": "application/x-ndjson",
+      ...(typeof body === "string" ? {} : { "cache-control": "no-store" }),
     },
   });
+}
+
+/**
+ * One read of an operation's frames after a cursor, as its caller may see
+ * them: at most `MAX_CODE_REPLAY_FRAMES`, with their text beside them. A frame
+ * that does not follow the one before it refuses the read, because the caller
+ * would grow a reply with a hole in it.
+ */
+async function readOperationEventBatch(input: {
+  readonly service: CodeRouteService;
+  readonly windowId: WindowId;
+  readonly threadId: CodeThreadId;
+  readonly operationId: CodeOperationId;
+  readonly afterCursor: number;
+  readonly signal: AbortSignal | undefined;
+  /** Whether the reader asked for approval answers and sent messages, which older ones refuse. */
+  readonly readsNewerFields: boolean;
+}): Promise<CodeOperationEventBatch> {
+  const { service, windowId, threadId, operationId } = input;
+  const frames: CodeOperationEventFrame[] = [];
+  let cursor = input.afterCursor;
+  const source = service.subscribeOperation?.(
+    windowId,
+    threadId,
+    operationId,
+    input.afterCursor,
+    input.signal,
+  );
+  if (source === undefined) {
+    throw new CodeRouteRejected("Code operation replay is unavailable.", 503);
+  }
+  for await (const value of source) {
+    const frame = decodeCodeOperationEventFrame(value);
+    if (
+      frame.threadId !== threadId ||
+      frame.operationId !== operationId ||
+      frame.cursor !== cursor + 1
+    ) {
+      throw new CodeRouteRejected("Code operation replay requires a snapshot.", 409);
+    }
+    cursor = frame.cursor;
+    frames.push(frame);
+    if (frames.length === MAX_CODE_REPLAY_FRAMES) break;
+  }
+  const enriched = (await withOperationText(service, windowId, threadId, frames)).map((frame) =>
+    withoutMessageRecords(frame, { sentMessages: input.readsNewerFields }),
+  );
+  const visible = input.readsNewerFields ? enriched : withoutApprovalAnswers(enriched);
+  return {
+    lines: visible.map(serializeNdjsonFrame),
+    cursor,
+    ended: frames.some((frame) => codeOperationEventEndsOperation(frame.event)),
+  };
+}
+
+/** The frames with the text their content references stand for, where it can be read. */
+async function withOperationText(
+  service: CodeRouteService,
+  windowId: WindowId,
+  threadId: CodeThreadId,
+  frames: ReadonlyArray<CodeOperationEventFrame>,
+): Promise<ReadonlyArray<CodeOperationStreamFrame>> {
+  const plain = () => frames.map((frame) => decodeCodeOperationStreamFrame(frame));
+  if (service.readOperationContents === undefined) return plain();
+  const references = new Map<
+    string,
+    { readonly operationId: CodeOperationId; readonly contentId: CodeEvidenceContentId }
+  >();
+  for (const frame of frames) {
+    // Terminal output rides along the same way: a frame per chunk that each
+    // cost the renderer a second round trip made typing feel a beat behind the
+    // shell.
+    if (frame.event.kind !== "provider-content" && frame.event.kind !== "terminal-output") {
+      continue;
+    }
+    references.set(`${frame.operationId}:${frame.event.content.contentId}`, {
+      operationId: frame.operationId,
+      contentId: frame.event.content.contentId,
+    });
+  }
+  if (references.size === 0) return plain();
+  try {
+    const items = [...references.values()];
+    const batches = await Promise.all(
+      Array.from({ length: Math.ceil(items.length / MAX_CODE_EVIDENCE_BATCH_ITEMS) }, (_, index) =>
+        service.readOperationContents?.(windowId, {
+          threadId,
+          items: items.slice(
+            index * MAX_CODE_EVIDENCE_BATCH_ITEMS,
+            (index + 1) * MAX_CODE_EVIDENCE_BATCH_ITEMS,
+          ),
+        }),
+      ),
+    );
+    const text = new Map(
+      batches.flatMap((contents) =>
+        (contents?.items ?? []).map((item) => [`${item.operationId}:${item.contentId}`, item.text]),
+      ),
+    );
+    return frames.map((frame) => {
+      const displayText =
+        frame.event.kind === "provider-content" || frame.event.kind === "terminal-output"
+          ? text.get(`${frame.operationId}:${frame.event.content.contentId}`)
+          : undefined;
+      return decodeCodeOperationStreamFrame({
+        ...frame,
+        ...(displayText === undefined ? {} : { displayText }),
+      });
+    });
+  } catch {
+    // The durable reference still lets older clients recover the text through
+    // the evidence route when enrichment is unavailable.
+    return plain();
+  }
 }
 
 /**

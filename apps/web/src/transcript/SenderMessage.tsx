@@ -36,7 +36,9 @@ export const SenderMessage = lazyOr<SenderMessageProps>(
   async () => (await import("./SenderLine")).SenderLine,
   function SenderMessageLoading(props: SenderMessageProps) {
     const title = useMessageSenderTitle();
-    const mask = useTranscriptDisplayMask();
+    const mask = useTranscriptDisplayMask(
+      messageSenderIsAgent(props.sender) ? "markdown" : "literal",
+    );
     const find = useContext(RevealHiddenStepsContext);
     const text = messageSenderText(props.sender, props.prompt);
     return (

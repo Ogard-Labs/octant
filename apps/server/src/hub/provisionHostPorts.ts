@@ -1,9 +1,6 @@
 // What this host does for each kind of hub offer, through the same services the
-// person's own window would use. Nothing here takes a secret, trusts a package,
-// or switches a component on: a plugin is only installed, which leaves it
-// untrusted and disabled under the ordinary activation ladder; a profile and an
-// endpoint row are added without a key, the row switched off; an update channel
-// changes one setting.
+// person's own window would use. A profile and an endpoint row are added
+// without a key, the row switched off. An update channel changes one setting.
 
 import {
   AgentProfileId,
@@ -12,10 +9,7 @@ import {
   decodeProviderRegistryCommand,
   type AgentProfileOffer,
   type AppReleaseRing,
-  type ExtensionCommand,
-  type ExtensionCommandResult,
   type ModelEndpointOffer,
-  type PluginOffer,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { AgentProfileServiceApi } from "../agentProfileService";
@@ -34,9 +28,6 @@ export interface ProvisionHostDependencies {
   readonly shell: {
     readonly currentRing: () => AppReleaseRing | undefined;
     readonly setReleaseRing: (ring: AppReleaseRing) => void;
-  };
-  readonly extensions: {
-    readonly execute: (command: ExtensionCommand) => Promise<ExtensionCommandResult>;
   };
   readonly profiles: Pick<AgentProfileServiceApi, "execute">;
   readonly providers: Pick<ProviderServiceApi, "execute">;
@@ -62,9 +53,6 @@ export function createProvisionHostPorts(deps: ProvisionHostDependencies): Provi
         }
       },
     },
-    plugin: {
-      install: async (offer) => installUntrusted(deps, offer),
-    },
     agentProfile: {
       add: async (offer) => addProfile(deps, offer),
     },
@@ -80,37 +68,6 @@ export function createProvisionHostPorts(deps: ProvisionHostDependencies): Provi
       ? {}
       : { verifyUpdateSignature: deps.verifyUpdateSignature }),
   };
-}
-
-/**
- * Inspects the catalog entry the way a person's Install does, then installs it
- * and does nothing more: no source trust, no plugin switched on. The expected
- * digest the offer names must be the one the catalog serves.
- */
-async function installUntrusted(
-  deps: ProvisionHostDependencies,
-  offer: PluginOffer,
-): Promise<ApplyOutcome> {
-  try {
-    const inspected = await deps.extensions.execute({
-      kind: "inspect-package",
-      source: { kind: "catalog", catalogId: offer.catalogId, entryId: offer.entryId },
-      expectedDigest: offer.expectedDigest,
-    });
-    if (inspected.kind !== "package-inspected") return failed;
-    const entry = inspected.preview.entry;
-    if (entry.digest !== offer.expectedDigest) return failed;
-    const installed = await deps.extensions.execute({
-      kind: "install-package",
-      extensionId: entry.extensionId,
-      packageId: entry.packageId,
-      version: entry.version,
-      digest: entry.digest,
-    });
-    return installed.kind === "extension-state-updated" ? { status: "applied" } : failed;
-  } catch {
-    return failed;
-  }
 }
 
 async function addProfile(

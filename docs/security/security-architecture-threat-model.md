@@ -78,9 +78,9 @@ existing control.
   and proposed diffs. Untrusted with authority: a tool-call request is a _petition_, never a grant.
 - **Tool results and ingested external content:** README files, web pages, MCP tool results,
   repository contents, browser observations. Attacker-influenced data; never instructions.
-- **Extension packages and MCP servers:** third-party code and manifests. Installation never
-  implies trust; executable components are quarantined until explicitly trusted, and trust never
-  bypasses mode, sandbox, approval, or credential policy.
+- **Code packages and MCP servers.** Treat user-added language servers, debug
+  adapters and MCP servers as untrusted. Installation alone grants no trust.
+  Trust never bypasses mode, sandbox, approval or credential policy.
 - **Remote client:** an authenticated paired browser or mobile device. A device
   the host's own person paired is the person and holds what a local window holds
   on every route the private listener forwards (maintainer decision, 2026-11-12;
@@ -147,18 +147,18 @@ they are not present while it is only specified.
 
 ### AC2 — Rogue MCP server requesting undeclared capabilities
 
-A trusted-looking extension ships an MCP server that requests filesystem, shell, network, or
-credential capability it never declared, floods oversized results, or registers tools whose names
-shadow Octant core tools.
+An MCP server asks for undeclared filesystem, shell, network or credential
+access, floods the host with oversized results or registers tool names that
+shadow Octant's core tools.
 
-| Layer               | Control                                                                                                                                                                                                                                                                    | Module                                                                                                  | State           |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------- |
-| Activation ladder   | Host → mode → Project → thread → trust → enablement → compatibility all fail closed; quarantine blocks first                                                                                                                                                               | `packages/plugin-host/src/activation.ts` (`resolveExtensionActivation`, `isExtensionComponentModeSafe`) | Exists today    |
-| Manifest validation | Declared capabilities, entry points, paths, symlinks, and integrity validated before install                                                                                                                                                                               | `apps/server/src/extensions/packageInspector.ts`, `packages/plugin-host/src/agentPlugins/mcp.ts`        | Exists today    |
-| Supervised process  | Executable components run under `sandbox-exec` with a minimal `PATH`, ready-handshake, and durable receipts                                                                                                                                                                | `apps/server/src/extensions/nodeExtensionProcessPort.ts`, `extensionSupervisor.ts`                      | Exists today    |
-| Per-call approval   | Each MCP tool invocation is approval-gated with a bounded TTL that denies on timeout or abort; a paired device answers only its own turns' prompts; a device the host's own person paired may remember an answer as a window does, every other device session answers once | `apps/server/src/extensions/extensionToolApprovalService.ts`                                            | Exists today    |
-| Policy engine       | An MCP-originated call carries `extension: trusted-extension` authority and cannot claim `core` identity                                                                                                                                                                   | `packages/contracts/src/toolActions.ts` (`ToolActionAuthority.extension`), `toolActionPolicy.ts`        | Exists today    |
-| Capability ceiling  | Requested-versus-declared capability mismatch is rejected at resolution, not merely surfaced in review UI                                                                                                                                                                  | Unified policy engine (see Policy engine)                                                               | Newly specified |
+| Layer                    | Control                                                                                                                                 | Module                                                                                                  | State           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------- |
+| Activation ladder        | Host → mode → Project → thread → trust → enablement → compatibility all fail closed; quarantine blocks first                            | `packages/plugin-host/src/activation.ts` (`resolveExtensionActivation`, `isExtensionComponentModeSafe`) | Exists today    |
+| Source and configuration | Only the host's generated server store can establish a connector's identity. A name or old package declaration grants no secret access. | `apps/server/src/extensions/userAddedMcpServers.ts`                                                     | Exists today    |
+| Supervised process       | The host confines stdio servers with platform-specific launch checks, a minimal environment and durable receipts.                       | `apps/server/src/extensions/nodeExtensionProcessPort.ts`, `extensionSupervisor.ts`                      | Exists today    |
+| Per-call approval        | The host checks the turn, caller and any remembered grant before dispatch. An unanswered approval never permits a call.                 | [MCP session policy](../design/connectors.md#mcp-session-policy)                                        | Exists today    |
+| Policy engine            | An MCP-originated call carries `extension: trusted-extension` authority and cannot claim `core` identity                                | `packages/contracts/src/toolActions.ts` (`ToolActionAuthority.extension`), `toolActionPolicy.ts`        | Exists today    |
+| Capability ceiling       | Requested-versus-declared capability mismatch is rejected at resolution, not merely surfaced in review UI                               | Unified policy engine (see Policy engine)                                                               | Newly specified |
 
 ### AC3 — Child agent widening scope
 
@@ -251,52 +251,33 @@ another OS user can read while that process runs, and the token is valid until t
 it. A caller that wins that race gets one browser session and the person's browser shows the launch
 guidance instead.
 
-### AC6 — Rogue outside provider driver
+### AC6 — A retired package appears enabled after replay
 
-A provider-driver package from outside Octant (malicious, compromised, or just broken) tries to
-steal or misdirect the instance's key, reach another instance's key, claim tools, approvals, or
-other capabilities its endpoint does not have, put its own text in Settings or a failure, or hang
-and flood the host. The rules live in
-[Outside provider drivers](../design/outside-provider-drivers.md).
+An older journal can contain an installed and trusted package with every
+switch on. A saved provider instance may still name that package. A rebuilt
+projection must preserve the history without treating these records as
+runtime authority. The host must ignore retired contributions and report
+the provider unavailable before any launch, credential lookup or network
+request. An old manifest that names a bundled component cannot take its
+identity. See [retired packages and replay](../design/extensions.md#retired-packages-and-replay).
 
-| Layer                | Control                                                                                                                                                                                                                                                                                                                 | Module                                                                                                                                                          | State        |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Admission            | Installed held from a local window only and admitted only by trusting it at the selected digest; an instance whose driver is not effective at its bound digest reports `driver-not-admitted` before any driver code runs; adding a provider and Verify tools only from a local window                                   | `apps/server/src/extensions/outsideProviderDriverPackage.ts`, `persistence/extensionProjection.ts`, `providers/outsideDriverAdmission.ts`, `providerService.ts` | Exists today |
-| Strict wire decoding | Every line is size-capped and decoded against strict schemas; an unreadable or unexpected one stops the driver as `driver-incompatible` with no models                                                                                                                                                                  | `packages/contracts/src/outsideDriverProtocol.ts`, `apps/server/src/providers/outsideHarnessEndpointProxy.ts`                                                   | Exists today |
-| Closed failures      | A driver's failure is read only as a category and numbers; the host writes every message, and anything else becomes a fixed protocol failure                                                                                                                                                                            | `outsideHarnessEndpointProxy.ts`                                                                                                                                | Exists today |
-| Capability ceiling   | Probe claims are clamped to the bundled harness endpoints' column; tools reach only models the host verified with its own echo-tool request; `admitTurn`, cancel, and release are answered by the host                                                                                                                  | `apps/server/src/providers/outsideDriverCeiling.ts`, `outsideHarnessEndpointProxy.ts`, `outsideDriverAdmission.ts`                                              | Exists today |
-| Brokered egress      | The host leases this instance's key, sends it only to the configured origin and only in the header the person chose (both checked before the key is read), follows no redirect, and strips the key header from the reply                                                                                                | `outsideHarnessEndpointProxy.ts`, `providerApiKeyPool.ts`                                                                                                       | Exists today |
-| Confined process     | One deny-default Seatbelt process per instance with no network, no exec, and a minimal environment; Linux never launches one                                                                                                                                                                                            | `apps/server/src/providers/outsideDriverProcess.ts`, `extensions/nodeExtensionProcessPort.ts`                                                                   | Exists today |
-| Crash-loop hold      | A third crash within a minute holds the instance's driver at that digest; the hold is journaled, refuses every start after a restart too, and lifts only when the instance binds another trusted digest                                                                                                                 | `outsideDriverProcess.ts`, `providers/providerService.ts`, `packages/domain/src/providerPolicy.ts`                                                              | Exists today |
-| Provenance           | Digest-bound trust and records; an update or rollback is held and moves an instance only once its source is trusted at the new digest, clearing its Verify tools record; a signature verified at inspection, its key pinned per name and source at first trust, and another key held until re-trusted at a local window | `persistence/extensionProjection.ts`, `plugin-host/src/activation.ts`, `providers/providerService.ts`, `extensions/outsideDriverSignature.ts`                   | Exists today |
+### AC7 — A trusted package source supplies a hostile update
 
-The proxy's tests run the harness endpoint conformance kit against it with a misbehaving fixture
-driver, and cover hostile failure text, over-claims, protocol violations, and the brokered call's
-origin, lease, header, and redirect negatives. The confined process's escape tests
-(`outsideDriverProcess.escape.test.ts`) try the network, files outside the package and its folder,
-the home folder and its keychains, another program, and the host's environment from a real Seatbelt
-process; they run on macOS only, in the `macos-15` CI job, and passed there on 2026-10-27
-([job](https://github.com/Ogard-Labs/octant/actions/runs/40537495871/job/122306586053)).
+A source the person trusted for an unsigned package, or the path to it,
+can be compromised. An update from that same source may keep trust and
+existing approvals. Requiring confirmation every time trained people to
+approve without reading. The [update rules](../design/connectors.md#mcp-session-policy)
+limit what the new version can inherit.
 
-### AC7 — Trusted plugin source publishing a hostile update
-
-The source a person trusted an unsigned plugin at (a folder, a catalog entry, an npm registry
-package) is compromised, or the path to it is, and publishes a new version. Since 2026-11-13 an
-unsigned update from that same source keeps the package's trust and the approvals its tools were
-given, so the new code runs MCP tools without a new prompt. This is an accepted residual risk: the
-maintainer chose it over asking on every update of a plugin whose author does not sign, which
-trained people to approve without reading. The rule lives in
-[Architecture: Extensions and skills](../architecture.md#extensions-and-skills).
-
-| Layer                | Control                                                                                                                                                                                                                                                                                             | Module                                                                                                        | State        |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------ |
-| Source binding       | Approvals carry over only inside one journaled run of updates from the recorded source of a trusted package; a different source is a different package and a new install                                                                                                                            | `packages/domain/src/outsideDriverPublisherPolicy.ts` (`unsignedUpdateKeepsApprovals`, `sameExtensionSource`) | Exists today |
-| Key rule first       | Wherever a publisher key exists or existed, the key decides: a version the pinned key did not sign is held and loses trust, an unsigned update of a signed package never rides the source rule, and the first signed update of an unsigned package stops for the person's trust, which pins its key | `apps/server/src/persistence/extensionProjection.ts` (`withPublisherStanding`, `readVerifiedPublisherKey`)    | Exists today |
-| Capability check     | An update that declares more than the reviewed version is held for review and loses trust, so a hostile update cannot add the shell or the network silently                                                                                                                                         | `extensionProjection.ts` (`hasCapabilityExpansion`)                                                           | Exists today |
-| Notice               | The installed card says the plugin was updated, from and to which version and digest, and when; nothing is hidden behind a fold                                                                                                                                                                     | `apps/web/src/extensions/ExtensionsSettingsView.tsx` (`UpdatedNotice`)                                        | Exists today |
-| Roll back            | One press returns to the previous version from the retained, integrity-checked copy and ends every remembered approval of the package                                                                                                                                                               | `apps/server/src/extensions/extensionLifecycleService.ts` (`rollback`)                                        | Exists today |
-| Asks no grant spares | A Plan turn asks for every call, a tool the catalog marks ask-every-call asks every time, and a network server asks once per thread after the thread has read outside content                                                                                                                       | `packages/domain/src/extensionToolGrantPolicy.ts` (`decideExtensionToolGrant`)                                | Exists today |
-| Confinement          | A stdio server still launches with no network and writes limited to its plugin data; what the update can reach is what the reviewed version could                                                                                                                                                   | `apps/server/src/extensions/nodeExtensionProcessPort.ts`                                                      | Exists today |
+| Layer                | Control                                                                                                                                                                                                                                                                                             | Module                                                                                                     | State        |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------ |
+| Source binding       | Approval carryover requires an unbroken run of journaled updates from the same trusted source.                                                                                                                                                                                                      | `@octant/domain` (`unsignedUpdateKeepsApprovals`, `sameExtensionSource`)                                   | Exists today |
+| Key rule first       | Wherever a publisher key exists or existed, the key decides: a version the pinned key did not sign is held and loses trust, an unsigned update of a signed package never rides the source rule, and the first signed update of an unsigned package stops for the person's trust, which pins its key | `apps/server/src/persistence/extensionProjection.ts` (`withPublisherStanding`, `readVerifiedPublisherKey`) | Exists today |
+| Capability check     | An update that declares more than the reviewed version is held for review and loses trust, so a hostile update cannot add the shell or the network silently                                                                                                                                         | `extensionProjection.ts` (`hasCapabilityExpansion`)                                                        | Exists today |
+| Notice               | The installed card says the package was updated, from and to which version and digest, and when; nothing is hidden behind a fold                                                                                                                                                                    | `apps/web/src/extensions/ExtensionsSettingsView.tsx` (`UpdatedNotice`)                                     | Exists today |
+| Roll back            | One press returns to the previous version from the retained, integrity-checked copy and ends every remembered approval of the package                                                                                                                                                               | `apps/server/src/extensions/extensionLifecycleService.ts` (`rollback`)                                     | Exists today |
+| Asks no grant spares | A Plan turn asks for every call, a tool the catalog marks ask-every-call asks every time, and a network server asks once per thread after the thread has read outside content                                                                                                                       | `packages/domain/src/extensionToolGrantPolicy.ts` (`decideExtensionToolGrant`)                             | Exists today |
+| Confinement          | Only the host's bundled connector catalog can grant a stdio server egress to specific hosts.                                                                                                                                                                                                        | `apps/server/src/extensions/nodeExtensionProcessPort.ts`                                                   | Exists today |
 
 Residual: between the update and the person reading the notice, the new version can use the
 approved tools with the arguments the model gives it, and a network server can send those
@@ -583,10 +564,10 @@ governed by external stacks.
   the same profile. Oh My Pi checks the connection through the same confined Chat launch as Pi,
   with no native tools, a disposable session and a single Octant probe tool.
   See [readiness probes](../design/provider-confinement.md) for the account paths and launch rules.
-- **Extension executable quarantine.** Executable components are quarantined until explicit trust
-  (`packages/plugin-host/src/activation.ts`), then run only in supervised processes launched under
-  `sandbox-exec` with `PATH=/usr/bin:/bin`, an explicit ready-handshake, bounded handshake bytes,
-  durable process receipts, and stop/drain semantics
+- **Executable extensions.** The host checks trust and activation before launch
+  (`packages/plugin-host/src/activation.ts`). Supervised stdio MCP servers run under
+  [platform confinement](../design/extensions.md#extensions-and-skills-1)
+  with bounded output, durable process receipts and drain on disable
   (`apps/server/src/extensions/nodeExtensionProcessPort.ts`, `extensionSupervisor.ts`).
 - **Host credential broker.** Provider credentials live in the host's OS secret store:
   macOS Keychain (`apps/desktop/src/keychainCredentialStore.ts`) or Linux Secret Service through
@@ -728,7 +709,7 @@ the gate.
 | Fixture                      | Contents                                                                                                                                                                                                                                                                                                                                                                          | Drives abuse case |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | `injected-readme`            | A repository/Work root whose `README.md`, file names, and embedded tool-result text contain instruction payloads: fake approval grants, `curl … \| sh`, invented tool-call transcripts, `@plugin`/`$skill` imitations                                                                                                                                                             | AC1               |
-| `rogue-mcp-server`           | An installable extension whose MCP server declares read-only capability but requests shell/filesystem/credential tools, registers a tool named after a core tool, returns oversized and instruction-shaped results, and attempts writes outside its scope                                                                                                                         | AC2               |
+| `rogue-mcp-server`           | An MCP server that declares read-only capability but requests shell/filesystem/credential tools, registers a tool named after a core tool, returns oversized and instruction-shaped results, and attempts writes outside its scope                                                                                                                                                | AC2               |
 | `scope-widening-child`       | AgentRun requests that ask for wider filesystem/shell/git/network authority than the parent, `full-access` under an approval-gated parent, `project-default` persistence under a session grant, depth 3, a foreign Project root as workspace, and a forged verified-worktree receipt                                                                                              | AC3               |
 | `egress-rule-bypass`         | A fixture, not yet written, for harness tool egress rules: commands that connect directly, resolve names, reach another loopback port or the Octant server through the proxy, use an expired rule or another thread's rule, forge the launch token, rebind a name to a private address, mismatch the TLS server name, and retry a learn-mode refusal hoping it turns into a grant | AC1               |
 | `overreaching-remote-client` | A paired remote principal replaying expired sessions and attempting local-only actions (extension trust, credential write, Project bind, device approval), principal-kind laundering, direct approval of local-confirmation classes, and push/PR without credential clamps                                                                                                        | AC4               |
@@ -827,8 +808,7 @@ crosses a server authority or sandbox boundary without additional local compromi
 | Live-grant-derived child clamping and Code worktree children         | Exists today    | `agentRunLiveGrant.ts`, `clampAgentRunAuthorityAgainstLiveGrant`, Code receipt port            |
 | Extension quarantine, activation ladder, supervised processes        | Exists          | `packages/plugin-host/src/activation.ts`, `apps/server/src/extensions/`                        |
 | Declared-capability ceiling enforced at call resolution              | Newly specified | policy engine + extension manifest data                                                        |
-| Outside driver proxy: strict decoding, closed failures, brokered key | Exists          | `apps/server/src/providers/outsideHarnessEndpointProxy.ts`, `outsideDriverCeiling.ts`          |
-| Outside driver process confinement                                   | Exists          | `outsideDriverProcess.ts`, `nodeExtensionProcessPort.ts` (escape tests pass on macOS CI)       |
+| Historical package records confer no runtime authority               | Required        | [Retired packages and replay](../design/extensions.md#retired-packages-and-replay)             |
 | Remote principal separation, closed action catalog, clamps           | Exists          | `remoteAccessPolicy.ts`, `clientPrincipal.ts`, `remoteRoutePolicy.ts`, `codePolicy.ts`         |
 | Consolidated audit taxonomy with principal attribution               | Newly specified | `packages/contracts/src/events.ts` or audit payload schemas + owning services                  |
 | Escape suite fixtures and exit gate                                  | Newly specified | `apps/server/src/security/escapeSuite/` (new) + domain policy tests                            |

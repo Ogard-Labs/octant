@@ -1,7 +1,6 @@
 import type { EventActor } from "@octant/contracts";
 import { createHash } from "node:crypto";
 import {
-  MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH,
   type ExtensionPackageReviewComponent,
   type ExtensionPackageReviewDebugAdapter,
   type ExtensionPackageReviewLanguageServer,
@@ -9,7 +8,6 @@ import {
   decodeExtensionPackageReviewLanguageServer,
   ExtensionCommand,
   ExtensionCommandResult,
-  ExtensionCatalogEntry,
   ExtensionEffectiveSnapshot,
   ExtensionEffectiveStateQuery,
   ExtensionSnapshot,
@@ -21,12 +19,10 @@ import {
   type ResolvedExtensionPackage,
 } from "./packageInspector";
 import { AgentPluginIngestionError } from "./agentPluginIngestion";
-import { CodexPluginIngestionError } from "./codexPluginIngestion";
 import {
   ExtensionLifecycleServiceError,
   type ExtensionLifecycleService,
 } from "./extensionLifecycleService";
-import { MarketplaceFetchesDisabledError } from "./marketplaceHttps";
 import type { ExtensionDebugAdapterDeclaration } from "@octant/contracts/extensions";
 import {
   DebugAdapterPackageRefusedError,
@@ -36,17 +32,7 @@ import {
   LanguageServerPackageRefusedError,
   languageServerPackageRefusalMessage,
 } from "./languageServerPackage";
-import {
-  OutsideProviderDriverRefusedError,
-  outsideProviderDriverRefusalMessage,
-} from "./outsideProviderDriverPackage";
 import { StandaloneSkillService } from "./standaloneSkillService";
-import {
-  npmSourceRefusalCategory,
-  npmSourceRefusalMessage,
-  type NpmPackageSourcePort,
-} from "./npmPackageSource";
-import { compareNpmVersions } from "./npmVersionRange";
 import type { BundledPluginSwitchStore } from "./bundledPluginSwitchStore";
 
 export interface ExtensionPackageResolverPort {
@@ -54,18 +40,6 @@ export interface ExtensionPackageResolverPort {
     command: Extract<ExtensionCommand, { readonly kind: "inspect-package" }>,
     signal?: AbortSignal,
   ): Promise<ResolvedExtensionPackage>;
-  searchCatalog?(
-    command: Extract<ExtensionCommand, { readonly kind: "search-catalog" }>,
-    signal?: AbortSignal,
-  ):
-    | {
-        readonly entries: ReadonlyArray<ExtensionCatalogEntry>;
-        readonly nextCursor?: string;
-      }
-    | Promise<{
-        readonly entries: ReadonlyArray<ExtensionCatalogEntry>;
-        readonly nextCursor?: string;
-      }>;
 }
 
 export interface ExtensionActivationServicePort {
@@ -80,7 +54,6 @@ export class ExtensionApiService {
   readonly #resolver: ExtensionPackageResolverPort;
   readonly #skills: StandaloneSkillService | undefined;
   readonly #activation: ExtensionActivationServicePort | undefined;
-  readonly #npm: NpmPackageSourcePort | undefined;
   readonly #bundledPlugins:
     | Pick<BundledPluginSwitchStore, "holds" | "packageStates" | "setDesired">
     | undefined;
@@ -102,8 +75,6 @@ export class ExtensionApiService {
     readonly resolver: ExtensionPackageResolverPort;
     readonly skills?: StandaloneSkillService;
     readonly activation?: ExtensionActivationServicePort;
-    /** Looks packages up on an npm registry; without it the npm commands are unavailable. */
-    readonly npmSource?: NpmPackageSourcePort;
     /**
      * The switches of the plugins built into Octant. Each appears in the
      * snapshot as an installed, trusted package whose only command is
@@ -130,7 +101,6 @@ export class ExtensionApiService {
     this.#resolver = options.resolver;
     this.#skills = options.skills;
     this.#activation = options.activation;
-    this.#npm = options.npmSource;
     this.#bundledPlugins = options.bundledPlugins;
     this.#onStateChanged = options.onStateChanged;
     this.#userAddedMcpServers = options.userAddedMcpServers;
@@ -165,7 +135,7 @@ export class ExtensionApiService {
   /**
    * A plugin built into Octant has one command: its switch. Everything else
    * that names one (install, update, rollback, uninstall, trust, a component
-   * switch, an npm check) is refused before it reaches the installed-package
+   * switch) is refused before it reaches the installed-package
    * lifecycle, which assumes package files on disk.
    */
   #bundledPluginCommand(
@@ -174,12 +144,7 @@ export class ExtensionApiService {
   ): ExtensionCommandResult | undefined {
     const bundled = this.#bundledPlugins;
     if (bundled === undefined) return undefined;
-    const target =
-      "extensionId" in command
-        ? String(command.extensionId)
-        : command.kind === "resolve-npm-package" && command.updateOf !== undefined
-          ? String(command.updateOf)
-          : undefined;
+    const target = "extensionId" in command ? String(command.extensionId) : undefined;
     if (target === undefined || !bundled.holds(target)) return undefined;
     if (command.kind !== "set-plugin-desired") {
       return failure("invalid", "A plugin built into Octant can only be switched on or off.");
@@ -240,15 +205,6 @@ export class ExtensionApiService {
       const bundled = this.#bundledPluginCommand(command, actor);
       if (bundled !== undefined) return bundled;
       switch (command.kind) {
-        case "search-catalog": {
-          if (this.#resolver.searchCatalog === undefined) return unsupportedCommand();
-          const result = await this.#resolver.searchCatalog(command, signal);
-          return {
-            kind: "catalog-search-results",
-            entries: result.entries,
-            ...(result.nextCursor === undefined ? {} : { nextCursor: result.nextCursor }),
-          };
-        }
         case "inspect-package": {
           const inspection = await this.#inspect(command, signal);
           return {
@@ -266,80 +222,6 @@ export class ExtensionApiService {
           );
           return { kind: "package-preview", preview: previewFor(inspection) };
         }
-        case "resolve-npm-package": {
-          if (this.#npm === undefined) return unsupportedCommand();
-          // An update looks in the registry its package was installed from,
-          // not the one the npm settings name now, so it cannot fetch another
-          // registry's package of the same name.
-          const target =
-            command.updateOf === undefined
-              ? undefined
-              : this.#lifecycle
-                  .snapshot()
-                  .packages.find((candidate) => candidate.extensionId === command.updateOf);
-          if (command.updateOf !== undefined) {
-            if (target?.npm === undefined) {
-              return failure("invalid", "This package did not come from an npm registry.");
-            }
-            if (target.npm.packageName !== command.packageName.trim()) {
-              return failure("invalid", "That is not the package this plugin came from.");
-            }
-          }
-          const resolution = await this.#npm.resolve(
-            {
-              packageName: command.packageName,
-              ...(command.range === undefined ? {} : { range: command.range }),
-              ...(target?.npm === undefined ? {} : { registry: target.npm.registry }),
-            },
-            signal,
-          );
-          if (resolution.status === "refused") {
-            return failure(
-              npmSourceRefusalCategory(resolution.reason),
-              npmSourceRefusalMessage(resolution),
-            );
-          }
-          const inspection = this.#inspectResolved(resolution.resolved);
-          if (
-            command.updateOf !== undefined &&
-            inspection.manifest.extensionId !== command.updateOf
-          ) {
-            return failure(
-              "invalid",
-              "That version is a different package from the one installed.",
-            );
-          }
-          return { kind: "package-inspected", preview: previewFor(inspection) };
-        }
-        case "check-npm-update": {
-          if (this.#npm === undefined) return unsupportedCommand();
-          const installed = this.#lifecycle
-            .snapshot()
-            .packages.find((candidate) => candidate.extensionId === command.extensionId);
-          if (installed?.npm === undefined) {
-            return failure("invalid", "This package did not come from an npm registry.");
-          }
-          const latest = await this.#npm.latest(
-            { packageName: installed.npm.packageName, registry: installed.npm.registry },
-            signal,
-          );
-          if (latest.status === "refused") {
-            return failure(
-              npmSourceRefusalCategory(latest.reason),
-              npmSourceRefusalMessage(latest),
-            );
-          }
-          return {
-            kind: "npm-update-checked",
-            extensionId: command.extensionId,
-            // The plugin's own version is whatever its author wrote; the npm
-            // release it was installed from is what `latest` is compared with.
-            installedVersion: installed.npm.version,
-            ...(compareNpmVersions(latest.version, installed.npm.version) > 0
-              ? { available: latest.version as never }
-              : {}),
-          };
-        }
         case "install-package": {
           const inspection = this.#inspections.get(commandKey(command));
           if (inspection === undefined) return inspectionRequired();
@@ -347,15 +229,6 @@ export class ExtensionApiService {
             // Switching on at install always trusts first; without trust there
             // is nothing to enable.
             if (command.trust !== true) return failure("invalid", lifecycleMessage("invalid"));
-          }
-          if (
-            command.enable === true &&
-            inspection.manifest.components.some((component) => component.kind === "provider-driver")
-          ) {
-            // A provider driver is admitted by its own flow, which names the
-            // step that stopped it.
-            const admitted = await this.#lifecycle.admitOutsideDriver(inspection, actor);
-            return await this.#stateUpdated(admitted.snapshot, command, admitted.stoppedAt);
           }
           return await this.#stateUpdated(
             await this.#lifecycle.install(
@@ -445,11 +318,6 @@ export class ExtensionApiService {
                 : { expectedCatalogEpoch: command.expectedCatalogEpoch }),
             }),
           };
-        case "search-skills":
-        case "preview-skill":
-        case "install-skill":
-        case "update-skill":
-        case "remove-skill":
         case "reconcile-skills":
         case "review-skill":
         case "trust-skill-source":
@@ -457,7 +325,7 @@ export class ExtensionApiService {
         case "select-skill-collision":
           if (this.#skills === undefined) return unavailableSkills();
           {
-            const result = await this.#skills.execute(command, signal);
+            const result = await this.#skills.execute(command);
             return result.kind === "extension-state-updated"
               ? await this.#stateUpdated(result.snapshot, command)
               : result;
@@ -467,23 +335,13 @@ export class ExtensionApiService {
       if (isAbortError(error)) {
         return failure("interrupted", "Extension inspection was interrupted.");
       }
-      if (error instanceof MarketplaceFetchesDisabledError) {
-        return failure("blocked", error.message);
-      }
       if (error instanceof DebugAdapterPackageRefusedError) {
         return failure("invalid", debugAdapterPackageRefusalMessage(error.reason));
       }
       if (error instanceof LanguageServerPackageRefusedError) {
         return failure("invalid", languageServerPackageRefusalMessage(error.reason));
       }
-      if (error instanceof OutsideProviderDriverRefusedError) {
-        return failure("invalid", outsideProviderDriverRefusalMessage(error.reason));
-      }
-      if (
-        error instanceof ExtensionInspectionError ||
-        error instanceof CodexPluginIngestionError ||
-        error instanceof AgentPluginIngestionError
-      ) {
+      if (error instanceof ExtensionInspectionError || error instanceof AgentPluginIngestionError) {
         return failure("invalid", "Package inspection failed.");
       }
       if (error instanceof ExtensionLifecycleServiceError) {
@@ -521,7 +379,6 @@ export class ExtensionApiService {
   async #stateUpdated(
     snapshot: ExtensionSnapshot,
     command: ExtensionCommand,
-    stoppedAt?: "trust" | "enable",
   ): Promise<ExtensionCommandResult> {
     if (this.#onStateChanged !== undefined) {
       await this.#onStateChanged(snapshot, command);
@@ -529,7 +386,6 @@ export class ExtensionApiService {
     return {
       kind: "extension-state-updated",
       snapshot: this.#markAddedInSettings(this.#withBundledPlugins(snapshot)),
-      ...(stoppedAt === undefined ? {} : { stoppedAt }),
     };
   }
 }
@@ -587,10 +443,6 @@ function previewFor(inspection: InspectedExtensionPackage) {
       compatibility: manifest.compatibility,
       declaredCapabilities: manifest.declaredCapabilities,
       components: manifest.components.map((component) => {
-        const instructions =
-          component.kind === "skill-instructions"
-            ? previewComponentInstructions(inspection, component.id)
-            : undefined;
         const languageServer =
           component.languageServer === undefined
             ? undefined
@@ -604,37 +456,13 @@ function previewFor(inspection: InspectedExtensionPackage) {
           kind: component.kind,
           displayName: component.displayName,
           declaredCapabilities: component.declaredCapabilities,
-          ...(instructions === undefined ? {} : { instructions }),
           ...(languageServer === undefined ? {} : { languageServer }),
           ...(debugAdapter === undefined ? {} : { debugAdapter }),
-          ...(component.homeWidget === undefined ? {} : { homeWidget: component.homeWidget }),
         } satisfies ExtensionPackageReviewComponent;
       }),
     },
     diagnostics: inspection.diagnostics ?? [],
   };
-}
-
-function previewComponentInstructions(
-  inspection: InspectedExtensionPackage,
-  componentId: string,
-): string {
-  const reference = inspection.contentReferences[componentId];
-  const file =
-    reference === undefined
-      ? undefined
-      : inspection.files.find((candidate) => candidate.path === reference);
-  if (file === undefined) throw new Error("Skill instructions are unavailable for review.");
-  let instructions: string;
-  try {
-    instructions = new TextDecoder("utf-8", { fatal: true }).decode(file.content).trim();
-  } catch {
-    throw new Error("Skill instructions are unavailable for review.");
-  }
-  if (instructions === "" || instructions.length > MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH) {
-    throw new Error("Skill instructions are unavailable for review.");
-  }
-  return instructions;
 }
 
 /**

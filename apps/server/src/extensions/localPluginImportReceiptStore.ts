@@ -38,7 +38,7 @@ export class LocalPluginImportReceiptStore {
   }): Readonly<{ receiptId: string; expiresAt: number }> {
     this.#prune(input.now);
     if (this.#receipts.size >= this.#maxReceipts) {
-      throw new Error("Local plugin import receipt capacity is unavailable.");
+      throw new Error("Local package import receipt capacity is unavailable.");
     }
     const receiptId = this.#uniqueReceiptId();
     const expiresAt = input.now + this.#ttlMs;
@@ -86,6 +86,6 @@ export class LocalPluginImportReceiptStore {
         return receiptId;
       }
     }
-    throw new Error("Local plugin import receipt could not be generated.");
+    throw new Error("Local package import receipt could not be generated.");
   }
 }

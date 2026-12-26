@@ -13,7 +13,8 @@ import {
 import { dirname, isAbsolute, join, relative, win32 } from "node:path";
 import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import { approvedWindowsMcpHostDirectories } from "./agentPluginMcpRuntime";
-import type { ExtensionProcessSandbox, OutsideDriverRuntime } from "./extensionSupervisor";
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
+import type { ExtensionProcessSandbox } from "./extensionSupervisor";
 import type { InspectedExtensionPackage } from "./packageInspector";
 import { calculateExtensionPackageDigest, type ExtensionArchiveEntry } from "./packageInspector";
 
@@ -72,28 +73,16 @@ export class ExtensionPackageStore {
   readonly #quarantine: string;
   readonly #metadata: string;
   readonly #pluginData: string;
-  readonly #canvasExportWorkerEntryPoint: string | undefined;
-  readonly #cloudMachineWorkerEntryPoint: string | undefined;
-  readonly #mediaToolWorkerEntryPoint: string | undefined;
-  readonly #outsideDriverRuntime: OutsideDriverRuntime | undefined;
+  readonly #hostRuntimePath: string | undefined;
 
   constructor(options: {
     readonly dataDirectory: string;
     readonly uuid: () => string;
-    /**
-     * The runtime an outside provider driver's entry runs on: the one that
-     * runs this server. Without one, no driver launch is authorized.
-     */
-    readonly outsideDriverRuntime?: OutsideDriverRuntime;
-    readonly canvasExportWorkerEntryPoint?: string;
-    readonly cloudMachineWorkerEntryPoint?: string;
-    readonly mediaToolWorkerEntryPoint?: string;
+    /** The host's own JS executable is also an approved stdio command on Windows. */
+    readonly hostRuntimePath?: string | undefined;
   }) {
     this.#uuid = options.uuid;
-    this.#canvasExportWorkerEntryPoint = options.canvasExportWorkerEntryPoint;
-    this.#cloudMachineWorkerEntryPoint = options.cloudMachineWorkerEntryPoint;
-    this.#mediaToolWorkerEntryPoint = options.mediaToolWorkerEntryPoint;
-    this.#outsideDriverRuntime = options.outsideDriverRuntime;
+    this.#hostRuntimePath = options.hostRuntimePath;
     this.#root = join(options.dataDirectory, "extensions");
     this.#staging = join(this.#root, "staging");
     this.#versions = join(this.#root, "versions");
@@ -278,48 +267,6 @@ export class ExtensionPackageStore {
     }
   }
 
-  /**
-   * An outside provider driver's package root and its one entry module, only
-   * after the whole stored version is verified against its digest. Undefined
-   * unless the component is a provider driver whose entry exists and is not
-   * executable, which is the only launch `authorizeRuntimeLaunch` admits.
-   */
-  async verifiedDriverEntry(
-    target: ExtensionVersionReference,
-    componentId: string,
-  ): Promise<{ readonly packageRoot: string; readonly entryPoint: string } | undefined> {
-    return this.verifiedModuleEntry(target, componentId, "provider-driver");
-  }
-
-  async verifiedModuleEntry(
-    target: ExtensionVersionReference,
-    componentId: string,
-    kind: "provider-driver" | "canvas-export-target" | "cloud-machine-target" | "media-tool",
-  ): Promise<{ readonly packageRoot: string; readonly entryPoint: string } | undefined> {
-    try {
-      validateTarget(target);
-      if (!(await this.verifyVersion(target))) return undefined;
-      const directory = this.#versionPath(target);
-      const receipt = await readReceipt(directory);
-      const component = receipt.manifest.components.find(
-        (candidate) => candidate.id === componentId,
-      );
-      const relativeEntryPoint = receipt.entryPoints[componentId];
-      const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
-      if (
-        component?.kind !== kind ||
-        relativeEntryPoint === undefined ||
-        entry?.executable !== false
-      ) {
-        return undefined;
-      }
-      const packageRoot = join(directory, "content");
-      return { packageRoot, entryPoint: safeContentPath(packageRoot, relativeEntryPoint) };
-    } catch {
-      return undefined;
-    }
-  }
-
   contentRoot(target: ExtensionVersionReference): string {
     validateTarget(target);
     return join(this.#versionPath(target), "content");
@@ -408,98 +355,7 @@ export class ExtensionPackageStore {
       const component = receipt.manifest.components.find(
         (candidate) => candidate.id === input.componentId,
       );
-      if (component?.kind === "canvas-export-target") {
-        const runtime = this.#outsideDriverRuntime;
-        const worker = this.#canvasExportWorkerEntryPoint;
-        if (relativeEntryPoint === undefined || runtime === undefined || worker === undefined)
-          return false;
-        const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
-        const expectedEntryPoint = safeContentPath(contentRoot, relativeEntryPoint);
-        return (
-          entry?.executable === false &&
-          input.entryPoint === expectedEntryPoint &&
-          input.command === runtime.path &&
-          input.args?.length === 2 &&
-          input.args[0] === worker &&
-          input.args[1] === expectedEntryPoint &&
-          input.cwd === contentRoot &&
-          input.sandbox?.kind === "canvas-export" &&
-          input.sandbox.runtime === runtime.kind &&
-          input.sandbox.packageRoot === contentRoot &&
-          input.sandbox.workerEntryPoint === worker
-        );
-      }
-      if (component?.kind === "cloud-machine-target") {
-        const runtime = this.#outsideDriverRuntime;
-        const worker = this.#cloudMachineWorkerEntryPoint;
-        if (relativeEntryPoint === undefined || runtime === undefined || worker === undefined) {
-          return false;
-        }
-        const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
-        const expectedEntryPoint = safeContentPath(contentRoot, relativeEntryPoint);
-        return (
-          entry?.executable === false &&
-          input.entryPoint === expectedEntryPoint &&
-          input.command === runtime.path &&
-          input.args?.length === 2 &&
-          input.args[0] === worker &&
-          input.args[1] === expectedEntryPoint &&
-          input.cwd === contentRoot &&
-          input.sandbox?.kind === "cloud-machine" &&
-          input.sandbox.runtime === runtime.kind &&
-          input.sandbox.packageRoot === contentRoot &&
-          input.sandbox.workerEntryPoint === worker
-        );
-      }
-      if (component?.kind === "media-tool") {
-        const runtime = this.#outsideDriverRuntime;
-        const worker = this.#mediaToolWorkerEntryPoint;
-        if (relativeEntryPoint === undefined || runtime === undefined || worker === undefined) {
-          return false;
-        }
-        const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
-        const expectedEntryPoint = safeContentPath(contentRoot, relativeEntryPoint);
-        return (
-          entry?.executable === false &&
-          input.entryPoint === expectedEntryPoint &&
-          input.command === runtime.path &&
-          input.args?.length === 2 &&
-          input.args[0] === worker &&
-          input.args[1] === expectedEntryPoint &&
-          input.cwd === contentRoot &&
-          input.sandbox?.kind === "media-tool" &&
-          input.sandbox.runtime === runtime.kind &&
-          input.sandbox.packageRoot === contentRoot &&
-          input.sandbox.workerEntryPoint === worker
-        );
-      }
-      if (component?.kind === "provider-driver") {
-        // A stored provider driver is an outside driver: the package ships no
-        // executable, so the host's own runtime runs its one entry module, in
-        // the package root, with nothing else on the command line, and only
-        // under the driver profile bound to that root: the same entry launched
-        // with no sandbox, or the MCP server's, would run unconfined or with
-        // network, on Linux as well.
-        // The launch names its runtime too, because the process port sets
-        // that runtime's environment: it must be the host's own.
-        const runtime = this.#outsideDriverRuntime;
-        if (relativeEntryPoint === undefined || runtime === undefined) {
-          return false;
-        }
-        const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
-        const expectedEntryPoint = safeContentPath(contentRoot, relativeEntryPoint);
-        return (
-          entry?.executable === false &&
-          input.entryPoint === expectedEntryPoint &&
-          input.command === runtime.path &&
-          input.args?.length === 1 &&
-          input.args[0] === expectedEntryPoint &&
-          input.cwd === contentRoot &&
-          input.sandbox?.kind === "outside-driver" &&
-          input.sandbox.runtime === runtime.kind &&
-          input.sandbox.packageRoot === contentRoot
-        );
-      }
+      if (!component || isRetiredStoredComponent(component)) return false;
       if (relativeEntryPoint !== undefined) {
         const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
         if (entry?.executable !== true) return false;
@@ -514,7 +370,7 @@ export class ExtensionPackageStore {
       if (configurationReference === undefined) return false;
       if (
         input.entryPoint === safeContentPath(contentRoot, configurationReference) &&
-        isApprovedHostExecutable(input.command, this.#outsideDriverRuntime)
+        isApprovedHostExecutable(input.command, this.#hostRuntimePath)
       ) {
         return cwdAllowed;
       }
@@ -920,17 +776,14 @@ function opaqueVersionId(extensionId: string, packageId: string, version: string
   return `${extensionId.slice(0, 8)}:${packageId.slice(0, 8)}:${version.slice(0, 24)}`;
 }
 
-function isApprovedHostExecutable(
-  command: string,
-  outsideDriverRuntime: OutsideDriverRuntime | undefined,
-): boolean {
+function isApprovedHostExecutable(command: string, hostRuntimePath: string | undefined): boolean {
   if (isAbsolute(command) && APPROVED_HOST_EXECUTABLE_DIRECTORIES.has(dirname(command))) {
     return true;
   }
   const windowsCommand = windowsNativePath(command);
   if (windowsCommand === undefined || !/\.exe$/iu.test(windowsCommand)) return false;
-  if (outsideDriverRuntime !== undefined) {
-    const runtimePath = windowsNativePath(outsideDriverRuntime.path);
+  if (hostRuntimePath !== undefined) {
+    const runtimePath = windowsNativePath(hostRuntimePath);
     if (runtimePath !== undefined && windowsCommand.toLowerCase() === runtimePath.toLowerCase()) {
       return true;
     }

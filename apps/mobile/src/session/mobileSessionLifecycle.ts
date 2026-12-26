@@ -1,5 +1,6 @@
 import {
   forgetHostCredential,
+  type KeptComputerConnections,
   type RemoteDeviceKeyStore,
   type RemoteSessionBridge,
   type RemotePairingApproval,
@@ -15,9 +16,12 @@ import type { MobileHostSessionHub } from "./MobileHostSessionHub";
 export function disconnectLiveMobileSession(input: {
   readonly bridge: Pick<RemoteSessionBridge, "disconnect">;
   readonly hub: Pick<MobileHostSessionHub, "disconnectAll">;
+  /** Kept open for a next request, which a locked phone does not make. */
+  readonly connections: Pick<KeptComputerConnections, "stop">;
 }): void {
   input.hub.disconnectAll();
   input.bridge.disconnect();
+  input.connections.stop();
 }
 
 export async function refreshLiveMobileSession(input: {

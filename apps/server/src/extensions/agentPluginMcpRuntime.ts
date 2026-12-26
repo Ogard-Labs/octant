@@ -250,11 +250,10 @@ export function approvedWindowsMcpHostDirectories(
  * Never inherits ambient host secrets, provider keys, or user profile paths;
  * points TEMP, TMP, HOME, and USERPROFILE exclusively into granted directories.
  */
-export function buildWindowsExtensionBaseEnvironment(input: {
+function buildWindowsExtensionBaseEnvironment(input: {
   readonly temporaryDirectory: string;
   readonly homeDirectory?: string;
   readonly hostEnvironment?: Readonly<Record<string, string | undefined>>;
-  readonly electronRunAsNode?: boolean;
 }): Readonly<Record<string, string>> {
   const temporary = windowsNativePath(input.temporaryDirectory);
   if (temporary === undefined) {
@@ -280,7 +279,6 @@ export function buildWindowsExtensionBaseEnvironment(input: {
     TMP: temporary,
     HOME: home,
     USERPROFILE: home,
-    ...(input.electronRunAsNode === true ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
   };
 }
 

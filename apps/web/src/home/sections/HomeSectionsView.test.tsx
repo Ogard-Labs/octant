@@ -14,7 +14,6 @@ import {
 import type { HomeCustomWidget } from "@octant/contracts/home-widgets";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { homeSectionColumn, homeSectionsOf } from "@octant/domain/home-sections";
-import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -36,7 +35,6 @@ import { PlanUsageProvider } from "../../usage/PlanUsageContext";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { RailAccount } from "../../shell/SidebarProfile";
 import { canvasFixture } from "../../canvas/test-fixtures";
-import { PluginHomeWidgetsContext } from "../../theme/pluginGrounds";
 import { HomeSectionsView } from "./HomeSectionsView";
 import {
   PullRequestActionsContext,
@@ -1104,19 +1102,15 @@ describe("Home's numbers", () => {
     expect(ok?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("65%");
   });
 
-  /** A plugin's widget that draws the day by hour; Octant's own strip says it as one line. */
-  const TURNS_CHART: HomeWidget = {
-    id: "plugin:20000000-0000-4000-8000-000000000098:turns",
-    displayName: "Turns by hour",
-    section: "plugins",
-    pluginName: "Charts plugin",
-    declaration: {
-      glyph: "chart",
-      sizes: ["wide"],
-      defaultSize: "wide",
-      read: "turns-by-hour",
-      view: { piece: "chart", series: "turns" },
-    },
+  const TURNS_CHART: HomeCustomWidget = {
+    id: "custom:turns",
+    kind: "read",
+    title: "Turns by hour",
+    icon: "chart",
+    sizes: ["wide"],
+    defaultSize: "wide",
+    read: "turns-by-hour",
+    view: { piece: "chart", series: "turns" },
   };
 
   it("draws today's turns in the person's own hours for a widget that asks for a chart", async () => {
@@ -1128,11 +1122,9 @@ describe("Home's numbers", () => {
         { at: todayAt(14, 5), stopReason: "end-of-turn" },
       ]),
     );
-    render(
-      <PluginHomeWidgetsContext.Provider value={{ status: "read", widgets: [TURNS_CHART] }}>
-        {sectionsView([TURNS_CHART.id], homeSources({ turns: { client: { diagnostics } } }))}
-      </PluginHomeWidgetsContext.Provider>,
-    );
+    renderSections([TURNS_CHART.id], homeSources({ turns: { client: { diagnostics } } }), {
+      customWidgets: [TURNS_CHART],
+    });
 
     const chart = await screen.findByRole("region", { name: /^Turns by hour/ });
     const table = within(chart).getByRole("table", { name: "Turns today by hour" });

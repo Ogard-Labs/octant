@@ -5,7 +5,7 @@ import type {
   ExtensionDiagnostic,
   ExtensionPackageManifest,
 } from "@octant/contracts/extensions";
-import { refusedThemeContribution } from "@octant/plugin-host/themes";
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import {
   decodeExtensionContentDigest,
   decodeExtensionPackageManifest,
@@ -135,14 +135,8 @@ export function inspectExtensionPackage(
     fail("manifest-invalid", "Package manifest is invalid.");
   }
 
-  // A theme is data the renderer paints with, so one that would be refused
-  // at listing is refused here, whole, before anything is stored.
-  const refusedTheme = refusedThemeContribution(manifest);
-  if (refusedTheme !== undefined) {
-    fail(
-      "theme-invalid",
-      `Theme ${refusedTheme.componentId} does not meet the theme schema: ${refusedTheme.errors.slice(0, 3).join("; ")}.`,
-    );
+  if (manifest.components.some(isRetiredStoredComponent)) {
+    fail("unsupported-component", "This package contains a component Octant no longer supports.");
   }
 
   validateProvenanceAndLicense(manifest);
@@ -222,14 +216,7 @@ export function inspectExtensionPackage(
       }
       const entryPoint = normalizeArchivePath(rawEntryPoint, limits.maximumPathBytes);
       const entry = filesByPath.get(entryPoint);
-      // A provider driver's entry is a module the host loads on its own
-      // runtime, never a program of the package's own, so it must not be one.
-      const runsAsModule =
-        component.kind === "provider-driver" ||
-        component.kind === "canvas-export-target" ||
-        component.kind === "cloud-machine-target" ||
-        component.kind === "media-tool";
-      if (entry === undefined || (entry.executable === true) === runsAsModule) {
+      if (entry?.executable !== true) {
         fail("entry-point-missing", "Declared package entry point is unavailable.");
       }
       declaredEntryPoints.add(entryPoint);

@@ -7,7 +7,7 @@ import {
   type ThemeCommandResult,
   type ThemeSettings,
 } from "@octant/contracts";
-import { THEME_PRESETS, type ThemePreset } from "@octant/theme";
+import { THEME_PRESETS } from "@octant/theme";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
 import type {
   PlatformThemeHostPort,
@@ -46,7 +46,6 @@ export interface ThemeAgentToolDeps {
   readonly readStrict?: () => boolean;
   readonly bootstrap: () => ThemeBootstrap;
   readonly execute: (command: ThemeCommand) => ThemeCommandResult;
-  readonly contributedThemes?: () => ReadonlyArray<ThemePreset>;
   readonly askConfirm?: (
     summary: string,
     signal?: AbortSignal,
@@ -61,19 +60,11 @@ export function createThemeHostPort(deps: ThemeAgentToolDeps): PlatformThemeHost
   return {
     read: () => {
       const boot = deps.bootstrap();
-      const contributed = deps.contributedThemes?.() ?? [];
-      const available = [
-        ...THEME_PRESETS.map((theme) => ({
-          id: theme.id,
-          name: theme.displayName,
-          source: "built-in" as const,
-        })),
-        ...contributed.map((theme) => ({
-          id: theme.id,
-          name: theme.displayName,
-          source: "plugin" as const,
-        })),
-      ];
+      const available = THEME_PRESETS.map((theme) => ({
+        id: theme.id,
+        name: theme.displayName,
+        source: "built-in" as const,
+      }));
       return {
         status: "read",
         active: boot.settings,
@@ -116,8 +107,7 @@ export function createThemeHostPort(deps: ThemeAgentToolDeps): PlatformThemeHost
             message: "themeId is invalid.",
           };
         }
-        const allPresets = [...THEME_PRESETS, ...(deps.contributedThemes?.() ?? [])];
-        const matchedPreset = allPresets.find(
+        const matchedPreset = THEME_PRESETS.find(
           (preset) => String(preset.id) === String(nextPresetId),
         );
         if (matchedPreset === undefined) {

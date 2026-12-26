@@ -16786,7 +16786,7 @@ describe("provider switch handoff", () => {
     {
       reason: "a host that cannot read the conversation",
       providerSwitchContext: "none" as const,
-      message: "cannot hand a task's conversation to another provider",
+      message: "cannot hand a thread's conversation to another provider",
     },
     {
       reason: "a read that returned another thread's conversation",
@@ -16813,7 +16813,7 @@ describe("provider switch handoff", () => {
           sourceTruncatedMessages: 0,
         },
       }),
-      message: "does not belong to this task",
+      message: "does not belong to this thread",
     },
     {
       reason: "a read refused for another Project",
@@ -16821,7 +16821,7 @@ describe("provider switch handoff", () => {
         status: "unavailable" as const,
         reason: "foreign-project" as const,
       }),
-      message: "does not belong to this task's Project",
+      message: "does not belong to this thread's Project",
     },
   ])(
     "refuses the switch with a named reason, sending nothing, for $reason",
@@ -17432,7 +17432,7 @@ describe("provider switch handoff", () => {
       {
         reason: "a source in another Project",
         canAccessSource: true,
-        message: "not in this task's Project",
+        message: "not in this thread's Project",
       },
     ])("reads nothing out of $reason through a fork", async ({ canAccessSource, message }) => {
       const drivers = twoHarnesses();
@@ -17666,7 +17666,7 @@ describe("provider switch handoff", () => {
         {
           reason: "a source that moved to another Project",
           canAccessSource: true,
-          message: "not in this task's Project",
+          message: "not in this thread's Project",
         },
       ])(
         "refuses the switch with a named reason, sending nothing, for $reason",
@@ -19786,7 +19786,7 @@ it("refuses a fresh start while an interrupted prior turn still owns an unseen p
       state: "failed",
       failure: {
         message:
-          "The task's previous turn stopped before the provider started. Retry that message, or start a new task.",
+          "The thread's previous turn stopped before the provider started. Retry that message, or start a new thread.",
       },
     });
     expect(connection.start).not.toHaveBeenCalled();
@@ -28377,6 +28377,20 @@ describe("continuing a Code turn a restart cut off", () => {
         continued: [],
         held: [{ threadId: String(threadId), reason: "cannot-resume" }],
       });
+      // The person's next message is refused as a turn of its own that carries
+      // the reason, which is where the conversation tells it.
+      const refusal = {
+        state: "failed",
+        failure: {
+          message:
+            "This thread can't pick up where its provider left off. Start a new thread to go on. This conversation stays here.",
+        },
+      };
+      await expect(next.host.runtime.execute(windowId, start(62))).resolves.toMatchObject(refusal);
+      expect(journaledEvents(next.host, operationId(62))).toMatchObject([
+        { kind: "conversation-turn-started" },
+        { kind: "operation-result", result: refusal },
+      ]);
       expect(next.connection.start).not.toHaveBeenCalled();
       expect(next.connection.send).not.toHaveBeenCalled();
     } finally {

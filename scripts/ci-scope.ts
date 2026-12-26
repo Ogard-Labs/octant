@@ -17,13 +17,13 @@ interface CiTests {
   };
 }
 
-const allTests: CiTests = {
+/** Every suite a pull request can run. */
+const pullRequestTests: CiTests = {
   jobs: [
     "packages",
     "web",
     "server",
     "server-process",
-    "node-compatibility",
     "sandbox-native",
     "desktop",
     "desktop-linux",
@@ -36,6 +36,16 @@ const allTests: CiTests = {
   ],
   filters: separateSuites.map((name) => `--filter=!@octant/${name}`).join(" "),
   macos: { desktop: true, server: true, recording: true },
+};
+
+/**
+ * What the merge queue, a manual run and an unreadable diff run. Only these
+ * repeat the web and server suites on the second supported Node, once and on
+ * the commit that lands.
+ */
+const allTests: CiTests = {
+  ...pullRequestTests,
+  jobs: [...pullRequestTests.jobs, "node-compatibility"],
 };
 
 function workspaces() {
@@ -94,7 +104,7 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
       continue;
     const workspace = graph.find(({ directory }) => path.startsWith(directory + "/"));
     if (!workspace || workspace.name === "scripts" || path.endsWith("/package.json"))
-      return allTests;
+      return pullRequestTests;
     affected.add(workspace.name);
     if (path === "apps/web/public/icons.svg") affected.add("cli");
     if (path === "apps/server/src/remoteRoutePolicy.ts") affected.add("mobile");
@@ -119,10 +129,6 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
 
   if (affected.has("web")) jobs.add("web");
   if (affected.has("server")) jobs.add("server");
-  // The queue covers both Node releases on the final tree. Exercise the
-  // second runtime early on changes to the toolchain or runtime boundaries.
-  if ((jobs.has("web") || jobs.has("server")) && files.some(nodeCompatibilityInput))
-    jobs.add("node-compatibility");
   if (affected.has("server") || affected.has("desktop")) {
     // Server process tests import desktop browser code and use native launchers.
     jobs.add("server-process");
@@ -160,16 +166,6 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
     .map((name) => `--filter=@octant/${name}`);
   if (filters.length > 0) jobs.add("packages");
   return { jobs: [...jobs], filters: filters.join(" "), macos };
-}
-
-function nodeCompatibilityInput(path: string): boolean {
-  return (
-    /\/(vite|vitest|tsdown|tsconfig)[.]/.test(path) ||
-    /^apps\/server\/(native\/|src\/(process\/|persistence\/sqlite|bunServe|nodeServe|serveRuntime|main\.))/.test(
-      path,
-    ) ||
-    /^packages\/(host-runtime|cli)\//.test(path)
-  );
 }
 
 function isUnitTest(path: string): boolean {
@@ -297,7 +293,11 @@ function packagedMacChecks(files: ReadonlyArray<string>) {
       (path) =>
         path === "scripts/smoke-packaged-canvas-native.ts" ||
         path === "scripts/seed-canvas-fixtures.ts" ||
-        path === "scripts/native/canvas-smoke-control.swift",
+        path === "scripts/native/canvas-smoke-control.swift" ||
+        // The check reads these screens in the packaged app, so a new layout
+        // or label there can outdate its steps.
+        (!isUnitTest(path) &&
+          /^apps\/web\/src\/(canvas\/|settings\/|shell\/\w*Settings)/.test(path)),
     )
   )
     checks.push("canvas");
@@ -305,13 +305,9 @@ function packagedMacChecks(files: ReadonlyArray<string>) {
 }
 
 export function selectCiScope(files: ReadonlyArray<string>) {
-  const tests = selectCiTests(files);
   return {
-    ...tests,
+    ...selectCiTests(files),
     ...selectVisualScope(files),
-    nodeSuites: tests.jobs.includes("node-compatibility")
-      ? ["web", "server"].filter((suite) => tests.jobs.includes(suite))
-      : [],
     windows: files.length === 0 || files.some(windowsPackageInput),
     native: selectNativeJobs(files),
     packaged: packagedMacChecks(files),
@@ -354,7 +350,6 @@ if (import.meta.main) {
     jobs: plan.jobs,
     filters: plan.filters,
     macos: plan.macos,
-    node_suites: plan.nodeSuites,
     draw:
       process.env.GITHUB_EVENT_NAME !== "merge_group" &&
       (plan.draw || process.env.DESIGN_CHANGE === "true"),

@@ -1,5 +1,6 @@
-// One request to a paired listener over bytes the app carries itself: the
-// hub's device relay, whose WebSocket the shared client runtime holds. The
+// Requests to a paired listener over bytes the app carries itself: a
+// relay, whose WebSocket the shared client runtime holds. The first goes with
+// the handshake, and the app writes the next when an answer came whole. The
 // TLS, its pin check, and what it writes are the direct exchange's own,
 // unchanged: this runs a `PinnedTlsExchange` and gives it a connection whose
 // far end is this object rather than the listener. Every ciphertext byte the
@@ -35,7 +36,8 @@ public final class PinnedTlsStream {
   private let queue = DispatchQueue(label: "sh.octant.pinned-tls-stream")
   private let serverName: String?
   private let pins: [String]
-  private let request: Data
+  /// The first request, let go once the exchange has it: an open stream outlives it.
+  private var request: Data
   private let emit: (PinnedTlsStreamEvent) -> Void
   private var listener: NWListener?
   private var exchange: PinnedTlsExchange?
@@ -65,7 +67,11 @@ public final class PinnedTlsStream {
         return settle(.failed(reason: "connection-failed"))
       }
       self.listener = listener
-      listener.newConnectionHandler = { [weak self] candidate in self?.consider(candidate) }
+      listener.newConnectionHandler = { [weak self] candidate in
+        // Given up on meanwhile; nothing else would close it.
+        guard let self else { return candidate.cancel() }
+        self.consider(candidate)
+      }
       listener.stateUpdateHandler = { [weak self] state in
         guard let self else { return }
         switch state {
@@ -81,6 +87,14 @@ public final class PinnedTlsStream {
         }
       }
       listener.start(queue: queue)
+    }
+  }
+
+  /// Another request, once the stream is open and the last answer came whole.
+  public func write(_ bytes: Data) {
+    queue.async { [self] in
+      guard settled, !finished else { return }
+      exchange?.write(bytes)
     }
   }
 
@@ -101,21 +115,22 @@ public final class PinnedTlsStream {
         pendingEnd = true
         return
       }
-      carrier.send(content: nil, isComplete: true, completion: .contentProcessed { _ in })
+      end(carrier)
     }
   }
 
   public func cancel() {
     queue.async { [self] in
-      exchange?.cancel()
       finish(settled ? .end : .failed(reason: "connection-failed"))
     }
   }
 
   private func startExchange(port: UInt16) {
     let exchange = PinnedTlsExchange(
-      address: "127.0.0.1", port: port, serverName: serverName, pins: pins, request: request)
+      address: "127.0.0.1", port: port, serverName: serverName, pins: pins, request: request,
+      carried: true)
     self.exchange = exchange
+    request = Data()
     exchange.start { [weak self] opening in
       guard let self else { return }
       self.queue.async {
@@ -138,7 +153,7 @@ public final class PinnedTlsStream {
       case .hostPort(_, let remotePort) = candidate.endpoint, let exchange
     else { return candidate.cancel() }
     exchange.localPort { [weak self] port in
-      guard let self else { return }
+      guard let self else { return candidate.cancel() }
       self.queue.async {
         guard let port else {
           // The exchange's path may not name its port yet; it does within moments.
@@ -151,7 +166,9 @@ public final class PinnedTlsStream {
           }
           return
         }
-        guard port == remotePort.rawValue, self.carrier == nil else { return candidate.cancel() }
+        guard port == remotePort.rawValue, self.carrier == nil, !self.finished else {
+          return candidate.cancel()
+        }
         self.carrier = candidate
         self.listener?.cancel()
         self.listener = nil
@@ -160,12 +177,18 @@ public final class PinnedTlsStream {
           candidate.send(content: chunk, completion: .contentProcessed { _ in })
         }
         self.pending = []
-        if self.pendingEnd {
-          candidate.send(content: nil, isComplete: true, completion: .contentProcessed { _ in })
-        }
+        if self.pendingEnd { self.end(candidate) }
         self.carryOut(candidate)
       }
     }
+  }
+
+  /// Closes the exchange's connection for writing, so it reads that the listener
+  /// is gone. Only the final message does that; another complete one ends nothing.
+  private func end(_ carrier: NWConnection) {
+    carrier.send(
+      content: nil, contentContext: .finalMessage, isComplete: true,
+      completion: .contentProcessed { _ in })
   }
 
   /// What the exchange writes goes to the app as ciphertext.
@@ -212,6 +235,9 @@ public final class PinnedTlsStream {
     listener = nil
     carrier?.cancel()
     carrier = nil
+    // It holds a socket of its own, which the carrier's end does not close.
+    exchange?.cancel()
+    exchange = nil
     emit(event)
   }
 }

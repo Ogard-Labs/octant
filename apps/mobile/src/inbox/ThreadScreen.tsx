@@ -223,6 +223,7 @@ import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { combineComposerWithSharedText } from "../share/shareDestinations";
 import {
   INITIAL_LIVE_REFRESH_PACE,
+  RECONNECTING_LIVE_REFRESH_PACE,
   MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS,
   enteredMobileForeground,
   nextLiveRefreshPace,
@@ -620,6 +621,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(fileMentionPaths.length === 0 ? {} : { fileMentionPaths }),
     typedScope,
     setPrompt: sentPrompt,
+    shown: props.onScreen !== false,
   });
 
   const currentRow =
@@ -836,23 +838,28 @@ export function ThreadScreen(props: ThreadScreenProps) {
     return () => subscription.remove();
   }, [identity, refresh, supervisor]);
 
-  // A running Code turn grows from its operation frames (useCodeThread), and a
-  // Chat reply from its event frames. A Work turn, and a Code turn the frames
-  // do not cover (waiting, or a host without them), is re-read on a short
-  // cadence so the reply grows in place; the polling stops the moment the turn
-  // settles.
+  // A reply grows from the frames its computer sends while it is written: a
+  // Chat reply from the thread's events, a Work and a Code turn from their live
+  // frames (useWorkThread, useCodeThread). A Work or Code turn those do not
+  // cover (waiting, or a host without them) is re-read on a short cadence so
+  // the reply grows in place; the polling stops the moment the turn settles, and
+  // while another screen covers this one.
   const workTurnLive = work.live;
   const codeTurnLive = code.live;
-  const codeRereads = code.rereads;
+  const turnRereads =
+    props.onScreen !== false && (mode === "work" ? work.rereads : mode === "code" && code.rereads);
+  const turnOutOfReach = mode === "work" ? work.outOfReach : mode === "code" && code.outOfReach;
   // `liveReadKick` restarts the loop at its short cadence when the person
   // sends a message, so a backed-off loop does not delay the first read of it.
   const [liveReadKick, setLiveReadKick] = useState(0);
   const [liveReadsFailing, setLiveReadsFailing] = useState(false);
   useEffect(() => {
-    if (mode === "chat" || (!workTurnLive && !codeRereads)) return;
+    if (!turnRereads) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let pace = INITIAL_LIVE_REFRESH_PACE;
+    // The frames' own loop waited out the silence before it gave way.
+    let pace = turnOutOfReach ? RECONNECTING_LIVE_REFRESH_PACE : INITIAL_LIVE_REFRESH_PACE;
+    setLiveReadsFailing(pace.reconnecting);
     const schedule = () => {
       timer = setTimeout(() => void tick(), pace.delayMs);
     };
@@ -877,7 +884,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       if (timer !== undefined) clearTimeout(timer);
       setLiveReadsFailing(false);
     };
-  }, [codeRereads, liveReadKick, mode, refresh, workTurnLive]);
+  }, [liveReadKick, refresh, turnOutOfReach, turnRereads]);
 
   // A turn started on another device reaches a settled Code page no other
   // way, so the page takes one light look at the newest turn on the idle

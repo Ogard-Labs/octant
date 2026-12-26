@@ -1,13 +1,11 @@
 // Provisioning from a spoke's side. The hub offers; this spoke holds each offer
 // as a proposal its person sees in Settings and applies or dismisses. Applying
 // goes through the same services the person would use themselves, one port per
-// kind, so an offered plugin arrives installed but untrusted and disabled, a
-// profile or endpoint row is added without a secret, and a routine is authored
-// by this spoke's own principal under its ordinary ceiling and revalidation. A
-// person may let three kinds apply on arrival (an update channel, an untrusted
-// plugin install, a profile without secrets); that does exactly what Apply does
-// and never more. An offer the spoke cannot apply, or that asks for more than
-// its person could do, is refused on arrival.
+// kind. Profiles and endpoints arrive without secrets. A routine is authored
+// by this spoke's own principal under its ordinary ceiling and revalidation.
+// A person may let update channels and profiles apply on arrival. An offer
+// the spoke cannot apply, or that asks for more than its person could do, is
+// refused on arrival.
 
 import {
   AppUpdateFeed,
@@ -25,7 +23,6 @@ import {
   type HubProvisionMode,
   type HubProvisionReason,
   type ModelEndpointOffer,
-  type PluginOffer,
   type AgentProfileOffer,
   type RoutineOffer,
 } from "@octant/contracts";
@@ -34,6 +31,7 @@ import {
   canonicalReleaseBytes,
   decideAutoApply,
   decideOfferAdmission,
+  isAutoApplyKind,
   settleProposals,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -60,15 +58,13 @@ export type ApplyOutcome =
 /**
  * What this host can do for each kind of offer, as the person would. A kind
  * with no port here is a kind this spoke refuses on arrival. None of these takes
- * a secret, and the plugin port only installs: trusting and enabling stay with
- * the person on this host.
+ * a secret.
  */
 export interface ProvisionHostPorts {
   readonly updateChannel?: {
     readonly current: () => AppReleaseRing | undefined;
     readonly set: (channel: AppReleaseRing) => Promise<ApplyOutcome>;
   };
-  readonly plugin?: { readonly install: (offer: PluginOffer) => Promise<ApplyOutcome> };
   readonly agentProfile?: { readonly add: (offer: AgentProfileOffer) => Promise<ApplyOutcome> };
   readonly modelEndpoint?: { readonly add: (offer: ModelEndpointOffer) => Promise<ApplyOutcome> };
   readonly routine?: {
@@ -148,7 +144,8 @@ export class SpokeProvisionService {
       ...(direct ? { direct: true as const } : {}),
       offering: this.#granted(),
       supportedKinds: this.#supportedKinds(),
-      autoApply: !link || link.removed ? [] : (link.provision?.autoApply ?? []),
+      autoApply:
+        !link || link.removed ? [] : (link.provision?.autoApply ?? []).filter(isAutoApplyKind),
       proposals: this.#proposals().map((proposal) => ({
         ...(proposal.direct
           ? { from: this.#source(proposal)?.peer.name ?? "Another computer" }
@@ -253,10 +250,13 @@ export class SpokeProvisionService {
   setAutoApply(
     kind: HubAutoApplyKind,
     enabled: boolean,
-  ): { readonly status: "changed" } | { readonly status: "refused"; readonly kind: "not-a-spoke" } {
+  ):
+    | { readonly status: "changed" }
+    | { readonly status: "refused"; readonly kind: "not-a-spoke" | "kind-unsupported" } {
     if (this.#options.state.load().link === undefined) {
       return { status: "refused", kind: "not-a-spoke" };
     }
+    if (!isAutoApplyKind(kind)) return { status: "refused", kind: "kind-unsupported" };
     this.#updateProvision((current) => ({
       ...current,
       autoApply: enabled
@@ -346,9 +346,8 @@ export class SpokeProvisionService {
         return set;
       }
       case "plugin":
-        return ports.plugin === undefined
-          ? { status: "failed", kind: "kind-unsupported" }
-          : ports.plugin.install(offer);
+        // A saved proposal remains dismissible after its catalog has gone.
+        return { status: "failed", kind: "kind-unsupported" };
       case "agent-profile":
         return ports.agentProfile === undefined
           ? { status: "failed", kind: "kind-unsupported" }
@@ -449,8 +448,6 @@ export class SpokeProvisionService {
       switch (kind) {
         case "update-channel":
           return ports.updateChannel !== undefined;
-        case "plugin":
-          return ports.plugin !== undefined;
         case "agent-profile":
           return ports.agentProfile !== undefined;
         case "model-endpoint":

@@ -361,8 +361,8 @@ guard and its existing redaction rules apply independently.
   131,072 UTF-16 code units per value, 256 consecutive whitespace characters
   and a bounded number and size of literal searches. Scanning a prefix would
   expose the tail. Off returns immediately even for oversized inputs.
-  A span in a complete string gives no guarantee for separate chunks, wrapped
-  terminal cells, or text split by markup or control codes.
+  The policy alone cannot join separate chunks, wrapped terminal cells or
+  text split by markup or control codes. Each renderer owns that step.
 
 ### Transcript rendering
 
@@ -373,11 +373,28 @@ the existing renderers receive the original text.
 
 - Project the sent message before highlighting prompt tokens. Join the
   reply's stored fragments before parsing its parts. Withhold a streaming
-  assistant body until it settles because a prefix may look harmless.
-  Project complete prose before Markdown parsing and syntax highlighting,
-  including inline and fenced code. In this scope, render static Markdown
-  without link targets or tracker lookups. Resolving references could fetch
-  or introduce an unmasked title.
+  assistant body and live reasoning until they settle because a prefix may
+  look harmless.
+- The [Markdown projection](../../apps/web/src/transcript/maskedMarkdown.ts)
+  checks both the original source and the words of a complete parsed part
+  before replacing anything. Match across emphasis, strikethrough, link and
+  image labels and inline code. Include decoded escapes and entities, folded
+  whitespace, fenced code and its language. A short match in the source must
+  never expose the rest of a longer one in the displayed text. Combine both
+  sets of offsets and hide an uncertain range together.
+- Draw the projected tree directly, before syntax highlighting. Parsing
+  placeholders as Markdown again could expose a link destination as prose.
+  Keep links inert, omit targets and tracker lookups, and use neutral footnote
+  identifiers. Reset a sensitive list start to the default number. Use the
+  projected words in reasoning and agent previews. Copy on a received agent
+  message keeps the masked Markdown source. Literal prompts and tool text
+  keep their surrounding syntax.
+- Withhold the whole value on a parse failure or over budget. In addition
+  to the text policy, cap potential markup characters and line breaks at
+  2,048, tree depth at 64 and nodes plus table cell slots at 8,192. These
+  limits can hide ordinary text. This covers inline formatting within a
+  part. It gives no guarantee across separate messages, disclosures, table
+  cells or blocks, or for arbitrary obfuscation or literal markup in code.
 - Mask reasoning and tool summaries before deriving previews, including
   closed disclosure bodies kept for Find, titles, accessible names and
   attributes used by CSS. Project kept input and output when displayed.
@@ -389,7 +406,9 @@ the existing renderers receive the original text.
 The [transcript test](../../apps/web/src/chat/ChatTranscript.test.tsx)
 uses a key split across stored fragments in a fenced diff. The
 [rendering tests](../../apps/web/src/transcript/displayMask.test.tsx)
-exercise local detection, unfinished text and tool records. The
+exercise local detection, split markup, unfinished text and tool records.
+The [Chromium check](../../apps/web/src/visualCheck/threadReturn.test-support.ts)
+compares the original, masked and restored reply at wide and narrow widths. The
 [host retry test](../../apps/server/src/chat/chatService.test.ts) checks
 stored content and the prompt the provider receives. These checks cover
 specific text paths. A diff in a reply does not establish coverage of a

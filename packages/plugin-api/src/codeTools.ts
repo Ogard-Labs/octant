@@ -1,7 +1,5 @@
 import type { ProviderToolDefinition } from "@octant/contracts";
 
-export type { CodeToolContribution } from "@octant/contracts/code-tool-contribution";
-
 export interface CodeToolResult {
   readonly result: unknown;
   readonly isError?: boolean;

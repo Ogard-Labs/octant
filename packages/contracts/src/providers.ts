@@ -8,10 +8,8 @@ import {
   ExtensionContentDigest,
   ExtensionPackageId,
   ExtensionPackageVersion,
-  ExtensionPublisherKeyFingerprint,
   ToolExtensionId,
 } from "./extensionIdentity";
-import { ExtensionNpmSource } from "./extensionIdentity";
 import { OctantMode } from "./modes";
 import { ThreadForgeReferences, ThreadPublishedPage } from "./threadToolSteps";
 import { MAX_TOOL_CALL_CONTENT_EVENT_CHARACTERS } from "./threadToolCallRecords";
@@ -959,11 +957,7 @@ export const AmazonBedrockProviderConfiguration = Schema.Struct({
 });
 export type AmazonBedrockProviderConfiguration = typeof AmazonBedrockProviderConfiguration.Type;
 
-/**
- * The exact package an outside driver instance runs. The instance binds the
- * version and content digest it was added with: a package with any other
- * digest is not the driver this instance names, whatever its name.
- */
+/** Retained for historical provider rows and journal events. These drivers cannot run. */
 export const OutsideProviderDriverReference = Schema.Struct({
   extensionId: ToolExtensionId,
   packageId: ExtensionPackageId,
@@ -972,22 +966,13 @@ export const OutsideProviderDriverReference = Schema.Struct({
   digest: ExtensionContentDigest,
 });
 export type OutsideProviderDriverReference = typeof OutsideProviderDriverReference.Type;
-/**
- * Headers the key may never travel in, whatever the person chooses:
- * `proxy-authorization` is read by a proxy rather than the endpoint, and
- * `cookie`, `set-cookie`, and `host` put it where intermediaries route and log.
- */
+/** Preserve the header restrictions used when these rows were written. */
 const OUTSIDE_DRIVER_REFUSED_KEY_HEADERS: ReadonlySet<string> = new Set([
   "proxy-authorization",
   "cookie",
   "set-cookie",
   "host",
 ]);
-/**
- * How the person said the key is sent: the one header, in lowercase, and
- * whether it goes as `Bearer <key>`. A brokered request carries the key only
- * when the driver asks for exactly this placement.
- */
 export const OutsideDriverKeyPlacement = Schema.Struct({
   header: Schema.String.check(
     Schema.isPattern(/^[a-z0-9!#$%&'*+.^_`|~-]{1,64}$/),
@@ -996,12 +981,6 @@ export const OutsideDriverKeyPlacement = Schema.Struct({
   scheme: Schema.optional(Schema.Literal("Bearer")),
 });
 export type OutsideDriverKeyPlacement = typeof OutsideDriverKeyPlacement.Type;
-/**
- * An outside harness endpoint as the person added it: the exact driver
- * package, the address its brokered requests may reach, how the key is sent
- * (absent: no key), and the models the person listed, which are the only
- * models it offers.
- */
 export const OutsideHarnessEndpointProviderConfiguration = Schema.Struct({
   kind: Schema.Literal("outside-harness-endpoint"),
   driver: OutsideProviderDriverReference,
@@ -1028,12 +1007,6 @@ const outsideMediaConfigurationFields = {
   defaultModel: ProviderModelId,
 };
 
-/**
- * An outside image generator as the person added it: the exact driver
- * package, the address its brokered requests may reach, how the key is sent
- * (absent: no key), and the image models the person listed, each of which
- * the package must also declare. The default model is one of them.
- */
 export const OutsideImageProviderConfiguration = Schema.Struct({
   kind: Schema.Literal("outside-image"),
   ...outsideMediaConfigurationFields,
@@ -1044,12 +1017,6 @@ export const OutsideImageProviderConfiguration = Schema.Struct({
 );
 export type OutsideImageProviderConfiguration = typeof OutsideImageProviderConfiguration.Type;
 
-/**
- * An outside video generator as the person added it: the exact driver
- * package, the address its brokered requests may reach, how the key is sent
- * (absent: no key), and the video models the person listed, each of which the
- * package must also declare.
- */
 export const OutsideVideoProviderConfiguration = Schema.Struct({
   kind: Schema.Literal("outside-video"),
   ...outsideMediaConfigurationFields,
@@ -1526,13 +1493,7 @@ export const FalVideoProviderInstance = Schema.Struct({
 });
 export type FalVideoProviderInstance = typeof FalVideoProviderInstance.Type;
 
-/**
- * The host's hold on an outside instance's driver at one digest. The process
- * owner sets it when the driver crashes past its limit (a third crash within
- * a minute). It is journaled, so a host restart does not hand the driver a
- * fresh crash budget, and it is not configuration: no command sets or clears
- * it. Only binding another digest leaves it behind.
- */
+/** Crash holds recorded before outside provider drivers were retired. */
 export const OutsideDriverQuarantine = Schema.Struct({
   reason: Schema.Literal("crash-limit"),
   digest: ExtensionContentDigest,
@@ -1565,7 +1526,7 @@ export const OutsideVideoProviderInstance = Schema.Struct({
 });
 export type OutsideVideoProviderInstance = typeof OutsideVideoProviderInstance.Type;
 
-/** An instance whose driver is an outside package, of any family. */
+/** A persisted instance of a retired outside provider driver. */
 export const OutsideDriverProviderInstance = Schema.Union([
   OutsideHarnessEndpointProviderInstance,
   OutsideImageProviderInstance,
@@ -1576,10 +1537,12 @@ export type OutsideDriverProviderInstance = typeof OutsideDriverProviderInstance
 export function isOutsideDriverProviderInstance(
   instance: ProviderInstance,
 ): instance is OutsideDriverProviderInstance {
+  return isRetiredProviderDriverKind(instance.driverKind);
+}
+
+export function isRetiredProviderDriverKind(kind: ProviderDriverKind): boolean {
   return (
-    instance.driverKind === "outside-harness-endpoint" ||
-    instance.driverKind === "outside-image" ||
-    instance.driverKind === "outside-video"
+    kind === "outside-harness-endpoint" || kind === "outside-image" || kind === "outside-video"
   );
 }
 
@@ -1708,21 +1671,12 @@ export const ProviderInstanceConfigurationChanged = Schema.Struct({
   ]),
 });
 export type ProviderInstanceConfigurationChanged = typeof ProviderInstanceConfigurationChanged.Type;
-/**
- * An outside instance moved to another digest of its own driver. Only the host
- * writes it, once the person has trusted that digest; the person's own change
- * of the instance's address, key placement, or models travels in
- * `provider.instance-configuration-changed@1`, which keeps the driver as bound.
- */
+/** Historical event recording a change to the bound driver digest. */
 export const ProviderInstanceDriverRebound = Schema.Struct({
   instance: OutsideDriverProviderInstance,
 });
 export type ProviderInstanceDriverRebound = typeof ProviderInstanceDriverRebound.Type;
-/**
- * An outside instance's driver crashed past its limit and is held at the
- * digest it binds. Only the host writes it; the instance it carries holds the
- * quarantine.
- */
+/** Historical event recording a crash hold on the bound driver digest. */
 export const ProviderInstanceDriverQuarantined = Schema.Struct({
   instance: OutsideDriverProviderInstance.check(
     Schema.makeFilter((instance) => instance.driverQuarantine !== undefined),
@@ -2353,9 +2307,6 @@ export type ProviderProcessDiagnostic = typeof ProviderProcessDiagnostic.Type;
  * next-step guidance. Free-form driver or provider text is not representable.
  * `driver-not-admitted`: the instance's driver package is not effective on the
  * activation ladder, so the instance contributes no models or capabilities.
- * `driver-incompatible`: an outside driver agreed no protocol version with the
- * host or wrote a message the host could not read, so the host stopped it and
- * the instance contributes nothing.
  */
 export const ProviderRefusalReason = Schema.Literals([
   "runtime-incompatible",
@@ -2363,6 +2314,7 @@ export const ProviderRefusalReason = Schema.Literals([
   "runtime-unavailable",
   "no-usable-model",
   "driver-not-admitted",
+  // Historical turn metrics include failures from the retired driver protocol.
   "driver-incompatible",
 ]);
 export type ProviderRefusalReason = typeof ProviderRefusalReason.Type;
@@ -2664,68 +2616,11 @@ export const ProviderObservedState = Schema.Struct({
 });
 export type ProviderObservedState = typeof ProviderObservedState.Type;
 
-/**
- * One outside driver the activation ladder admits on this host, as the
- * provider catalog lists it: the exact package a provider would bind, the
- * package's own name, and the package facts the catalog repeats. Only a
- * local folder or an npm package yields a driver. A folder is developer input,
- * unsigned unless it carries a signature the host verified; an npm package is
- * always signed. The verified key is `publisherKey`, and `npm` is where the host
- * fetched an npm package from.
- */
-export const OutsideProviderDriverListing = Schema.Struct({
-  driver: OutsideProviderDriverReference,
-  displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
-  source: Schema.Literals(["local-folder", "npm"]),
-  npm: Schema.optional(ExtensionNpmSource),
-  installed: Schema.Boolean,
-  trusted: Schema.Boolean,
-  publisherKey: Schema.optional(ExtensionPublisherKeyFingerprint),
-  /**
-   * Present when this host has no confinement for the driver's process, so it
-   * runs without one (Linux). Absent where the host confines it (macOS).
-   */
-  hostConfinement: Schema.optional(Schema.Literal("unconfined")),
-  /**
-   * Present for a driver that generates images: the models its package
-   * declares, with the published price per image where it states one. Absent
-   * for a harness endpoint.
-   */
-  imageGeneration: Schema.optional(
-    Schema.Struct({
-      models: Schema.Array(
-        Schema.Struct({
-          modelId: ProviderModelId,
-          usdMicrosPerImage: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
-        }),
-      ).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-    }),
-  ),
-  /** Present for a driver that generates video: the models its package declares. */
-  videoGeneration: Schema.optional(
-    Schema.Struct({
-      models: Schema.Array(
-        Schema.Struct({
-          modelId: ProviderModelId,
-          displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
-          /** False for a model an active spend limit refuses. The card shows each clip's price. */
-          publishesPrice: Schema.Boolean,
-        }),
-      ).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-    }),
-  ),
-});
-export type OutsideProviderDriverListing = typeof OutsideProviderDriverListing.Type;
-
 export const ProviderRegistrySnapshot = Schema.Struct({
   instances: Schema.Array(ProviderInstance),
   defaults: ProviderDefaults,
   observedStates: Schema.Array(ProviderObservedState),
   catalogs: Schema.optional(Schema.Array(ProviderCatalogSnapshot)),
-  /** Absent from a host that admits no outside driver. */
-  outsideDrivers: Schema.optional(
-    Schema.Array(OutsideProviderDriverListing).check(Schema.isMaxLength(256)),
-  ),
 });
 export type ProviderRegistrySnapshot = typeof ProviderRegistrySnapshot.Type;
 

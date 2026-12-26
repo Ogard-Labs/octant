@@ -4,33 +4,13 @@ import { AgentToolingDiscovery, type ClaudeSettingsFolders } from "./agentToolin
 
 const HOME = "/Users/ada";
 
-function fixtureFs(files: Readonly<Record<string, string>>, directories: ReadonlyArray<string>) {
-  const dirs = new Set(directories);
-  for (const path of Object.keys(files)) {
-    const parts = path.split("/");
-    for (let index = 1; index < parts.length; index += 1) {
-      dirs.add(parts.slice(0, index).join("/"));
-    }
-  }
+function fixtureFs(files: Readonly<Record<string, string>>) {
   return {
     readFile: async (path: string) => {
       const content = files[path];
       if (content === undefined) throw new Error("ENOENT");
       return content;
     },
-    readdir: async (path: string) => {
-      const names = new Set<string>();
-      for (const candidate of [...dirs, ...Object.keys(files)]) {
-        if (candidate.startsWith(`${path}/`)) {
-          const rest = candidate.slice(path.length + 1).split("/")[0];
-          if (rest !== undefined && rest.length > 0) names.add(rest);
-        }
-      }
-      if (names.size === 0 && !dirs.has(path)) throw new Error("ENOENT");
-      return [...names];
-    },
-    isDirectory: async (path: string) => dirs.has(path),
-    realpath: async (path: string) => path,
   };
 }
 
@@ -81,7 +61,6 @@ function parseFixtureToml(text: string): unknown {
 function discovery(
   files: Readonly<Record<string, string>>,
   options: {
-    readonly directories?: ReadonlyArray<string>;
     readonly env?: Readonly<Record<string, string>>;
     readonly projectRoots?: ReadonlyArray<string>;
     readonly toml?: unknown;
@@ -93,14 +72,14 @@ function discovery(
     projectRoots: () => options.projectRoots ?? [],
     env: options.env ?? {},
     parseToml: (text) => (options.toml !== undefined ? options.toml : parseFixtureToml(text)),
-    fs: fixtureFs(files, options.directories ?? []),
+    fs: fixtureFs(files),
     ...(options.claudeFolders === undefined
       ? {}
       : { claudeFolders: async () => options.claudeFolders ?? { own: undefined, accounts: [] } }),
   });
 }
 
-describe("servers and plugins other agent tools know on this computer", () => {
+describe("servers other agent tools know on this computer", () => {
   it("lists Claude Code's servers, fills in a variable from the environment, and keeps a credential secret", async () => {
     const found = discovery(
       {
@@ -233,49 +212,6 @@ describe("servers and plugins other agent tools know on this computer", () => {
     expect(listing.notes).toEqual([
       "browser (Codex): its working folder is left out; Octant starts it in its own folder.",
     ]);
-  });
-
-  it("lists installed plugins from both tools by format, with whether they are on there", async () => {
-    const found = discovery(
-      {
-        [`${HOME}/.claude/settings.json`]: JSON.stringify({
-          enabledPlugins: { "notes@team": false },
-        }),
-        [`${HOME}/.claude/plugins/cache/team/notes/1.2.0/.claude-plugin/plugin.json`]: "{}",
-        [`${HOME}/.claude/plugins/cache/team/deploy/0.3.0/.mcp.json`]: "{}",
-        [`${HOME}/.codex/plugins/cache/openai-curated/github/1.0.0/.codex-plugin/plugin.json`]:
-          "{}",
-        [`${HOME}/.codex/plugins/cache/openai-curated/github/1.1.0/.codex-plugin/plugin.json`]:
-          "{}",
-        [`${HOME}/.codex/plugins/cache/local/tools/0.1.0/plugin.json`]: JSON.stringify({
-          $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-          name: "tools",
-        }),
-        [`${HOME}/.codex/config.toml`]: "read by the injected parser",
-      },
-      {
-        toml: { plugins: { "github@openai-curated": { enabled: true } } },
-      },
-    );
-    const listing = await found.list();
-    expect(
-      listing.plugins.map((plugin) => [
-        plugin.name,
-        plugin.origin,
-        plugin.format,
-        plugin.version,
-        plugin.enabledThere,
-      ]),
-    ).toEqual([
-      ["deploy@team", "claude-code", "claude-plugin", "0.3.0", true],
-      ["notes@team", "claude-code", "claude-plugin", "1.2.0", false],
-      ["tools@local", "codex", "agent-plugins", "0.1.0", false],
-      ["github@openai-curated", "codex", "codex-plugin", "1.1.0", true],
-    ]);
-    expect(found.pluginPath(listing.plugins[3]?.id ?? "")).toBe(
-      `${HOME}/.codex/plugins/cache/openai-curated/github/1.1.0`,
-    );
-    expect(JSON.stringify(listing)).not.toContain(HOME);
   });
 
   it("lists nothing, without failing, on a computer that has neither tool", async () => {

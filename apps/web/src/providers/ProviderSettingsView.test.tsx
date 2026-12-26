@@ -778,7 +778,7 @@ describe("ProviderSettingsView", () => {
     expect(screen.queryByText(/binary path/i)).not.toBeInTheDocument();
   });
 
-  it("shows a journaled crash-loop hold on an outside driver's card, with what lifts it, even while it is off", () => {
+  it("keeps an off historical provider unavailable regardless of its old crash hold", () => {
     const held = decodeProviderInstance({
       ...provider(),
       displayName: "Local chat server",
@@ -804,16 +804,12 @@ describe("ProviderSettingsView", () => {
     });
     renderProviderListExpanded(fixture({ instance: held }));
 
-    expect(
-      screen.getByText(
-        "This provider's driver stopped three times within a minute, so Octant holds this version of it.",
-      ),
-    ).toBeVisible();
-    expect(
-      screen.getByText(
-        "Restarting Octant does not lift the hold. Install another version of the driver package and trust it; this provider moves to it.",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("Choose another provider for new turns.")).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Enable Local chat server" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.queryByRole("button", { name: /Check connection/ })).toBeNull();
   });
 
   it("creates Claude with explicit subscription or write-only API-key authentication", async () => {
@@ -5009,10 +5005,10 @@ describe("ProviderSettingsView", () => {
   });
 
   it.each([
-    ["outside-image", "Outside image driver Image"],
-    ["outside-video", "Outside video driver Video"],
+    ["outside-image", "Outside image driver"],
+    ["outside-video", "Outside video driver"],
   ] as const)(
-    "classifies an %s profile as a media profile without Check connection",
+    "shows a retired %s profile without credential or connection checks",
     (driverKind, label) => {
       const outsideMedia = {
         id: decodeProviderInstanceId("80000000-0000-4000-8000-000000000098"),
@@ -5047,6 +5043,7 @@ describe("ProviderSettingsView", () => {
         within(row).queryByRole("button", { name: "Check connection for Example Outside Studio" }),
       ).toBeNull();
       expect(within(row).getByText(label)).toBeVisible();
+      expect(within(row).getByText("Choose another provider for new turns.")).toBeVisible();
       expect(onProviderCredentialStatus).not.toHaveBeenCalled();
     },
   );

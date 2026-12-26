@@ -61,11 +61,23 @@ describe("provider catalog entry", () => {
     ).toThrow(/declares no capabilities/);
   });
 
-  it("refuses a driver from outside Octant until outside drivers have their own design", () => {
+  it("refuses any unbundled driver", () => {
     expect(() =>
       decodeProviderDriverCatalogEntry({
         driverKind: "gemini",
         manifest: manifest({ source: { kind: "plugin-package", sourceRef: "npm:gemini-driver" } }),
+      }),
+    ).toThrow(/bundled with Octant/);
+  });
+
+  it("refuses a retired driver kind even with a matching built-in entry point", () => {
+    const driverKind = "outside-harness-endpoint";
+    expect(() =>
+      decodeProviderDriverCatalogEntry({
+        driverKind,
+        manifest: manifest({
+          components: [{ ...driverComponent, entryPoint: `builtin:provider-driver/${driverKind}` }],
+        }),
       }),
     ).toThrow(/bundled with Octant/);
   });

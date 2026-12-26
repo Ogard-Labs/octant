@@ -750,7 +750,7 @@ whose closed row names the picture in use, and
 the dials that tune it stand in its Adjust fold. A picture's tile
 takes the room its still and its name need; hover, focus and the picture in
 use are drawn on the still and the name, never as a ground behind the tile.
-The ASCII field's pattern, characters, density and speed sit in that fold. The starter set menu gains a "From plugins" group, each entry named with its plugin, while installed, trusted and enabled plugins offer grounds; a pick is copied and saved once. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
+The ASCII field's pattern, characters, density and speed sit in that fold. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
 Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. Both
 draw the same hairline. A row has a sentence only when its label and control do
 not already say it, and never one that restates them. **More** (`more`) is for a
@@ -1776,12 +1776,18 @@ and the Settings header is the only title.
 
 ## Extension, skill, and Usage cards
 
+**Package downloads** in Settings › Skills & Extensions controls this host's
+provider downloads, provider version checks and pinned Connector packages.
+The [outbound disclosure](host-protocol.md#local-first-traffic-inventory)
+uses the same label. Keep the stored `marketplaceFetchesEnabled` value and
+`marketplace-fetches` setting ID so existing preferences and links still work.
+Library search and skill discovery stay local with the switch in either state.
+
 Usage totals stand on the page's ground inside Settings, in the kit's flat
 section. Provider create forms and artifact cards use the flat card recipe; in
 Settings the extension and skill collections are plain rows between hairlines,
-and the view switch (Library, Installed, Marketplace) rides the first section's label
-line as the segmented control Usage's tabs use, because it changes the view; drawn
-as outline chips it read as the page's **On this page** links. A Library row names
+and the Library and Installed views share a segmented control on the first
+section's label line, like the Usage tabs. A Library row names
 its item at the row label's 14px medium weight (15px semibold was the heaviest text
 in Settings), names its category only where it differs from the fold it sits in
 (under Featured it names its source, as the category folds do, since the picks

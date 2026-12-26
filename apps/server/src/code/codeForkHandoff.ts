@@ -37,7 +37,7 @@ export type CodeForkHandoffRefusal =
  * was never given.
  */
 export const CODE_FORK_HANDOFF_REFUSALS: Readonly<Record<CodeForkHandoffRefusal, string>> = {
-  unsupported: "This host cannot carry a conversation into a fork. Start a new task instead.",
+  unsupported: "This host cannot carry a conversation into a fork. Start a new thread instead.",
   "thread-unavailable":
     "The thread this was forked from is no longer available, so its conversation cannot be carried into the fork.",
   "source-unauthorized":
@@ -45,18 +45,18 @@ export const CODE_FORK_HANDOFF_REFUSALS: Readonly<Record<CodeForkHandoffRefusal,
   "foreign-thread":
     "The conversation read for the fork does not belong to the thread it was forked from, so nothing was carried over.",
   "foreign-project":
-    "The thread this was forked from is not in this task's Project, so nothing was carried over.",
+    "The thread this was forked from is not in this thread's Project, so nothing was carried over.",
   "source-point-unavailable":
     "The reply this was forked from is no longer in its thread's recorded conversation, so nothing can be carried into the fork.",
   "source-empty":
-    "The conversation up to the fork point has no readable messages; earlier messages may have been removed. Start a new task instead.",
+    "The conversation up to the fork point has no readable messages; earlier messages may have been removed. Start a new thread instead.",
   "source-changed":
     "The thread this was forked from changed while it was being read for the fork. Try again.",
   "source-unavailable": "The conversation this was forked from could not be read. Try again.",
   "invalid-page":
     "The conversation this was forked from could not be read consistently. Try again.",
   "history-window-exceeded":
-    "The conversation up to the fork point is too long to choose recent messages from. Start a new task instead.",
+    "The conversation up to the fork point is too long to choose recent messages from. Start a new thread instead.",
   "handoff-unreadable":
     "The conversation this fork was prepared with can no longer be read. Send the message again.",
   "handoff-unsaved":

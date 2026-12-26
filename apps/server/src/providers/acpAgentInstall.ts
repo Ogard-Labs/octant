@@ -108,7 +108,7 @@ export interface AcpAgentInstallPorts {
   ) => Promise<{ readonly exitCode: number | null; readonly timedOut?: boolean }>;
   /** An executable found on the host's PATH, as an absolute path. */
   readonly findExecutable: (name: string) => Promise<string | undefined>;
-  /** The Marketplace fetches switch: with it off, nothing is downloaded. */
+  /** The Package downloads switch: with it off, nothing is downloaded. */
   readonly fetchesAllowed: () => boolean;
   /** Confinement launcher used when Strict is on during Trust install-script runs. */
   readonly confinement?: ProcessConfinementPort;
@@ -163,7 +163,7 @@ export async function installAcpAgent(
   if (!ports.fetchesAllowed()) {
     return refused(
       "fetches-off",
-      "Marketplace fetches are off in Settings, so Octant downloads nothing.",
+      "Package downloads are off in Settings, so Octant downloads nothing.",
     );
   }
   const destination = join(input.root, `${listing.version}-${randomUUID().slice(0, 8)}`);

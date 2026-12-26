@@ -128,17 +128,25 @@ const THINKING_PREVIEW_LIMIT = 160;
 /**
  * The first line of a turn's thinking, as plain words: block markers and
  * emphasis marks are dropped because the preview is not rendered as Markdown.
+ * Leave already projected words intact. Removing literal punctuation a second
+ * time could assemble a sensitive value after display matching.
  */
-export function thinkingPreviewLine(text: string): string {
+export function thinkingPreviewLine(
+  text: string,
+  format: "markdown" | "plain" = "markdown",
+): string {
   const line =
     text
       .split("\n")
       .map((candidate) => candidate.trim())
       .find((candidate) => candidate.length > 0) ?? "";
-  const plain = line
-    .replace(/^(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, "")
-    .replace(/\*\*|__|`/g, "")
-    .trim();
+  const plain =
+    format === "plain"
+      ? line
+      : line
+          .replace(/^(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, "")
+          .replace(/\*\*|__|`/g, "")
+          .trim();
   return plain.length <= THINKING_PREVIEW_LIMIT
     ? plain
     : `${plain.slice(0, THINKING_PREVIEW_LIMIT - 1)}…`;

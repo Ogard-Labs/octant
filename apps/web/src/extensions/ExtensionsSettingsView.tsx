@@ -1,3 +1,4 @@
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import { BookOpen, ChevronDown, ChevronUp, Puzzle, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
@@ -7,17 +8,12 @@ import type {
   ExtensionCatalogEntry,
   ExtensionCommand,
   ExtensionCommandFailure,
-  ExtensionEffectiveSnapshot,
   ExtensionSnapshot,
-  SkillMarketplaceEntry,
   SkillRootStatus,
-  SkillPackagePreview,
 } from "@octant/contracts/extension-rpc";
 import type {
-  ExtensionActivationScope,
   ExtensionBlockReason,
   ExtensionEffectiveState,
-  ExtensionSource,
   StandaloneSkillRecord,
 } from "@octant/contracts/extensions";
 import type {
@@ -27,11 +23,7 @@ import type {
   ExtensionProjectPinListing,
   McpServerConnection,
 } from "@octant/contracts/extension-rpc";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type {
-  ExtensionNpmSource,
-  ExtensionPublisherKeyFingerprint,
-} from "@octant/contracts/extensions";
+import type { ExtensionPublisherKeyFingerprint } from "@octant/contracts/extensions";
 import { CONNECTOR_PACKAGE_PREFIX } from "@octant/domain";
 import { useHostNames } from "../privacy/displayMask";
 import {
@@ -39,19 +31,13 @@ import {
   SettingsEmptyRow,
   SettingsSection,
   SettingsState,
-  useRevealedFocus,
 } from "../settings/primitives";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectorsView } from "./ConnectorsView";
-import {
-  HomeWidgetReview,
-  HomeWidgetTrustList,
-  type HomeWidgetTrustEntry,
-} from "./homeWidgetReview";
 import { ServerConnections, serverKey } from "./ServerConnections";
-import { LibraryView, type LibraryInspection } from "./LibraryView";
+import { LibraryView } from "./LibraryView";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
 import { providerFit } from "./providerFit";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -108,9 +94,6 @@ function sourceLabel(source: ExtensionSnapshot["packages"][number]["source"]): s
     case "bundled":
       return "Bundled";
     case "catalog":
-      if (source.catalogId === "skills-sh") return "skills.sh";
-      if (source.catalogId === "npm") return "npm";
-      if (source.catalogId === "npm-agent-plugins") return "npm · Agent Plugins";
       return "Catalog";
     case "local-folder":
       return "Local folder";
@@ -154,30 +137,7 @@ function installedPackageName(
   return name;
 }
 
-/** Where an npm package came from, as the host fetched and checked it. */
-function NpmSourceFacts(props: { readonly npm: ExtensionNpmSource }) {
-  return (
-    <>
-      <div>
-        <dt>npm package</dt>
-        <dd>
-          {props.npm.packageName}@{props.npm.version}
-        </dd>
-      </div>
-      <div>
-        <dt>Registry</dt>
-        <dd>{props.npm.registry}</dd>
-      </div>
-      <div>
-        <dt>Integrity</dt>
-        <dd className="oct-meta--mono extensions-settings__integrity">{props.npm.integrity}</dd>
-      </div>
-    </>
-  );
-}
-
 function installedSourceLabel(pkg: ExtensionSnapshot["packages"][number]): string {
-  if (pkg.npm !== undefined) return `npm · ${pkg.npm.packageName}`;
   if (pkg.addedInSettings !== true) return sourceLabel(pkg.source);
   return pkg.slug?.startsWith(CONNECTOR_PACKAGE_PREFIX) === true ? "Connector" : "Added by you";
 }
@@ -229,11 +189,6 @@ function standaloneSkillSummarySourceLabel(skill: StandaloneSkillRecord): string
     return "Project skill · .claude/skills";
   }
   return "Project skill";
-}
-
-/** A package that holds a provider driver is an outside driver, admitted by its own flow. */
-function holdsProviderDriver(preview: ExtensionPackagePreview): boolean {
-  return preview.review.components.some((component) => component.kind === "provider-driver");
 }
 
 function licenseLabel(license: ExtensionPackagePreview["review"]["license"]): string {
@@ -380,87 +335,18 @@ type FailureBanner = {
   readonly message: string;
 };
 
-/**
- * Exact identity comparison for catalog entries. The preview must only render
- * under a search result whose source provenance, version, and digest all match
- * the inspected entry. Production search returns `source.kind = "catalog"`;
- * inspection normalizes that into `source.kind = "plugin-package"` with a
- * canonical reference of `catalog:<catalogId>:<entryId>`. Only that exact
- * same-kind or catalog → plugin-package transition is allowed. A local-folder
- * or arbitrary plugin-package sourceRef must never alias a catalog entry, and
- * no other cross-kind identity is accepted. Matching on extensionId/packageId
- * alone is unsafe because a changed catalog can return a different
- * version/digest/source for the same IDs.
- */
-function sameEntryIdentity(a: ExtensionCatalogEntry, b: ExtensionCatalogEntry): boolean {
-  return (
-    a.extensionId === b.extensionId &&
-    a.packageId === b.packageId &&
-    a.version === b.version &&
-    a.digest === b.digest &&
-    sameEntrySource(a.source, b.source)
-  );
-}
-
-function catalogReference(source: Extract<ExtensionSource, { kind: "catalog" }>): string {
-  return `catalog:${source.catalogId}:${source.entryId}`;
-}
-
-function sameEntrySource(a: ExtensionSource, b: ExtensionSource): boolean {
-  if (a.kind === "catalog" && b.kind === "catalog") {
-    return a.catalogId === b.catalogId && a.entryId === b.entryId;
-  }
-  // Allow the intended catalog search → canonical plugin-package inspection.
-  if (a.kind === "catalog" && b.kind === "plugin-package") {
-    return b.sourceRef === catalogReference(a);
-  }
-  if (a.kind === "plugin-package" && b.kind === "catalog") {
-    return a.sourceRef === catalogReference(b);
-  }
-  // Same non-catalog kinds compare their exact source references.
-  if (a.kind === b.kind && "sourceRef" in a && "sourceRef" in b) {
-    return a.sourceRef === b.sourceRef;
-  }
-  return false;
-}
-
-type SkillPackageAction = "install" | "update" | "current";
-
-function skillPackageAction(
-  snapshot: ExtensionSnapshot | undefined,
-  preview: SkillPackagePreview,
-): SkillPackageAction {
-  const installed = snapshot?.packages.find(
-    (pkg) =>
-      pkg.activation.installed &&
-      pkg.extensionId === preview.extensionId &&
-      pkg.packageId === preview.packageId,
-  );
-  if (installed === undefined) return "install";
-  return installed.version === preview.entry.version &&
-    installed.digest === preview.entry.skill.digest
-    ? "current"
-    : "update";
-}
-
 export interface ExtensionsSettingsViewProps {
   readonly client: ExtensionClient;
   readonly showHeading?: boolean;
-  /**
-   * Host preference for skills.sh / npm / GitHub catalog fetches. When false,
-   * Search / Inspect / install do not contact registries; opening Marketplace
-   * still does not fetch.
-   */
-  readonly marketplaceFetchesEnabled?: boolean;
   /** The view that opens first; the Library when omitted. */
-  readonly initialView?: "library" | "installed" | "marketplace" | "connectors" | "account-tools";
+  readonly initialView?: "library" | "installed" | "connectors" | "account-tools";
   /**
    * The panel for adding tools to Claude Code and Codex themselves. When given,
    * it appears as the "Claude and Codex" view beside the others.
    */
   readonly accountTools?: ReactNode;
   /**
-   * Where skills and extensions come from (skill folders, Marketplace fetches),
+   * Where skills and extensions come from (skill folders, package downloads),
    * drawn last on Installed and nowhere else.
    */
   readonly sources?: ReactNode;
@@ -471,13 +357,6 @@ export interface ExtensionsSettingsViewProps {
   /** Changes when the skill folders in Settings change, so discovery runs again. */
   readonly skillFoldersKey?: string;
   readonly onSkillRootsChanged?: (statuses: ReadonlyArray<SkillRootStatus>) => void;
-  /**
-   * Scope used to project the authoritative effective state. Settings is a
-   * host-scoped surface with no active thread, so a neutral Project-less scope
-   * is used by default; callers may override it when a mode/provider context is
-   * known.
-   */
-  readonly scope?: ExtensionActivationScope;
   /**
    * The sessions this window holds to the person's other computers, so a
    * connector's detail can show and connect it there. Only the computer's own
@@ -493,14 +372,6 @@ export interface ExtensionsSettingsViewProps {
   >;
 }
 
-const DEFAULT_EXTENSION_SETTINGS_SCOPE: ExtensionActivationScope = {
-  hostId: LOCAL_HOST_ID,
-  mode: "code",
-  projectId: null,
-  threadId: null,
-  providerFamily: "openai-compatible" as never,
-};
-
 /** Command version shared by every desired-state mutation. */
 const COMMAND_VERSION = 1 as never;
 const INSTALLED_SKILL_PREVIEW_LIMIT = 12;
@@ -509,9 +380,7 @@ const INSTALLED_SKILL_PREVIEW_LIMIT = 12;
 type InstallSteps = "install" | "trust" | "turn-on";
 
 export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
-  const scope = props.scope ?? DEFAULT_EXTENSION_SETTINGS_SCOPE;
-  const marketplaceFetchesEnabled = props.marketplaceFetchesEnabled ?? true;
-  type ExtensionsView = "library" | "installed" | "marketplace" | "connectors" | "account-tools";
+  type ExtensionsView = "library" | "installed" | "connectors" | "account-tools";
   const sourcesLinked = props.sourcesLinked === true;
   const [view, setView] = useState<ExtensionsView>(
     sourcesLinked ? "installed" : (props.initialView ?? "library"),
@@ -523,22 +392,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     setLinkSeen(sourcesLinked);
     if (sourcesLinked) setView("installed");
   }
-  // Marketplace names what holds it back, and its button opens the switch that
-  // does: on Installed, in Sources.
-  const [fetchesAsked, setFetchesAsked] = useState(false);
-  const fetchesRow = useRef<HTMLElement | null>(null);
-  useRevealedFocus(fetchesRow, fetchesAsked && view === "installed");
   const sources =
     props.sources === undefined ? null : (
-      <div
-        className="settings-section-stack"
-        ref={(node) => {
-          fetchesRow.current =
-            node?.querySelector<HTMLElement>('[data-setting-id="marketplace-fetches"]') ?? node;
-        }}
-      >
-        {props.sources}
-      </div>
+      <div className="settings-section-stack">{props.sources}</div>
     );
   const [connectorDetail, setConnectorDetail] = useState<{
     readonly itemId: string;
@@ -564,7 +420,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         const selected = value[0];
         if (selected !== undefined) {
           setConnectorDetail(undefined);
-          setFetchesAsked(false);
           setView(selected);
         }
       }}
@@ -572,7 +427,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     >
       <OctantToggleGroupItem value="library">Library</OctantToggleGroupItem>
       <OctantToggleGroupItem value="installed">Installed</OctantToggleGroupItem>
-      <OctantToggleGroupItem value="marketplace">Marketplace</OctantToggleGroupItem>
       <OctantToggleGroupItem value="connectors">Connectors</OctantToggleGroupItem>
       {props.accountTools === undefined ? null : (
         <OctantToggleGroupItem value="account-tools">Claude and Codex</OctantToggleGroupItem>
@@ -589,7 +443,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   );
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [snapshot, setSnapshot] = useState<ExtensionSnapshot | undefined>();
-  const [effective, setEffective] = useState<ExtensionEffectiveSnapshot | undefined>();
   // How each installed server is connecting; undefined when the host could not say.
   const [connections, setConnections] = useState<ReadonlyArray<McpServerConnection> | undefined>();
   // Only the newest read lands, so an older answer cannot replace a newer one.
@@ -610,31 +463,11 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     }
   }, [props.client]);
   const [failure, setFailure] = useState<FailureBanner | undefined>();
-  const [marketplaceQuery, setMarketplaceQuery] = useState("");
-  const [marketplaceEntries, setMarketplaceEntries] = useState<
-    ReadonlyArray<ExtensionCatalogEntry>
-  >([]);
-  const [marketplaceStatus, setMarketplaceStatus] = useState<
-    "idle" | "searching" | "empty" | "offline" | "failed"
-  >("idle");
   const [busyPackageId, setBusyPackageId] = useState<string | undefined>();
   const [busySkillId, setBusySkillId] = useState<string | undefined>();
-  const [inspectingEntryId, setInspectingEntryId] = useState<string | undefined>();
-  const [preview, setPreview] = useState<ExtensionPackagePreview | undefined>();
   const [localPreview, setLocalPreview] = useState<ExtensionPackagePreview | undefined>();
   const [installing, setInstalling] = useState(false);
-  const [skillQuery, setSkillQuery] = useState("");
-  const [skillEntries, setSkillEntries] = useState<ReadonlyArray<SkillMarketplaceEntry>>([]);
-  const [skillStatus, setSkillStatus] = useState<"idle" | "searching" | "empty" | "failed">("idle");
-  const [skillPreview, setSkillPreview] = useState<SkillPackagePreview | undefined>();
-  const [inspectingSkillId, setInspectingSkillId] = useState<string | undefined>();
-  const [installingSkill, setInstallingSkill] = useState(false);
   const [importingLocal, setImportingLocal] = useState(false);
-  const [npmName, setNpmName] = useState("");
-  const [npmRange, setNpmRange] = useState("");
-  const [lookingUpNpm, setLookingUpNpm] = useState(false);
-  /** Set while the reviewed npm version replaces this installed package instead of installing a new one. */
-  const [npmUpdateOf, setNpmUpdateOf] = useState<string | undefined>();
   const [addingServer, setAddingServer] = useState(false);
   const [uninstallingPackage, setUninstallingPackage] =
     useState<ExtensionSnapshot["packages"][number]>();
@@ -655,14 +488,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   );
   const uninstallName =
     uninstallingPackage && installedPackageName(uninstallingPackage, serverName);
-  const [trustingPackage, setTrustingPackage] = useState<{
-    readonly extensionId: ExtensionSnapshot["packages"][number]["extensionId"];
-    readonly packageId: ExtensionSnapshot["packages"][number]["packageId"];
-    readonly stateVersion: ExtensionSnapshot["packages"][number]["stateVersion"];
-    readonly name: string;
-    readonly homeWidgets: ReadonlyArray<HomeWidgetTrustEntry>;
-    readonly hasOtherComponents: boolean;
-  }>();
   const [discoveredRevision, setDiscoveredRevision] = useState(0);
   const [projectPins, setProjectPins] = useState<ExtensionProjectPinListing>();
   const [installedSkillQuery, setInstalledSkillQuery] = useState("");
@@ -671,16 +496,14 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   const [discovered, setDiscovered] = useState<DiscoveredAgentToolingListing>();
   const [scanFailed, setScanFailed] = useState(false);
   const [libraryBusyId, setLibraryBusyId] = useState<string>();
-  const [libraryInspection, setLibraryInspection] = useState<LibraryInspection>();
   const libraryItems = useMemo(
     () =>
       buildLibrary({
         snapshot,
-        marketplace: marketplaceEntries,
         discovered,
         ...(connections === undefined ? {} : { connections }),
       }),
-    [snapshot, marketplaceEntries, discovered, connections],
+    [snapshot, discovered, connections],
   );
   // The same read-only look at Claude Code and Codex on this computer that
   // Installed makes; the Library shows what it found and adds nothing.
@@ -705,6 +528,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   const importLocalPlugin = useCallback(
     async (selection: Readonly<{ receiptId: string; displayName: string }>) => {
       setImportingLocal(true);
+      setLocalPreview(undefined);
       setFailure(undefined);
       try {
         const result = await props.client.importLocalPluginReceipt(selection.receiptId);
@@ -714,12 +538,11 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         }
         if (result.kind === "package-inspected") {
           setLocalPreview(result.preview);
-          setPreview(undefined);
         }
       } catch (error) {
         setFailure({
           category: "unavailable",
-          message: error instanceof Error ? error.message : "Local plugin import failed.",
+          message: error instanceof Error ? error.message : "Local package import failed.",
         });
       } finally {
         setImportingLocal(false);
@@ -773,30 +596,8 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           message: "Standalone skill discovery could not be refreshed.",
         });
       }
-      // The scope's effective state only tells Settings whether the catalog
-      // is offline; the snapshot above is what Settings lists. One package
-      // the scope query refused used to blank the whole view, so a failed
-      // query keeps the list and says so.
-      let scoped: ExtensionEffectiveSnapshot | undefined;
-      try {
-        scoped = await props.client.effectiveState({ scope });
-      } catch {
-        if (epoch !== reloadEpoch.current) return;
-        setFailure({
-          category: "unavailable",
-          message: "Effective state could not be read. Installed packages are still shown.",
-        });
-      }
-      if (epoch !== reloadEpoch.current) return;
-      if (scoped?.catalogStatus === "offline") {
-        setMarketplaceEntries([]);
-        setPreview(undefined);
-        setLocalPreview(undefined);
-        setMarketplaceStatus("offline");
-      }
       setSnapshot(next);
       rootStatusCallback.current?.(next.skillRoots ?? []);
-      setEffective(scoped);
       setStatus("ready");
       void loadConnections();
     } catch {
@@ -807,12 +608,12 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         message: "Extensions could not be refreshed. The last loaded settings are shown.",
       });
     }
-  }, [props.client, scope, loadConnections]);
+  }, [props.client, loadConnections]);
 
   useEffect(() => {
-    // A different client or activation scope must load its own snapshot.
+    // A different client must load its own snapshot.
     setSnapshot(undefined);
-    setEffective(undefined);
+    setLocalPreview(undefined);
     void reload();
     return () => {
       reloadEpoch.current += 1;
@@ -854,328 +655,40 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     [props.client, reload],
   );
 
-  const runSearch = useCallback(async () => {
-    setMarketplaceEntries([]);
-    if (effective?.catalogStatus === "offline") {
-      setMarketplaceStatus("offline");
-      return;
-    }
-    setMarketplaceStatus("searching");
-    setFailure(undefined);
-    // Clear any stale preview from a previous inspection so a changed catalog
-    // result cannot render old inspected metadata under new search results.
-    setPreview(undefined);
-    setLocalPreview(undefined);
-    try {
-      const result = await props.client.execute({
-        kind: "search-catalog",
-        query: marketplaceQuery.trim(),
-      });
-      if (result.kind === "extension-command-failed") {
-        setFailure({ category: result.failure.category, message: result.failure.message });
-        setMarketplaceStatus("failed");
-        return;
-      }
-      if (result.kind === "catalog-search-results") {
-        setMarketplaceEntries(result.entries);
-        setMarketplaceStatus(result.entries.length === 0 ? "empty" : "idle");
-      }
-    } catch {
-      setMarketplaceStatus("failed");
-    }
-  }, [props.client, effective, marketplaceQuery]);
-
-  const inspectEntry = useCallback(
-    async (entry: ExtensionCatalogEntry) => {
-      const entryKey = `${entry.extensionId}:${entry.packageId}`;
-      setInspectingEntryId(entryKey);
-      setPreview(undefined);
-      setLocalPreview(undefined);
-      setFailure(undefined);
-      if (!marketplaceFetchesEnabled && entry.source.kind === "catalog") {
-        setFailure({
-          category: "blocked",
-          message: "Marketplace fetches are turned off in Settings.",
-        });
-        setInspectingEntryId(undefined);
-        return;
-      }
-      try {
-        const inspection = await props.client.execute({
-          kind: "inspect-package",
-          source: entry.source,
-          ...(entry.digest === undefined ? {} : { expectedDigest: entry.digest }),
-        });
-        if (inspection.kind === "extension-command-failed") {
-          setFailure({
-            category: inspection.failure.category,
-            message: inspection.failure.message,
-          });
-          return;
-        }
-        if (inspection.kind === "package-inspected") {
-          setPreview(inspection.preview);
-        }
-      } catch {
-        setFailure({
-          category: "unavailable" as never,
-          message: "Extensions could not be reached. Restart Octant and try again.",
-        });
-      } finally {
-        setInspectingEntryId(undefined);
-      }
-    },
-    [props.client, marketplaceFetchesEnabled],
-  );
-
-  const lookUpNpm = useCallback(
-    async (packageName: string, range: string, updateOf?: string) => {
-      setFailure(undefined);
-      if (!marketplaceFetchesEnabled) {
-        setFailure({
-          category: "blocked",
-          message: "Marketplace fetches are turned off in Settings.",
-        });
-        return;
-      }
-      setLookingUpNpm(true);
-      setPreview(undefined);
-      setLocalPreview(undefined);
-      setNpmUpdateOf(undefined);
-      try {
-        const result = await props.client.execute({
-          kind: "resolve-npm-package",
-          packageName: packageName.trim(),
-          ...(range.trim() === "" ? {} : { range: range.trim() }),
-          // An update names the installed package, and the host then asks the
-          // registry that package came from.
-          ...(updateOf === undefined ? {} : { updateOf: updateOf as never }),
-        });
-        if (result.kind === "extension-command-failed") {
-          setFailure({ category: result.failure.category, message: result.failure.message });
-          return;
-        }
-        if (result.kind === "package-inspected") {
-          setLocalPreview(result.preview);
-          setNpmUpdateOf(updateOf);
-        }
-      } catch {
-        setFailure({
-          category: "unavailable" as never,
-          message: "Extensions could not be reached. Restart Octant and try again.",
-        });
-      } finally {
-        setLookingUpNpm(false);
-      }
-    },
-    [props.client, marketplaceFetchesEnabled],
-  );
-
-  const checkNpmUpdate = useCallback(
-    async (extensionId: string): Promise<NpmUpdateCheck> => {
-      if (!marketplaceFetchesEnabled) {
-        return { status: "failed", message: "Marketplace fetches are turned off in Settings." };
-      }
-      try {
-        const result = await props.client.execute({
-          kind: "check-npm-update",
-          extensionId: extensionId as never,
-        });
-        if (result.kind === "extension-command-failed") {
-          return { status: "failed", message: result.failure.message };
-        }
-        if (result.kind === "npm-update-checked") {
-          return result.available === undefined
-            ? { status: "current" }
-            : { status: "available", version: result.available };
-        }
-      } catch {
-        // Fall through to the plain failure below.
-      }
-      return {
-        status: "failed",
-        message: "Extensions could not be reached. Restart Octant and try again.",
-      };
-    },
-    [props.client, marketplaceFetchesEnabled],
-  );
-
-  /**
-   * Installs the inspected entry. `steps` is what the one confirmation
-   * covers: the install alone, the install and trust, or those and turning
-   * the plugin on; the host journals each step by itself. `plainInstall` is
-   * the Library's: it never turns into an npm update that Marketplace left
-   * pending, and it leaves Marketplace's own review state alone. Returns the
-   * failure message, if any.
-   * For an outside provider driver, Install and trust is the driver flow:
-   * the host also switches it on, and names the step it refused if it
-   * stopped early.
-   */
   const confirmInstall = useCallback(
-    async (
-      entry: ExtensionCatalogEntry,
-      steps: InstallSteps = "install",
-      plainInstall = false,
-    ): Promise<string | undefined> => {
-      if (installing) return "An install is already running.";
-      const updating = !plainInstall && npmUpdateOf === entry.extensionId;
+    async (entry: ExtensionCatalogEntry, steps: InstallSteps = "install"): Promise<void> => {
+      if (installing) return;
       setInstalling(true);
       setFailure(undefined);
       try {
         const installed = await props.client.execute({
-          kind: updating ? "update-package" : "install-package",
+          kind: "install-package",
           extensionId: entry.extensionId,
           packageId: entry.packageId,
           version: entry.version,
           digest: entry.digest,
-          ...(steps !== "install" && !updating ? { trust: true } : {}),
-          ...(steps === "turn-on" && !updating ? { enable: true } : {}),
+          ...(steps !== "install" ? { trust: true } : {}),
+          ...(steps === "turn-on" ? { enable: true } : {}),
         });
         if (installed.kind === "extension-command-failed") {
           setFailure({
             category: installed.failure.category,
             message: installed.failure.message,
           });
-          return installed.failure.message;
+          return;
         }
-        if (!plainInstall) {
-          setPreview(undefined);
-          setLocalPreview(undefined);
-          setNpmUpdateOf(undefined);
-        }
+        setLocalPreview(undefined);
         await reload();
-        // The steps before the refused one stand, so the package is listed
-        // under Installed; the banner says where the flow stopped.
-        const stopped =
-          installed.kind !== "extension-state-updated" || installed.stoppedAt === undefined
-            ? undefined
-            : installed.stoppedAt === "trust"
-              ? `${entry.displayName} is installed, but Octant refused to trust its source, so it stays untrusted and switched off. Review it under Installed.`
-              : `${entry.displayName} is installed and trusted, but could not be switched on. Switch it on under Installed.`;
-        if (stopped !== undefined) setFailure({ category: "blocked", message: stopped });
-        return stopped;
       } catch {
         setFailure({
           category: "unavailable" as never,
           message: "Extensions could not be reached. Restart Octant and try again.",
         });
-        return "Extensions could not be reached. Restart Octant and try again.";
       } finally {
         setInstalling(false);
       }
     },
-    [props.client, reload, installing, npmUpdateOf],
-  );
-
-  const runSkillSearch = useCallback(async () => {
-    setSkillEntries([]);
-    setSkillPreview(undefined);
-    if (!marketplaceFetchesEnabled) {
-      setSkillStatus("idle");
-      setFailure({
-        category: "blocked",
-        message: "Marketplace fetches are turned off in Settings.",
-      });
-      return;
-    }
-    setSkillStatus("searching");
-    setFailure(undefined);
-    try {
-      const result = await props.client.execute({
-        kind: "search-skills",
-        query: skillQuery.trim(),
-      });
-      if (result.kind === "extension-command-failed") {
-        setFailure({ category: result.failure.category, message: result.failure.message });
-        setSkillStatus("failed");
-        return;
-      }
-      if (result.kind === "skill-search-results") {
-        setSkillEntries(result.entries);
-        setSkillStatus(result.entries.length === 0 ? "empty" : "idle");
-      }
-    } catch {
-      setSkillStatus("failed");
-    }
-  }, [props.client, skillQuery, marketplaceFetchesEnabled]);
-
-  const previewSkillEntry = useCallback(
-    async (entry: SkillMarketplaceEntry) => {
-      const entryKey = String(entry.skill.qualifiedId);
-      setInspectingSkillId(entryKey);
-      setSkillPreview(undefined);
-      setFailure(undefined);
-      if (!marketplaceFetchesEnabled) {
-        setFailure({
-          category: "blocked",
-          message: "Marketplace fetches are turned off in Settings.",
-        });
-        setInspectingSkillId(undefined);
-        return;
-      }
-      try {
-        const result = await props.client.execute({
-          kind: "preview-skill",
-          source: entry.source,
-        });
-        if (result.kind === "extension-command-failed") {
-          setFailure({
-            category: result.failure.category,
-            message: result.failure.message,
-          });
-          return;
-        }
-        if (result.kind === "skill-package-preview") {
-          setSkillPreview(result.preview);
-        }
-      } catch {
-        setFailure({
-          category: "unavailable" as never,
-          message: "Skill marketplace is unavailable.",
-        });
-      } finally {
-        setInspectingSkillId(undefined);
-      }
-    },
-    [props.client, marketplaceFetchesEnabled],
-  );
-
-  const confirmSkillInstall = useCallback(
-    async (preview: SkillPackagePreview, steps: "install" | "trust" | "turn-on" = "install") => {
-      if (installingSkill) return;
-      const action = skillPackageAction(snapshot, preview);
-      if (action === "current") return;
-      setInstallingSkill(true);
-      setFailure(undefined);
-      try {
-        const installed = await props.client.execute({
-          kind: action === "update" ? "update-skill" : "install-skill",
-          extensionId: preview.extensionId,
-          packageId: preview.packageId,
-          version: preview.entry.version,
-          digest: preview.entry.skill.digest,
-          ...(steps !== "install" && action === "install" ? { trust: true } : {}),
-          ...(steps === "turn-on" && action === "install" ? { enable: true } : {}),
-        });
-        if (installed.kind === "extension-command-failed") {
-          setFailure({
-            category: installed.failure.category,
-            message: installed.failure.message,
-          });
-          return;
-        }
-        setSkillPreview(undefined);
-        await reload();
-      } catch {
-        setFailure({
-          category: "unavailable" as never,
-          message: "Skill marketplace is unavailable.",
-        });
-      } finally {
-        setInstallingSkill(false);
-      }
-    },
-    [props.client, reload, installingSkill, snapshot],
+    [props.client, reload, installing],
   );
 
   if (status === "unavailable" && snapshot === undefined) {
@@ -1222,58 +735,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     );
   }
 
-  const marketplaceEntryOf = (item: LibraryItem) =>
-    marketplaceEntries.find((entry) => String(entry.extensionId) === item.marketplaceExtensionId);
-  // Reading what a Marketplace item holds is the same inspection Marketplace
-  // makes, under the same switch; the Library only shows the result.
-  const inspectLibraryItem = async (item: LibraryItem) => {
-    const entry = marketplaceEntryOf(item);
-    if (entry === undefined) return;
-    if (!marketplaceFetchesEnabled && entry.source.kind === "catalog") {
-      setLibraryInspection({
-        itemId: item.id,
-        status: "failed",
-        message: "Marketplace fetches are turned off in Settings.",
-      });
-      return;
-    }
-    setLibraryInspection({ itemId: item.id, status: "loading" });
-    try {
-      const inspection = await props.client.execute({
-        kind: "inspect-package",
-        source: entry.source,
-        ...(entry.digest === undefined ? {} : { expectedDigest: entry.digest }),
-      });
-      if (inspection.kind === "package-inspected") {
-        setLibraryInspection({ itemId: item.id, status: "ready", preview: inspection.preview });
-      } else {
-        setLibraryInspection({
-          itemId: item.id,
-          status: "failed",
-          message:
-            inspection.kind === "extension-command-failed"
-              ? inspection.failure.message
-              : "It could not be read.",
-        });
-      }
-    } catch {
-      setLibraryInspection({
-        itemId: item.id,
-        status: "failed",
-        message: "Extensions could not be reached. Restart Octant and try again.",
-      });
-    }
-  };
-  // One confirmation installs, trusts and turns the plugin on; Install only
-  // adds the package and nothing more.
-  const installLibraryItem = async (item: LibraryItem, steps: "install" | "turn-on") => {
-    const entry = libraryInspection?.preview?.entry ?? marketplaceEntryOf(item);
-    if (entry === undefined) return;
-    const failed = await confirmInstall(entry, steps, true);
-    setLibraryInspection(
-      failed === undefined ? undefined : { itemId: item.id, status: "failed", message: failed },
-    );
-  };
   const libraryPackage = (item: LibraryItem) =>
     snapshot.packages.find((pkg) => String(pkg.extensionId) === item.packageRef?.extensionId);
   const libraryLifecycle = (
@@ -1288,7 +749,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     );
   };
 
-  const catalogOffline = effective?.catalogStatus === "offline";
   const installedPackages = snapshot.packages.filter((pkg) => pkg.activation.installed);
   const standaloneSkills = snapshot.skills ?? [];
   const normalizedInstalledSkillQuery = installedSkillQuery.trim().toLocaleLowerCase();
@@ -1325,8 +785,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     { available: 0, needsReview: 0, other: 0 },
   );
   const standaloneSkillCollisions = new Set(snapshot.collisions.map((collision) => collision.name));
-  const skillPreviewAction =
-    skillPreview === undefined ? undefined : skillPackageAction(snapshot, skillPreview);
 
   return (
     <section
@@ -1367,8 +825,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                   setView(connectorDetail.returnTo);
                 },
               })}
-          inspection={libraryInspection}
-          installing={installing}
           items={libraryItems}
           localHost={props.client.toolGrantsAvailable}
           {...(props.otherComputers === undefined ? {} : { otherComputers: props.otherComputers })}
@@ -1397,10 +853,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
               setLibraryBusyId(undefined);
             }
           }}
-          onInspect={(item) => void inspectLibraryItem(item)}
-          onInstall={(item, steps) => void installLibraryItem(item, steps)}
           loading={status === "loading" && snapshot.packages.length === 0}
-          marketplaceFetchesEnabled={marketplaceFetchesEnabled}
           onOpen={(target) => setView(target)}
           onPluginDesired={(item, desired) =>
             libraryLifecycle(item, (pkg) => ({
@@ -1470,6 +923,150 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           </OctantDialogPresence>
           <SettingsSection className="extensions-settings__section" title="Extension packages">
             <div className="extensions-settings__body">
+              {props.pickLocalPluginFolder !== undefined ? (
+                <div className="extensions-settings__local-import">
+                  <OctantButton
+                    variant="secondary"
+                    disabled={importingLocal || installing}
+                    onClick={() => {
+                      void (async () => {
+                        setFailure(undefined);
+                        try {
+                          const selection = await props.pickLocalPluginFolder?.();
+                          if (selection === undefined) return;
+                          await importLocalPlugin(selection);
+                        } catch (error) {
+                          setFailure({
+                            category: "unavailable",
+                            message:
+                              error instanceof Error
+                                ? error.message
+                                : "Local package folder picker failed.",
+                          });
+                        }
+                      })();
+                    }}
+                    type="button"
+                  >
+                    Add language server or debug adapter…
+                  </OctantButton>
+                </div>
+              ) : null}
+              {localPreview !== undefined ? (
+                <div className="extcard">
+                  <span aria-hidden="true" className="icon-mark">
+                    <Puzzle aria-hidden="true" className="icon" size={16} />
+                  </span>
+                  <span className="extcard-name">{localPreview.entry.displayName}</span>
+                  <span className="extcard-src">
+                    {sourceLabel(localPreview.entry.source)} · v
+                    <span>{localPreview.entry.version}</span>
+                  </span>
+                  <div
+                    className="extensions-settings__preview"
+                    aria-label="Package inspection preview"
+                  >
+                    <p className="extensions-settings__preview-heading">Review before installing</p>
+                    {localPreview.review.description !== undefined ? (
+                      <p className="extensions-settings__description">
+                        {localPreview.review.description}
+                      </p>
+                    ) : null}
+                    <dl className="extensions-settings__compatibility">
+                      {localPreview.review.provenance.publisher !== undefined ? (
+                        <div>
+                          <dt>Publisher</dt>
+                          <dd>{localPreview.review.provenance.publisher}</dd>
+                        </div>
+                      ) : null}
+                      <div>
+                        <dt>Source</dt>
+                        <dd>{sourceLabel(localPreview.entry.source)}</dd>
+                      </div>
+                      {localPreview.review.provenance.publisherKey === undefined ? null : (
+                        <div>
+                          <dt>Signed by</dt>
+                          <dd className="oct-meta--mono">
+                            {localPreview.review.provenance.publisherKey}
+                          </dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt>License</dt>
+                        <dd>{licenseLabel(localPreview.review.license)}</dd>
+                      </div>
+                      <div>
+                        <dt>Digest</dt>
+                        <dd>{localPreview.entry.digest}</dd>
+                      </div>
+                      <div>
+                        <dt>Capabilities</dt>
+                        <dd>{localPreview.review.declaredCapabilities.join(", ")}</dd>
+                      </div>
+                    </dl>
+                    <ul className="extensions-settings__components">
+                      {localPreview.review.components.map((component) => (
+                        <li className="extensions-settings__component" key={component.id}>
+                          <p className="extensions-settings__component-name">
+                            {component.displayName}
+                          </p>
+                          <p className="extensions-settings__effective">
+                            {component.kind}
+                            {component.declaredCapabilities.length === 0
+                              ? ""
+                              : ` — ${component.declaredCapabilities.join(", ")}`}
+                          </p>
+                          {component.languageServer === undefined ? null : (
+                            <LanguageServerReview review={component.languageServer} />
+                          )}
+                          {component.debugAdapter === undefined ? null : (
+                            <DebugAdapterReview review={component.debugAdapter} />
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {localPreview.diagnostics.length > 0 ? (
+                      <ul className="extensions-settings__diagnostics">
+                        {localPreview.diagnostics.map((diagnostic) => (
+                          <li key={`${diagnostic.code}:${diagnostic.message}`}>
+                            {diagnostic.message}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <OctantButton
+                      variant="default"
+                      disabled={installing}
+                      onClick={() => void confirmInstall(localPreview.entry)}
+                      type="button"
+                    >
+                      Confirm install
+                    </OctantButton>
+                    <OctantButton
+                      variant="secondary"
+                      aria-label="Install and trust"
+                      disabled={installing}
+                      onClick={() => void confirmInstall(localPreview.entry, "trust")}
+                      type="button"
+                    >
+                      Install and trust
+                    </OctantButton>
+                    <OctantButton
+                      variant="secondary"
+                      aria-label="Install, trust and turn on"
+                      disabled={installing}
+                      onClick={() => void confirmInstall(localPreview.entry, "turn-on")}
+                      type="button"
+                    >
+                      Install, trust and turn on
+                    </OctantButton>
+                    <p className="extensions-settings__state">
+                      Confirm install leaves the package untrusted and off. Install and trust keeps
+                      it off until you turn it on.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
               {installedPackages.length === 0 ? (
                 <SettingsEmptyRow>No extension packages are installed.</SettingsEmptyRow>
               ) : (
@@ -1522,49 +1119,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                 }
                               },
                             })}
-                        {...(pkg.npm === undefined
-                          ? {}
-                          : {
-                              onCheckNpmUpdate: () => checkNpmUpdate(pkg.extensionId),
-                              onReviewNpmUpdate: (version: string) => {
-                                setView("marketplace");
-                                void lookUpNpm(
-                                  pkg.npm?.packageName ?? "",
-                                  version,
-                                  pkg.extensionId,
-                                );
-                              },
-                            })}
                         onTrust={(trusted) => {
-                          if (trusted) {
-                            const homeWidgets: ReadonlyArray<HomeWidgetTrustEntry> =
-                              pkg.components.flatMap((entry) =>
-                                entry.component.kind === "home-widget" &&
-                                entry.component.homeWidget !== undefined
-                                  ? [
-                                      {
-                                        id: String(entry.component.id),
-                                        displayName: entry.component.displayName,
-                                        read: entry.component.homeWidget.read,
-                                      },
-                                    ]
-                                  : [],
-                              );
-                            if (homeWidgets.length > 0) {
-                              const hasOtherComponents = pkg.components.some(
-                                (entry) => entry.component.kind !== "home-widget",
-                              );
-                              setTrustingPackage({
-                                extensionId: pkg.extensionId,
-                                packageId: pkg.packageId,
-                                stateVersion: pkg.stateVersion,
-                                name: installedPackageName(pkg),
-                                homeWidgets,
-                                hasOtherComponents,
-                              });
-                              return Promise.resolve(false);
-                            }
-                          }
                           return runLifecycle(
                             {
                               kind: "set-source-trust",
@@ -1648,35 +1203,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                 </ul>
               )}
               <OctantDialogPresence>
-                {trustingPackage !== undefined ? (
-                  <OctantConfirmDialog
-                    cancelLabel="Cancel"
-                    confirmLabel="Trust source"
-                    details={<HomeWidgetTrustList widgets={trustingPackage.homeWidgets} />}
-                    onCancel={() => setTrustingPackage(undefined)}
-                    onConfirm={() => {
-                      const pending = trustingPackage;
-                      setTrustingPackage(undefined);
-                      void runLifecycle(
-                        {
-                          kind: "set-source-trust",
-                          commandVersion: COMMAND_VERSION,
-                          extensionId: pending.extensionId,
-                          expectedStateVersion: pending.stateVersion,
-                          trusted: true,
-                        },
-                        `${pending.extensionId}:${pending.packageId}`,
-                      );
-                    }}
-                    title={`Trust ${trustingPackage.name}?`}
-                  >
-                    {trustingPackage.hasOtherComponents
-                      ? "This plugin's Home widgets read the data listed below and run no code or requests of their own. Trusting this source also trusts the plugin's other components."
-                      : "This plugin's Home widgets read the data listed below. They run no code and add no requests or polling of their own."}
-                  </OctantConfirmDialog>
-                ) : null}
-              </OctantDialogPresence>
-              <OctantDialogPresence>
                 {uninstallingPackage !== undefined ? (
                   <OctantConfirmDialog
                     confirmLabel="Uninstall extension"
@@ -1696,8 +1222,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                     }}
                     title={`Uninstall ${uninstallName}?`}
                   >
-                    This removes {uninstallName} from Octant and revokes its active grants. You can
-                    install it again later.
+                    This removes {uninstallName} from Octant and revokes its active grants.
                   </OctantConfirmDialog>
                 ) : null}
               </OctantDialogPresence>
@@ -1708,11 +1233,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
             <DiscoveredToolingSection
               client={props.client}
               disabled={installing || importingLocal}
-              onPluginInspected={(found) => {
-                setLocalPreview(found);
-                setPreview(undefined);
-                setView("marketplace");
-              }}
               onServerAdded={() => {
                 setDiscoveredRevision((revision) => revision + 1);
                 void reload();
@@ -1901,671 +1421,12 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           ) : null}
           {sources}
         </>
-      ) : view === "connectors" ? (
+      ) : (
         <ConnectorsView
           disabled={installing || importingLocal}
           items={libraryItems}
           onOpenConnector={(item) => openConnector(item.id, "connectors")}
         />
-      ) : (
-        <>
-          <SettingsSection className="extensions-settings__section" title="Extension catalog">
-            {!marketplaceFetchesEnabled ? (
-              <SettingsEmptyRow
-                {...(sources === null
-                  ? {}
-                  : {
-                      action: (
-                        <OctantButton
-                          onClick={() => {
-                            setFetchesAsked(true);
-                            setView("installed");
-                          }}
-                          size="sm"
-                          type="button"
-                          variant="secondary"
-                        >
-                          Open Sources
-                        </OctantButton>
-                      ),
-                    })}
-              >
-                Marketplace fetches are off, so nothing here can search, read or install from a
-                registry.
-              </SettingsEmptyRow>
-            ) : null}
-            <div className="extensions-settings__body">
-              <div className="extensions-settings__search">
-                <OctantInput
-                  aria-label="Search marketplace"
-                  className="extensions-settings__search-input"
-                  onChange={(event) => setMarketplaceQuery(event.currentTarget.value)}
-                  placeholder="Search the catalog"
-                  type="search"
-                  value={marketplaceQuery}
-                />
-                <OctantButton
-                  variant="secondary"
-                  disabled={catalogOffline || marketplaceQuery.trim() === ""}
-                  onClick={() => void runSearch()}
-                  type="button"
-                >
-                  Run search
-                </OctantButton>
-              </div>
-              {/* Search is what most people came for, so it leads; naming an
-                  exact npm package is the rarer path and waits behind its own
-                  disclosure. */}
-              <SettingsDisclosure title="Add by package name" variant="inline">
-                <form
-                  aria-label="Install from npm"
-                  className="extensions-settings__npm-lookup"
-                  noValidate
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void lookUpNpm(npmName, npmRange);
-                  }}
-                >
-                  <div className="extensions-settings__npm-fields">
-                    <OctantInput
-                      aria-label="npm package name"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      className="extensions-settings__npm-name"
-                      disabled={!marketplaceFetchesEnabled}
-                      onChange={(event) => setNpmName(event.currentTarget.value)}
-                      placeholder="npm package, such as @scope/name"
-                      spellCheck={false}
-                      value={npmName}
-                    />
-                    <OctantInput
-                      aria-label="Version or range"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      className="extensions-settings__npm-range"
-                      disabled={!marketplaceFetchesEnabled}
-                      onChange={(event) => setNpmRange(event.currentTarget.value)}
-                      placeholder="Version, optional"
-                      spellCheck={false}
-                      value={npmRange}
-                    />
-                    <OctantButton
-                      disabled={
-                        !marketplaceFetchesEnabled ||
-                        npmName.trim() === "" ||
-                        lookingUpNpm ||
-                        installing
-                      }
-                      type="submit"
-                      variant="secondary"
-                    >
-                      {lookingUpNpm ? "Looking up…" : "Look up"}
-                    </OctantButton>
-                  </div>
-                  <p className="extensions-settings__description">
-                    Octant fetches the package from the registry your npm settings name and checks
-                    it against the registry's integrity. It runs no install script. Review it,
-                    install it, then trust and enable it yourself.
-                  </p>
-                </form>
-              </SettingsDisclosure>
-              {props.pickLocalPluginFolder !== undefined ? (
-                <div className="extensions-settings__local-import">
-                  <OctantButton
-                    variant="secondary"
-                    disabled={importingLocal || installing}
-                    onClick={() => {
-                      void (async () => {
-                        setFailure(undefined);
-                        try {
-                          const selection = await props.pickLocalPluginFolder?.();
-                          if (selection === undefined) return;
-                          await importLocalPlugin(selection);
-                        } catch (error) {
-                          setFailure({
-                            category: "unavailable",
-                            message:
-                              error instanceof Error
-                                ? error.message
-                                : "Local plugin folder picker failed.",
-                          });
-                        }
-                      })();
-                    }}
-                    type="button"
-                  >
-                    Import local Agent Plugin…
-                  </OctantButton>
-                </div>
-              ) : null}
-              {catalogOffline ? (
-                <p
-                  className="extensions-settings__state"
-                  role="status"
-                  aria-label="Catalog unavailable"
-                >
-                  The extension catalog is unavailable. Connect a catalog source to search.
-                </p>
-              ) : null}
-              {marketplaceStatus === "empty" ? (
-                <SettingsEmptyRow>
-                  No catalog entries matched the search. Search covers the curated catalog and npm
-                  packages published with the agent-plugin keywords.
-                </SettingsEmptyRow>
-              ) : null}
-              {marketplaceStatus === "failed" ? (
-                <SettingsEmptyRow>
-                  The catalog search failed. Retry or inspect the source directly.
-                </SettingsEmptyRow>
-              ) : null}
-              {marketplaceEntries.length > 0 ? (
-                <ul className="extensions-settings__cards">
-                  {marketplaceEntries.map((entry) => {
-                    const entryKey = `${entry.extensionId}:${entry.packageId}`;
-                    const isPreviewing =
-                      preview !== undefined && sameEntryIdentity(preview.entry, entry);
-                    return (
-                      <li className="extcard" key={entryKey}>
-                        <span aria-hidden="true" className="icon-mark">
-                          <Puzzle aria-hidden="true" className="icon" size={16} />
-                        </span>
-                        <span className="extcard-name">{entry.displayName}</span>
-                        <span className="extcard-right">
-                          <OctantButton
-                            size="sm"
-                            variant="secondary"
-                            aria-label={`Inspect ${entry.displayName}`}
-                            disabled={
-                              !marketplaceFetchesEnabled ||
-                              inspectingEntryId === entryKey ||
-                              installing
-                            }
-                            onClick={() => void inspectEntry(entry)}
-                            type="button"
-                          >
-                            Inspect
-                          </OctantButton>
-                        </span>
-                        <span className="extcard-src">
-                          {sourceLabel(entry.source)} · v<span>{entry.version}</span>
-                        </span>
-                        {isPreviewing && preview !== undefined ? (
-                          <div
-                            className="extensions-settings__preview"
-                            aria-label="Package inspection preview"
-                          >
-                            <p className="extensions-settings__preview-heading">
-                              Review before installing
-                            </p>
-                            {preview.review.description !== undefined ? (
-                              <p className="extensions-settings__description">
-                                {preview.review.description}
-                              </p>
-                            ) : null}
-                            <dl className="extensions-settings__compatibility">
-                              {preview.review.provenance.publisher !== undefined ? (
-                                <div>
-                                  <dt>Publisher</dt>
-                                  <dd>{preview.review.provenance.publisher}</dd>
-                                </div>
-                              ) : null}
-                              {preview.review.provenance.canonicalUrl !== undefined ? (
-                                <div>
-                                  <dt>Source</dt>
-                                  <dd>{preview.review.provenance.canonicalUrl}</dd>
-                                </div>
-                              ) : null}
-                              {preview.review.provenance.sourceCommit !== undefined ? (
-                                <div>
-                                  <dt>Upstream commit</dt>
-                                  <dd>{preview.review.provenance.sourceCommit}</dd>
-                                </div>
-                              ) : null}
-                              <div>
-                                <dt>Source review</dt>
-                                <dd>
-                                  {preview.review.provenance.reviewed ? "Reviewed" : "Not reviewed"}
-                                </dd>
-                              </div>
-                              <div>
-                                <dt>License</dt>
-                                <dd>{licenseLabel(preview.review.license)}</dd>
-                              </div>
-                              <div>
-                                <dt>Digest</dt>
-                                <dd>{preview.entry.digest}</dd>
-                              </div>
-                              <div>
-                                <dt>Platforms</dt>
-                                <dd>{preview.review.compatibility.platforms.join(", ")}</dd>
-                              </div>
-                              <div>
-                                <dt>Modes</dt>
-                                <dd>{preview.review.compatibility.modes.join(", ")}</dd>
-                              </div>
-                              <div>
-                                <dt>Providers</dt>
-                                <dd>
-                                  {preview.review.compatibility.providerFamilies.length === 0
-                                    ? "All providers"
-                                    : preview.review.compatibility.providerFamilies.join(", ")}
-                                </dd>
-                              </div>
-                              <div>
-                                <dt>Capabilities</dt>
-                                <dd>{preview.review.declaredCapabilities.join(", ")}</dd>
-                              </div>
-                            </dl>
-                            <ul className="extensions-settings__components">
-                              {preview.review.components.map((component) => (
-                                <li className="extensions-settings__component" key={component.id}>
-                                  <p className="extensions-settings__component-name">
-                                    {component.displayName}
-                                  </p>
-                                  <p className="extensions-settings__effective">
-                                    {component.kind}
-                                    {component.declaredCapabilities.length === 0
-                                      ? ""
-                                      : ` — ${component.declaredCapabilities.join(", ")}`}
-                                  </p>
-                                  {component.instructions === undefined ? null : (
-                                    <div className="extensions-settings__instruction-review">
-                                      <p className="extensions-settings__preview-heading">
-                                        Bundled skill instructions
-                                      </p>
-                                      <pre>{component.instructions}</pre>
-                                    </div>
-                                  )}
-                                  {component.languageServer === undefined ? null : (
-                                    <LanguageServerReview review={component.languageServer} />
-                                  )}
-                                  {component.debugAdapter === undefined ? null : (
-                                    <DebugAdapterReview review={component.debugAdapter} />
-                                  )}
-                                  {component.homeWidget === undefined ? null : (
-                                    <HomeWidgetReview declaration={component.homeWidget} />
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                            {preview.diagnostics.length > 0 ? (
-                              <ul className="extensions-settings__diagnostics">
-                                {preview.diagnostics.map((diagnostic) => (
-                                  <li key={diagnostic.code}>{diagnostic.message}</li>
-                                ))}
-                              </ul>
-                            ) : null}
-                            <OctantButton
-                              variant="default"
-                              aria-label="Confirm install"
-                              disabled={installing}
-                              onClick={() => void confirmInstall(preview.entry)}
-                              type="button"
-                            >
-                              Confirm install
-                            </OctantButton>
-                            {npmUpdateOf === entry.extensionId ? null : (
-                              <OctantButton
-                                variant="secondary"
-                                aria-label="Install and trust"
-                                disabled={installing}
-                                onClick={() => void confirmInstall(preview.entry, "trust")}
-                                type="button"
-                              >
-                                Install and trust
-                              </OctantButton>
-                            )}
-                            {npmUpdateOf === entry.extensionId ? null : (
-                              <OctantButton
-                                variant="secondary"
-                                aria-label="Install, trust and turn on"
-                                disabled={installing}
-                                onClick={() => void confirmInstall(preview.entry, "turn-on")}
-                                type="button"
-                              >
-                                Install, trust and turn on
-                              </OctantButton>
-                            )}
-                          </div>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-              {localPreview !== undefined ? (
-                <div className="extcard">
-                  <span aria-hidden="true" className="icon-mark">
-                    <Puzzle aria-hidden="true" className="icon" size={16} />
-                  </span>
-                  <span className="extcard-name">{localPreview.entry.displayName}</span>
-                  <span className="extcard-src">
-                    {localPreview.review.provenance.npm === undefined
-                      ? sourceLabel(localPreview.entry.source)
-                      : `npm · ${localPreview.review.provenance.npm.packageName}`}{" "}
-                    · v<span>{localPreview.entry.version}</span>
-                  </span>
-                  <div
-                    className="extensions-settings__preview"
-                    aria-label="Package inspection preview"
-                  >
-                    <p className="extensions-settings__preview-heading">
-                      {npmUpdateOf === undefined
-                        ? "Review before installing"
-                        : "Review before updating"}
-                    </p>
-                    {localPreview.review.description !== undefined ? (
-                      <p className="extensions-settings__description">
-                        {localPreview.review.description}
-                      </p>
-                    ) : null}
-                    <dl className="extensions-settings__compatibility">
-                      {localPreview.review.provenance.publisher !== undefined ? (
-                        <div>
-                          <dt>Publisher</dt>
-                          <dd>{localPreview.review.provenance.publisher}</dd>
-                        </div>
-                      ) : null}
-                      {localPreview.review.provenance.npm === undefined ? (
-                        <div>
-                          <dt>Source</dt>
-                          <dd>{sourceLabel(localPreview.entry.source)}</dd>
-                        </div>
-                      ) : (
-                        <NpmSourceFacts npm={localPreview.review.provenance.npm} />
-                      )}
-                      {localPreview.review.provenance.publisherKey === undefined ? null : (
-                        <div>
-                          <dt>Signed by</dt>
-                          <dd className="oct-meta--mono">
-                            {localPreview.review.provenance.publisherKey}
-                          </dd>
-                        </div>
-                      )}
-                      <div>
-                        <dt>License</dt>
-                        <dd>{licenseLabel(localPreview.review.license)}</dd>
-                      </div>
-                      <div>
-                        <dt>Digest</dt>
-                        <dd>{localPreview.entry.digest}</dd>
-                      </div>
-                      <div>
-                        <dt>Capabilities</dt>
-                        <dd>{localPreview.review.declaredCapabilities.join(", ")}</dd>
-                      </div>
-                    </dl>
-                    <ul className="extensions-settings__components">
-                      {localPreview.review.components.map((component) => (
-                        <li className="extensions-settings__component" key={component.id}>
-                          <p className="extensions-settings__component-name">
-                            {component.displayName}
-                          </p>
-                          <p className="extensions-settings__effective">
-                            {component.kind}
-                            {component.declaredCapabilities.length === 0
-                              ? ""
-                              : ` — ${component.declaredCapabilities.join(", ")}`}
-                          </p>
-                          {component.instructions === undefined ? null : (
-                            <div className="extensions-settings__instruction-review">
-                              <p className="extensions-settings__preview-heading">
-                                Bundled skill instructions
-                              </p>
-                              <pre>{component.instructions}</pre>
-                            </div>
-                          )}
-                          {component.languageServer === undefined ? null : (
-                            <LanguageServerReview review={component.languageServer} />
-                          )}
-                          {component.debugAdapter === undefined ? null : (
-                            <DebugAdapterReview review={component.debugAdapter} />
-                          )}
-                          {component.homeWidget === undefined ? null : (
-                            <HomeWidgetReview declaration={component.homeWidget} />
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                    {localPreview.diagnostics.length > 0 ? (
-                      <ul className="extensions-settings__diagnostics">
-                        {localPreview.diagnostics.map((diagnostic) => (
-                          <li key={`${diagnostic.code}:${diagnostic.message}`}>
-                            {diagnostic.message}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    <OctantButton
-                      variant="default"
-                      aria-label={npmUpdateOf === undefined ? "Confirm install" : "Confirm update"}
-                      disabled={installing}
-                      onClick={() => void confirmInstall(localPreview.entry)}
-                      type="button"
-                    >
-                      {npmUpdateOf === undefined ? "Confirm install" : "Confirm update"}
-                    </OctantButton>
-                    {npmUpdateOf !== undefined ? null : (
-                      <OctantButton
-                        variant="secondary"
-                        aria-label="Install and trust"
-                        disabled={installing}
-                        onClick={() =>
-                          void confirmInstall(
-                            localPreview.entry,
-                            holdsProviderDriver(localPreview) ? "turn-on" : "trust",
-                          )
-                        }
-                        type="button"
-                      >
-                        Install and trust
-                      </OctantButton>
-                    )}
-                    {npmUpdateOf !== undefined || holdsProviderDriver(localPreview) ? null : (
-                      <OctantButton
-                        variant="secondary"
-                        aria-label="Install, trust and turn on"
-                        disabled={installing}
-                        onClick={() => void confirmInstall(localPreview.entry, "turn-on")}
-                        type="button"
-                      >
-                        Install, trust and turn on
-                      </OctantButton>
-                    )}
-                    {npmUpdateOf !== undefined ? null : holdsProviderDriver(localPreview) ? (
-                      <p className="extensions-settings__state">
-                        Install and trust installs this driver, trusts it at this digest and
-                        switches it on, in that order, stopping at the first step Octant refuses.
-                        Confirm install only adds it, untrusted and switched off. Adding a provider
-                        from it, the connection check and Verify tools stay separate steps. Octant
-                        ran nothing from the package.
-                      </p>
-                    ) : (
-                      <p className="extensions-settings__state">
-                        Confirm install adds it untrusted and switched off; Install and trust also
-                        trusts it, and it stays switched off; Install, trust and turn on does all
-                        three. Octant ran nothing from the package.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </SettingsSection>
-
-          <SettingsSection className="extensions-settings__section" title="Standalone skills">
-            <div className="extensions-settings__body">
-              <p className="extensions-settings__description">
-                Search skills.sh and npm packages that ship SKILL.md, preview, then install. Choose
-                whether to trust and turn it on as you install it.
-              </p>
-              <div className="extensions-settings__search">
-                <OctantInput
-                  aria-label="Search skills.sh and npm"
-                  className="extensions-settings__search-input"
-                  disabled={!marketplaceFetchesEnabled}
-                  onChange={(event) => setSkillQuery(event.currentTarget.value)}
-                  placeholder="Search skills.sh and npm"
-                  type="search"
-                  value={skillQuery}
-                />
-                <OctantButton
-                  variant="secondary"
-                  disabled={
-                    !marketplaceFetchesEnabled ||
-                    skillQuery.trim() === "" ||
-                    skillStatus === "searching"
-                  }
-                  onClick={() => void runSkillSearch()}
-                  type="button"
-                >
-                  Search skills
-                </OctantButton>
-              </div>
-              {skillStatus === "empty" ? (
-                <SettingsEmptyRow>
-                  No skills matched the search on skills.sh or npm.
-                </SettingsEmptyRow>
-              ) : null}
-              {skillStatus === "failed" ? (
-                <SettingsEmptyRow>
-                  Skill search failed. Retry when the registry is available.
-                </SettingsEmptyRow>
-              ) : null}
-              {skillEntries.length > 0 ? (
-                <ul className="extensions-settings__cards">
-                  {skillEntries.map((entry) => {
-                    const entryKey = String(entry.skill.qualifiedId);
-                    const isPreviewing =
-                      skillPreview !== undefined &&
-                      sameEntrySource(skillPreview.entry.source, entry.source);
-                    return (
-                      <li className="extcard" key={entryKey}>
-                        <span aria-hidden="true" className="icon-mark">
-                          <BookOpen aria-hidden="true" className="icon" size={16} />
-                        </span>
-                        <span className="extcard-name">{entry.displayName}</span>
-                        <span className="extcard-right">
-                          <OctantButton
-                            size="sm"
-                            variant="secondary"
-                            aria-label={`Preview ${entry.displayName}`}
-                            disabled={
-                              !marketplaceFetchesEnabled ||
-                              inspectingSkillId === entryKey ||
-                              installingSkill
-                            }
-                            onClick={() => void previewSkillEntry(entry)}
-                            type="button"
-                          >
-                            Preview
-                          </OctantButton>
-                        </span>
-                        <span className="extcard-src">
-                          {sourceLabel(entry.source)} · v<span>{entry.version}</span>
-                        </span>
-                        {entry.description !== undefined ? (
-                          <p className="extcard-desc">{entry.description}</p>
-                        ) : null}
-                        {isPreviewing && skillPreview !== undefined ? (
-                          <div
-                            className="extensions-settings__preview"
-                            aria-label="Skill package preview"
-                          >
-                            <p className="extensions-settings__preview-heading">
-                              Review before installing
-                            </p>
-                            {skillPreview.entry.description !== undefined ? (
-                              <p className="extensions-settings__description">
-                                {skillPreview.entry.description}
-                              </p>
-                            ) : null}
-                            {skillPreview.instructions !== undefined ? (
-                              <section
-                                aria-label="Skill instructions"
-                                className="extensions-settings__instruction-review"
-                              >
-                                <p className="extensions-settings__preview-heading">
-                                  Skill instructions
-                                </p>
-                                <pre>{skillPreview.instructions}</pre>
-                              </section>
-                            ) : null}
-                            <dl className="extensions-settings__compatibility">
-                              {skillPreview.entry.provenance.publisher !== undefined ? (
-                                <div>
-                                  <dt>Publisher</dt>
-                                  <dd>{skillPreview.entry.provenance.publisher}</dd>
-                                </div>
-                              ) : null}
-                              {skillPreview.entry.provenance.canonicalUrl !== undefined ? (
-                                <div>
-                                  <dt>Source</dt>
-                                  <dd>{skillPreview.entry.provenance.canonicalUrl}</dd>
-                                </div>
-                              ) : null}
-                              <div>
-                                <dt>Digest</dt>
-                                <dd>{skillPreview.entry.skill.digest}</dd>
-                              </div>
-                              <div>
-                                <dt>License</dt>
-                                <dd>{licenseLabel(skillPreview.license)}</dd>
-                              </div>
-                            </dl>
-                            <div className="extensions-settings__preview-actions">
-                              <OctantButton
-                                variant="default"
-                                aria-label={
-                                  skillPreviewAction === "current"
-                                    ? "Skill already installed"
-                                    : skillPreviewAction === "update"
-                                      ? "Confirm skill update"
-                                      : "Confirm skill install"
-                                }
-                                disabled={installingSkill || skillPreviewAction === "current"}
-                                onClick={() => void confirmSkillInstall(skillPreview)}
-                                type="button"
-                              >
-                                {skillPreviewAction === "current"
-                                  ? "Already installed"
-                                  : skillPreviewAction === "update"
-                                    ? "Confirm update"
-                                    : "Confirm install"}
-                              </OctantButton>
-                              {skillPreviewAction === "install" ? (
-                                <OctantButton
-                                  variant="secondary"
-                                  aria-label="Install and trust skill"
-                                  disabled={installingSkill}
-                                  onClick={() => void confirmSkillInstall(skillPreview, "trust")}
-                                  type="button"
-                                >
-                                  Install and trust
-                                </OctantButton>
-                              ) : null}
-                              {skillPreviewAction === "install" ? (
-                                <OctantButton
-                                  variant="secondary"
-                                  aria-label="Install, trust and turn on skill"
-                                  disabled={installingSkill}
-                                  onClick={() => void confirmSkillInstall(skillPreview, "turn-on")}
-                                  type="button"
-                                >
-                                  Install, trust and turn on
-                                </OctantButton>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-            </div>
-          </SettingsSection>
-        </>
       )}
 
       <div className="settings-feedback-slot" aria-live="polite">
@@ -2764,10 +1625,6 @@ interface InstalledPackageCardProps {
     desired: boolean,
   ) => Promise<boolean>;
   readonly onUninstall: () => Promise<boolean>;
-  /** Present for a package fetched from npm: asks its registry whether a newer version exists. */
-  readonly onCheckNpmUpdate?: () => Promise<NpmUpdateCheck>;
-  /** Opens the review of one newer npm version; nothing is installed until it is confirmed. */
-  readonly onReviewNpmUpdate?: (version: string) => void;
   readonly onTrustNewPublisher: (
     publisherKey: ExtensionPublisherKeyFingerprint,
   ) => Promise<boolean>;
@@ -2777,72 +1634,6 @@ interface InstalledPackageCardProps {
 }
 
 type PackageUpdate = NonNullable<ExtensionSnapshot["packages"][number]["updated"]>;
-
-type NpmUpdateCheck =
-  | { readonly status: "current" }
-  | { readonly status: "available"; readonly version: string }
-  | { readonly status: "failed"; readonly message: string };
-
-/**
- * An installed npm package's source, and a check for a newer version. The
- * check asks the registry and installs nothing: a newer version is reviewed
- * and confirmed like any install.
- */
-function NpmSourceDetails(props: {
-  readonly npm: ExtensionNpmSource;
-  readonly busy: boolean;
-  readonly onCheck: () => Promise<NpmUpdateCheck>;
-  readonly onReview: (version: string) => void;
-}) {
-  const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<NpmUpdateCheck | undefined>();
-  return (
-    <div className="extensions-settings__npm-source">
-      <dl className="extensions-settings__compatibility" aria-label="npm source">
-        <NpmSourceFacts npm={props.npm} />
-      </dl>
-      <OctantButton
-        size="sm"
-        variant="secondary"
-        disabled={props.busy || checking}
-        onClick={() => {
-          setChecking(true);
-          void props.onCheck().then((next) => {
-            setResult(next);
-            setChecking(false);
-          });
-        }}
-        type="button"
-      >
-        Check for update
-      </OctantButton>
-      {result === undefined ? null : (
-        <p
-          className="extensions-settings__effective"
-          data-blocked={result.status === "failed" ? "true" : undefined}
-          role="status"
-        >
-          {result.status === "current"
-            ? "This is the newest version the registry offers."
-            : result.status === "failed"
-              ? result.message
-              : `Version ${result.version} is available. Nothing was installed.`}
-        </p>
-      )}
-      {result?.status === "available" ? (
-        <OctantButton
-          size="sm"
-          variant="secondary"
-          disabled={props.busy}
-          onClick={() => props.onReview(result.version)}
-          type="button"
-        >
-          Review version {result.version}
-        </OctantButton>
-      ) : null}
-    </div>
-  );
-}
 
 /**
  * An unsigned plugin's update that kept its trust and approvals because it
@@ -3011,8 +1802,12 @@ function BundledPluginCard(props: {
 
 function InstalledPackageCard(props: InstalledPackageCardProps) {
   const pkg = props.packageState;
+  const retired =
+    pkg.components.length > 0 &&
+    pkg.components.every(({ component }) => isRetiredStoredComponent(component));
   const pluginRuntimeBlocked = pkg.components.some(
     (component) =>
+      !isRetiredStoredComponent(component.component) &&
       component.effectiveState.kind === "blocked" &&
       ENABLE_BLOCKING_STATES.has(component.effectiveState.reason),
   );
@@ -3035,30 +1830,34 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
       </span>
       <span className="extcard-name">{installedPackageName(pkg, props.serverName)}</span>
       <span className="extcard-right">
-        <OctantButton
-          size="sm"
-          variant="secondary"
-          aria-label={pkg.activation.trusted ? "Revoke trust" : "Trust source"}
-          // The host refuses to trust a package held for a new publisher; the
-          // hold line above explains what to do instead.
-          disabled={props.busy || (publisherHeld && !pkg.activation.trusted)}
-          onClick={() => void props.onTrust(!pkg.activation.trusted)}
-          type="button"
-        >
-          {pkg.activation.trusted ? "Revoke trust" : "Trust source"}
-        </OctantButton>
+        {!retired || pkg.activation.trusted ? (
+          <OctantButton
+            size="sm"
+            variant="secondary"
+            aria-label={pkg.activation.trusted ? "Revoke trust" : "Trust source"}
+            // The host refuses to trust a package held for a new publisher; the
+            // hold line above explains what to do instead.
+            disabled={props.busy || (publisherHeld && !pkg.activation.trusted)}
+            onClick={() => void props.onTrust(!pkg.activation.trusted)}
+            type="button"
+          >
+            {pkg.activation.trusted ? "Revoke trust" : "Trust source"}
+          </OctantButton>
+        ) : null}
         {/* Disabling revokes what the plugin was granted, so the control is a
             button that names the action, not a preference switch. */}
-        <OctantButton
-          size="sm"
-          variant="secondary"
-          aria-label={pkg.activation.pluginDesired ? "Disable plugin" : "Enable plugin"}
-          disabled={pluginEnableDisabled}
-          onClick={() => void props.onPluginDesired(!pkg.activation.pluginDesired)}
-          type="button"
-        >
-          {pkg.activation.pluginDesired ? "Disable plugin" : "Enable plugin"}
-        </OctantButton>
+        {!retired || pkg.activation.pluginDesired ? (
+          <OctantButton
+            size="sm"
+            variant="secondary"
+            aria-label={pkg.activation.pluginDesired ? "Disable plugin" : "Enable plugin"}
+            disabled={pluginEnableDisabled}
+            onClick={() => void props.onPluginDesired(!pkg.activation.pluginDesired)}
+            type="button"
+          >
+            {pkg.activation.pluginDesired ? "Disable plugin" : "Enable plugin"}
+          </OctantButton>
+        ) : null}
         <OctantButton
           size="sm"
           variant="secondary"
@@ -3091,17 +1890,7 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
           </span>
         ))}
       </div>
-      {pkg.npm === undefined ||
-      props.onCheckNpmUpdate === undefined ||
-      props.onReviewNpmUpdate === undefined ? null : (
-        <NpmSourceDetails
-          busy={props.busy}
-          npm={pkg.npm}
-          onCheck={props.onCheckNpmUpdate}
-          onReview={props.onReviewNpmUpdate}
-        />
-      )}
-      {pkg.updated === undefined ? null : (
+      {retired || pkg.updated === undefined ? null : (
         <UpdatedNotice
           busy={props.busy}
           digest={pkg.digest}
@@ -3110,7 +1899,7 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
           version={pkg.version}
         />
       )}
-      {pkg.publisher === undefined ? null : (
+      {retired || pkg.publisher === undefined ? null : (
         <PublisherKeys
           busy={props.busy}
           onForgetPublisher={props.onForgetPublisher}
@@ -3121,6 +1910,10 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
       {pkg.components.length > 0 ? (
         <div className="extensions-settings__components">
           {pkg.components.map((componentState) => {
+            const componentRetired = isRetiredStoredComponent(componentState.component);
+            const label = componentRetired
+              ? "No longer supported"
+              : effectiveLabel(componentState.effectiveState);
             const componentRuntimeBlocked =
               componentState.effectiveState.kind === "blocked" &&
               ENABLE_BLOCKING_STATES.has(componentState.effectiveState.reason);
@@ -3146,35 +1939,33 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
                   className="extensions-settings__effective"
                   data-blocked={componentState.effectiveState.kind === "blocked" ? "true" : "false"}
                   role="status"
-                  aria-label={effectiveLabel(componentState.effectiveState)}
+                  aria-label={label}
                 >
-                  {effectiveLabel(componentState.effectiveState)}
+                  {label}
                 </p>
-                {componentState.component.kind === "home-widget" &&
-                componentState.component.homeWidget !== undefined ? (
-                  <HomeWidgetReview declaration={componentState.component.homeWidget} />
-                ) : null}
-                <OctantButton
-                  size="sm"
-                  variant="secondary"
-                  aria-label={
-                    componentState.activation.componentDesired
+                {!componentRetired || componentState.activation.componentDesired ? (
+                  <OctantButton
+                    size="sm"
+                    variant="secondary"
+                    aria-label={
+                      componentState.activation.componentDesired
+                        ? "Disable component"
+                        : "Enable component"
+                    }
+                    disabled={componentEnableDisabled}
+                    onClick={() =>
+                      void props.onComponentDesired(
+                        componentState.component.id,
+                        !componentState.activation.componentDesired,
+                      )
+                    }
+                    type="button"
+                  >
+                    {componentState.activation.componentDesired
                       ? "Disable component"
-                      : "Enable component"
-                  }
-                  disabled={componentEnableDisabled}
-                  onClick={() =>
-                    void props.onComponentDesired(
-                      componentState.component.id,
-                      !componentState.activation.componentDesired,
-                    )
-                  }
-                  type="button"
-                >
-                  {componentState.activation.componentDesired
-                    ? "Disable component"
-                    : "Enable component"}
-                </OctantButton>
+                      : "Enable component"}
+                  </OctantButton>
+                ) : null}
                 {/* The host's sign-in status decides: it answers
                     "not-applicable" for every server but a hosted one it
                     wrote, and the control then shows nothing. */}
@@ -3191,7 +1982,8 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
           })}
         </div>
       ) : null}
-      {props.projectPins !== undefined &&
+      {!retired &&
+      props.projectPins !== undefined &&
       props.onPin !== undefined &&
       props.projectPins.projects.length > 0 &&
       pkg.activation.installed ? (

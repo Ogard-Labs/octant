@@ -24,6 +24,7 @@ import {
 import type { PersonMemorySyncComputer } from "@octant/contracts/person-memory";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER, HostHelloV1 } from "@octant/contracts/remote-access";
 import {
+  isAutoApplyKind,
   peerAgentsMayDo,
   peerGrantReadThreadsScope,
   peerGrantThreadActionLevel,
@@ -182,6 +183,18 @@ function singleOrigin({ routes: _routes, ...peer }: ComputerEndpoint): ComputerE
   return peer;
 }
 
+// Keep old link events decodable, but never carry a retired automatic action
+// into the current grant or an approval sent by an older client.
+function currentLinkChange(value: unknown): ComputerLinkChanged {
+  const change = decodeComputerLinkChanged(value);
+  const access = change.access;
+  if (!access?.autoApplySetup) return change;
+  return {
+    ...change,
+    access: { ...access, autoApplySetup: access.autoApplySetup.filter(isAutoApplyKind) },
+  };
+}
+
 function validAccess(access: ComputerLinkAccess, now: number) {
   const independent =
     access.offerUsage ||
@@ -262,7 +275,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
     readonly use_json: string | null;
   }>;
   for (const row of rows) {
-    const change = decodeComputerLinkChanged(JSON.parse(row.payload_json));
+    const change = currentLinkChange(JSON.parse(row.payload_json));
     if (change.peer.id !== row.aggregate_id)
       throw new Error("The computer link has a different identity.");
     const use =
@@ -559,7 +572,7 @@ export function createDirectComputerLinks(options: DirectLinkOptions) {
           (previous.change.access?.syncMemory && !command.access.syncMemory)))
         ? command.expectedVersion + 1
         : previous?.change.memoryReset;
-    const payload = decodeComputerLinkChanged({
+    const payload = currentLinkChange({
       ...(memoryReset === undefined ? {} : { memoryReset }),
       localId: local.hostId,
       localKey: local.signing.hostKeyFingerprint,

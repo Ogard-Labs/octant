@@ -27,6 +27,7 @@ import type {
   MobileQuickActionTarget,
 } from "./notifications/deepLinks";
 import { RootNavigator } from "./navigation/RootNavigator";
+import { createMobileReachMemory } from "./runtime/mobileListenerFetch";
 import type { UnlockLocation } from "./navigation/unlockLocation";
 import { LiquidGlassSurface } from "./ui/LiquidGlassSurface";
 import { AppVaultGate } from "./security/AppVaultGate";
@@ -189,6 +190,7 @@ export default function App() {
   const [offlineScenario, setOfflineScenario] = useState<MobileMockScenario | undefined>();
   const unlockLocation = useRef<UnlockLocation | undefined>(undefined);
   const [refusals] = useState<MobilePairingRefusals>(() => new Map());
+  const [reach] = useState(createMobileReachMemory);
   const authenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   // The Android module starts with the secure window set; this applies the
   // session's choice again at launch, so a module that loaded after its
@@ -221,7 +223,7 @@ export default function App() {
           pendingPromptLink,
         ) => (
           <AppVaultGate authenticator={authenticator}>
-            <MobileSessionProvider refusals={refusals}>
+            <MobileSessionProvider refusals={refusals} reach={reach}>
               <AppShell
                 unlockLocation={unlockLocation}
                 onDeepLinkConsumed={onDeepLinkConsumed}

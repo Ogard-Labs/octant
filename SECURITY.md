@@ -44,9 +44,9 @@ branches.
   host. There is no telemetry, analytics, or crash reporting, and no cloud
   dependency by default. Network traffic is the providers you configure,
   remote access you enable, update checks when automatic checking is on or
-  you check by hand, marketplace fetches when that preference is on and you
-  search, inspect, preview, or install from the catalog, and an optional
-  Gravatar lookup.
+  you check by hand, connections you set up and an optional Gravatar lookup.
+  **Package downloads** controls provider version checks, provider downloads
+  and downloads of pinned Connector packages.
 - **Server-side authority.** Chat, Work, and Code are enforced by the server
   before any side effect; the renderer never grants itself capability. Chat
   Projects have no filesystem or shell authority. Work binds one confined

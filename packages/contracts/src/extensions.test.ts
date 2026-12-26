@@ -19,7 +19,7 @@ function manifest() {
     displayName: "Build Tools",
     version: "1.2.3",
     digest,
-    source: { kind: "catalog", catalogId: "octant-curated", entryId: "build-tools" },
+    source: { kind: "catalog", catalogId: "legacy", entryId: "build-tools" },
     provenance: {
       canonicalUrl: "https://example.com/build-tools",
       publisher: "Example Publisher",

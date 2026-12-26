@@ -1064,8 +1064,9 @@ creates no run or journal entry. A [recovery simulation](../../packages/domain/s
 pairs a fresh Board recheck with in-memory observations. It validates the
 entire selection and dependency order before reconstructing the completed
 steps. The host keeps each source's [worktree ownership](code-worktrees.md#previewing-branches)
-and the expected tree for each clean source with the recheck. A merge
-observation cannot supply its own expected tree.
+and the expected tree for each clean source with the recheck. Reject trees
+left over from other selections. A merge observation cannot supply its own
+expected tree.
 
 The host separately supplies the destination checkout ID, managed receipt
 and branch it retained for the original Project binding, repository and
@@ -1075,7 +1076,10 @@ recorded destination or the observed checkout. Agreement between those two
 records alone cannot rule out replacement of both. No source, even one
 already included, can share the destination checkout, receipt or branch.
 Recovery verifies the head and parents and accepts checks only for the
-matching attempt, commit and selection. Included sources keep the same head.
+matching attempt, commit and selection. An included source keeps the same
+head because the base or an earlier step already contains its commit.
+Refuse a separate merge tree, merge attempt or check for that step. Skipping
+such evidence could hide an interrupted check.
 
 A conflict, uncertain outcome, failed or interrupted check,
 pause or cancellation stops progress. A replacement must match a separately

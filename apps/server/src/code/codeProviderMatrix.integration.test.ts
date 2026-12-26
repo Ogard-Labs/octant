@@ -46,9 +46,7 @@ const CODE_OUTCOMES = {
   "gemini-video": "unavailable",
   "runway-video": "unavailable",
   "fal-video": "unavailable",
-  // Nothing admits an outside driver package yet, so no outside instance runs a turn.
   "outside-harness-endpoint": "unavailable",
-  // An outside image driver generates images; it runs no turn.
   "outside-image": "unavailable",
   "outside-video": "unavailable",
   // An added agent claims nothing a conformance run would show: what it can do

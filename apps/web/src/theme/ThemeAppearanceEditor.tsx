@@ -40,7 +40,6 @@ import {
   isAppearancePresetAvailable,
   type FirstPartyPluginComponentId,
 } from "../shell/contributionRegistry";
-import { usePluginThemes } from "./pluginThemes";
 
 /**
  * Mono writes no colour, so its dot shows the look itself: the ink and the
@@ -91,25 +90,16 @@ export function ThemeAppearanceEditor(props: {
     draft?.mode === "dark" || (draft?.mode !== "light" && systemPrefersDark) ? "dark" : "light";
   // Stored "default" and the retired "vivid" both draw the colour look.
   const shownStyle: ThemeStyle = draft?.style === "mono" ? "mono" : "default";
-  const pluginThemes = usePluginThemes();
-  const availablePresets = [
-    ...THEME_PRESETS.filter((preset) =>
-      isAppearancePresetAvailable(
-        preset.id,
-        props.effectivePlugins ?? FIRST_PARTY_PLUGINS_EFFECTIVE,
-      ),
-    ),
-    ...pluginThemes,
-  ];
+  const availablePresets = THEME_PRESETS.filter((preset) =>
+    isAppearancePresetAvailable(preset.id, props.effectivePlugins ?? FIRST_PARTY_PLUGINS_EFFECTIVE),
+  );
   const presetOptions = (mode: "light" | "dark") => [
     ...availablePresets
       .filter((preset) => preset.supportedModes.includes(mode))
       .map((preset) => ({ id: String(preset.id), label: preset.displayName })),
     { id: CUSTOM_THEME_PRESET_ID, label: "Custom" },
   ];
-  // A stored preset that is no longer offered (its plugin was switched off or
-  // removed) draws the default theme, so the picker shows the default too.
-  // The stored choice is kept and returns with the plugin.
+  // Match the renderer fallback without rewriting an unavailable stored choice.
   const shownPreset = (mode: "light" | "dark", stored: string | undefined) =>
     stored !== undefined && presetOptions(mode).some((option) => option.id === stored)
       ? stored
@@ -164,7 +154,6 @@ export function ThemeAppearanceEditor(props: {
       semanticOverrides: overridesForAccent(draft.semanticOverrides, "theme"),
     },
     systemPrefersDark,
-    pluginThemes,
   ).tokens.accent;
   const chooseAccent = (id: AccentSwatchId) => {
     void theme.applyPatch({
@@ -898,7 +887,6 @@ function ThemeTransfer(props: {
   // apply, or a slow first read would let an older theme overwrite a newer one.
   const latestImport = useRef(0);
   const [dropped, setDropped] = useState<ReadonlyArray<string>>([]);
-  const pluginThemes = usePluginThemes();
   return (
     <div className="settings-json-block">
       {dropped.length === 0 ? null : (
@@ -950,7 +938,7 @@ function ThemeTransfer(props: {
             is reported rather than exported as if it had been kept. */}
           <OctantButton
             onClick={() => {
-              const exported = props.controller.exportTokens("css", pluginThemes);
+              const exported = props.controller.exportTokens("css");
               if (exported === undefined) return;
               setValue(exported.content);
               setDropped(exported.droppedOverrides.map((entry) => entry.role));
@@ -965,7 +953,7 @@ function ThemeTransfer(props: {
         <span className="settings-json-block__pair">
           <OctantButton
             onClick={() => {
-              const exported = props.controller.exportTokens("json", pluginThemes);
+              const exported = props.controller.exportTokens("json");
               if (exported === undefined) return;
               setValue(exported.content);
               setDropped(exported.droppedOverrides.map((entry) => entry.role));
@@ -1046,7 +1034,6 @@ function PresetSwatch(props: {
   readonly presetId: string;
 }) {
   const { draft, mode } = props;
-  const pluginThemes = usePluginThemes();
   const presetId = decodeThemePresetId(props.presetId);
   const { painted, surfaces } = useMemo(
     () =>
@@ -1057,9 +1044,8 @@ function PresetSwatch(props: {
           ...(mode === "light" ? { lightPresetId: presetId } : { darkPresetId: presetId }),
         },
         mode === "dark",
-        pluginThemes,
       ),
-    [draft, mode, pluginThemes, presetId],
+    [draft, mode, presetId],
   );
   const style: Record<string, string | undefined> = {
     "--swatch-sidebar": painted.sidebar,
