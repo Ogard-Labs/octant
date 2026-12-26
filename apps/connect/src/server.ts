@@ -25,6 +25,8 @@ const SWEEP_MS = 60_000;
 export interface ConnectServiceDependencies {
   readonly clock?: Clock;
   readonly sendMail?: SendMail;
+  /** Writes one line to the service's own output. */
+  readonly say?: (line: string) => void;
   readonly fetch?: (input: string, init?: RequestInit) => Promise<Response>;
   readonly beatMs?: number;
   readonly relayLimits?: Partial<RelayLimits & CarrierLimits>;
@@ -41,8 +43,8 @@ export class ConnectStartRefused extends Error {}
 
 /**
  * Starts the service. Nothing is logged per request; the only lines it writes
- * are where it listens and, without any address, that a mail or a provider
- * failed.
+ * are where it listens, a code for the panel that was not mailed and, without
+ * any address, that a mail or a provider failed.
  */
 export function startConnectService(
   config: ConnectConfig,
@@ -167,9 +169,11 @@ export function startConnectService(
           dataDir: config.dataDir,
           store,
           signIn,
+          mails: sendMail !== undefined,
           relay,
           tally,
           clock,
+          say: dependencies.say ?? console.log,
         });
   const panelServer =
     panelConfig === undefined || panel === undefined

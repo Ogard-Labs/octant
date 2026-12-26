@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@octant/contracts": "workspace:*",
-    "@octant/domain": "workspace:*"
+    "@octant/domain": "workspace:*",
+    "lean-qr": "2.7.4"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
