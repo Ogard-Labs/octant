@@ -103,18 +103,21 @@ function DefaultRow(props: {
       />
     );
   }
+  const choose = async (next: ReplyDetailLevel) => {
+    const turn = ++latest.current;
+    setLevel(next);
+    const saved = await saveMobileReplyDetail({ transport, change: { defaultLevel: next } });
+    if (saved === undefined) sayNotSaved();
+    if (turn !== latest.current) return;
+    // A refused save can mean another device changed the level first.
+    const kept = saved ?? (await readMobileReplyDetail({ transport }));
+    if (turn === latest.current) setLevel(kept?.defaultLevel ?? level);
+  };
   return (
     <ChoiceRow
       divider={!props.last}
       label={props.label}
-      onSelect={(next) => {
-        const turn = ++latest.current;
-        setLevel(next);
-        void saveMobileReplyDetail({ transport, change: { defaultLevel: next } }).then((saved) => {
-          if (saved === undefined) sayNotSaved();
-          if (turn === latest.current) setLevel(saved?.defaultLevel ?? level);
-        });
-      }}
+      onSelect={(next) => void choose(next)}
       options={LEVELS}
       selected={level}
       testID={`mobile-reply-detail-${transport.hostId}`}

@@ -60,13 +60,20 @@ vi.mock("../ui/ChoiceRow", () => ({
 
 const views: MobileThreadViews = { filters: [], hidden: { activity: ["branch"], projects: [] } };
 
-function computer(hostId: string, options: { readonly refuses?: boolean } = {}) {
+function computer(
+  hostId: string,
+  options: { readonly refuses?: boolean; readonly changedElsewhereTo?: string } = {},
+) {
   let settings = { ...defaultShellSettings(), replyDetail: "medium" };
   const authenticatedFetch = vi.fn(async (request: FetchInput) => {
     if (request.path === "/api/reply-detail")
       return Response.json({ defaultLevel: settings.replyDetail, threads: [] });
     if (request.method === "POST") {
       if (options.refuses === true) return new Response(null, { status: 403 });
+      if (options.changedElsewhereTo !== undefined) {
+        settings = { ...settings, replyDetail: options.changedElsewhereTo };
+        return new Response(null, { status: 409 });
+      }
       settings = JSON.parse(String(request.body)).settings;
     }
     return Response.json({ kind: "settings-replaced", settings, version: 1 });
@@ -113,6 +120,14 @@ it("puts the choice back and says so when the computer refuses it", async () => 
   await open();
   await press("mobile-reply-detail-a-high");
   expect(seen("mobile-reply-detail-a").dataset.selected).toBe("medium");
+  expect(state.alerts).toEqual(["Couldn’t change Reply detail"]);
+});
+
+it("shows the level another device chose first when the computer turns the choice down", async () => {
+  state.sources = [computer("a", { changedElsewhereTo: "low" }).source];
+  await open();
+  await press("mobile-reply-detail-a-high");
+  expect(seen("mobile-reply-detail-a").dataset.selected).toBe("low");
   expect(state.alerts).toEqual(["Couldn’t change Reply detail"]);
 });
 
