@@ -6,6 +6,8 @@ export interface CoordinatorTurn {
   readonly failed: boolean;
   /** Where the turn began in the journal, to tell what it can have read. */
   readonly sequence?: number | undefined;
+  /** Still under way, parked on a question included; a turn a stop or restart cut is not. */
+  readonly running?: boolean | undefined;
 }
 
 export interface WorkerOutcome {

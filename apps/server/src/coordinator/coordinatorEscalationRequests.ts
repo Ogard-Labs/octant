@@ -72,7 +72,15 @@ export type EscalationAnswerOutcome =
 
 export interface EscalationAnswerPorts {
   readonly open: (workerThreadId: string) => ReadonlyArray<OpenCoordinatorEscalation>;
-  readonly answered: (workerThreadId: string, escalationId: string) => void;
+  /** Whether an answer already waits in the worker's queue. */
+  readonly answerWaits: (workerThreadId: string, escalationId: string) => boolean;
+  /** Records which message carries the answer, before it is sent. */
+  readonly answerSent: (
+    workerThreadId: string,
+    sent: { readonly escalationId: string; readonly messageId: string },
+  ) => boolean;
+  /** The requests an answer is being sent for now, across every window. */
+  readonly answering: Set<string>;
   readonly queue: {
     readonly read: (
       windowId: WindowId,
@@ -90,8 +98,9 @@ export interface EscalationAnswerPorts {
  * Sends the person's answer into the worker's thread through its message
  * queue, under the window that gave it, so the queue's own rules decide what
  * that window may send: it joins a running turn or starts the next one, and
- * outlives a restart. The message takes the request's own id, so the same
- * answer is never sent twice and the turn it starts names what it answers.
+ * outlives a restart. The request closes when the worker gets the message, so
+ * an answer removed from the queue leaves it open, and a queue on hold, where
+ * the answer would wait unseen, takes none.
  */
 export async function answerEscalation(
   ports: EscalationAnswerPorts,
@@ -105,35 +114,58 @@ export async function answerEscalation(
   const { windowId, workerThreadId, escalationId } = input;
   const open = ports.open(workerThreadId);
   const escalation = open.find((candidate) => candidate.escalationId === escalationId);
-  if (escalation === undefined) return refused("This request is no longer waiting for an answer.");
+  if (escalation === undefined) return refused(CLOSED);
   const answer = input.answer.trim();
   if (answer.length === 0) return refused("Write an answer first.");
+  if (ports.answering.has(escalationId) || ports.answerWaits(workerThreadId, escalationId))
+    return refused("This request has an answer on its way already.");
   // With one request waiting the answer speaks for itself; with several the
   // worker is told which one it is for, in its own words.
   const prompt = open.length === 1 ? answer : `Regarding “${escalation.summary}”\n\n${answer}`;
   const scope = decodeThreadMessageQueueScope({ mode: "code", threadId: workerThreadId });
-  // A queue another window changed in between is read again once.
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const read = await ports.queue.read(windowId, scope);
-    if (read.status !== "ready") return refused(refusalText(read.reason));
-    const sent = await ports.queue.execute(
+  const execute = (fields: Record<string, unknown>) =>
+    ports.queue.execute(
       windowId,
-      decodeThreadMessageQueueCommand({
-        kind: "enqueue",
-        scope,
-        requestId: ports.uuid(),
-        expectedVersion: read.snapshot.version,
-        messageId: escalationId,
-        payload: { mode: "code", prompt },
-      }),
+      decodeThreadMessageQueueCommand({ ...fields, scope, requestId: ports.uuid() }),
     );
-    if (sent.status === "conflict") continue;
-    if (sent.status === "refused") return refused(sent.message ?? refusalText(sent.reason));
-    ports.answered(workerThreadId, escalationId);
-    return { status: "answered" };
+  ports.answering.add(escalationId);
+  try {
+    let messageId: string | undefined;
+    // A queue another window changed in between is read again.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const read = await ports.queue.read(windowId, scope);
+      if (read.status !== "ready") return refused(refusalText(read.reason));
+      const { version: expectedVersion, items, paused, holdReason } = read.snapshot;
+      if (paused || holdReason !== undefined) {
+        // A hold protects the messages behind a stopped turn. With none
+        // waiting, the person's answer is what the worker goes on with.
+        if (paused || items.length > 0) return refused(ON_HOLD);
+        const resumed = await execute({ kind: "resume", expectedVersion });
+        if (resumed.status === "refused") return refused(ON_HOLD);
+        continue;
+      }
+      if (messageId === undefined) {
+        messageId = ports.uuid();
+        if (!ports.answerSent(workerThreadId, { escalationId, messageId })) return refused(CLOSED);
+      }
+      const sent = await execute({
+        kind: "enqueue",
+        expectedVersion,
+        messageId,
+        payload: { mode: "code", prompt },
+      });
+      if (sent.status === "conflict") continue;
+      if (sent.status === "refused") return refused(sent.message ?? refusalText(sent.reason));
+      return { status: "answered" };
+    }
+    return refused("This thread's messages changed meanwhile. Try again.");
+  } finally {
+    ports.answering.delete(escalationId);
   }
-  return refused("This thread's messages changed meanwhile. Try again.");
 }
+
+const CLOSED = "This request is no longer waiting for an answer.";
+const ON_HOLD = "This thread's messages are on hold. Open it and resume them, then answer.";
 
 function refused(message: string): EscalationAnswerOutcome {
   return { status: "refused", message };

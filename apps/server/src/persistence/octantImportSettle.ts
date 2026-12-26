@@ -71,8 +71,8 @@ import type { SqliteConnection } from "./sqlitePort";
  * appended to the snapshot through Nightly's journal and so decoded by
  * Nightly's registry: a pending wake-up becomes missed, an enabled routine is
  * blocked as made on another host, a running goal loop is held after
- * restart, an open coordinator wake is held, a worker's request to its
- * coordinator asks the person instead, every queued message is
+ * restart, an open coordinator wake is held, a worker's open request
+ * asks the person and wakes no coordinator, every queued message is
  * cancelled, every pending approval is cancelled, and every Chat answer and
  * Work turn still running is interrupted, as a restart leaves them, so
  * Nightly's start finds none to continue. Restart continuations
@@ -166,20 +166,19 @@ export function settleOctantInFlightWork(input: {
       },
     ]);
   }
-  // Waiting on the coordinator would have Nightly wake it; the question itself
-  // stays open, since only an answer closes it.
+  // Nightly would wake the coordinator of a request it never got to. The
+  // question itself stays open, since only an answer closes it.
   const asked = createCoordinatorEscalationJournal({
     journal,
     connection: input.connection,
     clock: input.clock,
   }).open();
-  for (const { asks, escalationId, workerThreadId } of asked) {
-    if (asks === "person") continue;
+  for (const { escalationId, workerThreadId } of asked) {
     const head = headOf(COORDINATOR_ESCALATION_AGGREGATE_TYPE, workerThreadId);
     settled += append(COORDINATOR_ESCALATION_AGGREGATE_TYPE, workerThreadId, head, [
       {
         eventName: COORDINATOR_ESCALATION_EVENT_NAMES.passedOn,
-        payload: { escalationId, reason: "coordinator-unavailable" },
+        payload: { escalationId, reason: "imported" },
       },
     ]);
   }

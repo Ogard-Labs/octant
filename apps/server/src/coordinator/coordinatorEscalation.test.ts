@@ -6,6 +6,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeCodeThread,
+  decodeEventActor,
+  decodeThreadMessageQueueCommand,
+  decodeThreadMessageQueueScope,
+  decodeWindowId,
+  SIBLING_THREAD_EVENT_NAMES,
   type CodeThread,
   type CoordinatorEscalationKind,
   type EventEnvelope,
@@ -13,12 +18,17 @@ import {
 } from "@octant/contracts";
 import { MAX_OPEN_WORKER_ESCALATIONS } from "@octant/domain";
 import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
+import {
+  queuedMessageReached,
+  readQueuedMessages,
+  readQueueState,
+  THREAD_MESSAGE_QUEUE_CHANGED,
+} from "../messageQueue/threadMessageQueuePersistence";
+import { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import { THREAD_MESSAGE_STEERED } from "../messageQueue/threadMessageSteeredRecord";
-import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
-import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
-import { ProjectionRegistry } from "../persistence/projection";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
 import {
@@ -26,8 +36,8 @@ import {
   COORDINATOR_ESCALATION_EVENT_NAMES,
   createCoordinatorEscalationJournal,
   escalationWait,
-  registerCoordinatorEscalationEvents,
 } from "./coordinatorEscalationJournal";
+import { answerEscalation } from "./coordinatorEscalationRequests";
 import { CoordinatorService } from "./coordinatorService";
 import type { CoordinatorTurn } from "./workerOutcome";
 
@@ -40,6 +50,8 @@ const OTHER_WORKER = "20000000-0000-4000-8000-000000000003";
 const STRANGER = "20000000-0000-4000-8000-000000000004";
 const SUMMARY = "Which address format should the export use?";
 const OPTIONS = ["Street first", "Postcode first"];
+const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
+const queueScope = decodeThreadMessageQueueScope({ mode: "code", threadId: WORKER });
 
 const directories: string[] = [];
 const connections: SqliteConnection[] = [];
@@ -98,31 +110,40 @@ function world() {
     ]),
     states: new Map<string, "working" | "waiting-for-person" | "idle">(),
     turns: new Map<string, CoordinatorTurn>(),
+    /** What a running turn does with a message sent to it. */
+    runtime: { steers: false },
+    time: { now: Date.parse(now) },
   };
 }
 
 /** One host's lifetime over a store that outlives it. */
 function startHost(
-  { connection, threads, states, turns }: ReturnType<typeof world>,
+  { connection, threads, states, turns, runtime, time }: ReturnType<typeof world>,
   options: {
     readonly mailbox?: () => { status: "sent" } | { status: "refused"; message: string };
     readonly redact?: (text: string) => string;
+    /** The host stops before it hears that a turn started. */
+    readonly deaf?: boolean;
   } = {},
 ) {
+  const registries = createPhase1RuntimeRegistries();
+  const clock = () => new Date(time.now).toISOString();
   const journal = new Journal({
     connection,
-    registry: registerCoordinatorEscalationEvents(new EventRegistry()),
-    projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
-    clock: () => now,
+    registry: registries.events,
+    projections: registries.projections,
+    clock,
   });
   const escalations = createCoordinatorEscalationJournal({
     journal,
     connection,
-    clock: () => now,
+    clock,
     ...(options.redact === undefined ? {} : { redact: options.redact }),
   });
   const wakes: string[] = [];
   const messages: string[] = [];
+  /** How many requests asked the person each time the lists were told to look again. */
+  const refreshes: number[] = [];
   const service = new CoordinatorService({
     readThread: (id) => threads.get(id),
     readThreads: () => [...threads.values()],
@@ -143,24 +164,124 @@ function startHost(
     propose: () => ({ status: "refused", message: "unexpected proposal" }),
     counts: createCoordinatorCountStore(connection),
     escalations,
+    queuedMessages: (threadId) =>
+      readQueuedMessages(connection, decodeThreadMessageQueueScope({ mode: "code", threadId })),
+    queuedMessageReached: (messageId) => queuedMessageReached(connection, messageId),
+    onAnswerMoved: () => refreshes.push(service.escalationsForPerson().length),
     sendEscalationMessage: ({ text }) => {
       messages.push(text);
       return options.mailbox?.() ?? { status: "sent" };
     },
     uuid: randomUUID,
-    now: () => Date.parse(now),
+    now: () => time.now,
   });
   const startTurn = (threadId: string) => {
     states.set(threadId, "working");
-    turns.set(threadId, { id: randomUUID(), failed: false, sequence: Number.MAX_SAFE_INTEGER });
+    turns.set(threadId, {
+      id: randomUUID(),
+      failed: false,
+      sequence: Number.MAX_SAFE_INTEGER,
+      running: true,
+    });
   };
+  /** A turn that stopped, whatever its thread reads as afterwards. */
+  const stopTurn = (threadId: string, state: "idle" | "waiting-for-person") => {
+    states.set(threadId, state);
+    const turn = turns.get(threadId);
+    if (turn !== undefined) turns.set(threadId, { ...turn, running: false });
+  };
+  const delivered: string[] = [];
+  const commit = (event: { readonly eventName: string; readonly payload: unknown }) => {
+    if (options.deaf !== true) service.onCommittedEvents([event as EventEnvelope]);
+  };
+  // The host's own queue: a Code turn it starts has an id of its own.
+  const queue = new ThreadMessageQueueService({
+    connection,
+    journal,
+    actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
+    clock,
+    port: {
+      retain: () => ({ status: "retained" }),
+      commit: () => undefined,
+      release: async () => ({ status: "released" }),
+      inspect: async ({ scope }) => ({
+        status: states.get(String(scope.threadId)) === "working" ? "busy" : "ready",
+        binding: "same",
+      }),
+      admit: async ({ scope, codeOperationId, payload }) => {
+        delivered.push(payload.prompt);
+        startTurn(String(scope.threadId));
+        commit(turnStarted(String(scope.threadId), {}, String(codeOperationId)));
+        return { status: "accepted" };
+      },
+      steer: async ({ scope, messageId, payload }) => {
+        if (!runtime.steers) return "refused";
+        delivered.push(payload.prompt);
+        commit(steered(String(scope.threadId), { messageId: String(messageId) }));
+        return "steered";
+      },
+      reconcile: async ({ scope }) => ({
+        status: states.get(String(scope.threadId)) === "working" ? "accepted" : "completed",
+      }),
+    },
+  });
+  journal.subscribeCommitted(({ events }) => {
+    for (const event of events) {
+      if (event.eventName === THREAD_MESSAGE_QUEUE_CHANGED) commit(event);
+    }
+  });
+  const answering = new Set<string>();
+  const queueCommand = async (fields: Record<string, unknown>) =>
+    await queue.execute(
+      windowId,
+      decodeThreadMessageQueueCommand({
+        scope: queueScope,
+        requestId: randomUUID(),
+        expectedVersion: readQueueState(connection, queueScope).version,
+        ...fields,
+      }),
+    );
   return {
     service,
     escalations,
     wakes,
     messages,
+    delivered,
+    refreshes,
     startTurn,
-    endTurn: (threadId: string) => states.set(threadId, "idle"),
+    stopTurn,
+    endTurn: (threadId: string) => stopTurn(threadId, "idle"),
+    /** Answers the worker's request with this summary, as its card or row does. */
+    answer: (summary: string, answer: string) =>
+      answerEscalation(
+        {
+          open: (id) => escalations.openFor(id),
+          answerWaits: (id, escalationId) => service.answerWaits(id, escalationId),
+          answerSent: (id, sent) => escalations.answerSent(id, sent),
+          answering,
+          queue,
+          uuid: randomUUID,
+        },
+        {
+          windowId,
+          workerThreadId: WORKER,
+          escalationId:
+            escalations.openFor(WORKER).find((open) => open.summary === summary)?.escalationId ??
+            randomUUID(),
+          answer,
+        },
+      ),
+    /** Writes a message to the worker in its composer. */
+    write: (prompt: string) =>
+      queueCommand({ kind: "enqueue", messageId: randomUUID(), payload: { mode: "code", prompt } }),
+    queueCommand,
+    queued: () => readQueueState(connection, queueScope).items,
+    /** Lets the queue send what it can now, a steered message's answer included. */
+    deliver: async () => {
+      await queue.tick(queueScope);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await queue.tick(queueScope);
+    },
     events: () =>
       journal
         .replayAggregateType({
@@ -188,8 +309,7 @@ function startHost(
         fields: { operation: "escalate", kind, summary: SUMMARY, options: OPTIONS, ...fields },
       }),
     askedPerson: () => service.escalationsForPerson().map(({ escalation }) => escalation.summary),
-    commit: (event: { readonly eventName: string; readonly payload: unknown }) =>
-      service.onCommittedEvents([event as EventEnvelope]),
+    commit,
   };
 }
 
@@ -208,6 +328,13 @@ function steered(threadId: string, fields: Record<string, unknown> = {}) {
   return {
     eventName: THREAD_MESSAGE_STEERED,
     payload: { mode: "code", threadId, messageId: randomUUID(), body: "Street first", ...fields },
+  };
+}
+
+function observed(threadId: string, targetThreadId: string, action = "read") {
+  return {
+    eventName: SIBLING_THREAD_EVENT_NAMES.observed,
+    payload: { kind: "sibling-observed", threadId, targetThreadId, action },
   };
 }
 
@@ -271,6 +398,7 @@ describe("who a worker's request asks", () => {
   it("asks the person when the coordinator is busy with another turn", async () => {
     const place = world();
     place.states.set(COORDINATOR, "working");
+    place.turns.set(COORDINATOR, { id: randomUUID(), failed: false, sequence: 0, running: true });
     const host = startHost(place);
     expect((await host.escalate("ambiguous")).result).toMatchObject({ asked: "person" });
     expect(host.askedPerson()).toEqual([SUMMARY]);
@@ -448,19 +576,175 @@ describe("what answers a worker's request", () => {
     ]);
   });
 
-  it("answers only the request a card was for, and every one with a plain message", async () => {
+  it("is not answered by a coordinator that has not read it", async () => {
+    const place = world();
+    place.states.set(COORDINATOR, "working");
+    place.turns.set(COORDINATOR, { id: randomUUID(), failed: false, sequence: 0, running: true });
+    const host = startHost(place);
+    await host.escalate();
+    // A note about something else, sent from the turn it was already in.
+    host.commit(agentMessage(COORDINATOR, WORKER));
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    // Reading another thread shows it nothing; reading the worker does.
+    host.commit(observed(COORDINATOR, OTHER_WORKER));
+    host.commit(observed(COORDINATOR, WORKER, "wait"));
+    host.commit(agentMessage(COORDINATOR, WORKER));
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    host.commit(observed(COORDINATOR, WORKER));
+    host.commit(agentMessage(COORDINATOR, WORKER));
+    expect(host.outcomes()).toEqual(["coordinator-answered"]);
+  });
+
+  it("closes every request with a plain message", async () => {
     const host = startHost(world());
     await host.escalate("needs-decision", { summary: "First" });
     await host.escalate("blocked", { summary: "Second" });
-    await host.escalate("blocked", { summary: "Third" });
-    const [first] = host.escalations.openFor(WORKER);
-    host.service.answeredByPerson(WORKER, first!.escalationId);
-    expect(host.askedPerson()).toEqual(["Second", "Third"]);
-    // The turn that answer starts is about the first request alone.
-    host.commit(turnStarted(WORKER, {}, first!.escalationId));
-    expect(host.askedPerson()).toEqual(["Second", "Third"]);
     host.commit(turnStarted(WORKER));
+    expect(host.outcomes()).toEqual(["person-answered", "person-answered"]);
+  });
+
+  it("is not answered by a message the person wrote before the worker asked", async () => {
+    const place = world();
+    const host = startHost(place);
+    host.startTurn(WORKER);
+    await host.write("Update the guide too.");
+    place.time.now += 1_000;
+    await host.escalate();
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.delivered).toEqual(["Update the guide too."]);
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    place.time.now += 1_000;
+    await host.write("Street first.");
+    host.endTurn(WORKER);
+    await host.deliver();
     expect(host.askedPerson()).toEqual([]);
+  });
+});
+
+describe("an answer on its way to the worker", () => {
+  it.each([
+    ["starts its next turn", "idle"],
+    ["joins its running turn", "working"],
+  ])("closes only the request it was for when it %s", async (_how, state) => {
+    const place = world();
+    place.runtime.steers = true;
+    const host = startHost(place);
+    await host.escalate("needs-decision", { summary: "First" });
+    await host.escalate("blocked", { summary: "Second" });
+    if (state === "working") host.startTurn(WORKER);
+    expect(await host.answer("First", "Street first")).toEqual({ status: "answered" });
+    await host.deliver();
+    expect(host.delivered).toEqual(["Regarding “First”\n\nStreet first"]);
+    expect(host.askedPerson()).toEqual(["Second"]);
+    expect(host.outcomes()).toEqual(["person-answered"]);
+  });
+
+  it("asks nobody again while it waits, and closes the request once the worker gets it", async () => {
+    const place = world();
+    const host = startHost(place);
+    await host.escalate();
+    host.startTurn(WORKER);
+    await host.answer(SUMMARY, "Street first");
+    await host.deliver();
+    expect(host.delivered).toEqual([]);
+    expect(host.askedPerson()).toEqual([]);
+    expect(host.outcomes()).toEqual([]);
+    expect(await host.answer(SUMMARY, "Postcode first")).toMatchObject({ status: "refused" });
+    // The wait outlives a restart, as the queue does.
+    expect(startHost(place).askedPerson()).toEqual([]);
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.outcomes()).toEqual(["person-answered"]);
+  });
+
+  it("asks again when the person takes it back, and sends the new answer", async () => {
+    const host = startHost(world());
+    await host.escalate();
+    host.startTurn(WORKER);
+    await host.answer(SUMMARY, "Street first");
+    await host.queueCommand({ kind: "remove", messageId: host.queued()[0]?.messageId });
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    // Open lists hear of it, though the request itself recorded nothing.
+    expect(host.refreshes.at(-1)).toBe(1);
+    await host.service.sweep();
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    expect(await host.answer(SUMMARY, "Postcode first")).toEqual({ status: "answered" });
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.delivered).toEqual(["Postcode first"]);
+    expect(host.outcomes()).toEqual(["person-answered"]);
+  });
+
+  it("is refused while the worker's messages are on hold, so it never waits unseen", async () => {
+    const host = startHost(world());
+    await host.escalate();
+    await host.queueCommand({ kind: "pause" });
+    expect(await host.answer(SUMMARY, "Street first")).toEqual({
+      status: "refused",
+      message: "This thread's messages are on hold. Open it and resume them, then answer.",
+    });
+    expect(host.queued()).toEqual([]);
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    await host.queueCommand({ kind: "resume" });
+    expect(await host.answer(SUMMARY, "Street first")).toEqual({ status: "answered" });
+  });
+
+  it("asks again when the queue it waits in goes on hold, until the person resumes it", async () => {
+    const host = startHost(world());
+    await host.escalate();
+    host.startTurn(WORKER);
+    await host.answer(SUMMARY, "Street first");
+    expect(host.askedPerson()).toEqual([]);
+    await host.queueCommand({ kind: "pause" });
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    expect(await host.answer(SUMMARY, "Postcode first")).toMatchObject({ status: "refused" });
+    await host.queueCommand({ kind: "resume" });
+    expect(host.askedPerson()).toEqual([]);
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.outcomes()).toEqual(["person-answered"]);
+  });
+
+  it("goes once when two windows answer together", async () => {
+    const host = startHost(world());
+    await host.escalate();
+    const answers = await Promise.all([
+      host.answer(SUMMARY, "Street first"),
+      host.answer(SUMMARY, "Postcode first"),
+    ]);
+    expect(answers.map(({ status }) => status)).toEqual(["answered", "refused"]);
+    await host.deliver();
+    expect(host.delivered).toEqual(["Street first"]);
+  });
+
+  it("closes the request after a restart when the host stopped as the worker got it", async () => {
+    const place = world();
+    const before = startHost(place, { deaf: true });
+    await before.escalate();
+    await before.answer(SUMMARY, "Street first");
+    await before.deliver();
+    expect(before.delivered).toEqual(["Street first"]);
+    expect(before.outcomes()).toEqual([]);
+    const after = startHost(place);
+    expect(after.askedPerson()).toEqual([]);
+    await after.service.sweep();
+    expect(after.outcomes()).toEqual(["person-answered"]);
+  });
+
+  it("closes no other request when its turn is heard of after a restart", async () => {
+    const place = world();
+    const before = startHost(place, { deaf: true });
+    await before.escalate("blocked", { summary: "First" });
+    await before.escalate("blocked", { summary: "Second" });
+    await before.answer("First", "Street first");
+    await before.deliver();
+    const operationId = String(before.queued()[0]?.codeOperationId);
+    const after = startHost(place);
+    after.commit(turnStarted(WORKER, {}, operationId));
+    expect(after.askedPerson()).toEqual(["Second"]);
   });
 });
 
@@ -539,11 +823,27 @@ describe("a worker's request across a restart", () => {
     expect(after.askedPerson()).toEqual([SUMMARY]);
   });
 
+  it.each([
+    ["stopped at a usage limit", "waiting-for-person"],
+    ["was cut by a restart", "waiting-for-person"],
+    ["ended with a question of its own", "waiting-for-person"],
+  ] as const)("asks the person when the coordinator's turn %s", async (_why, state) => {
+    const place = world();
+    const host = startHost(place);
+    await host.escalate("ambiguous");
+    await host.service.sweep();
+    expect(host.askedPerson()).toEqual([]);
+    host.stopTurn(COORDINATOR, state);
+    await host.service.sweep();
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+  });
+
   it("asks the person when the host stopped during the coordinator's turn", async () => {
     const place = world();
     await startHost(place).escalate("ambiguous");
     // The turn ended with the host.
-    place.states.set(COORDINATOR, "idle");
+    place.states.set(COORDINATOR, "waiting-for-person");
+    place.turns.set(COORDINATOR, { ...place.turns.get(COORDINATOR)!, running: false });
     const after = startHost(place);
     expect(after.askedPerson()).toEqual([]);
     await after.service.sweep();
@@ -568,24 +868,41 @@ describe("a worker's request across a restart", () => {
     expect(startHost(place).escalations.open()).toEqual([]);
   });
 
-  it("knows an answered request's id, so its late turn closes no other", async () => {
-    const place = world();
-    const before = startHost(place);
-    await before.escalate("blocked", { summary: "First" });
-    await before.escalate("blocked", { summary: "Second" });
-    const [first] = before.escalations.openFor(WORKER);
-    before.service.answeredByPerson(WORKER, first!.escalationId);
-    const after = startHost(place);
-    after.commit(turnStarted(WORKER, {}, first!.escalationId));
-    expect(after.askedPerson()).toEqual(["Second"]);
+  it("wakes no coordinator for a request that came with another host's data", async () => {
+    for (const [reason, wakes] of [
+      ["coordinator-unavailable", [COORDINATOR]],
+      ["imported", []],
+    ] as const) {
+      const place = world();
+      const before = startHost(place);
+      before.escalations.raise(WORKER, {
+        escalationId: randomUUID(),
+        coordinatorThreadId: COORDINATOR,
+        projectId: PROJECT,
+        kind: "ambiguous",
+        summary: SUMMARY,
+        asks: "coordinator",
+        raisedAt: now as never,
+      });
+      const [open] = before.escalations.openFor(WORKER);
+      before.escalations.passOn(WORKER, { escalationId: open!.escalationId, reason });
+      const after = startHost(place);
+      await after.service.sweep();
+      expect(after.wakes).toEqual(wakes);
+      expect(after.askedPerson()).toEqual([SUMMARY]);
+    }
   });
 });
 
-it("keeps held secrets out of the journal", async () => {
+it("keeps held secrets out of the journal and the coordinator's message", async () => {
   const place = world();
   const host = startHost(place, { redact: (text) => text.replaceAll("hunter2", "[secret]") });
   await host.escalate("blocked", { summary: "Is hunter2 right?", options: ["Use hunter2"] });
   expect(host.escalations.openFor(WORKER)).toMatchObject([
     { summary: "Is [secret] right?", options: ["Use [secret]"] },
   ]);
+  expect(host.messages.join()).not.toContain("hunter2");
+  // Asking again in the same words is still the same request.
+  await host.escalate("blocked", { summary: "Is hunter2 right?", options: ["Use hunter2"] });
+  expect(host.escalations.openFor(WORKER)).toHaveLength(1);
 });

@@ -76,87 +76,117 @@ describe("a worker's request as a waiting row", () => {
 describe("the person's answer to a worker", () => {
   function queue(
     results: ReadonlyArray<Partial<ThreadMessageQueueResult>> = [{ status: "applied" }],
+    state: { readonly items?: ReadonlyArray<unknown>; readonly holdReason?: string } = {},
   ) {
     const commands: ThreadMessageQueueCommand[] = [];
-    const answered: string[] = [];
+    const sent: { readonly escalationId: string; readonly messageId: string }[] = [];
     const open = [escalation(FIRST, "Which format?")];
+    let ids = 0;
     return {
       commands,
-      answered,
+      sent,
       open,
       answer: (answer: string, escalationId = FIRST) =>
         answerEscalation(
           {
             open: () => open,
-            answered: (_worker, id) => answered.push(id),
+            answerWaits: () => false,
+            answerSent: (_worker, message) => sent.push(message) > 0,
+            answering: new Set(),
             queue: {
               read: async () =>
                 ({
                   status: "ready",
-                  snapshot: { version: 3 + commands.length },
+                  snapshot: {
+                    version: 3 + commands.length,
+                    items: state.items ?? [],
+                    paused: false,
+                    ...(state.holdReason === undefined ||
+                    commands.some((command) => command.kind === "resume")
+                      ? {}
+                      : { holdReason: state.holdReason }),
+                  },
                 }) as unknown as ThreadMessageQueueReadResult,
               execute: async (_windowId, command) => {
                 commands.push(command);
-                return results[commands.length - 1] as ThreadMessageQueueResult;
+                return (results[commands.length - 1] ?? {
+                  status: "applied",
+                }) as ThreadMessageQueueResult;
               },
             },
-            uuid: () => "60000000-0000-4000-8000-000000000001",
+            uuid: () => `60000000-0000-4000-8000-${String((ids += 1)).padStart(12, "0")}`,
           },
           { windowId, workerThreadId: WORKER, escalationId, answer },
         ),
     };
   }
 
-  it("goes to the worker as the person's message, under the request's own id", async () => {
-    const sent = queue();
-    expect(await sent.answer("Street first")).toEqual({ status: "answered" });
-    expect(sent.commands).toMatchObject([
+  it("goes to the worker as the person's message, on record as the answer", async () => {
+    const asked = queue();
+    expect(await asked.answer("Street first")).toEqual({ status: "answered" });
+    expect(asked.commands).toMatchObject([
       {
         kind: "enqueue",
         scope: { mode: "code", threadId: WORKER },
-        messageId: FIRST,
+        messageId: asked.sent[0]?.messageId,
         expectedVersion: 3,
         payload: { mode: "code", prompt: "Street first" },
       },
     ]);
     // No timing: it may join a running turn rather than wait for the next.
-    expect(sent.commands[0]).not.toHaveProperty("timing");
-    expect(sent.answered).toEqual([FIRST]);
+    expect(asked.commands[0]).not.toHaveProperty("timing");
+    expect(asked.sent).toMatchObject([{ escalationId: FIRST }]);
   });
 
   it("names the request it answers while the worker waits on several", async () => {
-    const sent = queue();
-    sent.open.push(escalation(SECOND, "Which branch?"));
-    await sent.answer("main", SECOND);
-    expect(sent.commands[0]).toMatchObject({
-      messageId: SECOND,
+    const asked = queue();
+    asked.open.push(escalation(SECOND, "Which branch?"));
+    await asked.answer("main", SECOND);
+    expect(asked.sent).toMatchObject([{ escalationId: SECOND }]);
+    expect(asked.commands[0]).toMatchObject({
       payload: { prompt: "Regarding “Which branch?”\n\nmain" },
     });
   });
 
-  it("tries again once when the queue changed meanwhile", async () => {
-    const sent = queue([{ status: "conflict" }, { status: "applied" }]);
-    expect(await sent.answer("Street first")).toEqual({ status: "answered" });
-    expect(
-      sent.commands.map((command) => "expectedVersion" in command && command.expectedVersion),
-    ).toEqual([3, 4]);
+  it("sends the same message again when the queue changed meanwhile", async () => {
+    const asked = queue([{ status: "conflict" }, { status: "applied" }]);
+    expect(await asked.answer("Street first")).toEqual({ status: "answered" });
+    expect(asked.commands).toMatchObject([
+      { expectedVersion: 3, messageId: asked.sent[0]?.messageId },
+      { expectedVersion: 4, messageId: asked.sent[0]?.messageId },
+    ]);
+    expect(asked.sent).toHaveLength(1);
   });
 
-  it("keeps the request open when the message was not taken", async () => {
+  it("says so when the message was not taken", async () => {
     const refused = queue([{ status: "refused", reason: "unauthorized" }]);
     expect(await refused.answer("Street first")).toEqual({
       status: "refused",
       message: "This device cannot send messages to this thread.",
     });
-    const busy = queue([{ status: "conflict" }, { status: "conflict" }]);
-    expect(await busy.answer("Street first")).toMatchObject({ status: "refused" });
+    const conflict = { status: "conflict" } as const;
+    expect(await queue([conflict, conflict, conflict]).answer("Street first")).toEqual({
+      status: "refused",
+      message: "This thread's messages changed meanwhile. Try again.",
+    });
     expect(await queue().answer("  ")).toMatchObject({ status: "refused" });
-    expect([...refused.answered, ...busy.answered]).toEqual([]);
+  });
+
+  it("sets an empty queue going again, and leaves one with held messages alone", async () => {
+    const empty = queue([], { holdReason: "interrupted" });
+    expect(await empty.answer("Street first")).toEqual({ status: "answered" });
+    expect(empty.commands.map(({ kind }) => kind)).toEqual(["resume", "enqueue"]);
+    const held = queue([], { holdReason: "interrupted", items: [{}] });
+    expect(await held.answer("Street first")).toEqual({
+      status: "refused",
+      message: "This thread's messages are on hold. Open it and resume them, then answer.",
+    });
+    expect([held.commands, held.sent]).toEqual([[], []]);
   });
 
   it("sends nothing for a request that is no longer open", async () => {
-    const sent = queue();
-    expect(await sent.answer("Street first", SECOND)).toMatchObject({ status: "refused" });
-    expect(sent.commands).toEqual([]);
+    const asked = queue();
+    expect(await asked.answer("Street first", SECOND)).toMatchObject({ status: "refused" });
+    expect([asked.commands, asked.sent]).toEqual([[], []]);
   });
 });

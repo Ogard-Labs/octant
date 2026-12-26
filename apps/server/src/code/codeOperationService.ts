@@ -1787,6 +1787,8 @@ export interface CodeOperationServiceOptions {
     readonly thread: CodeThread;
     readonly checkout: CodeCheckoutIdentity;
     readonly executeOptions?: CodeOperationExecuteOptions;
+    /** The turn repeats the prompt a usage limit stopped, by itself or on Resume now. */
+    readonly resent?: true;
   }) => void;
   /** Refuses a new provider turn when the Project policy changed since thread creation. */
   readonly isProviderModelAllowed?: (thread: CodeThread) => boolean;
@@ -2435,11 +2437,13 @@ export class CodeOperationService {
     if (recorded.kind === "unrecordable")
       return this.#failed(command.operationId, "invalid", MESSAGE_SENDER_UNRECORDED, "refused");
     const { sender } = recorded;
-    const turnSender =
-      sender ??
-      (command.kind === "start-provider-turn" && command.delivery === undefined
-        ? this.#stoppedTurnSender(command.threadId, command.prompt)
-        : undefined);
+    const resends =
+      sender === undefined &&
+      command.kind === "start-provider-turn" &&
+      command.delivery === undefined
+        ? this.#stoppedTurnSentAgain(command.threadId, command.prompt)
+        : undefined;
+    const turnSender = sender ?? resends?.sender;
     const hunkCommand = isSelectedHunkCommand(command);
     let hunkAdmissionCurrent: (() => boolean) | undefined;
     if (hunkCommand && options.admissionCurrent?.() !== true)
@@ -2725,6 +2729,7 @@ export class CodeOperationService {
       thread: scope.thread,
       checkout: scope.checkout,
       executeOptions: options,
+      ...(options.limitRecovery === true || resends !== undefined ? { resent: true } : {}),
     });
 
     let result: CodeOperationResult;
@@ -5250,17 +5255,17 @@ export class CodeOperationService {
   }
 
   /**
-   * Who sent the turn a usage limit stopped, when Resume now sends its exact
-   * prompt again. The person asked for the retry and did not write the words,
-   * so the new turn names the same sender.
+   * The turn a usage limit stopped, when Resume now sends its exact prompt
+   * again. The person asked for the retry and did not write the words, so the
+   * new turn names the same sender.
    */
-  #stoppedTurnSender(
+  #stoppedTurnSentAgain(
     threadId: CodeThreadId,
     prompt: CodeEvidenceReference,
-  ): MessageSender | undefined {
+  ): { readonly sender?: MessageSender | undefined } | undefined {
     const stopped = this.#options.stoppedTurn?.(threadId);
     return stopped?.evidence?.digest === prompt.digest && stopped.failure?.usageLimit !== undefined
-      ? stopped.sender
+      ? { sender: stopped.sender }
       : undefined;
   }
 

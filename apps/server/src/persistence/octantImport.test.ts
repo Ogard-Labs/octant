@@ -811,7 +811,7 @@ describe("importing Octant's data into Nightly", () => {
     expect(last("coordinator-wake", coordinatorThread)).toEqual({ wakeId, outcome: "held" });
     expect(last("coordinator-escalation", workerThread)).toEqual({
       escalationId,
-      reason: "coordinator-unavailable",
+      reason: "imported",
     });
     merged.close();
   });

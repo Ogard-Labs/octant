@@ -761,8 +761,9 @@ export interface CodeOperationRuntimeOptions {
   readonly onSideTaskReportAdmitted?: CodeOperationServiceOptions["onSideTaskReportAdmitted"];
   readonly workerRequests?: CodeOperationServiceOptions["workerRequests"];
   /**
-   * The host is sending a stopped turn's message again after a usage limit.
-   * It carries the person's words, and no sender, though they said nothing new.
+   * A stopped turn's message is being sent again after a usage limit, by the
+   * host or on Resume now. It carries the person's words, and no sender,
+   * though they said nothing new.
    */
   readonly onTurnResent?: (operationId: CodeOperationId) => void;
   /**
@@ -2177,7 +2178,7 @@ export function createCodeOperationRuntime(
       ? {}
       : { onSideTaskReportAdmitted: options.onSideTaskReportAdmitted }),
     ...(options.workerRequests === undefined ? {} : { workerRequests: options.workerRequests }),
-    onScopedOperation: ({ windowId, command, executeOptions }) => {
+    onScopedOperation: ({ windowId, command, executeOptions, resent }) => {
       if (command.kind !== "start-provider-turn") {
         checkoutCommands.onScopedOperation(command, executeOptions);
         return;
@@ -2191,7 +2192,7 @@ export function createCodeOperationRuntime(
       // A side task's report, a remote helper's result or a helper's question
       // is not the person either, and one the thread cannot take yet is
       // retried, so it changes the rest only once admitted.
-      if (executeOptions?.limitRecovery === true) options.onTurnResent?.(command.operationId);
+      if (resent === true) options.onTurnResent?.(command.operationId);
       if (
         executeOptions?.limitRecovery !== true &&
         command.delivery?.kind !== "side-task-report" &&

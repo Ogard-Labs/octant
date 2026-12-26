@@ -6,6 +6,7 @@ import {
   decodeCoordinatorStartInput,
   decodeCoordinatorWorkerEscalationInput,
   decodeUtcTimestamp,
+  SIBLING_THREAD_EVENT_NAMES,
   type CodeCommand,
   type CodeCommandResult,
   type CodePlannerWorkProposal,
@@ -90,6 +91,7 @@ import type { EventEnvelope } from "@octant/contracts";
 import { coordinatorSender } from "../messageSender/messageSender";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
+import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import { THREAD_MESSAGE_STEERED } from "../messageQueue/threadMessageSteeredRecord";
 import {
   LINKED_WORKER_GUIDANCE,
@@ -100,6 +102,7 @@ import type { CoordinatorCounts } from "./coordinatorCountStore";
 import type {
   CoordinatorEscalations,
   CoordinatorEscalationSettled,
+  EscalationWords,
   OpenCoordinatorEscalation,
 } from "./coordinatorEscalationJournal";
 import type { CoordinatorStagedStarts, QueuedCoordinatorStart } from "./coordinatorStagedJournal";
@@ -278,6 +281,19 @@ export interface CoordinatorServicePorts {
   /** The journal record of each worker request, so an unanswered one outlives a restart. */
   readonly escalations?: CoordinatorEscalations;
   /**
+   * The messages in a thread's queue: when each was written, and the turn it
+   * starts once one is chosen. A turn started from the queue has an id of its
+   * own, so this is what ties it to the words it carries.
+   */
+  readonly queuedMessages?: (threadId: string) => ReadonlyArray<QueuedThreadMessage>;
+  /** Whether a message that left the queue reached the thread rather than being removed. */
+  readonly queuedMessageReached?: (messageId: string) => boolean;
+  /**
+   * An answer waiting in a worker's queue was removed, held or let go, so what
+   * asks the person may have changed though no request was recorded.
+   */
+  readonly onAnswerMoved?: () => void;
+  /**
    * Delivers a worker's escalation summary/options to its coordinator through
    * the ordinary outside-content-marked messaging path.
    */
@@ -372,13 +388,22 @@ function noticeKey(notice: PendingNotice): string {
 /** Whether a call asks again what this open request already asks. */
 function sameEscalation(
   open: OpenCoordinatorEscalation,
-  call: CoordinatorWorkerEscalationInput,
+  kind: CoordinatorWorkerEscalationInput["kind"],
+  words: EscalationWords,
 ): boolean {
   return (
-    open.kind === call.kind &&
-    open.summary === call.summary &&
-    JSON.stringify(open.options ?? []) === JSON.stringify(call.options ?? [])
+    open.kind === kind &&
+    open.summary === words.summary &&
+    JSON.stringify(open.options ?? []) === JSON.stringify(words.options ?? [])
   );
+}
+
+export interface QueuedThreadMessage {
+  readonly messageId: string;
+  readonly operationId?: string | undefined;
+  readonly writtenAt: string;
+  /** The queue sends nothing until the person looks at it. */
+  readonly held: boolean;
 }
 
 /** The few fields that say a message reached a Code thread, and from whom. */
@@ -521,6 +546,8 @@ export class CoordinatorService {
   readonly #escalating = new Set<string>();
   /** Requests a wake was already tried for in this host's life. */
   readonly #escalationWakes = new Set<string>();
+  /** Requests whose coordinator read the worker's thread in the turn it was already in. */
+  readonly #escalationsRead = new Set<string>();
   /** Turns the host started with words the person sent earlier, until they start. */
   readonly #resentTurns = new Set<string>();
   readonly #dispatchingStaged = new Set<string>();
@@ -629,8 +656,9 @@ export class CoordinatorService {
     });
     const escalations = this.#ports.escalations;
     const open = escalations?.openFor(workerId) ?? [];
+    const words = escalations?.recorded(call) ?? call;
     // A repeated call is the same request; it is already waiting.
-    const repeated = open.find((escalation) => sameEscalation(escalation, call));
+    const repeated = open.find((escalation) => sameEscalation(escalation, call.kind, words));
     if (repeated !== undefined) return escalated(repeated.asks);
     if (open.length >= MAX_OPEN_WORKER_ESCALATIONS) {
       return refusedAnswer(
@@ -648,19 +676,18 @@ export class CoordinatorService {
         coordinatorThreadId: coordinatorId,
         projectId: String(coordinator.projectId),
         kind: call.kind,
-        summary: call.summary,
-        ...(call.options === undefined ? {} : { options: call.options }),
+        ...words,
         asks,
         raisedAt: decodeUtcTimestamp(at),
       });
       const lines = [
         `[Worker escalation · ${call.kind}]`,
-        call.summary,
-        ...(call.options === undefined || call.options.length === 0
+        words.summary,
+        ...(words.options === undefined || words.options.length === 0
           ? []
           : [
               "Options:",
-              ...call.options.map((option, index) => `${String(index + 1)}. ${option}`),
+              ...words.options.map((option, index) => `${String(index + 1)}. ${option}`),
             ]),
       ];
       const delivery = await this.#ports.sendEscalationMessage?.({
@@ -745,11 +772,16 @@ export class CoordinatorService {
     );
   }
 
-  /** Whether a turn of this thread is under way or being started. */
+  /**
+   * Whether a turn of this thread is under way or being started. What the
+   * thread reads as does not say: one whose turn a usage limit or a restart
+   * cut also waits for the person, and answers nothing until they return.
+   */
   #coordinatorAtWork(threadId: string): boolean {
-    if (this.#waking.has(threadId)) return true;
-    const { state } = this.#ports.threadActivity(threadId);
-    return state === "working" || state === "waiting-for-person";
+    return (
+      this.#waking.has(threadId) ||
+      this.#ports.threadActivity(threadId).latestTurn?.running === true
+    );
   }
 
   /** Whether the coordinator has had a turn since the request, whose roster named it. */
@@ -760,16 +792,36 @@ export class CoordinatorService {
   }
 
   /**
+   * Whether the person's answer is on its way in the worker's queue, so they
+   * are not asked again. One stuck behind a stopped turn is not: the request
+   * asks again until the person sets the queue going.
+   */
+  answerWaits(workerThreadId: string, escalationId: string): boolean {
+    const answer = this.#openEscalation(workerThreadId, escalationId)?.answerMessageId;
+    return (
+      answer !== undefined &&
+      (this.#ports.queuedMessages?.(workerThreadId) ?? []).some(
+        (message) => message.messageId === answer && !message.held,
+      )
+    );
+  }
+
+  /**
    * Every open request that asks the person now, for Needs you, the Inbox and
-   * the menu bar. One whose worker or coordinator is gone is left out until
-   * the next sweep closes it.
+   * the menu bar. One the person has answered is left out while that answer is
+   * on its way, and one whose worker or coordinator is gone until the next
+   * sweep closes it.
    */
   escalationsForPerson(): ReadonlyArray<{
     readonly worker: CodeThread;
     readonly escalation: OpenCoordinatorEscalation;
   }> {
     return (this.#ports.escalations?.open() ?? []).flatMap((escalation) => {
-      if (escalation.asks !== "person") return [];
+      if (
+        escalation.asks !== "person" ||
+        this.answerWaits(escalation.workerThreadId, escalation.escalationId)
+      )
+        return [];
       const worker = this.#ports.readThread(escalation.workerThreadId);
       return worker === undefined || this.#escalationClosedBy(escalation) !== undefined
         ? []
@@ -780,12 +832,6 @@ export class CoordinatorService {
   /** A turn about to start repeats an earlier message, so it answers no request. */
   noteTurnResent(operationId: string): void {
     this.#resentTurns.add(operationId);
-  }
-
-  /** Closes the one request a person's answer was taken for. */
-  answeredByPerson(workerThreadId: string, escalationId: string): void {
-    const escalation = this.#openEscalation(workerThreadId, escalationId);
-    if (escalation !== undefined) this.#settleEscalation(escalation, "person-answered");
   }
 
   #openEscalation(
@@ -810,6 +856,7 @@ export class CoordinatorService {
       return;
     }
     this.#escalationWakes.delete(escalationId);
+    this.#escalationsRead.delete(escalationId);
     if (this.#ports.escalations.openFor(workerThreadId).length === 0)
       this.#notices.get(coordinatorThreadId)?.delete(escalatedNoticeKey(workerThreadId));
     if (outcome !== "person-answered") return;
@@ -861,6 +908,14 @@ export class CoordinatorService {
         this.#settleEscalation(escalation, closed);
         continue;
       }
+      // The host stopped between the answer reaching the worker and this record.
+      if (
+        escalation.answerMessageId !== undefined &&
+        this.#ports.queuedMessageReached?.(escalation.answerMessageId) === true
+      ) {
+        this.#settleEscalation(escalation, "person-answered");
+        continue;
+      }
       const coordinator = this.#ports.readThread(coordinatorThreadId);
       if (coordinator === undefined) continue;
       const coordinates = this.#readsAsCoordinator(coordinator);
@@ -878,6 +933,7 @@ export class CoordinatorService {
       }
       if (
         !coordinates ||
+        escalation.imported === true ||
         !this.#idle(coordinator) ||
         this.#escalationWakes.has(escalationId) ||
         this.#hasSeen(escalation)
@@ -898,9 +954,11 @@ export class CoordinatorService {
 
   /**
    * A message in the worker's thread answers what it waits on: the person's
-   * own, or its coordinator's. An answer given to one request names it by its
-   * id and closes that one; any other message closes every one it could have
-   * been about. A routine, another thread and Octant itself answer nothing.
+   * own, or its coordinator's. An answer sent to one request closes that one;
+   * any other message closes every request it could have been about, which is
+   * none its writer had not yet seen: one queued before the worker asked, or
+   * from a coordinator that has not read the request. A routine, another
+   * thread and Octant itself answer nothing.
    */
   #onWorkerMessage(message: {
     readonly workerThreadId: string;
@@ -912,17 +970,41 @@ export class CoordinatorService {
     if (this.#resentTurns.delete(messageId)) return;
     const open = this.#ports.escalations?.openFor(workerThreadId) ?? [];
     if (open.length === 0) return;
-    if (sender === undefined) {
-      const answered = this.#ports.escalations?.raisedBy(workerThreadId, messageId)
-        ? open.filter((escalation) => escalation.escalationId === messageId)
-        : open;
-      for (const escalation of answered) this.#settleEscalation(escalation, "person-answered");
-      return;
-    }
-    if (sender.kind !== "coordinator") return;
+    const queued = this.#ports
+      .queuedMessages?.(workerThreadId)
+      .find((message) => message.messageId === messageId || message.operationId === messageId);
+    const answers = this.#ports.escalations?.answeredWith(
+      workerThreadId,
+      queued?.messageId ?? messageId,
+    );
+    const writtenSince = (escalation: OpenCoordinatorEscalation): boolean =>
+      queued === undefined ||
+      Date.parse(queued.writtenAt) >= Date.parse(String(escalation.raisedAt));
     for (const escalation of open) {
-      if (escalation.coordinatorThreadId === sender.threadId)
+      if (sender === undefined) {
+        if (answers === undefined ? writtenSince(escalation) : answers === escalation.escalationId)
+          this.#settleEscalation(escalation, "person-answered");
+      } else if (
+        sender.kind === "coordinator" &&
+        sender.threadId === escalation.coordinatorThreadId &&
+        writtenSince(escalation) &&
+        (this.#hasSeen(escalation) || this.#escalationsRead.has(escalation.escalationId))
+      )
         this.#settleEscalation(escalation, "coordinator-answered");
+    }
+  }
+
+  /** A coordinator that reads its worker's transcript in the middle of a turn has seen the request. */
+  #onThreadObserved(payload: unknown): void {
+    const { threadId, targetThreadId, action } = (payload ?? {}) as {
+      readonly threadId?: string;
+      readonly targetThreadId?: string;
+      readonly action?: string;
+    };
+    if (action !== "read" || targetThreadId === undefined) return;
+    for (const escalation of this.#ports.escalations?.openFor(targetThreadId) ?? []) {
+      if (escalation.coordinatorThreadId === threadId)
+        this.#escalationsRead.add(escalation.escalationId);
     }
   }
 
@@ -2086,6 +2168,17 @@ export class CoordinatorService {
       ) {
         const message = workerMessageOf(event);
         if (message !== undefined) this.#onWorkerMessage(message);
+        continue;
+      }
+      if (event.eventName === SIBLING_THREAD_EVENT_NAMES.observed) {
+        this.#onThreadObserved(event.payload);
+        continue;
+      }
+      if (event.eventName === THREAD_MESSAGE_QUEUE_CHANGED) {
+        const { threadId } = (event.payload ?? {}) as { readonly threadId?: string };
+        const open = this.#ports.escalations?.openFor(String(threadId)) ?? [];
+        if (open.some(({ answerMessageId }) => answerMessageId !== undefined))
+          this.#ports.onAnswerMoved?.();
         continue;
       }
       if (event.eventName !== AGENT_MESSAGE_EVENT_NAMES.sent) continue;

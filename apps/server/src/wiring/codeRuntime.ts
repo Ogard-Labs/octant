@@ -74,6 +74,7 @@ import {
   RUNTIME_STARTED_TURN_PROMPT,
   decodeCodeRelativePath,
   decodeCodeThreadId,
+  decodeThreadMessageQueueScope,
   type CodeThreadId,
   decodeContextSubjectRef,
   decodeImageGenerationScopeId,
@@ -236,6 +237,10 @@ import {
   createCoordinatorEscalationJournal,
   escalationWait,
 } from "../coordinator/coordinatorEscalationJournal";
+import {
+  queuedMessageReached,
+  readQueuedMessages,
+} from "../messageQueue/threadMessageQueuePersistence";
 import {
   answerEscalation,
   listEscalationsForWindow,
@@ -2641,8 +2646,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             return await answerEscalation(
               {
                 open: (id) => coordinatorEscalations.openFor(id),
-                answered: (id, escalationId) =>
-                  coordinatorService.answeredByPerson(id, escalationId),
+                answerWaits: (id, escalationId) => coordinatorService.answerWaits(id, escalationId),
+                answerSent: (id, sent) => coordinatorEscalations.answerSent(id, sent),
+                answering: escalationsBeingAnswered,
                 queue,
                 uuid: randomUUID,
               },
@@ -3731,6 +3737,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     let threadsWaitingSince: (() => ReadonlyMap<string, string>) | undefined;
     // What a coordinator's workers asked and nobody has answered yet: how a
     // worker reads, Needs you and the coordinator below all read it from here.
+    const escalationsBeingAnswered = new Set<string>();
     const coordinatorEscalations = createCoordinatorEscalationJournal({
       journal: persistence.journal,
       connection: persistence.connection,
@@ -4150,6 +4157,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       escalations: coordinatorEscalations,
       autoReviewWindowId: ROUTINE_HOST_SCOPE_ID,
       hostDispatchWindowId: ROUTINE_HOST_SCOPE_ID,
+      queuedMessages: (threadId) =>
+        readQueuedMessages(
+          persistence.connection,
+          decodeThreadMessageQueueScope({ mode: "code", threadId }),
+        ),
+      queuedMessageReached: (messageId) => queuedMessageReached(persistence.connection, messageId),
+      onAnswerMoved: () => machineChangeFeed.publish(["code-navigation"]),
       sendEscalationMessage: async ({ fromThreadId, toThreadId, text }) => {
         const outcomes = await agentMessageService.send({
           senderThreadId: fromThreadId as never,
@@ -4285,6 +4299,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   id: latestTurn.work.id,
                   failed: latestTurn.work.state === "failed",
                   sequence: latestTurn.firstSequence,
+                  running: latestTurn.work.state === "running",
                 },
           latestVisibleTurn: () => {
             if (!latest) return undefined;

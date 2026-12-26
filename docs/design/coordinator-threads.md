@@ -754,10 +754,10 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
 
 - **Whom it asks.** `blocked` and `needs-decision` ask the person at once,
   beside the coordinator. `ambiguous` and `scope-change` ask the coordinator
-  first, and pass on to the person when the coordinator ends its turn without
-  answering, or cannot be woken: it is busy, past its hourly wakes or its
-  rounds, has its wake turned off, no longer coordinates, or its mailbox
-  refused the message. Rationale: a stopped worker costs time from the first
+  first, and pass on to the person when the coordinator's turn ends without an
+  answer, a restart or a usage limit included, or it cannot be woken: it is
+  busy, past its hourly wakes or its rounds, has its wake turned off, no longer
+  coordinates, or its mailbox refused the message. Rationale: a stopped worker costs time from the first
   minute, while a wording question is what a coordinator is for.
 - **The coordinator.** It is woken as for a state notice, under the same
   bounds. The summary and options travel through the ordinary
@@ -781,15 +781,24 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
 - **Answering.** The person's answer goes into the worker's message queue under
   the window or device that gave it, so it joins the running turn or starts
   the next one by the queue's own rules, and outlives a restart. With several
-  requests open, the message names the one it answers. An agent and a routine
-  are refused this answer: a coordinator answers with `send`.
-- **What closes it.** The person's answer; any message the person writes in the
-  worker's thread, or its coordinator sends it, which closes every request it
-  could have been about; or the worker or the coordinator being archived,
-  settled or marked Done after the request. Nothing else does: not a restart, a
-  routine's turn, another thread's message, a turn the host sends again after a
-  usage limit, or **Stop coordinating**. The coordinator's next roster says
-  when the person answered.
+  requests open, the message names the one it answers. While the answer is on
+  its way nobody is asked again, and a second answer is refused; removed from
+  the queue, or stuck in one on hold, it is not on its way and the request asks
+  again. A queue already on hold with messages takes no answer and says why;
+  an empty one is resumed by it. An agent and a routine are refused this
+  answer: a coordinator answers with `send`.
+- **What closes it.** The person's answer, which closes the request it was for
+  once the worker gets it; any other message the person writes in the worker's
+  thread, or its coordinator sends it, which closes every request its writer
+  could have been answering; or the worker or the coordinator being archived,
+  settled or marked Done after the request. A message the person wrote before
+  the worker asked answers nothing, and neither does one from a coordinator
+  that has had no turn since the request and has not read the worker. Nor does
+  a restart, a routine's turn, another thread's message, a turn sent again
+  after a usage limit, by the host or on **Resume now**, or **Stop
+  coordinating**. The coordinator's next roster says when the person answered.
+- **Moved to another host.** A request that arrives with imported data asks the
+  person and wakes no coordinator, since nobody chose to start work there.
 - **Bounds.** A worker has at most four open requests. Asking again in the same
   words is the same request.
 - **It grants nothing.** An escalation changes no access level, approves
@@ -799,9 +808,11 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
 
 Each request is journaled on the worker's `coordinator-escalation` aggregate:
 `coordinator.escalation-raised@1`, `coordinator.escalation-passed-on@1` when it
-passes on, and `coordinator.escalation-settled@1` with how it closed. A request
-with no last frame is open, so a restart finds it again, and purging the worker
-takes its requests ([Journal](journal-and-replay.md#diagnostics-recovery-and-reads)).
+passes on, `coordinator.escalation-answer-sent@1` with the queued message that
+carries the person's answer, and `coordinator.escalation-settled@1` with how it
+closed. A request with no last frame is open, so a restart finds it again, and
+purging the worker takes its requests
+([Journal](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 ## Host-checked done-when condition
 
@@ -1281,6 +1292,8 @@ thread view, and the dock's worker rows and
 graphs. For escalations: each kind asking whom it should; a request passing on
 when the coordinator is busy, past its bounds, switched off, stopped or ends its
 turn without answering; each way it closes, and the ones that do not close it;
+an answer sent through the host's own message queue closing one of several
+requests, waiting out a running turn, removed, on hold and across a restart;
 replay after a restart at every step; the words kept out of the roster, the
 alert and the milestone events; a window that does not list the worker shown no
 row; an agent refused the person's answer; and the worker never read as

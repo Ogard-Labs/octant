@@ -2572,6 +2572,36 @@ describe("CodeOperationService", () => {
     }
   });
 
+  it("tells the host when a turn only repeats the words a usage limit stopped", async () => {
+    const stopped = (digest: string) =>
+      ({
+        state: "waiting",
+        failure: {
+          category: "interrupted",
+          message: "Usage limit reached.",
+          usageLimit: {
+            kind: "temporary",
+            resetsAt: decodeUtcTimestamp("2026-07-21T10:00:00.000Z"),
+          },
+        },
+        evidence: { ...startProviderTurn.prompt, digest },
+      }) as const;
+    for (const [digest, executeOptions, resent] of [
+      // Resume now sends the same words, and the host's own retry says so itself.
+      [startProviderTurn.prompt.digest, {}, true],
+      ["0".repeat(64), { limitRecovery: true }, true],
+      ["0".repeat(64), {}, undefined],
+    ] as const) {
+      const onScopedOperation = vi.fn();
+      const fixture = providerTurnFixture({
+        stoppedTurn: () => stopped(digest),
+        onScopedOperation,
+      });
+      await fixture.service.execute(ids.window, startProviderTurn, executeOptions);
+      expect(onScopedOperation.mock.calls.map(([scoped]) => scoped.resent)).toEqual([resent]);
+    }
+  });
+
   it("refuses a host turn revoked while its checkout checkpoint is being prepared", async () => {
     const release = Promise.withResolvers<void>();
     const entered = Promise.withResolvers<void>();
@@ -5686,6 +5716,7 @@ function providerTurnFixture(
       | "threadReadOutsideContent"
       | "standingMergeAllowance"
       | "stoppedTurn"
+      | "onScopedOperation"
       | "workerRequests"
     >
   > & {
