@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { configureSandboxRestrictionsAuthority } from "./sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { makeProcessConfinementLive, buildDenyDefaultSeatbeltProfile } from "./seatbeltProfile";
@@ -116,9 +116,15 @@ time.sleep(12)
       });
       child.stdin?.end("host input\n");
       const exited = new Promise<void>((resolve) => child?.once("exit", () => resolve()));
-      await expect.poll(() => heartbeat(beat), { timeout: 12000 }).not.toBe("");
-      expect(stdout, stderr).toContain(`cwd=${root}`);
-      expect(stdout).toContain("input=host input");
+      // The heartbeat can reach disk before Node delivers the flushed stdout chunks.
+      await vi.waitFor(
+        () => {
+          expect(heartbeat(beat)).not.toBe("");
+          expect(stdout, stderr).toContain(`cwd=${root}`);
+          expect(stdout).toContain("input=host input");
+        },
+        { timeout: 12000 },
+      );
       expect(readdirSync(root).some((name) => name.endsWith(".scope"))).toBe(true);
       child.kill("SIGKILL");
       await exited;
