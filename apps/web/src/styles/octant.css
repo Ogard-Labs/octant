@@ -1808,8 +1808,6 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
   min-height: var(--oct-control-height-sm);
   padding-inline: var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
   flex: 0 0 auto;
@@ -1830,11 +1828,8 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-fg-soft);
-  color: var(--oct-fg);
-  font-family: var(--oct-font-mono);
+  padding: 0 var(--oct-space-3) var(--oct-space-2);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 /* page-based viewers: PDF, slides */

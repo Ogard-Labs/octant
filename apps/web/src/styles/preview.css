@@ -17,17 +17,28 @@
   min-width: 0;
 }
 
+/* One row: what the file is, then what can be done with it as icon buttons.
+   Four worded buttons took two rows of a side panel before the file began. */
 .preview-shell__header,
 .preview-shell__actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
 }
 
 .preview-shell__header {
   flex-shrink: 0;
-  padding: var(--oct-space-2) var(--oct-space-3);
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+}
+
+.preview-shell__actions {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* The header above names the file already. */
+.preview-shell .preview-viewer__title {
+  display: none;
 }
 
 .preview-shell__header h2 {
@@ -61,11 +72,10 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: 0 var(--oct-space-2);
   min-height: var(--oct-control-height-sm);
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: 0 var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
   flex-wrap: wrap;
 }
 
@@ -85,8 +95,8 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  color: var(--oct-muted);
-  font-family: var(--oct-font-mono);
+  margin-inline-end: auto;
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
@@ -107,9 +117,8 @@
   align-items: flex-start;
 }
 
-.preview-fidelity-notice__icon {
-  flex: 0 0 auto;
-  font-weight: var(--oct-weight-medium);
+.preview-fidelity-notice > svg {
+  flex: none;
 }
 
 .preview-fidelity-notice__text {
@@ -120,7 +129,6 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-1);
-  margin-left: auto;
 }
 
 .preview-nav__position {
@@ -128,7 +136,6 @@
   text-align: center;
   color: var(--oct-muted);
   font-variant-numeric: tabular-nums;
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
 }
 
@@ -413,8 +420,13 @@
 }
 
 .preview-document [data-paragraph][data-selected="true"] {
-  background: var(--oct-fill-2);
-  outline: 1px solid var(--oct-accent);
+  border-radius: 2px;
+  --preview-chosen: color-mix(in oklab, var(--oct-accent) 14%, var(--oct-bg));
+
+  background: var(--preview-chosen);
+  box-shadow: 0 0 0 var(--oct-space-1) var(--preview-chosen);
+  /* Drawn where the system takes over the colours, and nowhere else. */
+  outline: 1px solid transparent;
   outline-offset: 1px;
 }
 
@@ -563,10 +575,6 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
 }
 
 @media (max-width: 600px) {
-  .preview-viewer__chrome {
-    gap: var(--oct-space-2);
-    padding: var(--oct-space-2) var(--oct-space-2);
-  }
   .preview-viewer__title {
     max-width: 20ch;
   }
@@ -594,8 +602,8 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
 
 .preview-shell__document {
   display: flex;
-  flex: 1 1 100%;
-  align-items: center;
+  flex: 1 1 0;
+  align-items: baseline;
   gap: var(--oct-space-2);
   min-width: 0;
 }
@@ -609,7 +617,5 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
 }
 
 .preview-shell__document > .oct-meta {
-  margin-inline-start: auto;
-  flex-shrink: 0;
-  max-width: 50%;
+  flex-shrink: 2;
 }

@@ -177,6 +177,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
   // A Word paragraph edited beside its thread, refused because the file changed.
+  { id: "office-preview", waitFor: '.preview-document [data-selected="true"]' },
   { id: "office-edit-conflict", narrow: true, waitFor: ".octant-form-dialog .callout" },
   // A coordinator's pane header (Workers and the Coordinator menu) over its Workers
   // panel, and the Playbooks dialog with one run waiting at its second step.
