@@ -2,6 +2,7 @@ import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-
 import { isCanonicalLaunchSessionToken } from "@octant/contracts/launch-session";
 import type { SshHostSessionPlan, SshHostSessionView } from "@octant/contracts/shield-servers";
 import { useEffect, useRef, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export function SshHostSessionBrowser({ browser, memberInstall, reviewed, session }: Props) {
+  const display = useSettingsDisplay();
   const [status, setStatus] = useState<"ready" | "opening" | "failed">("ready");
   const pending = useRef<AbortController | undefined>(undefined);
   const { attachmentId, sessionId, remotePort, localPort, localEndpoint, hostId } = session;
@@ -70,8 +72,15 @@ export function SshHostSessionBrowser({ browser, memberInstall, reviewed, sessio
   if (localPort !== remotePort || remotePort === 80) {
     return (
       <p className="member-install__note">
-        Open Octant needs the same port on both computers. Port {remotePort} is unavailable for
-        browser launch.
+        Open Octant needs the same port on both computers. Port{" "}
+        {display.text(String(remotePort), "host")} is unavailable for browser launch.
+      </p>
+    );
+  }
+  if (display.enabled) {
+    return (
+      <p className="member-install__note">
+        Review the remote user with masking off before opening an isolated browser.
       </p>
     );
   }

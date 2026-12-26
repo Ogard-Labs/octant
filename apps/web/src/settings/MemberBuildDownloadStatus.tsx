@@ -7,6 +7,7 @@ import type {
   MemberBuildDownloadRefusal,
 } from "@octant/contracts/shield-servers";
 import { useEffect, useRef, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 /** How often the sheet reads a running download. */
@@ -55,6 +56,7 @@ export function MemberBuildDownloadStatus(props: {
   readonly onReady: () => void;
 }) {
   const { onReady } = props;
+  const display = useSettingsDisplay();
   // Settings hands a fresh `client` object on every render; the effects read
   // the latest one through this ref and are keyed on the download alone, so a
   // re-render never tells the host this sheet stopped reading.
@@ -129,7 +131,7 @@ export function MemberBuildDownloadStatus(props: {
   }, [ready]);
 
   const [fetched, verified, done] = stagesOf(download);
-  const version = download.version === undefined ? "" : ` ${download.version}`;
+  const version = download.version === undefined ? "" : ` ${display.text(download.version)}`;
   const stages: ReadonlyArray<readonly [string, StageState, string]> = [
     [
       "download",
@@ -157,9 +159,15 @@ export function MemberBuildDownloadStatus(props: {
           </li>
         ))}
       </ol>
-      {stopped !== undefined ? <OctantAlert tone="danger">{stopped}</OctantAlert> : null}
+      {stopped !== undefined ? (
+        <OctantAlert tone="danger">
+          {display.enabled ? "Octant could not read the download status." : stopped}
+        </OctantAlert>
+      ) : null}
       {download.state === "refused" && download.message !== undefined ? (
-        <OctantAlert tone="danger">{download.message}</OctantAlert>
+        <OctantAlert tone="danger">
+          {display.enabled ? "Octant could not prepare the signed build." : download.message}
+        </OctantAlert>
       ) : null}
     </>
   );

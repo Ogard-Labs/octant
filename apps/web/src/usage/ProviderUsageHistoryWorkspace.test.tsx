@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeLocalUsageHistoryResponse, type LocalUsageHistoryResponse } from "@octant/contracts";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ProviderUsageHistoryWorkspace } from "./ProviderUsageHistoryWorkspace";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 
@@ -75,7 +76,163 @@ function history(): LocalUsageHistoryResponse {
   });
 }
 
+function billingHistory(): LocalUsageHistoryResponse {
+  const base = history();
+  const cost = {
+    ...base.cost,
+    providerRecordedUsd: 87.65,
+    providerRecordedRecordCount: 1,
+    cacheSavingsUsd: -6.78,
+    cacheSavingsRecordCount: 1,
+    pricingReferences: [{ source: "https://rates.example/private-plan", revision: "contract-47" }],
+  };
+  return decodeLocalUsageHistoryResponse({
+    ...base,
+    cost,
+    providers: base.providers.map((row) => ({ ...row, cost })),
+    models: base.models.flatMap((row) => [
+      {
+        ...row,
+        key: "first",
+        label: "first",
+        totals: { ...row.totals, totalTokens: 900 },
+        cost: { ...cost, providerRecordedUsd: 12.34 },
+      },
+      {
+        ...row,
+        key: "second",
+        label: "second",
+        totals: { ...row.totals, totalTokens: 300 },
+        cost: { ...cost, providerRecordedUsd: 75.31 },
+      },
+    ]),
+    days: base.days.map((row) => ({ ...row, cost })),
+    dailyTotals: base.dailyTotals.map((row) => ({ ...row, cost })),
+    coverage: base.coverage.map((source) => ({ ...source, detail: "Plan balance 4567" })),
+  });
+}
+
+function expectBillingHidden() {
+  // Include collapsed disclosures, SVG attributes and any open popover in a portal.
+  expect(document.body.innerHTML).not.toMatch(
+    /\$|USD|87\.65|75\.31|85\.9%|rates\.example|private-plan|contract-47|4567|requests priced|without pricing|Cache savings|Cost source|About these costs|API-equivalent estimate|Provider-recorded cost|of cost|cost unavailable/i,
+  );
+  expect(screen.queryByRole("columnheader", { name: /Cost/ })).toBeNull();
+}
+
 describe("Local provider usage history", () => {
+  it("removes cost geometry, rankings, pricing details and an open explanation without changing the reading", async () => {
+    const data = billingHistory();
+    const original = JSON.stringify(data);
+    const client = { load: vi.fn(async () => data) };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ProviderUsageHistoryWorkspace client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const { container, rerender } = render(pane(false));
+    await screen.findByRole("heading", { name: "$1.25" });
+    await choosePeriod("Last 7 days");
+    await userEvent.click(await screen.findByRole("button", { name: "Recorded cost" }));
+    expect(screen.getByRole("heading", { name: "$87.65" })).toBeVisible();
+    expect(screen.getByText("-$6.78")).toBeVisible();
+    const models = () => within(screen.getByRole("table", { name: "Usage by model" }));
+    expect(models().getAllByRole("row")[1]).toHaveTextContent(/Second.*85.9%/);
+    const day = screen.getByRole("img", { name: /Sep 9.*Codex \$87.65/ });
+    act(() => day.focus());
+    expect(container.querySelector(".provider-history__readout")).toHaveTextContent("$87.65");
+    await userEvent.click(screen.getByRole("button", { name: "About these costs" }));
+    expect(await screen.findByText(/1 of 2 requests priced/)).toBeVisible();
+
+    rerender(pane(true));
+    expectBillingHidden();
+    expect(screen.getByText("Costs hidden")).toBeVisible();
+    expect(container.querySelector(".provider-history__chart > svg")).toBeNull();
+    expect(screen.queryByText("View chart data")).toBeNull();
+    expect(models().queryByRole("columnheader", { name: "Share" })).toBeNull();
+    expect(models().getAllByRole("row")[1]).toHaveTextContent(/First.*900/);
+    expect(screen.getByRole("combobox", { name: "Usage period" })).toHaveTextContent("Last 7 days");
+    expect(screen.getByRole("combobox", { name: "Usage measure" })).toHaveTextContent("Cost");
+    await userEvent.click(screen.getByRole("button", { name: "Day" }));
+    expect(screen.getByRole("table", { name: "Usage by day" })).toHaveTextContent("1.2K");
+    await userEvent.click(screen.getByText("Source coverage"));
+    expect(screen.getByText("ready")).toBeVisible();
+    expectBillingHidden();
+
+    rerender(pane(false));
+    expect(screen.getByRole("heading", { name: "$87.65" })).toBeVisible();
+    expect(screen.getByRole("table", { name: "Usage by day" })).toHaveTextContent("$87.65");
+    expect(screen.getByRole("link", { name: /contract-47/ })).toBeVisible();
+    expect(screen.getByText(/Plan balance 4567/)).toBeVisible();
+    expect(client.load).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(data)).toBe(original);
+  });
+
+  it("retains token readings and shares while masking secondary costs, including the open chart table", async () => {
+    const data = billingHistory();
+    const client = { load: vi.fn(async () => data) };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ProviderUsageHistoryWorkspace client={client} embedded />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(true));
+    await screen.findByText("First");
+    expectBillingHidden();
+    await showTokens();
+    const day = screen.getByRole("img", { name: /Sep 9.*Codex 1,200 tokens/ });
+    act(() => day.focus());
+    expect(screen.getByRole("heading", { name: "1.2K" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Usage by provider" })).toHaveTextContent(
+      "100% of tokens",
+    );
+    expect(screen.getByRole("table", { name: "Usage by model" })).toHaveTextContent("75.0%");
+    expectBillingHidden();
+    await userEvent.click(screen.getByText("View chart data"));
+    const readings = () => screen.getByRole("table", { name: "Daily provider usage" });
+    expect(readings()).toHaveTextContent("1,200");
+    await userEvent.click(screen.getByRole("button", { name: "Day" }));
+    expectBillingHidden();
+    rerender(pane(false));
+    expect(readings()).toHaveTextContent("$1.25");
+    expect(screen.getByRole("table", { name: "Usage by day" })).toHaveTextContent("$1.25");
+    expect(screen.getByRole("list", { name: "Usage by provider" })).toHaveTextContent(
+      "100% of tokens · $1.25",
+    );
+    rerender(pane(true));
+    expect(readings()).toHaveTextContent("1,200");
+    expectBillingHidden();
+    expect(client.load).toHaveBeenCalledOnce();
+  });
+
+  it("projects provider and model text before drawing token labels, glyphs and tooltips", async () => {
+    const base = history();
+    const providerKey = "custom-$56.78";
+    const data = {
+      ...base,
+      providers: base.providers.map((row) => ({
+        ...row,
+        key: providerKey,
+        providerKey,
+        label: "Custom USD\n12.34",
+      })),
+      models: base.models.map((row) => ({ ...row, providerKey, label: "USD\n45.67/first" })),
+      days: base.days.map((row) => ({ ...row, providerKey })),
+      coverage: base.coverage.map((source) => ({ ...source, sourceKind: providerKey })),
+    };
+    render(
+      <SettingsDisplayMaskContext value={{ enabled: true }}>
+        <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />
+      </SettingsDisplayMaskContext>,
+    );
+    await screen.findByText("First");
+    await showTokens();
+    const day = screen.getByRole("img", { name: /Sep 9.*Custom •••• 1,200 tokens/ });
+    act(() => day.focus());
+    expectBillingHidden();
+    expect(document.body.innerHTML).not.toMatch(/12\.34|45\.67|56\.78/);
+  });
+
   it("reports cached input as a share of total input rather than all processed tokens", async () => {
     render(
       <ProviderUsageHistoryWorkspace client={{ load: vi.fn().mockResolvedValue(history()) }} />,

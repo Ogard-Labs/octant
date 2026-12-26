@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CodeNativeSession } from "@octant/contracts";
+import { useSessionLabel } from "../terminalSessions/useSessionLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import type { ThreadSessionClient } from "./codeSessionClient";
@@ -11,7 +12,16 @@ type ImportClient<Id extends string> = Required<
 interface Tally {
   readonly imported: number;
   readonly skipped: number;
-  readonly refused: ReadonlyArray<{ readonly session: string; readonly message: string }>;
+  readonly refused: ReadonlyArray<{
+    readonly session: CodeNativeSession | undefined;
+    readonly message: string;
+  }>;
+}
+
+interface ImportProgress {
+  readonly asked: number;
+  readonly worktreeBranch: string | undefined;
+  readonly tally: Tally;
 }
 
 const EMPTY: Tally = { imported: 0, skipped: 0, refused: [] };
@@ -27,13 +37,6 @@ interface Queued {
 
 /** The host answered a page with why it could not list it. */
 class ListingStopped extends Error {}
-
-const sessionName = (session: CodeNativeSession) => session.title ?? session.nativeSessionId;
-
-const sessionLabel = (session: CodeNativeSession) =>
-  session.worktreeBranch === undefined
-    ? sessionName(session)
-    : `${sessionName(session)} (${session.worktreeBranch})`;
 
 const pageBound = (session: CodeNativeSession) => ({
   lastModified: session.lastModified,
@@ -57,13 +60,14 @@ export function CodeNativeSessionImport<Id extends string>(props: {
   readonly onFinished: () => void;
 }) {
   const { threadId, client, firstPage, onFinished } = props;
+  const label = useSessionLabel();
   const [choosing, setChoosing] = useState(false);
   const [loaded, setLoaded] = useState<ReadonlyArray<CodeNativeSession>>(firstPage.sessions);
   const [more, setMore] = useState(firstPage.more === true);
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState<string>();
+  const [progress, setProgress] = useState<ImportProgress | string>();
   const [finished, setFinished] = useState<Tally>();
   const stopping = useRef(false);
   // A new first page (after a run, or another thread's import) restarts the choice.
@@ -83,8 +87,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
       for await (const { session, before } of sessions()) {
         if (stopping.current) break;
         asked += 1;
-        const worktree = session.worktreeBranch === undefined ? "" : ` (${session.worktreeBranch})`;
-        setProgress(`Importing session ${String(asked)}${worktree}… ${tallySentence(tally)}`);
+        setProgress({ asked, worktreeBranch: session.worktreeBranch, tally });
         try {
           const result = await client.importNativeSession(
             threadId,
@@ -98,10 +101,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
                 ? { ...tally, skipped: tally.skipped + 1 }
                 : {
                     ...tally,
-                    refused: [
-                      ...tally.refused,
-                      { session: sessionLabel(session), message: result.message },
-                    ],
+                    refused: [...tally.refused, { session, message: result.message }],
                   };
         } catch {
           tally = {
@@ -109,7 +109,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
             refused: [
               ...tally.refused,
               {
-                session: sessionLabel(session),
+                session,
                 message: "This computer could not import this session.",
               },
             ],
@@ -122,7 +122,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
         refused: [
           ...tally.refused,
           {
-            session: "More sessions",
+            session: undefined,
             message:
               error instanceof ListingStopped
                 ? error.message
@@ -187,6 +187,11 @@ export function CodeNativeSessionImport<Id extends string>(props: {
 
   const tickedCount = loaded.filter((session) => !unticked.has(session.nativeSessionId)).length;
   const listId = `native-session-import-${String(threadId)}`;
+  // Keep fields separate until display so each can be checked for clipping.
+  const sessionName = (session: CodeNativeSession) =>
+    label(session.title ?? session.nativeSessionId, "nativeTitle");
+  const worktree = (branch: string | undefined) =>
+    branch === undefined ? "" : ` (${label(branch, "branch")})`;
 
   return (
     <div className="code-native-session__import">
@@ -230,28 +235,34 @@ export function CodeNativeSessionImport<Id extends string>(props: {
             Import each ticked session as a thread of its own
           </legend>
           <div className="code-native-session__options">
-            {loaded.map((session) => (
-              <label key={session.nativeSessionId} className="code-native-session__check">
-                <OctantCheckbox
-                  checked={!unticked.has(session.nativeSessionId)}
-                  onChange={(event) => {
-                    const next = new Set(unticked);
-                    if (event.target.checked) next.delete(session.nativeSessionId);
-                    else next.add(session.nativeSessionId);
-                    setUnticked(next);
-                  }}
-                />
-                <span className="code-native-session__title">{sessionName(session)}</span>
-                {session.worktreeBranch === undefined ? null : (
-                  <>
-                    {" "}
-                    <span className="code-native-session__worktree" title={session.worktreeBranch}>
-                      {session.worktreeBranch}
-                    </span>
-                  </>
-                )}
-              </label>
-            ))}
+            {loaded.map((session) => {
+              const branch =
+                session.worktreeBranch === undefined
+                  ? undefined
+                  : label(session.worktreeBranch, "branch");
+              return (
+                <label key={session.nativeSessionId} className="code-native-session__check">
+                  <OctantCheckbox
+                    checked={!unticked.has(session.nativeSessionId)}
+                    onChange={(event) => {
+                      const next = new Set(unticked);
+                      if (event.target.checked) next.delete(session.nativeSessionId);
+                      else next.add(session.nativeSessionId);
+                      setUnticked(next);
+                    }}
+                  />
+                  <span className="code-native-session__title">{sessionName(session)}</span>
+                  {branch === undefined ? null : (
+                    <>
+                      {" "}
+                      <span className="code-native-session__worktree" title={branch}>
+                        {branch}
+                      </span>
+                    </>
+                  )}
+                </label>
+              );
+            })}
           </div>
           <div className="code-native-session__actions">
             {more ? (
@@ -279,13 +290,18 @@ export function CodeNativeSessionImport<Id extends string>(props: {
         </fieldset>
       ) : null}
       <p className="code-native-session__message" role="status" aria-live="polite">
-        {progress ?? (finished === undefined ? "" : tallySentence(finished))}
+        {typeof progress === "object"
+          ? `Importing session ${String(progress.asked)}${worktree(progress.worktreeBranch)}… ${tallySentence(progress.tally)}`
+          : label(progress ?? (finished === undefined ? "" : tallySentence(finished)))}
       </p>
       {finished === undefined || finished.refused.length === 0 ? null : (
         <ul aria-label="Sessions not imported" className="code-native-session__refusals">
-          {finished.refused.map((refusal, index) => (
+          {finished.refused.map(({ session, message }, index) => (
             <li key={index}>
-              {refusal.session}: {refusal.message}
+              {session === undefined
+                ? "More sessions"
+                : sessionName(session) + worktree(session.worktreeBranch)}
+              : {label(message)}
             </li>
           ))}
         </ul>

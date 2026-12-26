@@ -10,6 +10,7 @@ import type {
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { MemberRemovalSheet, MemberUpdateSheet } from "./MemberUpkeepSheets";
 import { ShieldServersSettings } from "./ShieldServersSettings";
 
@@ -57,6 +58,45 @@ function sheetClient(answers: (command: MemberInstallCommand) => MemberInstallRe
 }
 
 describe("Update and Remove Octant on an Octant computer", () => {
+  it.each([
+    ["Update Octant on Server 2", MemberUpdateSheet, "Update to 1.2.4"],
+    ["Remove Octant from Server 2", MemberRemovalSheet, "Remove Octant and its data"],
+  ] as const)(
+    "keeps the %s review and choices private without preparing another operation",
+    async (title, Sheet, action) => {
+      const memberInstall = sheetClient((command) =>
+        command.kind === "prepare-member-update"
+          ? { kind: "member-update-plan", plan: UPDATE_PLAN }
+          : { kind: "member-removal-plan", plan: REMOVAL_PLAN },
+      );
+      const preview = (enabled: boolean) => (
+        <SettingsDisplayMaskContext value={{ enabled }}>
+          <Sheet
+            server={SERVER}
+            client={{ memberInstall }}
+            maskedServerLabel="Server 2"
+            onClose={() => {}}
+          />
+        </SettingsDisplayMaskContext>
+      );
+      const mounted = render(preview(false));
+      const choice =
+        Sheet === MemberUpdateSheet
+          ? await screen.findByRole("radio", { name: "Stop now" })
+          : await screen.findByRole("checkbox", { name: "Also delete the data folder" });
+      await userEvent.setup().click(choice);
+      mounted.rerender(preview(true));
+      expect(screen.getByRole("dialog", { name: title })).toBeVisible();
+      expect(document.body.innerHTML).not.toMatch(/devbox|\/home\/build/);
+      expect(screen.queryByRole("button", { name: action })).toBeNull();
+      mounted.rerender(preview(false));
+      expect(screen.getByRole("button", { name: action })).toBeVisible();
+      if (Sheet === MemberUpdateSheet)
+        expect(screen.getByRole("radio", { name: "Stop now" })).toBeChecked();
+      expect(memberInstall).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("the Update sheet states what will happen and shows its steps, then the roll-back and why", async () => {
     const updateId = "7c0e8d51-0000-4000-8000-000000000002" as MemberUpdateProgress["updateId"];
     const rolledBack = {

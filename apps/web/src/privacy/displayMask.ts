@@ -33,7 +33,8 @@ export function useSettingsDisplay() {
         : (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
             onChange(event.currentTarget.value),
     });
-    return { enabled, text, field };
+    const label = (value: string) => displayLabelText(value, options);
+    return { enabled, text, label, field };
   }, [options]);
 }
 

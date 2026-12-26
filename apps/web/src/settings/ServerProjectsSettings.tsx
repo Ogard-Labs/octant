@@ -1,4 +1,4 @@
-import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
+import { useDisplayNumbers, useSettingsDisplay } from "../privacy/displayMask";
 import {
   ServerProjectPreviewTunnel,
   type ServerProjectRelayedPreviewOpener,
@@ -64,6 +64,7 @@ export interface ServerProjectsSettingsProps {
       >
     | undefined;
   readonly servers: Pick<ShieldServersClient, "read"> | undefined;
+  readonly serverNumbers?: ReadonlyMap<string, number> | undefined;
   readonly cloudMachineProvisioningEnabled?: boolean | undefined;
   /** Bumped when the registry above changes, so the server choices are read again. */
   readonly registryRevision?: number;
@@ -224,10 +225,17 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
     }
   }
 
-  const serverName = useHostNames(
-    servers.map((server) => server.serverId),
-    "Server",
-  );
+  const localNumbers = useDisplayNumbers(servers.map((server) => server.serverId));
+  // The registry also numbers discovered hosts and Project overrides. Its
+  // read can finish after this one, so keep unmatched choices distinct.
+  const serverName = (id: string, original: string) => {
+    if (!localNumbers) return original;
+    const number = (props.serverNumbers ?? localNumbers).get(id);
+    return number === undefined
+      ? `Unlisted server ${localNumbers.get(id) ?? "••••"}`
+      : `Server ${number}`;
+  };
+  const optionId = (id: string) => (localNumbers ? String(localNumbers.get(id)) : id);
   if (client === undefined) return null;
   if (view === undefined) {
     return (
@@ -277,7 +285,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               <ul aria-label="Server Projects" className="shield-servers__list">
                 {view.projects.map((project) => (
                   <li className="shield-servers__server" key={String(project.id)}>
-                    <span className="shield-servers__name">{display.text(project.name)}</span>
+                    <span className="shield-servers__name">{display.label(project.name)}</span>
                     <span className="shield-servers__login">
                       {THREAD_TYPE_LABELS[project.mode ?? "code"]} ·{" "}
                       {serverName(project.serverId, aliasOf(String(project.serverId)))}:
@@ -288,7 +296,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         <OctantAlert tone="warning">{CLOUD_MACHINE_SUSPENDED_NOTICE}</OctantAlert>
                         {cloudClient === undefined ? null : (
                           <OctantButton
-                            aria-label={`Resume the machine for ${display.text(project.name)}`}
+                            aria-label={`Resume the machine for ${display.label(project.name)}`}
                             disabled={busy}
                             onClick={() => {
                               const machine = project.cloudMachine;
@@ -327,7 +335,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         </OctantButton>
                       )}
                       <OctantButton
-                        aria-label={`Remove ${display.text(project.name)}`}
+                        aria-label={`Remove ${display.label(project.name)}`}
                         disabled={busy}
                         onClick={() =>
                           void send({ kind: "remove-server-project", projectId: project.id })
@@ -350,7 +358,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                             </p>
                           </div>
                           <OctantSwitch
-                            label={`Show developer tools for ${display.text(project.name)}`}
+                            label={`Show developer tools for ${display.label(project.name)}`}
                             describedBy={`${fieldId}-${project.id}-actions`}
                             checked={project.developerTools?.enabled === true}
                             disabled={busy}
@@ -392,7 +400,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                                 variant="ghost"
                                 onClick={() => props.onOpenServerProject?.(project)}
                               >
-                                Open {display.text(project.name)}
+                                Open {display.label(project.name)}
                               </OctantButton>
                             )}
                           </>
@@ -526,12 +534,15 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   <OctantSelectField
                     aria-label="Server"
                     id={`${fieldId}-server`}
-                    onValueChange={(next) => setServerId(next)}
+                    onValueChange={(next) => {
+                      const choice = servers.find((server) => optionId(server.serverId) === next);
+                      if (choice) setServerId(choice.serverId);
+                    }}
                     options={servers.map((server) => ({
-                      id: String(server.serverId),
+                      id: optionId(server.serverId),
                       label: serverName(server.serverId, `${server.user}@${server.alias}`),
                     }))}
-                    value={String(chosenServer.serverId)}
+                    value={optionId(chosenServer.serverId)}
                   />
                 </div>
                 <div className="host-settings__field">
@@ -628,7 +639,7 @@ export function ServerAccess(props: {
           },
     [servers],
   );
-  const projects = (
+  const projects = (serverNumbers: ShieldServersParts["serverNumbers"]) => (
     <ServerProjectsSettings
       cloudMachineProvisioningEnabled={props.cloudMachineProvisioningEnabled}
       codeProjectId={props.codeProjectId}
@@ -648,6 +659,7 @@ export function ServerAccess(props: {
       focusedSetting={props.focusedSetting}
       registryRevision={registryRevision}
       servers={servers}
+      serverNumbers={serverNumbers}
     />
   );
   return (
@@ -658,7 +670,7 @@ export function ServerAccess(props: {
       onOpenPrivateNetworkGuide={props.onOpenPrivateNetworkGuide}
       projectNames={props.projectNames}
     >
-      {(parts) => props.children({ ...parts, projects })}
+      {(parts) => props.children({ ...parts, projects: projects(parts.serverNumbers) })}
     </ShieldServers>
   );
 }
