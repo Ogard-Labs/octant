@@ -181,6 +181,8 @@ export function threadRowState(props: {
   const spoken = age === undefined ? undefined : spokenAge(age);
   const label = [
     ...statuses.map((each) => {
+      // A prior reply can still be unread while the current turn needs attention.
+      if (each === "unread" && status !== "unread") return "Unread";
       const name =
         each === "woke" ? snoozeEndedLabel(props.checkWait) : SIDEBAR_THREAD_STATUS_LABEL[each];
       if (each !== status) return name;

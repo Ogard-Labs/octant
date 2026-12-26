@@ -5,9 +5,10 @@ import {
   type DesktopRecipe,
 } from "@octant/contracts/desktop-lease";
 import { decodeProjectSummary, type ProjectSummary } from "@octant/contracts/projects";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ProjectDesktopRecipeSection } from "./ProjectDesktopRecipeSection";
 
 type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
@@ -431,6 +432,78 @@ describe("ProjectDesktopRecipeSection", () => {
       );
       return { request };
     }
+
+    it("keeps the hourly rate draft read-only and never saves a hidden rate", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn(async () => true);
+      const asked = keyClient({ key: "saved", store: "available" });
+      const recipe = { ...savedRecipe, hourlyCostUsdCents: 6_731 };
+      const current = project(recipe);
+      const pane = (enabled: boolean) => (
+        <SettingsDisplayMaskContext value={{ enabled }}>
+          <ProjectDesktopRecipeSection client={asked} onChange={onChange} project={current} />
+        </SettingsDisplayMaskContext>
+      );
+      const { rerender } = render(pane(false));
+      // The provider list that makes the saved rate visible is still pending.
+      rerender(pane(true));
+      const rate = await screen.findByLabelText(/What an hour of this desktop costs/);
+      expect(rate).toHaveValue("••••");
+      expect(document.body.innerHTML).not.toContain("67.31");
+      rerender(pane(false));
+      expect(rate).toHaveValue("67.31");
+      fireEvent.change(rate, { target: { value: "$82.94" } });
+      const save = screen.getByRole("button", { name: "Save recipe" });
+      expect(save).toBeEnabled();
+      rerender(pane(true));
+      expect(rate).toHaveAttribute("readonly");
+      expect(rate).toHaveValue("••••");
+      expect(document.body.innerHTML).not.toMatch(/67\.31|82\.94|0\.40/);
+      expect(save).toBeDisabled();
+      fireEvent.click(save);
+      expect(onChange).not.toHaveBeenCalled();
+      rerender(pane(false));
+      expect(rate).toHaveValue("$82.94");
+      expect(rate).not.toHaveAttribute("readonly");
+      await user.click(save);
+      expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...recipe, hourlyCostUsdCents: 8_294 });
+      fireEvent.change(rate, { target: { value: "91.765" } });
+      expect(screen.getByText(/Enter a cost per hour/)).toBeVisible();
+      rerender(pane(true));
+      expect(document.body.innerHTML).not.toMatch(/91\.765|0\.40/);
+      rerender(pane(false));
+      expect(rate).toHaveValue("91.765");
+      expect(screen.getByText(/Enter a cost per hour/)).toBeVisible();
+    });
+
+    it("blocks an open key removal that would resubmit a hidden saved rate", async () => {
+      const onChange = vi.fn(async () => true);
+      const asked = keyClient({ key: "saved", store: "available" });
+      const recipe = decodeDesktopRecipe({
+        ...savedRecipe,
+        credentialRef: "80000000-0000-4000-8000-0000000000c1",
+        hourlyCostUsdCents: 7_391,
+      });
+      const current = project(recipe);
+      const pane = (enabled: boolean) => (
+        <SettingsDisplayMaskContext value={{ enabled }}>
+          <ProjectDesktopRecipeSection client={asked} onChange={onChange} project={current} />
+        </SettingsDisplayMaskContext>
+      );
+      const { rerender } = render(pane(false));
+      fireEvent.click(await screen.findByRole("button", { name: "Remove key" }));
+      const dialog = await screen.findByRole("dialog");
+      const confirm = within(dialog).getByRole("button", { name: "Remove key" });
+      rerender(pane(true));
+      expect(document.body.innerHTML).not.toContain("73.91");
+      expect(confirm).toBeDisabled();
+      fireEvent.click(confirm);
+      expect(onChange).not.toHaveBeenCalled();
+      rerender(pane(false));
+      expect(confirm).toBeEnabled();
+      fireEvent.click(confirm);
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(recipe, { action: "remove" });
+    });
 
     it("sets a recipe that bills only with a key and the person's cost per hour, sends the key once, and clears the field", async () => {
       const user = userEvent.setup();

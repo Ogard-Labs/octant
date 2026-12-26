@@ -3,7 +3,7 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { isWaitingForReview } from "../shell/runningNow";
 
 /**
- * One finished thread the person has not looked at yet. The thread keeps the
+ * One unread thread available for review. The thread keeps the
  * kind it was created with, so the mode names which host command answers for
  * it; the page never converts or widens a thread.
  */
@@ -80,7 +80,7 @@ export function orderReviewEntries(
     .map((item) => item.entry);
 }
 
-/** What a finished thread's checks say, in the words the page shows beside a glyph. */
+/** What a thread's checks say, in the words the page shows beside a glyph. */
 export type ReviewCheckKind = "passed" | "failing" | "pending" | "none";
 
 export const REVIEW_CHECK_WORDS: Readonly<Record<ReviewCheckKind, string>> = {

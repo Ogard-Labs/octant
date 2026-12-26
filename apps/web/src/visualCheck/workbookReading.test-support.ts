@@ -63,6 +63,16 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       });
       expect(aligned).toBe(true);
       await page.screenshot({ path: resolve(artifacts, `workbook-${mode}-${scheme}-frozen.png`) });
+      await corner.click({ modifiers: ["Shift"] });
+      await reachable(page, "0:0");
+      await probe.getByText("A1:Z600", { exact: true }).waitFor();
+      if (mode === "work") {
+        await probe.getByText(/Range too large to quote/).waitFor();
+        expect(await probe.getByRole("button", { name: /^Quote / }).count()).toBe(0);
+      }
+      expect(await grid.locator("tr").count()).toBeLessThan(80);
+      await page.keyboard.press("Control+End");
+      await reachable(page, "599:25");
       await page.keyboard.press("Home");
       await reachable(page, "599:0");
       await page.keyboard.press("ArrowRight");
@@ -127,6 +137,8 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       ]);
       expect(
         await rates
+          .getByRole("row")
+          .nth(1)
           .getByRole("gridcell")
           .evaluateAll((cells) =>
             cells.map((cell) => getComputedStyle(cell).textAlign === "right"),
@@ -171,6 +183,48 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       } else {
         expect(await edit.count()).toBe(0);
       }
+      if (mode === "code") {
+        // The full preview has no composer. Open Document for the same checkout.
+        expect(await probe.getByRole("button", { name: /^Quote / }).count()).toBe(0);
+        await page.evaluate(() => window.showWorkbook("code", true));
+        await probe.getByRole("button", { name: "Quote A1:B2" }).waitFor();
+        await probe.getByRole("tab", { name: "Rates" }).click();
+      }
+      await rates.getByRole("gridcell", { name: "35%", exact: true }).click();
+      await edit.waitFor();
+      const budget = rates.getByRole("gridcell", { name: "Budget", exact: true });
+      await budget.click({ modifiers: ["Shift"] });
+      await reachable(page, "1:2");
+      await page.keyboard.press("Shift+ArrowUp");
+      await reachable(page, "0:2");
+      await probe.getByRole("button", { name: "Quote A1:C1" }).waitFor();
+      expect(await probe.getByRole("button", { name: /^Edit / }).count()).toBe(0);
+      await page.keyboard.press("Shift+ArrowDown");
+      await reachable(page, "1:2");
+      const quote = probe.getByRole("button", { name: "Quote A1:C2" });
+      await quote.waitFor();
+      expect(await rates.getByRole("gridcell", { selected: true }).count()).toBe(6);
+      expect(await rates.locator('[tabindex="0"]').count()).toBe(1);
+      expect(await cached.evaluate((cell) => getComputedStyle(cell).textAlign)).toBe("right");
+      expect(
+        await budget.evaluate((cell) => {
+          const adjacent = cell.nextElementSibling;
+          return (
+            adjacent &&
+            getComputedStyle(cell).backgroundColor !== getComputedStyle(adjacent).backgroundColor
+          );
+        }),
+      ).toBe(true);
+      expect(await probe.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: resolve(artifacts, `workbook-range-${mode}-${scheme}.png`) });
+      await quote.click();
+      await probe.getByText("Added to draft.", { exact: true }).waitFor();
+      const draft = await page.evaluate(() => window.workbookDraft);
+      expect(draft).toContain(mode + " draft\n\nQuoted from sheet 2, A1:C2 (Rates)");
+      expect(draft).toContain(
+        '35%\t"=-1/8\nCached result (may be stale): -12.50%"\t1,234.57\nPlan\t\tBudget',
+      );
+      expect(draft).not.toContain("2,469.13");
       await verifySheetRange(page, artifacts, scheme, width);
     }
   }

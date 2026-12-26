@@ -88,11 +88,27 @@ async function onHostPlatform<T>(
 }
 
 describe("the GitHub Gist export destination", () => {
+  it("requires the reviewed account to still be connected before posting", async () => {
+    let account = "octocat";
+    const github = fakeGithub();
+    const gist = createGistExportTarget({
+      availability: () => ({ kind: "ready", account }),
+      gists: github.gists,
+    });
+    const output = document({});
+    const reviewed = await gist.describeDestination?.(output);
+    expect(reviewed?.account).toBe("octocat");
+    account = "other";
+    expect(await gist.exportDocument(output, reviewed)).toMatchObject({ kind: "refused" });
+    expect(await gist.exportDocument(output)).toMatchObject({ kind: "refused" });
+    expect(github.requests).toHaveLength(0);
+  });
+
   it("posts the rendered document as a secret gist and reports the URL and id it created", async () => {
     const { github, target: gist } = target();
     const output = document({});
 
-    const delivery = await gist.exportDocument(output);
+    const delivery = await gist.exportDocument(output, await gist.describeDestination?.(output));
 
     expect(github.requests).toEqual([
       {
@@ -115,7 +131,7 @@ describe("the GitHub Gist export destination", () => {
   it("posts a public gist when the person chose public on the card", async () => {
     const { github, target: gist } = target();
 
-    await gist.exportDocument(document({}), { visibility: "public" });
+    await gist.exportDocument(document({}), { account: "Octocat", visibility: "public" });
 
     expect(github.requests[0]?.visibility).toBe("public");
   });
@@ -137,7 +153,7 @@ describe("the GitHub Gist export destination", () => {
       body: "# Launch plan\n\nkey: ghp_abcdefghijklmnopqrstuvwxyz012345\n",
     });
 
-    const delivery = await gist.exportDocument(output);
+    const delivery = await gist.exportDocument(output, { account: "octocat" });
 
     expect(delivery).toMatchObject({ kind: "refused", code: "refused" });
     expect(github.requests).toHaveLength(0);
@@ -149,6 +165,7 @@ describe("the GitHub Gist export destination", () => {
       const delivery = await onHostPlatform(platform, () =>
         target().target.exportDocument(
           document({ body: "key: ghp_abcdefghijklmnopqrstuvwxyz012345\n" }),
+          { account: "octocat" },
         ),
       );
 
@@ -188,7 +205,7 @@ describe("the GitHub Gist export destination", () => {
       fakeGithub({ kind: "unauthorized" }),
     );
 
-    const delivery = await gist.exportDocument(document({}));
+    const delivery = await gist.exportDocument(document({}), { account: "octocat" });
 
     expect(delivery).toEqual({
       kind: "refused",
@@ -203,7 +220,7 @@ describe("the GitHub Gist export destination", () => {
       fakeGithub({ kind: "rejected" }),
     );
 
-    const delivery = await gist.exportDocument(document({}));
+    const delivery = await gist.exportDocument(document({}), { account: "octocat" });
 
     expect(delivery).toMatchObject({ kind: "refused", code: "refused" });
     expect(delivery).toHaveProperty("message", expect.stringContaining("gist scope"));
@@ -215,7 +232,7 @@ describe("the GitHub Gist export destination", () => {
       fakeGithub({ kind: "unavailable" }),
     );
 
-    const delivery = await gist.exportDocument(document({}));
+    const delivery = await gist.exportDocument(document({}), { account: "octocat" });
 
     expect(delivery).toMatchObject({ kind: "refused", code: "unavailable" });
   });
@@ -262,7 +279,9 @@ describe("the GitHub Gist export destination", () => {
       },
       isEffective: () => effective,
     });
-    const refusedMidFlight = await midFlightGist.exportDocument(document({}));
+    const refusedMidFlight = await midFlightGist.exportDocument(document({}), {
+      account: "octocat",
+    });
     expect(refusedMidFlight).toMatchObject({ kind: "refused", code: "not-connected" });
   });
 });

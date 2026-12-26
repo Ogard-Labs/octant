@@ -6,6 +6,7 @@ import type {
   SecretStoresResult,
 } from "@octant/contracts/secret-stores";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { SECRET_STORE_CHECK_TEXT } from "../settings/SecretStoresSettingsSection";
 import { useSecretStoresClient } from "../settings/SecretStoresClientContext";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -32,6 +33,7 @@ interface Reference {
  * a key: the host does not send one back.
  */
 export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
+  const display = useSettingsDisplay();
   const client = useSecretStoresClient();
   const { instanceId, onChanged } = props;
   const [reference, setReference] = useState<Reference | null | undefined>(undefined);
@@ -67,11 +69,12 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
   // otherwise carry a section most people never use.
   if (reference === undefined || (reference === null && linked.length === 0)) return null;
 
+  const disabled = props.disabled === true || busy || display.enabled;
   const run = async (
     command: Parameters<typeof client.execute>[0],
     onDone: (result: SecretStoresResult) => void,
   ) => {
-    if (busy) return;
+    if (disabled) return;
     setBusy(true);
     setMessage(undefined);
     try {
@@ -103,13 +106,14 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
     );
   };
 
-  const disabled = props.disabled === true || busy;
-  const storeLabel =
-    stores.find((entry) => entry.kind === reference?.store)?.label ?? "the secret store";
+  const name = display.enabled ? "this provider" : props.displayName;
+  const source =
+    reference !== null && !editing ? stores.find((entry) => entry.kind === reference.store) : store;
+  const storeLabel = display.enabled ? "1Password" : (source?.label ?? "the secret store");
 
   return (
     <section
-      aria-label={`Key from a secret store for ${props.displayName}`}
+      aria-label={`Key from a secret store for ${name}`}
       className="provider-details__section provider-api-keys provider-linked-key"
     >
       <div>
@@ -122,11 +126,11 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
       {reference !== null && !editing ? (
         <div className="provider-api-keys__key">
           <span className="provider-api-keys__label provider-linked-key__item">
-            {storeLabel}: <code>{reference.reference}</code>
+            {storeLabel}: <code>{display.text(reference.reference, "secret")}</code>
           </span>
           <span className="provider-api-keys__actions">
             <OctantButton
-              aria-label={`Check the item for ${props.displayName}`}
+              aria-label={`Check the item for ${name}`}
               disabled={disabled}
               onClick={() =>
                 void run(
@@ -147,7 +151,7 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
               Check
             </OctantButton>
             <OctantButton
-              aria-label={`Change the item for ${props.displayName}`}
+              aria-label={`Change the item for ${name}`}
               disabled={disabled}
               onClick={() => {
                 setDraft(reference.reference);
@@ -160,7 +164,7 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
               Change item
             </OctantButton>
             <OctantButton
-              aria-label={`Remove the item for ${props.displayName}`}
+              aria-label={`Remove the item for ${name}`}
               disabled={disabled}
               onClick={() =>
                 void run({ kind: "clear-provider-key-reference", instanceId }, () => {
@@ -178,22 +182,17 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
           </span>
         </div>
       ) : store === undefined ? null : (
-        <form
-          noValidate
-          aria-label={`Point ${props.displayName} at an item in ${store.label}`}
-          onSubmit={save}
-        >
+        <form noValidate aria-label={`Point ${name} at an item in ${storeLabel}`} onSubmit={save}>
           <div className="provider-api-keys__edit">
             <OctantInput
-              aria-label={`Item reference in ${store.label}`}
+              aria-label={`Item reference in ${storeLabel}`}
               autoComplete="off"
               className="settings-view__text-input"
               disabled={disabled}
               maxLength={512}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="op://Vault/Item/field"
+              {...display.field(draft, setDraft, "secret")}
+              placeholder={display.enabled ? undefined : "op://Vault/Item/field"}
               spellCheck={false}
-              value={draft}
             />
             <OctantButton
               disabled={disabled || draft.trim() === ""}
@@ -205,6 +204,7 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
             </OctantButton>
             {editing ? (
               <OctantButton
+                disabled={display.enabled}
                 onClick={() => {
                   setEditing(false);
                   setDraft("");
@@ -226,7 +226,11 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
           </p>
         )}
       </div>
-      {message !== undefined ? <OctantAlert tone="danger">{message}</OctantAlert> : null}
+      {message !== undefined ? (
+        <OctantAlert tone="danger">
+          {display.enabled ? "The provider key request failed." : message}
+        </OctantAlert>
+      ) : null}
     </section>
   );
 }

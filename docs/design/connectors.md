@@ -429,9 +429,11 @@ with the call and draws it under the tool row
 - **Drawing.** The page is served as stored with the bridge, a host-written
   adapter that answers `ui/initialize` with the theme, the inline and
   full-screen display modes, the frame's width, the platform and the locale.
-  The adapter reports each change of display mode through
+  The adapter reports changes in theme and display mode through
   `ui/notifications/host-context-changed`, including when a pending request
-  returns the app inline. An inert data island holds the call's input and result.
+  returns the app inline. Send only the changed fields. Keep the page and
+  outstanding approvals alive, without reissuing calls or results. An inert
+  data island holds the call's input and result.
   The adapter delivers them once, omitting any part left out, passes
   `tools/call` to the host and rejects unsupported requests. The sandbox is
   `allow-scripts allow-forms`; the policy adds the declared domains and

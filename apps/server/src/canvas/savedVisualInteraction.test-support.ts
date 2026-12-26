@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import type { CanvasDesignBlock } from "@octant/contracts";
+import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 import { chromium } from "playwright-core";
 import { canvasDesignPageHeaders, renderCanvasDesignPage } from "./canvasDesignPage";
 
@@ -42,6 +43,24 @@ export async function exerciseSavedSlider(block: CanvasDesignBlock, executablePa
       const frame = tab.frame({ url: visual });
       assert.ok(frame);
       await frame.waitForFunction((original) => document.body.innerText !== original, before);
+      const chosen = await slider.inputValue();
+      const scheme = width === 390 ? "light" : "dark";
+      await tab.evaluate(
+        (message) => document.querySelector("iframe")?.contentWindow?.postMessage(message, "*"),
+        {
+          channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+          type: "theme",
+          scheme,
+          tokens: [["--oct-fg", "rebeccapurple"]],
+        },
+      );
+      await frame.waitForFunction(
+        (next) =>
+          document.documentElement.style.colorScheme === next &&
+          document.documentElement.style.getPropertyValue("--oct-fg") === "rebeccapurple",
+        scheme,
+      );
+      assert.equal(await slider.inputValue(), chosen, "Switching theme reset the slider");
       await tab.close();
     }
   } finally {

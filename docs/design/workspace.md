@@ -1791,9 +1791,12 @@ The shelf's `data-shelf` value stays `completed`, separate from its label.
 
 The **Review page** lists the threads waiting for review, by one predicate
 (`isWaitingForReview`: unread, not working, not on a shelf), so every count of
-them and the page's rows never disagree. Empty, it says so in those terms, "No
-unread finished threads": a thread a person has opened leaves this list and
-still stands under Finished on the Board until it is settled. A Code thread's
+them and the page's rows agree. Count unread threads, including failed and
+limited turns. Opening a thread removes it from Review. A finished thread stays
+under Finished on the Board until it is settled. Use “Unread” for a secondary
+read mark in the sidebar's accessible name. Reserve “Finished” for the primary
+status. A stored Code wait or interruption suppresses the finished notification
+without creating a new approval or waking a snoozed thread. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and
@@ -2021,12 +2024,13 @@ person has not changed focus or selection in the meantime.
 An access refusal clears both views.
 
 In Document beside an editable local Work or Code thread, **Quote** copies
-one nonempty paragraph, cell, slide body or page of extracted PDF text to
-that thread's current draft. Include the target ID, content digest and
+one nonempty paragraph, cell, worksheet range, slide body or page of extracted
+PDF text to that thread's current draft. Include the target ID, content digest and
 location in the existing fenced quote. Keep formula and stored result
 status together. Leave out speaker notes and the opaque file reference.
-Label excerpts longer than 4,000 code units and cut them at a complete
-character. The quote is draft text the person can review or remove. It
+A selection of several cells must fit in full. For other selections, label
+excerpts longer than 4,000 code units and cut them at a complete character.
+The quote is draft text the person can review or remove. It
 does not send anything, grant access or follow later document changes.
 
 Before copying, recheck the same target through the host and validate the
@@ -2066,11 +2070,35 @@ In a workbook the first row is data. The reader can choose a sheet and select
 one cell by clicking or using the arrow keys. Home and End move across the row,
 Ctrl or Command with Home or End moves to the first or last cell in the grid,
 and Page Up or Page Down moves ten rows. Shift+Tab from the grid reaches the
-scrollable cell contents. Tab returns to the cell. Only **Quote** copies a cell to the draft. The
-formula bar shows the stored expression when available. A shared formula may
-supply only a result. Distinguish cached results, missing results and errors,
-including a stored zero or false. A cached result may be stale. Never calculate
-formulas or follow references.
+scrollable cell contents. Tab returns to the cell. Only **Quote** copies
+the selection to the draft. The formula bar shows the stored expression
+when available. A shared formula may supply only a result. Distinguish
+cached results, missing results and errors, including a stored zero or
+false. A cached result may be stale. Never calculate formulas or follow
+references.
+
+In a selectable local workbook, Shift plus an arrow key extends or shrinks
+one rectangle from the first cell. Shift-click sets the opposite corner.
+Stay inside the decoded worksheet and include every merged cell the rectangle
+touches in full. A plain click or navigation key returns to one cell. Keep
+the active cell when moving to the formula bar and back. Preserve the range
+as more rows load. Clear it when an endpoint disappears, the person switches
+worksheets or the file version changes. **Edit** remains a single-input action.
+
+In Document, **Quote** names the full range in A1 notation and rechecks it
+as one selection. Use worksheet order, including rows outside the viewport.
+Separate columns with tabs and rows with line breaks. Quote fields containing
+tabs, line breaks or double quotes and double any quotes within them. Keep
+blank positions, including those covered by a merge. Copy its top-left
+content once. Keep each formula and its result status in the same field.
+[Display masking](secret-guard.md) leaves the original quote intact.
+
+Withhold **Quote** for empty selections or inconsistent row windows. Count
+separators, field escaping and warnings toward the 4,000 UTF-16 code unit
+limit. A nonempty rectangle needs at least one code unit per cell including
+separators, so reject larger areas before reading their contents. If the
+whole range cannot fit, ask the person to select fewer cells. An excerpt
+would lose the correspondence between the cells and their addresses.
 
 For a local workbook, keep the leading rows and columns frozen when the
 worksheet has one normal left-to-right sheet view and one `frozen` or
@@ -2712,13 +2740,16 @@ column. On a conflict only show a current value if all still match.
 
 Allow one nonblank, single-line value per save in a visible, top-level
 native table with a rectangular grid and no merged cells. Require one
-paragraph and one ordinary text run in the selected cell. Keep other cells
-independent. Leave grouped, hidden, locked, linked or character-animated
-frames read-only. Skip cells with fields, links, breaks, multiple runs or
-unsupported formatting. Never infer an edit from repeated text or from
-a grid that did not fit in the preview.
+paragraph with one or more ordinary text runs in the selected cell. Treat
+the runs as one value only when their `a:rPr` properties are byte-for-byte
+identical or all absent. Keep the whole cell read-only if styles differ, even when
+the change would fit in one run. Skip cells with fields, links, breaks
+or unsupported formatting. Keep other cells independent. Leave grouped,
+hidden, locked, linked or character-animated frames read-only. Never infer
+an edit from repeated text or from a grid that did not fit in the preview.
 
-Change only that run's text. Keep run and cell formatting, table style,
+Change only the text in affected runs. Preserve every run, including runs
+left empty by an edit. Keep run and cell formatting, table style,
 geometry, other slides, notes and all unrelated parts intact. Reopen the
 package and require the complete proposed text and the edited grid to
 remain available before writing. Other slide or notes edits may change
@@ -4218,7 +4249,9 @@ decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no
-card, stepping out of Navigator's workspace view to show it.
+card, stepping out of Navigator's workspace view to show it. The window
+follows the host's tool approval notices for both proposals and open requests.
+While visible, it checks every 30 seconds to recover a missed notice.
 Above the composer a **Following** list names the threads this window's
 confirmed cards started or messaged, the newest eight, each with its state from
 this computer's active work in the Board's groups and words (or Finished once

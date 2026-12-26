@@ -14,9 +14,8 @@ import type { SharehtmlPort } from "./sharehtmlPort";
  * The destination describes what the person is approving and is
  * called only after approval. The service needs no account for an anonymous
  * upload; the page is always unlisted, served byte-for-byte on its own origin,
- * kept until deleted, and capped at 5 MB free. The manage URL comes back once
- * and is shown in the receipt — losing it means the page can only be deleted
- * from a signed-in sharehtml.org session.
+ * kept until deleted, and capped at 5 MB free. Only the page URL and its id
+ * reach this destination and the export receipt.
  *
  * The target re-checks the whole rendered page with the share filter, the same
  * one every exported document passes: a payload that still carries a path or a

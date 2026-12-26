@@ -1,7 +1,8 @@
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DesktopSpendSummary } from "@octant/contracts/desktop-lease";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { desktopDollars } from "../desktop/desktopPaneModel";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
@@ -18,6 +19,22 @@ type Loaded =
 /** The cap the field offers while billed desktops are off. */
 const SUGGESTED_CAP_DOLLARS = 50;
 
+function spendStatus(loaded: Loaded, hidden: boolean): string {
+  if (loaded.status === "loading") return "Checking this month's spending…";
+  if (loaded.status === "local-only") return "Set on the computer Octant runs on.";
+  if (loaded.status === "failed")
+    return "This window can't ask this computer about desktop spending.";
+  const { monthlyCapUsdCents, spentUsdCents } = loaded.summary;
+  if (hidden) {
+    return monthlyCapUsdCents === undefined
+      ? "Off. This month’s spending is hidden."
+      : "This month’s spending and cap are hidden.";
+  }
+  return monthlyCapUsdCents === undefined
+    ? `Off. ${desktopDollars(spentUsdCents)} counted this month.`
+    : `${desktopDollars(spentUsdCents)} of ${desktopDollars(monthlyCapUsdCents)} counted this month (UTC).`;
+}
+
 /**
  * The rows of Settings › Computer use › Disposable desktops that hold the
  * monthly cap for desktops that bill the person. Billed desktops stay off until a cap is set; the host refuses
@@ -29,16 +46,32 @@ export function DesktopSpendCapSettings(props: {
   readonly focusedSetting?: string | undefined;
 }) {
   const { client } = props;
+  const display = useSettingsDisplay();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  const [dollars, setDollars] = useState(SUGGESTED_CAP_DOLLARS);
+  const [draft, setDraft] = useState({ dollars: SUGGESTED_CAP_DOLLARS, unfinished: false });
+  const { dollars, unfinished } = draft;
+  const markPending = useCallback((pending: boolean) => {
+    setDraft((current) =>
+      current.unfinished === pending ? current : { ...current, unfinished: pending },
+    );
+  }, []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
-  function show(answer: Awaited<ReturnType<DesktopPaneClient["request"]>>): void {
+  function show(
+    answer: Awaited<ReturnType<DesktopPaneClient["request"]>>,
+    submittedDraft?: typeof draft,
+  ): void {
     if (answer.status === "spend") {
       setLoaded({ status: "loaded", summary: answer.summary });
       const cap = answer.summary.monthlyCapUsdCents;
-      setDollars(cap === undefined ? SUGGESTED_CAP_DOLLARS : Math.round(cap / 100));
+      const next = cap === undefined ? SUGGESTED_CAP_DOLLARS : Math.round(cap / 100);
+      // A save may finish after a newer edit, including while that edit is hidden.
+      setDraft((current) =>
+        submittedDraft !== undefined && (current !== submittedDraft || current.unfinished)
+          ? current
+          : { dollars: next, unfinished: false },
+      );
     } else if (answer.status === "refused" && answer.reason === "spend-cap-local-only") {
       setLoaded({ status: "local-only" });
     } else {
@@ -60,6 +93,7 @@ export function DesktopSpendCapSettings(props: {
   }, [client]);
 
   async function save(monthlyCapUsdCents: number | undefined): Promise<void> {
+    if (display.enabled || (monthlyCapUsdCents !== undefined && unfinished)) return;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -69,6 +103,7 @@ export function DesktopSpendCapSettings(props: {
             ? { kind: "set-spend-cap" }
             : { kind: "set-spend-cap", monthlyCapUsdCents },
         ),
+        draft,
       );
     } catch {
       setProblem("This computer didn't take the cap. Try again.");
@@ -78,16 +113,6 @@ export function DesktopSpendCapSettings(props: {
   }
 
   const summary = loaded.status === "loaded" ? loaded.summary : undefined;
-  const status =
-    loaded.status === "loading"
-      ? "Checking this month's spending…"
-      : loaded.status === "local-only"
-        ? "Set on the computer Octant runs on."
-        : loaded.status === "failed"
-          ? "This window can't ask this computer about desktop spending."
-          : summary?.monthlyCapUsdCents === undefined
-            ? `Off. ${desktopDollars(summary?.spentUsdCents ?? 0)} counted this month.`
-            : `${desktopDollars(summary.spentUsdCents)} of ${desktopDollars(summary.monthlyCapUsdCents)} counted this month (UTC).`;
 
   return (
     <>
@@ -107,7 +132,9 @@ export function DesktopSpendCapSettings(props: {
             label="Monthly cap in US dollars"
             max={999_999}
             min={0}
-            onChange={setDollars}
+            onChange={(amount) => setDraft((current) => ({ ...current, dollars: amount }))}
+            onDraftPendingChange={markPending}
+            readOnlyText={display.enabled ? display.text(String(dollars), "billing") : undefined}
             saved={summary.monthlyCapUsdCents === dollars * 100}
             suffix="USD"
             value={dollars}
@@ -129,7 +156,12 @@ export function DesktopSpendCapSettings(props: {
                 size="sm"
                 variant="secondary"
                 // The cap it already has is not a change to save.
-                disabled={busy || summary.monthlyCapUsdCents === dollars * 100}
+                disabled={
+                  display.enabled ||
+                  unfinished ||
+                  busy ||
+                  summary.monthlyCapUsdCents === dollars * 100
+                }
                 onClick={() => void save(dollars * 100)}
               >
                 Set cap
@@ -139,7 +171,7 @@ export function DesktopSpendCapSettings(props: {
                   type="button"
                   size="sm"
                   variant="ghost"
-                  disabled={busy}
+                  disabled={display.enabled || busy}
                   onClick={() => void save(undefined)}
                 >
                   Turn off
@@ -149,7 +181,7 @@ export function DesktopSpendCapSettings(props: {
           )
         }
       >
-        {status}
+        {spendStatus(loaded, display.enabled)}
       </OctantAlert>
       {problem === undefined ? null : <OctantFieldError>{problem}</OctantFieldError>}
     </>

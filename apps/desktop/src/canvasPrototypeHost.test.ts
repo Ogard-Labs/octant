@@ -17,6 +17,7 @@ import {
   canvasPrototypeHostChromiumSwitches,
   CANVAS_PROTOTYPE_APP_RESULT_CHANNEL,
   CANVAS_PROTOTYPE_STEP_CHANNEL,
+  CANVAS_PROTOTYPE_THEME_CHANNEL,
   CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL,
   CANVAS_PROTOTYPE_SCHEME,
   createCanvasPrototypeHost,
@@ -101,6 +102,7 @@ function fakePage() {
     refuseUnloadPrompts: vi.fn(),
     load: vi.fn(),
     answerAppCall: vi.fn<CanvasPrototypeHostPagePort["answerAppCall"]>(),
+    setTheme: vi.fn<CanvasPrototypeHostPagePort["setTheme"]>(),
     askStep: vi.fn<CanvasPrototypeHostPagePort["askStep"]>(),
     input: (input: CanvasPrototypeInput) => inputs.push(input),
     setSize: vi.fn(),
@@ -625,6 +627,21 @@ describe("a page's input and bridge", () => {
     expect(pages[0]?.inputs).toEqual([{ type: "edit", command: "copy" }]);
   });
 
+  it("forwards only validated theme changes to a live design without playing input", async () => {
+    const { host: started, pages } = host();
+    await started.start();
+    started.receive(open);
+    const theme = { scheme: "light", tokens: [["--oct-bg", "white"]] } as const;
+    started.receive({ kind: "input", surfaceId, input: { type: "theme", theme } });
+    started.receive({
+      kind: "input",
+      surfaceId,
+      input: { type: "theme", theme: { ...theme, tokens: [["bad", "red"]] } },
+    });
+    expect(pages[0]?.port.setTheme).toHaveBeenCalledExactlyOnceWith(theme);
+    expect(pages[0]?.inputs).toEqual([]);
+  });
+
   it("asks the page's bridge Present's step, and never plays it back as the person's input", async () => {
     const { host: started, pages } = host();
     await started.start();
@@ -669,6 +686,7 @@ describe("the page's preload", () => {
     expect(source).toContain(
       `const APP_RESULT_CHANNEL = "${CANVAS_PROTOTYPE_APP_RESULT_CHANNEL}";`,
     );
+    expect(source).toContain(`const THEME_CHANNEL = "${CANVAS_PROTOTYPE_THEME_CHANNEL}";`);
     expect(source).toContain(`const STEP_CHANNEL = "${CANVAS_PROTOTYPE_STEP_CHANNEL}";`);
     expect(source).toContain(
       `const MAX_CALL_BYTES = ${String(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES / 1024)} * 1024;`,

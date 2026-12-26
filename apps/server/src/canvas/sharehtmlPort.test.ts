@@ -25,7 +25,7 @@ function fakeFetch(status: number, body: unknown, fail = false) {
 }
 
 describe("sharehtml port", () => {
-  it("posts the page as text/html and reads the created page", async () => {
+  it("posts the page as text/html and discards the management URL at the service boundary", async () => {
     const { calls, fetchPage } = fakeFetch(201, {
       id: "abc",
       url: "https://k3x9q2a.sharehtml.org/",
@@ -38,8 +38,28 @@ describe("sharehtml port", () => {
       kind: "created",
       id: "abc",
       url: "https://k3x9q2a.sharehtml.org/",
-      manageUrl: "https://sharehtml.org/m/key",
     });
+  });
+
+  it.each([
+    "https://sharehtml.org/m/key",
+    "https://page.sharehtml.org/m/key",
+    "https://page.sharehtml.org/?manage=key",
+    "https://page.sharehtml.org.example.test/",
+  ])("withholds a non-page URL returned in the page field (%s)", async (url) => {
+    const { fetchPage } = fakeFetch(201, { id: "abc", url });
+    const outcome = await createSharehtmlPort(fetchPage).createPage("<h1>Hi</h1>");
+    expect(outcome.kind).toBe("unavailable");
+    expect(JSON.stringify(outcome)).not.toContain(url);
+  });
+
+  it("does not forward a management URL in a failure message", async () => {
+    const { fetchPage } = fakeFetch(422, {
+      error: { code: "rejected", message: "See https://sharehtml.org/m/key" },
+    });
+    const outcome = await createSharehtmlPort(fetchPage).createPage("<h1>Hi</h1>");
+    expect(outcome.kind).toBe("refused");
+    expect(JSON.stringify(outcome)).not.toContain("/m/key");
   });
 
   it("maps a page rejection to refused with the service's message", async () => {
