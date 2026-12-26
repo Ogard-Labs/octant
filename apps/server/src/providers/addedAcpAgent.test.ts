@@ -112,7 +112,7 @@ function serviceWith(
 
 const installed = async (): Promise<AcpAgentInstallResult> => ({
   status: "installed",
-  executable: "/data/acp-agent-installs/cursor/2026.11.13/dist-package/cursor-agent",
+  executable: "/data/acp-agent-installs/cursor/2026.12.23/dist-package/cursor-agent",
   integrity: "unverified-download",
 });
 
@@ -136,7 +136,7 @@ describe("adding any ACP agent", () => {
           source: {
             kind: "registry",
             registryId: "cursor",
-            version: "2026.11.13",
+            version: "2026.12.23",
             distribution: "binary",
           },
           args: ["acp"],
@@ -434,12 +434,12 @@ describe("an added agent's launch", () => {
         source: {
           kind: "registry",
           registryId: "factory-droid",
-          version: "1.12.1",
+          version: "1.42.0",
           distribution: "npx",
         },
         args: ["exec", "--output-format", "acp-daemon"],
         install: {
-          executable: "/data/acp-agent-installs/droid/1.12.1-abcd1234/node_modules/.bin/droid",
+          executable: "/data/acp-agent-installs/droid/1.42.0-abcd1234/node_modules/.bin/droid",
           integrity: "package-manager",
           hasInstallScripts: true,
         },
@@ -503,7 +503,7 @@ describe("an added agent's launch", () => {
 describe("trusting an added ACP package with install scripts", () => {
   const packageInstalled = async (): Promise<AcpAgentInstallResult> => ({
     status: "installed",
-    executable: "/data/acp-agent-installs/droid/1.12.1-abcd1234/node_modules/.bin/droid",
+    executable: "/data/acp-agent-installs/droid/1.42.0-abcd1234/node_modules/.bin/droid",
     integrity: "package-manager",
     hasInstallScripts: true,
   });
@@ -520,13 +520,11 @@ describe("trusting an added ACP package with install scripts", () => {
           actorId: pairedDeviceId,
           deviceId: pairedDeviceId,
         });
-        const runInstallScripts = vi.fn(
-          async (): Promise<AcpAgentInstallScriptsResult> => ({
-            status: "completed",
-            sandboxed: true,
-            completedAt: now,
-          }),
-        );
+        const runInstallScripts = vi.fn(async (): Promise<AcpAgentInstallScriptsResult> => ({
+          status: "completed",
+          sandboxed: true,
+          completedAt: now,
+        }));
         const runtimeRegistry = new ProviderRuntimeRegistry();
         const service = new ProviderService({
           persistence,
@@ -628,7 +626,7 @@ describe("trusting an added ACP package with install scripts", () => {
           payload: {
             instanceId,
             registryId: "factory-droid",
-            version: "1.12.1",
+            version: "1.42.0",
             distribution: "npx",
             outcome: "succeeded",
             sandboxed: true,
@@ -752,7 +750,7 @@ describe("trusting an added ACP package with install scripts", () => {
     const fixture = serviceWith(
       async () => ({
         status: "installed",
-        executable: "/data/acp-agent-installs/droid/1.12.1-abcd1234/node_modules/.bin/droid",
+        executable: "/data/acp-agent-installs/droid/1.42.0-abcd1234/node_modules/.bin/droid",
         integrity: "package-manager",
         hasInstallScripts: false,
       }),
@@ -786,13 +784,11 @@ describe("trusting an added ACP package with install scripts", () => {
   });
 
   it("refuses Trust before running deferred install scripts when an active or leased session is running", async () => {
-    const runInstallScripts = vi.fn(
-      async (): Promise<AcpAgentInstallScriptsResult> => ({
-        status: "completed",
-        sandboxed: false,
-        completedAt: now,
-      }),
-    );
+    const runInstallScripts = vi.fn(async (): Promise<AcpAgentInstallScriptsResult> => ({
+      status: "completed",
+      sandboxed: false,
+      completedAt: now,
+    }));
     const fixture = serviceWith(packageInstalled, { runInstallScripts });
     await fixture.service.execute(windowId, {
       kind: "add-acp-agent",
