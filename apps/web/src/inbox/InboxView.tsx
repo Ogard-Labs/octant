@@ -488,7 +488,7 @@ export function InboxView(props: InboxViewProps) {
                 <OctantStatusDot small tone="accent" className="work-list__active-dot" />
               )}
             </OctantButton>
-            }
+          }
           title="Inbox"
           {...(externalSectionsPresent || access !== undefined || finished.status !== "off"
             ? {
