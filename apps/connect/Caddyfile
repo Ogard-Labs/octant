@@ -1,4 +1,15 @@
 # No access log: Caddy writes none unless a site asks for one.
+{
+	servers {
+		# A caller that never finishes its request does not hold a connection.
+		timeouts {
+			read_header 10s
+			idle 30s
+		}
+		max_header_size 16KB
+	}
+}
+
 {$CONNECT_DOMAIN} {
 	reverse_proxy connect:4110
 }

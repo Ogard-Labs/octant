@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up Octant Connect every night
+
+[Timer]
+OnCalendar=*-*-* 02:40:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

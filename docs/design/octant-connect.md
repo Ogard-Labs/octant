@@ -536,6 +536,11 @@ out.
     opens a new one. The question changes nothing, so no request is lost or sent
     twice. A request that was written and got no answer is never sent again by the
     connection.
+  - _Two more open beside a hello._ What an app asks for once it has a session it
+    asks for together, and each request would wait for a connection of its own.
+    So a hello through Connect opens two that nothing is written on yet, counting
+    those that wait or are on their way. They close after twenty seconds when
+    nothing uses them, and give up their places like any that waits.
   - _They end with what opened them._ The app closes them when it is locked or put
     away, when its sign-in to Connect changes, and when the computer is forgotten
     or paired again.
@@ -545,10 +550,55 @@ out.
     longer than that. The app asks first on one that has been quiet for three
     seconds, so a request does not cross the closing. A connection waits only once
     its answer is out, however long the device takes over it.
+- **Packed for the way.** Through Connect or a [public
+  entrance](hub-and-spokes.md#public-entrance) the computer packs an answer when
+  the app says it can unpack one. A thread comes to about a third of its size,
+  which a phone on a slow network waits half as long for. At home nothing is
+  packed. An older app or computer goes on as before.
+  - _Only what is whole and read._ JSON that a device asked to read, from 1 KB to
+    4 MB. An event stream is never packed, since each word would show its length,
+    and neither is an answer that sets a cookie or any route under `/api/remote`,
+    which hand out what a device signs in with.
+  - _Its length says little._ Connect sees how long an answer is. The length of a
+    packed one also depends on how well one text in it repeats another, so
+    somebody who can put text in a thread and see the traffic could try guesses
+    at the rest. Up to 128 characters of a random number go along with each, so
+    one guess takes hundreds of readings of the same thread. It makes this slow,
+    not impossible.
 - **Counted for the sign-in.** One signed-in device or computer may ask for 1,200
   connections a minute, whoever else is on its network. What shows no sign-in, or
   one past its own limit, counts for the network address, which may have 240 a
   minute.
+- **Nobody takes the place of others.** Connect may carry connections for people
+  who do not know each other, so each account and each network has a share, and
+  the one that takes more is the one that notices.
+
+  | What                                    | Limit                                    | Past it                                                                                                                                              |
+  | --------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Sockets that have not said who they are | 64 from one network, 2,000 in all        | The network waits. In all, the one silent longest ends                                                                                               |
+  | Sockets that have                       | 6,000                                    | The account that has most gives up its oldest connection, and a waiting computer only when it has none. If it is the one asking, that one is refused |
+  | Connections of one account              | 128, and 32 to one computer              | The next is refused                                                                                                                                  |
+  | What one account's connections carry    | 200 megabits or 12,000 messages a second | It is held back and let through in turns, and nothing is lost                                                                                        |
+  | What waits in memory for one connection | 4 MB                                     | It ends                                                                                                                                              |
+  | What waits in memory for one account    | 64 MB                                    | The connection most of it waits for ends                                                                                                             |
+  | What waits in memory for all            | A quarter of what the service may use    | The same, for the account that most waits for                                                                                                        |
+  | What a computer in contact may send     | 600 messages a minute                    | Its contact ends, and it comes back                                                                                                                  |
+  - _An honest end seldom meets the ones on memory._ Each keeps to a window of
+    1 MiB, so all that one computer can have on its way fits. Several computers
+    whose devices all stopped reading at once can come past it, and the app
+    connects again.
+  - _What a sender leaves behind still arrives._ When one end closes, what was
+    held back from it goes on at the account's own speed, and the other end
+    closes after it.
+  - _The server decides how many fit._ The proxy keeps about 160 KB for each
+    socket, so the number goes with the memory it has. Whoever runs the service
+    sets that and the speed.
+  - _What this leaves open._ An account with many sign-ins on many networks still
+    counts as one. Many accounts do not, so a service that lets anyone sign up
+    has to limit that too. A flood of new sockets from thousands of networks at
+    once can end one that is just about to say who it is, and the app tries
+    again.
+
 - **What ends it.** Turning the switch off, revoking or signing out the device,
   pausing remote access or turning it off, signing either end out or removing the
   address from the service's list closes open connections within a second, those
@@ -875,10 +925,10 @@ told and answers for their data.
 | Someone who gets the person to use their passkey on a page they sent, and who has a program on that same computer or phone | Get a sign-in that waits and counts as the person for thirty minutes: read the account, sign others out, start the list over and then change its profile and ways to sign in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Get anything without that program, unless the person also sends them the link on the page within the minute. Open a computer, or be followed by any computer or phone of the person's unasked                                                                                                                                                                                                                                                                      |
 | A program or agent that runs as the person, outside a sandbox, on a computer that is in                                    | Do there what the person can: accept a device whose code it knows, one it signed in itself included, take others off the list and add a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Do it unseen on the person's other computers and phones, since each computer that adds the device says so. Keep that device or passkey once the person signs the device and this computer out on another one                                                                                                                                                                                                                                                       |
 | Someone who controls the Connect server                                                                                    | Read the names, online status and profile of every account and change the profile; sign anyone out of Connect; see who connects when and from where; refuse or cut connections; hold back the newest entries of a list, a computer's own removal included, show a computer another list so that it lets nobody new in until the person answers, or leave a computer out of what an app is shown; put a key of its own in place of a new device's, with about one chance in 11,000 from each computer that is in for each half hour the device waits; read published links; offer a false share address; show a phone that was never accepted before a list of their own | Reach a computer's listener without a paired device's key, read or change a relayed connection, add or remove anyone on a list a computer or phone holds in any other way, have a computer or phone drop its list unasked, or read what a computer tells a device it adds                                                                                                                                                                                          |
-| Anyone on the internet                                                                                                     | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end browser sign-ins that are under way; learn which ways to sign in the service offers, and whether anybody there has a passkey                                                                                                                                                                                                                                                                                                                                                                                                                       | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                                                                                                                                                                                                                                                                           |
+| Anyone on the internet                                                                                                     | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end browser sign-ins that are under way and slow down new connections; learn which ways to sign in the service offers, and whether anybody there has a passkey                                                                                                                                                                                                                                                                                                                                                                                         | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                                                                                                                                                                                                                                                                           |
 | Someone with a stolen, unlocked phone                                                                                      | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later; read the names on the account and sign other devices out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Accept anyone else, sign out a computer that is in, add a way to sign in, or outlast being signed out on one of the computers. With the person's mail too it can start the list over only once no computer on it has a sign-in left                                                                                                                                                                                                                                |
 | Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey, link a provider account of their own and take the others off the list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over. Bring back a list everyone was signed out of. A passkey they added stays when the person started over, until they remove it, and can start over in turn. A provider they linked stays until the person unlinks it, and gives a sign-in that waits |
-| Another account on the same service                                                                                        | Use bandwidth                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Another account on the same service                                                                                        | Use its share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 The service can read shared thread settings, withhold edits or remove the
 copy. It cannot sign a new choice as one of the person's accepted computers.
@@ -962,6 +1012,14 @@ forgets its key at once and says that the service may still list it.
   that asked comes back for it.
 - What the browser brings back works once, within a minute, with the key of the
   app that asked. An answer for another sign-in is refused and ends nothing.
+- With every silent place taken, a signed-in device still gets in. With every
+  other place taken, the account that has most gives one up. An account that
+  sends too fast, in large messages or tiny ones, or whose devices stop reading,
+  slows or loses its own connections, and what was held back arrives in order,
+  also when its sender has left.
+- An answer a computer packed reads the same on the device, on a host with and
+  without a window. A damaged one, one too large and one packed another way fail
+  as a cut answer does. What signs a device in is never packed.
 - A replayed, late or altered signed request is refused, as is one signed for
   another Connect address.
 - With a sign-in that was not accepted, no byte reaches a real computer's
