@@ -147,6 +147,7 @@ const REFUSAL: Readonly<Partial<Record<ThreadMessageQueueRefusalReason, string>>
   "not-editable": "That message is already being sent.",
   "thread-unavailable": "This thread is unavailable.",
   "storage-unavailable": "The computer could not store the message.",
+  "content-unavailable": "The computer no longer has this message's files.",
   paused: "The queue is paused. Resume it first.",
   "invalid-order": QUEUE_CHANGED,
 };
@@ -267,6 +268,7 @@ async function change(
           result.message !== undefined
             ? result.message
             : (REFUSAL[result.reason] ?? QUEUE_FAILED),
+        reason: result.reason,
       };
     if (result.status !== "conflict") return { status: "queued", snapshot: result.snapshot };
     held = result.snapshot;

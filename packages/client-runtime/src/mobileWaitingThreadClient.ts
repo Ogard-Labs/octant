@@ -1,0 +1,212 @@
+import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
+import { fetchMobileCodeProjects, openMobileCodeThread } from "./mobileCodeCreateClient";
+import {
+  changeMobileChatProvider,
+  createMobileChatThread,
+  loadMobileChatThread,
+  MobileInboxFailure,
+  type MobileRemoteTransport,
+} from "./mobileInboxClient";
+import { fetchMobileProviderCatalog, normalizeMobileModelOptions } from "./mobileProviderClient";
+import {
+  createMobileScratchProject,
+  createMobileWorkThread,
+  fetchMobileWorkProjects,
+} from "./mobileWorkClient";
+
+/** What a thread that waits to be made was asked to be, as the person left it. */
+export interface MobileWaitingThread {
+  readonly mode: "chat" | "work" | "code";
+  /** Chosen before the first attempt, so every attempt means the same thread. */
+  readonly threadId: string;
+  readonly providerInstanceId?: string;
+  readonly modelId?: string;
+  readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly projectId?: string;
+  /** A folder of the thread's own, made under `projectId` along with it. */
+  readonly ownFolder?: true;
+  /** Where a Code thread starts; absent follows the Project's habit. */
+  readonly workspace?: CodeNewThreadWorkspace;
+}
+
+export type MobileWaitingThreadResult =
+  /** The mode is the made thread's: an older computer gives an own folder as Work. */
+  | { readonly status: "open"; readonly mode: MobileWaitingThread["mode"] }
+  | { readonly status: "refused"; readonly message: string }
+  | { readonly status: "unreachable" };
+
+const NO_MODEL = "No model is ready on the computer.";
+const NO_PROJECT = "That Project is not available on the computer now.";
+
+/**
+ * Makes the thread, or finds it already made. The computer takes a thread id
+ * once, so asking again after a lost answer never makes a second thread, and
+ * nothing here starts a turn: the first message goes through the thread's queue
+ * under an id of its own.
+ */
+export async function openMobileWaitingThread(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly thread: MobileWaitingThread;
+  readonly prompt: string;
+}): Promise<MobileWaitingThreadResult> {
+  let lost = false;
+  const transport: MobileRemoteTransport = {
+    hostId: input.transport.hostId,
+    authenticatedFetch: async (request) => {
+      try {
+        return await input.transport.authenticatedFetch(request);
+      } catch (cause) {
+        lost = true;
+        throw cause;
+      }
+    },
+  };
+  const { thread } = input;
+  try {
+    const found = await threadExists(transport, thread);
+    if (found !== undefined) {
+      if (found === "chat") await chooseChatModel(transport, thread);
+      return { status: "open", mode: found };
+    }
+    return { status: "open", mode: await makeThread(transport, thread, input.prompt) };
+  } catch (cause) {
+    if (lost) return { status: "unreachable" };
+    return {
+      status: "refused",
+      message:
+        cause instanceof MobileInboxFailure
+          ? cause.message
+          : "The computer could not start this thread.",
+    };
+  }
+}
+
+async function threadExists(
+  transport: MobileRemoteTransport,
+  thread: MobileWaitingThread,
+): Promise<MobileWaitingThread["mode"] | undefined> {
+  const modes = thread.ownFolder === true ? (["code", "work"] as const) : [thread.mode];
+  for (const mode of modes) {
+    const response = await transport.authenticatedFetch({
+      method: "GET",
+      path: `/api/${mode}/threads/${encodeURIComponent(thread.threadId)}`,
+    });
+    if (response.ok) return mode;
+    if (response.status >= 500)
+      throw new MobileInboxFailure("unavailable", "The computer could not read its threads.");
+  }
+  return undefined;
+}
+
+async function makeThread(
+  transport: MobileRemoteTransport,
+  thread: MobileWaitingThread,
+  prompt: string,
+): Promise<MobileWaitingThread["mode"]> {
+  if (thread.mode === "chat") {
+    await createMobileChatThread({
+      transport,
+      threadId: thread.threadId,
+      title: threadTitle(prompt),
+    });
+    await chooseChatModel(transport, thread);
+    return "chat";
+  }
+  const { projectId } = thread;
+  const { modelId, providerInstanceId } = await modelFor(transport, thread);
+  if (projectId === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
+  const options =
+    thread.modelOptionValues === undefined ? {} : { modelOptionValues: thread.modelOptionValues };
+  const findCode = async () =>
+    (await fetchMobileCodeProjects(transport, undefined, { includeScratch: true })).find(
+      (project) => project.projectId === projectId,
+    );
+  const findWork = async () =>
+    (await fetchMobileWorkProjects(transport)).find((project) => project.projectId === projectId);
+
+  let code = thread.mode === "code" || thread.ownFolder === true ? await findCode() : undefined;
+  let work = code === undefined && thread.mode === "work" ? await findWork() : undefined;
+  if (code === undefined && work === undefined && thread.ownFolder === true) {
+    const made = await createMobileScratchProject(transport, {
+      title: prompt,
+      projectId,
+      projectType: "code",
+    });
+    if (made.status === "refused") throw new MobileInboxFailure("rejected", made.message);
+    if ("root" in made.project) code = made.project;
+    else work = made.project;
+  }
+  if (code !== undefined) {
+    await openMobileCodeThread({
+      transport,
+      threadId: thread.threadId,
+      prompt,
+      project: code,
+      providerInstanceId,
+      modelId,
+      ...options,
+      ...(thread.workspace === undefined ? {} : { workspace: thread.workspace }),
+    });
+    return "code";
+  }
+  if (work === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
+  await createMobileWorkThread({
+    transport,
+    threadId: thread.threadId,
+    projectId,
+    title: threadTitle(prompt),
+    providerInstanceId,
+    modelId,
+    bindingRevisionId: work.bindingRevisionId,
+    ...options,
+  });
+  return "work";
+}
+
+/**
+ * The model it was written for. A phone that had not read the computer's models
+ * by then names none, and gets the first one, as its New thread page does.
+ */
+async function modelFor(
+  transport: MobileRemoteTransport,
+  { modelId, providerInstanceId }: MobileWaitingThread,
+): Promise<{ readonly modelId: string; readonly providerInstanceId: string }> {
+  if (providerInstanceId !== undefined && modelId !== undefined)
+    return { modelId, providerInstanceId };
+  const [first] = normalizeMobileModelOptions(await fetchMobileProviderCatalog(transport));
+  if (first === undefined) throw new MobileInboxFailure("rejected", NO_MODEL);
+  return first;
+}
+
+/** A Chat is made on the computer's default model; the one chosen is set before any turn. */
+async function chooseChatModel(
+  transport: MobileRemoteTransport,
+  wanted: MobileWaitingThread,
+): Promise<void> {
+  const { modelId, providerInstanceId } = wanted;
+  if (providerInstanceId === undefined || modelId === undefined) return;
+  const { thread, turns } = await loadMobileChatThread(transport, wanted.threadId);
+  // Once it has a turn the thread is the person's as it stands on the computer.
+  if (turns.length > 0) return;
+  if (
+    String(thread.providerInstanceId) === providerInstanceId &&
+    String(thread.modelId) === modelId &&
+    wanted.modelOptionValues === undefined
+  )
+    return;
+  await changeMobileChatProvider({
+    transport,
+    threadId: wanted.threadId,
+    expectedVersion: thread.version,
+    providerInstanceId,
+    modelId,
+    ...(wanted.modelOptionValues === undefined
+      ? {}
+      : { modelOptionValues: wanted.modelOptionValues }),
+  });
+}
+
+function threadTitle(prompt: string): string {
+  const line = prompt.replace(/\s+/g, " ").trim();
+  return line.length <= 72 ? line : `${line.slice(0, 71).trimEnd()}…`;
+}

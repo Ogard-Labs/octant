@@ -122,4 +122,23 @@ describe("messages waiting for a computer", () => {
     for (const kept of [null, "no", "{}", '{"messages":[{"id":1}]}'])
       expect(parseOutbox(kept)).toEqual(EMPTY_OUTBOX);
   });
+
+  it("loses one entry it cannot read and none of the others", () => {
+    const good = added(message("1"), message("2"));
+    const kept = JSON.stringify({ messages: [good.messages[0], { id: 1 }, good.messages[1]] });
+    expect(parseOutbox(kept)).toEqual(good);
+  });
+
+  it("keeps the words of a message whose files or start cannot be read, for the person", () => {
+    const kept = (fields: object) =>
+      parseOutbox(JSON.stringify({ messages: [{ ...message("1"), ...fields }, message("2")] }))
+        .messages;
+    const files = kept({ files: [{ id: 4 }] });
+    expect(files[0]).toMatchObject({ text: message("1").text, refused: expect.any(String) });
+    expect(files[0]?.files).toBeUndefined();
+    const start = kept({ start: { projectId: 4 } });
+    expect(start[0]).toMatchObject({ start: {}, refused: expect.any(String) });
+    expect(ids(files)).toEqual(["1", "2"]);
+    expect(ids(start)).toEqual(["1", "2"]);
+  });
 });

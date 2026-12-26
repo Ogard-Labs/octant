@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
-import type {
-  MobileAttachmentMode,
-  MobileAttachmentOffer,
-  MobileAttachmentSource,
-  MobileRemoteTransport,
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  holdMobileThreadAttachment,
+  type MobileAttachmentMode,
+  type MobileAttachmentOffer,
+  type MobileAttachmentSource,
+  type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../../copy";
-import { readUriBytes } from "./imageBytes";
+import { phoneFiles } from "../../outbox/phoneFiles";
+import type { FileToKeep } from "../../outbox/sealedFiles";
+import { WAITING_FILES_COPY } from "../../outbox/waitingFilesCopy";
+import { defaultAttachmentName, readUriBytes } from "./imageBytes";
 import {
   pendingAttachmentsReducer,
-  releasedPreviews,
+  releasedCopies,
   type PendingAttachment,
 } from "./pendingAttachments";
 import {
@@ -35,34 +39,44 @@ export {
   type StagedThreadAttachmentUpload,
 };
 
+const UPLOAD_AGAIN_MS = 5_000;
+
 /**
  * The attachments a phone has staged for a thread's next turn. Each one is
  * uploaded through the thread's own attachment route the moment it is picked,
  * so the host holds it under that thread's authority; the send carries only
- * the ids. They leave the composer when a send succeeds or the thread changes,
- * and a picked picture's copy on the phone goes with them.
+ * the ids. While the computer cannot be reached a picked file stays on the
+ * phone under the id it will have there, and goes up when the computer is
+ * back or waits with its message. They leave the composer when a send succeeds
+ * or the thread changes, and their copies on the phone go with them.
  */
 export function useThreadAttachments(
   mode: MobileAttachmentMode,
-  input: Pick<ThreadHookInput, "transport" | "target" | "guard" | "ui" | "gate">,
+  input: Pick<ThreadHookInput, "transport" | "target" | "guard" | "ui" | "gate" | "filesWait"> & {
+    /** Nothing goes up until the thread itself is read. */
+    readonly unread?: boolean;
+  },
 ) {
-  const { transport, target, guard, ui, gate } = input;
+  const { transport, target, guard, ui, gate, filesWait = false, unread = false } = input;
   const identity = target?.identity;
   const threadId = target?.threadId;
   const enabled = target?.mode === mode;
   const [pending, dispatch] = useReducer(pendingAttachmentsReducer, []);
   const drawn = useRef<ReadonlyArray<PendingAttachment>>([]);
   const left = useRef(false);
+  // Being sealed for a message that waits, so their copies are still needed.
+  const keeping = useRef(false);
 
   useEffect(() => {
-    for (const uri of releasedPreviews(drawn.current, pending)) discardPickedCopy(uri);
+    for (const uri of releasedCopies(drawn.current, pending)) discardPickedCopy(uri);
     drawn.current = pending;
   }, [pending]);
   useEffect(() => {
     left.current = false;
     return () => {
       left.current = true;
-      for (const uri of releasedPreviews(drawn.current, [])) discardPickedCopy(uri);
+      if (keeping.current) return;
+      for (const uri of releasedCopies(drawn.current, [])) discardPickedCopy(uri);
       drawn.current = [];
     };
   }, []);
@@ -71,12 +85,94 @@ export function useThreadAttachments(
     dispatch({ type: "thread-changed" });
   }, [identity]);
 
-  const attach = async (source: MobileAttachmentSource, offer: MobileAttachmentOffer) => {
-    if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
-      return;
+  // Goes up once the computer is back, under the id chosen when it was picked.
+  const next = pending.find((item) => item.onPhone === "waits");
+  const reached =
+    enabled && !unread && !filesWait && transport !== undefined && gate.allowProductMutations;
+  const [retry, setRetry] = useState(0);
+  const uiNow = useRef(ui);
+  uiNow.current = ui;
+  useEffect(() => {
+    if (!reached || transport === undefined || threadId === undefined || next === undefined) return;
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const send = async () => {
+      const read =
+        next.copy === undefined
+          ? ({ status: "unreadable" } as const)
+          : next.copy.uri === undefined
+            ? ({ status: "ok", bytes: next.copy.bytes } as const)
+            : await readUriBytes(next.copy.uri).catch(() => ({ status: "unreadable" }) as const);
+      if (!current) return;
+      const mediaType = next.mediaType ?? "";
+      const held =
+        read.status === "unreadable"
+          ? ({ status: "refused", message: MOBILE_COPY.attachFailed } as const)
+          : await holdMobileThreadAttachment(mode, {
+              transport,
+              threadId,
+              attachmentId: next.id,
+              displayName: next.displayName,
+              mediaType,
+              bytes: read.bytes,
+            });
+      if (!current) return;
+      if (held.status === "held") dispatch({ type: "arrived", id: next.id });
+      else if (held.status === "refused") {
+        dispatch({ type: "refused", id: next.id });
+        uiNow.current.setError(WAITING_FILES_COPY.heldRefused(next.displayName, held.message));
+      } else timer = setTimeout(() => setRetry((count) => count + 1), UPLOAD_AGAIN_MS);
+    };
+    void send();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [mode, next, reached, retry, threadId, transport]);
+
+  /** Holds a file on the phone, or says before it waits why it could not. */
+  const hold = (file: {
+    readonly displayName: string;
+    readonly mediaType: string;
+    readonly copy: FileToKeep;
+  }): boolean => {
+    const id = globalThis.crypto.randomUUID();
+    const displayName = file.displayName || defaultAttachmentName(file.mediaType, id);
+    const refused = phoneFiles.refusal(
+      { displayName, copy: file.copy },
+      pending.flatMap((item) => (item.copy === undefined ? [] : [item.copy])),
+    );
+    if (refused !== undefined) {
+      ui.setError(refused);
+      return false;
     }
+    ui.setError(undefined);
+    dispatch({
+      type: "uploaded",
+      attachment: {
+        id,
+        displayName,
+        mediaType: file.mediaType,
+        copy: file.copy,
+        onPhone: "waits",
+        ...(file.mediaType.startsWith("image/") && file.copy.uri !== undefined
+          ? { previewUri: file.copy.uri }
+          : {}),
+      },
+    });
+    return true;
+  };
+
+  const usable =
+    enabled &&
+    identity !== undefined &&
+    threadId !== undefined &&
+    (filesWait || (transport !== undefined && !unread));
+
+  const attach = async (source: MobileAttachmentSource, offer: MobileAttachmentOffer) => {
+    if (!usable || identity === undefined || threadId === undefined) return;
     if (!offer.sources.includes(source)) return;
-    if (!gate.allowProductMutations) {
+    if (!filesWait && !gate.allowProductMutations) {
       ui.setError(gate.message);
       return;
     }
@@ -104,6 +200,12 @@ export function useThreadAttachments(
       return;
     }
     if (picked.status !== "picked") return;
+    if (filesWait || transport === undefined) {
+      const { mediaType, uri } = picked;
+      if (!hold({ displayName: picked.fileName ?? "", mediaType, copy: { uri } }))
+        discardPickedCopy(uri);
+      return;
+    }
     const isPicture = picked.mediaType.startsWith("image/");
     let keepsCopy = false;
     await runMutation({
@@ -118,13 +220,14 @@ export function useThreadAttachments(
           ui.setError(MOBILE_COPY.attachFailed);
           return;
         }
-        keepsCopy = isPicture && !left.current;
+        keepsCopy = !left.current;
         dispatch({
           type: "uploaded",
           attachment: {
             ...uploaded,
             mediaType: picked.mediaType,
-            ...(keepsCopy ? { previewUri: picked.uri } : {}),
+            ...(keepsCopy ? { copy: { uri: picked.uri } } : {}),
+            ...(keepsCopy && isPicture ? { previewUri: picked.uri } : {}),
           },
         });
       },
@@ -166,11 +269,9 @@ export function useThreadAttachments(
 
   /** Pastes an image from the system clipboard on explicit user tap. */
   const pasteImage = async (offer: MobileAttachmentOffer) => {
-    if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
-      return;
-    }
+    if (!usable || identity === undefined || threadId === undefined) return;
     if (!offer.sources.includes("library")) return;
-    if (!gate.allowProductMutations) {
+    if (!filesWait && !gate.allowProductMutations) {
       ui.setError(gate.message);
       return;
     }
@@ -185,6 +286,10 @@ export function useThreadAttachments(
       return;
     }
     const image = pasted.value;
+    if (filesWait || transport === undefined) {
+      hold({ ...image, copy: { bytes: image.bytes } });
+      return;
+    }
     await runMutation({
       guard,
       identity,
@@ -200,7 +305,7 @@ export function useThreadAttachments(
       onDone: (uploaded) => {
         dispatch({
           type: "uploaded",
-          attachment: { ...uploaded, mediaType: image.mediaType },
+          attachment: { ...uploaded, mediaType: image.mediaType, copy: { bytes: image.bytes } },
         });
       },
     });
@@ -210,8 +315,25 @@ export function useThreadAttachments(
     dispatch({ type: "remove", id });
   }, []);
 
+  /** Runs while the files are sealed for a message that waits, and answers it. */
+  const whileKept = async (keep: () => Promise<boolean>): Promise<boolean> => {
+    keeping.current = true;
+    let kept = false;
+    try {
+      kept = await keep();
+      return kept;
+    } finally {
+      keeping.current = false;
+      if (left.current) {
+        for (const uri of releasedCopies(drawn.current, [])) discardPickedCopy(uri);
+        drawn.current = [];
+      } else if (kept) dispatch({ type: "sent" });
+    }
+  };
+
   return {
     pending,
+    whileKept,
     attach,
     pasteImage,
     attachStaged,

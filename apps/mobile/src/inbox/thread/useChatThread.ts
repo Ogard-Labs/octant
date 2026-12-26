@@ -130,7 +130,10 @@ export function useChatThread(
   const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments("chat", {
     ...input,
-    target: toolsOff || !liveView ? undefined : target,
+    target: toolsOff ? undefined : target,
+    // Until the Chat is read, whether it takes files is not known; what waits
+    // on the phone is checked when the computer is back.
+    unread: !liveView,
   });
   const pendingAttachments = attachments.pending;
   const [modelOptionId, setModelOptionIdState] = useState<string | undefined>();
@@ -535,6 +538,7 @@ export function useChatThread(
     receiveStagedAttachments: attachments.receiveStaged,
     removeAttachment: attachments.remove,
     attachmentsSent: attachments.sent,
+    whileFilesKept: attachments.whileKept,
     send,
     stop,
     retry,

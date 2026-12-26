@@ -28,6 +28,7 @@ import {
   listMobilePullRequests,
   loadMobileThreadTurnMetrics,
   mobileAttachmentOffer,
+  mobileModeAttachmentOffer,
   mobileThreadLevel,
   mobileThreadHasDoneMark,
   readMobileNextMessages,
@@ -220,6 +221,8 @@ import {
 } from "./NextThreadBar";
 import { useOutbox } from "../outbox/OutboxContext";
 import { WaitingMessages } from "../outbox/WaitingMessages";
+import { filesToWait, takeFilesBack } from "../outbox/composerFiles";
+import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { QueuedMessages } from "./thread/QueuedMessages";
 import { threadQueueActions } from "./thread/queuedMessageRows";
 import { settledThreadNoticeText, threadPullRequestStatus } from "./threadRowState";
@@ -469,6 +472,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [keepingFiles, setKeepingFiles] = useState(false);
   const [chatModelOpen, setChatModelOpen] = useState(false);
   const modelSearch = useRef<ModelSearch | undefined>(undefined);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -655,6 +659,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     guard,
     ui,
     gate: hostGate,
+    filesWait: unreachable && !offlineDemo && hostHealth !== "unauthorized",
     recent:
       !offlineDemo && !reopenRefused && selectedHost && recentViews
         ? { pairing: selectedHost, views: recentViews, unreachable }
@@ -1001,7 +1006,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const attachmentModel =
     (mode === "chat" ? selectedModel : undefined) ??
     (threadChoice === undefined ? undefined : modelOptionForThread(models.options, threadChoice));
-  const attachmentOffer = mobileAttachmentOffer(mode ?? "chat", attachmentModel);
+  // Its models may not have been read since the app opened; the computer says
+  // then whether this one takes the file.
+  const attachmentOffer =
+    attachmentModel === undefined && unreachable
+      ? mobileModeAttachmentOffer(mode ?? "chat")
+      : mobileAttachmentOffer(mode ?? "chat", attachmentModel);
   const threadAttachments = mode === "work" ? work : mode === "code" ? code : chat;
   const pendingAttachments = threadAttachments.pendingAttachments;
   const receiveStagedAttachments = threadAttachments.receiveStagedAttachments;
@@ -1043,12 +1053,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     typedScope,
   ]);
   const attachFrom = (source: MobileAttachmentSource) => {
-    if (offlineDemo || !composerAccess.editable) return;
+    if (offlineDemo || !(composerAccess.editable || unreached)) return;
     setAttachOpen(false);
     void threadAttachments.attach(source, attachmentOffer);
   };
   const pasteImageFromClipboard = () => {
-    if (offlineDemo || !composerAccess.editable) return;
+    if (offlineDemo || !(composerAccess.editable || unreached)) return;
     setAttachOpen(false);
     void threadAttachments.pasteImage(attachmentOffer);
   };
@@ -1133,13 +1143,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
     : heldByMove
       ? { editable: false, reason: moveAndShare.heldReason }
       : conversationComposerAccess(surfaces);
-  const attachProps =
-    !offlineDemo &&
-    composerAccess.editable &&
-    staleGate.allowProductMutations &&
-    attachmentOffer.sources.length > 0
-      ? { onPressAttach: () => setAttachOpen(true) }
-      : {};
   // Only a computer that cannot be reached right now is written to for later;
   // one that rejected this phone, or that the phone may only watch, is not.
   // Which of the two it is, is what that computer last said of this session.
@@ -1154,6 +1157,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     !offlineDemo &&
     lastAccess?.editable === true &&
     ["idle", "connecting", "stale", "unavailable"].includes(hostHealth);
+  const attachProps =
+    !offlineDemo &&
+    (unreached || (composerAccess.editable && staleGate.allowProductMutations)) &&
+    attachmentOffer.sources.length > 0
+      ? { onPressAttach: () => setAttachOpen(true) }
+      : {};
   // The computer still counts as reached, but has not said what this session
   // may do: it is being asked, or missed the last question. Nothing is allowed
   // until it answers. The words stay open where its last answer took them.
@@ -1178,7 +1187,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     unansweredId?: string,
     mentionPaths?: ReadonlyArray<string>,
     returns?: ReadonlyArray<SideChatDraftReturnReference>,
-  ): boolean => {
+  ): boolean | Promise<boolean> => {
     if (historyOnly || selected === undefined) return false;
     const keptMentions =
       (selected.mode === "work" || selected.mode === "code") &&
@@ -1186,7 +1195,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       mentionPaths.length > 0
         ? mentionPaths
         : undefined;
-    const refused = outbox.keep({
+    const message = {
       id: unansweredId ?? globalThis.crypto.randomUUID(),
       hostId: selected.hostId,
       mode: selected.mode,
@@ -1197,31 +1206,40 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ...(typedByPerson ? { typedByPerson: true } : {}),
       ...(keptMentions === undefined ? {} : { fileMentionPaths: keptMentions }),
       ...(returns === undefined ? {} : { sideChatReturns: returns }),
-    });
-    if (refused !== undefined && refused !== "") ui.setError(refused);
-    return refused === undefined;
+    };
+    const answer = (refused: string | undefined) => {
+      if (refused !== undefined && refused !== "") ui.setError(refused);
+      return refused === undefined;
+    };
+    if (pendingAttachments.length === 0) return answer(outbox.keep(message));
+    setKeepingFiles(true);
+    return threadAttachments
+      .whileFilesKept(() =>
+        outbox.keepWithFiles(message, filesToWait(pendingAttachments)).then(answer),
+      )
+      .finally(() => setKeepingFiles(false));
   };
-  // Files stay with the draft: they go through the computer as they are added.
   const sendLater = () => {
     const keepIt = () => {
       const typed = typedClaimFor(typedScope, prompt).typedByPerson === true;
-      if (
-        keepForLater(
-          prompt.trim(),
-          typed,
-          isUnanswered ? unanswered?.id : undefined,
-          fileMentionPaths,
-          sideChatReturns,
-        )
-      ) {
+      const settle = (kept: boolean) => {
+        if (!kept) return;
         drafts.noteUnanswered(draftKey, undefined);
         drafts.noteMayBeSent(draftKey, undefined);
         ui.setError(undefined);
         sentPrompt("");
-      }
+      };
+      const kept = keepForLater(
+        prompt.trim(),
+        typed,
+        isUnanswered ? unanswered?.id : undefined,
+        fileMentionPaths,
+        sideChatReturns,
+      );
+      if (typeof kept === "boolean") settle(kept);
+      else void kept.then(settle);
     };
-    if (pendingAttachments.length > 0) ui.setError(MOBILE_COPY.outboxNoFiles);
-    else if (isUnanswered) keepIt();
+    if (isUnanswered) keepIt();
     else unlessMayBeSent(keepIt);
   };
   // Words that a failed send may have delivered are not queued as new ones
@@ -1676,6 +1694,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     draftOpen &&
     !accessHeld &&
     !uploading &&
+    !keepingFiles &&
+    // One picked while the computer was away goes up first.
+    (unreached || !pendingAttachments.some((file) => file.onPhone !== undefined)) &&
     (unreached ||
       (!loading && (!turnLive || queues) && (mode !== "work" || work.thread !== undefined)));
   const appendToDraft = useCallback(
@@ -3595,6 +3616,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   <WaitingMessages
                     unsaved={outbox.unsaved}
                     messages={waiting}
+                    progress={outbox.progress}
                     onDelete={(message) => outbox.remove(message.id)}
                     onEdit={
                       draftOpen
@@ -3608,12 +3630,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
                               ui.setError(SIDE_CHAT_COPY.full);
                               return;
                             }
-                            outbox.remove(message.id);
-                            setPrompt((draft) =>
-                              draft.trim().length === 0
-                                ? message.text
-                                : `${message.text}\n\n${draft}`,
-                            );
+                            const words = (text: string) =>
+                              setPrompt((draft) =>
+                                draft.trim().length === 0 ? text : `${text}\n\n${draft}`,
+                              );
+                            if (message.files === undefined) {
+                              outbox.remove(message.id);
+                              words(message.text);
+                            } else
+                              void takeFilesBack(message, {
+                                outbox,
+                                receive: receiveStagedAttachments,
+                                say: ui.setError,
+                                words,
+                              });
                           }
                         : undefined
                     }
@@ -4067,6 +4097,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
             <ComposerAttachments
               attachments={pendingAttachments}
               onRemove={threadAttachments.removeAttachment}
+              reached={!unreached}
+              saving={keepingFiles}
               uploading={uploading}
             />
             {selected.mode === "code" && cleanedUpWorktree !== undefined ? (
@@ -4960,6 +4992,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           onClose={() => setAttachOpen(false)}
           onPasteImage={pasteImageFromClipboard}
           onSelect={attachFrom}
+          help={unreached ? WAITING_FILES_COPY.sheetHelp : undefined}
           sources={attachmentOffer.sources}
           visible={attachOpen}
         />

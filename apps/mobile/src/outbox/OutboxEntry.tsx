@@ -3,6 +3,7 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { space, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { waitingStartTitle } from "../inbox/waitingNewThread";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -63,6 +64,7 @@ export function OutboxEntry(props: {
         testID="mobile-outbox"
       >
         <OutboxMessages
+          onEditStart={() => showAt(undefined)}
           onOpenThread={(row) => {
             showAt(undefined);
             // Editing stays beside the thread's existing draft.
@@ -75,10 +77,13 @@ export function OutboxEntry(props: {
   );
 }
 
-function OutboxMessages(props: { readonly onOpenThread: (row: MobileInboxRow) => void }) {
+function OutboxMessages(props: {
+  readonly onOpenThread: (row: MobileInboxRow) => void;
+  readonly onEditStart: () => void;
+}) {
   const { hosts, health } = useMobileSession();
   const { rows, hostLabel, lastStanding } = useMobileThreads();
-  const { messages, remove, tryAgain, unsaved } = useOutbox();
+  const { editStart, messages, progress, remove, tryAgain, unsaved } = useOutbox();
   const { colors } = useTheme();
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: space.lg }}>
@@ -109,7 +114,12 @@ function OutboxMessages(props: { readonly onOpenThread: (row: MobileInboxRow) =>
           !row?.toolsOff &&
           session &&
           conversationComposerAccess(listMobileThreadSurfaces({ mode, session })).editable;
-        const canRetry = row && state === "ready" && writable;
+        // A thread not made yet has no row to open or to ask about.
+        const { start } = first;
+        const canRetry =
+          (row !== undefined || (start !== undefined && sameComputer)) &&
+          state === "ready" &&
+          writable;
         const issue = !sameComputer
           ? MOBILE_COPY.outboxOtherComputer
           : state === "unauthorized"
@@ -117,11 +127,17 @@ function OutboxMessages(props: { readonly onOpenThread: (row: MobileInboxRow) =>
             : state === "incompatible"
               ? "Update Octant on this computer to send messages."
               : session && !writable
-                ? "This phone can only read this thread."
+                ? start === undefined
+                  ? "This phone can only read this thread."
+                  : MOBILE_COPY.threadCreationWatchingOnly
                 : host?.keyId !== first.pairing.keyId
                   ? MOBILE_COPY.outboxPairedAgain
                   : undefined;
-        const title = row ? formatScreenshotSafeLabel(row.title) : "Thread unavailable";
+        const title = row
+          ? formatScreenshotSafeLabel(row.title)
+          : start === undefined
+            ? "Thread unavailable"
+            : formatScreenshotSafeLabel(waitingStartTitle(first));
         const computer = sameComputer
           ? formatScreenshotSafeLabel(hostLabel(hostId))
           : "Previous computer";
@@ -130,7 +146,7 @@ function OutboxMessages(props: { readonly onOpenThread: (row: MobileInboxRow) =>
             <ListRow
               label={title}
               accessibilityLabel={row ? `Open ${title} on ${computer}` : undefined}
-              detail={`${computer} · ${mode}`}
+              detail={start?.ownFolder === true ? computer : `${computer} · ${mode}`}
               last
               onPress={row ? () => props.onOpenThread(row) : undefined}
               testID={`mobile-outbox-open-${first.id}`}
@@ -142,6 +158,15 @@ function OutboxMessages(props: { readonly onOpenThread: (row: MobileInboxRow) =>
               preview
               messages={group}
               unsaved={false}
+              progress={progress}
+              onEdit={
+                start === undefined || !sameComputer
+                  ? undefined
+                  : (message) => {
+                      props.onEditStart();
+                      editStart(message);
+                    }
+              }
               onDelete={(message) => remove(message.id)}
               onTryAgain={canRetry ? tryAgain : undefined}
             />

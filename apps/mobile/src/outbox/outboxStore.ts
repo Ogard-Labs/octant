@@ -1,18 +1,36 @@
-import type { MobileRemoteTransport, MobileSendResult } from "@octant/client-runtime";
+import {
+  MOBILE_ATTACHMENT_MAX_BYTES,
+  type MobileAttachmentHold,
+  type MobileRemoteTransport,
+  type MobileSendResult,
+  type MobileWaitingThreadResult,
+} from "@octant/client-runtime";
+import { MOBILE_COPY } from "../copy";
+import { TURN_ATTACHMENT_LIMITS } from "../inbox/thread/uploadThreadAttachment";
 import {
   addWaiting,
   dropHostsNotIn,
   dueMessages,
   EMPTY_OUTBOX,
   markAttempted,
+  markFilesGone,
+  markNotTaken,
+  markOnComputer,
   markRefused,
+  markStarted,
+  MAX_WAITING_FILE_BYTES,
   parseOutbox,
   removeWaiting,
   tryAgain,
+  waitingFileBytes,
+  waitingFileIds,
   type Outbox,
   type Pairing,
+  type WaitingFile,
   type WaitingMessage,
 } from "./outbox";
+import type { FileToKeep, SealedFiles } from "./sealedFiles";
+import { WAITING_FILES_COPY } from "./waitingFilesCopy";
 
 /** A computer whose session is ready, and the pairing that made it so. */
 export interface OutboxTarget {
@@ -33,10 +51,54 @@ export interface OutboxPorts {
   /** Why a message is held for the person, in words. */
   readonly reasons: Readonly<Record<"tooOld" | "otherComputer" | "pairedAgain", string>>;
   readonly now: () => Date;
+  /** Where files and new threads may wait too. */
+  readonly files?: OutboxFilePorts;
+}
+
+export interface OutboxFilePorts {
+  readonly sealed: SealedFiles;
+  /** Puts one file on the computer under its own id. */
+  readonly upload: (input: {
+    readonly transport: MobileRemoteTransport;
+    readonly message: WaitingMessage;
+    readonly file: WaitingFile;
+    readonly bytes: Uint8Array;
+  }) => Promise<MobileAttachmentHold>;
+  /** Makes the thread the message is to start, or finds it made. */
+  readonly start: (input: {
+    readonly transport: MobileRemoteTransport;
+    readonly message: WaitingMessage;
+  }) => Promise<MobileWaitingThreadResult>;
+}
+
+/** A file as the composer has it, before it is sealed. */
+export interface FileToWait {
+  readonly id: string;
+  readonly displayName: string;
+  readonly mediaType: string;
+  /** Absent for one handed over already uploaded, of which the phone has no copy. */
+  readonly copy?: FileToKeep;
+  readonly onComputer?: boolean;
+}
+
+export interface TakenBack {
+  readonly message: WaitingMessage;
+  readonly files: ReadonlyArray<FileToWait>;
+  /** The files the phone could no longer open, by name. */
+  readonly gone: ReadonlyArray<string>;
+}
+
+/** What the store is doing for a message that is on its way. */
+export interface OutboxProgress {
+  readonly id: string;
+  readonly step:
+    | { readonly kind: "start" }
+    | { readonly kind: "file"; readonly at: number; readonly count: number };
 }
 
 export interface OutboxSnapshot {
   readonly outbox: Outbox;
+  readonly progress?: OutboxProgress | undefined;
   /** The last change could not be kept, so it is lost if the app closes. */
   readonly unsaved: boolean;
 }
@@ -63,6 +125,12 @@ export class OutboxStore {
   #attached = false;
   #pumping: number | undefined;
   #again = false;
+  // Messages being taken back, which do not leave the phone meanwhile.
+  readonly #editing = new Set<string>();
+  // Files being sealed for a message the list does not name yet.
+  readonly #sealing = new Set<string>();
+  // The files known to lie on the phone, until the list lets go of them.
+  readonly #kept = new Set<string>();
   #timer: ReturnType<typeof setTimeout> | undefined;
   readonly #listeners = new Set<() => void>();
 
@@ -105,6 +173,103 @@ export class OutboxStore {
     return result.status;
   }
 
+  /**
+   * Seals the message's files and then keeps it. The files come first, so the
+   * list never names one that is not there; a file that cannot be kept takes
+   * the others with it, and the answer says which and why.
+   */
+  async keepWithFiles(
+    message: WaitingMessage,
+    files: ReadonlyArray<FileToWait>,
+  ): Promise<{ readonly status: "added" } | { readonly status: "refused"; readonly why: string }> {
+    if (this.#snapshot.outbox.messages.some((held) => held.id === message.id))
+      return { status: "added" };
+    const ports = this.#ports.files;
+    const kept: WaitingFile[] = [];
+    const refuse = (why: string) => {
+      for (const file of kept) ports?.sealed.remove(file.id);
+      return { status: "refused", why } as const;
+    };
+    // Refused for its words before anything is sealed.
+    const words = addWaiting(this.#snapshot.outbox, message).status;
+    if (words !== "added") return refuse(MOBILE_COPY.outboxRefusal[words]);
+    const limit = TURN_ATTACHMENT_LIMITS[message.mode];
+    if (files.length > limit) return refuse(WAITING_FILES_COPY.tooMany(limit));
+    for (const file of files) this.#sealing.add(file.id);
+    try {
+      for (const { copy, ...file } of files) {
+        if (copy === undefined || ports === undefined) {
+          if (file.onComputer !== true) return refuse(WAITING_FILES_COPY.noCopy(file.displayName));
+          kept.push({ ...file, byteLength: 0 });
+          continue;
+        }
+        const taken =
+          waitingFileBytes(this.#snapshot.outbox) +
+          waitingFileBytes({ messages: [{ ...message, files: kept }] });
+        const size = ports.sealed.size(copy);
+        if (
+          size !== undefined &&
+          size <= MOBILE_ATTACHMENT_MAX_BYTES &&
+          taken + size > MAX_WAITING_FILE_BYTES
+        )
+          return refuse(WAITING_FILES_COPY.phoneFull(file.displayName));
+        const result = await ports.sealed.keep(file.id, copy, MOBILE_ATTACHMENT_MAX_BYTES);
+        if (result.status !== "kept") return refuse(whyNotKept(result.status, file.displayName));
+        kept.push({ ...file, key: result.key, byteLength: result.byteLength });
+      }
+      const added = addWaiting(this.#snapshot.outbox, {
+        ...message,
+        ...(kept.length === 0 ? {} : { files: kept }),
+      });
+      if (added.status !== "added") return refuse(MOBILE_COPY.outboxRefusal[added.status]);
+      for (const file of kept) if (file.key !== undefined) this.#kept.add(file.id);
+      await this.#change(() => added.outbox);
+      void this.#pump();
+      return { status: "added" };
+    } finally {
+      for (const file of files) this.#sealing.delete(file.id);
+    }
+  }
+
+  /**
+   * Takes a message off the list to be changed, with its files as opened
+   * copies and the names of those that are gone. It does not leave the phone
+   * meanwhile; one that has already is not taken back.
+   */
+  async takeBack(id: string): Promise<TakenBack | undefined> {
+    const held = () => {
+      const message = this.#snapshot.outbox.messages.find((entry) => entry.id === id);
+      return message?.attempted === true ? undefined : message;
+    };
+    const message = held();
+    if (message === undefined || this.#editing.has(id)) return undefined;
+    this.#editing.add(id);
+    const files: FileToWait[] = [];
+    const gone: string[] = [];
+    try {
+      for (const { key, byteLength, ...file } of message.files ?? []) {
+        const uri =
+          key === undefined
+            ? undefined
+            : await this.#ports.files?.sealed.copyOut({ ...file, key, byteLength });
+        if (uri !== undefined) files.push({ ...file, copy: { uri } });
+        else if (key === undefined && file.onComputer === true) files.push(file);
+        else gone.push(file.displayName);
+      }
+      const now = held();
+      if (now === undefined) {
+        for (const { copy } of files)
+          if (copy?.uri !== undefined) this.#ports.files?.sealed.discardCopy(copy.uri);
+        return undefined;
+      }
+      await this.#change((outbox) => removeWaiting(outbox, id));
+      return { message: now, files, gone };
+    } finally {
+      this.#editing.delete(id);
+      void this.#pump();
+    }
+  }
+
   remove(id: string): void {
     void this.#change((outbox) => removeWaiting(outbox, id)).then(() => this.#pump());
   }
@@ -141,10 +306,21 @@ export class OutboxStore {
     try {
       await this.#ports.keep(outbox.messages.length === 0 ? undefined : JSON.stringify(outbox));
       if (this.#snapshot.unsaved) this.#publish({ ...this.#snapshot, unsaved: false });
+      this.#letGoOfFiles();
       return true;
     } catch {
       if (!this.#snapshot.unsaved) this.#publish({ ...this.#snapshot, unsaved: true });
       return false;
+    }
+  }
+
+  /** Only once the list no longer names them where it is kept. */
+  #letGoOfFiles(): void {
+    const named = waitingFileIds(this.#snapshot.outbox);
+    for (const id of this.#kept) {
+      if (named.has(id)) continue;
+      this.#kept.delete(id);
+      this.#ports.files?.sealed.remove(id);
     }
   }
 
@@ -157,7 +333,11 @@ export class OutboxStore {
     try {
       const kept = parseOutbox(await this.#ports.load());
       this.#loaded = true;
+      for (const id of waitingFileIds(kept)) this.#kept.add(id);
       await this.#change((outbox) => ({ messages: [...kept.messages, ...outbox.messages] }));
+      this.#ports.files?.sealed.sweep(
+        new Set([...waitingFileIds(this.#snapshot.outbox), ...this.#sealing]),
+      );
       void this.#pump();
     } catch {
       // Not read is not empty: it is read again, and not written over.
@@ -192,31 +372,8 @@ export class OutboxStore {
         const next = this.#next(tried);
         if (next === undefined) return;
         tried.add(next.message.id);
-        // Marked and kept before it leaves: a message on its way, or one a crash
-        // cut off, is not offered for editing into a second one.
-        const marked = await this.#change((outbox) => markAttempted(outbox, next.message.id));
-        const stillWanted = () =>
-          this.#generation === generation &&
-          !next.target.toolsOff?.(next.message) &&
-          this.#snapshot.outbox.messages.some((entry) => entry.id === next.message.id);
-        if (!stillWanted()) {
-          if (this.#generation !== generation) return;
-          continue;
-        }
-        const result = marked
-          ? await this.#ports
-              .send({ transport: next.target.transport, message: next.message, stillWanted })
-              .catch((): MobileSendResult => ({ status: "unreachable" }))
-          : ({ status: "unreachable" } as const);
-        // What the computer said is true however long the app was away.
-        if (result.status === "queued") {
-          await this.#change((outbox) => removeWaiting(outbox, next.message.id));
-          this.#onSent();
-        } else if (result.status === "refused") {
-          await this.#change((outbox) => markRefused(outbox, next.message.id, result.message));
-        } else if (result.status === "unreachable") {
-          unreached = true;
-        }
+        const result = await this.#send(next, generation);
+        if (result === "unreachable") unreached = true;
         if (this.#generation !== generation) return;
       }
     } finally {
@@ -228,6 +385,125 @@ export class OutboxStore {
     }
   }
 
+  /** Takes one message as far as its computer lets it go. */
+  async #send(
+    next: { readonly target: OutboxTarget; readonly message: WaitingMessage },
+    generation: number,
+  ): Promise<"settled" | "unreachable"> {
+    const { id } = next.message;
+    const now = () => this.#snapshot.outbox.messages.find((entry) => entry.id === id);
+    const stillWanted = () => {
+      const message = now();
+      return (
+        this.#generation === generation &&
+        message !== undefined &&
+        !this.#editing.has(id) &&
+        !next.target.toolsOff?.(message)
+      );
+    };
+    // One that may have arrived is asked about before its files go up again.
+    if (next.message.attempted !== true) {
+      const ready = await this.#prepare(next.target, id, stillWanted);
+      if (ready !== "ready") return ready;
+    }
+    for (let again = false; ; again = true) {
+      if (!stillWanted()) return "settled";
+      // Marked and kept before it leaves: a message on its way, or one a crash
+      // cut off, is not offered for editing into a second one.
+      const marked = await this.#change((outbox) => markAttempted(outbox, id));
+      const message = now();
+      if (message === undefined || !stillWanted()) return "settled";
+      const result = marked
+        ? await this.#ports
+            .send({ transport: next.target.transport, message, stillWanted })
+            .catch((): MobileSendResult => ({ status: "unreachable" }))
+        : ({ status: "unreachable" } as const);
+      // What the computer said is true however long the app was away.
+      if (result.status === "queued") {
+        await this.#change((outbox) => removeWaiting(outbox, id));
+        this.#onSent();
+        return "settled";
+      }
+      if (result.status === "withdrawn") return "settled";
+      if (result.status === "unreachable") return "unreachable";
+      const filesGone = result.reason === "content-unavailable" && message.files !== undefined;
+      if (filesGone) {
+        // It did not take the message, and lost the files with a restart.
+        await this.#change((outbox) => markNotTaken(markFilesGone(outbox, id), id));
+        if (!again && message.files.some((file) => file.key !== undefined)) {
+          const ready = await this.#prepare(next.target, id, stillWanted);
+          if (ready !== "ready") return ready;
+          continue;
+        }
+      }
+      await this.#change((outbox) => markRefused(outbox, id, result.message));
+      return "settled";
+    }
+  }
+
+  /**
+   * Makes the thread and puts the files on the computer. Every step is kept as
+   * it is done and asks under the ids chosen when the message was written, so
+   * one that is cut off goes on from there and none is done twice.
+   */
+  async #prepare(
+    target: OutboxTarget,
+    id: string,
+    stillWanted: () => boolean,
+  ): Promise<"ready" | "settled" | "unreachable"> {
+    const ports = this.#ports.files;
+    const now = () => this.#snapshot.outbox.messages.find((entry) => entry.id === id);
+    const first = now();
+    if (first === undefined || !stillWanted()) return "settled";
+    if (ports === undefined || (first.start === undefined && first.files === undefined))
+      return "ready";
+    const { transport } = target;
+    const refuse = async (why: string) => {
+      await this.#change((outbox) => markRefused(outbox, id, why));
+      return "settled" as const;
+    };
+    try {
+      if (first.start !== undefined) {
+        this.#show({ id, step: { kind: "start" } });
+        const made = await ports
+          .start({ transport, message: first })
+          .catch(() => ({ status: "unreachable" }) as const);
+        if (made.status === "unreachable") return "unreachable";
+        if (made.status === "refused") return await refuse(made.message);
+        await this.#change((outbox) => markStarted(outbox, id, made.mode));
+        this.#onSent();
+      }
+      const count = first.files?.length ?? 0;
+      for (const [index, { id: fileId }] of (first.files ?? []).entries()) {
+        const message = now();
+        const file = message?.files?.find((entry) => entry.id === fileId);
+        if (message === undefined || !stillWanted()) return "settled";
+        if (file === undefined || file.onComputer === true) continue;
+        this.#show({ id, step: { kind: "file", at: index + 1, count } });
+        const { key } = file;
+        const bytes = key === undefined ? undefined : await ports.sealed.open({ ...file, key });
+        if (bytes === undefined) return await refuse(WAITING_FILES_COPY.lost(file.displayName));
+        if (!stillWanted()) return "settled";
+        const held = await ports
+          .upload({ transport, message, file, bytes })
+          .catch(() => ({ status: "unreachable" }) as const);
+        if (held.status === "unreachable") return "unreachable";
+        if (held.status === "refused")
+          return await refuse(WAITING_FILES_COPY.fileRefused(file.displayName, held.message));
+        // An unclear answer is settled by the message, which names the file.
+        if (held.status === "held")
+          await this.#change((outbox) => markOnComputer(outbox, id, fileId));
+      }
+      return stillWanted() ? "ready" : "settled";
+    } finally {
+      this.#show(undefined);
+    }
+  }
+
+  #show(progress: OutboxProgress | undefined): void {
+    if (progress !== this.#snapshot.progress) this.#publish({ ...this.#snapshot, progress });
+  }
+
   #next(
     tried: ReadonlySet<string>,
   ): { readonly target: OutboxTarget; readonly message: WaitingMessage } | undefined {
@@ -235,9 +511,22 @@ export class OutboxStore {
       const { held, send } = dueMessages(this.#snapshot.outbox, target, this.#ports.now());
       for (const { message, why } of held)
         void this.#change((outbox) => markRefused(outbox, message.id, this.#ports.reasons[why]));
-      const message = send.find((entry) => !tried.has(entry.id) && !target.toolsOff?.(entry));
+      const message = send.find(
+        (entry) =>
+          !tried.has(entry.id) && !this.#editing.has(entry.id) && !target.toolsOff?.(entry),
+      );
       if (message !== undefined) return { target, message };
     }
     return undefined;
   }
+}
+
+function whyNotKept(
+  status: "empty" | "too-large" | "unreadable" | "no-room",
+  name: string,
+): string {
+  if (status === "no-room") return WAITING_FILES_COPY.noRoom;
+  if (status === "empty") return WAITING_FILES_COPY.empty(name);
+  if (status === "too-large") return WAITING_FILES_COPY.tooLarge(name);
+  return WAITING_FILES_COPY.unreadable(name);
 }

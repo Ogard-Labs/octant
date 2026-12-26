@@ -135,6 +135,7 @@ const {
 vi.mock("../outbox/OutboxContext", () => ({
   OutboxProvider: (props: { readonly children: unknown }) => props.children,
   useOutbox: () => ({ waitingFor: () => [] }),
+  useOutboxIfAny: () => undefined,
 }));
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),

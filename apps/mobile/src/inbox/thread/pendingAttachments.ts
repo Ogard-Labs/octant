@@ -1,4 +1,5 @@
 import type { MobileModelOption } from "@octant/client-runtime";
+import type { FileToKeep } from "../../outbox/sealedFiles";
 
 export interface PendingAttachment {
   readonly id: string;
@@ -7,11 +8,21 @@ export interface PendingAttachment {
   readonly mediaType?: string;
   /** The phone's own copy of a picked picture, kept only while it waits here. */
   readonly previewUri?: string;
+  /** What it can be uploaded or sealed from, kept only while it waits here. */
+  readonly copy?: FileToKeep;
+  /**
+   * Picked while the computer could not be reached, so it is not there yet:
+   * it goes up when the computer is back. Refused, it waits to be removed.
+   */
+  readonly onPhone?: "waits" | "refused";
 }
 
 export type PendingAttachmentEvent =
   | { readonly type: "uploaded"; readonly attachment: PendingAttachment }
   | { readonly type: "staged"; readonly attachments: ReadonlyArray<PendingAttachment> }
+  /** The computer holds one that waited on the phone, or would not take it. */
+  | { readonly type: "arrived"; readonly id: string }
+  | { readonly type: "refused"; readonly id: string }
   | { readonly type: "remove"; readonly id: string }
   | { readonly type: "sent" }
   | { readonly type: "thread-changed" };
@@ -33,6 +44,14 @@ export function pendingAttachmentsReducer(
     const added = event.attachments.filter((item) => !seen.has(item.id));
     return added.length === 0 ? current : [...current, ...added];
   }
+  if (event.type === "arrived" || event.type === "refused") {
+    return current.map((item) => {
+      if (item.id !== event.id || item.onPhone === undefined) return item;
+      if (event.type === "refused") return { ...item, onPhone: "refused" };
+      const { onPhone: _onPhone, ...rest } = item;
+      return rest;
+    });
+  }
   if (event.type === "remove") {
     const next = current.filter((item) => item.id !== event.id);
     return next.length === current.length ? current : next;
@@ -40,15 +59,18 @@ export function pendingAttachmentsReducer(
   return current.length === 0 ? current : [];
 }
 
-/** The picture copies that no longer belong to a waiting attachment. */
-export function releasedPreviews(
+const copyOf = (item: PendingAttachment): string | undefined => item.copy?.uri ?? item.previewUri;
+
+/** The copies on the phone that no longer belong to a waiting attachment. */
+export function releasedCopies(
   before: ReadonlyArray<PendingAttachment>,
   after: ReadonlyArray<PendingAttachment>,
 ): ReadonlyArray<string> {
-  const kept = new Set(after.map((item) => item.previewUri));
-  return before.flatMap((item) =>
-    item.previewUri === undefined || kept.has(item.previewUri) ? [] : [item.previewUri],
-  );
+  const kept = new Set(after.map(copyOf));
+  return before.flatMap((item) => {
+    const uri = copyOf(item);
+    return uri === undefined || kept.has(uri) ? [] : [uri];
+  });
 }
 
 export function modelOptionForThread(

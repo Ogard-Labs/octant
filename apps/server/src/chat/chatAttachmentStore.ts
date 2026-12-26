@@ -144,6 +144,23 @@ export class ChatAttachmentStore {
     };
   }
 
+  /** Whether the finalized attachment under this id holds exactly these bytes. */
+  async holdsSame(input: {
+    readonly chatThreadId: ChatThreadId;
+    readonly chatAttachmentId: ChatAttachmentId;
+    readonly displayName: string;
+    readonly bytes: Uint8Array;
+  }): Promise<boolean> {
+    return (
+      (await this.#store.finalizedRepeat({
+        scopeId: String(input.chatThreadId),
+        attachmentId: String(input.chatAttachmentId),
+        displayName: input.displayName,
+        bytes: input.bytes,
+      })) !== undefined
+    );
+  }
+
   read(finalized: ChatAttachmentFinalized): Promise<Uint8Array> {
     return this.#store.read({
       scopeId: String(finalized.chatThreadId),

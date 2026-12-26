@@ -44,6 +44,8 @@ export interface ThreadHookInput {
   readonly guard: SelectedThreadGuard;
   readonly ui: ThreadUi;
   readonly gate: MutationGate;
+  /** The computer cannot be reached, so files picked now wait on the phone. */
+  readonly filesWait?: boolean;
   readonly prompt: string;
   /** Relative `@file` paths picked in the composer for Work/Code turns. */
   readonly fileMentionPaths?: ReadonlyArray<string>;

@@ -7,6 +7,8 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
+import { phoneFiles } from "../outbox/phoneFiles";
+import type { FileToKeep } from "../outbox/sealedFiles";
 import { readUriBytes } from "./thread/imageBytes";
 import { discardPickedCopy, pasteClipboardImage, pickAttachment } from "./thread/pickAttachment";
 import {
@@ -36,8 +38,10 @@ export function useNewThreadAttachments(input: {
   readonly mode: MobileAttachmentMode;
   readonly offer: MobileAttachmentOffer;
   readonly onError: (message: string) => void;
+  /** The message will wait on the phone, which has limits of its own. */
+  readonly waits?: boolean;
 }) {
-  const { mode, offer, onError } = input;
+  const { mode, offer, onError, waits = false } = input;
   const [held, setHeld] = useState<ReadonlyArray<HeldAttachment>>([]);
   const latest = useRef(held);
   latest.current = held;
@@ -67,6 +71,19 @@ export function useNewThreadAttachments(input: {
     return true;
   };
 
+  /** Said as the file is chosen, not once the message is written. */
+  const cannotWait = (displayName: string, copy: FileToKeep): boolean => {
+    if (!waits) return false;
+    const why = phoneFiles.refusal(
+      { displayName, copy },
+      latest.current.flatMap(({ bytes, uri }): ReadonlyArray<FileToKeep> =>
+        bytes !== undefined ? [{ bytes }] : uri === undefined ? [] : [{ uri }],
+      ),
+    );
+    if (why !== undefined) onError(why);
+    return why !== undefined;
+  };
+
   const pick = async (source: MobileAttachmentSource) => {
     if (!offer.sources.includes(source) || full()) return;
     let picked;
@@ -90,6 +107,10 @@ export function useNewThreadAttachments(input: {
     }
     if (picked.status !== "picked") return;
     const id = globalThis.crypto.randomUUID();
+    if (cannotWait(picked.fileName ?? MOBILE_COPY.attachUnnamed, { uri: picked.uri })) {
+      discardPickedCopy(picked.uri);
+      return;
+    }
     setHeld((current) => [
       ...current,
       {
@@ -108,6 +129,7 @@ export function useNewThreadAttachments(input: {
       onError(MOBILE_COPY.attachClipboardEmpty);
       return;
     }
+    if (cannotWait(image.displayName, { bytes: image.bytes })) return;
     setHeld((current) => [
       ...current,
       {

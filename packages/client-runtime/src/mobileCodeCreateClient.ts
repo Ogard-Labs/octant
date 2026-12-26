@@ -375,53 +375,46 @@ function issueContextFields(input: {
   return input.issue === undefined || input.project.onServer === true ? {} : input.issue;
 }
 
-/**
- * Create a project-backed, approval-gated Code thread and launch its first
- * provider turn. Mobile never inherits remembered Full access implicitly.
- */
-export async function createMobileCodeFromPrompt(input: {
-  /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
-  readonly typedByPerson?: true;
-  readonly transport: MobileRemoteTransport;
-  readonly prompt: string;
-  readonly project: MobileCodeProjectOption;
-  readonly providerInstanceId: string;
-  readonly modelId: string;
-  readonly modelOptionValues?: ProviderModelOptionValues;
-  readonly threadId?: string;
-  readonly retry?: MobileCodeCreationRetry;
-  /** Where this thread starts, when the person chose; absent follows the Project's habit. */
-  readonly workspace?: CodeNewThreadWorkspace;
-  /** Optional terminal session handoff (local Projects only). */
-  readonly terminalSession?: TerminalSessionImportRequest;
-  /** The issue this thread starts from; the host reads it again itself. */
-  readonly issue?: MobileThreadIssue;
-  /** When true, marks the new Code thread as a coordinator before its first turn. */
-  readonly coordinator?: boolean;
-  /** Optional branch review. Returning undefined cancels before thread creation. */
-  readonly reviewCheckout?: (
-    proposal: MobileCodeCheckoutProposal,
-  ) => Promise<MobileCodeCheckoutFields | undefined>;
-  readonly uuid?: () => string;
-  /**
-   * Told as soon as the host has made the thread, before its first turn: a
-   * turn that then fails to start still leaves a thread the caller can name.
-   */
-  readonly onCreated?: (row: MobileInboxRow) => void;
-  /** Upload under the confirmed thread's authority only when a first turn is still needed. */
-  readonly attach?: (threadId: string) => Promise<ReadonlyArray<string>>;
-}): Promise<MobileInboxRow> {
-  const prompt = input.prompt.trim();
+function requireCodePrompt(text: string): string {
+  const prompt = text.trim();
   if (prompt.length === 0) {
     throw new MobileInboxFailure("unavailable", "Describe the Code task before starting it.");
   }
   if (new TextEncoder().encode(prompt).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
     throw new MobileInboxFailure("rejected", "Code prompts must be at most 64 KiB.");
   }
-  const uuid = input.uuid ?? (() => globalThis.crypto.randomUUID());
-  const threadId = input.retry?.threadId ?? input.threadId ?? uuid();
-  const operationId = input.retry?.operationId ?? uuid();
-  const sessionId = input.retry?.sessionId ?? uuid();
+  return prompt;
+}
+
+type MobileCodeThreadInput = Pick<
+  Parameters<typeof createMobileCodeFromPrompt>[0],
+  | "transport"
+  | "prompt"
+  | "project"
+  | "providerInstanceId"
+  | "modelId"
+  | "modelOptionValues"
+  | "retry"
+  | "workspace"
+  | "terminalSession"
+  | "issue"
+  | "reviewCheckout"
+>;
+
+/** The thread and its checkout, made on the host or found there under the same id. */
+async function openCodeThread(
+  input: MobileCodeThreadInput & {
+    readonly ids: {
+      readonly threadId: string;
+      readonly operationId: string;
+      readonly sessionId: string;
+    };
+    /** An earlier attempt may have made it, so the host is asked before anything is. */
+    readonly mayExist?: boolean;
+  },
+): Promise<{ readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity }> {
+  const prompt = input.prompt.trim();
+  const { operationId, sessionId, threadId } = input.ids;
   const settingsRead = await fetchMobileCodeSettings(input.transport);
   const settings = await requireJson(
     settingsRead.response,
@@ -431,9 +424,9 @@ export async function createMobileCodeFromPrompt(input: {
   let thread: CodeThread | undefined;
   let checkout: CodeCheckoutIdentity | undefined;
   const existing =
-    input.retry === undefined
+    input.retry === undefined && input.mayExist !== true
       ? undefined
-      : await findCodeThreadForRetry(input.transport, input.retry.threadId);
+      : await findCodeThreadForRetry(input.transport, threadId);
   if (existing !== undefined) {
     if (
       String(existing.thread.projectId) !== input.project.projectId ||
@@ -616,6 +609,69 @@ export async function createMobileCodeFromPrompt(input: {
   ) {
     throw new MobileInboxFailure("rejected", "The host returned a different thread or checkout.");
   }
+  return { thread, checkout };
+}
+
+/**
+ * Make a Code thread under an id the phone chose, without a turn. Asked again
+ * under that id it answers the thread already there, so it is made once.
+ */
+export async function openMobileCodeThread(
+  input: MobileCodeThreadInput & { readonly threadId: string },
+): Promise<MobileInboxRow> {
+  requireCodePrompt(input.prompt);
+  const { thread } = await openCodeThread({
+    ...input,
+    ids: { threadId: input.threadId, operationId: input.threadId, sessionId: input.threadId },
+    mayExist: true,
+  });
+  return codeRow(input.transport.hostId, thread);
+}
+
+/**
+ * Create a project-backed, approval-gated Code thread and launch its first
+ * provider turn. Mobile never inherits remembered Full access implicitly.
+ */
+export async function createMobileCodeFromPrompt(input: {
+  /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
+  readonly typedByPerson?: true;
+  readonly transport: MobileRemoteTransport;
+  readonly prompt: string;
+  readonly project: MobileCodeProjectOption;
+  readonly providerInstanceId: string;
+  readonly modelId: string;
+  readonly modelOptionValues?: ProviderModelOptionValues;
+  readonly threadId?: string;
+  readonly retry?: MobileCodeCreationRetry;
+  /** Where this thread starts, when the person chose; absent follows the Project's habit. */
+  readonly workspace?: CodeNewThreadWorkspace;
+  /** Optional terminal session handoff (local Projects only). */
+  readonly terminalSession?: TerminalSessionImportRequest;
+  /** The issue this thread starts from; the host reads it again itself. */
+  readonly issue?: MobileThreadIssue;
+  /** When true, marks the new Code thread as a coordinator before its first turn. */
+  readonly coordinator?: boolean;
+  /** Optional branch review. Returning undefined cancels before thread creation. */
+  readonly reviewCheckout?: (
+    proposal: MobileCodeCheckoutProposal,
+  ) => Promise<MobileCodeCheckoutFields | undefined>;
+  readonly uuid?: () => string;
+  /**
+   * Told as soon as the host has made the thread, before its first turn: a
+   * turn that then fails to start still leaves a thread the caller can name.
+   */
+  readonly onCreated?: (row: MobileInboxRow) => void;
+  /** Upload under the confirmed thread's authority only when a first turn is still needed. */
+  readonly attach?: (threadId: string) => Promise<ReadonlyArray<string>>;
+}): Promise<MobileInboxRow> {
+  const prompt = requireCodePrompt(input.prompt);
+  const uuid = input.uuid ?? (() => globalThis.crypto.randomUUID());
+  const threadId = input.retry?.threadId ?? input.threadId ?? uuid();
+  const operationId = input.retry?.operationId ?? uuid();
+  const sessionId = input.retry?.sessionId ?? uuid();
+  const opened = await openCodeThread({ ...input, ids: { threadId, operationId, sessionId } });
+  const { checkout } = opened;
+  let { thread } = opened;
   const retry = {
     threadId: String(thread.id),
     deliveryTarget: thread.deliveryTarget,

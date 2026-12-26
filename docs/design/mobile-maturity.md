@@ -636,14 +636,17 @@ These rules hold for every phase and are not reopened by any slice:
 - Revoking a device on the host ends its sessions, streams, and notifications
   together. Disconnected or stale hosts present read-only, and the phone holds
   nothing to do later, including through a notification path, with two
-  exceptions: words (maintainer decision, 2026-11-25), and pages kept to read
-  (maintainer decision, 2026-12-13). Neither carries authority.
+  exceptions: messages the person wrote, with their files, and the new threads
+  they start (maintainer decision, 2026-11-25; maintainer request, 2026-12-26),
+  and pages kept to read (maintainer decision, 2026-12-13). Neither carries
+  authority.
 - **A message may wait on the phone.** A plain follow-up to an existing thread,
   written while its computer cannot be reached, waits on the phone and is sent
   when the computer's session is ready, the app is unlocked and in front
   (`apps/mobile/src/outbox/`). Never an approval, an answer, a stop, a merge, a
-  setting, a row action, a file or a new thread, and never from a pairing that
-  may only watch, a session the computer rejected, or the demo. It goes through
+  setting or a row action, and never from a pairing that may only watch or a
+  session the computer rejected. The demo keeps its own samples in memory and
+  sends them nowhere. It goes through
   the thread's queue on the computer under one id for every attempt; the
   computer keeps the ids it accepted, so it takes the message once even when an
   answer was lost. The computer decides when it arrives, and a refusal brings
@@ -656,6 +659,37 @@ These rules hold for every phase and are not reopened by any slice:
   another computer under the same id never gets it, and a new pairing with the
   same computer waits for the person. Nothing is sent before it is kept as sent,
   and nothing the person deleted leaves the phone afterwards.
+- **Files wait with their message** (maintainer request, 2026-12-26). Each is
+  sealed in a file of its own, in 1 MiB pieces under a key of its own that only
+  the sealed list holds (`apps/mobile/src/outbox/sealedFiles.ts`), so the list
+  carries names and never bytes, and one file at a time is in memory.
+  - The computer's limits hold and are said while files are chosen: 10 MiB each
+    and 20 in a message. Everything waiting together holds at most 200 MiB,
+    which is one fullest message, and 64 MiB of the phone stays free.
+  - A file is kept before the list names it and deleted after the list no
+    longer does. One that no message names is deleted when the list is read.
+    Deleting the message, removing its computer or a list that cannot be opened
+    deletes its files.
+  - Once the computer is back, each file goes up under the id chosen when the
+    message was written, and only then does the message enter the thread's
+    queue. The computer answers the same bytes under the same id with the
+    upload it already has, so a lost answer makes no second file or message.
+  - A file the computer refuses, or one the phone lost, brings the message back
+    with the reason and the other files still there. Edit opens the files into
+    the composer and takes the message off the list only once they are.
+  - One entry that cannot be read is left out; the rest of the list stays.
+- **A new thread may wait** (maintainer request, 2026-12-26). While the chosen
+  computer cannot be reached, Send on New thread keeps the thread with its
+  first message and files, for Chat, Work, Code and a folder of its own, with
+  the Project, model, options and workspace the page held
+  (`apps/mobile/src/inbox/waitingNewThread.ts`). The thread's id is chosen then
+  and the computer makes it once for that id, so a retry finds the thread it
+  already made. It waits only on the standing that computer last gave this
+  phone, and the computer decides again when it arrives: a Project it no longer
+  has brings the thread back with that reason. What only the computer can
+  answer while the person is on the page does not wait, and the page says so:
+  a terminal session, a coordinator, a checked or linked branch, a to-do, and a
+  first send that was never answered. Edit reopens New thread under new ids.
 - **Outbox.** Inbox and unfiltered Activity expose the same phone-wide
   queue while nonempty. Group by computer, mode and thread, with waiting,
   held, refused and unconfirmed messages distinguished from unsaved changes.
@@ -673,15 +707,14 @@ These rules hold for every phase and are not reopened by any slice:
   was read is not kept, so a snooze set during a turn still running holds until
   its wake time. A restored row can regain its unread dot from the local
   cursor. Keep it out of Finished and Settle all until the computer reports
-  its current state. The kept session only lets a message wait. The computer
-  checks the session again when the message arrives. New threads are not
-  started offline.
+  its current state. The kept session only lets a message or a new thread wait.
+  The computer checks the session again when it arrives.
 - **Unsent drafts outlive a restart** (maintainer decision, 2026-12-13). The
   words in a thread's composer, with their file mentions, and the New thread
   message with its mode, one per computer, are sealed under a key of their own
   in the phone's secure storage (`apps/mobile/src/inbox/keptDrafts.ts`). They
   are written about a second after the last change and when the app leaves the
-  front. Staged attachments are not kept. The words a send left without a clear
+  front. Staged attachments are not kept until Send keeps the message. The words a send left without a clear
   answer are kept with the draft, so a Send after a restart is still taken
   once. The phone keeps at most 100 drafts of up to 32 KB each, the most
   recently changed first; a longer one stays only while the app runs. Each
@@ -1909,7 +1942,8 @@ submission keep their own gates; submission remains a separate maintainer action
   accessible names or limiting font scaling. A thread's transcript scrolls
   above its sibling composer, so the beginning and end of a long reply remain
   reachable without shrinking its text. Device recording,
-  attachments, pairing, owner recovery and native settings are unavailable.
+  attachments, pairing, owner recovery and native settings are unavailable. The
+  Outbox holds a sample thread and message with their files.
   Appearance and the phone's other local choices work and are forgotten with
   the demo; choosing a photo and following a computer's colours are not offered.
   Leave demo returns to the entry choice and discards the sample workspace;
@@ -1962,6 +1996,7 @@ its T2, T7, and T9 residuals are closed by Phase C.
 | P15 | A lost or misbehaving Full phone runs up the owner's synthesis bill, or a reply's words leave the host as audio | Only a device the host's own person paired at Full (maintainer decision, 2026-12-13); under Strict, 120,000 characters an hour; one request at a time per device; paired devices share one synthesis slot; audio is no-store, played from a cache file deleted after playback and at launch; the owner revokes the device |
 | P16 | A lost Full phone steers a running subagent | Only a device the host's own person paired at Full, on a thread whose Project is active on the computer, through the window's routes and their checks (parent thread, run mode, Project and expected version); at most 4,096 characters per note; the person can revoke the device, and Stop is already reachable from the same phone (maintainer decision, 2026-12-13) |
 | P17 | Another app on the phone, or the page itself, uses the port the phone opens to show a computer's site | The port is on `127.0.0.1` alone, exists only while one page is shown and Octant is in front, and answers only a request with an `HttpOnly` cookie set from a one-time address given to the web view; connections, bodies and waiting time are bounded; the page has no bridge to the app, no files, no camera, microphone or place, and keeps nothing; the host still judges every signed request against a grant for one server Octant started. Left open: a page that calls another port on the phone's `127.0.0.1` hands that app the cookie while the page is shown (maintainer request, 2026-12-26) |
+| P18 | Files of a waiting message read from a copy of the phone, or left behind after the message is gone | Each file is sealed with AES-GCM under its own key, held only in the sealed list, whose key is in the platform secure store. A file goes with its message, its computer or an unreadable list, and one no message names goes at the next read (maintainer request, 2026-12-26) |
 | T12 | Another app plants items into share staging | Only a share or this app's dedicated App Group writes there; strict `ShareManifestV1`, symlinks refused, bytes rechecked, bounds enforced, and a person's explicit Send |
 | T13 | Staged shared files read later on disk | App sandbox, `completeUntilFirstUserAuthentication` file protection, `Caches` with backup exclusion, and deletion on Send, Discard, after one day, or when the last computer is removed |
 | T14 | Share extension reaches a paired computer | No Keychain group, device key, session, host list, or network code in the extension; verified by automated source and entitlement scans |

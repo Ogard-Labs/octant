@@ -90,7 +90,7 @@ export function useTurnControl(
       readonly typedByPerson: boolean;
       readonly fileMentionPaths?: ReadonlyArray<string>;
       readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
-    }) => boolean;
+    }) => boolean | Promise<boolean>;
     readonly onStopped: () => void;
   },
 ): TurnControl {
@@ -259,32 +259,35 @@ export function useTurnControl(
           }),
         "The message could not be queued.",
         (status) => {
+          const done = () => {
+            input.noteUnanswered(undefined);
+            input.setPrompt("");
+            input.onQueued();
+          };
           if (status === "refused") {
             input.noteUnanswered(undefined);
             return;
           }
           if (status === "unreachable") {
-            // Files do not wait on the phone, so a message with them stays here.
-            const held =
-              input.attachmentIds.length === 0 &&
-              input.onUnanswered({
-                id: messageId,
-                text: prompt,
-                typedByPerson,
-                ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
-                ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
-              });
-            if (!held) {
-              ui.setError("No answer came. Your draft stays here; send it again.");
-              return;
-            }
-          } else {
-            hapticSuccess();
-            sentNow(messageId);
+            const settle = (held: boolean) => {
+              if (held) done();
+              else ui.setError("No answer came. Your draft stays here; send it again.");
+            };
+            const held = input.onUnanswered({
+              id: messageId,
+              text: prompt,
+              typedByPerson,
+              ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
+              ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
+            });
+            // Its files are sealed first, and the words stay until they are.
+            if (typeof held === "boolean") settle(held);
+            else void held.then(settle);
+            return;
           }
-          input.noteUnanswered(undefined);
-          input.setPrompt("");
-          input.onQueued();
+          hapticSuccess();
+          sentNow(messageId);
+          done();
         },
       );
     },

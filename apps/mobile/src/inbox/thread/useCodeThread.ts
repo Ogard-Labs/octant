@@ -562,5 +562,6 @@ export function useCodeThread(
     receiveStagedAttachments: attachments.receiveStaged,
     removeAttachment: attachments.remove,
     attachmentsSent: attachments.sent,
+    whileFilesKept: attachments.whileKept,
   };
 }

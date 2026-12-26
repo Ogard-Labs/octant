@@ -558,5 +558,6 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
     receiveStagedAttachments: attachments.receiveStaged,
     removeAttachment: attachments.remove,
     attachmentsSent: attachments.sent,
+    whileFilesKept: attachments.whileKept,
   };
 }

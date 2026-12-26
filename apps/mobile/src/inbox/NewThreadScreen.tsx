@@ -5,6 +5,7 @@ import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -543,7 +544,8 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           <FloatingComposer
             autoFocus={autoFocus}
             busy={page.creating}
-            busyLabel={MOBILE_COPY.newThreadCreating}
+            busyLabel={page.waits ? WAITING_FILES_COPY.keeping : MOBILE_COPY.newThreadCreating}
+            sendLabel={page.waits ? WAITING_FILES_COPY.newThreadSend : undefined}
             editable={page.editable}
             inserts={page.inserts}
             agentMentionScope={page.agentMentionScope}

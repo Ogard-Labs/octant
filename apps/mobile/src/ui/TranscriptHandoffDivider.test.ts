@@ -112,6 +112,7 @@ function renderChatTranscript(
     retryableAttempt: undefined,
     toolsChanged: false,
     pendingAttachments: [],
+    whileFilesKept: async (work) => work(),
     modelOptionId: undefined,
     setModelOptionId: vi.fn(),
     modelOptionValues: {},

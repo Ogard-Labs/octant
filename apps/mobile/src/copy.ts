@@ -136,7 +136,6 @@ export const MOBILE_COPY = {
   },
   outboxDeleteTitle: "Delete this message?",
   outboxDeleteSent: "Your computer may already have it. Deleting it here does not take it back.",
-  outboxNoFiles: "Files cannot wait on the phone. Remove them, or send when your computer is back.",
   outboxRow: "To send",
   /** Send's own name while the message will wait on the phone. */
   outboxSend: "Send when your computer is back",

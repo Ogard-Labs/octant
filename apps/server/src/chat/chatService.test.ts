@@ -3420,6 +3420,33 @@ describe("ChatService", () => {
     expect(service.search("Aggregate list")[0]?.version).toBe(current);
   });
 
+  it("answers the same upload sent again without journaling it twice, and refuses other bytes under its id", async () => {
+    const { service, persistence } = openFixture();
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Repeated upload",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const upload = (text: string) =>
+      service.uploadAttachment({
+        threadId: created.thread.id,
+        attachmentId: decodeChatAttachmentId("84000000-0000-4000-8000-000000000093"),
+        displayName: "plan.txt",
+        mediaType: "text/plain",
+        bytes: new TextEncoder().encode(text),
+      });
+    const first = await upload("plan");
+    const count = () =>
+      countRows(persistence.connection, "SELECT COUNT(*) AS count FROM event_journal");
+    const before = count();
+
+    await expect(upload("plan")).resolves.toEqual(first);
+    expect(count()).toBe(before);
+    await expect(upload("other")).rejects.toThrow();
+    expect(count()).toBe(before);
+  });
+
   it("rejects zero-byte uploads before attachment journaling", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({

@@ -244,6 +244,34 @@ export class ManagedAttachmentStore {
     };
   }
 
+  /**
+   * The finalized attachment under this id when it holds exactly these bytes.
+   * A client whose first answer was lost sends the same upload again under the
+   * same id, and is answered instead of refused. Other bytes are not a repeat.
+   */
+  async finalizedRepeat(input: {
+    readonly scopeId: string;
+    readonly attachmentId: string;
+    readonly displayName: string;
+    readonly bytes: Uint8Array;
+  }): Promise<ManagedAttachmentFinalized | undefined> {
+    const repeat: ManagedAttachmentFinalized = {
+      scopeId: this.#options.decodeScopeId(input.scopeId),
+      attachmentId: this.#options.decodeAttachmentId(input.attachmentId),
+      displayName: this.sanitizeDisplayName(input.displayName),
+      size: input.bytes.length,
+      hash: computeHash(input.bytes),
+      finalizedAt: new Date().toISOString(),
+    };
+    if (this.isQueued(repeat.scopeId, repeat.attachmentId)) return undefined;
+    try {
+      await this.read(repeat);
+      return repeat;
+    } catch {
+      return undefined;
+    }
+  }
+
   async read(finalized: ManagedAttachmentFinalized): Promise<Uint8Array> {
     const scopeId = this.#options.decodeScopeId(finalized.scopeId);
     const attachmentId = this.#options.decodeAttachmentId(finalized.attachmentId);
