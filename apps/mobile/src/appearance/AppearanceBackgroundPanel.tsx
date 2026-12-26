@@ -59,7 +59,11 @@ async function readAsDataUri(uri: string): Promise<string> {
   });
 }
 
-export function AppearanceBackgroundPanel() {
+/**
+ * `sample` is the demo, whose look is forgotten with it: a photo would stay
+ * behind on the phone, and its computers have no palette to follow.
+ */
+export function AppearanceBackgroundPanel(props: { readonly sample?: boolean }) {
   const appearance = useAppearance();
   const { preferences } = appearance;
   const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
@@ -179,7 +183,7 @@ export function AppearanceBackgroundPanel() {
         />
       ) : null}
 
-      <ThemeSourceSection />
+      {props.sample === true ? null : <ThemeSourceSection />}
 
       {preferences.themeSource === undefined ? (
         <ListSection
@@ -216,7 +220,7 @@ export function AppearanceBackgroundPanel() {
               if (id === "custom" && customImageUri === undefined) void pickImage();
               else run(() => appearance.setPicture(id));
             }}
-            photo={{ uri: customImageUri }}
+            {...(props.sample === true ? {} : { photo: { uri: customImageUri } })}
             scheme={scheme}
             selected={picture}
             testIDPrefix="mobile-appearance-picture-"

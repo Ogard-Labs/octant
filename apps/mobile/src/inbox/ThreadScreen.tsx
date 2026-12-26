@@ -128,6 +128,7 @@ import { usePlacementHostModels } from "../session/usePlacementHostModels";
 import { mobileSpacing } from "../theme/tokens";
 import { hasActiveGroundPicture, radii, typography, useTheme } from "../../design-system";
 import { ListRow, ListSection } from "../ui/NativeChrome";
+import { useKeepScreenOn } from "../ui/keepScreenOn";
 import { useReduceMotion } from "../ui/useReduceMotion";
 import { useWhileHere } from "../ui/useWhileHere";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
@@ -2245,6 +2246,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : (pillState?.label ?? MOBILE_COPY.working);
   const pillSpoken = turnLive ? usageLimitPill?.spoken : undefined;
   const onScreen = props.onScreen !== false;
+  const appearance = useOptionalAppearance();
+  useKeepScreenOn(
+    appearance?.preferences.keepScreenOn === true && onScreen && turnLive && !needsPerson,
+  );
   // Whether a held Code turn waits on the person is in the thread list, which
   // is read again after a reconnect. Until then the pill's word is a guess.
   const pillGuesses =
@@ -2421,7 +2426,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A turn shown from its start on return lands just before Since last visit
   // appears over it.
   listTop.current = barHeight + catchUpHeight + 12;
-  const appearance = useOptionalAppearance();
   const picture = appearance?.preferences.picture ?? "plain";
   useEffect(() => {
     if (focusIndex < 0 || focusToken === undefined) return;
