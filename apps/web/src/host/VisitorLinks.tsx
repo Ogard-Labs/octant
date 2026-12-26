@@ -2,6 +2,7 @@ import { useId } from "react";
 import { SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { field, type HubEntranceAction } from "./hubEntranceAction";
+import { interfaceLocale } from "../theme/interfaceLocale";
 import "../styles/hub-entrance.css";
 
 /**
@@ -71,7 +72,7 @@ export const VISITOR_REFUSALS: Readonly<Record<string, string>> = {
 };
 
 function until(at: number): string {
-  return new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return new Date(at).toLocaleString(interfaceLocale, { dateStyle: "medium", timeStyle: "short" });
 }
 
 export function VisitorLinkList(props: {

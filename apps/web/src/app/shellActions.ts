@@ -361,6 +361,8 @@ export type ShellActions = {
   readonly showDockTabBeside: (tabId: string) => void;
   /** Shows one tab alone again; every tab stays open. */
   readonly showDockTabAlone: (tabId: string) => void;
+  /** Shows a page beside the Browser's page in front; with none, that page alone again. */
+  readonly showDockPagesSideBySide: (besideId: string | undefined) => void;
   readonly resizeDockSplit: (share: number) => void;
   /** A tool chosen from the + at the end of the side panel's tab bar. */
   readonly chooseDockTool: (surface: RightUtilityDockSurfaceId) => void;

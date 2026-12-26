@@ -396,12 +396,12 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               return ending.getBoundingClientRect().top < tail.getBoundingClientRect().top - 1;
             });
             expect(hidden, "The whole title fits, including Windows Server").toBe(false);
-            // The fullest row: a pull request, its stack and two issues with a long
-            // key. Two pixels too few once sent the whole ticket off the line. The
-            // smaller window caps the sidebar, so its row keeps the ticket alone.
+            // The fullest row: a Project, a pull request, its stack and two issues
+            // with a long key. The key folds and the ticket stays, down to the
+            // narrowest sidebar, where the Project's mark stands for its name.
             const issue = await page.evaluate(() => {
               const chip = document.querySelector<HTMLElement>(
-                ".sidebar-navigation__thread-detail > [data-count='issue-key']",
+                ".sidebar-navigation__thread-context > [data-count='issue-key']",
               );
               const key = chip?.querySelector(".sidebar-navigation__thread-issue-key");
               const shell = chip?.closest<HTMLElement>(".shell-frame");
@@ -414,11 +414,10 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
                 return { ticket: onLine(chip), key: onLine(key) };
               });
             });
-            const key = shot.size.width >= 1280;
             expect(issue, "The linked issue stays on its row's line").toEqual([
               { ticket: true, key: false },
-              { ticket: true, key },
-              { ticket: true, key },
+              { ticket: true, key: false },
+              { ticket: true, key: false },
             ]);
           }
           if (actual === undefined) return undefined;

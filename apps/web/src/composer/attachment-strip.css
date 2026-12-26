@@ -14,7 +14,7 @@
 }
 
 .attachment-strip[data-placement="composer"] {
-  padding: var(--oct-space-3) var(--oct-composer-gutter) 0;
+  padding: var(--oct-space-2) var(--oct-space-2) 0;
 }
 
 .attachment-strip[data-placement="message"] {

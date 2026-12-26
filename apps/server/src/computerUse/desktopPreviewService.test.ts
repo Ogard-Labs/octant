@@ -5,8 +5,8 @@ import {
   decodeDesktopLeaseId,
   decodeEventActor,
 } from "@octant/contracts";
-import { createFakeDesktopProvider } from "../../../../packages/plugin-api/src/fakeDesktopProvider";
-import type { DesktopProvider } from "@octant/plugin-api/desktop-provider";
+import { createFakeDesktopProvider } from "../../../../packages/plugin-host/src/ports/fakeDesktopProvider";
+import type { DesktopProvider } from "@octant/plugin-host/ports/desktop-provider";
 import { createDesktopPreviewService } from "./desktopPreviewService";
 
 const threadId = "f7000000-0000-4000-8000-000000000001";

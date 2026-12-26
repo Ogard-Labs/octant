@@ -1,6 +1,9 @@
 import type { ProjectId } from "@octant/contracts";
-import { useEffect, useState } from "react";
-import { ProjectOverviewInspector } from "../projects/ProjectOverviewInspector";
+import { useContext, useEffect, useState } from "react";
+import {
+  ProjectDecisionsWaitingContext,
+  ProjectOverviewInspector,
+} from "../projects/ProjectOverviewInspector";
 import type { CodeOverviewProps } from "./CodeOverview";
 import { CodeProjectCoordinatorStarting } from "./CodeProjectCoordinatorStarting";
 import { CodeProjectCoordinatorWorkerListing } from "./CodeProjectCoordinatorWorkerListing";
@@ -32,6 +35,12 @@ export function CodeProjectCoordination(
   useEffect(() => {
     if (anyWaiting) setOpen(true);
   }, [anyWaiting]);
+
+  const sayWaiting = useContext(ProjectDecisionsWaitingContext);
+  useEffect(() => {
+    sayWaiting(waiting);
+    return () => sayWaiting(0);
+  }, [sayWaiting, waiting]);
 
   const settingsRead = props.controller.bootstrap?.settings !== undefined;
   if (!planner.supported && !settingsRead) return null;

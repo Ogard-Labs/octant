@@ -1,3 +1,4 @@
+import { ExtensionActivationScope } from "@octant/contracts/extensions";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,7 +31,7 @@ import {
   type ExtensionLifecycleFaultPoint,
   type ExtensionSupervisorPort,
 } from "./extensionLifecycleService";
-import type { ExtensionRuntimeEvidence } from "./extensionSupervisor";
+import { ExtensionSupervisor, type ExtensionRuntimeEvidence } from "./extensionSupervisor";
 import {
   ExtensionActivationService,
   LOCAL_EXTENSION_ACTIVATION_POLICY,
@@ -61,7 +62,7 @@ async function makeWritable(directory: string): Promise<void> {
 function inspection(
   version = "1.0.0",
   body = version,
-  capabilities: ReadonlyArray<"mcp" | "shell"> = ["mcp"],
+  capabilities: ReadonlyArray<"mcp" | "shell" | "network" | "credentials"> = ["mcp"],
   component: Record<string, unknown> = {
     id: "server",
     kind: "mcp-server",
@@ -73,12 +74,18 @@ function inspection(
   /** The publisher key the host verified for this version, when it is signed. */
   signedBy?: string,
 ) {
+  const executable =
+    component.entryPoint !== undefined &&
+    component.kind !== "canvas-export-target" &&
+    component.kind !== "provider-driver" &&
+    component.kind !== "cloud-machine-target" &&
+    component.kind !== "media-tool";
   const entries: ReadonlyArray<ExtensionArchiveEntry> = [
     {
       path: "runtime/main.mjs",
       kind: "file",
       content: new TextEncoder().encode(body),
-      executable: true,
+      executable,
     },
   ];
   const manifest = {
@@ -162,23 +169,6 @@ function targetFor(value: ReturnType<typeof inspection>): ExtensionVersionRefere
   };
 }
 
-function debugAdapterComponent(declaration: Record<string, unknown> = {}) {
-  return {
-    id: "server",
-    kind: "debug-adapter",
-    displayName: "Node debugger",
-    declaredCapabilities: [],
-    entryPoint: "runtime/main.mjs",
-    debugAdapter: {
-      runtimes: ["node"],
-      launchArguments: { program: "{{program}}", args: "{{args}}" },
-      importTypes: ["node"],
-      debugPorts: 0,
-      ...declaration,
-    },
-  };
-}
-
 function lifecycleKinds(context: Awaited<ReturnType<typeof setup>>): ReadonlyArray<string> {
   const rows = context.connection
     .prepare("SELECT payload_json FROM event_journal WHERE event_name = ? ORDER BY global_sequence")
@@ -194,10 +184,10 @@ function appendLifecycle(
     | {
         readonly kind: "install-committed";
         readonly transactionId: string;
-        readonly manifest: unknown;
         readonly packageId: string;
         readonly version: string;
         readonly digest: string;
+        readonly manifest: unknown;
       }
     | { readonly kind: "source-trust-changed"; readonly trusted: boolean }
     | { readonly kind: "plugin-desired-state-changed"; readonly desired: boolean }
@@ -230,11 +220,11 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
     const context = await setup();
     const original = inspection().manifest;
     const driver = {
-      id: "driver",
-      kind: "provider-driver",
+      id: "driver" as never,
+      kind: "provider-driver" as const,
       displayName: "Old driver",
       entryPoint: "entry:driver",
-      declaredCapabilities: [],
+      declaredCapabilities: [] as const,
     };
     appendLifecycle(context, {
       kind: "install-committed",
@@ -288,6 +278,24 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
 
   it.each([
     { kind: "provider-driver", entryPoint: "entry:server" },
+    {
+      kind: "language-server",
+      entryPoint: "runtime/main.mjs",
+      languageServer: {
+        languages: ["python"],
+        launchClass: "static",
+      },
+    },
+    {
+      kind: "debug-adapter",
+      entryPoint: "runtime/main.mjs",
+      debugAdapter: {
+        runtimes: ["node"],
+        importTypes: ["node"],
+        launchArguments: { program: "{{program}}", args: "{{args}}" },
+        debugPorts: 0,
+      },
+    },
     {
       kind: "media-tool",
       entryPoint: "entry:server",
@@ -343,62 +351,100 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
         savedCommandIds: [],
       },
     },
-  ])("replays a trusted $kind without activating it", async (declaration) => {
-    const context = await setup();
-    const original = inspection().manifest;
-    const declaredCapabilities = declaration.kind === "code-tool" ? ["credentials"] : [];
-    const component = { id: "server", displayName: "Stored", declaredCapabilities, ...declaration };
-    const manifest = { ...original, declaredCapabilities, components: [component] };
-    // This history predates the current package inspector.
-    appendLifecycle(context, {
-      kind: "install-committed",
-      transactionId: randomUUID(),
-      packageId,
-      version: original.version,
-      digest: original.digest,
-      manifest,
-    });
-    const service = context.makeService();
-    const expectedStateVersion = service.snapshot().packages[0]!.stateVersion;
-    const target = { extensionId: original.extensionId, expectedStateVersion };
-    const head = context.journal.headSequence();
-    await expect(service.setSourceTrust({ ...target, trusted: true })).rejects.toMatchObject({
-      category: "unavailable",
-    });
-    await expect(service.setPluginDesired({ ...target, desired: true })).rejects.toMatchObject({
-      category: "unavailable",
-    });
-    await expect(
-      service.setComponentDesired({
-        ...target,
-        componentId: original.components[0]!.id,
+  ])(
+    "replays a trusted $kind without activating it and still permits cleanup",
+    async (declaration) => {
+      const context = await setup();
+      const original = inspection().manifest;
+      const declaredCapabilities: ReadonlyArray<"credentials"> =
+        declaration.kind === "code-tool" ? ["credentials"] : [];
+      const component = {
+        id: "server",
+        displayName: "Stored",
+        declaredCapabilities,
+        ...declaration,
+      };
+      const manifest = { ...original, declaredCapabilities, components: [component] };
+      // This history predates retirement.
+      appendLifecycle(context, {
+        kind: "install-committed",
+        transactionId: randomUUID(),
+        packageId,
+        version: original.version,
+        digest: original.digest,
+        manifest,
+      });
+      const service = context.makeService();
+      const expectedStateVersion = service.snapshot().packages[0]!.stateVersion;
+      const target = { extensionId: original.extensionId, expectedStateVersion };
+      const head = context.journal.headSequence();
+      await expect(service.setSourceTrust({ ...target, trusted: true })).rejects.toMatchObject({
+        category: "unavailable",
+      });
+      await expect(service.setPluginDesired({ ...target, desired: true })).rejects.toMatchObject({
+        category: "unavailable",
+      });
+      await expect(
+        service.setComponentDesired({
+          ...target,
+          componentId: original.components[0]!.id,
+          desired: true,
+        }),
+      ).rejects.toMatchObject({ category: "unavailable" });
+      expect(context.journal.headSequence()).toBe(head);
+
+      appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
+      appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
+      appendLifecycle(context, {
+        kind: "component-desired-state-changed",
+        componentId: "server",
         desired: true,
-      }),
-    ).rejects.toMatchObject({ category: "unavailable" });
-    expect(context.journal.headSequence()).toBe(head);
-    appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
-    appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
-    appendLifecycle(context, {
-      kind: "component-desired-state-changed",
-      componentId: "server",
-      desired: true,
-    });
-    const before = context.makeService().snapshot();
-    rebuildProjection({
-      connection: context.connection,
-      journal: context.journal,
-      projection: context.runtime.projections.get("extensions")!,
-      clock: () => now,
-    });
-    const after = context.makeService().snapshot();
-    expect(after).toEqual(before);
-    expect(readExtensionRecord(context.connection, extensionId)?.current).toEqual(manifest);
-    expect(after.packages[0]?.components[0]).toMatchObject({
-      component,
-      activation: { componentDesired: true, unavailable: true },
-      effectiveState: { kind: "blocked" },
-    });
-  });
+      });
+      const before = context.makeService().snapshot();
+      rebuildProjection({
+        connection: context.connection,
+        journal: context.journal,
+        projection: context.runtime.projections.get("extensions")!,
+        clock: () => now,
+      });
+      const after = context.makeService().snapshot();
+      expect(after).toEqual(before);
+      expect(readExtensionRecord(context.connection, extensionId)?.current).toEqual(manifest);
+      expect(after.packages[0]?.components[0]).toMatchObject({
+        component,
+        activation: { componentDesired: true, unavailable: true },
+        effectiveState: { kind: "blocked", reason: "unavailable" },
+      });
+
+      const resolved = new ExtensionActivationService({
+        policy: LOCAL_EXTENSION_ACTIVATION_POLICY,
+        catalogStatus: () => "available",
+      }).resolve(after, {
+        scope: {
+          hostId: LOCAL_HOST_ID,
+          mode: "code",
+          projectId: null,
+          threadId: null,
+          providerFamily: "openai-compatible" as never,
+        },
+      });
+      expect(resolved.packages[0]?.components[0]?.effectiveState).toEqual({
+        kind: "blocked",
+        reason: "host-prohibited",
+      });
+
+      // Cleanup (revoking trust, turning off, and removing) remains available.
+      const cleanupService = context.makeService();
+      const revoked = await cleanupService.setSourceTrust({
+        extensionId: original.extensionId,
+        expectedStateVersion: after.packages[0]!.stateVersion,
+        trusted: false,
+      });
+      expect(revoked.packages[0]?.activation.trusted).toBe(false);
+      const removed = await cleanupService.uninstall(original.extensionId);
+      expect(removed.packages[0]?.activation.installed).toBe(false);
+    },
+  );
 
   it.each(["after-prepared", "after-promotion"] as const)(
     "keeps interrupted install at %s invisible and quarantines it idempotently on restart",
@@ -855,326 +901,6 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
     const context = await setup();
     const snapshot = await context.makeService().install(inspection());
     expect(snapshot.packages[0]).toMatchObject({ activation: { trusted: false } });
-  });
-
-  it("installs a language server without trusting, enabling, or offering it outside Code", async () => {
-    const context = await setup();
-    const service = context.makeService();
-    const languageServer = inspection(
-      "1.0.0",
-      "language server",
-      [],
-      {
-        id: "server",
-        kind: "language-server",
-        displayName: "TypeScript",
-        declaredCapabilities: [],
-        entryPoint: "runtime/main.mjs",
-        languageServer: { languages: ["typescript"], launchClass: "static" },
-      },
-      ["chat", "work", "code"],
-    );
-    const installed = await service.install(languageServer);
-    expect(installed.packages[0]).toMatchObject({
-      activation: { installed: true, trusted: false, pluginDesired: false },
-      components: [
-        {
-          activation: { componentDesired: false },
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-      ],
-    });
-
-    const trusted = await service.setSourceTrust({
-      extensionId: extensionId as never,
-      trusted: true,
-      expectedStateVersion: installed.packages[0]!.stateVersion,
-    });
-    const pluginEnabled = await service.setPluginDesired({
-      extensionId: extensionId as never,
-      desired: true,
-      expectedStateVersion: trusted.packages[0]!.stateVersion,
-    });
-    // Trust and the plugin switch are separate acts from the component switch.
-    expect(pluginEnabled.packages[0]?.components[0]?.effectiveState).toEqual({
-      kind: "blocked",
-      reason: "component-disabled",
-    });
-    const enabled = await service.setComponentDesired({
-      extensionId: extensionId as never,
-      componentId: "server" as never,
-      desired: true,
-      expectedStateVersion: pluginEnabled.packages[0]!.stateVersion,
-    });
-    expect(enabled.packages[0]?.components[0]?.effectiveState).toEqual({ kind: "effective" });
-
-    // Even fully enabled, and in a package that claims every mode, the kind
-    // reaches only Code.
-    const activation = new ExtensionActivationService({
-      policy: LOCAL_EXTENSION_ACTIVATION_POLICY,
-      catalogStatus: () => "available",
-    });
-    const resolved = (mode: "chat" | "work" | "code") =>
-      activation.resolve(enabled, {
-        scope: {
-          hostId: LOCAL_HOST_ID,
-          mode,
-          projectId: null,
-          threadId: null,
-          providerFamily: "openai-compatible" as never,
-        },
-      }).packages[0]?.components[0]?.effectiveState;
-    expect(resolved("chat")).toEqual({ kind: "blocked", reason: "mode-prohibited" });
-    expect(resolved("work")).toEqual({ kind: "blocked", reason: "mode-prohibited" });
-    expect(resolved("code")).toEqual({ kind: "effective" });
-  });
-
-  it("asks for review again when an update widens a language server from static to repo-tooling", async () => {
-    const languageServer = (version: string, launchClass: "static" | "repo-tooling") =>
-      inspection(version, `language server ${version}`, [], {
-        id: "server",
-        kind: "language-server",
-        displayName: "TypeScript",
-        declaredCapabilities: [],
-        entryPoint: "runtime/main.mjs",
-        languageServer: { languages: ["typescript"], launchClass },
-      });
-    const context = await setup();
-    await context.makeService().install(languageServer("1.0.0", "static"));
-    appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
-    appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
-    appendLifecycle(context, {
-      kind: "component-desired-state-changed",
-      componentId: "server",
-      desired: true,
-    });
-
-    const unchanged = await context.makeService().update(languageServer("1.1.0", "static"));
-    expect(unchanged.packages[0]?.components[0]?.effectiveState).toEqual({ kind: "effective" });
-
-    // Same kind, same declared capabilities: the class alone widens what the
-    // server may do, so trust and enablement do not carry over.
-    const widened = await context.makeService().update(languageServer("2.0.0", "repo-tooling"));
-    expect(widened.packages[0]).toMatchObject({
-      activation: { trusted: false, pluginDesired: false, quarantined: true },
-      components: [{ activation: { componentDesired: false } }],
-    });
-  });
-
-  it("installs a debug adapter without trusting, enabling, or offering it outside Code", async () => {
-    const context = await setup();
-    const installed = await context
-      .makeService()
-      .install(
-        inspection("1.0.0", "debug adapter", [], debugAdapterComponent(), ["chat", "work", "code"]),
-      );
-    expect(installed.packages[0]).toMatchObject({
-      activation: { installed: true, trusted: false, pluginDesired: false },
-      components: [
-        {
-          activation: { componentDesired: false },
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-      ],
-    });
-    appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
-    appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
-    appendLifecycle(context, {
-      kind: "component-desired-state-changed",
-      componentId: "server",
-      desired: true,
-    });
-    const enabled = context.makeService().snapshot();
-    const activation = new ExtensionActivationService({
-      policy: LOCAL_EXTENSION_ACTIVATION_POLICY,
-      catalogStatus: () => "available",
-    });
-    const resolved = (mode: "chat" | "work" | "code") =>
-      activation.resolve(enabled, {
-        scope: {
-          hostId: LOCAL_HOST_ID,
-          mode,
-          projectId: null,
-          threadId: null,
-          providerFamily: "openai-compatible" as never,
-        },
-      }).packages[0]?.components[0]?.effectiveState;
-    expect(resolved("chat")).toEqual({ kind: "blocked", reason: "mode-prohibited" });
-    expect(resolved("work")).toEqual({ kind: "blocked", reason: "mode-prohibited" });
-    expect(resolved("code")).toEqual({ kind: "effective" });
-  });
-
-  it("asks for review again when an update changes a debug adapter's launch body or raises its ports", async () => {
-    const reviewedAndEnabled = async (component: Record<string, unknown>) => {
-      const context = await setup();
-      await context.makeService().install(inspection("1.0.0", "adapter 1", [], component));
-      appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
-      appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
-      appendLifecycle(context, {
-        kind: "component-desired-state-changed",
-        componentId: "server",
-        desired: true,
-      });
-      return context;
-    };
-    const quarantined = {
-      activation: { trusted: false, pluginDesired: false, quarantined: true },
-      components: [{ activation: { componentDesired: false } }],
-    };
-
-    // Labels and import types choose nothing, and key order is not a change.
-    const relabelled = await reviewedAndEnabled(debugAdapterComponent());
-    const sameBody = await relabelled.makeService().update(
-      inspection(
-        "1.1.0",
-        "adapter 1.1",
-        [],
-        debugAdapterComponent({
-          runtimes: ["bun", "node"],
-          importTypes: ["node", "pwa-node", "node-terminal"],
-          launchArguments: { args: "{{args}}", program: "{{program}}" },
-        }),
-      ),
-    );
-    expect(sameBody.packages[0]?.components[0]?.effectiveState).toEqual({ kind: "effective" });
-
-    const changedBody = await reviewedAndEnabled(debugAdapterComponent());
-    expect(
-      (
-        await changedBody.makeService().update(
-          inspection(
-            "2.0.0",
-            "adapter 2",
-            [],
-            debugAdapterComponent({
-              launchArguments: {
-                program: "{{program}}",
-                args: "{{args}}",
-                runtimeExecutable: "/usr/local/bin/node",
-              },
-            }),
-          ),
-        )
-      ).packages[0],
-    ).toMatchObject(quarantined);
-
-    const raisedPorts = await reviewedAndEnabled(debugAdapterComponent());
-    expect(
-      (
-        await raisedPorts.makeService().update(
-          inspection(
-            "2.0.0",
-            "adapter 2",
-            [],
-            debugAdapterComponent({
-              launchArguments: { program: "{{program}}", args: "{{args}}", port: "{{debugPort}}" },
-              debugPorts: 1,
-            }),
-          ),
-        )
-      ).packages[0],
-    ).toMatchObject(quarantined);
-
-    // Debugging the program's children, or announcing them another way, is a
-    // new grant too.
-    const childrenAdded = await reviewedAndEnabled(debugAdapterComponent());
-    expect(
-      (
-        await childrenAdded.makeService().update(
-          inspection(
-            "2.0.0",
-            "adapter 2",
-            [],
-            debugAdapterComponent({
-              childSessions: 1,
-              childAnnouncement: { kind: "event", event: "debugpyAttach" },
-            }),
-          ),
-        )
-      ).packages[0],
-    ).toMatchObject(quarantined);
-    const announcedBefore = await reviewedAndEnabled(
-      debugAdapterComponent({
-        childSessions: 1,
-        childAnnouncement: { kind: "event", event: "debugpyAttach" },
-      }),
-    );
-    expect(
-      (
-        await announcedBefore.makeService().update(
-          inspection(
-            "2.0.0",
-            "adapter 2",
-            [],
-            debugAdapterComponent({
-              childSessions: 1,
-              childAnnouncement: { kind: "start-debugging" },
-            }),
-          ),
-        )
-      ).packages[0],
-    ).toMatchObject(quarantined);
-
-    // Adding or widening `attach` runs unconfined against running processes,
-    // so it requires re-review; key order alone does not.
-    const attachAdded = await reviewedAndEnabled(debugAdapterComponent());
-    expect(
-      (
-        await attachAdded.makeService().update(
-          inspection(
-            "2.0.0",
-            "adapter 2",
-            [],
-            debugAdapterComponent({
-              attach: {
-                processArguments: { type: "node", processId: "{{processId}}" },
-              },
-            }),
-          ),
-        )
-      ).packages[0],
-    ).toMatchObject(quarantined);
-
-    const attachBefore = await reviewedAndEnabled(
-      debugAdapterComponent({
-        attach: {
-          processArguments: { type: "node", processId: "{{processId}}", cwd: "{{cwd}}" },
-        },
-      }),
-    );
-    const attachReordered = await attachBefore.makeService().update(
-      inspection(
-        "1.1.0",
-        "adapter 1.1",
-        [],
-        debugAdapterComponent({
-          attach: {
-            processArguments: { cwd: "{{cwd}}", processId: "{{processId}}", type: "node" },
-          },
-        }),
-      ),
-    );
-    expect(attachReordered.packages[0]?.components[0]?.effectiveState).toEqual({
-      kind: "effective",
-    });
-
-    expect(
-      (
-        await attachBefore.makeService().update(
-          inspection(
-            "2.0.0",
-            "adapter 2",
-            [],
-            debugAdapterComponent({
-              attach: {
-                processArguments: { type: "node", processId: "{{processId}}", cwd: "{{cwd}}" },
-                portArguments: { type: "node", host: "{{host}}", port: "{{port}}" },
-              },
-            }),
-          ),
-        )
-      ).packages[0],
-    ).toMatchObject(quarantined);
   });
 
   it("rejects desired state for unknown components without writing an event", async () => {

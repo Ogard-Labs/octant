@@ -45,7 +45,13 @@ import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { SettingsEmptyRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingsEmptyRow,
+  SettingsFold,
+  SettingsSection,
+  SettingsState,
+  afterSettingsReveal,
+} from "./primitives";
 import { ShieldServers, type ShieldServersParts } from "./ShieldServersSettings";
 import { ServerNumbersContext, useServerPicker } from "./useServerPicker";
 
@@ -165,7 +171,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
     )) {
       fold.open = true;
     }
-    land();
+    return afterSettingsReveal(panel, land);
   }, [loaded, props.focusedSetting]);
 
   async function send(command: ServerProjectsCommand): Promise<boolean> {

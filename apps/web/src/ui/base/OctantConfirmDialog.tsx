@@ -92,7 +92,7 @@ export function OctantConfirmDialog(props: OctantConfirmDialogProps) {
           disabled={props.pending || props.confirmDisabled}
           onClick={props.onConfirm}
           type="button"
-          variant={props.destructive ? "destructive" : "default"}
+          variant={props.destructive ? "danger" : "default"}
         >
           {props.confirmLabel}
         </OctantButton>

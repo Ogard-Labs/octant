@@ -37,7 +37,7 @@
   min-width: 0;
 }
 
-/* The Project and status share the first line so the title has the full width. */
+/* The list's own row, its title and state over its Project, then what matched. */
 .sidebar-search-result,
 .sidebar-search-results__show-all {
   display: flex;
@@ -86,7 +86,15 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
    result stood three lines where its neighbours stood two. It is the List
    row's title (15px medium), so the same thread reads one way in the list
    and in its results. */
+.sidebar-search-result__head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+}
+
 .sidebar-search-result__title {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -114,15 +122,24 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
    never the only signal. */
 .sidebar-search-result__state {
   position: relative;
-  max-width: calc(100% - var(--oct-icon-md) - 12px);
-  overflow-wrap: anywhere;
-  white-space: normal;
-  text-align: end;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--oct-space-1);
   font-weight: var(--oct-weight-medium);
 }
 
 .sidebar-search-result__state[data-status="working"] {
-  color: var(--oct-in-progress);
+  font-weight: var(--oct-weight-regular);
+}
+
+.sidebar-search-result__state[data-status="working"]::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--octant-accent);
+  content: "";
 }
 
 .sidebar-search-result__state[data-status="attention"],
@@ -148,7 +165,6 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-1);
-  margin-bottom: var(--oct-space-1);
   color: var(--oct-meta);
   line-height: var(--oct-line-meta);
 }

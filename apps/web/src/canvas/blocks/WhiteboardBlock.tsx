@@ -348,7 +348,7 @@ function ItemShape(props: { readonly placed: WhiteboardPlacedItem }) {
       <rect
         className="canvas-whiteboard__note"
         height={box.height}
-        rx={4}
+        rx={6}
         width={box.width}
         x={box.x}
         y={box.y}

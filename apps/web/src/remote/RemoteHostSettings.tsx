@@ -67,7 +67,8 @@ const LazyRemoteHostDesktopRecipes = lazy(async () => ({
 }));
 
 export type HostSettingsSection =
-  | "extensions"
+  | "connectors"
+  | "skills"
   | "providers"
   | "threads"
   | "compaction"
@@ -90,7 +91,8 @@ const SECTIONS: ReadonlyArray<{
    */
   readonly surface?: RemoteShellSurfaceKind;
 }> = [
-  { id: "extensions", label: "Extensions", surface: "extension-install" },
+  { id: "connectors", label: "MCP & Connectors", surface: "extension-install" },
+  { id: "skills", label: "Skills", surface: "extension-install" },
   { id: "providers", label: "Providers", surface: "provider-setup" },
   { id: "orchestration", label: "Orchestration" },
   { id: "automatic-models", label: "Navigator & background tasks" },
@@ -237,13 +239,16 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
           </OctantButton>
         ))}
       </div>
-      {activeOpen === "extensions" ? (
-        <RemoteExtensions
+      {activeOpen === "connectors" ? (
+        <RemoteConnectors
           client={props.extensionClient}
           providerClient={props.providerClient}
           personPort={canAdminister ? props.personPort : undefined}
           onOpenProviders={() => setOpen("providers")}
         />
+      ) : null}
+      {activeOpen === "skills" ? (
+        <ExtensionsSettingsView client={props.extensionClient} surface="skills" />
       ) : null}
       {activeOpen === "devices" ? (
         <RemotePairedDevices
@@ -381,20 +386,22 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
 }
 
 /**
- * Skills & Extensions, with the Claude and Codex tab where the host's own
- * person paired this browser: the host's accounts come from its provider list,
- * and the commands run on the host through the session.
+ * MCP & Connectors, with the Claude and Codex tab where the host's own person
+ * paired this browser: the host's accounts come from its provider list, and
+ * the commands run on the host through the session.
  */
-function RemoteExtensions(props: {
+function RemoteConnectors(props: {
   readonly client: ExtensionClient;
   readonly providerClient: ProviderClient;
   readonly personPort: RemoteProductPort | undefined;
   readonly onOpenProviders: () => void;
 }) {
   const { personPort } = props;
-  if (personPort === undefined) return <ExtensionsSettingsView client={props.client} />;
+  if (personPort === undefined) {
+    return <ExtensionsSettingsView client={props.client} surface="connectors" />;
+  }
   return (
-    <RemoteExtensionsWithAccountTools
+    <RemoteConnectorsWithAccountTools
       client={props.client}
       onOpenProviders={props.onOpenProviders}
       providerClient={props.providerClient}
@@ -403,7 +410,7 @@ function RemoteExtensions(props: {
   );
 }
 
-function RemoteExtensionsWithAccountTools(props: {
+function RemoteConnectorsWithAccountTools(props: {
   readonly client: ExtensionClient;
   readonly providerClient: ProviderClient;
   readonly port: RemoteProductPort;
@@ -434,6 +441,7 @@ function RemoteExtensionsWithAccountTools(props: {
         </Suspense>
       }
       client={props.client}
+      surface="connectors"
     />
   );
 }

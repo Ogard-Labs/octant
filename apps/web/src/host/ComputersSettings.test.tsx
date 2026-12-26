@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
@@ -25,6 +25,11 @@ import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { SettingsLinkedSetting, SettingsLinkedWhole } from "../settings/primitives";
 import { ComputersSettingsWith } from "./computersSettings.test-support";
 import { HostFederationStackContext } from "./useHostFederationLifecycle";
+
+/** The page opens on its list; how others reach this computer stands on the next tab. */
+function openTab(name: "Devices" | "Connections" | "Sync & activity") {
+  fireEvent.click(screen.getByRole("tab", { name }));
+}
 
 /** The form starts on the certificate this computer makes; a pasted one is a choice. */
 async function choosePastedCertificate(user: ReturnType<typeof userEvent.setup>) {
@@ -328,14 +333,19 @@ describe("Settings › Computers & devices", () => {
       screen.getByText(/Listed on Octant Connect means only that it is signed in/),
     ).toBeVisible();
 
-    const titles = screen
-      .getAllByRole("region")
-      .map((region) => region.getAttribute("aria-labelledby"))
-      .map((id) => (id === null ? undefined : document.getElementById(id)?.textContent));
-    const shown = titles.filter((title) => title !== undefined);
-    expect(shown[0]).toBe("Your computers and devices");
-    expect(shown.indexOf("Remote listener")).toBeLessThan(shown.indexOf("Octant Connect"));
-    expect(shown.indexOf("Octant Connect")).toBeLessThan(shown.indexOf("Public entrance"));
+    const shown = () =>
+      screen
+        .getAllByRole("region")
+        .map((region) => region.getAttribute("aria-labelledby"))
+        .map((id) => (id === null ? undefined : document.getElementById(id)?.textContent))
+        .filter((title) => title !== undefined);
+    expect(shown()[0]).toBe("Your computers and devices");
+    expect(shown()).not.toContain("Remote listener");
+    openTab("Connections");
+    const ways = shown();
+    expect(ways[0]).toBe("Remote listener");
+    expect(ways.indexOf("Octant Connect")).toBeGreaterThan(0);
+    expect(ways.indexOf("Octant Connect")).toBeLessThan(ways.indexOf("Public entrance"));
   });
 
   it("says in the one row that another computer answers for the paired one, and offers to replace it", async () => {
@@ -454,8 +464,11 @@ describe("Settings › Computers & devices", () => {
         }}
       />,
     );
+    openTab("Connections");
     await user.click(await screen.findByRole("button", { name: "Add computer" }));
-    expect(screen.getByRole("textbox", { name: "Pairing code" })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Pairing code" })).toHaveFocus(),
+    );
     expect(pairWithPairingCode).not.toHaveBeenCalled();
   });
 
@@ -481,13 +494,17 @@ describe("Settings › Computers & devices", () => {
         }}
       />,
     );
+    openTab("Connections");
     const add = await screen.findByRole("button", { name: "Add computer" });
     expect(discoverComputers).not.toHaveBeenCalled();
 
     await user.click(add);
     expect(await screen.findByRole("button", { name: "Pair with Studio Mac…" })).toBeEnabled();
-    expect(screen.getByRole("textbox", { name: "Pairing code" })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Pairing code" })).toHaveFocus(),
+    );
     expect(discoverComputers).toHaveBeenCalledOnce();
+    openTab("Connections");
     await user.click(add);
     await waitFor(() => expect(discoverComputers).toHaveBeenCalledTimes(2));
   });
@@ -512,7 +529,7 @@ describe("Settings › Computers & devices", () => {
     { link: "remote-pairing", whole: undefined, row: "remote-listener" },
     { link: "connect-address", whole: undefined, row: "connect-address" },
     { link: "connect-devices", whole: "connect-address", row: "connect-address" },
-  ])("lands a paired browser's link to $link where the page says who can set it", (each) => {
+  ])("lands a paired browser's link to $link where the page says who can set it", async (each) => {
     const { container } = render(
       <SettingsLinkedSetting.Provider value={each.link}>
         <SettingsLinkedWhole.Provider value={each.whole}>
@@ -520,7 +537,9 @@ describe("Settings › Computers & devices", () => {
         </SettingsLinkedWhole.Provider>
       </SettingsLinkedSetting.Provider>,
     );
-    expect(container.querySelector(`[data-setting-id="${each.row}"]`)).toHaveFocus();
+    await waitFor(() =>
+      expect(container.querySelector(`[data-setting-id="${each.row}"]`)).toHaveFocus(),
+    );
   });
 
   it("states the listener prerequisite instead of a device-control failure while the listener is off", async () => {
@@ -572,6 +591,7 @@ describe("Settings › Computers & devices", () => {
       setRemoteAccessPaused: vi.fn(async (paused: boolean) => paused),
     });
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Pause remote access" })).not.toBeInTheDocument();
@@ -589,6 +609,7 @@ describe("Settings › Computers & devices", () => {
     const user = userEvent.setup();
     const host = bridge(off);
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Certificate" })).toHaveTextContent(
@@ -614,6 +635,7 @@ describe("Settings › Computers & devices", () => {
   it("keeps asking for a pasted certificate when moving a listener that serves one", async () => {
     const host = bridge(listening);
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
 
     expect(await screen.findByText("Listening")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Certificate" })).toHaveTextContent(
@@ -626,6 +648,7 @@ describe("Settings › Computers & devices", () => {
     const user = userEvent.setup();
     const host = bridge(off);
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
@@ -684,6 +707,7 @@ describe("Settings › Computers & devices", () => {
     const user = userEvent.setup();
     const host = bridge(off);
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), hostname);
@@ -759,6 +783,7 @@ describe("Settings › Computers & devices", () => {
       ],
     });
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await user.click(screen.getByRole("button", { name: "Enable listener…" }));
@@ -772,6 +797,7 @@ describe("Settings › Computers & devices", () => {
     const user = userEvent.setup();
     const host = bridge(listening);
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
 
     expect(await screen.findByText("Listening")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "mac.tailnet.ts.net");
@@ -806,6 +832,7 @@ describe("Settings › Computers & devices", () => {
     const { promise, resolve } = Promise.withResolvers<PrivateListenerPublicStatus>();
     const host = bridge(off, { enablePrivateListener: vi.fn(() => promise) });
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
 
     expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
@@ -834,6 +861,7 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
 
     await screen.findByText("Phone");
+    openTab("Connections");
     const disable = screen.getByRole("button", { name: "Disable listener…" });
     expect(disable).toHaveAttribute("data-variant", "destructive");
     await user.click(disable);
@@ -862,6 +890,7 @@ describe("Settings › Computers & devices", () => {
       },
     });
     render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
 
     await user.click(await screen.findByRole("button", { name: "Disable listener…" }));
     expect(screen.getByRole("dialog")).toHaveTextContent(
@@ -929,12 +958,16 @@ describe("Settings › Computers & devices", () => {
       expect(host.setRemoteDeviceAccessLevel).toHaveBeenCalledWith(deviceId, "approve-and-steer"),
     );
 
+    openTab("Connections");
     const pause = screen.getByRole("switch", { name: "Pause remote access" });
     expect(pause).not.toBeChecked();
     await user.click(pause);
     await waitFor(() => expect(host.setRemoteAccessPaused).toHaveBeenCalledWith(true));
     const resume = await screen.findByRole("button", { name: "Resume remote access" });
     expect(pause).toBeChecked();
+    expect(screen.getByText("Remote access is paused")).toBeVisible();
+    // It is said on every tab, over whatever the tab holds.
+    openTab("Devices");
     expect(screen.getByText("Remote access is paused")).toBeVisible();
     expect(
       resume.compareDocumentPosition(screen.getByText("Pair a device")) &
@@ -973,6 +1006,7 @@ describe("Settings › Computers & devices", () => {
   it("refuses a loopback or public address before it reaches the host", async () => {
     const user = userEvent.setup();
     render(<ComputersSettingsWith administration={bridge(off)} />);
+    openTab("Connections");
 
     await screen.findByText(/^The remote listener is off\./);
     const hostname = screen.getByLabelText("Hostname");
@@ -1182,6 +1216,7 @@ describe("Settings › Computers & devices", () => {
     await user.click(await screen.findByRole("button", { name: "Create pairing code" }));
     expect(await screen.findByLabelText("Pairing code")).toBeInTheDocument();
 
+    openTab("Connections");
     // A code names the listener's origin and pin, so moving the listener drops it.
     await user.type(screen.getByLabelText("Hostname"), "100.101.102.104");
     await choosePastedCertificate(user);
@@ -1199,6 +1234,7 @@ describe("Settings › Computers & devices", () => {
     await waitFor(() => expect(host.restartPrivateListener).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByLabelText("Pairing code")).not.toBeInTheDocument());
 
+    openTab("Devices");
     // `octant listener` replaced the key while the page was open; coming back
     // to the window re-reads the status and drops the code naming the old pin.
     await user.click(screen.getByRole("button", { name: "Create pairing code" }));
@@ -1257,12 +1293,14 @@ describe("Settings › Computers & devices", () => {
       })),
     };
     const { unmount } = render(<ComputersSettingsWith administration={host} />);
+    openTab("Connections");
     await screen.findByText("Remote listener");
     expect(screen.queryByRole("switch", { name: "Act as hub" })).not.toBeInTheDocument();
     unmount();
 
     render(<ComputersSettingsWith administration={host} hub={hub} />);
-    await screen.findByText("Connections");
+    openTab("Connections");
+    await screen.findByRole("heading", { name: "Connections" });
     await waitFor(() => expect(hub.hubAdministrationRequest).toHaveBeenCalled());
     expect(screen.queryByRole("switch", { name: "Act as hub" })).not.toBeInTheDocument();
   });

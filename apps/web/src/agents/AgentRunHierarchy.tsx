@@ -14,7 +14,7 @@ import {
   AgentRunSettingsClientFailure,
   type AgentRunSettingsClient,
 } from "@octant/client-runtime/agent-run-settings-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
   AgentHierarchyPanel,
@@ -66,7 +66,13 @@ export function AgentRunHierarchy(props: {
    */
   readonly workers?: ReadonlyArray<SubagentWorkerThread>;
   readonly onOpenWorker?: (threadId: string) => void;
+  /**
+   * Draws the panel around what it shows: the list, or one agent's own page.
+   * It is called for every state, so what it draws keeps its place.
+   */
+  readonly frame?: (content: ReactNode, shows: "list" | "agent") => ReactNode;
 }) {
+  const frame = props.frame ?? ((content: ReactNode) => content);
   const [read, setRead] = useState<AgentRunParentSummaryResponse>();
   // Kept here, above the list and a subagent's page, so Back from a page
   // opened from the graph returns to the graph.
@@ -356,17 +362,18 @@ export function AgentRunHierarchy(props: {
   const model = useMemo(() => buildAgentHierarchyModel({ entries }), [entries]);
 
   if (status === "loading") {
-    return <OctantEmpty state="loading" title="Loading agents" />;
+    return frame(<OctantEmpty state="loading" title="Loading agents" />, "list");
   }
   if (status === "error" && entries.length + observations.length === 0) {
-    return (
+    return frame(
       <OctantEmpty
         action={{ label: "Retry", onClick: () => void refresh() }}
         message={errorMessage ?? "Agents could not be loaded."}
         role="alert"
         state="warning"
         title="Agents unavailable"
-      />
+      />,
+      "list",
     );
   }
 
@@ -391,7 +398,7 @@ export function AgentRunHierarchy(props: {
       : [...model.working, ...model.finished].find((row) => row.runId === selectedRunId);
 
   if (selectedObservation !== undefined) {
-    return (
+    return frame(
       <>
         {error}
         <ObservedChildDetail
@@ -399,12 +406,13 @@ export function AgentRunHierarchy(props: {
           client={props.client}
           onBack={leaveSelectedRun}
         />
-      </>
+      </>,
+      "agent",
     );
   }
 
   if (selectedRow !== undefined) {
-    return (
+    return frame(
       <>
         {error}
         <AgentRunDetail
@@ -448,11 +456,12 @@ export function AgentRunHierarchy(props: {
             ? {}
             : { conversationError: conversationState.errorMessage })}
         />
-      </>
+      </>,
+      "agent",
     );
   }
 
-  return (
+  return frame(
     <>
       {error}
       <AgentHierarchyPanel
@@ -461,6 +470,7 @@ export function AgentRunHierarchy(props: {
         observations={observations}
         observationsTruncated={currentRead?.observationsTruncated === true}
         onOpen={setSelectedRunId}
+        onStop={(runId) => void cancel({ runId })}
         {...(props.onOpenWorker === undefined ? {} : { onOpenWorker: props.onOpenWorker })}
         onViewChange={setView}
         {...(workers === undefined ? {} : { workers })}
@@ -469,6 +479,7 @@ export function AgentRunHierarchy(props: {
         reconnecting={status === "refreshing"}
         view={view}
       />
-    </>
+    </>,
+    "list",
   );
 }

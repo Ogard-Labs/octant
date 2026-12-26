@@ -313,6 +313,39 @@ describe("ThemeSettingsProvider", () => {
     expect(root.style.getPropertyValue("--octant-workspace")).toBe("");
   });
 
+  it("keeps a covering surface's own theme over the window's until it leaves", () => {
+    const root = document.documentElement;
+    const day = { ...DEFAULT_THEME_SETTINGS, mode: "light" as const };
+    const frame = (window: typeof day, covered: boolean) => (
+      <>
+        {covered ? (
+          <ThemeSettingsProvider
+            overWindow
+            rememberMode={false}
+            settings={{ ...window, mode: "dark" }}
+          >
+            <div>Zen</div>
+          </ThemeSettingsProvider>
+        ) : null}
+        <ThemeSettingsProvider settings={window}>
+          <div>Workspace</div>
+        </ThemeSettingsProvider>
+      </>
+    );
+    const result = render(frame(day, true));
+    expect(root.dataset.octantThemeMode).toBe("dark");
+
+    // The window's own provider repaints after it, and the desk stays dark.
+    result.rerender(frame({ ...day, reducedMotion: true }, true));
+    expect(root.dataset.octantThemeMode).toBe("dark");
+    expect(root.style.colorScheme).toBe("dark");
+
+    result.rerender(frame(day, false));
+    expect(root.dataset.octantThemeMode).toBe("light");
+    expect(root.style.getPropertyValue("--octant-workspace")).toBe("#ffffff");
+    result.unmount();
+  });
+
   it("clamps a chosen glass tint at paint time", () => {
     const result = render(
       <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light", glassTint: 20 }}>

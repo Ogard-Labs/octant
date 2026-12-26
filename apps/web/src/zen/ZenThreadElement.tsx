@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { ZenLiveCardFrozenReason } from "@octant/domain";
 import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/zen";
-import { readableModelId } from "../providers/providerModelLabel";
 
 /**
  * What a pinned card is doing with its thread right now.
@@ -35,28 +34,21 @@ export function ZenThreadElement(props: ZenThreadElementProps) {
     );
   }
   const live = props.live;
-  const identity = (
-    <p className="zen-thread-element__identity">
-      {`${entry.hostLabel} · ${capitalize(entry.mode)} · ${entry.projectLabel}`}
-    </p>
-  );
+  // Where the card acts. The card's head shows the Project's mark, the name and
+  // the model, so a live card says the rest to a screen reader alone and gives
+  // the conversation the whole window.
+  const identity = `${entry.hostLabel} · ${capitalize(entry.mode)} · ${entry.projectLabel}`;
   if (live?.status === "streaming") {
     return (
       <div className="zen-thread-element zen-thread-element--live">
-        {identity}
+        <p className="visually-hidden">{identity}</p>
         <div className="zen-thread-element__surface">{live.surface}</div>
       </div>
     );
   }
   return (
     <div className="zen-thread-element">
-      <strong>{entry.title}</strong>
-      {identity}
-      {/* The model that answers, and nothing else. The card's head carries how
-          long ago the thread moved, so repeating it here said the same thing
-          twice within a few pixels; the provider instance id it replaced was a
-          UUID that told the reader nothing they could act on. */}
-      <p title={entry.modelId}>{readableModelId(entry.modelId)}</p>
+      <p className="zen-thread-element__identity">{identity}</p>
       {live === undefined ? null : (
         <p className="zen-thread-element__paused" role="status">
           {pausedExplanation(live.reason)}

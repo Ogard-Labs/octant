@@ -6,13 +6,7 @@ import type {
   CredentialRequestFailure,
   CredentialRequestCard as Card,
 } from "@octant/contracts/credential-request";
-import {
-  AskAnswer,
-  AskCardHead,
-  AskCardQuestion,
-  useAskPlace,
-  AskCardError,
-} from "../ui/base/OctantApprovalCard";
+import { AskAnswer, AskCardHead, useAskPlace, AskCardError } from "../ui/base/OctantApprovalCard";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import "./credentialRequests.css";
@@ -130,8 +124,9 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
         if ((linked ? reference : secret).trim()) void send("allow");
       }}
     >
-      <AskCardHead kind="sign-in" place={place} />
-      <AskCardQuestion
+      <AskCardHead
+        kind="sign-in"
+        place={place}
         question={<label htmlFor={id}>{props.card.label}</label>}
         questionId={`${id}-title`}
         reason={props.card.reason}

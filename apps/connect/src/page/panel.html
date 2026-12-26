@@ -18,25 +18,44 @@
       <p id="notice" role="status" aria-live="polite"></p>
 
       <section id="ask" hidden>
-        <button id="enter" type="button">Use a passkey</button>
-        <details>
-          <summary>Add a passkey</summary>
-          <p>
-            Run <code>octant-connect panel-code</code> on the server. The code works once, for ten
-            minutes.
+        <div id="by-passkey" hidden>
+          <button id="enter" type="button">Use a passkey</button>
+          <p id="lost" hidden>
+            <small>
+              Lost it? Run <code>octant-connect panel-reset</code> on the server. A code opens the
+              panel again after that.
+            </small>
           </p>
-          <form id="join">
-            <label>Code <input id="code" autocomplete="off" required maxlength="64" /></label>
+        </div>
+        <div id="by-code" hidden>
+          <p id="where"></p>
+          <form id="open" hidden>
             <label>
-              Name for this passkey
-              <input id="name" autocomplete="off" required maxlength="40" placeholder="My Mac" />
+              Code
+              <input
+                id="code"
+                autocomplete="one-time-code"
+                inputmode="numeric"
+                required
+                maxlength="64"
+              />
             </label>
-            <button type="submit">Add passkey</button>
+            <label id="app-asked" hidden>
+              Code from your authenticator app
+              <input id="app-code" autocomplete="off" inputmode="numeric" maxlength="16" />
+            </label>
+            <button type="submit">Open the panel</button>
           </form>
-        </details>
+          <button id="send" type="button"></button>
+        </div>
       </section>
 
       <div id="panel" hidden>
+        <p id="alone" hidden>
+          A mailed code alone opens this panel, so whoever reads your mail can run your service.
+          <a href="#keys-title">Add a passkey or an authenticator app</a>.
+        </p>
+
         <section aria-label="Now">
           <dl id="now"></dl>
         </section>
@@ -111,8 +130,39 @@
         </section>
 
         <section aria-labelledby="keys-title">
-          <h2 id="keys-title">Passkeys that open this panel</h2>
-          <ul id="passkeys"></ul>
+          <h2 id="keys-title">What opens this panel</h2>
+          <p id="opens"></p>
+          <ul id="keys"></ul>
+          <form id="join">
+            <label>
+              Name for a new passkey
+              <input id="name" autocomplete="off" required maxlength="40" placeholder="My Mac" />
+            </label>
+            <button type="submit">Add a passkey</button>
+          </form>
+          <button id="app-add" type="button">Add an authenticator app</button>
+          <form id="app" hidden>
+            <div id="app-qr"></div>
+            <div>
+              <p>
+                Scan this with your authenticator app, or
+                <a id="app-link">open it on this device</a>. You can also type this key there:
+              </p>
+              <p><code id="app-key"></code></p>
+              <label>
+                The six digits it shows
+                <input
+                  id="app-first"
+                  autocomplete="off"
+                  inputmode="numeric"
+                  required
+                  maxlength="16"
+                />
+              </label>
+              <button type="submit">Turn it on</button>
+              <button id="app-cancel" type="button">Cancel</button>
+            </div>
+          </form>
         </section>
       </div>
       <noscript><p>This page needs JavaScript.</p></noscript>

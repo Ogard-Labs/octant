@@ -463,9 +463,14 @@ describe("Pinned threads on Home", () => {
       "Weekly brief",
       "Naming ideas",
     ]);
-    expect(within(section).getByText("Docs · 8m")).toBeVisible();
-    expect(within(section).getByText("Docs · release/1.2 · 2m")).toBeVisible();
-    expect(within(section).getByText("Octant · feature/home-widgets · 5m")).toBeVisible();
+    // Where it is gives way first, and its age stands whole at the row's end.
+    const facts = [...section.querySelectorAll(".home-section__row-meta")].map((meta) => [
+      meta.querySelector(".home-section__row-where")?.textContent,
+      meta.querySelector(".home-section__row-when")?.textContent,
+    ]);
+    expect(facts).toContainEqual(["Docs", "8m"]);
+    expect(facts).toContainEqual(["Docs · release/1.2", "2m"]);
+    expect(facts).toContainEqual(["Octant · feature/home-widgets", "5m"]);
     // The glyph, tone and word the sidebar row gives the state.
     const asks = within(section).getByRole("img", { name: "Permission" });
     expect(asks).toBeVisible();
@@ -534,8 +539,8 @@ describe("Pinned threads on Home", () => {
     // The age is the thread's own last change, as the sidebar reads it, and
     // stands apart so the chip beside it cuts the branch before the age.
     const meta = section.querySelector(".home-section__row-meta");
-    expect(meta?.textContent).toBe("Octant · main · 1m");
-    expect(meta?.querySelector(".home-section__row-meta-age")?.textContent).toBe(" · 1m");
+    expect(meta?.querySelector(".home-section__row-where")?.textContent).toBe("Octant · main");
+    expect(meta?.querySelector(".home-section__row-when")?.textContent).toBe("1m");
     await user.click(within(section).getByRole("button", { name: /Keep the list position/ }));
     expect(onOpenEntry).toHaveBeenCalledExactlyOnceWith(boardEntry(card));
   });
@@ -583,9 +588,8 @@ describe("Pinned threads on Home", () => {
     const recent = await findSection("Recent work");
     const pinnedSection = await findSection("Pinned threads");
     for (const section of [recent, pinnedSection]) {
-      expect(section.querySelector(".home-section__row-meta")?.textContent).toBe(
-        "Octant · main · 3d",
-      );
+      expect(section.querySelector(".home-section__row-where")?.textContent).toBe("Octant · main");
+      expect(section.querySelector(".home-section__row-when")?.textContent).toBe("3d");
     }
   });
 

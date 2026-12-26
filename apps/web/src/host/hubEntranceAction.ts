@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 /**
  * What the public entrance's window screens share: one loopback request at a
@@ -90,7 +91,7 @@ export function formatWhen(at: number, now: number): string {
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  return new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return new Date(at).toLocaleString(interfaceLocale, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /** Writes text to the clipboard and says whether it went, never claiming a copy that did not happen. */

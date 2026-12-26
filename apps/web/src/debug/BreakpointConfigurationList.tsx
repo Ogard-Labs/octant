@@ -1,6 +1,8 @@
 import type { CodeRelativePath } from "@octant/contracts/code";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
+import { ToolPart } from "../surface/ToolParts";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { RotateCw, X } from "../ui/icons";
 import type { CodeBreakpointUnresolvedReason, CodeDebugThreadState } from "./codeDebugWindowState";
 
 const REASON: Readonly<Record<CodeBreakpointUnresolvedReason, string>> = {
@@ -28,24 +30,24 @@ export function BreakpointConfigurationList(props: {
 }) {
   if (props.state.breakpoints.size === 0 && props.state.persistenceWarning === undefined)
     return null;
+  const count = [...props.state.breakpoints.values()].reduce(
+    (total, lines) => total + lines.length,
+    0,
+  );
   return (
-    <section aria-label="Breakpoints" className="run-debug__breakpoints">
-      <div className="run-debug__controls">
-        <strong>Breakpoints</strong>
-        <OctantButton type="button" variant="ghost" size="sm" onClick={props.onRecheck}>
-          Recheck breakpoint files
-        </OctantButton>
-      </div>
+    <ToolPart
+      actions={
+        <OctantIconButton label="Recheck breakpoint files" onClick={props.onRecheck} type="button">
+          <RotateCw aria-hidden="true" size={16} />
+        </OctantIconButton>
+      }
+      count={count}
+      label="Breakpoints"
+    >
       {props.state.persistenceWarning === undefined ? null : (
         <OctantAlert tone="warning">{props.state.persistenceWarning}</OctantAlert>
       )}
-      <p className="run-debug__line">
-        {props.state.breakpointFiles === undefined
-          ? "Held in this window."
-          : "Saved on this device for this window and checkout."}{" "}
-        Unresolved locations are not sent to the debugger.
-      </p>
-      <ul className="run-debug__breakpoint-files">
+      <ul className="tool-rows">
         {[...props.state.breakpoints].map(([path, lines]) => {
           const file = props.state.breakpointFiles?.get(path);
           const verified = props.state.breakpointFiles === undefined || file?.status === "verified";
@@ -55,39 +57,50 @@ export function BreakpointConfigurationList(props: {
             lines.every((line) => line <= (file.observed?.lineCount ?? 0));
           return (
             <li key={path}>
-              <p className="run-debug__line" role="status">
+              {/* A verified file needs no words of its own to look at: its
+                  marks are filled. The state is still said to a reader. */}
+              <p
+                className={
+                  verified && !pending ? "visually-hidden" : "tool-part__empty run-debug__held-note"
+                }
+                role="status"
+              >
                 {pending
                   ? "Checking saved locations…"
                   : verified
                     ? "Verified"
-                    : REASON[file?.reason ?? "not-checked"]}
+                    : `${REASON[file?.reason ?? "not-checked"]} Not sent to the debugger.`}
               </p>
-              <ul>
+              <ul className="tool-rows">
                 {lines.map((line) => (
-                  <li className="run-debug__breakpoint-row" key={line}>
+                  <li className="tool-row run-debug__breakpoint-row" key={line}>
+                    <span
+                      aria-hidden="true"
+                      className="run-debug__breakpoint-mark"
+                      data-verified={verified ? "true" : undefined}
+                    />
                     {props.onOpen === undefined ? (
-                      <span>
+                      <span className="tool-row__name" title={path}>
                         {path}:{line}
                       </span>
                     ) : (
                       <OctantButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
+                        className="tool-row__name run-debug__breakpoint-open"
                         onClick={() => props.onOpen?.(path, line)}
+                        title={path}
+                        type="button"
+                        variant="bare"
                       >
                         {path}:{line}
                       </OctantButton>
                     )}
-                    <OctantButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Remove breakpoint ${path}:${line}`}
+                    <OctantIconButton
+                      label={`Remove breakpoint ${path}:${String(line)}`}
                       onClick={() => props.onRemove(path, line)}
+                      type="button"
                     >
-                      Remove
-                    </OctantButton>
+                      <X aria-hidden="true" size={16} />
+                    </OctantIconButton>
                   </li>
                 ))}
               </ul>
@@ -106,6 +119,11 @@ export function BreakpointConfigurationList(props: {
           );
         })}
       </ul>
-    </section>
+      <p className="tool-part__empty run-debug__held-note">
+        {props.state.breakpointFiles === undefined
+          ? "Held in this window."
+          : "Saved on this device for this window and checkout."}
+      </p>
+    </ToolPart>
   );
 }

@@ -1,5 +1,4 @@
-import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
-import { homeDetail, type HomeThreadCounts } from "../home/homeCounts";
+import { homeDetail, homeGreeting, type HomeThreadCounts } from "../home/homeCounts";
 import { HomeColumns } from "../home/HomeColumns";
 import { HomeRowsSkeleton } from "../home/HomeRowsSkeleton";
 import { ComposerOutline } from "../shell/NewThreadLoading";
@@ -52,6 +51,7 @@ export function SurfaceLoading(props: SurfaceLoadingProps) {
 
 export interface HomeOutlineProps {
   readonly counts: HomeThreadCounts;
+  readonly displayName?: string | undefined;
   /** How many requests the window lists; undefined before its read of them has answered. */
   readonly requests: number | undefined;
   /** The sections the window can promise before the page asks, at as many rows as it can promise. */
@@ -73,7 +73,7 @@ function HomeOutline(props: HomeOutlineProps) {
         <div className="surface__inner">
           <div className="surface-header">
             <div className="surface-header__copy">
-              <p className="oct-page-title">{WELCOME_QUESTION}</p>
+              <p className="oct-page-title">{homeGreeting(Date.now(), props.displayName)}</p>
               <p className="oct-meta surface-header__detail">
                 {homeDetail(Date.now(), props.counts, props.requests)}
               </p>

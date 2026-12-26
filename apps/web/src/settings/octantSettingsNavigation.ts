@@ -21,7 +21,8 @@ export const octantSettingsNavigation = {
   compaction: { id: "compaction", label: "Compaction", scope: "host" },
   worktrees: { id: "worktrees", label: "Worktrees", scope: "app" },
   editor: { id: "editor", label: "Editor & terminal", scope: "app" },
-  skills: { id: "skills", label: "Skills & Extensions", scope: "host" },
+  connectors: { id: "connectors", label: "MCP & Connectors", scope: "host" },
+  skills: { id: "skills", label: "Skills", scope: "host" },
   integrations: { id: "integrations", label: "Integrations", scope: "host" },
   browser: { id: "browser", label: "Browser", scope: "host" },
   "computer-use": { id: "computer-use", label: "Computer use", scope: "host" },
@@ -85,7 +86,14 @@ const PAGES_TAKEN_IN: Readonly<
     { label: "Thread folders" },
     { label: "WebMCP" },
   ],
-  skills: [{ label: "Plugins" }],
+  connectors: [
+    { label: "Connectors" },
+    { label: "MCP" },
+    { label: "MCP servers" },
+    { label: "Skills & Extensions" },
+    { label: "Plugins" },
+  ],
+  skills: [{ label: "Agent skills" }],
 };
 
 export interface SettingsCommandPage extends Pick<

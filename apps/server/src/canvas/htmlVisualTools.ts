@@ -13,7 +13,7 @@ import type {
   PlatformHtmlPreviewOutcome,
   PlatformHtmlVisualHostPort,
   PlatformToolHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   HTML_VISUAL_TOOL_DEFINITION,
   HTML_VISUAL_TOOL_NAME,

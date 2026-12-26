@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -64,37 +64,39 @@ export function OctantContextMenu(props: OctantContextMenuProps) {
       {props.items.length === 0 ? null : (
         <ContextMenuContent>
           {props.items.map((item, index) => (
-            <ContextMenuItem
-              aria-labelledby={labelId(index)}
-              {...(item.description === undefined
-                ? {}
-                : { "aria-describedby": descriptionId(index) })}
-              closeOnClick
-              key={item.value}
-              label={item.label}
-              {...(item.destructive === true ? { destructive: true } : {})}
-              {...(item.disabled === true ? { disabled: true } : {})}
-              onClick={() => {
-                if (item.disabled === true) return;
-                props.onValueChange(item.value);
-              }}
-            >
-              {hasIcons ? (
-                <span aria-hidden="true" className={menuIconColumn}>
-                  {item.icon}
-                </span>
-              ) : null}
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate" id={labelId(index)}>
-                  {item.label}
-                </span>
-                {item.description === undefined ? null : (
-                  <span className="truncate oct-menu-detail" id={descriptionId(index)}>
-                    {item.description}
+            <Fragment key={item.value}>
+              {item.startsGroup === true ? <ContextMenuSeparator /> : null}
+              <ContextMenuItem
+                aria-labelledby={labelId(index)}
+                {...(item.description === undefined
+                  ? {}
+                  : { "aria-describedby": descriptionId(index) })}
+                closeOnClick
+                label={item.label}
+                {...(item.destructive === true ? { destructive: true } : {})}
+                {...(item.disabled === true ? { disabled: true } : {})}
+                onClick={() => {
+                  if (item.disabled === true) return;
+                  props.onValueChange(item.value);
+                }}
+              >
+                {hasIcons ? (
+                  <span aria-hidden="true" className={menuIconColumn}>
+                    {item.icon}
                   </span>
-                )}
-              </span>
-            </ContextMenuItem>
+                ) : null}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate" id={labelId(index)}>
+                    {item.label}
+                  </span>
+                  {item.description === undefined ? null : (
+                    <span className="truncate oct-menu-detail" id={descriptionId(index)}>
+                      {item.description}
+                    </span>
+                  )}
+                </span>
+              </ContextMenuItem>
+            </Fragment>
           ))}
         </ContextMenuContent>
       )}

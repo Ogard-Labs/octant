@@ -144,10 +144,6 @@
 /* Open in its drill-in row, the catalog's lists are that group's own rows:
    on the group's inset, so marks and chevrons line up with the row that
    opened them, and divided by its hairline. */
-.provider-catalog-group .endpoint-row__link {
-  padding-inline: 0;
-}
-
 .provider-catalog-group .endpoint-list > li + li {
   border-top: 1px solid var(--oct-hairline);
 }

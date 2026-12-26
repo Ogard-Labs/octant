@@ -1,4 +1,4 @@
-import type { IntegrationHostPort } from "@octant/plugin-api/integration";
+import type { IntegrationHostPort } from "@octant/plugin-host/ports/integration";
 import {
   LINEAR_HOST_ONLY_OPERATIONS,
   LINEAR_ISSUE_ACTION_FACTS_OPERATION,

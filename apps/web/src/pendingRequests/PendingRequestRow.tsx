@@ -89,6 +89,8 @@ export interface PendingRequestRowProps {
   readonly embedded?: boolean;
   /** Home slot, Board disclosure, or a choice confirmed with Reply in Inbox and Decisions. */
   readonly presentation?: "slot" | "board" | "inbox" | "decisions";
+  /** The Decisions view stands beside this thread, so its title is not repeated. */
+  readonly inThread?: boolean;
   /** What a slot draws as the thread's mark in place of its provider's: its Project's, on Home. */
   readonly slotMark?: ReactNode;
   /** Another choice is open in the Inbox. Keep this request's draft while folded. */
@@ -171,10 +173,14 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const inbox = props.presentation === "inbox" || decisions;
   const focusAfterOpening = useRef(false);
   const titleButton = useRef<HTMLButtonElement>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  // Where the card's own keys work from: its thread, or the question where the
+  // card stands beside that thread and does not name it.
+  const focusCard = () => (titleButton.current ?? question.current)?.focus();
   useEffect(() => {
     if (focusAfterOpening.current && props.onShowChoices === undefined) {
       focusAfterOpening.current = false;
-      titleButton.current?.focus();
+      focusCard();
     }
   }, [props.onShowChoices]);
   const [selected, setSelected] = useState<string>();
@@ -411,14 +417,15 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     );
   }
   const openRequest = props.onOpenRequest ?? props.onOpenThread;
-  const decisionThread = (
-    <DecisionThreadLabel
-      ref={titleButton}
-      title={request.threadTitle}
-      agentName={agentName}
-      onOpen={() => props.onOpenThread(request)}
-    />
-  );
+  const decisionThread =
+    props.inThread === true ? null : (
+      <DecisionThreadLabel
+        ref={titleButton}
+        title={request.threadTitle}
+        agentName={agentName}
+        onOpen={() => props.onOpenThread(request)}
+      />
+    );
   const status = (
     <>
       {decision?.urgent === true ? (
@@ -625,7 +632,12 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         </p>
       )}
       {deferred && !decisions ? null : (
-        <p className="oct-row-detail pending-request__text" title={request.text}>
+        <p
+          className="oct-row-detail pending-request__text"
+          ref={question}
+          tabIndex={props.inThread === true ? -1 : undefined}
+          title={request.text}
+        >
           {request.text}
         </p>
       )}
@@ -888,7 +900,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                       if (event.key === "Escape") {
                         event.stopPropagation();
                         event.preventDefault();
-                        titleButton.current?.focus();
+                        focusCard();
                       } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                         event.preventDefault();
                         event.stopPropagation();

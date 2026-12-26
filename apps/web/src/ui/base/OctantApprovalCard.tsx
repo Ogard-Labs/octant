@@ -30,15 +30,14 @@ import "../../styles/ask-cards.css";
 export { AskAnswer } from "./AskAnswer";
 
 /**
- * What a card asks for, named in its head in the quiet ink. The head
- * says the kind before the card says the question, so a person who sees only
- * the stack's tops knows what each one waits on: the same words the sidebar's
- * row ends in ("Permission", "Input") and the ones only a card has room for.
+ * What a card asks for. Its glyph leads the question, amber for a permission
+ * and the accent for the rest; its word is spoken before the question, and
+ * drawn only on the folded line's name.
  */
 export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposal";
 
 const ASK_KIND: Readonly<
-  Record<AskKind, { readonly label: string; readonly icon: IconComponent<12> }>
+  Record<AskKind, { readonly label: string; readonly icon: IconComponent<16> }>
 > = {
   permission: { label: "Permission", icon: Shield },
   question: { label: "Question", icon: CircleHelp },
@@ -48,7 +47,7 @@ const ASK_KIND: Readonly<
 };
 
 export interface OctantApprovalCardProps {
-  /** The card's accessible name; the head shows the kind, not this. */
+  /** The card's accessible name; the head shows the question, not this. */
   readonly label: string;
   /** The question, in the strong ink: what the person is asked to decide. */
   readonly summary: ReactNode;
@@ -83,10 +82,10 @@ export interface OctantApprovalCardProps {
 }
 
 /**
- * The one card every ask is drawn on: a head that names the kind of ask (and
- * "1 of N" when several wait), the question, what it is about, and a foot with
- * where it applies at its start and the answers at its end. A new request
- * never takes focus away from the composer.
+ * The one card every ask is drawn on: a head that asks the question (and says
+ * "1 of N" when several wait), what it is about, and a foot with where it
+ * applies at its start and the answers at its end. A new request never takes
+ * focus away from the composer.
  */
 export function OctantApprovalCard(props: OctantApprovalCardProps) {
   const root = useRef<HTMLElement>(null);
@@ -101,10 +100,11 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
       ref={root}
       role="group"
     >
-      <AskCardHead kind={props.kind ?? "permission"} place={place} />
-      <AskCardQuestion
+      <AskCardHead
+        kind={props.kind ?? "permission"}
+        place={place}
         question={props.summary}
-        {...(props.detail === undefined ? {} : { reason: props.detail })}
+        reason={props.detail}
       />
       <div className="ask-card__body">
         {props.context}
@@ -124,20 +124,23 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
 }
 
 /**
- * The card's head: the kind of ask with its glyph in the quiet ink, this
- * card's place in the stack at the trailing edge when more than one waits, and
- * the way to fold the stack to one line after it. A card whose root is its own form or section (a question set) draws
- * the same head through this part, with the place `useAskPlace` reads for its
- * root.
+ * The card's head: the kind's glyph, the question in the strong ink with why
+ * it is asked under it, and at the trailing edge this card's place in the
+ * stack when more than one waits and the way to fold the stack to one line. A
+ * card whose root is its own form or section (a question set) draws the same
+ * head through this part, with the place `useAskPlace` reads for its root.
  */
 export function AskCardHead(props: {
   readonly kind: AskKind;
   readonly place: AskPlace;
-  /**
-   * Who asks, on the head's line after the kind in the quiet ink: a child's
-   * task, connection, model and folder. Inside the card, not floating above it.
-   */
+  readonly question: ReactNode;
+  readonly questionId?: string;
+  /** Why it is asked, or where a set of questions stands, in the quiet ink. */
+  readonly reason?: ReactNode;
+  /** Who asks, on its own line: a child's task, connection, model and folder. */
   readonly meta?: ReactNode;
+  /** A control of the question's own, before the card's place in the stack. */
+  readonly aside?: ReactNode;
 }) {
   const kind = ASK_KIND[props.kind];
   const Icon = kind.icon;
@@ -150,18 +153,23 @@ export function AskCardHead(props: {
   }, [place?.focus]);
   return (
     <div className="ask-card__head" ref={head} tabIndex={-1}>
-      <span className="ask-card__badge">
-        <Icon aria-hidden="true" className="ask-card__glyph" size={12} />
-        <span className="ask-card__kind">{kind.label}</span>
-      </span>
-      {props.meta === undefined ? null : <span className="ask-card__meta">{props.meta}</span>}
+      <Icon aria-hidden="true" className="ask-card__glyph" data-kind={props.kind} size={16} />
+      <div className="ask-card__question">
+        <span className="ask-card__kind visually-hidden">{kind.label}</span>
+        <span className="ask-card__title" id={props.questionId}>
+          {props.question}
+        </span>
+        {props.reason === undefined ? null : (
+          <span className="ask-card__reason">{props.reason}</span>
+        )}
+        {props.meta === undefined ? null : <span className="ask-card__meta">{props.meta}</span>}
+      </div>
+      {props.aside}
       {place === undefined ? null : (
         <span className="ask-card__place">
           {place.total < 2 ? null : (
-            // Read straight after the kind, the bare count said "Question 1
-            // of 2", the words a question set uses for its own progress; it is
-            // spoken as a count of what waits, in the words the phone's stack
-            // uses.
+            // Spoken as a count of what waits, in the words the phone's stack
+            // uses: a question set says "Question 1 of 2" for its own progress.
             <>
               <OctantIconButton
                 disabled={place.index === 1}
@@ -196,24 +204,6 @@ export function AskCardHead(props: {
           </OctantIconButton>
         </span>
       )}
-    </div>
-  );
-}
-
-/** The question in the strong ink, and why it is asked in the quiet one. */
-export function AskCardQuestion(props: {
-  readonly question: ReactNode;
-  readonly reason?: ReactNode;
-  /** The question's element, for a card whose question is its form's own heading. */
-  readonly questionClassName?: string;
-  readonly questionId?: string;
-}) {
-  return (
-    <div className="ask-card__question">
-      <span className={cn("ask-card__title", props.questionClassName)} id={props.questionId}>
-        {props.question}
-      </span>
-      {props.reason === undefined ? null : <span className="ask-card__reason">{props.reason}</span>}
     </div>
   );
 }
@@ -512,8 +502,8 @@ export function AskStack(props: {
 const NOT_FOLDED = () => undefined;
 
 /**
- * The request the person folded away, as one line in the card's place: what
- * kind it is, the question cut at its end, and that it still waits. It has no
+ * The request the person folded away, as one line in the card's place: its
+ * kind's glyph, the question cut at its end, and that it still waits. It has no
  * answers and cannot be dismissed; the whole line opens the card. A request
  * that comes or settles meanwhile changes the count, which is said aloud.
  */
@@ -539,8 +529,12 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
         type="button"
         variant="bare"
       >
-        <Icon aria-hidden="true" className="ask-card__glyph" size={12} />
-        <span className="ask-fold__kind">{kind.label}</span>
+        <Icon
+          aria-hidden="true"
+          className="ask-card__glyph"
+          data-kind={askKindOf(card)}
+          size={16}
+        />
         <span className="thread-pill__words">{question}</span>
         {/* The question has the room first: these words leave the line whole
             where both do not fit, and the button's name goes on saying them. */}

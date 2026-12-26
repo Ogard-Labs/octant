@@ -83,7 +83,7 @@ import type {
   PullRequestReviewSummaryCommentResult,
   PullRequestReviewTurnInput,
   PullRequestReviewTurnResult,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "@octant/plugin-host/ports/pull-request-reviewer";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Cause, Effect, Exit, Fiber, Schema, Stream } from "effect";
 import { deriveCodeFileId } from "../code/codeFileIdentity";

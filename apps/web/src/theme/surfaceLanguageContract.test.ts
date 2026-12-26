@@ -132,7 +132,7 @@ describe("surface language", () => {
     expect(component).not.toContain(">Close<");
   });
 
-  it("draws the Agents, Artifacts and Automations lists as the one page table", () => {
+  it("draws the Artifacts and Automations lists as the one page table", () => {
     const table = read("styles/surface-table.css");
     expect(table).toMatch(
       /\.surface-table__head,\s*\.surface-table__row \{[^}]*grid-template-columns: var\(--surface-table-columns\)/,
@@ -144,11 +144,6 @@ describe("surface language", () => {
     // hand-drawn copies had three row heights and two label sizes, so a page's
     // own head, row and open button may place themselves and nothing more.
     const pages = [
-      {
-        markup: "agents/AgentsCenter.tsx",
-        sheet: "styles/agents-center.css",
-        own: [".agents-table__head", ".agents-center-row", ".agents-center-row__open"],
-      },
       {
         markup: "artifacts/ArtifactTableRow.tsx",
         sheet: "styles/artifacts.css",
@@ -207,13 +202,19 @@ describe("surface language", () => {
 
   it("lets no page draw its title at another size, weight or tracking", () => {
     // Home drew its title at 28px while the pages beside it drew 22px. A page
-    // may place its title; the role alone says how it reads.
+    // may place its title; the role alone says how it reads, and the page shell
+    // sets it at 28px for every page of its own column.
+    const shell = ".surface:not(.surface--wide) .surface-header .oct-page-title";
     const restyled: string[] = [];
     for (const sheet of stylesheets()) {
       const rules = read(sheet).replace(/\/\*[\s\S]*?\*\//g, "");
       for (const block of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const selectors = (block[1] ?? "").trim();
         if (!selectors.includes(".oct-page-title") || selectors === ".oct-page-title") continue;
+        if (sheet === "styles/surface.css" && selectors === shell) {
+          expect(block[2]).toContain("font-size: var(--oct-text-2xl);");
+          continue;
+        }
         if (/(?:^|[\s;])(?:font-size|font-weight|letter-spacing|font)\s*:/.test(block[2] ?? "")) {
           restyled.push(`${sheet} ${selectors}`);
         }
@@ -257,7 +258,7 @@ describe("surface language", () => {
       "oct-nav-name sidebar-navigation__thread-title",
     );
     expect(read("shell/SplitWorkspace.tsx")).toContain("oct-nav-name workspace-pane__title");
-    expect(read("shell/SettingsNavigation.tsx")).toContain("oct-nav-group setnav-section");
+    expect(read("shell/SettingsNavigation.tsx")).toContain("oct-nav-name setnav-item");
     expect(read("projects/ProjectSidebarSection.tsx")).toContain("oct-nav-group sidebar-section");
     expect(read("transcript/TurnActions.tsx")).toContain("oct-activity-line turn-actions__facts");
     expect(read("transcript/TurnHeader.tsx")).toContain("oct-activity-line turn-time");

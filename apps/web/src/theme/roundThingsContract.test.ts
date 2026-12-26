@@ -28,7 +28,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   '.check input[type="radio"]:checked::after',
   ".device-pick__radio",
   ".code-where__dot",
-  ".first-run__mode-mark",
   ".sidebar-row-layout-height__dot",
   // A question card's one-choice mark and its chosen dot.
   ".questionnaire__mark",
@@ -66,6 +65,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".device-dot",
   ".canvas-block__summary-dot",
   ".canvas-workspace-tab__agent-dot",
+  // Who wrote a comment: a person's or the agent's mark.
+  ".canvas-comments__face",
   ".design-studio__agent-dot",
   ".canvas-block__note::before",
   // A callout's tone dot before its first line, as the frame kit draws it.
@@ -79,9 +80,11 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // The one-line things at a thread's foot, 36px high, and the controls inside
   // the notice's round end.
   ".thread-pill",
-  ".composer-notice > button",
+  ".composer-notice > button:not(.work-pill__open)",
+  // The whole work pill is its button, so the focus edge follows the pill.
+  ".work-pill > .work-pill__open",
   // Send and Stop, the one round control in the composer's field.
-  '.composer-field__actions > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"])',
+  '.composer-field__actions > button[data-size="icon"]:is( [data-variant="default"], [data-variant="ink"], [data-variant="secondary"] )',
   ".content-tab__busy",
   ".content-tab__dirty",
   ".settings-accent__dot",
@@ -90,10 +93,19 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".code-project-views__filter-dot",
   // The state a group of the sidebar's list is in, before its heading's words.
   ".sidebar-fold__dot::before",
+  // A thread's state on its row: working on Home, in the list, in search and on
+  // a Project's mark in the rail; and that a thread asks while the list is hidden.
+  ".home-section__row-dot",
+  ".sidebar-navigation__thread-live",
+  '.sidebar-search-result__state[data-status="working"]::before',
+  ".sidebar-rail__state",
+  '.window-controls .window-chrome__button[data-needs-you="true"]::after',
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
+  ".run-debug__breakpoint-mark",
+  // A to-do's thread at work, beside its state's words.
+  ".todo-row__state[data-phase]::before",
   ".project-overview[data-project-type] .project-overview__availability-dot",
-  ".settings-transparency__dots > span",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',
   ".inbox-view__unseen::after",
@@ -109,6 +121,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".provider-catalog__step-marker",
   ".library__step-mark",
   ".add-provider-wizard__steps li > span",
+  // The round tick a to-do wears, on a list pinned to the Zen desk.
+  '.zen-check .zen-checklist__label > [data-slot="checkbox"]',
   ".canvas-flow-board__callout",
   ".canvas-mockup__callout-mark",
   // Map route legend dots and numbered pin/stop marks.
@@ -133,6 +147,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".plan-usage-line__meter",
   ".plan-usage-line__meter-fill",
   ".home-meter__track",
+  ".home-preview__track",
   ".canvas-mockup__progress-track, .canvas-mockup__slider-track",
   ".canvas-mockup__progress-fill",
   ".canvas-ref__progress-track",
@@ -152,7 +167,9 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // limit's meter, rounded at its ends as the meter is.
   ".provider-history__token-bar",
   ".provider-limits__pace",
-  // Vitals' meters, one style for every reading with a maximum.
+  // How many of a run's tests passed.
+  ".code-test-pane__share > span",
+  // Vitals' meters, one style for every amount that fills.
   ".vitals__meter",
   ".vitals__meter::-webkit-meter-bar",
   ".vitals__meter::-webkit-meter-optimum-value, .vitals__meter::-webkit-meter-suboptimum-value, .vitals__meter::-webkit-meter-even-less-good-value",

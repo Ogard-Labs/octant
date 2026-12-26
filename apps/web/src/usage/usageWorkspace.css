@@ -328,7 +328,7 @@
 }
 
 .usage-heatmap__cell[data-level="1"] {
-  background: color-mix(in oklab, var(--oct-fg) 12%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 12%, transparent);
 }
 
 .usage-heatmap__cell[data-level="2"] {

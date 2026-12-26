@@ -220,11 +220,9 @@ describe("SidebarRowLayoutDialog", () => {
     expect(within(preview).queryByText("Studio")).toBeNull();
     expect(within(preview).getAllByRole("img", { name: "Studio" }).length).toBeGreaterThan(0);
 
-    // Apply Detailed preset: Time and status renders labels ("Working 4m") and PR shows checks.
+    // Apply Detailed preset: Time and status renders the state (a moving dot and 4m) and PR shows checks.
     await user.click(screen.getByRole("button", { name: "Detailed" }));
-    expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      /^Working 4m$/,
-    );
+    expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(/^4m$/);
     expect(preview.querySelector('[data-checks="passing"]')).not.toBeNull();
 
     // Shift Project name left past Project icon within the middle line.
@@ -238,9 +236,7 @@ describe("SidebarRowLayoutDialog", () => {
     // Switch to Project tree and copy from List: Project fields are stripped cleanly.
     await user.click(screen.getByRole("button", { name: "Project tree" }));
     await user.click(screen.getByRole("button", { name: "Copy from List" }));
-    expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      /^Working 4m$/,
-    );
+    expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(/^4m$/);
     expect(screen.queryByRole("button", { name: "Hide Project name" })).toBeNull();
   });
 });

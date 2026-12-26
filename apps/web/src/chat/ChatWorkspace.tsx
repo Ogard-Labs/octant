@@ -6,6 +6,7 @@ import {
 } from "../composer/resultQuoteDraft";
 import { useArtifactCommandStep } from "../composer/artifactCommands";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import { ComposerNoticePill } from "../composer/ComposerNoticePill";
 import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { useDismissibleMessage } from "../composer/useDismissibleMessage";
@@ -205,6 +206,8 @@ export interface ChatWorkspaceProps {
   readonly sideChatReturnPending?: boolean;
   /** What the empty composer says until the thread's first message. */
   readonly firstMessagePlaceholder?: string;
+  /** What stands where the first message will, as Side Chat says what it can read. */
+  readonly emptyConversation?: import("./ChatTranscript").EmptyConversation;
   readonly extensionClient?: ExtensionClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   /**
@@ -2096,6 +2099,9 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               />
             )}
             <ChatTranscript
+              {...(props.emptyConversation === undefined
+                ? {}
+                : { emptyConversation: props.emptyConversation })}
               readAttachment={props.controller.readAttachment}
               readAttachmentThumbnail={props.controller.readAttachmentThumbnail}
               {...(props.onOpenCitedFile === undefined
@@ -2650,14 +2656,17 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             queueing={queueFollowUp}
             threadBusy={threadBusy}
             queue={
-              <ThreadMessageQueue
-                interrupted={stoppedAttempt?.outcome === "interrupted"}
-                connectionLost={connectionLost}
-                foldUnderCard={cardAsks}
-                queue={messageQueue}
-                onRegisterEditLast={queueKeys.registerEditLast}
-                showUnavailable={queueFollowUp}
-              />
+              <>
+                <ComposerWorkPills threadId={String(thread.id)} working />
+                <ThreadMessageQueue
+                  interrupted={stoppedAttempt?.outcome === "interrupted"}
+                  connectionLost={connectionLost}
+                  foldUnderCard={cardAsks}
+                  queue={messageQueue}
+                  onRegisterEditLast={queueKeys.registerEditLast}
+                  showUnavailable={queueFollowUp}
+                />
+              </>
             }
             model={{
               // Without picker groups there is no ownership to reason about, so a

@@ -3007,15 +3007,15 @@ describe("BrowserWorkspace", () => {
   });
 
   it.each([
-    ["personal", { kind: "personal" }, "Agent active · Personal"],
+    ["personal", { kind: "personal" }, "The agent is using this page with the Personal profile"],
     [
       "project",
       { kind: "project", projectId: "40000000-0000-4000-8000-000000000001" },
-      "Agent active · Project",
+      "The agent is using this page with the Project profile",
     ],
-    ["private", { kind: "private" }, "Agent active"],
+    ["private", { kind: "private" }, "The agent is using this page"],
   ])(
-    "names the %s profile in the driver indicator while the agent drives the page",
+    "names the %s profile in the line that says the agent is using the page",
     async (_name, profile, expected) => {
       const restoreDom = stubNativeSurfaceDom();
       try {
@@ -3050,7 +3050,9 @@ describe("BrowserWorkspace", () => {
           />,
         );
 
-        expect(await screen.findByRole("img", { name: new RegExp(expected) })).toBeInTheDocument();
+        expect(await screen.findByText(expected)).toBeInTheDocument();
+        // Said once: the toolbar keeps no mark of its own for it.
+        expect(screen.queryByRole("img", { name: /Agent active/ })).toBeNull();
       } finally {
         restoreDom();
       }
@@ -4291,6 +4293,7 @@ describe("BrowserWorkspace", () => {
             onNew: props.onNew ?? vi.fn(),
             keyboardInRow,
             keyboardInAddress,
+            keyboardInSideBySide: { current: false },
           }}
         >
           <BrowserWorkspace client={props.browser} tab={tab} />

@@ -112,7 +112,7 @@ import {
   toThreads,
   toVariables,
 } from "./debugSessionResults";
-import type { CodeDebugAdapterComponent } from "./installedDebugAdapters";
+import type { CodeDebugAdapterComponent } from "./codeToolchainRegistry";
 import { EXTENSION_AGGREGATE_TYPE } from "../persistence/extensionProjection";
 import type { Journal } from "../persistence/journal";
 import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
@@ -754,6 +754,7 @@ export class CodeDebugService {
       sessionId: String(sessionId),
       ...(this.#platform === "windows" ? { unconfined: true as const } : {}),
       executable,
+      ...(adapter.args === undefined ? {} : { args: adapter.args }),
       installRoot: adapter.installRoot,
       checkoutRoot: paths.checkoutRoot,
       stateRoot: this.#stateRoot,
@@ -1050,6 +1051,7 @@ export class CodeDebugService {
     const launchPromise = preLaunchAuth.launchAttach({
       sessionId: String(sessionId),
       executable,
+      ...(adapter.args === undefined ? {} : { args: adapter.args }),
       installRoot: adapter.installRoot,
       checkoutRoot: resolvedProgram.checkoutRoot,
       stateRoot: this.#stateRoot,
@@ -2325,6 +2327,7 @@ export class CodeDebugService {
 const AUTHORITY_AGGREGATES: ReadonlySet<string> = new Set([
   "code-thread",
   "code-checkout",
+  "code-settings",
   EXTENSION_AGGREGATE_TYPE,
   CODE_DEBUG_CONFIGURATION_AGGREGATE,
 ]);

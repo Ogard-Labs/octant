@@ -37,6 +37,7 @@ import {
   Search,
   Sparkles,
   Webhook,
+  X,
   type IconComponent,
 } from "../ui/icons";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -363,8 +364,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
     <Surface
       ariaLabel="Automations"
       className="automation-center"
-      // Workflow runs stand beside their detail, as an open automation does.
-      measure={showingWorkflows || detailOpen ? "wide" : "list"}
+      // A detail opens inside the page's own column: a page that widened for it
+      // moved its title and its list under the pointer.
+      measure="list"
       header={
         <SurfaceHeader
           actions={
@@ -689,6 +691,8 @@ export function AutomationCenter(props: AutomationCenterProps) {
                     : { webhookDeliveries: props.client.webhookDeliveries })}
                   format={format}
                   generateId={generateId}
+                  environmentLabel={environmentLabel}
+                  {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
                   narrow={props.narrow === true}
                   onBack={backToList}
                   onEdit={() => setEditor({ kind: "edit" })}
@@ -1119,6 +1123,8 @@ function AutomationDetail(props: {
   readonly controller: AutomationCenterController;
   readonly format: AutomationFormatOptions;
   readonly generateId: () => string;
+  readonly environmentLabel: (hostId: string) => string;
+  readonly localHostId?: string;
   readonly narrow: boolean;
   readonly notificationClient?: AutomationNotificationClient;
   readonly onBack: () => void;
@@ -1164,12 +1170,18 @@ function AutomationDetail(props: {
           {automation.displayName}
         </h3>
         {props.narrow ? (
-          <OctantButton onClick={props.onBack} type="button" variant="secondary">
+          <OctantButton onClick={props.onBack} type="button" variant="outline">
             Back to list
           </OctantButton>
         ) : (
-          <OctantButton onClick={props.onBack} type="button" variant="ghost">
-            Close details
+          <OctantButton
+            aria-label="Close details"
+            onClick={props.onBack}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" size={16} />
           </OctantButton>
         )}
       </header>
@@ -1202,8 +1214,48 @@ function AutomationDetail(props: {
         </p>
       )}
 
+      {/* What a person opens an automation for stands first; Archive ends it, so
+          it stands last and quiet. */}
       <div className="automation-detail__actions">
-        <OctantButton onClick={props.onEdit} type="button" variant="secondary">
+        {activeRun?.lifecycle === "awaiting-confirmation" ? (
+          <OctantButton
+            onClick={() =>
+              void controller.execute(
+                {
+                  kind: "confirm-automation-run",
+                  automationId: automation.id,
+                  expectedVersion: automation.version,
+                  runId: activeRun.id,
+                  expectedRunVersion: activeRun.version,
+                },
+                "Run confirmed.",
+              )
+            }
+            type="button"
+          >
+            Send now
+          </OctantButton>
+        ) : null}
+        {automation.lifecycle === "archived" ? null : (
+          <OctantButton
+            onClick={() =>
+              void controller.execute(
+                {
+                  kind: "run-now-automation",
+                  automationId: automation.id,
+                  expectedVersion: automation.version,
+                  runNowRequestId: props.generateId(),
+                } as unknown as AutomationClientCommand,
+                "Run requested.",
+              )
+            }
+            type="button"
+            variant={activeRun?.lifecycle === "awaiting-confirmation" ? "outline" : "default"}
+          >
+            Run now
+          </OctantButton>
+        )}
+        <OctantButton onClick={props.onEdit} type="button" variant="outline">
           Edit
         </OctantButton>
         {automation.lifecycle === "enabled" ? (
@@ -1219,7 +1271,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="secondary"
+            variant="outline"
           >
             Pause
           </OctantButton>
@@ -1236,82 +1288,42 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="secondary"
+            variant="outline"
           >
             Resume
           </OctantButton>
         ) : null}
-        {automation.lifecycle === "archived" ? null : (
-          <>
-            <OctantButton
-              onClick={() =>
-                void controller.execute(
-                  {
-                    kind: "run-now-automation",
-                    automationId: automation.id,
-                    expectedVersion: automation.version,
-                    runNowRequestId: props.generateId(),
-                  } as unknown as AutomationClientCommand,
-                  "Run requested.",
-                )
-              }
-              type="button"
-              variant="secondary"
-            >
-              Run now
-            </OctantButton>
-            <OctantButton
-              onClick={() => setConfirmingArchive(true)}
-              ref={archiveButtonRef}
-              type="button"
-              variant="secondary"
-            >
-              Archive
-            </OctantButton>
-          </>
-        )}
         {activeRun === undefined ? null : (
-          <>
-            {activeRun.lifecycle === "awaiting-confirmation" ? (
-              <OctantButton
-                onClick={() =>
-                  void controller.execute(
-                    {
-                      kind: "confirm-automation-run",
-                      automationId: automation.id,
-                      expectedVersion: automation.version,
-                      runId: activeRun.id,
-                      expectedRunVersion: activeRun.version,
-                    },
-                    "Run confirmed.",
-                  )
-                }
-                type="button"
-                variant="solid"
-              >
-                Send now
-              </OctantButton>
-            ) : null}
-            <OctantButton
-              onClick={() =>
-                void controller.execute(
-                  {
-                    kind: "cancel-current-automation-run",
-                    automationId: automation.id,
-                    expectedVersion: automation.version,
-                    runId: activeRun.id,
-                    cancelRunRequestId: props.generateId(),
-                    expectedRunVersion: activeRun.version,
-                  } as unknown as AutomationClientCommand,
-                  "Run cancellation requested.",
-                )
-              }
-              type="button"
-              variant="secondary"
-            >
-              Cancel current run
-            </OctantButton>
-          </>
+          <OctantButton
+            onClick={() =>
+              void controller.execute(
+                {
+                  kind: "cancel-current-automation-run",
+                  automationId: automation.id,
+                  expectedVersion: automation.version,
+                  runId: activeRun.id,
+                  cancelRunRequestId: props.generateId(),
+                  expectedRunVersion: activeRun.version,
+                } as unknown as AutomationClientCommand,
+                "Run cancellation requested.",
+              )
+            }
+            type="button"
+            variant="outline"
+          >
+            Cancel current run
+          </OctantButton>
+        )}
+        {automation.lifecycle === "archived" ? null : (
+          <OctantButton
+            onClick={() => setConfirmingArchive(true)}
+            ref={archiveButtonRef}
+            type="button"
+            className="automation-detail__archive"
+            variant="ghost"
+          >
+            Archive
+          </OctantButton>
         )}
       </div>
 
@@ -1398,7 +1410,11 @@ function AutomationDetail(props: {
         </div>
         <div>
           <dt>Computer</dt>
-          <dd>{String(automation.hostId)}</dd>
+          <dd>
+            {String(automation.hostId) === props.localHostId
+              ? "This computer"
+              : props.environmentLabel(String(automation.hostId))}
+          </dd>
         </div>
         <div>
           <dt>Project</dt>

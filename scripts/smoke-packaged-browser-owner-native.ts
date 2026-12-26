@@ -1010,17 +1010,17 @@ end run`;
       };
       const settings = async () => {
         await openSettings();
-        // The preference and the profile list are on Settings › Browser.
-        // Data & storage, which held them, is still a section of Settings
+        // The preference and the profile list are on Browser & apps, whose
+        // first tab is Browser. Computers & devices is a page of Settings
         // alone, so it shows that Settings is the page being read.
         await wait(
           "settings",
           (s) =>
-            hasNamedControl(s, "AXButton", "Data & storage") &&
-            hasNamedControl(s, "AXButton", "Browser"),
+            hasNamedControl(s, "AXButton", "Computers & devices") &&
+            hasNamedControl(s, "AXButton", "Browser & apps"),
         );
-        await native("reveal", "Browser");
-        await native("click", "Browser");
+        await native("reveal", "Browser & apps");
+        await native("click", "Browser & apps");
         await wait(
           "loaded-preference",
           (s) => s.includes(preference) && s.includes("New account profile…"),
@@ -1073,14 +1073,13 @@ end run`;
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");
           await openSettings();
-          // Model endpoints are a section of Providers & Models. Octant
-          // Harness holds the roles and, with no endpoint yet, only a way
-          // there; the route waited on that page for a button it no longer has.
-          await wait("settings-providers", (s) =>
-            hasNamedControl(s, "AXButton", "Providers & Models"),
-          );
-          await native("reveal", "Providers & Models");
-          await native("click", "Providers & Models");
+          // Model endpoints are on Models, whose first tab is Providers &
+          // Models. Octant Harness holds the roles and, with no endpoint yet,
+          // only a way there; the route waited on that page for a button it no
+          // longer has.
+          await wait("settings-providers", (s) => hasNamedControl(s, "AXButton", "Models"));
+          await native("reveal", "Models");
+          await native("click", "Models");
           // The page folds its less common ways in under Advanced, and the
           // fold is closed until a person opens it.
           await wait(

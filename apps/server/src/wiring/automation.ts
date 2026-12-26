@@ -50,7 +50,7 @@ import {
   AutomationEventSources,
   prepareAutomationEventDefinition,
 } from "../automation/automationEventSources";
-import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
+import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
 import { liveWorkFileWatchPort } from "../work/workFileWatchPort";
 import type { HarnessWiring } from "./harness";
 import {

@@ -1,10 +1,10 @@
-import { usageHistoryProviderDriverKind } from "@octant/domain/usage-history-presentation";
+import { formatUsageDay, usageHistoryProviderDriverKind } from "@octant/domain/usage-history-presentation";
 import { providerUsageColorForKind } from "@octant/theme";
 import { hasProviderLogo } from "../providers/ProviderGlyph";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export {
   compactTokenCount as compactTokens,
-  formatUsageDay as formatDay,
   usageAxisValue as axisValue,
   usageDollars as dollars,
   usageHistoryProviderDriverKind as historyProviderDriverKind,
@@ -14,6 +14,10 @@ export type {
   UsageHistoryCostBasis as HistoryCostBasis,
   UsageHistoryMetric as HistoryMetric,
 } from "@octant/domain/usage-history-presentation";
+
+export function formatDay(day: string): string {
+  return formatUsageDay(day, interfaceLocale);
+}
 
 /** The provider's own colour whenever its driver identity is known. */
 export function historyProviderColor(key: string): string | undefined {

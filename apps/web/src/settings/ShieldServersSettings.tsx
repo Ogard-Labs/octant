@@ -858,10 +858,10 @@ export function ShieldServers(
     if (!focused || !loaded || panel === null) return;
     // The add form is folded under its own disclosure; a link to it opens it.
     const form = panel.querySelector<HTMLElement>('[data-setting-id="shield-servers-add"]');
-    const opened =
-      (props.focusedSetting === "shield-servers-add" && form !== null
-        ? revealSettingsAncestors(form)
-        : false) || revealSettingsWithin(panel);
+    const linked = props.focusedSetting === "shield-servers-add" ? (form ?? panel) : panel;
+    // Both run: the first opens what holds the panel, the second what it folds.
+    const held = revealSettingsAncestors(linked);
+    const opened = revealSettingsWithin(panel) || held;
     const land = () => {
       panel.focus();
       panel.scrollIntoView?.({ block: "center" });

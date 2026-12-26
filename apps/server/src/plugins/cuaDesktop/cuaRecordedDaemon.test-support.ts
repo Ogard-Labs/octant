@@ -36,7 +36,7 @@ import {
   readProtobuf,
   type DesktopDaemonPort,
   type ProtobufField,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import { createDesktopDaemonPort } from "../../computerUse/desktopDaemonPort";
 import { CUA_DESKTOP_DAEMON } from "./cuaDesktopProvider";
 

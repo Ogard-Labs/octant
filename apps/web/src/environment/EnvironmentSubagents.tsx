@@ -175,7 +175,8 @@ function EnvironmentSubagentsBody(
   );
 }
 
-function AgentRow(props: {
+/** One agent: who runs it, what it was asked, and its state or run time. */
+export function AgentRow(props: {
   readonly row: SubagentRow;
   readonly now: number;
   readonly busy: boolean;

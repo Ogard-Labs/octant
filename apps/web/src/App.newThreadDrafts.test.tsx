@@ -1839,7 +1839,7 @@ describe("New thread's drafts", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: `Project: ${projectName}` })).toBeNull(),
     );
-    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
     expect(composer).toHaveValue("Half a thought");
     expect(
@@ -1878,9 +1878,13 @@ describe("New thread's drafts", () => {
         name: /Octant/,
       }),
     );
+    const onHome = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(onHome, "Secret plan");
+    // The same draft on its pane's start screen, where Environment is.
+    await user.click(screen.getByRole("button", { name: "Back" }));
     const composer = await screen.findByRole("textbox", { name: "First message" });
-    await user.type(composer, "Secret plan");
-    await user.click(screen.getByRole("button", { name: "Environment" }));
+    expect(composer).toHaveValue("Secret plan");
+    await user.click(await screen.findByRole("button", { name: "Environment" }));
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(composer).toHaveValue(""));

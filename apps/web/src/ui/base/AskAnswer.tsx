@@ -14,13 +14,10 @@ export function preventPermissionEnter(event: KeyboardEvent<HTMLButtonElement>) 
 }
 
 /**
- * One answer to an ask (maintainer decisions, 2026-12-03 and 2026-12-18): one
- * button family. The answer that proceeds is the ink; the way out and every
- * further choice between them (such as "Allow for this session") take the one
- * outline button, so the card shows two looks, not three, and a further
- * choice keeps its edge on the dark card where a grey fill vanished. Every
- * answer is a full 28px button, with way-out and proceed at least 72px wide.
- * The accent is never an answer's colour.
+ * One answer to an ask (maintainer decision, 2026-12-26). The answer that
+ * proceeds is the card's one primary button; a further choice (such as "Allow
+ * for this session") is a grey one, and the way out is quiet, so the card says
+ * at a glance which answer moves the work on.
  */
 export function AskAnswer(
   props: Omit<ComponentProps<typeof OctantButton>, "variant" | "size"> & {
@@ -45,7 +42,7 @@ export function AskAnswer(
       }
       size="default"
       type={rest.type ?? "button"}
-      variant={tone === "proceed" ? "solid" : "outline"}
+      variant={tone === "proceed" ? "solid" : tone === "quiet" ? "secondary" : "ghost"}
     />
   );
 }

@@ -509,7 +509,8 @@ describe("DraftThreadWorkspace", () => {
     // The group is said once, as the label of its rows, not again on each row.
     expect(within(list).getByRole("group", { name: "Settings" })).toContainElement(option);
     expect(option).toHaveTextContent(/^Open Settings$/);
-    expect(option.querySelector("svg")).toBeNull();
+    // A command leads with its own icon, as it does in the palette.
+    expect(option.querySelector("svg")).not.toBeNull();
     // The menu floats over the page instead of growing the box.
     expect(list.closest(".chat-composer__command-typeahead")?.parentElement).toHaveClass(
       "thread-composer__surface",

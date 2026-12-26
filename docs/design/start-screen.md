@@ -247,7 +247,15 @@ a host whose setting is off has memory on.
 
 ## New thread
 
-On desktop, **New thread**, Cmd+N and the palette open one start screen.
+On desktop, **New thread**, Cmd+N and the palette open [Home](#home) with the
+draft in its composer: Home and New thread are one page (maintainer decision,
+2026-12-26; they were two pages with one composer between them). Pressed on
+Home, New thread puts the keyboard in the composer. The draft keeps a start
+screen of its own in its pane where Home would hide something or has nothing to
+list: with another pane beside it, for a draft on a paired computer or a
+coordinator's, for work a row or an issue hands over, and while the host has no
+thread at all. The two are one draft, and the window's Back leads from Home to
+the pane under it.
 Windows without a saved layout open directly on the general-purpose Code
 composer with no Project selected. Restored windows keep their saved layout
 and permissions. Built-in welcome pane titles read **New thread**, including
@@ -310,9 +318,9 @@ without a folder. Plan can inspect authorized files and cannot edit them.
    four more boxes under the box (maintainer request, 2026-12-03).
 4. **The foot line**, at the column's foot (below).
 
-No list, card, tile or activity panel stands on New thread. What waits on the
-person and what is working are on [Home](#home), one press away on the foot
-line.
+No list, card, tile or activity panel stands on a pane's own start screen. What
+waits on the person and what is working are on [Home](#home), one press away on
+the foot line.
 
 **Choosing a computer in Code.** In a new desktop Code draft, the strip names
 the computer after where the thread works once there are several, and it opens
@@ -487,17 +495,17 @@ never sends a message automatically.
 
 ## Home
 
-Home is a page of its own (maintainer decisions, 2026-12-03 and 2026-12-04):
+Home is where a thread starts and where the person sees what waits (maintainer
+decisions, 2026-12-03, 2026-12-04 and 2026-12-26):
 the New thread composer, then what needs the person, then what is working,
-then what finished since the person looked, with pull requests under them and
-the plan's limits and the week's numbers beside them (maintainer decision,
-2026-12-23). Nothing on
+then what finished since the person looked, with the plan's limits, the open
+pull requests and the week's numbers beside them. Nothing on
 it is shown at zero or as a dash. Chat, Work and Code open the same page.
 
 ### Opening Home
 
-- **Ways in.** The rail's Home, the sidebar's head, Mod+Shift+H, the palette
-  and New thread's foot line open Home. It is a reader page over the workspace,
+- **Ways in.** The rail's Home, New thread, the sidebar's head, Mod+Shift+H, the
+  palette and a start screen's foot line open Home. It is a reader page over the workspace,
   like the Inbox. The window's **Back** returns to the workspace it covers,
   from the first page a window opens too. Home draws no arrow of its own, as no
   page the rail opens does (maintainer decision, 2026-12-23): it stood a few
@@ -533,10 +541,13 @@ put over it. A list that cannot be read counts as holding none.
 
 From the top, in one order at every width:
 
-1. **The title** asks New thread's question, "What are we building today?", in
-   the page title role every page has, over one line: the day, then one sentence
+1. **The title** greets the person by the time of day and the first word of the
+   name in their profile, "Good morning, Grace" (morning from 5, afternoon from
+   12, evening from 18; without a name, the greeting alone), in
+   the page title role every page has, over one sentence
    of what the window counts ("Two threads need you, one is working and three
-   finished since you looked."). What waits is the Inbox count and what works is
+   finished since you looked."). The question, "What are we building today?",
+   is the composer's own line (maintainer decision, 2026-12-26). What waits is the Inbox count and what works is
    counted as the foot line on New thread counts it, and what finished as the
    sidebar does ([Finished since you looked](#finished-since-you-looked)). Once
    the Inbox count holds more than threads (a workflow's question, unseen
@@ -546,31 +557,36 @@ From the top, in one order at every width:
    requests. It says
    "Nothing needs you right now." only once the window's request list and every
    connected computer have answered; until then, and when one could not be read,
-   the line is the day alone. At the title's end stand how old the page's reads
-   are with **Refresh Home**, then **Customize Home**, both icon buttons
+   the line is the day. At the title's end stand **Refresh Home**, then
+   **Customize Home**, both quiet icon buttons; how old the reads are is said
+   only once they could not be made again
    ([Page shell](../../DESIGN.md#page-shell)).
 2. **The composer**, which is New thread's own ([below](#the-composer-on-home)).
 3. **Needs you**, **Working**, **Finished since you looked**, each only while it
    has rows.
 4. **Recent work**, only when none of those has rows and the sidebar lists no
    threads (it is hidden, or empty). Elsewhere the sidebar says it.
-5. **Pull requests**, while the person has any.
-
-**Beside them**, in the side column: **Plan limits**, the tightest first, only
-when the provider reports one, and one short strip of real numbers for today and
-the chosen period. The columns stand side by side
-from 720px and 45rem of the page's own width, never the window's; below that
-the side column goes under the main one. A column with nothing in it is not
-drawn: the main one alone takes the width, and the side one alone keeps to a
-column's width, so a meter ends near the name it is of. Reading and keyboard order is the main
-column, then the side one. Home keeps the list measure every list page has.
+   **Beside them**, in the side column: **Plan limits**, the tightest first, only
+   when the provider reports one, **Pull requests**, while the person has any, and
+   one short strip of real numbers for today and the chosen period. The columns stand side by side
+   from 720px and 45rem of the page's own width, never the window's; below that
+   the side column goes under the main one. A column with nothing in it is not
+   drawn: the main one alone takes the width, and the side one alone keeps to a
+   column's width, so a meter ends near the name it is of. Reading and keyboard order is the main
+   column, then the side one. Home keeps the list measure every list page has.
 
 **Sections, not cards.** A section is a heading over rows that thin lines
-divide, straight on the page. A heading that opens the place that owns its
-list is one button with a chevron, named "See all of Needs you"; one that
-opens nothing is plain text. It carries its count, and "5 of 8" when more rows
-exist than the five a section lists. The only cards on Home are the requests
-in Needs you, because they ask. Home has no frosted or glass surface
+divide, straight on the page, and nothing on Home is a card (maintainer
+decision, 2026-12-26). The heading is a word on a line, with no mark of its
+own, over the one stronger hairline. A heading that opens the place that owns
+its list is one button, named "See all of Needs you", and its chevron comes
+with the pointer or the keyboard; one that opens nothing is plain text. Its
+count stands at the line's end, and reads "5 of 8" when more rows
+exist than the five a section lists. A row leads with a 16px mark of its state,
+or of its Project where it has no state to show, and holds one line at 46px
+(the title, then its Project and its age or number at the end) or two at 60px
+where a line under the title says what is asked or what came of it. No row
+wears a chip. Home has no frosted or glass surface
 (maintainer decision, 2026-12-03).
 
 **When something is missing.**
@@ -619,10 +635,11 @@ the next Approve never slides under the pointer that pressed the last one.
 Home draws the workspace's own New thread composer in its place under the
 title. It is one component with one draft and one send: words typed on either
 screen are there on the other, with their files, model, Project and workspace,
-and the pane under the page draws no second one while Home is open. Home's
-title asks the question and its sections list the work, so the composer brings
-neither the question, the suggestions nor the foot line, and the plan's limits
-stand in the side column instead of under the box.
+and the pane under the page draws no second one while Home is open. The
+question is its placeholder and Home's sections list the work, so the composer
+brings neither a heading nor the foot line, and the plan's limits
+stand in the side column instead of under the box. On a quiet Home the mode's
+suggestions stand under it, from its left edge.
 
 - **Sending** starts the thread as New thread does, closes Home and opens the
   thread. A refused start leaves Home open and says why at the composer.
@@ -677,8 +694,8 @@ starts with, then eleven in the gallery.
 | Working                    | Main   | Running                   | Yes            |
 | Finished since you looked  | Main   | Inbox                     | Yes            |
 | Recent work                | Main   | Nothing                   | Yes            |
-| Pull requests              | Main   | Pull requests             | Yes            |
 | Plan limits                | Side   | Settings › Usage          | Yes            |
+| Pull requests              | Side   | Pull requests             | Yes            |
 | Today and this week        | Side   | Nothing                   | Yes            |
 | New issues                 | Main   | Issues                    | No             |
 | Open issues                | Main   | Issues                    | No             |
@@ -709,12 +726,11 @@ every computer could be checked, with **Open Inbox**. A computer that is not
 connected adds no row. The heading counts requests, not threads. Refresh Home
 asks the host again, and the rows drawn stay until it answers.
 
-A request is drawn as a card with an edge and no shadow, since it asks: the
-Project's mark (a thread with no Project has its provider's mark, or its mode's
-glyph when the shell does not know the provider), the thread's title over one
+A request is a two-line row like the others: the mark of what is asked in the
+amber that waits on the person, the thread's title over one
 line that names the Project and says what is asked, and at most two answers at
-the row's end: **Deny** with an edge and **Approve** in ink, or a question's
-two short choices. The title opens the thread. A worker's line ends with
+the row's end: **Deny** in the quiet fill and **Allow once** in the accent, or
+a question's two short choices. The title opens the thread. A worker's line ends with
 "Worker of {coordinator}". Anything a row cannot hold whole (more choices, a
 decision's options, a reply, a waiting subagent, an agent's own harness
 approval, a question that asks for a secret) offers **Answer…**, which opens the thread; a
@@ -739,9 +755,9 @@ has waited (minute resolution from the shell's once-a-minute clock), and the
 text clamped to two lines by default. The [Inbox](workspace.md#inbox-page)
 shows the full question and requires **Reply** to send a selection and any
 note. The [Board](workspace.md#boards-and-integrations) also wraps the
-request in full. An approval offers **Deny** and then **Approve**,
-answered as a card that asks is (maintainer decision, 2026-12-03): Deny has an
-edge, Approve is the ink, each 28px and at least 72px wide. A question offers one numbered button per choice (the matching number key picks
+request in full. An approval offers **Deny** and then **Allow once**, the
+words the card above the composer has (maintainer decision, 2026-12-26): Deny
+has the quiet fill and Allow once the accent, each 28px and at least 72px wide. A question offers one numbered button per choice (the matching number key picks
 it while the row has focus) and **Reply…**, which opens the thread so the
 answer is typed in its composer; a question without choices offers Reply…
 alone. A decision is the ask a finished turn closed with. Its row shows the ask
@@ -804,10 +820,9 @@ projection, most recently moved first. Home and the New thread footer
 count the same running threads across the enabled kinds. A run joins a
 running thread only when both its kind and thread id match. The host's
 Code board supplies activity and plan details only for Code rows. A row
-shows the Project's mark (the provider's for a thread with no Project), the
-title, a step line and a time. The step line starts with the thread's state
-glyph and is
-the most live thing the host knows, in this order: the running turn's own step
+is one line: the accent dot the sidebar's working row has, the title, then the
+Project and a time at its end. What the thread does now is the row's tooltip
+and its text for screen readers, and is the most live thing the host knows, in this order: the running turn's own step
 in the words the sidebar's row says it in ("Running bun run test", "Editing
 notes.md"), or **Permission** or **Input** while the turn waits for an answer
 ([DESIGN.md: the state table](../../DESIGN.md#colour-roles-and-surfaces)), the board's activity line on Code, the task of
@@ -846,7 +861,8 @@ where the threads the Board lists as Finished stand, opened or not.
 Before this Home listed those too, and said "5 of 8" beside a sidebar with
 nothing under Finished.
 
-A row is the Project's mark, the title, then one line that names the Project, or
+A row is the mark of how the thread ended, the title, then one line that names
+the Project, or
 **No Project**, and ends with its age, which stays whole where the row is
 narrow. The window knows that much without asking, so the list is full on
 Home's first frame. Between them the line says what came out of a Work or Code
@@ -873,14 +889,14 @@ Usage.
 
 **Pull requests** lists the person's open pull requests across every Code
 Project the window can access, from the cached Project pull-request snapshot,
-with those whose review was requested from the signed-in person first, wearing
-"Waiting on your review". A Project with a [GitHub login of its
+with those whose review was requested from the signed-in person first. A Project with a [GitHub login of its
 own](pull-requests.md) counts them by that login, as the Pull requests page
 does, and so do its failing checks. A pull request that is both is listed once,
-as waiting. Anything that is neither is left out. A row shows the title, a short
-repository and number, and the state of its checks and review as a chip.
-Only the icon and reference take the pull request's own state colour. A
-failing check keeps its failure mark even beside an open pull request. A row
+as waiting. Anything that is neither is left out. A row shows the title and its number, and leads
+with one mark for what it needs: the amber clock while it waits on the person's
+review, the red cross for failing checks, the green check once they pass, else
+the pull request's own state. The repository and the words of that state are
+the row's tooltip and its text for screen readers. A row
 opens that pull request's existing review for its Project. Reading the
 snapshot does not poll; the existing per-Project refresh cadence, an explicit
 refresh on the Pull requests workspace and that page's
@@ -1265,30 +1281,26 @@ left as it is for a client that still reads it.
 
 ### The widget gallery
 
-The gallery floats at the top-right of Home below the Customize header.
-Reset and Done stay clear of it even when the header wraps, and on a page 640px
-or wider the columns end a gap before it, so no section is under the panel; a
-narrower page has no room beside it, and it lies over them. It is up to 308px
-wide and follows Done in keyboard order.
-Its header names it ("Widgets", 16px/600 in the strong ink) with **Close
-widgets**, a search field ("Search widgets", focused when the gallery opens),
-and a body that scrolls under them and fades its last 32px, so a row cut by
-the gallery's foot reads as more to scroll (over 16px the cut row read as a
-sliver). Its edge is the strong hairline, which holds in
-a dark theme where the plain one faded into the page, and its buttons are
-28px, as the header's are. Escape closes it and focus returns to Add.
+The gallery is a dialog in the large size
+([DESIGN.md: Overlays](../../DESIGN.md#overlays)), so a widget is chosen by what
+it looks like (maintainer decision, 2026-12-26; a 308px panel of names stood
+beside the page before). Its title is "Widgets" over "Add what you want to see
+on Home. A widget shows once it has something in it.", then a search field
+("Search widgets", focused when the gallery opens) and a body that scrolls and
+fades its last 32px. Escape leaves the form of **Make a widget** first, then
+closes the gallery, and focus returns to Add.
 
 **Yours** lists personal widgets and pinned Canvas blocks and offers
 **Make a widget**. **Octant** lists built-in widgets. Each group puts the
-widgets still available to add first. A row shows the glyph, name, a short
-description and **Add** or "On Home". **Delete** in Yours removes a
+widgets still available to add first. The widgets are cards, three in a row
+where there is room: a small picture of two example rows, the name, a short
+description and **Add** or "On Home". The picture is drawn from words Octant
+ships and never from the person's own data. **Delete** in Yours removes a
 personal widget from both Yours and Home.
 Search matches a widget's name, read label or source. With no match the
 gallery says "No widgets match." **Clear search** empties the field and
-keeps focus in it. An empty part is the
-shared quiet line where its rows would be (`OctantEmpty`, `layout="line"`,
-`tone="lane"`): Yours with none says "No personal widgets yet" over "Make one
-or pin a Canvas block." **Add** places the widget at the end of the column it
+keeps focus in it. Yours with none is one line: "No personal widgets yet. Make
+one or pin a Canvas block." **Add** places the widget at the end of the column it
 belongs in. Home holds each widget once and at most 32; when full, the gallery
 says "Home holds 32 widgets. Hide one to add another." and Add is off.
 
@@ -1426,7 +1438,8 @@ screen). Choosing the Project keeps the draft (see [New thread](#new-thread)). S
 on a Code start screen with no Project chosen stays live and answers in the
 pill 8px under the box, "Choose a Project first. A Code task works in a
 folder.", rather than greying out with no reason. Every
-start screen's composer asks "Ask anything…", and the message field keeps its
+start screen's composer asks "Ask anything…" under its question, on Home it asks
+the question itself, and the message field keeps its
 accessible name.
 
 The question belongs to a new task only. When the same composer serves a
@@ -1453,11 +1466,13 @@ as a sunken field. Code welcome keeps one stable question while the Project
 leads the composer's strip. The **Where** control joins it
 once a Project is chosen, beside the Project and drawn the same way: a
 quiet control of the strip, its icon and its words. It names the branch, such
-as `main`, or `New worktree · from main`. It opens a plain menu of 28px rows,
-"Where this thread works" (maintainer decision, 2026-11-17, after comparing a
-clickable prototype of two directions): a radio pair (arrow keys move, Escape
-closes and returns focus to the control), **This checkout** "on <branch>" with
-the folder's path as its tooltip and **New worktree** "own branch"; then
+as `main`, or `New worktree · from main`. It opens a plain menu of the shared
+menu rows, "Where this thread works" (maintainer decision, 2026-11-17, after
+comparing a clickable prototype of two directions): a radio pair (arrow keys
+move, Escape closes and returns focus to the control) drawn as two described
+rows, each with its icon, its name over its line and a check on the chosen one:
+**This checkout**, "On <branch>", with the folder's path as its tooltip, and
+**New worktree**, "Own branch, from <branch>"; then, each behind its own icon,
 **Branch** (a fact for this checkout) or **Start from ›** (the base-branch
 list, opening beside the row); **Subfolder ›** (the working-folder field in a
 pop-out beside the row, which keeps what was typed when it closes); **Remember
@@ -1552,7 +1567,8 @@ open and the draft is not opened.
 **Your first thread** shows, under the heading **Access**, the
 [access](../architecture.md#security-and-authority) new threads start with: Auto,
 Ask first, Accept edits, Plan and Full access, in that order, each a row that
-leads with a radio mark and has the Access menu's line. Auto is selected and
+leads with the level's own icon, has the Access menu's line and ends in a check
+when it is the chosen one, as that menu's rows do. Auto is selected and
 marked Recommended where the provider's reviewer or
 [Octant Shield](shield.md#octant-shield-1) is available. Otherwise Ask first
 is selected and Auto shows the reason it is unavailable. Full access reads
@@ -1684,8 +1700,11 @@ cut through a half-shown row as if the list ended there. Scrolled down, its
 first 16px fade under the card's top edge the same way, with no line. Opening a choice reveals its controls and
 reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
 immediate. Later results leave the
-scroll position alone. A recessed rail pairs the Octant
-mark with a welcome, short step names and a quiet line drawing. Step
+scroll position alone. A rail in a light wash of the
+accent pairs the Octant mark, white on the accent, with a welcome, short step
+names on 40px rows (the current one in the accent) and a quiet line drawing in
+it: this is the one screen a person sees before they know the product, and all
+in greys it looked like a settings page. Step
 descriptions stay available to assistive technology. The footer keeps
 **Skip setup** and the current action in view.
 The final actions fit in one row at 320 and 350 px with 13 or 16 px text.

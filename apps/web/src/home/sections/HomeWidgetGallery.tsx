@@ -23,7 +23,8 @@ import {
 } from "react";
 import { IconButton } from "../../shell/IconButton";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { OctantEmpty } from "../../ui/base/OctantEmpty";
+import { OctantDialog } from "../../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
@@ -49,9 +50,9 @@ import {
   Search,
   Issue,
   Trash2,
-  X,
   type IconComponent,
 } from "../../ui/icons";
+import { HomeWidgetPreview } from "./HomeWidgetPreview";
 import "./home-arrange.css";
 
 const WIDGET_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent } = {
@@ -73,15 +74,6 @@ const WIDGET_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent } = {
   branch: GitBranch,
   pin: Pin,
 };
-
-function WidgetMark(props: { readonly glyph: HomeWidgetGlyph }) {
-  const Glyph = WIDGET_GLYPHS[props.glyph];
-  return (
-    <span className="home-gallery__mark">
-      <Glyph aria-hidden="true" size={16} />
-    </span>
-  );
-}
 
 /** The widgets the person can add first, then those Home already shows, each in its own order. */
 function offeredFirst<Widget extends { readonly id: string }>(
@@ -137,8 +129,9 @@ export interface HomeWidgetGalleryProps {
  * The widgets a person can put on Home: Yours (personal widgets and pinned
  * Canvas blocks) and Octant's own, found by name.
  * Each says in one line what it shows, and in each list the ones not on Home
- * come first. It floats below the Customize header and stays open until it is
- * closed: adding a widget leaves it open for the next one.
+ * come first, under a small drawing of it with something in it. It is a sheet
+ * over Home and stays open until it is closed: adding a widget leaves it open
+ * for the next one.
  */
 export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
   const titleId = useId();
@@ -149,9 +142,6 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
   const [yoursNotice, setYoursNotice] = useState<string | undefined>(undefined);
   const octant = octantHomeWidgets();
   const customWidgets = props.customWidgets ?? [];
-  useEffect(() => {
-    searchRef.current?.focus({ preventScroll: true });
-  }, []);
   const needle = query.trim().toLocaleLowerCase();
   const matches = (widget: HomeWidget) => widget.displayName.toLocaleLowerCase().includes(needle);
   const matchesCustom = (widget: HomeCustomWidget) =>
@@ -198,33 +188,21 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
     />
   );
   return (
-    <section
-      aria-labelledby={titleId}
+    <OctantDialog
       className="home-gallery"
-      {...keepFocus}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
-        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
-        event.preventDefault();
-        if (making) {
-          setMaking(false);
-          return;
-        }
-        props.onClose();
-      }}
+      initialFocus={searchRef}
+      label="Widgets"
+      labelledBy={titleId}
+      onClose={props.onClose}
+      onEscape={making ? () => setMaking(false) : undefined}
+      open
     >
-      <header className="home-gallery__head">
-        <h2 className="home-gallery__title" id={titleId}>
-          Widgets
-        </h2>
-        <IconButton
-          className="text-muted-foreground"
-          icon={X}
-          label="Close widgets"
-          onClick={props.onClose}
-          type="button"
-        />
-      </header>
+      <OctantDialogHeader
+        description="Add what you want to see on Home. A widget shows once it has something in it."
+        onClose={props.onClose}
+        title="Widgets"
+        titleId={titleId}
+      />
       <div className="home-gallery__search">
         <Search aria-hidden="true" className="home-gallery__search-glyph" size={16} />
         <OctantInput
@@ -237,7 +215,7 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
           value={query}
         />
       </div>
-      <div className="home-gallery__body">
+      <div className="home-gallery__body" {...keepFocus}>
         {full ? (
           <p className="home-gallery__note">
             {`Home holds ${String(MAX_HOME_CARDS)} widgets. Hide one to add another.`}
@@ -269,7 +247,7 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
           </>
         )}
       </div>
-    </section>
+    </OctantDialog>
   );
 }
 
@@ -280,13 +258,11 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
  * place, so the next widget is one press away, and otherwise to the search.
  */
 function useFocusInList(fallback: RefObject<HTMLElement | null>) {
-  const gallery = useRef<HTMLElement>(null);
+  const gallery = useRef<HTMLDivElement>(null);
   /** Where the focused button stands among the list's; the form's stand where its opener does. */
   const place = useRef<number | undefined>(undefined);
   const buttons = () => [
-    ...(gallery.current?.querySelectorAll<HTMLButtonElement>(
-      ".home-gallery__body button:not(:disabled)",
-    ) ?? []),
+    ...(gallery.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
   ];
   useLayoutEffect(() => {
     if (place.current === undefined) return;
@@ -346,24 +322,20 @@ function YoursSection(props: {
       )}
       {props.widgets.length === 0 ? (
         props.making ? null : (
-          <OctantEmpty
-            detail="Make one or pin a Canvas block."
-            layout="line"
-            title="No personal widgets yet"
-            tone="lane"
-          />
+          <p className="home-gallery__note">
+            No personal widgets yet. Make one or pin a Canvas block.
+          </p>
         )
       ) : (
         <ul aria-labelledby={titleId} className="home-gallery__list">
           {offeredFirst(props.widgets, props.placed).map((widget) => {
-            const glyph = widget.kind === "read" ? widget.icon : (widget.icon ?? "pin");
             const summary =
               widget.kind === "read"
                 ? HOME_WIDGET_READ_DESCRIPTIONS[widget.read].summary
                 : `A block of ${widget.sourceLabel ?? "a Canvas"}`;
             return (
-              <li className="home-gallery__row" key={widget.id}>
-                <WidgetMark glyph={glyph} />
+              <li className="home-gallery__card" key={widget.id}>
+                <HomeWidgetPreview read={widget.kind === "read" ? widget.read : "canvas-block"} />
                 <span className="home-gallery__text">
                   <span className="home-gallery__name">{widget.title}</span>
                   <span className="oct-meta home-gallery__summary">{summary}</span>
@@ -379,7 +351,7 @@ function YoursSection(props: {
                     disabled={props.full || props.onAdd === undefined}
                     onClick={() => props.onAdd?.(widget)}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Add
                   </OctantButton>
@@ -546,7 +518,7 @@ function MakeWidgetForm(props: {
       </div>
       <div className="home-gallery__maker-actions">
         <OctantButton type="submit">Create &amp; add</OctantButton>
-        <OctantButton onClick={props.onCancel} type="button" variant="ghost">
+        <OctantButton onClick={props.onCancel} type="button" variant="outline">
           Cancel
         </OctantButton>
       </div>
@@ -571,8 +543,8 @@ function GallerySection(props: {
           {offeredFirst(props.widgets, props.placed).map((widget) => {
             const name = widget.displayName;
             return (
-              <li className="home-gallery__row" key={widget.id}>
-                <WidgetMark glyph={widget.declaration.glyph} />
+              <li className="home-gallery__card" key={widget.id}>
+                <HomeWidgetPreview read={widget.declaration.read} />
                 <span className="home-gallery__text">
                   <span className="home-gallery__name">{name}</span>
                   <span className="oct-meta home-gallery__summary">
@@ -590,7 +562,7 @@ function GallerySection(props: {
                     disabled={props.full}
                     onClick={() => props.onAdd(widget)}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Add
                   </OctantButton>

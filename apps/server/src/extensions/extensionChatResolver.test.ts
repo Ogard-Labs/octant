@@ -767,4 +767,105 @@ describe("standalone skill material", () => {
       { kind: "skill-instructions", text: "Use the synthetic checklist." },
     ]);
   });
+
+  it("includes skill directory and companion folders in Work and Code turns, never in Chat turns", async () => {
+    const qualifiedId = "agents:user-global:deploy-guide@sha256:0000" as never;
+    const digest = `sha256:${"b".repeat(64)}` as never;
+    const skillRecord = {
+      skill: {
+        qualifiedId,
+        name: "deploy-guide",
+        sourceKind: "agents-skills-directory",
+        digest,
+        available: true,
+      },
+      source: { kind: "agents-skills-directory", sourceRef: "user-global" },
+      displayName: "deploy-guide",
+      provenance: { reviewed: true },
+      contentBytes: 24,
+      reviewed: true,
+      desiredEnabled: true,
+      effectiveState: { kind: "effective" as const },
+      instructions: "Follow the release runbook.",
+    };
+    const loader = createStoredExtensionMaterialLoader(
+      { readVerifiedComponentText: vi.fn() },
+      {
+        skillDirectoryContext: (id) =>
+          id === String(qualifiedId)
+            ? {
+                directory: "/home/ada/.agents/skills/deploy-guide",
+                companionDirectories: ["references", "scripts"],
+              }
+            : undefined,
+      },
+    );
+    const snapshot = {
+      sequence: 1 as never,
+      snapshotAt: "2026-07-28T12:00:00.000Z" as never,
+      packages: [],
+      skills: [skillRecord],
+      collisions: [],
+    } as never;
+    const entry = {
+      source: { kind: "agents-skills-directory" as const, referenceId: String(qualifiedId) },
+    } as never;
+
+    const workLoaded = await loader.load({
+      entry,
+      snapshot,
+      effectiveSnapshot: {
+        scope: {
+          hostId: "local",
+          mode: "work",
+          projectId: null,
+          threadId: null,
+          providerFamily: "codex",
+        },
+        packages: [],
+      } as never,
+    });
+    expect(workLoaded.context).toEqual({
+      kind: "skill-instructions",
+      text: "Follow the release runbook.\n\n---\nSkill directory: /home/ada/.agents/skills/deploy-guide\nCompanion directories: references/, scripts/",
+    });
+
+    const codeLoaded = await loader.load({
+      entry,
+      snapshot,
+      effectiveSnapshot: {
+        scope: {
+          hostId: "local",
+          mode: "code",
+          projectId: null,
+          threadId: null,
+          providerFamily: "codex",
+        },
+        packages: [],
+      } as never,
+    });
+    expect(codeLoaded.context?.text).toContain(
+      "Skill directory: /home/ada/.agents/skills/deploy-guide",
+    );
+
+    const chatLoaded = await loader.load({
+      entry,
+      snapshot,
+      effectiveSnapshot: {
+        scope: {
+          hostId: "local",
+          mode: "chat",
+          projectId: null,
+          threadId: null,
+          providerFamily: "codex",
+        },
+        packages: [],
+      } as never,
+    });
+    expect(chatLoaded.context).toEqual({
+      kind: "skill-instructions",
+      text: "Follow the release runbook.",
+    });
+    expect(chatLoaded.context?.text).not.toContain("/home/ada");
+  });
 });

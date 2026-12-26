@@ -122,10 +122,7 @@ export function withoutQuickAddWord(
     .replace(/\s{2,}/g, " ");
 }
 
-export type TodoStateFilter = "all" | "open" | "started" | "done";
-
 export interface TodoFilter {
-  readonly state: TodoStateFilter;
   readonly showDropped: boolean;
   /** Project keys; `none` keeps to-dos with no Project. Empty keeps every to-do. */
   readonly projects: ReadonlySet<string>;
@@ -136,7 +133,6 @@ export interface TodoFilter {
 export const NO_PROJECT = "none";
 
 export const DEFAULT_TODO_FILTER: TodoFilter = {
-  state: "open",
   showDropped: false,
   projects: new Set(),
   tags: new Set(),
@@ -147,24 +143,10 @@ export function isStarted(todo: Todo): boolean {
   return todo.state === "open" && todo.threads.length > 0;
 }
 
-function matchesState(todo: Todo, filter: TodoFilter): boolean {
-  if (todo.state === "dropped") return filter.showDropped;
-  switch (filter.state) {
-    case "all":
-      return true;
-    case "open":
-      return todo.state === "open";
-    case "started":
-      return isStarted(todo);
-    case "done":
-      return todo.state === "done";
-  }
-}
-
-/** Filters combine: state, then any chosen Project, then any chosen tag. */
+/** The to-dos in any chosen Project and with any chosen tag, dropped ones only when asked for. */
 export function filterTodos(todos: ReadonlyArray<Todo>, filter: TodoFilter): ReadonlyArray<Todo> {
   return todos.filter((todo) => {
-    if (!matchesState(todo, filter)) return false;
+    if (todo.state === "dropped" && !filter.showDropped) return false;
     if (filter.projects.size > 0) {
       const inProject =
         (todo.projects.length === 0 && filter.projects.has(NO_PROJECT)) ||
@@ -174,6 +156,22 @@ export function filterTodos(todos: ReadonlyArray<Todo>, filter: TodoFilter): Rea
     if (filter.tags.size > 0 && !todo.tags.some((tag) => filter.tags.has(tag))) return false;
     return true;
   });
+}
+
+export type TodoPart = "open" | "with-agent" | "done" | "dropped";
+
+/** The page's parts in reading order, each in the list's own order; an empty part is left out. */
+export function todoParts(todos: ReadonlyArray<Todo>): ReadonlyArray<{
+  readonly part: TodoPart;
+  readonly todos: ReadonlyArray<Todo>;
+}> {
+  const parts: Record<TodoPart, Todo[]> = { open: [], "with-agent": [], done: [], dropped: [] };
+  for (const todo of todos) {
+    parts[isStarted(todo) ? "with-agent" : todo.state].push(todo);
+  }
+  return (["open", "with-agent", "done", "dropped"] as const)
+    .map((part) => ({ part, todos: parts[part] }))
+    .filter((entry) => entry.todos.length > 0);
 }
 
 export interface TodoCounts {
@@ -194,12 +192,13 @@ export function countTodos(todos: ReadonlyArray<Todo>): TodoCounts {
   return { open, started, waiting: open - started };
 }
 
-/** The page's one sentence of state: "4 open, 1 started", or what an empty list means. */
+/** The page's one sentence of state, in the words of its parts: "4 open, 1 with an agent". */
 export function todoStateSentence(counts: TodoCounts): string {
-  if (counts.open === 0) return "Nothing is open.";
-  return counts.started === 0
-    ? `${String(counts.open)} open`
-    : `${String(counts.open)} open, ${String(counts.started)} started`;
+  const said = [
+    ...(counts.waiting === 0 ? [] : [`${String(counts.waiting)} open`]),
+    ...(counts.started === 0 ? [] : [`${String(counts.started)} with an agent`]),
+  ];
+  return said.length === 0 ? "Nothing is open." : said.join(", ");
 }
 
 /** Every tag in the list, for the tag picker, in first-seen order. */

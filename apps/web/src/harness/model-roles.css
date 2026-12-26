@@ -159,14 +159,61 @@
   min-width: 0;
 }
 
-/* A role above its own models (a coordinator's Model routing, a Project's
-   page) has a Settings row for its head: the sentence under the name, whatever
-   its length, and whose models it uses at the trailing edge. */
+/* A role outside Settings' own table (a coordinator's Model routing, a
+   Project's page) is a row of three: the role and its sentence, the models it
+   runs on in words, and whose list that is at the trailing edge. A role with a
+   list of its own shows that list under the row instead of the words. */
 .model-role__head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-4);
+}
+
+.model-role__head > .model-role__head-action {
+  grid-column: 3;
+}
+
+.model-role__head:not(:has(> .model-role__summary)) > .model-role__words {
+  grid-column: 1 / 3;
+}
+
+.model-role__summary {
+  min-width: 0;
+}
+
+.model-role__summary-models {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-role__summary-model {
+  display: block;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  overflow-wrap: anywhere;
+}
+
+.model-role__summary-model[data-fallback] {
+  color: var(--oct-fg-2);
+}
+
+.model-role__summary-fact {
+  color: var(--oct-meta);
+}
+
+/* What keeps a model from running is the one thing in the line to act on. */
+.model-role__summary-problem {
+  margin-inline-start: var(--oct-space-2);
+  color: var(--octant-warning-text);
+  font-size: var(--oct-text-xs);
+}
+
+.model-role__summary .model-role__source {
+  display: block;
+  margin: 2px 0 0;
 }
 
 .model-role__words {
@@ -187,7 +234,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .model-role__head-action {
+  .model-role__head > :is(.model-role__words, .model-role__head-action) {
+    grid-column: 1;
     justify-content: flex-start;
   }
 }
@@ -219,7 +267,6 @@
 }
 
 .model-role__empty,
-.model-role__add,
 .model-role__notice {
   display: flex;
   flex-wrap: wrap;
@@ -280,9 +327,20 @@
   margin-inline-start: auto;
 }
 
+/* Add fallback and the role's two choices share the line under the models, and
+   stack where a column is too narrow for them. */
+.model-role__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-1) var(--oct-space-4);
+}
+
 .model-role__checks {
-  display: grid;
-  gap: var(--oct-space-1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--oct-space-4);
 }
 
 .model-role__check {

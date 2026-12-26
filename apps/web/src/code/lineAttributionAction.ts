@@ -1,10 +1,11 @@
 import type { CodeLineOrigin } from "@octant/contracts/code-operations";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export const LINE_ATTRIBUTION_ACTION = "Which turn wrote this?";
 export const LINE_ATTRIBUTION_COMMAND = "octant.code.lineAttribution";
 
 export function attributionTime(at: string): string {
-  return new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return new Date(at).toLocaleString(interfaceLocale, { dateStyle: "medium", timeStyle: "short" });
 }
 
 export function lineOriginLabel(origin: CodeLineOrigin): string {

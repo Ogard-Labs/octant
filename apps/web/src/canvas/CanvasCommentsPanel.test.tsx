@@ -9,7 +9,7 @@ import type {
 } from "@octant/contracts/canvas-board";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import { settingsScreenExample, stateStoreDecisionExample } from "@octant/domain";
-import { CanvasCommentsPanel } from "./CanvasCommentsPanel";
+import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
 import { canvasFixture } from "./test-fixtures";
 
 const canvasId = "11111111-1111-4111-8111-111111111111" as never;
@@ -84,8 +84,28 @@ describe("CanvasCommentsPanel", () => {
     );
     const threads = await screen.findByRole("list", { name: "Comment threads" });
     expect(within(threads).getByText("5h ago")).toBeInTheDocument();
-    const reply = within(threads).getByText("A queue it is.");
+    const reply = within(threads).getByText("A queue it is.").parentElement as HTMLElement;
     expect(within(reply).getByText("2h ago")).toBeInTheDocument();
+  });
+
+  it("names a text by its opening words, without its marks", () => {
+    const text = (blockId: string, words: string) => ({
+      kind: "rich-text" as const,
+      schemaVersion: canvasFixture.schemaVersion,
+      blockId: blockId as never,
+      text: words,
+    });
+    const choices = canvasCommentAnchorChoices({
+      ...canvasFixture,
+      blocks: [
+        text("a", "- The launch moves to **14 October** so the [booking flow](#x) gets a week."),
+        text("b", "```\n---\n```"),
+      ],
+    });
+    expect(choices.map((choice) => choice.label)).toEqual([
+      "The launch moves to 14 October so the booking…",
+      "Rich text",
+    ]);
   });
 
   it("names a comment on an area by the block the area is on", async () => {

@@ -143,7 +143,8 @@ describe("Finished since you looked", () => {
     expect(rows(section)[1]?.querySelector(".home-section__row-meta-age")?.textContent).toBe(
       " · 1h",
     );
-    expect(rows(section)[0]?.querySelector("[data-project-mark], .project-mark")).not.toBeNull();
+    // Each row is led by what it is: a finished thread.
+    expect(rows(section)[0]?.querySelector("[role='img']")).toHaveAccessibleName("Finished");
     // The whole section is in one state, so its heading says it and no row repeats it.
     expect(section.querySelector("[data-slot='status-chip']")).toBeNull();
     expect(within(section).getByText("2")).toBeVisible();

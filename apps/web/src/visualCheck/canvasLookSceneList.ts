@@ -45,6 +45,8 @@ export const CANVAS_SHEET_FORMAT_SCENE = "canvas-sheet-format";
 export const CANVAS_COMMENT_PARTS_SCENE = "canvas-comment-parts";
 /** A document naming a file of its Project and a Canvas inline, each a reference that opens it. */
 export const CANVAS_FILE_REFERENCES_SCENE = "canvas-file-references";
+/** A Canvas in its tab: the bar over it, the tool rail beside it and its comments open. */
+export const CANVAS_TAB_SCENE = "canvas-tab";
 /** The bar that asks the agent about selected text, a range of a sheet, and a slide. */
 export const CANVAS_SELECTION_ASK_SCENE = "canvas-selection-ask";
 /** The agent's suggestion under review: words, cells, slides, and the Canvas's title, two decided. */
@@ -87,6 +89,7 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
     open: ".canvas-spreadsheet__actions button[aria-haspopup='menu']",
   },
   { id: CANVAS_COMMENT_PARTS_SCENE },
+  { id: CANVAS_TAB_SCENE, full: true, waitFor: '[aria-label="Comment threads"]' },
   { id: CANVAS_FILE_REFERENCES_SCENE },
   { id: CANVAS_SELECTION_ASK_SCENE },
   { id: CANVAS_SUGGESTION_REVIEW_SCENE },

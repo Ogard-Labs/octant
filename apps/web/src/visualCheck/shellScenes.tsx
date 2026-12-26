@@ -5,7 +5,7 @@ import {
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { HostConnectionNotice } from "../host/HostConnectionNotice";
 import { QuitHint } from "../shell/windowNotice";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
@@ -22,7 +22,9 @@ import {
 import EnvironmentModule from "../dockModules/EnvironmentModule";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { InboxView } from "../inbox/InboxView";
+import { ActiveWorkDigest } from "../activeWork/ActiveWorkDigest";
 import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
+import { ACTIVE_WORK_COMPUTERS } from "./finishedThreadScenes";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
@@ -56,8 +58,18 @@ import {
 } from "../shell/sidebarRowProperties";
 import { SplitWorkspace } from "../shell/SplitWorkspace";
 import { dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
+import type { DockLiveThread } from "../shell/useDockToolStates";
 import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { describeUtilityTabs } from "../shell/utilityTabs";
+import { writeThreadArrangement } from "../shell/activityViewModel";
+import {
+  ALL_CODE_PROJECTS_VIEW_ID,
+  createCodeProjectView,
+  readProjectViewState,
+  writeProjectViewState,
+} from "../code/codeProjectViewModel";
+import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
+import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
@@ -78,6 +90,7 @@ import {
   SHELL_LONG_INBOX_ITEMS,
   SHELL_NAVIGATOR,
   SHELL_NAVIGATOR_CONVERSATION,
+  SHELL_NAVIGATOR_UNSET,
   SHELL_PROJECT_ACTIONS,
   SHELL_PROJECTS,
   SHELL_SEARCH_HITS,
@@ -102,7 +115,9 @@ import {
   TERMINAL_RESULT,
   terminalClient,
 } from "./surfaceFixtures";
-import { PROJECT_PAGE_LAYOUT } from "./projectPageFixtures";
+import { GuidedTour } from "../tour/GuidedTour";
+import { closeGuidedTour, openGuidedTour } from "../tour/guidedTourState";
+import { boardForThread, PROJECT_PAGE_LAYOUT } from "./projectPageFixtures";
 import { ProjectPageScene } from "./projectPageScene";
 import { drawn } from "./surfaceScenes";
 
@@ -140,7 +155,8 @@ interface ShellWindow {
   /** Settings is open in the thread's place, beside the sidebar. */
   readonly settings?: boolean;
   /** Navigator is open in its own panel beside the stage. */
-  readonly navigator?: boolean;
+  /** Navigator on the stage: its conversation, or its start before a model is chosen. */
+  readonly navigator?: "conversation" | "start";
   /** The Mac window has its Glass on, at the level it has by default. */
   readonly glass?: boolean;
   /** The sidebar's search holds text, and its results stand in for the list. */
@@ -167,12 +183,16 @@ interface ShellWindow {
    * headings, as the Sidebar setting does.
    */
   readonly sidebarRows?: "flat" | "headings";
+  /** The list stands as the Project tree, under two saved Project views. */
+  readonly projectTree?: boolean;
   /**
    * What the window says over itself: a lost connection and downloaded update, or
    * the centred ⌘Q hint. Both are the app's own components, drawn as `App.tsx`
    * draws them, with nothing left to fire a timer.
    */
   readonly notices?: "stack" | "quit";
+  /** The guided tour stands over the window, at this one of its cards. */
+  readonly tour?: 1 | 2 | 3;
 }
 
 /*
@@ -193,6 +213,36 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     desktop: true,
     dock: "both",
     projectAction: false,
+  },
+  {
+    id: "shell-tour-start",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "none",
+    panelHidden: true,
+    projectAction: false,
+    tour: 1,
+  },
+  {
+    id: "shell-tour-threads",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "none",
+    panelHidden: true,
+    projectAction: false,
+    tour: 2,
+  },
+  {
+    id: "shell-tour-tools",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "none",
+    panelHidden: true,
+    projectAction: false,
+    tour: 3,
   },
   {
     id: "shell-collapsed",
@@ -255,7 +305,19 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     desktop: true,
     dock: "environment",
     projectAction: false,
-    navigator: true,
+    navigator: "conversation",
+  },
+  {
+    // Navigator's start: the work that needs the person, is working and has
+    // finished as the page's parts, and the model chooser at the foot, where
+    // its composer stands afterwards.
+    id: "shell-navigator-start",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    navigator: "start",
   },
   {
     // The sidebar's search with results: the open thread with two lines and
@@ -388,6 +450,16 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     sidebarRows: "headings",
   },
   {
+    // The Project tree with two saved Project views beside All Projects.
+    id: "shell-project-tree",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    projectTree: true,
+  },
+  {
     // The thread, Environment's card and a Browser in the side panel: the
     // pane bars of the three share one rule, and the panel's leading line
     // runs from the window's top to its bottom. Drawn at 1600, where the
@@ -408,6 +480,27 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     sidebarHidden: true,
     desktop: true,
     dock: "environment",
+    projectAction: false,
+    panelAsked: true,
+  },
+  {
+    // The side panel with no tool open: the common tools and the ones with
+    // something going on as tiles, the thread's pull request, and the rest
+    // behind More tools.
+    id: "shell-panel-empty",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "none",
+    projectAction: false,
+    panelAsked: true,
+  },
+  {
+    id: "shell-panel-empty-more",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "none",
     projectAction: false,
     panelAsked: true,
   },
@@ -589,11 +682,43 @@ const PINNED_SHELL_THREADS = SHELL_THREADS.map((thread) =>
   thread.threadId === "sidebar-idle-1" ? { ...thread, pinned: true } : thread,
 );
 
+/** The arrangement and views the list reads as it mounts, kept on the device. */
+function useStoredList(projectTree: boolean) {
+  useState(() => {
+    writeThreadArrangement(projectTree ? "projects" : "status", undefined, globalThis, "code");
+    const views = [
+      { id: "client-work", name: "Client work", icon: "briefcase", color: "orange" },
+      { id: "launch", name: "Launch", icon: "rocket", color: "teal" },
+    ] as const;
+    const none: ReturnType<typeof readProjectViewState> = {
+      ...readProjectViewState("code"),
+      views: [],
+      activeViewId: ALL_CODE_PROJECTS_VIEW_ID,
+    };
+    writeProjectViewState(
+      "code",
+      projectTree
+        ? {
+            ...views.reduce<typeof none>(
+              (state, view) =>
+                createCodeProjectView(state, { ...view, projectIds: [String(STOREFRONT.id)] }),
+              none,
+            ),
+            activeViewId: ALL_CODE_PROJECTS_VIEW_ID,
+          }
+        : none,
+    );
+    return projectTree;
+  });
+}
+
 function ThreadList(props: {
   readonly reader: boolean;
   readonly headings?: boolean;
   readonly pinned?: boolean;
+  readonly projectTree?: boolean;
 }) {
+  useStoredList(props.projectTree === true);
   return (
     <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
       <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
@@ -651,6 +776,51 @@ function TerminalTool() {
   );
 }
 
+/** What is going on in the thread, for the side panel with no tool open. */
+const LIVE_THREAD: DockLiveThread = {
+  threadId: SHELL_THREAD_ID,
+  row: {
+    projectId: String(CODE_PROJECT.id),
+    threadId: SHELL_THREAD_ID,
+    title: SHELL_THREAD.title,
+    updatedAt: "2026-08-18T08:58:00.000Z",
+    runningTerminalCount: 1,
+    runningSubagentCount: 2,
+    pullRequests: {
+      items: [
+        {
+          identity: {
+            projectId: CODE_PROJECT.id,
+            repositoryOwner: "octant",
+            repositoryName: "octant",
+            number: 214,
+          },
+          title: "Keep focus in the composer after a send",
+          state: "open",
+          checks: "passing",
+          review: "none",
+          mergeability: "mergeable",
+          freshness: "fresh",
+          readyToMerge: false,
+        },
+      ],
+      hiddenCount: 0,
+    },
+  },
+  loadBoard: async () => boardForThread(SHELL_THREAD_ID),
+  changeRevision: 1,
+  onOpenPullRequest: noop,
+};
+
+const LIVE_TASKS: ThreadTaskProgress = {
+  running: true,
+  tasks: [
+    { id: "1", state: "completed", summary: "Find what remounts the editor" },
+    { id: "2", state: "running", summary: "Key the editor by the thread" },
+    { id: "3", state: "pending", summary: "Test focus after a send" },
+  ],
+};
+
 /**
  * Environment's pin is one choice for the window, kept on the device: written
  * before the card reads it, so each picture shows the state it names.
@@ -669,6 +839,31 @@ function useEnvironmentPin(pinned: boolean) {
 /** The account the scene's thread runs on, whose plan Environment shows. */
 const PLAN_ACCOUNT = RAIL_ACCOUNTS[0]?.id;
 
+/** The guided tour, stepped to one of its cards as the person steps it. */
+function TourAt(props: { readonly card: 1 | 2 | 3 }) {
+  useEffect(() => {
+    openGuidedTour();
+    let left = props.card - 1;
+    const step = setInterval(() => {
+      const next = document.querySelector<HTMLButtonElement>(
+        ".guided-tour__card[style*='left'] .guided-tour__actions button:last-child",
+      );
+      if (next === null) return;
+      if (left === 0) {
+        clearInterval(step);
+        return;
+      }
+      left -= 1;
+      next.click();
+    }, 50);
+    return () => {
+      clearInterval(step);
+      closeGuidedTour();
+    };
+  }, [props.card]);
+  return <GuidedTour blocked={false} firstRunStatus={undefined} />;
+}
+
 function ShellWindowScene(props: {
   readonly window: ShellWindow;
   readonly theme: ThemeSettings;
@@ -677,11 +872,13 @@ function ShellWindowScene(props: {
 }) {
   const { desktop, iconRail, sidebarHidden } = props.window;
   useEnvironmentPin(props.window.environmentPinned === true);
+  const emptyPanel = props.window.dock === "none";
+  usePublishThreadTaskList(SHELL_THREAD_ID, emptyPanel ? LIVE_TASKS : undefined);
   const reader = props.window.reader === true;
   const settingsOpen = props.window.settings === true;
   const projectPage = props.window.projectPage === true;
   const inboxItems = props.window.longInbox === true ? SHELL_LONG_INBOX_ITEMS : SHELL_INBOX_ITEMS;
-  const navigator = props.window.navigator === true;
+  const navigator = props.window.navigator !== undefined;
   const material = props.window.glass === true ? "translucent" : "opaque";
   const settings = { ...STORED_SETTINGS, sidebarCollapsedPresentation: iconRail };
   const sidebarRail = sidebarHidden && iconRail !== "hidden";
@@ -782,6 +979,7 @@ function ShellWindowScene(props: {
           windowControls={
             <WindowControlsContainer
               actions={CHROME_ACTIONS}
+              needsYou={sidebarHidden && !sidebarRail}
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
               sidePanelOpen={panelShown}
@@ -815,7 +1013,10 @@ function ShellWindowScene(props: {
               onOpenSettings={noop}
               projectSection={
                 props.window.sidebarRows === undefined ? (
-                  <ThreadList reader={reader || settingsOpen || projectPage} />
+                  <ThreadList
+                    projectTree={props.window.projectTree === true}
+                    reader={reader || settingsOpen || projectPage}
+                  />
                 ) : (
                   <ServerCodeProjectsContext.Provider value={SHELL_SERVER_PROJECTS}>
                     <ThreadList
@@ -880,14 +1081,26 @@ function ShellWindowScene(props: {
               <div className="primary-workspace-layer" hidden={settingsOpen}>
                 {navigator ? (
                   <NavigatorSidePanel
-                    controller={SHELL_NAVIGATOR}
+                    controller={
+                      props.window.navigator === "start" ? SHELL_NAVIGATOR_UNSET : SHELL_NAVIGATOR
+                    }
                     conversation={SHELL_NAVIGATOR_CONVERSATION}
                     onChooseModel={noop}
                     onClose={noop}
                     onOpenSettings={noop}
                     open
                     presentation="workspace"
-                  />
+                  >
+                    {props.window.navigator === "start" ? (
+                      <ActiveWorkDigest
+                        canOpen={() => true}
+                        hosts={ACTIVE_WORK_COMPUTERS}
+                        onOpen={noop}
+                        onShowAll={noop}
+                        whole
+                      />
+                    ) : null}
+                  </NavigatorSidePanel>
                 ) : null}
                 {reader ? (
                   <div className="inbox-layer">
@@ -972,10 +1185,12 @@ function ShellWindowScene(props: {
                   panel={{
                     ...(dock.split === undefined ? {} : { split: dock.split }),
                     ...(props.window.panelAsked === true ? { asked: true } : {}),
+                    ...(emptyPanel ? { thread: LIVE_THREAD } : {}),
                     narrow: false,
                     onMoveTab: noop,
                     onShowBeside: noop,
                     onShowAlone: noop,
+                    onPagesSideBySide: noop,
                     onResizeSplit: noop,
                     resolveSurface: resolveTool,
                     add: {
@@ -1000,6 +1215,7 @@ function ShellWindowScene(props: {
         ) : null}
       </PaneDockToolsContext.Provider>
       {props.window.notices === "quit" ? <QuitHint /> : null}
+      {props.window.tour === undefined ? null : <TourAt card={props.window.tour} />}
     </PlanUsageProvider>
   );
 }
@@ -1073,7 +1289,9 @@ export function shellRenderers(
         await drawn(".project-overview__mode-rows .project-overview-inspector__label")();
         return;
       }
-      if (window.navigator === true)
+      if (window.navigator === "start")
+        await drawn(".active-work-digest--whole .page-section:nth-of-type(3) .page-row")();
+      if (window.navigator === "conversation")
         await drawn(".navigator-panel__conversation [role='textbox']")();
       // The search results come in a chunk of their own, which can arrive
       // after the rest of the window: the scene then found no row to hover
@@ -1089,7 +1307,7 @@ export function shellRenderers(
       if (
         window.reader === true ||
         window.settings === true ||
-        window.navigator === true ||
+        window.navigator !== undefined ||
         window.panelHidden === true
       )
         return;
@@ -1100,6 +1318,8 @@ export function shellRenderers(
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
+      if (window.dock === "none")
+        await drawn(".side-panel-empty__tile:nth-child(8) .side-panel-empty__state")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();
       if (window.dock === "browser")
         await drawn(".browser-workspace__start .browser-workspace__empty")();

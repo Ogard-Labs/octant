@@ -14,6 +14,7 @@ import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
 import type { ImageGenerationScopeId, ImageJob } from "@octant/contracts";
 import type { ThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import type { HostId } from "@octant/contracts/host";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { useRef, type ReactNode } from "react";
 import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
 import {
@@ -35,6 +36,7 @@ import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasPaperContext } from "../canvas/canvasPaper";
 import { RichTextEditor } from "../canvas/editor/RichTextEditor";
 import { CanvasCommentsPanel } from "../canvas/CanvasCommentsPanel";
+import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import {
   CanvasInlineReferencesContext,
   type CanvasInlineReferences,
@@ -56,6 +58,7 @@ import {
 } from "@octant/contracts/canvas-suggestion";
 import {
   CANVAS_COMMENT_PARTS_SCENE,
+  CANVAS_TAB_SCENE,
   CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
   CANVAS_LOOK_BOARDS_SCENE,
@@ -1213,7 +1216,18 @@ function CommentPartsScene() {
                 body: "The heading promises a weekly report; the board says monthly.",
                 createdAt: "2026-12-01T09:00:00.000Z" as never,
               },
-              replies: [],
+              replies: [
+                {
+                  replyId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1" as never,
+                  commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" as never,
+                  author: {
+                    kind: "agent",
+                    actorId: "99999999-9999-4999-8999-999999999999" as never,
+                  },
+                  body: "The board is right: the report goes out monthly.",
+                  createdAt: "2026-12-01T10:00:00.000Z" as never,
+                },
+              ],
             },
           ],
         })}
@@ -1222,6 +1236,135 @@ function CommentPartsScene() {
           denialCode: "unavailable",
           message: "The scene sends nothing.",
         })}
+      />
+    </div>
+  );
+}
+
+const TAB_CANVAS_ID = "11111111-1111-4111-8111-111111111111" as never;
+const TAB_PERSON = {
+  kind: "local-user" as const,
+  actorId: "88888888-8888-4888-8888-888888888888" as never,
+};
+const TAB_AGENT = {
+  kind: "agent" as const,
+  actorId: "99999999-9999-4999-8999-999999999999" as never,
+};
+const TAB_HEAD = "33333333-3333-4333-8333-333333333333" as never;
+const TAB_DEFINITION = decodeCanvasDefinition({
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  title: "Autumn launch plan",
+  provenance: chatProvenance,
+  sourceManifest: [],
+  blocks: [
+    {
+      ...base,
+      blockId: "intro",
+      kind: "rich-text",
+      text: "The launch moves to **14 October** so the booking flow gets a full week of testing. Two teams carry it; the budget below covers both.",
+    },
+    { ...base, blockId: "where", kind: "heading", level: 2, text: "Where the money goes" },
+    ...SHEET_BLOCKS,
+    { ...base, blockId: "next", kind: "heading", level: 2, text: "What happens next" },
+    {
+      ...base,
+      blockId: "steps",
+      kind: "rich-text",
+      text: "- Design hands over the last screens on Friday.\n- Platform opens the booking flow to the test group on Monday.\n- Sales writes to the first forty customers when the test group is done.",
+    },
+  ],
+});
+
+const TAB_ROUTES: Pick<CanvasClient, "get" | "history" | "comments" | "comment"> = {
+  get: async () => ({
+    kind: "ready",
+    workspace: { kind: "chat-virtual", projectId: null },
+    version: {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      canvasId: TAB_CANVAS_ID,
+      versionId: TAB_HEAD,
+      sequence: 3,
+      definition: TAB_DEFINITION,
+      createdBy: TAB_AGENT,
+      createdAt: "2026-12-01T09:00:00.000Z" as never,
+    },
+  }),
+  history: async () => ({
+    kind: "ready",
+    history: {
+      canvasId: TAB_CANVAS_ID,
+      currentVersionId: TAB_HEAD,
+      entries: [
+        {
+          versionId: TAB_HEAD,
+          sequence: 3,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          title: TAB_DEFINITION.title,
+          createdAt: "2026-12-01T09:00:00.000Z" as never,
+          createdBy: TAB_AGENT,
+          providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as never,
+          modelId: "octant-test-model" as never,
+        },
+      ],
+    },
+  }),
+  comments: async () => ({
+    kind: "ready",
+    canvasId: TAB_CANVAS_ID,
+    sequence: 1,
+    threads: [
+      {
+        comment: {
+          commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" as never,
+          anchor: { kind: "block", blockId: "intro" as never },
+          author: TAB_PERSON,
+          body: "Does the test group have a full week with the new date?",
+          createdAt: "2026-12-01T09:00:00.000Z" as never,
+        },
+        replies: [
+          {
+            replyId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1" as never,
+            commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" as never,
+            author: TAB_AGENT,
+            body: "Yes, from Monday the 5th to Friday the 9th.",
+            createdAt: "2026-12-01T10:00:00.000Z" as never,
+          },
+        ],
+      },
+      {
+        comment: {
+          commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" as never,
+          anchor: { kind: "block", blockId: "steps" as never },
+          author: TAB_PERSON,
+          body: "Name who writes to the customers.",
+          createdAt: "2026-12-01T09:00:00.000Z" as never,
+        },
+        replies: [],
+      },
+    ],
+  }),
+  comment: async () => ({
+    kind: "denied",
+    denialCode: "unavailable",
+    message: "The scene sends nothing.",
+  }),
+};
+const TAB_CLIENT = TAB_ROUTES as CanvasClient;
+
+/** The tab as a person meets it, under a bar of its own and with the drawer beside it. */
+function CanvasTabScene() {
+  return (
+    <div className="visual-check__canvas-tab">
+      <CanvasWorkspaceTab
+        client={TAB_CLIENT}
+        tab={{
+          kind: "canvas",
+          id: "55555555-5555-4555-8555-555555555555" as never,
+          mode: "chat",
+          title: TAB_DEFINITION.title,
+          canvasId: TAB_CANVAS_ID,
+          projectId: "22222222-2222-4222-8222-222222222222" as never,
+        }}
       />
     </div>
   );
@@ -1498,6 +1641,18 @@ export const CANVAS_LOOK_RENDERERS = [
     render: () => <SheetFormatScene />,
     settled: async () => {
       await drawn(".canvas-spreadsheet__actions button[aria-haspopup='menu']")();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_TAB_SCENE,
+    render: () => <CanvasTabScene />,
+    settled: async () => {
+      await drawn('button[aria-label^="Comments"]')();
+      await actOnce(document.querySelector('button[aria-label^="Comments"]'), async () =>
+        document.querySelector<HTMLElement>('button[aria-label^="Comments"]')?.click(),
+      );
+      await drawn('[aria-label="Comment threads"]')();
       await facesLoaded();
     },
   },

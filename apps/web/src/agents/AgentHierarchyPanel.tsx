@@ -3,28 +3,24 @@ import {
   WORKER_STATE_PRESENTATION,
   type WorkerPresentationState,
 } from "@octant/theme/work-presentation";
-import { ObservedChildRow } from "./ObservedChildActivity";
+import { AgentListRow, agentCounts } from "./AgentListRow";
+import { useNow } from "./useNow";
+import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { useMemo } from "react";
-import { relativeTimeLabel } from "../lib/relativeTime";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { Bot } from "../ui/icons";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { AgentRunDependencyGraph, type SubagentProviderIdentity } from "./AgentRunDependencyGraph";
 import {
   buildAgentHierarchyModel,
   isActiveAgentHierarchyStatus,
   type AgentHierarchyInputEntry,
-  type AgentHierarchyRow,
   type AgentRunGraphRow,
 } from "./buildAgentHierarchyModel";
-import {
-  SubagentStatusIcon,
-  subagentElapsedLabel,
-  subagentRoleWord,
-  subagentStatusWord,
-} from "./subagentStatus";
+import { SubagentStatusIcon, subagentElapsedLabel, subagentStatusWord } from "./subagentStatus";
 import { AgentResultPreview, latestResultPacket } from "./AgentResultPreview";
 import {
   buildSubagentRows,
@@ -88,6 +84,8 @@ export function AgentHierarchyPanel(props: {
   readonly creationPosture?: "off" | "ask" | "automatic";
   readonly reconnecting?: boolean;
   readonly onOpen?: (runId: string) => void;
+  /** Stops one run Octant started, and what it started in turn. */
+  readonly onStop?: (runId: string) => void;
   readonly view?: AgentHierarchyView;
   readonly onViewChange?: (view: AgentHierarchyView) => void;
   /** Provider instances by id, so a graph card can draw the mark of what ran it. */
@@ -119,10 +117,6 @@ export function AgentHierarchyPanel(props: {
     [props.entries, observations, providers],
   );
   const sections = useMemo(() => subagentSections(rows), [rows]);
-  const managedRows = useMemo(
-    () => new Map([...model.working, ...model.finished].map((row) => [row.runId, row])),
-    [model],
-  );
 
   const onViewChange = props.onViewChange;
   // A provider-started subagent has no dependency facts: it is a leaf card
@@ -147,6 +141,7 @@ export function AgentHierarchyPanel(props: {
   // The view switch is navigation, so where a bar or the single row hosts it
   // it stands there in words; the tool's name is the bar's, so the heading goes.
   const switchable = onViewChange !== undefined && anythingToArrange;
+  const now = useNow(rows.some(isActiveSubagentRow));
   const hosted = useDockBarControls(
     switchable
       ? [
@@ -164,34 +159,44 @@ export function AgentHierarchyPanel(props: {
         ]
       : [],
   );
+  const waiting = rows.filter((row) => row.lifecycleStatus === "waiting").length;
+  const viewSwitch =
+    hosted !== undefined || onViewChange === undefined || !anythingToArrange ? undefined : (
+      <OctantToggleGroup<AgentHierarchyView>
+        aria-label="View"
+        className="segmented"
+        onValueChange={(value) => {
+          const selected = value[0];
+          if (selected !== undefined) onViewChange(selected);
+        }}
+        value={[props.view ?? "list"]}
+      >
+        {VIEWS.map((view) => (
+          <OctantToggleGroupItem className="segment" key={view.value} value={view.value}>
+            {view.label}
+          </OctantToggleGroupItem>
+        ))}
+      </OctantToggleGroup>
+    );
   return (
     <section
       aria-label={hosted === undefined ? "Agents" : undefined}
       className={`agent-hierarchy ${props.reconnecting ? "agent-hierarchy--reconnecting" : ""}`}
     >
-      {hosted !== undefined ? (
-        <h2 className="visually-hidden">Agents</h2>
-      ) : (
-        <header className="agent-hierarchy__header">
-          <h2>Agents</h2>
-          {onViewChange === undefined || !anythingToArrange ? null : (
-            <OctantToggleGroup<AgentHierarchyView>
-              aria-label="View"
-              className="segmented"
-              onValueChange={(value) => {
-                const selected = value[0];
-                if (selected !== undefined) onViewChange(selected);
-              }}
-              value={[props.view ?? "list"]}
-            >
-              {VIEWS.map((view) => (
-                <OctantToggleGroupItem className="segment" key={view.value} value={view.value}>
-                  {view.label}
-                </OctantToggleGroupItem>
-              ))}
-            </OctantToggleGroup>
-          )}
-        </header>
+      {hosted === undefined ? null : <h2 className="visually-hidden">Agents</h2>}
+      {rows.length > 0 ? (
+        <ToolHead
+          actions={viewSwitch}
+          title={agentsHeadline(sections)}
+          {...(waiting === 0
+            ? {}
+            : {
+                note: waiting === 1 ? "1 is waiting" : `${String(waiting)} are waiting`,
+                noteTone: "held" as const,
+              })}
+        />
+      ) : viewSwitch === undefined ? null : (
+        <ToolHead actions={viewSwitch} title={workersHeadline(workers)} />
       )}
 
       {props.reconnecting ? (
@@ -227,28 +232,28 @@ export function AgentHierarchyPanel(props: {
           <AgentHierarchySection
             items={sections.working}
             label="Working"
-            managedRows={managedRows}
+            now={now}
             onOpen={props.onOpen}
+            onStop={props.onStop}
           />
           <AgentHierarchySection
             items={sections.finished}
             label="Finished"
-            managedRows={managedRows}
+            now={now}
             onOpen={props.onOpen}
           />
         </>
       )}
       {workers.length === 0 ? null : (
-        <section aria-label="Workers" className="agent-hierarchy__section">
-          <h3>Workers · {workers.length}</h3>
+        <ToolPart count={workers.length} label="Workers">
           {props.workersNotice === undefined ? null : (
             <p className="agent-hierarchy__banner" role="status">
               {props.workersNotice}
             </p>
           )}
-          <ul className="agent-hierarchy__list">
+          <ul className="tool-rows">
             {workers.map((worker) => (
-              <li className="agent-hierarchy__row agent-hierarchy__worker" key={worker.threadId}>
+              <li className="agent-hierarchy__worker" key={worker.threadId}>
                 <WorkerRow
                   graph={props.view === "graph"}
                   onOpenWorker={props.onOpenWorker}
@@ -258,9 +263,27 @@ export function AgentHierarchyPanel(props: {
               </li>
             ))}
           </ul>
-        </section>
+        </ToolPart>
       )}
     </section>
+  );
+}
+
+/** "3 working, 1 finished": how the thread's agents stand, as the panel's first line. */
+function agentsHeadline(sections: ReturnType<typeof subagentSections>): string {
+  const working = itemCount(sections.working);
+  const finished = itemCount(sections.finished);
+  return agentCounts(working, finished);
+}
+
+function workersHeadline(workers: ReadonlyArray<SubagentWorker>): string {
+  return workers.length === 1 ? "1 worker" : `${String(workers.length)} workers`;
+}
+
+function itemCount(items: ReadonlyArray<SubagentListItem>): number {
+  return items.reduce(
+    (total, item) => total + (item.kind === "group" ? item.members.length : 1),
+    0,
   );
 }
 
@@ -280,26 +303,28 @@ function WorkerRow(props: {
   const open = () => props.onOpenWorker?.(worker.threadId);
   return (
     <>
-      <OctantButton
-        className="agent-hierarchy__open"
-        onClick={open}
-        title={worker.title}
-        type="button"
-        variant="ghost"
-      >
-        {worker.provider === undefined ? null : (
-          <SubagentProviderMark
-            className="agent-hierarchy__worker-mark"
-            driverKind={worker.provider.driverKind}
-            providerName={worker.provider.displayName}
-            size={16}
-          />
-        )}
-        <span className="agent-hierarchy__row-text">
-          <span className="agent-hierarchy__task">{worker.title}</span>
-          <span className="agent-hierarchy__meta">{workerFacts(worker)}</span>
-        </span>
-      </OctantButton>
+      <div className="agent-list-row" data-active={worker.state === "working"}>
+        <OctantButton
+          className="agent-list-row__open"
+          onClick={open}
+          title={worker.title}
+          type="button"
+          variant="bare"
+        >
+          {worker.provider === undefined ? (
+            <StatusMark state={WORKER_STATE_PRESENTATION[worker.state]} />
+          ) : (
+            <SubagentProviderMark
+              driverKind={worker.provider.driverKind}
+              providerName={worker.provider.displayName}
+              size={16}
+            />
+          )}
+          <span className="agent-list-row__name">{worker.title}</span>
+          <span className="agent-list-row__model">{worker.model}</span>
+          <span className="agent-list-row__latest">{workerFacts(worker)}</span>
+        </OctantButton>
+      </div>
       {props.graph && worker.runs.length > 0 ? (
         <AgentRunDependencyGraph
           label={`Agents of ${worker.title}`}
@@ -322,7 +347,6 @@ function workerFacts(worker: SubagentWorker): string {
   ).length;
   return [
     WORKER_STATE_PRESENTATION[worker.state].label,
-    worker.model,
     worker.choiceNote,
     worker.runs.length === 0
       ? undefined
@@ -397,96 +421,47 @@ function providerStartedGraphRow(
 function AgentHierarchySection(props: {
   readonly label: string;
   readonly items: ReadonlyArray<SubagentListItem>;
-  readonly managedRows: ReadonlyMap<string, AgentHierarchyRow>;
+  readonly now: number;
   readonly onOpen: ((runId: string) => void) | undefined;
+  readonly onStop?: ((runId: string) => void) | undefined;
 }) {
   if (props.items.length === 0) return null;
-  const count = props.items.reduce(
-    (total, item) => total + (item.kind === "group" ? item.members.length : 1),
-    0,
-  );
+  const { onStop } = props;
   return (
-    <section aria-label={props.label} className="agent-hierarchy__section">
-      <h3>
-        {props.label} · {count}
-      </h3>
-      <ul className="agent-hierarchy__list">
-        {props.items.map((item) => {
-          if (item.kind === "group") {
-            return (
-              <li
-                className="agent-hierarchy__row"
-                key={`group:${item.label}`}
-                style={{ paddingInlineStart: `${(item.members[0]?.depth ?? 0) * 16}px` }}
-              >
-                <CompareGroup group={item} onOpen={props.onOpen} />
-              </li>
-            );
-          }
-          const row = item.row;
-          return (
+    <ToolPart count={itemCount(props.items)} label={props.label}>
+      <ul className="tool-rows">
+        {props.items.map((item) =>
+          item.kind === "group" ? (
             <li
               className="agent-hierarchy__row"
-              key={row.id}
+              key={`group:${item.label}`}
+              style={{ paddingInlineStart: `${(item.members[0]?.depth ?? 0) * 16}px` }}
+            >
+              <CompareGroup group={item} onOpen={props.onOpen} />
+            </li>
+          ) : (
+            <li
+              className="agent-hierarchy__row"
+              key={item.row.id}
               // Nesting is whatever parent the host or runtime reported; the
               // indent is the only place it shows.
-              style={{ paddingInlineStart: `${row.depth * 16}px` }}
+              style={{ paddingInlineStart: `${item.row.depth * 16}px` }}
             >
-              {row.kind === "provider-started" ? (
-                <ObservedChildRow
-                  child={row.child}
-                  seenAt={Date.now()}
-                  providerName={row.providerName}
-                  model={row.model}
-                  {...(row.driverKind === undefined ? {} : { driverKind: row.driverKind })}
-                  {...(props.onOpen === undefined ? {} : { onOpen: props.onOpen })}
-                />
-              ) : (
-                <ManagedRow
-                  onOpen={props.onOpen}
-                  row={row}
-                  {...(props.managedRows.get(row.id) === undefined
-                    ? {}
-                    : { facts: props.managedRows.get(row.id) })}
-                />
-              )}
+              <AgentListRow
+                now={props.now}
+                onOpen={props.onOpen}
+                row={item.row}
+                {...(onStop === undefined ||
+                item.row.kind !== "octant-started" ||
+                item.row.entry.executionKind !== "octant-managed"
+                  ? {}
+                  : { onStop: () => onStop(item.row.id) })}
+              />
             </li>
-          );
-        })}
+          ),
+        )}
       </ul>
-    </section>
-  );
-}
-
-function ManagedRow(props: {
-  readonly row: Extract<SubagentRow, { kind: "octant-started" }>;
-  readonly facts?: AgentHierarchyRow | undefined;
-  readonly onOpen: ((runId: string) => void) | undefined;
-}) {
-  const { row } = props;
-  return (
-    <OctantButton
-      className="agent-hierarchy__open"
-      onClick={() => props.onOpen?.(row.id)}
-      title={row.task}
-      type="button"
-      variant="ghost"
-    >
-      <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
-      <SubagentProviderMark
-        className="agent-hierarchy__worker-mark"
-        driverKind={row.driverKind}
-        providerName={row.providerName}
-        size={16}
-      />
-      <span className="agent-hierarchy__row-text">
-        <span className="agent-hierarchy__task">{row.task}</span>
-        <span className="agent-hierarchy__meta">{rowFacts(row)}</span>
-      </span>
-      {props.facts?.needsReview === true ? (
-        <span className="agent-hierarchy__flag">Needs review</span>
-      ) : null}
-    </OctantButton>
+    </ToolPart>
   );
 }
 
@@ -555,17 +530,4 @@ function durationFact(row: SubagentRow, now: number): string {
   }
   const since = subagentElapsedLabel(row.updatedAt, now);
   return since === "" ? "Time unavailable" : `Updated ${since} ago`;
-}
-
-/** "Finished · Review · Codex · gpt-6-astra · 3m ago": state in words first, then what ran it. */
-function rowFacts(row: Extract<SubagentRow, { kind: "octant-started" }>): string {
-  return [
-    subagentStatusWord(row.lifecycleStatus),
-    subagentRoleWord(row.entry.role),
-    row.providerName,
-    row.model,
-    relativeTimeLabel(row.updatedAt),
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join(" · ");
 }

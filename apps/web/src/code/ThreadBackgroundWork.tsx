@@ -1,4 +1,4 @@
-import { Bot, Terminal } from "../ui/icons";
+import { Bot, Clock } from "../ui/icons";
 import type {
   AgentRunId,
   CodeLiveTask,
@@ -24,16 +24,10 @@ import {
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantSpinner } from "../ui/base/OctantSpinner";
 import type { ThreadSessionClient } from "./codeSessionClient";
 import type { ThreadWaitClient, UnifiedThreadWaitsClient } from "./threadWaitClient";
-import {
-  firstLineText,
-  isMergeWatch,
-  waitKey,
-  waitLabel,
-  waitRepository,
-  wakeupLabel,
-} from "./threadWaitCopy";
+import { firstLineText, isMergeWatch, waitKey, waitLabel, wakeupLabel } from "./threadWaitCopy";
 import "./thread-background-work.css";
 
 const ThreadBackgroundWorkDetails = lazy(() =>
@@ -43,8 +37,8 @@ const ThreadBackgroundWorkDetails = lazy(() =>
 );
 
 /**
- * Everything an idle Work or Code thread still waits on, in one quiet line
- * above the composer: live background tasks, Code pull requests, scheduled or
+ * Everything an idle Work or Code thread still waits on, in one pill above
+ * the composer: live background tasks, Code pull requests, scheduled or
  * missed wake-ups, and working agents. Nothing shows while a turn holds the
  * thread or when nothing waits.
  */
@@ -406,124 +400,108 @@ export function ThreadBackgroundWork<Id extends string>(props: {
       ? shownSubagents[0]
       : undefined;
 
-  // A line that waits on agents alone wears their mark; a terminal there read
-  // as a command still running.
-  const Glyph = shownSubagents.length === totalCount ? Bot : Terminal;
+  // A pill that waits on agents alone wears their mark; one that waits on
+  // anything else wears the clock, and a task still running the spinner.
+  const Glyph = shownSubagents.length === totalCount ? Bot : Clock;
+  const running = shownTasks.length > 0;
+  const state = threadBackgroundSummary({
+    tasks: shownTasks.length,
+    pullRequests: shownWaits,
+    wakeups: shownWakeups,
+    agents: shownSubagents.length,
+  });
+  // One entry says what it is beside the state. Several are counted there, and
+  // Details names every one.
+  const [task] = shownTasks;
+  const [wait] = shownWaits;
+  const [wakeup] = shownWakeups;
+  const [agent] = shownSubagents;
+  const first =
+    totalCount !== 1
+      ? undefined
+      : task !== undefined
+        ? (task.description ?? "Background task")
+        : wait !== undefined
+          ? waitLabel(wait)
+          : wakeup !== undefined
+            ? wakeupLabel(wakeup)
+            : agent === undefined
+              ? undefined
+              : firstLineText(agent.task);
+  const said = first === undefined ? state : `${state}: ${first}`;
 
   return (
     <section aria-label="Background work" className="thread-background-work" ref={section}>
       {shown ? (
-        <div className="thread-background-work__row">
-          <Glyph aria-hidden="true" size={16} className="thread-background-work__icon" />
-          <div className="thread-background-work__summary">
-            <span className="thread-background-work__state">
-              {threadBackgroundSummary({
-                tasks: shownTasks.length,
-                pullRequests: shownWaits,
-                wakeups: shownWakeups,
-                agents: shownSubagents.length,
-              })}
+        <div className="thread-pill work-pill composer-notice" data-tone="info">
+          <OctantButton
+            ref={detailsButton}
+            type="button"
+            variant="bare"
+            className="work-pill__open"
+            aria-haspopup="dialog"
+            aria-label={`${said}. Show background work details`}
+            title="Show background work details"
+            onClick={() => setDetailsOpen(true)}
+          >
+            {running ? <OctantSpinner /> : <Glyph aria-hidden="true" size={16} />}
+            <span className="thread-pill__words">
+              <strong className="thread-pill__title">{state}</strong> {first}
             </span>
-            {/* One entry reads after the state, set off by a dot ("Waiting ·
-                Watching pull request"); several read as a muted list after the
-                count. */}
-            <ul
-              className={`thread-background-work__list${
-                totalCount === 1 ? " thread-background-work__list--one" : ""
-              }`}
-            >
-              {shownTasks.map((task) => (
-                <li
-                  key={`task:${task.taskId}`}
-                  className="thread-background-work__command"
-                  title={task.description ?? task.taskId}
-                >
-                  {task.description ?? "Background task"}
-                </li>
-              ))}
-              {shownWaits.map((wait) => (
-                <li key={waitKey(wait)} title={`${waitLabel(wait)} in ${waitRepository(wait)}`}>
-                  {waitLabel(wait)}
-                </li>
-              ))}
-              {shownWakeups.map((wakeup) => (
-                <li key={`wakeup:${String(wakeup.id)}`} title={wakeup.prompt}>
-                  {wakeupLabel(wakeup)}
-                </li>
-              ))}
-              {shownSubagents.map((agent) => (
-                <li key={`agent:${agent.kind}:${agent.id}`} title={agent.task}>
-                  {firstLineText(agent.task)}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="thread-background-work__actions">
+          </OctantButton>
+          {onlyTasks ? (
             <OctantButton
-              ref={detailsButton}
               type="button"
-              variant="bare"
-              className="thread-background-work__action"
-              aria-haspopup="dialog"
-              aria-label="Show background work details"
-              onClick={() => setDetailsOpen(true)}
+              variant="secondary"
+              size="sm"
+              disabled={stopping !== undefined}
+              aria-label="Stop the live tasks"
+              onClick={() => {
+                const sole = shownTasks.length === 1 ? shownTasks[0] : undefined;
+                if (sole?.stoppable === true) stopTask(sole.taskId);
+                else stopTasks();
+              }}
             >
-              Details
+              Stop
             </OctantButton>
-            {onlyTasks ? (
-              <OctantButton
-                type="button"
-                variant="bare"
-                className="thread-background-work__action"
-                disabled={stopping !== undefined}
-                aria-label="Stop the live tasks"
-                onClick={() => {
-                  const sole = shownTasks.length === 1 ? shownTasks[0] : undefined;
-                  if (sole?.stoppable === true) stopTask(sole.taskId);
-                  else stopTasks();
-                }}
-              >
-                Stop
-              </OctantButton>
-            ) : onlyWait !== undefined ? (
-              <OctantButton
-                type="button"
-                variant="bare"
-                className="thread-background-work__action"
-                disabled={stopping !== undefined}
-                aria-label={`Stop: ${waitLabel(onlyWait)}`}
-                onClick={() => stopWait(onlyWait)}
-              >
-                Stop
-              </OctantButton>
-            ) : onlyPendingWakeup !== undefined ? (
-              <OctantButton
-                type="button"
-                variant="bare"
-                className="thread-background-work__action"
-                disabled={stopping !== undefined}
-                aria-label={
-                  isMergeWatch(onlyPendingWakeup)
-                    ? `Stop merge watch: ${onlyPendingWakeup.humanSchedule}`
-                    : `Cancel the wake-up: ${onlyPendingWakeup.prompt}`
-                }
-                onClick={() => cancelWakeup(onlyPendingWakeup)}
-              >
-                {isMergeWatch(onlyPendingWakeup) ? "Stop" : "Cancel"}
-              </OctantButton>
-            ) : onlyStoppableAgent !== undefined ? (
-              <OctantButton
-                type="button"
-                variant="bare"
-                className="thread-background-work__action"
-                disabled={stopping !== undefined}
-                aria-label={`Stop agent: ${firstLineText(onlyStoppableAgent.task)}`}
-                onClick={() => stopSubagent(onlyStoppableAgent)}
-              >
-                Stop
-              </OctantButton>
-            ) : null}
-          </div>
+          ) : onlyWait !== undefined ? (
+            <OctantButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={stopping !== undefined}
+              aria-label={`Stop: ${waitLabel(onlyWait)}`}
+              onClick={() => stopWait(onlyWait)}
+            >
+              Stop
+            </OctantButton>
+          ) : onlyPendingWakeup !== undefined ? (
+            <OctantButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={stopping !== undefined}
+              aria-label={
+                isMergeWatch(onlyPendingWakeup)
+                  ? `Stop merge watch: ${onlyPendingWakeup.humanSchedule}`
+                  : `Cancel the wake-up: ${onlyPendingWakeup.prompt}`
+              }
+              onClick={() => cancelWakeup(onlyPendingWakeup)}
+            >
+              {isMergeWatch(onlyPendingWakeup) ? "Stop" : "Cancel"}
+            </OctantButton>
+          ) : onlyStoppableAgent !== undefined ? (
+            <OctantButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={stopping !== undefined}
+              aria-label={`Stop agent: ${firstLineText(onlyStoppableAgent.task)}`}
+              onClick={() => stopSubagent(onlyStoppableAgent)}
+            >
+              Stop
+            </OctantButton>
+          ) : null}
         </div>
       ) : null}
       {message === undefined || detailsOpen ? null : (

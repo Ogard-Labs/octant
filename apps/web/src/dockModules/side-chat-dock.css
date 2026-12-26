@@ -9,6 +9,7 @@
 }
 
 .right-utility-dock__tool .side-chat .chat-transcript__empty p {
+  max-width: 36ch;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }

@@ -160,6 +160,7 @@ export function HomePageContainer({
     <HomePage
       counts={counts}
       customization={customization}
+      displayName={boardSources.settings?.userProfile.displayName}
       onCustomizationChange={changeCustomization}
       sources={homeSources}
     />

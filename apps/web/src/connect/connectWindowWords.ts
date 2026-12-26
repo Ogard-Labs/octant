@@ -3,6 +3,7 @@
 
 import { formatWhen } from "../host/hubEntranceAction";
 import type { ConnectOutcome } from "./useConnectHost";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -10,7 +11,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function connectDay(at: string, now: number): string {
   const day = new Date(at);
   const sameYear = day.getFullYear() === new Date(now).getFullYear();
-  return day.toLocaleDateString(undefined, {
+  return day.toLocaleDateString(interfaceLocale, {
     day: "numeric",
     month: "long",
     ...(sameYear ? {} : { year: "numeric" }),

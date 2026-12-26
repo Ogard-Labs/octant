@@ -837,7 +837,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   padding: var(--oct-space-4);
 }
 
-/* The Ask bar rises above the tool bar, as wide as a sentence and no wider. */
+/* Ask is a small composer above the tool bar, as wide as a sentence and no
+   wider: what the request is about, the words, then what helps to say it with
+   Send at the end. */
 .design-studio__ask {
   position: absolute;
   left: 50%;
@@ -845,34 +847,45 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   transform: translateX(-50%);
   z-index: 11;
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   width: min(560px, calc(100% - var(--oct-space-8)));
   padding: var(--oct-space-2);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   border: 1px solid var(--oct-border);
   background: var(--octant-float);
   box-shadow: var(--oct-shadow-float);
 }
 
-.design-studio__ask-row {
+.design-studio__ask-row,
+.design-studio__ask-foot {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
 }
 
-/* The quick actions on what is picked wrap rather than widen the bar. */
+.design-studio__ask-form {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+/* The quick actions on what is picked wrap rather than widen the box. */
 .design-studio__ask-actions {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.design-studio__ask-foot > button:last-child {
+  margin-inline-start: auto;
 }
 
 .design-studio__ask-tools {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: var(--oct-space-1);
-  padding-right: var(--oct-space-2);
-  border-right: 1px solid var(--oct-border);
 }
 
 .design-studio__ask-picks {
@@ -894,7 +907,6 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   max-width: 100%;
   padding-left: var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  border: 1px solid color-mix(in srgb, var(--oct-accent) 40%, transparent);
   background: var(--oct-accent-soft);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
@@ -907,18 +919,23 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__ask-hint {
+  padding-inline-start: var(--oct-space-1);
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
 }
 
-.design-studio__ask-input {
-  flex: 1;
+/* The words stand on the box itself, as in the thread's composer. */
+.design-studio__ask-form > textarea {
   min-width: 0;
+  padding: var(--oct-space-1);
+  border: 0;
+  background: transparent;
   resize: none;
 }
 
 .design-studio__ask-status {
   margin: 0;
+  padding: 0 var(--oct-space-1) var(--oct-space-1);
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
 }

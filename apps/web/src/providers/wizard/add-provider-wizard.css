@@ -12,14 +12,13 @@
   overflow: hidden;
 }
 
-/* The shared title block at the popup's 16px inset, the strip under it. The
-   wizard drew its own title 20px in, beside every other dialog's 16. */
+/* The shared title block at the dialog inset, the strip under it. */
 .add-provider-wizard__head {
   --octant-dialog-part-margin: 0px;
   display: grid;
   flex: none;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
@@ -414,7 +413,7 @@
   flex-wrap: nowrap;
   align-items: center;
   margin: 0;
-  padding: var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-dialog-inset);
   border-top: 1px solid var(--oct-hairline);
 }
 

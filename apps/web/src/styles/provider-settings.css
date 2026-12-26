@@ -263,7 +263,8 @@
   white-space: nowrap;
 }
 
-/* The rows are the group's own, so its inset hairline divides them. */
+/* The rows are the group's own, so its inset hairline divides them, their marks
+   stand under the providers', and only the fill under the pointer reaches past. */
 .endpoint-row {
   border-top: 0;
 }
@@ -274,7 +275,8 @@
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-3);
   min-height: 60px;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  margin-inline: calc(-1 * var(--oct-space-2));
+  padding: var(--oct-space-3) var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   color: inherit;
   text-decoration: none;
@@ -335,7 +337,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
-  padding: 0 var(--oct-space-4) var(--oct-space-3) 60px;
+  padding: 0 0 var(--oct-space-3) 44px;
 }
 
 .endpoint-row__sentence {
@@ -780,7 +782,7 @@
 }
 
 .endpoint-row__tools {
-  padding: 0 var(--oct-space-4) var(--oct-space-3) 60px;
+  padding: 0 0 var(--oct-space-3) 44px;
 }
 
 /* The detail sub-page. */
@@ -1059,11 +1061,11 @@
   }
 
   .endpoint-row__fix {
-    padding-left: var(--oct-space-4);
+    padding-left: 0;
   }
 
   .endpoint-row__tools {
-    padding-left: var(--oct-space-4);
+    padding-left: 0;
   }
 
   .endpoint-verify__row {

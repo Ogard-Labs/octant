@@ -90,7 +90,7 @@ describe("Pull requests on Home", () => {
     vi.useRealTimers();
   });
 
-  it("lists a review asked of you first, with its chip, then one you opened", async () => {
+  it("lists a review asked of you first, said by its mark and its words, then one you opened", async () => {
     const onOpenRow = vi.fn();
     renderSection("pull-requests", withView(reviewAndOwn(), { onOpenRow }));
     const section = await findSection("Pull requests");
@@ -98,12 +98,14 @@ describe("Pull requests on Home", () => {
     const review = await within(section).findByRole("button", { name: /Please review/ });
     const own = within(section).getByRole("button", { name: /My change/ });
     // Someone else wrote it, so the line names them; the person's own never does.
-    expect(review).toHaveTextContent("octant · #4 · other");
-    expect(own).toHaveTextContent("octant · #9");
+    const where = (row: HTMLElement) => row.querySelector(".home-section__row-where")?.textContent;
+    expect(where(review)).toBe("Waiting on your review · octant · other");
+    expect(within(review).getByText("#4")).toBeInTheDocument();
+    expect(where(own)).toBe("octant");
     expect(own).not.toHaveTextContent("ada");
     expect(within(own).getByRole("img", { name: "Draft" })).toBeInTheDocument();
-    expect(within(own).getByText("#9")).toHaveAttribute("data-forge-state", "draft");
-    expect(within(section).getAllByText("Waiting on your review")).toHaveLength(1);
+    expect(within(own).getByText("#9")).toBeInTheDocument();
+    expect(within(section).getAllByRole("img", { name: "Waiting on your review" })).toHaveLength(1);
     expect(review.compareDocumentPosition(own) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 
     await userEvent.click(review);
@@ -112,7 +114,7 @@ describe("Pull requests on Home", () => {
     );
   });
 
-  it("holds a passing pull request waiting on your review rather than marking it positive, and colours its glyph by its state", async () => {
+  it("marks a passing pull request waiting on your review as held rather than positive", async () => {
     const view = pullRequestView([
       pullRequest(12, {
         title: "Ready for review",
@@ -126,18 +128,13 @@ describe("Pull requests on Home", () => {
     renderSection("pull-requests", withView(view));
     const section = await findSection("Pull requests");
     const review = await within(section).findByRole("button", { name: /Ready for review/ });
-    // The glyph names the state it draws, then the checks' word, which the
-    // chip beside it does not say.
-    const glyph = within(review).getByRole("img", { name: "Open, Passed" });
-    expect(glyph).toHaveAttribute("data-pr-state", "open");
-    expect(glyph).toHaveAttribute("data-tone", "positive");
-    const chip = within(section)
-      .getByText("Waiting on your review")
-      .closest("[data-slot='status-chip']");
-    expect(chip).toHaveAttribute("data-tone", "held");
+    const mark = within(review).getByRole("img", { name: "Waiting on your review" });
+    expect(mark).toHaveAttribute("data-tone", "held");
+    // The mark says it once in colour; no chip repeats it at the row's end.
+    expect(section.querySelector("[data-slot='status-chip']")).toBeNull();
   });
 
-  it("says Failing in the negative chip when a pull request waiting on your review fails its checks", async () => {
+  it("says Failing in the negative ink when a pull request waiting on your review fails its checks", async () => {
     const view = pullRequestView([
       pullRequest(13, {
         title: "Broken review",
@@ -151,19 +148,16 @@ describe("Pull requests on Home", () => {
     renderSection("pull-requests", withView(view));
     const section = await findSection("Pull requests");
     const review = await within(section).findByRole("button", { name: /Broken review/ });
-    // "Failing" is the chip's word; the open mark is not named a failure.
-    expect(within(review).getByRole("img", { name: "Open" })).toHaveAttribute(
-      "data-forge-state",
-      "open",
-    );
-    expect(within(review).getByText("#13")).toHaveAttribute("data-forge-state", "open");
-    expect(review).not.toHaveAttribute("data-forge-state");
-    const chip = within(section).getByText("Failing").closest("[data-slot='status-chip']");
-    expect(chip).toHaveAttribute("data-tone", "negative");
-    expect(within(section).queryByText("Waiting on your review")).toBeNull();
+    const mark = within(review).getByRole("img", { name: "Failing" });
+    expect(mark).toHaveAttribute("data-tone", "negative");
+    // The mark is the failure's own, so it never draws the open state too.
+    expect(mark).not.toHaveAttribute("data-pr-state");
+    expect(review).toHaveTextContent("Failing · octant");
+    expect(within(review).getByText("#13")).toBeInTheDocument();
+    expect(within(section).queryByText(/Waiting on your review/)).toBeNull();
   });
 
-  it("says checks running in a quiet Running chip, with the glyph coloured by the pull request's state", async () => {
+  it("says checks running in the progress ink at the row's start", async () => {
     const view = pullRequestView([
       pullRequest(14, {
         title: "Checks still running",
@@ -175,12 +169,9 @@ describe("Pull requests on Home", () => {
     renderSection("pull-requests", withView(view));
     const section = await findSection("Pull requests");
     const row = await within(section).findByRole("button", { name: /Checks still running/ });
-    const glyph = within(row).getByRole("img", { name: "Open" });
-    expect(glyph).toHaveAttribute("data-pr-state", "open");
-    expect(glyph).toHaveAttribute("data-glyph", "pull-request");
-    expect(glyph).toHaveAttribute("data-tone", "positive");
-    const chip = within(section).getByText("Running").closest("[data-slot='status-chip']");
-    expect(chip).toHaveAttribute("data-tone", "progress");
+    const mark = within(row).getByRole("img", { name: "Running" });
+    expect(mark).toHaveAttribute("data-tone", "progress");
+    expect(row).toHaveTextContent("Running · octant");
   });
 
   it("says in Customize that GitHub is off, and reads nothing", async () => {

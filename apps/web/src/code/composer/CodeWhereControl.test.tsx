@@ -62,7 +62,7 @@ describe("CodeWhereControl", () => {
     await user.click(chip());
     const menu = within(panel());
     expect(menu.getByText("Where this thread works")).toBeVisible();
-    expect(menu.getByRole("radio", { name: /This checkout/ })).toHaveTextContent("on main");
+    expect(menu.getByRole("radio", { name: /This checkout/ })).toHaveTextContent("On main");
     expect(menu.getByRole("radio", { name: /This checkout/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -86,10 +86,10 @@ describe("CodeWhereControl", () => {
     render(<Harness branch={branch} />);
     await user.click(chip());
     const menu = within(panel());
-    const checkout = menu.getByRole("radio", { name: new RegExp(`This checkout.*on ${branch}`) });
-    const value = checkout.querySelector(".code-where__row-value-text");
-    expect(value).toHaveTextContent(`on ${branch}`);
-    expect(value).toHaveAttribute("title", `on ${branch}`);
+    const checkout = menu.getByRole("radio", { name: new RegExp(`This checkout.*On ${branch}`) });
+    const value = checkout.querySelector(".code-where__choice-place");
+    expect(value).toHaveTextContent(`On ${branch}`);
+    expect(value).toHaveAttribute("title", `On ${branch}`);
     expect(menu.getByTitle(branch)).toHaveClass("code-where__row-value-text");
     // The ellipsis lives on the value's text; the name keeps its width, or it
     // was drawn over the branch beside it.

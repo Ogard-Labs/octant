@@ -426,7 +426,7 @@ test("a backup from before any of this is put back as it was", () => {
     "waiting_addresses",
     "blocked_addresses",
     "operator_passkeys",
-    "operator_codes",
+    "operator_authenticator",
     "operator_log",
   ]) {
     old.exec(`DROP TABLE ${table}`);

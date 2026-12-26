@@ -171,7 +171,8 @@ describe("Home's sections", () => {
       waiting.resolve(pullRequestView([pullRequest(1)]));
       await waiting.promise;
     });
-    expect(drawn()).toEqual(["pull-requests", "recent-work"]);
+    // Recent work is in the main column, pull requests beside it.
+    expect(drawn()).toEqual(["recent-work", "pull-requests"]);
     expect(screen.queryByText("No pinned threads.")).toBeNull();
     expect(notes()).toEqual([]);
   });
@@ -378,7 +379,7 @@ describe("Home's sections", () => {
         failingChecks: [{ name: "Web tests" }],
       }),
     ]);
-  it("marks the issue icon and identifier with the reported state and keeps unrecognized states neutral", async () => {
+  it("marks the issue icon with the reported state and keeps unrecognized states neutral, with the identifier in the quiet ink", async () => {
     renderSections(
       ["new-issues"],
       homeSources({
@@ -401,12 +402,13 @@ describe("Home's sections", () => {
     );
     expect(await screen.findByText("ENG-7")).toBeVisible();
     const issues = within(section("new-issues"));
-    expect(issues.getByText("ENG-7")).toHaveAttribute("data-forge-state", "open");
-    expect(issues.getByRole("img", { name: "Open issue" })).toHaveAttribute(
-      "data-forge-state",
-      "open",
-    );
-    expect(issues.getByText("ENG-8")).toHaveAttribute("data-forge-state", "unknown");
+    const mark = (name: string) =>
+      issues.getByText(name).closest(".home-section__row")?.querySelector("[role='img']");
+    expect(issues.getByRole("img", { name: "Open issue" })).toBe(mark("ENG-7"));
+    expect(mark("ENG-7")).toHaveAttribute("data-forge-state", "open");
+    expect(mark("ENG-8")).toHaveAttribute("data-forge-state", "unknown");
+    // The mark says the state in colour once; the identifier only places the row.
+    expect(issues.getByText("ENG-7")).not.toHaveAttribute("data-forge-state");
   });
   const seeAll: ReadonlyArray<{
     readonly widget: string;
@@ -828,7 +830,7 @@ describe("Home's sections", () => {
 
     await user.hover(within(section("needs-you")).getByRole("list"));
     const first = screen.getByRole("group", { name: "Report 1 is waiting for you" });
-    await user.click(within(first).getByRole("button", { name: "Approve" }));
+    await user.click(within(first).getByRole("button", { name: "Allow once" }));
     expect(execute).toHaveBeenCalledTimes(1);
     // The window's next read no longer lists the answered request.
     rerenderSections(["needs-you"], waiting([approval(2)], 2));
@@ -836,8 +838,8 @@ describe("Home's sections", () => {
     expect(requestTitles()).toEqual(["Report 1", "Report 2"]);
     const answered = screen.getByRole("group", { name: "Report 1 is waiting for you" });
     expect(answered.closest(".home-section__row")).toHaveAttribute("data-settled");
-    expect(within(answered).getByRole("status")).toHaveTextContent("Approved here");
-    expect(within(answered).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(answered).getByRole("status")).toHaveTextContent("Allowed here");
+    expect(within(answered).queryByRole("button", { name: "Allow once" })).toBeNull();
 
     // The answer the pointer pressed has left the row, so the pointer now
     // rests on the list itself before it leaves.
@@ -1397,18 +1399,22 @@ describe("Home's stylesheet", () => {
     expect(from).toBeGreaterThanOrEqual(0);
     const wide = surface.slice(from, surface.indexOf("\n}", from));
     expect(wide).toMatch(
-      /\.home-columns\[data-columns="both"\] \{\s*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(/,
+      /\.home-columns\[data-columns="both"\] \{\s*grid-template-columns:\s*minmax\(0, 1\.6fr\) minmax\(240px, 1fr\)/,
     );
   });
 
   it("draws a section as a heading over divided rows, never as a card", () => {
     const box = rule(".home-section");
     expect(box).not.toMatch(/(^|\s)(border|background|box-shadow|border-radius|height):/);
-    expect(rule(".home-section__row + .home-section__row::before")).toMatch(
-      /border-top:\s*1px solid var\(--oct-border-faint\)/,
+    expect(rule(".home-section__head")).toMatch(
+      /border-bottom:\s*1px solid var\(--oct-hairline-strong\)/,
+    );
+    expect(rule(".home-section__row::after")).toMatch(
+      /border-bottom:\s*1px solid var\(--oct-border-faint\)/,
     );
     // The outline and the page take a row's height from one rule.
-    expect(rule(".home-section__row")).toMatch(/min-height:\s*56px/);
+    expect(rule(".home-section__row")).toMatch(/min-height:\s*46px/);
+    expect(rule('.home-section__row[data-lines="two"]')).toMatch(/min-height:\s*60px/);
   });
 });
 
@@ -1510,14 +1516,14 @@ describe("GitLab merge requests on Home", () => {
         number: 12,
       }),
     );
-    expect(yours).toHaveTextContent("app · !12 · ");
-    expect(within(yours).getByText("!12")).toHaveAttribute("data-forge-state", "open");
+    expect(within(yours).getByText("Failing · app")).toBeVisible();
+    expect(within(yours).getByText("!12")).toBeVisible();
     // Grace's GitHub pull request is not Ada's, and the mirror's is not Grace's there.
     expect(within(yours).queryByText("Pull request 3")).toBeNull();
     expect(within(yours).queryByText("Someone else's mirror")).toBeNull();
 
     const failures = section("ci-failures");
-    expect(await within(failures).findByText("!12")).toHaveAttribute("data-forge-state", "open");
+    expect(await within(failures).findByText("!12")).toBeVisible();
     expect(failures).toHaveTextContent("app!12");
     await userEvent.click(within(failures).getByRole("button", { name: /Start a fix/ }));
     expect(onStartFix).toHaveBeenCalledWith(

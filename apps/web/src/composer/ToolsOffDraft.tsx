@@ -85,7 +85,6 @@ function ToolsOffControl(props: {
   readonly onToggle: () => void;
 }) {
   useRegisterComposerMenuAction("composer-tools-off", {
-    about: "draft",
     disabled: props.disabled,
     icon: <Lock size={16} />,
     label: props.off ? "Turn tools on" : "Turn tools off",

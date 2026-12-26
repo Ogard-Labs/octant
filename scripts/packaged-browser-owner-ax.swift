@@ -133,7 +133,7 @@ func controlName(title: String, description: String) -> String? {
 
 let preferenceTitle = "Keep Browser available without windows"
 let revealTitles: Set<String> = [
-    "Browser", preferenceTitle, "Providers & Models", "Add endpoint",
+    "Browser & apps", preferenceTitle, "Models", "Add endpoint",
     "OpenAI-compatible",
     "OpenAI-compatible Any service that speaks the OpenAI API: a gateway, a router, or a local server.",
     "Advanced", "It takes no key",

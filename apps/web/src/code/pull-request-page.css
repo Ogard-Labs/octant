@@ -33,7 +33,8 @@
 }
 
 .pr-page__frame > .surface__head > .surface__inner {
-  width: calc(100% - var(--oct-surface-gutter) - var(--oct-space-4));
+  width: auto;
+  margin: 0 var(--oct-space-4) 0 var(--oct-surface-gutter);
 }
 
 .pr-page[data-detail="off"] .pr-page__frame {
@@ -110,10 +111,11 @@
   white-space: nowrap;
 }
 
-/* Filter and Sort end the count row. */
+/* Filter and Sort end the row, with a count before them or not. */
 .pr-page__list-tools {
   display: flex;
   flex: none;
+  margin-inline-start: auto;
   align-items: center;
 }
 
@@ -261,31 +263,53 @@
 .pr-page__sign-in {
   display: grid;
   min-width: 0;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-wash-hover);
+  gap: var(--oct-space-1);
+  margin-block: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-surface);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   overflow-wrap: anywhere;
 }
 
-.pr-page__sign-in code {
+.pr-page__sign-in-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+}
+
+.pr-page__sign-in-name {
+  min-width: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+}
+
+.pr-page__sign-in-line {
+  color: var(--oct-muted);
+}
+
+/* The command to run, in a well of its own with its copy button at the end. */
+.pr-page__sign-in-command {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-control);
+}
+
+.pr-page__sign-in-command > code {
+  min-width: 0;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   user-select: all;
-}
-
-.pr-page__sign-in-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.pr-page__sign-in-host {
-  font-size: var(--oct-type-meta);
-  font-weight: var(--oct-weight-medium);
 }
 
 /* ── Detail region ─────────────────────────────────────────────────── */

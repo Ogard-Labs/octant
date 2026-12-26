@@ -147,7 +147,6 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .thread-info__panel,
 .floating-environment,
 .ask-card:not(.canvas-choice *),
-.home-gallery,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
 .code-board__view-popover,
@@ -191,7 +190,6 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .octant-preview-card,
 .guided-tour__card,
 .thread-info__panel,
-.home-gallery,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
 .palette,
@@ -244,7 +242,6 @@ html[data-octant-reduced-transparency="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -265,7 +262,6 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -286,10 +282,10 @@ html[data-octant-increased-contrast="true"]
   --octant-float: var(--octant-float-over);
   --octant-float-glass: var(--octant-float-over);
   --octant-float-blur: none;
-  --octant-float-control: color-mix(in srgb, var(--octant-float) 95%, var(--octant-text-strong));
-  --octant-float-hover: color-mix(in srgb, var(--octant-float) 92%, var(--octant-text-strong));
-  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 89%, var(--octant-text-strong));
-  --octant-float-line: color-mix(in srgb, var(--octant-float) 88%, var(--octant-text-strong));
+  --octant-float-control: color-mix(in srgb, var(--octant-float) 95%, var(--oct-wash-ink));
+  --octant-float-hover: color-mix(in srgb, var(--octant-float) 92%, var(--oct-wash-ink));
+  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 89%, var(--oct-wash-ink));
+  --octant-float-line: color-mix(in srgb, var(--octant-float) 88%, var(--oct-wash-ink));
   border-color: var(--oct-hairline-strong);
   outline-color: var(--oct-hairline-strong);
 }
@@ -315,7 +311,6 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -476,7 +471,6 @@ html[data-octant-input="pointer"] .oct-field[aria-invalid="true"]:focus,
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -517,7 +511,6 @@ html[data-octant-increased-contrast="true"]
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -1290,20 +1283,31 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   line-height: var(--oct-leading-detail);
 }
 
-/* Tool rows: what a turn did, one 28px row per call, between the turn header
-   and the reply. The name reads at the meta size in the muted ink, a step
-   under the reply it annotates; the state sits at the right edge as quiet
-   meta text with a 12px mark (a spinner while it runs,
-   a check when it is done, a cross when it failed). Rows share one indent and
-   are parted by their height alone, so a tool row is the same object in every
-   mode that grows one. Before this a dotted rail ran down the left, the name
-   was 11px, and the state word was larger than the name; a hairline between
-   every pair of rows then made a turn's steps read as a table. */
+/* What a turn did, gathered on one quiet ground between the turn's header and
+   its reply: a 34px row for each call with its mark, its name in the reading
+   ink, its argument beside it in the meta ink and its time at the end. While a
+   call runs its ring stands in the mark's place, and so does the sign of one
+   that failed or waits, so a call that finishes swaps one glyph and moves
+   nothing. The chevron keeps the last column and is drawn under the pointer,
+   for the keyboard and while the row is open. */
 .turn-activity {
   display: flex;
   flex-direction: column;
   min-width: 0;
   margin: var(--oct-space-1) 0 var(--oct-space-3);
+}
+
+.turn-activity__card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--oct-space-1);
+  background: var(--octant-card);
+  border-radius: var(--oct-radius-md);
+}
+
+.turn-activity__card:empty {
+  display: none;
 }
 
 .turn-activity__disclosure {
@@ -1313,15 +1317,15 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__disclosure > summary {
   display: flex;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   min-width: 0;
-  min-height: 28px;
+  min-height: 34px;
   overflow: hidden;
-  padding: 0 2px;
+  padding: 0 var(--oct-space-2);
   cursor: default;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-type-meta);
+  font-size: var(--oct-text-detail);
   list-style: none;
   border-radius: var(--oct-radius-sm);
 }
@@ -1340,12 +1344,26 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__chevron {
+  order: 9;
   flex: none;
   color: var(--oct-meta);
+  opacity: 0;
   transition: transform var(--oct-motion-fast) ease;
 }
 
-.turn-activity__disclosure[open] > summary .turn-activity__chevron {
+.turn-activity__disclosure > summary:is(:hover, :focus-visible) > .turn-activity__chevron,
+.turn-activity__disclosure[open] > summary > .turn-activity__chevron,
+.turn-activity__disclosure--toolchain > summary > .turn-activity__chevron {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .turn-activity__chevron {
+    opacity: 1;
+  }
+}
+
+.turn-activity__disclosure[open] > summary > .turn-activity__chevron {
   transform: rotate(90deg);
 }
 
@@ -1353,8 +1371,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1369,17 +1387,17 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__disclosure:is([data-state="running"], [data-state="started"])
   > summary
   :is(.turn-activity__name, .turn-activity__preview) {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
 }
 
 .turn-activity__count {
   flex: none;
   color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 .turn-activity__files {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -1391,21 +1409,19 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__disclosure--toolchain .turn-activity__kinds {
+  flex: 0 1 auto;
+  font-weight: var(--oct-weight-regular);
   flex-wrap: wrap;
   max-height: max(16px, 1lh);
   align-content: start;
   row-gap: var(--oct-space-2);
 }
 
-/* The settled fold ("2 tool calls · 1 file edited") is a disclosure line like
-   any other, in the name's own muted ink; the rows it opens onto indent along
-   a quiet hairline guide instead of stacking boxed frames inside the thread. */
+/* The settled fold ("2 tool calls · 1 file edited") is a row like any other;
+   the calls it opens onto stand under it on the same ground, in its columns. */
 .turn-activity__toolchain {
   display: flex;
   flex-direction: column;
-  margin-left: 8px;
-  padding-left: 12px;
-  border-left: 1px solid var(--oct-hairline);
 }
 
 .turn-activity__disclosure--thinking > summary .turn-activity__name {
@@ -1417,13 +1433,13 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__thinking-timing {
   display: flex;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   min-width: 0;
-  min-height: 28px;
-  padding: 0 var(--oct-space-1) 0 var(--oct-space-5);
+  min-height: 34px;
+  padding: 0 var(--oct-space-2);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-type-meta);
+  font-size: var(--oct-text-detail);
 }
 
 .turn-activity__thinking-timing .turn-activity__name {
@@ -1437,7 +1453,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1446,11 +1462,6 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__kind-icon {
   flex: none;
   color: var(--oct-meta);
-}
-
-/* The row's own gap is the chevron's; the mark stands off its name like any other. */
-.turn-activity__disclosure > summary > .turn-activity__kind-icon {
-  margin-inline-end: calc(var(--oct-icon-gap) - var(--oct-space-1));
 }
 
 /* The collapsed group names what ran: a mark and a count per kind. */
@@ -1477,8 +1488,34 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-variant-numeric: tabular-nums;
 }
 
-/* The state mark sits in a slot of its own width at the row's end, shown or
-   not, so a call that finishes swaps a glyph and moves nothing. */
+/* A call that runs, waits or failed says so in the mark's place; one that is
+   done keeps its own mark, and its state is spoken. */
+.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"])
+  > summary
+  > .turn-activity__kind-icon {
+  display: none;
+}
+
+.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"])
+  > summary
+  > .turn-activity__status {
+  order: -1;
+}
+
+.turn-activity__disclosure[data-kind="tool"][data-state="completed"]
+  > summary
+  > .turn-activity__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.turn-activity__disclosure > summary > .turn-activity__status:empty {
+  display: none;
+}
+
 .turn-activity__status {
   display: inline-flex;
   flex: none;
@@ -1502,6 +1539,10 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__status-icon {
   flex: none;
   color: var(--oct-meta);
+}
+
+.turn-activity__status-icon--running {
+  color: var(--octant-accent-text);
 }
 
 /* A tool row whose result brought outside content in. Quiet when nothing was
@@ -1550,7 +1591,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 0 0 8px 40px;
+  margin: 0 var(--oct-space-2) var(--oct-space-2) 32px;
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
@@ -1563,9 +1604,10 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 2px 0 var(--oct-space-2) 20px;
-  padding: 4px 0 4px var(--oct-space-3);
-  border-left: 1px solid var(--oct-hairline);
+  margin: 2px var(--oct-space-1) var(--oct-space-2) 32px;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  background: var(--octant-well);
+  border-radius: var(--oct-radius-sm);
 }
 
 .turn-activity__pre {
@@ -1579,9 +1621,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__thinking-body {
-  margin: 0 0 8px 20px;
-  padding: 0 0 0 var(--oct-space-4);
-  border-left: 1px solid var(--octant-border-strong);
+  margin: 0 var(--oct-space-2) var(--oct-space-2) 32px;
   color: var(--oct-muted);
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-text-sm);
@@ -1593,13 +1633,13 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__review {
   display: flex;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   min-width: 0;
-  min-height: 28px;
-  padding: 0 2px;
+  min-height: 34px;
+  padding: 0 var(--oct-space-2);
   color: var(--oct-muted);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
 }
 
 .turn-activity__review-icon {

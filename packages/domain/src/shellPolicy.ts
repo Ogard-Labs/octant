@@ -221,7 +221,7 @@ export function defaultShellSettings(): ShellSettings {
     sidebarMaterial: "system",
     workspaceMaterial: "opaque",
     modeSwitcherPresentation: "buttons",
-    projectViewSwitcherPresentation: "dropdown",
+    projectViewSwitcherPresentation: "inline",
     sidebarBackground: DEFAULT_SIDEBAR_BACKGROUND,
     sidebarDestinations: { order: [], visibility: [] },
     sidebarPinnedProjects: [],

@@ -1,8 +1,9 @@
 import type { ZenChecklistElementPayload, ZenChecklistItemId } from "@octant/contracts/zen";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantInput } from "../../ui/base/OctantInput";
+import { ChevronDown, ChevronUp, Plus, X } from "../../ui/icons";
 
 export interface ZenChecklistProps {
   readonly element: ZenChecklistElementPayload;
@@ -108,7 +109,7 @@ export function ZenChecklist(props: ZenChecklistProps) {
             key={item.itemId}
             onKeyDown={(event) => handleItemKeyDown(event, item.itemId, index)}
           >
-            <label className="check zen-checklist__label">
+            <label className="zen-checklist__label">
               <OctantCheckbox
                 checked={item.done}
                 disabled={element.locked || props.onSetCompleted === undefined}
@@ -129,69 +130,69 @@ export function ZenChecklist(props: ZenChecklistProps) {
               />
               <span>{item.text}</span>
             </label>
+            {/* Offered under the pointer or the keyboard: three buttons on
+                every line were louder than the lines. */}
             <span className="zen-checklist__actions">
-              <OctantButton
-                aria-label={`Move ${item.text} up`}
+              <OctantIconButton
                 disabled={element.locked || index === 0 || props.onReorder === undefined}
+                label={`Move ${item.text} up`}
                 onClick={() => move(item.itemId, index, -1)}
-                size="sm"
+                size="icon-xs"
                 type="button"
-                variant="ghost"
               >
-                ↑
-              </OctantButton>
-              <OctantButton
-                aria-label={`Move ${item.text} down`}
+                <ChevronUp aria-hidden="true" size={16} />
+              </OctantIconButton>
+              <OctantIconButton
                 disabled={
                   element.locked ||
                   index === element.items.length - 1 ||
                   props.onReorder === undefined
                 }
+                label={`Move ${item.text} down`}
                 onClick={() => move(item.itemId, index, 1)}
-                size="sm"
+                size="icon-xs"
                 type="button"
-                variant="ghost"
               >
-                ↓
-              </OctantButton>
-              <OctantButton
-                aria-label={`Remove ${item.text}`}
+                <ChevronDown aria-hidden="true" size={16} />
+              </OctantIconButton>
+              <OctantIconButton
                 disabled={element.locked || props.onRemoveItem === undefined}
+                label={`Remove ${item.text}`}
                 onClick={() =>
                   void run(() =>
                     props.onRemoveItem!(element.elementId, item.itemId, element.widgetVersion),
                   )
                 }
-                size="sm"
+                size="icon-xs"
                 type="button"
-                variant="ghost"
               >
-                Remove
-              </OctantButton>
+                <X aria-hidden="true" size={16} />
+              </OctantIconButton>
             </span>
           </li>
         ))}
       </ul>
       <form className="zen-checklist__add" noValidate onSubmit={submit}>
-        <label>
-          <span className="visually-hidden">New checklist item</span>
-          <OctantInput
-            aria-label="New checklist item"
+        <Plus aria-hidden="true" size={16} />
+        <OctantInput
+          aria-label="New checklist item"
+          disabled={element.locked || props.onAddItem === undefined}
+          maxLength={500}
+          onChange={(event) => setNewItem(event.currentTarget.value)}
+          placeholder="Add an item"
+          type="text"
+          value={newItem}
+        />
+        {newItem.trim().length === 0 ? null : (
+          <OctantButton
             disabled={element.locked || props.onAddItem === undefined}
-            maxLength={500}
-            onChange={(event) => setNewItem(event.currentTarget.value)}
-            type="text"
-            value={newItem}
-          />
-        </label>
-        <OctantButton
-          disabled={newItem.trim().length === 0 || element.locked || props.onAddItem === undefined}
-          size="sm"
-          type="submit"
-          variant="secondary"
-        >
-          Add item
-        </OctantButton>
+            size="sm"
+            type="submit"
+            variant="secondary"
+          >
+            Add item
+          </OctantButton>
+        )}
       </form>
       {status === "error" ? (
         /* ui-boundary-exception: compact-status */
@@ -199,7 +200,7 @@ export function ZenChecklist(props: ZenChecklistProps) {
           Checklist update failed. The saved list is unchanged.
         </p>
       ) : (
-        <p aria-live="polite" className="zen-widget-status" role="status">
+        <p aria-live="polite" className="visually-hidden" role="status">
           {status === "saving" ? "Saving…" : "Saved"}
         </p>
       )}

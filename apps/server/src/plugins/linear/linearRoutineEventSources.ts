@@ -5,7 +5,7 @@ import {
   decodeLinearIssueFilterOptions,
   LINEAR_ISSUE_FILTERS_OPERATION,
 } from "@octant/contracts/linear-issues";
-import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
+import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
 import type { IntegrationService } from "../../integration/integrationService";
 import { LINEAR_ASSIGNMENT_SOURCE_OPERATION } from "./linearAssignmentSource";
 

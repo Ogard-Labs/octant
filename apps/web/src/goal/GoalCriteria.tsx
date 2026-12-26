@@ -2,6 +2,7 @@ import "../styles/thread-goal.css";
 import type { ThreadGoalCriterion, ThreadGoalEvidenceRef } from "@octant/contracts";
 import { goalCriteriaSummary } from "@octant/domain";
 import { Check, Circle } from "../ui/icons";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export interface GoalCriteriaProps {
   readonly criteria: ReadonlyArray<ThreadGoalCriterion>;
@@ -78,6 +79,6 @@ export function GoalCriteria(props: GoalCriteriaProps) {
 function formatObserved(value: string): string {
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime())
-    ? parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    ? parsed.toLocaleString(interfaceLocale, { dateStyle: "medium", timeStyle: "short" })
     : value;
 }

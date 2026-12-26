@@ -135,7 +135,7 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { HostSelector } from "./HostSelector";
 import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
-import { ComposerOnHomeContext } from "../home/homeComposerSlot";
+import { ComposerOnHomeContext, useStartPlaceholder } from "../home/homeComposerSlot";
 import type { OctantHostBridge } from "./hostBridge";
 import {
   serverCodeProjectFor,
@@ -1336,6 +1336,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   );
 
   const presentation = draftThreadModePresentation(props.mode);
+  const placeholder = useStartPlaceholder(presentation.composerPlaceholder);
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
@@ -1665,7 +1666,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                   atMenu.sync(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder={presentation.composerPlaceholder}
+                placeholder={placeholder}
                 ref={textareaRef}
                 value={prompt}
               />

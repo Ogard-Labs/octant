@@ -1,50 +1,79 @@
-/* The document editor in a `rich-text` block: a formatting bar over the text,
-   which keeps the reader's prose recipe (`chat-rich-text`) so editing and
-   reading set the same lines. Loaded with the editor's own chunk. */
+/* The document editor in a `rich-text` block: the text where the reader has
+   it, in the reader's prose recipe (`chat-rich-text`) and with no frame of its
+   own, under one floating bar. A frame round the text, a second bar for a
+   table's tools and a third for the rest made a paragraph look like a form.
+   Loaded with the editor's own chunk. */
 
 .rich-text-editor {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-3);
   container: rich-text-editor / inline-size;
 }
 
 .rich-text-editor__toolbar,
-.rich-text-editor__more-tools,
-.rich-text-editor__table-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-1);
+.rich-text-editor__flyout {
   padding: var(--oct-space-1);
-  border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--octant-floating);
+  box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
 }
 
 .rich-text-editor__toolbar {
   position: sticky;
-  top: 0;
+  top: var(--oct-space-2);
   z-index: var(--oct-z-sticky);
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--oct-space-1);
 }
 
-.rich-text-editor__more-tools,
-.rich-text-editor__table-tools {
-  align-self: flex-start;
+/* What a tool of the bar opens, under the group it stands in: named tools in a
+   column, as a menu's items stand. */
+.rich-text-editor__flyout {
+  position: absolute;
+  top: calc(100% + var(--oct-space-1));
+  right: 0;
+  display: grid;
+  min-width: calc(var(--oct-space-8) * 5);
+}
+
+.rich-text-editor__flyout > button {
+  justify-content: flex-start;
+}
+
+.rich-text-editor__link-form {
+  left: 0;
+  right: auto;
+  width: calc(var(--oct-space-8) * 10);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--oct-space-1);
 }
 
 /* The bar wraps a group at a time, so no button stands alone on a line. */
 .rich-text-editor__group {
+  position: relative;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--oct-space-1);
 }
 
+/* What the last group opens stands under the bar's own end, which stays inside
+   the editor even where the group has wrapped to the start of a second line. */
+.rich-text-editor__group--end {
+  position: static;
+}
+
 /* The whole bar takes about 55rem on one line (770px at the default
    interface size). Narrower, the less-used tools (strikethrough, quote, code
-   block, table, undo and redo, and Markdown) move to the More formatting row,
+   block, table, undo and redo, and Markdown) move to More formatting,
    and the bar keeps one line down to about 37rem: at 590px the whole bar
    wrapped Redo alone onto a second line. */
 .rich-text-editor__toolbar .rich-text-editor__more,
@@ -62,7 +91,7 @@
   }
 
   .rich-text-editor__more-tools {
-    display: flex;
+    display: grid;
   }
 }
 
@@ -72,37 +101,18 @@
   background: var(--oct-border);
 }
 
-.rich-text-editor__spacer {
-  flex: 1 1 auto;
-}
-
-.rich-text-editor__link {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.rich-text-editor__surface {
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-bg);
-}
-
-/* The frame reads as a field while the caret is in it, as a text field's
-   border does; keyboard focus on the content draws the shared edge, which
-   follows the inside of the frame's corners. */
-.rich-text-editor__surface:focus-within {
-  border-color: color-mix(in srgb, var(--octant-text-strong) 30%, transparent);
-}
-
 /* ProseMirror reads white space as written. */
 .rich-text-editor__content {
-  min-height: calc(var(--oct-space-6) * 3);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-radius: calc(var(--oct-radius-md) - 1px);
+  min-height: var(--oct-space-6);
   white-space: pre-wrap;
   word-wrap: break-word;
   font-variant-ligatures: none;
+}
+
+/* The caret and the bar over it say where the keyboard is; an edge round a
+   whole document's text said it louder than anything written in it. */
+.rich-text-editor .rich-text-editor__content {
+  outline: none;
 }
 
 .rich-text-editor__content table td {

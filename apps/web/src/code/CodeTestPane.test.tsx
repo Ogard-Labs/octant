@@ -39,7 +39,7 @@ describe("CodeTestPane", () => {
       />,
     );
 
-    expect(screen.getByText("bun run test")).toBeVisible();
+    expect(screen.getByText("bun run test in apps/web")).toBeVisible();
     expect(screen.getByText("coverage/index.html")).toBeVisible();
     expect(screen.getByText("Passed")).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent(/truncated.*cleanup/i);
@@ -436,5 +436,101 @@ describe("CodeTestPane", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/evidence is unavailable/i);
+  });
+
+  it("leads with what failed, and leaves a request about it for the person to send", async () => {
+    const onAskToFix = vi.fn();
+    const onOpenFile = vi.fn();
+    const client = codeClient({
+      evidence: [
+        " ✓ src/round.test.ts (6 tests) 14ms",
+        " FAIL  src/total.test.ts > total > rounds once",
+        "- Expected",
+        "+ Received",
+        "- 100.00",
+        "+ 100.03",
+        "      Tests  1 failed | 6 passed (7)",
+        "   Duration  1.42s",
+      ].join("\n"),
+    });
+    render(
+      <CodeTestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        createTestRunId={() => ids.testRun as never}
+        definitions={[testDefinition]}
+        executionPolicy="full-access"
+        onAskToFix={onAskToFix}
+        onOpenFile={onOpenFile}
+        result={
+          {
+            kind: "repository-test-state",
+            operationId: ids.operation,
+            testRunId: ids.testRun,
+            state: "completed",
+            verdict: "failed",
+            evidence: evidence(false),
+            concerns: [],
+          } as never
+        }
+        scope={scope}
+      />,
+    );
+
+    expect(await screen.findByText("1 failed, 6 passed")).toBeVisible();
+    expect(screen.getByText("bun run test in apps/web, 1.42s")).toBeVisible();
+    const failed = screen.getByRole("region", { name: "Failed" });
+    expect(failed).toHaveTextContent("Expected 100.00");
+    expect(failed).toHaveTextContent("Received 100.03");
+    expect(screen.getByRole("region", { name: "Passed" })).toHaveTextContent("src/round.test.ts");
+    // The whole output waits behind its name when the reading has said it all.
+    expect(screen.getByRole("button", { name: "Output" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+    expect(onOpenFile).toHaveBeenCalledWith("apps/web/src/total.test.ts");
+    fireEvent.click(screen.getByRole("button", { name: "Ask the agent to fix it" }));
+    expect(onAskToFix).toHaveBeenCalledWith(
+      'Fix the failing test "rounds once" in apps/web/src/total.test.ts. It expected 100.00 and received 100.03. Run `bun run test` to check it.',
+    );
+    expect(screen.getByText(/Added to your message/)).toBeVisible();
+  });
+
+  it.each([
+    { state: "completed", verdict: "failed", title: "Failed, 2 passed", says: /Tests failed/ },
+    { state: "completed", verdict: "cancelled", title: "Cancelled, 2 passed", says: /cancelled/ },
+    { state: "interrupted", title: "Interrupted, 2 passed", says: /was interrupted/ },
+  ])("keeps the host's verdict over counts that miss it ($title)", async (run) => {
+    // One suite never loaded, so no test in it was counted as failed.
+    const printed = ["Test Suites: 1 failed, 1 passed, 2 total", "Tests:       2 passed, 2 total"];
+    const { container } = render(
+      <CodeTestPane
+        client={codeClient({ evidence: printed.join("\n") })}
+        createOperationId={() => ids.operation as never}
+        createTestRunId={() => ids.testRun as never}
+        definitions={[testDefinition]}
+        executionPolicy="full-access"
+        result={
+          {
+            kind: "repository-test-state",
+            operationId: ids.operation,
+            testRunId: ids.testRun,
+            state: run.state,
+            ...(run.verdict === undefined ? {} : { verdict: run.verdict }),
+            evidence: evidence(false),
+            concerns: [],
+          } as never
+        }
+        scope={scope}
+      />,
+    );
+
+    expect(await screen.findByText(run.title)).toBeVisible();
+    expect(screen.getByText(run.says)).toBeVisible();
+    // No bar drawn wholly in the passing colour, and the output stands open.
+    expect(container.querySelector(".code-test-pane__share")).toBeNull();
+    expect(screen.getByText(/1 failed, 1 passed, 2 total/)).toBeVisible();
   });
 });

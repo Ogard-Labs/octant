@@ -7,13 +7,13 @@ export interface EnvironmentMarkProps {
 }
 
 /**
- * Where a thread runs, as the small tile that leads its pane's title. The
- * tile, not the glyph, is the mark: a later per-environment icon replaces the
- * glyph inside it and keeps the size, name, and place.
+ * The other computer a thread runs on, as a quiet mark after its pane's title.
+ * A thread on this computer has none: that is where a thread runs unless
+ * something says otherwise, and Environment names it.
  */
 export function EnvironmentMark(props: EnvironmentMarkProps) {
-  const name =
-    props.kind === "local" ? "Runs on this computer" : `Runs on ${props.label ?? "a remote host"}`;
+  if (props.kind === "local") return null;
+  const name = `Runs on ${props.label ?? "a remote host"}`;
   return (
     <span aria-label={name} className="environment-mark" role="img" title={name}>
       <Monitor aria-hidden="true" size={16} />

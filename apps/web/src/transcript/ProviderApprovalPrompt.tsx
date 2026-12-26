@@ -132,11 +132,11 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
                 setDeclining(false);
                 setDeclineReason("");
               }}
-              tone="quiet"
+              tone="way-out"
             >
               Back
             </AskAnswer>
-            <AskAnswer disabled={busy} onClick={() => void run(deny)} tone="way-out">
+            <AskAnswer disabled={busy} onClick={() => void run(deny)} tone="quiet">
               Deny
             </AskAnswer>
           </>

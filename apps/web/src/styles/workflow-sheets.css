@@ -34,7 +34,7 @@
 .workflow-sheet__head,
 .workflow-sheet__foot {
   flex: none;
-  padding: var(--oct-space-4) var(--oct-space-6);
+  padding: var(--oct-space-4) var(--oct-dialog-inset);
 }
 
 .workflow-sheet__head {
@@ -51,7 +51,7 @@
   flex-direction: column;
   gap: var(--oct-space-4);
   min-height: 0;
-  padding: var(--oct-space-4) var(--oct-space-6);
+  padding: var(--oct-space-4) var(--oct-dialog-inset);
   overflow: auto;
 }
 

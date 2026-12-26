@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
-import type { ForgeAdapter } from "@octant/plugin-api/forge";
+import type { ForgeAdapter } from "@octant/plugin-host/ports/forge";
 import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
 import type { GithubForgeBridgePorts } from "./githubForgeBridge";
 import { ForgeAdapterRegistry } from "./forgeAdapterRegistry";

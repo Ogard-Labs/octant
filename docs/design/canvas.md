@@ -522,6 +522,22 @@ targets, bars on their side on a log scale with the budget drawn across them,
 a bar list, and the review's screenshots), and a static document design
 carries a bespoke look when the blocks cannot.
 
+### A document's column
+
+A Canvas that sets text is read as a document: its title, its contents list, its
+prose and what is read with it (facts, metrics, lists, charts, code, a decision
+form) stand in one 46rem column centred in the tab. A sheet, a table or a
+comparison matrix is at least as wide as that column and grows out from its
+middle to its own width. A board, a deck, a design or a map takes the whole
+width under it. A Canvas without text, such as a board under its title, starts
+at the pane's left edge, where its board does. A thread, Design Studio and an
+export keep their own widths. Everything stood at the left edge of the pane
+before, so in a wide window a page of text ran down one side of an empty one.
+
+A chart's legend, an axis, a date, a table's figures and a block's kind are set
+in the interface face with even figures; the code face is for code, paths and
+formulas.
+
 ### Looks
 
 A **look** is a brand that names its `color-scheme`, `light` or `dark`
@@ -908,11 +924,16 @@ and every export are unchanged.
 - **Editing.** Double-clicking text opens the editor with a formatting bar:
   bold, italic, strikethrough, code, a link (`http` or `https` only), heading
   and subheading, lists, a checklist, a quote, a code block, a table in the
-  text with row and column tools, undo, redo, **Markdown**, and **Done**. The
+  text, undo, redo, **Markdown**, and **Done**. There is one bar, floating over
+  the text, and the text has no frame: it stands where the reader has it, so
+  opening the editor changes nothing but the bar. What a tool needs opens under it as a
+  small panel: the link's address, and while the caret is in a table, **Table**
+  with Add row, Add column, Delete row and Delete column. The
   bar's tools wrap a group at a time, never a lone button; where the editor is
-  narrower than the whole bar, strikethrough, the quote, the code block, the
-  table, undo, redo, and **Markdown** move to a **More formatting** row the bar
-  opens in place, so the bar stays one line and the editor stays open. A
+  narrower than the whole bar, subheading, strikethrough, the quote, the code block, the
+  table, undo, redo, and **Markdown** move to a **More formatting** panel, each
+  with its name, so the bar stays one line and the editor stays open. Escape
+  closes an open panel first, and only then the editor. A
   checklist item's box is the checkbox the read view draws, on the first line
   of its text, and ticking it ticks the item. The common shortcuts and
   Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `, `[ ]`, `**`, `*`,
@@ -1909,7 +1930,10 @@ whole phone tall while its mockup is as tall as its content, which left about
 200px empty above and below the cards. Fit never draws a flow's screens below their
 declared size: in a narrower column the board keeps their height, narrows to
 the screens' own width and then scrolls sideways (at 900 wide they drew at
-64%, their words about 8px).
+64%, their words about 8px). Nor does it draw them past a quarter over that
+size, or three phones filled a wide pane at 181%. A screen stands on the same
+raised paper as a whiteboard's note, and the lines between screens draw in the
+secondary ink.
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's
@@ -2003,7 +2027,7 @@ leave from. It is hidden until the pointer is over its screen or the screen
 holds focus, stays while its Link here choice is open, and always shows on
 a device whose pointer cannot hover, such as a touch screen
 (`hover: none`). While a link is being drawn, every screen it could end on
-carries a dashed mark and its own handle is hidden. Dragged onto another screen and released, it
+carries a mark in the accent, what it draws steps back to 30% behind its Link here, and its own handle is hidden. Dragged onto another screen and released, it
 writes a link from one to the other; pressed, or reached from the keyboard,
 it offers Link here on every other screen, focus moves to the first, and Esc
 ends the choice and returns to the handle. The board writes a screen-level
@@ -2563,6 +2587,14 @@ policy (`validateWhiteboard`) refuses a repeated item, connector, or section
 id, a connector to an item the board lacks, and a connector from an item to
 itself. Items count toward the Canvas's diagram node budget and connectors
 toward its edge budget.
+
+A note is paper: the surface raised 11% towards white, white on a light page
+and clear of the ground on a dark one, with a tinted note at 34% of its tone
+over that paper and no outline. A section is an 8% wash of its tone, with no outline
+either, so the notes in it are what stands out. At a sixth of the tone over the
+bare surface a dark board's notes could hardly be told from the page. The
+board's name and its controls share one row, and the controls stand alone at
+the start where the document's heading has said the name.
 
 **Pictures on a board** (Canvas schema version 51). A picture item names an
 `image` block of the same Canvas and gives it a box; the board draws that
@@ -3189,7 +3221,9 @@ nudge is journaled through `/api/canvas/layout-revise` as a new immutable
 stamps itself, whatever actor the request names, admitted by the
 pure `admitCanvasDiagramLayoutRevision` policy (the target must be a board —
 a diagram's nodes or a flow's screens — every moved node must exist, the
-sequence must be the head, budgets stand).
+sequence must be the head, budgets stand). Outside a thread a diagram is never
+drawn past a quarter over its own size, as a flow is not: two boxes and an arrow
+filled a wide window at 245%.
 A diagram holds at most 512 nodes and 1,024 edges (`CANVAS_MAX_DIAGRAM_NODES`
 and `CANVAS_MAX_DIAGRAM_EDGES`), re-checked by domain policy before it persists
 or renders. Boards embed no third-party canvas engine and run no markup or
@@ -3392,16 +3426,25 @@ over it as a sheet, and the board keeps its size and can be panned out from
 under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
 words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
 segmented control, and its groups (the filter, the list or its empty line, the
-comment form) stand 12px apart, one rhythm with Comment under the box. Its one action, Comment, is a solid 28px button of its own
-width at the end of the comment box's row, 12px under the box, held back while
-the box is empty. A thread reads what it is on, its
-author, when it was written (its age, the whole date in its title) and its state
-in the meta ink of the interface face, then its words and its replies, each with
-its author and age; its reply field, one line tall until something is typed, shares its
-row with Reply, and Send to agent, Resolve and Delete follow on a row of their
-own, each button at its own width (stacked at the drawer's width each read as
-a bar of its own, and all four in one row left Delete alone on a second line in
-the 300px drawer). The version popover lists each version
+comment box) stand 12px apart.
+
+A thread is a short conversation on a card of its own (the surface fill, a 12px
+corner and 12px of padding, no outline or edge line). Its first line says what
+it is on and where it stands, in the meta ink of the interface face; a text is
+named by its opening words, since a document has many texts and "Rich text" said
+nothing about which. Each
+message follows under its writer: a round 24px mark (a person or the agent), the
+name in the medium weight, and when it was written (its age, the whole date in
+its title), then the words. Resolve and Delete are a tick and a bin at the end
+of the first message's name line. The reply field is one line tall until
+something is typed, and Reply comes with the first word, since a button that can
+never be pressed at rest is noise. Send to agent stands last, at its own width.
+
+A new comment is one box, as a message is everywhere else in the app: what it is
+on in the first line, the words under it without a field of their own, and
+Comment, a solid 28px button, at the end inside the box, held back while the box
+is empty. A labelled picker, a list, a second picker, a field and a button on
+five rows read as a form to fill in. The version popover lists each version
 as a menu row: its name in the ordinary face, its number, "Current" and any
 checkpoint in the meta ink under it, washed on the version shown.
 
@@ -3409,7 +3452,7 @@ In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
 toggle group floating over the document's left gutter, which is widened under
 it, with six tools of which exactly one is chosen. The rail sits 16px left of
 the content's own edge in a tab, in the Artifacts tool and at every width: a
-document of prose alone is a centred column, and the rail follows that
+document of prose alone is one centred column, and the rail follows that
 column in rather than standing in the pane's margin. A Design Studio document
 shows no rail and no gutter: the Studio's floating bar is its one tool bar
 (a second column of the same tools beside it read as a duplicate and pushed
@@ -3479,9 +3522,9 @@ layers that should line up. Its anchor, the `parts` kind, names two to eight
 of the named parts (a block, node, edge, row, or frame), each once; a drawn
 mark is not a part, since its area or line is drawn over one block. The
 anchor's `blockId` is its first part's, so anything that places a comment by
-its block places this one where its first part is. In the drawer, under the
-**On** picker, **Also on** adds further parts one at a time and lists each
-with **Remove**; the picked anchor stays the first part, and a drawn mark
+its block places this one where its first part is. In the comment box's first
+line, after the **On** picker, each further part is a chip with **Remove**, and
+**Add a part** adds one at a time; the picked anchor stays the first part, and a drawn mark
 waiting for its comment offers no further parts. The thread reads every part
 it names ("Revenue, Board · Report, and a part no longer on the canvas"),
 counts once on each block it names in the margin, and is listed when the
@@ -5658,7 +5701,9 @@ agent co-editing cues without widening frame isolation.
 - **Working with the agent from Studio.** Where the Canvas can reach its owning
   thread, Studio's **Agent** menu offers **Ask** (shift-click layers or frames,
   draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
-  circle, a scribble, or a note, then prompt), **Critique**, **Explore
+  circle, a scribble, or a note, then prompt; the box is a small composer: what
+  is picked as chips in its first line, the words, then the pointing tools, the
+  text actions, and Send at the end), **Critique**, **Explore
   directions**, and, in Work and Code, **Start from a picture**. Each saves the
   person's Studio edits first and is then the person's ordinary message in the
   owning thread's queue, like **Send to agent**, run under that thread's own
@@ -6057,8 +6102,12 @@ and creation time. The file name comes from its title, falling back to
 If saving fails, keep the draft and stop. Review the selected version, file
 name, size and outgoing text before **Download DOCX**. Focus the scrollable
 preview for keyboard reading. The outgoing text of every export stands in a
-[well](../../DESIGN.md#depth), so the focus edge never crosses it. Keep it on
-that version when a new head arrives.
+[well](../../DESIGN.md#depth), so the focus edge never crosses it, and is drawn
+as the file will read: a document's text and a deck's slides on white paper in
+either theme, a workbook as its sheets. What the file leaves out or changes
+follows as one line, with the full list folded under **What the file holds**,
+and a choice (Deck, Workbook, Worksheet) stands only where there is more than
+one to choose. Keep it on that version when a new head arrives.
 Cancel or Escape sends no download request. Close the review if the Canvas
 becomes unavailable.
 
@@ -6083,8 +6132,10 @@ browser handoff is uncertain.
 fails or the reader picks a different version during the save, stop before
 opening the review. Choose one active **Deck** from the selected version.
 Number the choices in document order, since titles can repeat. Show the
-file name, size, slide count and all outgoing slide text and table cells
-in a keyboard-scrollable preview. Recheck the file name for paths and secrets
+file name, size, slide count and every slide in a keyboard-scrollable preview,
+drawn from the same places, sizes and paints the writer uses
+(`canvasEditableSlideLayout.ts`), so a crowded or empty slide is seen before the
+file is saved and its text is still there to read and to a screen reader. Recheck the file name for paths and secrets
 after replacing punctuation and use `canvas.pptx` if unsafe.
 
 Pin the deck choices, preview and **Download PPTX** request to that version

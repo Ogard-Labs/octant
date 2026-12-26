@@ -48,7 +48,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { buildInboxAttentionItems } from "../inbox/inboxModel";
 import { inboxThreadProjectId } from "../inbox/inboxModel";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
-import { countProjectThreads } from "../projects/projectThreadCounts";
+import { projectWork } from "../projects/projectThreadCounts";
 import { listedProjects } from "../projects/scratchProject";
 import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
@@ -795,9 +795,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ? activeProject.linearTarget
       : undefined;
 
-  const projectThreadCounts = useMemo(
+  const workByProject = useMemo(
     () =>
-      countProjectThreads({
+      projectWork({
         modeThreads: [...(workThreads ?? []), ...(codeThreads ?? [])],
         navigationRows: [...workNavigationRows, ...codeNavigationRows],
         chatRows: chatThreadRows ?? [],
@@ -957,7 +957,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         <div className="projects-page-layer">
           <ProjectsDirectory
             availabilityByProject={availabilityByProject}
-            threadCountByProject={projectThreadCounts}
+            workByProject={workByProject}
             onAddProject={() => openProjectCreate()}
             {...(props.githubCloneAvailable === true
               ? {

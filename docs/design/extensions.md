@@ -4,32 +4,66 @@
 
 ## Extensions and skills
 
-Octant discovers skills from `SKILL.md` files and ships bundled skills.
-[Connectors and MCP](connectors.md) covers the built-in catalog, servers
-people add and the host's own storage. The only external package documents
-accepted from a local folder are [`octant-language-server.json`](language-services.md#user-added-servers)
-and [`octant-debug-adapter.json`](debugger.md), both for Code. The bundled
-TypeScript service and the installed adapters use their existing Code
-permissions. Code relies on local packages for debugging because Octant
-ships no debug adapter.
+`@octant/plugin-host` is the pure model: normalized component kinds
+(`skill-instructions`, `mcp-server`, `mcp-tool`, `mcp-prompt`, `mcp-resource`,
+`hook`, `app`, `agent`, `apple-development-adapter`, `board`, `integration`,
+`ui-surface`, `appearance-pack`, `preview-viewer`, `provider-driver`,
+`canvas-export-target`, `cloud-machine-target`, `media-tool`, `replica-store`,
+`desktop-provider`, `theme`, `ground`, `home-widget`, `language-server` and `debug-adapter` (Code only)), composer addressing
+(`@plugin`, `@plugin/component`, `$skill`), and the activation ladder. The
+manifest and component schemas themselves (`ExtensionPackageManifest`,
+component kinds, declared capabilities, and renderer contribution points)
+live in `@octant/contracts/extensions`; internal capability-scoped ports live
+under `@octant/plugin-host/ports` (`@octant/plugin-api` is retired). Unknown
+contribution points are rejected. The renderer contribution registry resolves
+`sidebar.destination`, `settings.section`, `workspace.tab`, `thread.pane`,
+`preview.viewer`, `appearance.preset`, and `board.view` from the effective
+first-party catalog; it never decides availability. Which switchable built-in
+features are on comes from `snapshot.bundledFeatureSwitches`
+([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
+`apps/server/src/extensions`
+owns the runtime: package store, inspector, internal MCP package storage,
+supervisor, MCP session manager, and folder-native skill discovery. External
+plugin marketplaces (`skills.sh`, npm Agent Plugins, curated static catalogs),
+`.codex-plugin` / `.claude-plugin` folder ingestion, `octant plugin *` CLI
+commands, outside provider drivers, and third-party media-tool, Canvas-export,
+cloud-machine, theme, ground, home-widget, and declarative Code-tool plugin
+contributions are retired; historical journal records decode losslessly and
+resolve as `host-prohibited`. A stored package containing only retired
+components can still be disabled, have trust revoked, or be removed, and cannot
+be trusted or enabled again; a retained MCP server in a mixed package still uses
+its own controls. Saved `outside-*` provider instances remain unavailable and
+still clear their stored API keys on removal.
 
-`@octant/contracts/extensions` defines the manifest and component schemas.
-`@octant/plugin-host` owns the pure activation policy and composer addressing
-(`@plugin`, `@plugin/component`, `$skill`). The renderer resolves known
-contribution points from the host's effective
-[first-party catalog](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
-The host owns the package store, inspector, supervisor, MCP sessions and skill
-discovery in `apps/server/src/extensions`.
-
-**Activation ladder.** `resolveExtensionActivation` gives each component an
-effective state and reason. Installation, source trust and enablement remain
-distinct. A person can confirm them together on a new install. The host
-journals the install, the trust decision and the package and component
-switches separately. It refuses `enable` without `trust`, turns nothing on
-if trust fails and never lifts a review hold by flipping a switch. Trusting
-a signed package pins its verified publisher key. Updates have their own
-[trust and approval rules](connectors.md#mcp-session-policy).
-
+**Activation ladder.** `resolveExtensionActivation` resolves each component to
+an effective state with a structured reason. Install, trust, and enable stay
+three steps by default; one confirmation may cover the install and the trust,
+or all three, and the journal still holds each step as its own event (built).
+**Install and trust** is on a Marketplace, npm, local-folder, or
+standalone-skill preview; the command carries `trust: true`, the host installs,
+then appends the trust in the same call, so the journal holds the install and a
+separate `source-trust-changed`. **Install, trust and turn on** covers any
+plugin or connector and not only a provider driver
+(maintainer decision, 2026-11-12): the install command also carries
+`enable: true`, and after the trust the host turns on the package and each of
+its components, journaled as the package's switch and one switch per
+component. A switch never lifts a hold, so a component held for review or
+admission stays held. The command schema refuses `enable` without `trust`, and
+a refused trust turns nothing on. It is offered beside the other two on a
+Marketplace, npm, or local-folder preview, and the Library's reviewed plugin
+leads with it and keeps **Install only**; Trust and Turn on stay separate
+commands for a person who wants the steps apart. The same one confirmation
+covers a standalone skill and a server the person adds directly (maintainer
+decision, 2026-11-13; built): `install-skill` carries the same `trust` and
+`enable`, its preview offers **Install, trust and turn on** beside Confirm
+install and Install and trust, and adding a server sends the one-step install
+itself (Connectors and user-added MCP servers, below). Trust rules are
+unchanged: a signed package
+pins its publisher key at that trust, and if the trust is refused the
+package stays installed and untrusted. Choice: both one-step forms are offered
+for a new install only, never an update, because an update keeps the package's
+trust decision and a changed digest deserves its own look; a person who wants
+the update trusted already has **Trust source**.
 A component is active only when
 the package is installed, its source is trusted, the plugin master switch and
 the component switch are enabled, compatibility passes, and host, mode,
@@ -131,18 +165,35 @@ that is not yet effective for the thread is refused and never reaches the model.
   Bubblewrap builder (`--unshare-all`, read-only system and plugin roots,
   writable plugin data folder only, private `/tmp`, and either no network or
   a host allow-list CONNECT proxy bridged over a private Unix socket into
-  `127.0.0.1:3128` inside the capsule). Windows runs supervised stdio MCP
-  servers under [AppContainer and a kill-on-close Job Object](windows-confinement.md#windows-strict-phase-1).
-  If the launcher is unavailable, the host refuses the launch
-  (`host-prohibited`).
+  `127.0.0.1:3128` inside the capsule). On Windows, supervised stdio
+  plugin MCP servers run under AppContainer and kill-on-close
+  Job Object confinement (`octant-windows-confine.exe`, failing closed as
+  `host-prohibited` when the launcher is absent; maintainer decision,
+  2026-12-11;
+  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`
   packages between the working directory and the Project or repository root
   (the closed `PROJECT_SKILL_ROOTS` allow-list), plus the user-global
   `~/.agents/skills/`, plus the key providers' own skill folders and any
-  folder a person adds in Settings (built: Settings › Skills & Extensions ›
-  Skill folders; a folder the person names or a provider folder they turn on is
+  folder a person adds in Settings (built: **Settings › Skills › Skill
+  folders**; a folder the person names or a provider folder they turn on is
   its own root, wherever it is, and Octant never discovers one on its own).
+  From **Settings › Skills**, a local person can also scaffold a new `SKILL.md`
+  package (**New skill…**, `POST /api/extensions/skills/create`) in
+  `~/.agents/skills/<name>/SKILL.md` or an active local Work/Code Project's
+  `.agents/skills/<name>/SKILL.md`; creation refuses symlink traversal and never
+  overwrites an existing skill, and the new skill still passes through normal
+  review and enablement. When a folder-discovered skill is loaded for a **Work**
+  or **Code** turn (via `$skill` selection or the Harness `skill` tool), the
+  host appends its canonical skill directory and any non-symlink sibling
+  `references/`, `scripts/`, or `assets/` folders so the agent can read
+  companion files; **Chat** turns receive `SKILL.md` instructions alone with no
+  host filesystem paths. In composer `@`/`$` autocomplete, Octant skills show
+  their origin (`Project skill`, `Personal skill`, `Bundled skill`, etc.),
+  distinguished from native provider skills (`Codex's own skill`, `Claude
+Code's own skill`), and duplicate entries from a provider's own skill folder
+  are deduplicated when that provider advertises the skill natively.
   The provider folders are Claude Code's `~/.claude/skills` and Codex's
   `$CODEX_HOME/skills` (`~/.codex/skills` without `CODEX_HOME`), each off until
   switched on. A folder is added by absolute path with no `..` segment, at most
@@ -398,7 +449,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   until the next launch hides it.
 
   Where a skill is found decides who sees it, in the catalog, the palette, the
-  turn resolver, presets and Code profile admission. A skill
+  turn resolver, presets, Code profile admission, and Canvas refresh. A skill
   below the Project root belongs to the one thread whose working directory
   reaches it (`scope`). A skill at a Work or Code Project root belongs to that
   Project (`projectScope`): every thread and new-task draft of the Project
@@ -454,33 +505,9 @@ that is not yet effective for the thread is refused and never reaches the model.
   ladder. Discovery reads the home folder's own `.claude` only when the person
   turns that provider's folder on ([Extensions and skills](../architecture.md#extensions-and-skills)).
 
-## Retired packages and replay
+## A skill's Canvas contribution
 
-Octant no longer imports Agent Plugins, `.codex-plugin` or `.claude-plugin`
-folders. It makes no plugin or skill marketplace requests, including to npm,
-skills.sh or the former pinned catalog. The CLI rejects `octant plugin` as
-an unknown command. `octant mcp` and `octant agent` remain available. A
-provider's own plugins and account commands stay with that provider
-([native setup](provider-registry.md#driver-policy-catalog-and-accounts)).
-
-The host no longer loads `octant-provider-driver.json`,
-`octant-media-tool.json`, `octant-canvas-export.json` or
-`octant-cloud-machine.json`. Third-party manifests cannot supply themes,
-grounds or Home widgets. The host ignores `extensions.octant.codeTools`.
-A skill supplies instructions only. The former `canvasContribution` field
-cannot register Canvas recipes, looks or templates.
-
-**Replay.** Keep historical `ExtensionLifecycleEvent` records readable in
-the SQLite journal, including old manifests, trust decisions and switches.
-Rebuilding projections must preserve those records without reactivating a
-retired component. In particular, a stored `provider-driver`, `media-tool`,
-`canvas-export-target`, `cloud-machine-target`, `theme`, `ground`,
-`home-widget` or `code-tool` declaration cannot launch code, add a tool
-or supply a renderer contribution. A package that contains only retired
-components can still be disabled, have trust revoked or be uninstalled.
-It cannot be trusted or enabled again. A retained MCP server in a mixed
-package still uses its own controls. A saved `outside-*` provider instance
-remains unavailable. Its presence must never block startup or admit a
-different driver. The host still resolves its own bundled components and
-[stored MCP connections](connectors.md#connectors-and-user-added-mcp-servers)
-through their normal authority checks.
+Third-party `CanvasSkillContribution` plugin packages and the
+`@octant/plugin-api/canvas-skill` vocabulary are retired. Built-in Canvas looks,
+templates, reference pictures, and Project `DESIGN.md` remain core features
+([Canvas: Your looks and templates](canvas.md#your-looks-and-templates)).

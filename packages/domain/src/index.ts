@@ -98,6 +98,7 @@ export * from "./canvasDeckProposal";
 export * from "./canvasDeckKit";
 export * from "./canvasDeckPptx";
 export * from "./canvasEditableDeck";
+export * from "./canvasEditableSlideLayout";
 export * from "./canvasLibraryKit";
 export * from "./canvasFlowSite";
 export * from "./canvasFlowLayout";

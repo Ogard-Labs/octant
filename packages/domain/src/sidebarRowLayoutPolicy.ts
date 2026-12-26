@@ -2,6 +2,7 @@ import {
   DEFAULT_SIDEBAR_ROW_LAYOUTS,
   DEFAULT_SIDEBAR_ROW_PROPERTIES,
   MAX_SIDEBAR_ROW_ITEMS_PER_LINE,
+  PROJECT_FIRST_ACTIVITY_ROW_LAYOUT,
   SIDEBAR_ROW_LINE_KEYS,
   type SidebarRowFieldId,
   type SidebarRowHeightMode,
@@ -392,10 +393,10 @@ function deriveViewLayoutFromLegacy(
       extras.push(defaultSidebarRowSlotItem("linked-issues"));
     }
     // Beside the computer, before what the line carries.
-    const computer = bottom.findIndex(
+    const computer = middle.findIndex(
       (item) => item.kind === "field" && item.field === "environment",
     );
-    bottom.splice(computer + 1, 0, ...extras);
+    middle.splice(computer + 1, 0, ...extras);
   }
 
   top = [...collapseLineSpacers(top)];
@@ -417,7 +418,20 @@ export function resolveSidebarRowLayouts(input: {
   readonly sidebarRowProperties: SidebarRowProperties;
   readonly showThreadProviderIcons: boolean;
 }): SidebarRowLayouts {
-  if (input.sidebarRowLayouts !== undefined) return input.sidebarRowLayouts;
+  if (input.sidebarRowLayouts !== undefined) {
+    const { projects, activity } = input.sidebarRowLayouts;
+    // A saved copy of the row that was the default before is still the
+    // default, with the provider's mark as the person left it.
+    return isPresetRow(toggleProviderInLayout(activity, true), PROJECT_FIRST_ACTIVITY_ROW_LAYOUT)
+      ? {
+          projects,
+          activity: toggleProviderInLayout(
+            resetSidebarRowLayout("activity"),
+            sidebarRowLayoutHasField(activity, "provider"),
+          ),
+        }
+      : input.sidebarRowLayouts;
+  }
   return {
     projects: deriveViewLayoutFromLegacy(
       "projects",

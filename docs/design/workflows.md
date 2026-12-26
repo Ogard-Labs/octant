@@ -1857,10 +1857,12 @@ workflow client over `/api/workflows`.
   pause reads as Paused with its reason, and a running run says what it waits
   on. A `turn` wait reads Needs you in its thread only when the window's pending
   requests list a request in that turn's own thread, and Working otherwise.
-- **Run detail.** It reads from what the person came for to what a developer
+- **Run detail.** It stands beside the list in the page's own 960px column,
+  behind one plain line and with no box, so opening a run moves neither the
+  title nor the list. It reads from what the person came for to what a developer
   needs: the name with the state beside it, one line of facts (what started it,
   its link, "Started 2h ago", "Took 4m" or "4m so far"), the open question, why
-  it stands still, its buttons, the steps with their agent position and thread
+  it stands still, its buttons, the steps on one line down their marks, with their agent position and thread
   (a step without an outcome stands where its run does: Working, Input,
   Waiting, Paused or Suspended, and Not finished once the run has ended),
   what it printed, and a folded **Details** with the run id, the workflow
@@ -1878,7 +1880,7 @@ workflow client over `/api/workflows`.
   again, and Retry on a cut-off turn, ask first, because what they start may
   repeat work. Stop run asks first too, because an ended run cannot go on: "Stop
   run?", "Ends the run. Nothing more of it runs.", with a destructive **Stop run**
-  and **Cancel**. Reauthorize opens the sheet below. A paused run's card fills
+  and **Cancel**. Reauthorize opens the sheet below. A paused run fills
   exactly one button, the first action the table above lists for its reason
   (Continue where it is offered), and outlines the rest. Stop run stands last,
   apart from them and a `ghost`, whatever order the host lists; it is never

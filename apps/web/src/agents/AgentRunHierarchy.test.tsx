@@ -445,7 +445,7 @@ describe("AgentRunHierarchy", () => {
         })),
       });
       render(<AgentRunHierarchy client={client} parentThreadId={parentThreadId} />);
-      await user.click(await screen.findByRole("button", { name: /Resume this child/ }));
+      await user.click(await screen.findByRole("button", { name: /^Resume this child/ }));
       expect(screen.queryByRole("button", { name: "Follow up" })).not.toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Resume" }));
       expect(resume).toHaveBeenCalledExactlyOnceWith({ runId, expectedVersion: 3 });
@@ -454,7 +454,7 @@ describe("AgentRunHierarchy", () => {
 
   it("offers no way to start a subagent by hand; only the thread's agent starts one", async () => {
     render(<AgentRunHierarchy client={emptyClient()} parentThreadId={parentThreadId} />);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Agents" })).toBeVisible());
+    await screen.findByText("No agents yet");
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New/ })).not.toBeInTheDocument();
     expect(
@@ -501,8 +501,7 @@ describe("AgentRunHierarchy", () => {
         creationPosture="automatic"
       />,
     );
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Agents" })).toBeVisible());
-    await user.click(screen.getByRole("button", { name: /Verify the packaged child/ }));
+    await user.click(await screen.findByRole("button", { name: /^Verify the packaged child/ }));
     await user.click(screen.getByRole("button", { name: "Mark reviewed" }));
 
     expect(acknowledge).toHaveBeenCalledWith({ runId, expectedVersion: 2 });
@@ -540,16 +539,12 @@ describe("AgentRunHierarchy", () => {
           creationPosture="automatic"
         />,
       );
-      await waitFor(() =>
-        expect(screen.getByRole("heading", { name: "Working · 1" })).toBeVisible(),
-      );
+      await waitFor(() => expect(screen.getByText("1 working")).toBeVisible());
 
       await vi.advanceTimersByTimeAsync(2_000);
 
-      await waitFor(() =>
-        expect(screen.getByRole("heading", { name: "Finished · 1" })).toBeVisible(),
-      );
-      expect(screen.queryByRole("heading", { name: /Working/ })).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText("1 finished")).toBeVisible());
+      expect(screen.queryByRole("region", { name: "Working" })).not.toBeInTheDocument();
       // Settled children stop the panel from asking again.
       const calls = parentSummary.mock.calls.length;
       await vi.advanceTimersByTimeAsync(6_000);
@@ -588,9 +583,7 @@ describe("AgentRunHierarchy", () => {
           creationPosture="automatic"
         />,
       );
-      await waitFor(() =>
-        expect(screen.getByRole("heading", { name: "Working · 1" })).toBeVisible(),
-      );
+      await waitFor(() => expect(screen.getByText("1 working")).toBeVisible());
 
       // Two beats go out before either answers.
       await vi.advanceTimersByTimeAsync(2_000);
@@ -601,13 +594,11 @@ describe("AgentRunHierarchy", () => {
         parentThreadId,
         entries: [child(runId, "starting"), child(secondRunId, "starting")],
       });
-      await waitFor(() =>
-        expect(screen.getByRole("heading", { name: "Working · 2" })).toBeVisible(),
-      );
+      await waitFor(() => expect(screen.getByText("2 working")).toBeVisible());
       reads[0]?.({ parentThreadId, entries: [child(runId, "completed")] });
       await act(() => vi.advanceTimersByTimeAsync(50));
 
-      expect(screen.getByRole("heading", { name: "Working · 2" })).toBeVisible();
+      expect(screen.getByText("2 working")).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
@@ -654,7 +645,7 @@ describe("AgentRunHierarchy", () => {
         creationPosture="automatic"
       />,
     );
-    await user.click(await screen.findByRole("button", { name: /Draft the release notes/ }));
+    await user.click(await screen.findByRole("button", { name: /^Draft the release notes/ }));
     await user.click(screen.getByRole("button", { name: "Cancel this agent" }));
 
     expect(cancel).toHaveBeenCalledWith({ runId, scope: "subtree" });
@@ -698,7 +689,7 @@ describe("AgentRunHierarchy", () => {
         creationPosture="automatic"
       />,
     );
-    await user.click(await screen.findByRole("button", { name: /Draft the release notes/ }));
+    await user.click(await screen.findByRole("button", { name: /^Draft the release notes/ }));
     await user.click(screen.getByRole("button", { name: "Steer Draft the release notes" }));
     await user.type(screen.getByLabelText("Steering instruction"), "Stay on the failing test.");
     await user.click(screen.getByRole("button", { name: "Send steering" }));
@@ -753,7 +744,7 @@ describe("AgentRunHierarchy", () => {
         creationPosture="automatic"
       />,
     );
-    await user.click(await screen.findByRole("button", { name: /Draft the release notes/ }));
+    await user.click(await screen.findByRole("button", { name: /^Draft the release notes/ }));
     for (const note of ["First note.", "Second note."]) {
       await user.click(screen.getByRole("button", { name: "Steer Draft the release notes" }));
       await user.type(screen.getByLabelText("Steering instruction"), note);
@@ -808,7 +799,7 @@ describe("AgentRunHierarchy", () => {
         creationPosture="automatic"
       />,
     );
-    await user.click(await screen.findByRole("button", { name: /Draft the release notes/ }));
+    await user.click(await screen.findByRole("button", { name: /^Draft the release notes/ }));
     await user.click(screen.getByRole("button", { name: "Steer Draft the release notes" }));
     await user.type(screen.getByLabelText("Steering instruction"), "Stay on the failing test.");
     await user.click(screen.getByRole("button", { name: "Send steering" }));
@@ -851,14 +842,14 @@ describe("AgentRunHierarchy", () => {
     });
     render(<AgentRunHierarchy client={client} parentThreadId={parentThreadId} />);
 
-    await user.click(await screen.findByRole("button", { name: /Trace the flaky test/ }));
+    await user.click(await screen.findByRole("button", { name: /^Trace the flaky test/ }));
     const page = screen.getByRole("region", { name: "Agent" });
     expect(within(page).getByRole("heading", { name: "Trace the flaky test" })).toBeVisible();
     expect(client.conversation).toHaveBeenCalledWith(runId);
 
     await user.click(screen.getByRole("button", { name: "Back to agents" }));
     expect(screen.queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Working · 1" })).toBeVisible();
+    expect(screen.getByText("1 working")).toBeVisible();
   });
 
   it("opens a subagent from the graph, says what it runs after, and goes back to the graph", async () => {

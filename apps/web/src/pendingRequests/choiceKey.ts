@@ -8,8 +8,9 @@ export function choiceIndexForKey(event: KeyboardEvent<HTMLDivElement>, inbox: b
   if (event.target instanceof HTMLTextAreaElement) return;
   const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : undefined;
   if (!inbox) return digit;
+  // The question itself holds the focus on a card that does not name its thread.
   if (
-    !(event.target instanceof HTMLButtonElement) ||
+    !(event.target instanceof HTMLButtonElement || event.target instanceof HTMLParagraphElement) ||
     !event.currentTarget.contains(event.target) ||
     event.target.getAttribute("role") === "combobox"
   )
@@ -21,6 +22,7 @@ export function choiceIndexForKey(event: KeyboardEvent<HTMLDivElement>, inbox: b
     choices[digit]?.focus();
     return digit;
   }
+  if (!(event.target instanceof HTMLButtonElement)) return;
   const current = choices.indexOf(event.target);
   if (current < 0) return;
   const paired =

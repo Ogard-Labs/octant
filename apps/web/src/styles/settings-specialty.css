@@ -217,15 +217,6 @@
   gap: 0;
 }
 
-.settings-view .native-harness-card {
-  margin: 0;
-  padding: var(--oct-space-4) 0;
-  border: 0;
-  border-top: 1px solid var(--oct-hairline);
-  border-radius: 0;
-  background: transparent;
-}
-
 /* Skills and Extensions: cards are bounded only by row rules; the explicit
    review block retains a quiet surface because it is an action checkpoint. */
 .settings-view .extensions-settings {
@@ -672,47 +663,4 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-}
-
-/* A long form (an agent grant) scrolls inside the dialog; its answers stay at
-   the foot of the dialog on its own ground, so Cancel and the acting answer
-   are in view however far the person has scrolled. */
-.settings-form-dialog .octant-dialog__actions {
-  position: sticky;
-  /* The popup's inset is outside the sticky edge, so the bar reaches past it
-     to the popup's own foot and nothing scrolls by underneath. */
-  bottom: calc(-1 * var(--oct-space-4));
-  margin: var(--oct-space-1) calc(-1 * var(--oct-space-4)) calc(-1 * var(--oct-space-4));
-  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
-  background: var(--octant-float);
-  border-top: 1px solid transparent;
-}
-
-/* A form whose body scrolls shows a hairline over its answers, saying the
-   rows go on beneath; a row cut by the bar looked broken. The popup is the
-   scroller, so its scroll state says when; a short form has no line. A scroll
-   timeline on the bar never drew it. */
-.settings-form-dialog {
-  container-type: scroll-state;
-}
-
-@container scroll-state(scrollable: y) {
-  .settings-form-dialog .octant-dialog__actions {
-    border-top-color: var(--oct-hairline);
-  }
-}
-
-/* While rows wait under the answers, they fade into the answers' ground above
-   the hairline, so the row the bar meets reads as going on, not as cut
-   through. At the end of the form the fade goes and only the line stays. */
-@container scroll-state(scrollable: bottom) {
-  .settings-form-dialog .octant-dialog__actions::before {
-    position: absolute;
-    inset-inline: 0;
-    bottom: 100%;
-    height: var(--oct-space-6);
-    background: linear-gradient(to bottom, transparent, var(--octant-float));
-    content: "";
-    pointer-events: none;
-  }
 }

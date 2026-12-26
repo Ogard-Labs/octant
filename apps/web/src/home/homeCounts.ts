@@ -82,12 +82,27 @@ function countsSentence(
   return `${clauses.length === 0 ? "" : `${clauses.join(", ")} and `}${last}.`;
 }
 
-/** The line under Home's title: the day, then the sentence of counts once there is one to say. */
+/** The line under Home's title: the sentence of counts, or the day until there is one to say. */
 export function homeDetail(
   now: number,
   counts: HomeThreadCounts,
   requests: number | undefined,
 ): string {
-  const sentence = countsSentence(counts, requests);
-  return sentence === undefined ? homeDateLabel(now) : `${homeDateLabel(now)}. ${sentence}`;
+  return countsSentence(counts, requests) ?? homeDateLabel(now);
+}
+
+/**
+ * Home's title: a greeting for the time of day, with the person's first name
+ * once they have given one in their profile.
+ */
+export function homeGreeting(now: number, displayName: string | undefined): string {
+  const hour = new Date(now).getHours();
+  const greeting =
+    hour >= 5 && hour < 12
+      ? "Good morning"
+      : hour >= 12 && hour < 18
+        ? "Good afternoon"
+        : "Good evening";
+  const name = displayName?.trim().split(/\s+/u)[0] ?? "";
+  return name === "" ? greeting : `${greeting}, ${name}`;
 }

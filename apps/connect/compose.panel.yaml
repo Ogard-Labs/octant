@@ -8,6 +8,7 @@ services:
   connect:
     environment:
       OCTANT_CONNECT_PANEL_ADDRESS: ${PANEL_ADDRESS:?Set the address you open the panel at}
+      OCTANT_CONNECT_PANEL_EMAIL: ${PANEL_EMAIL:-}
       OCTANT_CONNECT_PANEL_PORT: "4120"
     ports:
       - "127.0.0.1:${PANEL_PORT:-4120}:4120"

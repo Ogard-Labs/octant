@@ -1,6 +1,5 @@
-import "./tasks-dock.css";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
-import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
+import { ThreadTaskBoard } from "./ThreadTaskBoard";
 import { useThreadTaskList } from "../transcript/threadTaskLists";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ListTodo } from "../ui/icons";
@@ -27,7 +26,7 @@ export default function TasksModule(props: Props) {
           title="No task list yet"
         />
       ) : (
-        <ThreadTasksPanel alwaysOpen tasks={tasks} />
+        <ThreadTaskBoard tasks={tasks} />
       )}
     </section>
   );

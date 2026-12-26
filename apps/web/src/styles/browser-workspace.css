@@ -18,6 +18,27 @@
   text-align: center;
 }
 
+/* The toolbar and the page row two pages share, over both of them. */
+.browser-workspace--head {
+  flex: none;
+  height: auto;
+}
+
+/* Two pages side by side: a line in the accent round the one the toolbar
+   speaks for. Both keep the line's width, so no page moves when the other
+   comes to the front, and a live page, which the desktop draws over the app,
+   stands inside it. */
+.dock-tiles[data-pages="true"] .dock-tile > .right-utility-dock__tool > .browser-workspace {
+  padding: 2px;
+}
+
+.dock-tiles[data-pages="true"]
+  .dock-tile[data-focused="true"]
+  > .right-utility-dock__tool
+  > .browser-workspace {
+  box-shadow: inset 0 0 0 2px var(--oct-accent);
+}
+
 /* Keep widths and gaps in step with browserToolbarFold so the address
    retains 120px even with a page open in a 280px tile. */
 .browser-workspace__chrome {
@@ -70,7 +91,8 @@
   box-shadow: none;
 }
 
-.browser-workspace__chrome .shell-icon-button:is(:hover, [aria-expanded="true"]) {
+.browser-workspace__chrome
+  .shell-icon-button:is(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
   background: var(--workspace-tool-selected, var(--oct-fill-2));
   color: var(--oct-fg);
 }
@@ -291,37 +313,32 @@
 }
 
 .browser-workspace__local {
-  --browser-mark-size: 16px;
-  --browser-mark-gap: var(--oct-space-3);
   display: grid;
   align-content: start;
-  gap: var(--oct-space-3);
-  min-height: 0;
+  gap: var(--oct-space-2);
   min-width: 0;
-  overflow: visible;
-  padding: 0;
 }
 
 .browser-workspace__local-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 24px;
+  min-height: 28px;
 }
 
 .browser-workspace__local-header h2 {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--oct-muted);
+  color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
 }
 
-/* Align separators with the titles. Leave the list unboxed so the row
-   under the pointer is the only elevated element. */
+/* Recent pages and running servers are the same tile: the page's own icon on a
+   square, its name, and where it is. Two or three stand beside each other in a
+   wide panel and one below another in a narrow one. */
 .browser-workspace__servers {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
+  gap: var(--oct-space-2);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -329,47 +346,40 @@
 }
 
 .browser-workspace__server-row {
-  position: relative;
   min-width: 0;
 }
 
-.browser-workspace__server-row + .browser-workspace__server-row::before {
-  position: absolute;
-  inset: 0 0 auto calc(var(--browser-mark-size) + var(--browser-mark-gap));
-  border-top: 1px solid var(--oct-border-faint);
-  content: "";
-  pointer-events: none;
-}
-
 .browser-workspace__server-row > button {
-  width: calc(100% + 2 * var(--oct-space-2));
-  margin-inline: calc(-1 * var(--oct-space-2));
+  width: 100%;
   height: auto;
-  min-height: 52px;
+  min-height: 60px;
   justify-content: stretch;
-  padding: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
 .browser-workspace__server-row > button:hover {
-  background: var(--oct-fill-4);
+  background: var(--oct-wash-hover);
 }
 
-/* A plain mark, as the Pull requests list draws its rows: a raised tile
-   behind each server's icon was a row look no other panel list used. */
 .browser-workspace__item-icon {
   display: grid;
   flex: none;
-  width: var(--browser-mark-size);
-  height: var(--browser-mark-size);
+  width: 40px;
+  height: 40px;
   place-items: center;
   color: var(--oct-muted);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-control);
 }
 
 .browser-workspace__server-age {
   flex: none;
-  color: var(--oct-muted);
+  align-self: start;
+  padding-top: 1px;
+  color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   font-variant-numeric: tabular-nums;
@@ -379,14 +389,13 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--browser-mark-gap);
+  gap: var(--oct-space-3);
   min-width: 0;
 }
 
 .browser-workspace__server-text {
   display: grid;
   flex: 1;
-  gap: 0;
   min-width: 0;
   text-align: start;
   line-height: var(--oct-leading-body);
@@ -395,7 +404,7 @@
 .browser-workspace__server-name {
   overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -403,7 +412,7 @@
 
 .browser-workspace__server-meta {
   overflow: hidden;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
@@ -411,7 +420,7 @@
 }
 
 .browser-workspace__local-note {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
@@ -419,9 +428,7 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-top: var(--oct-space-4);
   line-height: var(--oct-leading-body);
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .browser-workspace__local-note > svg {
@@ -439,45 +446,32 @@
   background: var(--octant-instrument-well);
 }
 
-/* A Browser that has not opened a page is a centred start column: recent pages,
-   running local servers, then a quiet note. */
+/* A Browser that has not opened a page is a start page: recent pages, running
+   local servers and a quiet note, in a column that stands centred in the pane
+   and scrolls from its top when it is taller. */
 .browser-workspace__start {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-12) var(--oct-space-3);
+  padding: var(--oct-space-8) var(--oct-space-5);
 }
 
 .browser-workspace__start-column {
   display: grid;
-  width: min(100%, 540px);
-  margin-inline: auto;
+  width: min(100%, 720px);
+  margin: auto;
   align-content: start;
   gap: var(--oct-space-6);
 }
 
-/* With nothing to suggest, centre the invitation cleanly in the pane. */
-.browser-workspace__start:has(> .browser-workspace__empty) {
-  padding: var(--oct-space-6);
-}
-
 @container browser-workspace (max-width: 504px) {
   .browser-workspace__start {
-    padding-top: var(--oct-space-8);
-  }
-  .browser-workspace__local {
-    --browser-mark-gap: var(--oct-space-3);
+    padding: var(--oct-space-5) var(--oct-space-3);
   }
 }
 
 @container browser-workspace (max-width: 349px) {
-  .browser-workspace__local {
-    --browser-mark-gap: var(--oct-space-2);
-  }
-  .browser-workspace__server-name {
-    font-size: var(--oct-text-detail);
-  }
   .browser-workspace__server-age {
     display: none;
   }
@@ -630,6 +624,38 @@
   }
 }
 
+/* An agent uses the only page: one line under the toolbar says so and holds
+   the way to take the page over. */
+.browser-workspace__agent-line {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  min-height: var(--oct-pane-header-h);
+  box-sizing: border-box;
+  padding-inline: var(--oct-space-3) var(--oct-space-2);
+  background: var(--workspace-tool-chrome, var(--octant-surface-canvas));
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
+}
+
+.browser-workspace__agent-line > p {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-size: var(--oct-text-detail);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-workspace__agent-line > .octant-spinner,
+.browser-workspace__take-over {
+  flex: none;
+}
+
+.browser-page-row > .browser-workspace__take-over {
+  margin-inline-start: auto;
+}
+
 /* The Browser's pages, as a row under its address bar. It stands only with two
    or more pages. Two short page tabs and New page fit even at 280px. */
 .browser-page-row {
@@ -671,6 +697,13 @@
   min-width: max(112px, calc(4em + 56px));
   background: var(--oct-wash-selected);
   box-shadow: none;
+}
+
+/* The page beside the one in front: a line round its tab, no fill. */
+.browser-page-row .content-tab[data-beside="true"]:not(:hover) {
+  color: var(--oct-fg);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
 }
 
 @container browser-workspace (max-width: 438px) {

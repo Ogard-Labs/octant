@@ -127,8 +127,13 @@ describe("Automations due today on Home", () => {
       (element) => element.textContent,
     );
     expect(titles).toEqual(["Morning triage", "Afternoon release check"]);
-    expect(within(section).getByText("9:00 · Docs")).toBeVisible();
-    expect(within(section).getByText("16:15 · Octant · Last run: finished")).toBeVisible();
+    // Where it runs and how it went, then its time at the row's end.
+    const facts = (part: string) =>
+      [...section.querySelectorAll(`.home-section__row-${part}`)].map((fact) => fact.textContent);
+    expect([facts("where"), facts("when")]).toEqual([
+      ["Docs", "Octant · Last run: finished"],
+      ["9:00", "16:15"],
+    ]);
     expect(within(section).getByText("2")).toBeVisible();
 
     await user.click(within(section).getByRole("button", { name: /Morning triage/ }));

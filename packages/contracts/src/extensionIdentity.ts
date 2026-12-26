@@ -33,6 +33,25 @@ export const ExtensionPackageId = brandedUuid("ExtensionPackageId");
 export type ExtensionPackageId = typeof ExtensionPackageId.Type;
 export const ExtensionComponentId = boundedToken(64).pipe(Schema.brand("ExtensionComponentId"));
 export type ExtensionComponentId = typeof ExtensionComponentId.Type;
+const isToolExtensionId = Schema.is(ToolExtensionId);
+const isExtensionComponentId = Schema.is(ExtensionComponentId);
+export const ExtensionComponentQualifiedId = Schema.Trimmed.pipe(
+  Schema.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(128),
+    Schema.makeFilter((value) => {
+      const separator = value.indexOf("/");
+      return (
+        separator > 0 &&
+        value.indexOf("/", separator + 1) === -1 &&
+        isToolExtensionId(value.slice(0, separator)) &&
+        isExtensionComponentId(value.slice(separator + 1))
+      );
+    }),
+  ),
+  Schema.brand("ExtensionComponentQualifiedId"),
+);
+export type ExtensionComponentQualifiedId = typeof ExtensionComponentQualifiedId.Type;
 export const extensionSemverPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 export const ExtensionPackageVersion = Schema.Trimmed.pipe(

@@ -80,7 +80,7 @@
 .canvas-dashboard__cell:not([data-block-kind="metric"]) > .canvas-block {
   box-sizing: border-box;
   padding: var(--oct-space-3);
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 7%, transparent);
+  border: 1px solid color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
   border-radius: var(--oct-radius-sm);
 }
 

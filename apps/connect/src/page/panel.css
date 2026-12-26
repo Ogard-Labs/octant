@@ -25,6 +25,7 @@ header p {
   color: var(--quiet);
 }
 #ask {
+  max-width: 30rem;
   margin-top: 1.5rem;
 }
 #panel > section {
@@ -82,8 +83,66 @@ form {
   align-items: end;
   gap: 0.75rem;
 }
+#by-passkey + #by-code:not([hidden]) {
+  margin-top: 1.5rem;
+}
+#open {
+  margin-bottom: 1rem;
+}
+#open label {
+  flex-basis: 100%;
+}
 #join label {
   flex: 1 1 14rem;
+}
+#opens + ul {
+  margin-top: 0.75rem;
+}
+#join {
+  margin-top: 0.75rem;
+}
+#app-add {
+  margin-top: 0.75rem;
+}
+#alone {
+  margin: 1.5rem 0 0;
+  padding: 0.75rem;
+  border: 1px solid var(--warn);
+  border-radius: 0.5rem;
+}
+a {
+  color: inherit;
+}
+#opens {
+  margin: 0;
+  color: var(--quiet);
+}
+#app {
+  align-items: start;
+  gap: 1.25rem;
+  margin-top: 1rem;
+}
+#app > div:last-child {
+  flex: 1 1 16rem;
+}
+#app p {
+  margin: 0 0 0.75rem;
+}
+#app label {
+  margin-bottom: 0.75rem;
+}
+/* Always dark on light, since not every camera reads the other way. */
+#app-qr svg {
+  display: block;
+  width: 12rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  fill: #000;
+}
+#app-key {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 #add label {
   flex: 1 1 16rem;
@@ -241,5 +300,8 @@ dialog form {
   .acts {
     flex: 1 1 100%;
     justify-content: start;
+  }
+  #keys .acts {
+    flex: none;
   }
 }

@@ -7,9 +7,6 @@
   z-index: 2;
 }
 
-/* The sentence takes the secondary role, which the glass pane steps up to the
-   primary ink (zen.css). Read in the muted ink it stayed grey on the lavender
-   pane, under 4.5:1 over a dark picture. */
 .zen-surface__empty {
   position: absolute;
   top: 50%;
@@ -29,23 +26,11 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.zen-el-actions {
-  display: flex;
-  gap: var(--oct-space-1);
-}
-
-/* The system timer speaks state through the clock colour; this line says
-   the same state in words because the widget announces it aria-live. */
+/* The button under the clock says whether it runs, so only a finished timer
+   puts its state in words; the rest is said to a screen reader. */
 .zen-timer-status {
-  color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.zen-timer[data-status="completed"] .zen-timer-status {
   color: var(--oct-success-fg);
+  font-size: var(--oct-text-sm);
 }
 
 .zen-notes,
@@ -53,7 +38,7 @@
   display: flex;
   min-height: 100%;
   flex-direction: column;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
 }
 
 /* The system textarea sizes itself for the styleguide card; here it takes
@@ -73,26 +58,57 @@
 }
 
 .zen-checklist__label {
+  display: flex;
   min-width: 0;
   flex: 1;
+  align-items: center;
+  gap: var(--oct-space-3);
+  color: inherit;
+}
+
+/* A list on the desk is a list of to-dos, so it wears their round tick. */
+.zen-check .zen-checklist__label > [data-slot="checkbox"] {
+  width: 18px;
+  height: 18px;
+  border-color: var(--oct-fg-2);
+  border-radius: var(--oct-radius-pill);
+}
+
+.zen-check .zen-checklist__label > [data-slot="checkbox"]:checked {
+  border-color: var(--octant-success-text);
+  background: transparent;
+}
+
+.zen-check .zen-checklist__label > [data-slot="checkbox"]::after {
+  border-color: var(--octant-success-text);
 }
 
 .zen-checklist__actions {
   display: flex;
-  gap: var(--oct-space-1);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
+@media (hover: hover) {
+  .zen-check li:not(:hover) > .zen-checklist__actions:not(:focus-within) {
+    opacity: 0;
+  }
+}
+
+/* The line under the last item, where the next one is written. */
 .zen-checklist__add {
   display: flex;
+  min-height: 32px;
   align-items: center;
   gap: var(--oct-space-2);
-  margin-top: auto;
+  color: var(--oct-meta);
 }
 
-.zen-checklist__add label {
+.zen-checklist__add > input {
   min-width: 0;
   flex: 1;
+  padding: 0;
+  border-color: transparent;
+  background: none;
 }
 
 .zen-widget-picker > * {
@@ -145,32 +161,6 @@
   font-size: var(--oct-text-xs);
 }
 
-/* Clear of the bar at the bottom and the chrome band at the top: a panel that
-   ran under the bar hid its own last row and the controls beneath it. */
-.zen-surface__panel-anchor,
-.zen-surface__manual-panel {
-  position: absolute;
-  top: 76px;
-  left: 50%;
-  z-index: 6;
-  box-sizing: border-box;
-  min-width: 0;
-  width: min(620px, calc(100% - 32px));
-  max-width: calc(100% - 32px);
-  max-height: calc(100% - 180px);
-  transform: translateX(-50%);
-  /* The card inside is what actually holds the rows, so it has to take the
-     anchor's height rather than growing past it; the thread picker ran under
-     the bar and hid its own last row. */
-  display: flex;
-}
-
-.zen-surface__panel-anchor > *,
-.zen-surface__manual-panel > * {
-  min-height: 0;
-  max-height: 100%;
-}
-
 .zen-panel__timer-create {
   display: grid;
   gap: var(--oct-space-3);
@@ -180,40 +170,19 @@
   border-radius: var(--oct-radius-sm);
 }
 
-.zen-thread-picker > input {
-  width: 100%;
-  margin-bottom: var(--oct-space-3);
+.zen-threads {
+  margin-block-end: calc(var(--oct-space-2) * -1);
 }
 
-/* The list scrolls under the sheet's head and fades where the sheet cuts it,
-   over room kept below the last row, so a row cut at the edge reads as more
-   below and the last one ends clear of the fade. */
-.zen-thread-picker {
+/* A thread with no Project has a smaller mark, in the same column. */
+.zen-threads .project-mark[data-neutral="true"] {
+  margin-inline: 2px;
+}
+
+.zen-threads .page-row__title > .oct-meta {
   overflow: hidden;
-}
-
-.zen-thread-picker > .zen-thread-picker__results {
-  display: grid;
-  min-height: 0;
-  flex-shrink: 1;
-  align-content: start;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-3);
-  padding-block-end: var(--oct-space-12);
-  overflow-y: auto;
-  /* 48px, about half a row: over 24px the cut row's second line still read
-     whole, so the sheet looked cut rather than continued. */
-  mask-image: linear-gradient(black calc(100% - var(--oct-space-12)), transparent);
-}
-
-.zen-thread-picker__entry {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-6);
-  padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Navigator's panel draws to the card's edges, as it does in its dialog, and
@@ -225,21 +194,10 @@
   overflow: hidden;
 }
 
-/* Navigator docks at the desk's left edge, between the spaces bar and the
-   dock, and the wall stands beside it (ZenSurface). Floating over the middle
-   it covered the very windows a person was asking about. With no
-   conversation to show, the card is only as tall as its notice. */
-.zen-surface__panel-anchor--docked {
-  top: 56px;
-  bottom: 88px;
-  left: 16px;
-  width: min(400px, calc(100% - 32px));
-  max-height: none;
-  transform: none;
-}
-
-.zen-assistant:not(:has(.navigator-panel__conversation)) {
-  align-self: flex-start;
+/* A conversation takes the sheet's whole height; with none to show, the card
+   is only as tall as its notice. */
+.zen-assistant:has(.navigator-panel__conversation) {
+  height: 100%;
 }
 
 .zen-assistant > .navigator-panel {
@@ -267,19 +225,6 @@
   background: var(--oct-fg-soft);
 }
 
-.zen-surface__manual-panel {
-  left: auto;
-  right: 16px;
-  width: min(360px, calc(100% - 32px));
-  transform: none;
-}
-
-.zen-surface__manual-panel label {
-  display: grid;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-3);
-}
-
 /* A pinned shell fills its card; the notices that stand in for it do not. */
 .zen-terminal-card__notice {
   margin: 0;
@@ -299,9 +244,30 @@
   margin: 0;
 }
 
+/* A shell and a live thread are the window's whole body: each keeps its own
+   inset, so a second one round it is only room lost. */
+.zen-el-body:has(> :is(.code-terminal-pane, .zen-thread-element--live)) {
+  padding: 0;
+  overflow: hidden;
+}
+
 .zen-el-body .code-terminal-pane {
   height: 100%;
   min-height: 0;
+  background: transparent;
+}
+
+/* A window is narrower than a pane, so the words keep its 16px and the
+   composer stands just inside its corners. */
+.zen-thread-element__surface {
+  --oct-thread-gutter: calc(var(--oct-space-4) * 2);
+  --oct-thread-column: calc(100% - var(--oct-thread-gutter));
+}
+
+.zen-thread-element__surface .thread-composer {
+  width: calc(100% - var(--oct-space-5));
+  max-width: none;
+  margin-block-end: var(--oct-space-2);
 }
 
 /* ─── spaces ───────────────────────────────────────────────────────────
@@ -329,21 +295,28 @@
 
 .zen-spaces__tab {
   white-space: nowrap;
-  opacity: 0.7;
 }
 
-.zen-spaces__tab--showing {
-  opacity: 1;
+/* A space's × is offered under the pointer or the keyboard, over the end of
+   its own name: beside every name at once it was the switcher's loudest mark. */
+.zen-spaces__space {
+  position: relative;
 }
 
-.zen-spaces__remove,
-.zen-spaces__add {
-  opacity: 0.6;
+.zen-spaces__space > button + button {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-end: 2px;
+  width: 24px;
+  height: auto;
+  min-height: 0;
+  background: var(--octant-control);
 }
 
-.zen-spaces__remove:hover,
-.zen-spaces__add:hover {
-  opacity: 1;
+@media (hover: hover) {
+  .zen-spaces__space:not(:hover) > button + button:not(:focus-visible) {
+    opacity: 0;
+  }
 }
 
 .zen-spaces__rename {
@@ -386,14 +359,11 @@
     transform: none;
   }
 
-  .zen-surface__panel-anchor,
-  .zen-surface__manual-panel {
-    top: 52px;
+  .zen-surface__sheet {
     right: 12px;
     left: 12px;
     width: auto;
-    max-height: calc(100% - 180px);
-    transform: none;
+    bottom: 128px;
   }
 }
 
@@ -819,8 +789,6 @@
   padding-inline: var(--oct-space-2) var(--oct-space-3);
 }
 
-/* On the clearer pour a muted glyph was lost over a bright picture, so a key
-   wears the ink the pane gives body copy. */
 .zen-surface .zen-bar__button svg {
   color: var(--oct-fg-2);
 }
@@ -831,43 +799,54 @@
 
 .zen-surface .zen-bar-sep {
   margin-block: 8px;
-  background: color-mix(in srgb, var(--oct-glass-stroke) 70%, transparent);
+  background: var(--oct-border-soft);
 }
 
 .zen-ground-effect[data-painted="true"] {
   opacity: 1;
 }
 
-.zen-surface__manual-panel .zen-appearance__upload {
-  margin-top: 0;
-}
-
-.zen-el .zen-el-head {
-  min-height: 34px;
-  padding-inline: var(--oct-space-3) var(--oct-space-1);
+.zen-el-icon,
+.zen-el-mark {
+  display: inline-flex;
+  flex: none;
 }
 
 .zen-el-icon {
-  flex: none;
   color: var(--oct-meta);
 }
 
-.zen-el .zen-el-actions {
-  gap: 0;
-  opacity: 0.55;
+.zen-el-head {
+  container: zen-window / inline-size;
 }
 
-.zen-el:hover .zen-el-actions,
-.zen-el:focus-within .zen-el-actions,
-.zen-el.zen-element--focused .zen-el-actions {
-  opacity: 1;
+/* In a small window the name keeps the room, and the model gives way first. */
+@container zen-window (width < 380px) {
+  .zen-el-model {
+    display: none;
+  }
 }
 
-.zen-el .zen-el-actions button {
-  width: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-  min-height: var(--oct-rail-button-h);
+.zen-el-actions {
+  display: flex;
+  flex: none;
+}
+
+.zen-el-actions > button:not(:hover) svg {
+  color: var(--oct-meta);
+}
+
+/* Folding a window away takes its room only while it is offered, so at rest
+   the head ends on what it says and one ×. A folded window keeps it: it is
+   the way back. */
+@media (hover: hover) {
+  .zen-el:not(:hover, [data-minimized="true"])
+    .zen-el-actions:not(:focus-within)
+    > :first-child:not(:only-child) {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .zen-el-resize--n,

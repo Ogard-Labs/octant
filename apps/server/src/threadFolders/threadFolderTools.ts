@@ -2,7 +2,7 @@ import type { OctantMode, WindowId } from "@octant/contracts";
 import type {
   PlatformThreadFolderHostPort,
   PlatformToolHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   builtinThreadFoldersToolPlugin,
   composeBuiltinPlatformToolSet,

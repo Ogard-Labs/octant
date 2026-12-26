@@ -50,11 +50,7 @@
 }
 
 .workflow-detail {
-  padding: var(--oct-space-4);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  gap: var(--oct-space-5);
 }
 
 .workflow-detail__header,
@@ -78,8 +74,10 @@
 .workflow-detail__title > h2 {
   min-width: 0;
   margin: 0;
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
   overflow-wrap: anywhere;
 }
 
@@ -161,13 +159,23 @@
   list-style: none;
 }
 
+/* The steps stand on one line down their marks, so a run reads as a way
+   walked: what is done over what goes on now. */
 .workflow-steps__item {
+  position: relative;
   padding-block: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-faint);
 }
 
-.workflow-steps__item:last-child {
-  border-bottom: 0;
+.workflow-steps__item:not(:last-child)::before {
+  position: absolute;
+  inset-block: calc(var(--oct-space-2) + 28px) calc(-1 * var(--oct-space-2) - 4px);
+  inset-inline-start: 7.5px;
+  border-inline-start: 1px solid var(--oct-hairline-strong);
+  content: "";
+}
+
+.workflow-steps__item > :not(.workflow-steps__line) {
+  margin-inline-start: calc(16px + var(--oct-space-3));
 }
 
 .workflow-steps__line {
@@ -185,11 +193,21 @@
 
 .workflow-steps__duration {
   flex: none;
+  color: var(--oct-meta);
   text-align: end;
 }
 
 .workflow-steps__toggle[aria-expanded="true"] > svg {
   transform: rotate(90deg);
+}
+
+.workflow-detail__part {
+  margin: 0 0 var(--oct-space-1);
+  padding-block-end: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline-strong);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
 }
 
 .workflow-detail__details > summary {

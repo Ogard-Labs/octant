@@ -10,7 +10,7 @@ import {
   type PullRequestReviewFindingProposal,
   type PullRequestReviewRequest,
   type PullRequestReviewer,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "@octant/plugin-host/ports/pull-request-reviewer";
 
 const encoder = new TextEncoder();
 
@@ -225,7 +225,7 @@ export function formatSummaryComment(input: {
 /**
  * Bundled second-model pull request reviewer plugin contribution.
  *
- * Uses only the narrow `@octant/plugin-api/pull-request-reviewer` host port:
+ * Uses only the narrow `@octant/plugin-host/ports/pull-request-reviewer` host port:
  * reads the host-verified PR diff snapshot, runs one host-enforced read-only
  * review turn at Plan's gate, records structured findings into the host's
  * `CodeReviewFinding` journal, and honors the host's per-Project summary

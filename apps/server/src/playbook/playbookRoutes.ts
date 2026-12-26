@@ -4,7 +4,7 @@ import {
   type PlaybookCommandResult,
   type PlaybookPersonCommand,
 } from "@octant/contracts/playbook";
-import type { PlatformPlaybookOutcome } from "@octant/plugin-api/platform-tools";
+import type { PlatformPlaybookOutcome } from "@octant/plugin-host/ports/platform-tools";
 import {
   isAgentGrantSession,
   principalActsAsHostPerson,

@@ -21,6 +21,7 @@
       "dependencies": {
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
+        "lean-qr": "2.7.4",
       },
       "devDependencies": {
         "@types/bun": "catalog:",
@@ -130,7 +131,6 @@
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
         "@octant/host-runtime": "workspace:*",
-        "@octant/plugin-api": "workspace:*",
         "@octant/plugin-host": "workspace:*",
         "@octant/provider-sdk": "workspace:*",
         "@octant/theme": "workspace:*",
@@ -202,7 +202,6 @@
         "@octant/client-runtime": "workspace:*",
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
-        "@octant/plugin-api": "workspace:*",
         "@octant/plugin-host": "workspace:*",
         "@octant/theme": "workspace:*",
         "@tanstack/react-virtual": "3.14.10",
@@ -263,6 +262,7 @@
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
         "@octant/host-runtime": "workspace:*",
+        "@octant/plugin-host": "workspace:*",
         "@octant/theme": "workspace:*",
         "@opentui/core": "0.5.10",
         "lean-qr": "2.7.4",
@@ -331,22 +331,12 @@
         "vitest": "catalog:",
       },
     },
-    "packages/plugin-api": {
-      "name": "@octant/plugin-api",
-      "dependencies": {
-        "@octant/contracts": "workspace:*",
-      },
-      "devDependencies": {
-        "tsdown": "0.22.5",
-        "typescript": "catalog:",
-        "vitest": "catalog:",
-      },
-    },
     "packages/plugin-host": {
       "name": "@octant/plugin-host",
       "dependencies": {
         "@octant/contracts": "workspace:*",
-        "@octant/plugin-api": "workspace:*",
+        "@octant/theme": "workspace:*",
+        "yaml": "catalog:",
       },
       "devDependencies": {
         "tsdown": "0.22.5",
@@ -862,8 +852,6 @@
     "@octant/host-runtime": ["@octant/host-runtime@workspace:packages/host-runtime"],
 
     "@octant/mobile": ["@octant/mobile@workspace:apps/mobile"],
-
-    "@octant/plugin-api": ["@octant/plugin-api@workspace:packages/plugin-api"],
 
     "@octant/plugin-host": ["@octant/plugin-host@workspace:packages/plugin-host"],
 

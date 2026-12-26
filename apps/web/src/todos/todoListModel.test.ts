@@ -8,6 +8,7 @@ import {
   parseQuickAdd,
   projectKey,
   todoListIsReadOnly,
+  todoParts,
   isPersonalListComputer,
   todoStateSentence,
   withoutQuickAddWord,
@@ -112,29 +113,30 @@ describe("the list's filters", () => {
   const titles = (filter: Partial<typeof DEFAULT_TODO_FILTER>) =>
     filterTodos(list, { ...DEFAULT_TODO_FILTER, ...filter }).map((todo) => todo.title);
 
-  it("shows open to-dos first, and dropped ones only when asked", () => {
-    expect(titles({})).toEqual(["Open", "Started"]);
-    expect(titles({ state: "started" })).toEqual(["Started"]);
-    expect(titles({ state: "done" })).toEqual(["Done"]);
-    expect(titles({ state: "all" })).toEqual(["Open", "Started", "Done"]);
-    expect(titles({ state: "all", showDropped: true })).toEqual([
-      "Open",
-      "Started",
-      "Done",
-      "Dropped",
+  it("parts the list into what is open, what an agent has, what is done and, when asked, what was dropped", () => {
+    const parts = (filter: Partial<typeof DEFAULT_TODO_FILTER>) =>
+      todoParts(filterTodos(list, { ...DEFAULT_TODO_FILTER, ...filter })).map(({ part, todos }) => [
+        part,
+        ...todos.map((todo) => todo.title),
+      ]);
+    expect(parts({})).toEqual([
+      ["open", "Open"],
+      ["with-agent", "Started"],
+      ["done", "Done"],
     ]);
+    expect(parts({ showDropped: true }).at(-1)).toEqual(["dropped", "Dropped"]);
   });
 
   it("keeps to-dos in any chosen Project or tag, including no Project", () => {
-    expect(titles({ state: "all", projects: new Set([projectKey(web)]) })).toEqual(["Open"]);
-    expect(titles({ projects: new Set([NO_PROJECT]) })).toEqual(["Started"]);
-    expect(titles({ state: "all", tags: new Set(["bug", "errand"]) })).toEqual(["Open", "Done"]);
+    expect(titles({ projects: new Set([projectKey(web)]) })).toEqual(["Open"]);
+    expect(titles({ projects: new Set([NO_PROJECT]) })).toEqual(["Started", "Done"]);
+    expect(titles({ tags: new Set(["bug", "errand"]) })).toEqual(["Open", "Done"]);
   });
 
   it("counts open and started to-dos for the page and the badge", () => {
     const counts = countTodos(list);
     expect(counts).toEqual({ open: 2, started: 1, waiting: 1 });
-    expect(todoStateSentence(counts)).toBe("2 open, 1 started");
+    expect(todoStateSentence(counts)).toBe("1 open, 1 with an agent");
     expect(todoStateSentence(countTodos([]))).toBe("Nothing is open.");
   });
 });

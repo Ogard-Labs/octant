@@ -8,7 +8,7 @@ import {
 } from "@octant/contracts";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import { buildModelPickerGroups } from "@octant/domain";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import type { ProviderController } from "../providers/useProviderController";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -78,7 +78,7 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
         ? {}
         : { onSidecarOpened })}
       sourceThreadId={tab.sourceThreadId}
-      renderSidecar={(sidecarThreadId, sidecar, notice) =>
+      renderSidecar={(sidecarThreadId, sidecar, reach) =>
         // A restored tab names the sidecar it was showing. When the host answers
         // with a different one, the recorded sidecar is gone and this lane's
         // conversation with it; say so rather than presenting a fresh, empty
@@ -100,7 +100,7 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
             {...(props.providerController === undefined
               ? {}
               : { providerController: props.providerController })}
-            notice={notice}
+            reach={reach}
             sidecarThreadId={sidecarThreadId}
             sidecar={sidecar}
           />
@@ -126,7 +126,8 @@ function SideChatSidecarSurface(props: {
   readonly providerController?: SideChatProviderView;
   readonly sidecarThreadId: ChatThreadId;
   readonly sidecar: SideChatSidecar;
-  readonly notice: ReactNode;
+  /** What this conversation can read of the thread it is about, in one sentence. */
+  readonly reach: string;
   readonly threadMentionClient?: ThreadMentionClient;
 }) {
   const controller = useChatController({
@@ -181,98 +182,91 @@ function SideChatSidecarSurface(props: {
     );
   }
   return (
-    <>
-      {/* Shown once the thread has loaded with no turn in it, and gone for good
-          after the first message: loaded-then-hidden would flash on every open. */}
-      {controller.activeView !== undefined && controller.activeView.turns.length === 0
-        ? props.notice
-        : null}
-      <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
-        <ChatWorkspace
-          controller={controller}
-          firstMessagePlaceholder="Ask something on the side…"
-          sideChatReturnPending={returnPending}
-          {...(returnClient === undefined
-            ? {}
-            : {
-                onReturnSideChatReply: async (turnId, attemptId) => {
-                  if (pending.current) return;
-                  pending.current = true;
-                  setReturnPending(true);
-                  const abort = new AbortController();
-                  activeReturn.current = abort;
-                  // Match the existing bounded folder-read budget. A transport may
-                  // ignore abort, so race the entire prepare read, including decoding.
-                  let removeAbort = () => {};
-                  const stopped = new Promise<never>((_resolve, reject) => {
-                    const refuse = () =>
-                      reject(new Error("Side Chat preparation was interrupted."));
-                    abort.signal.addEventListener("abort", refuse, { once: true });
-                    removeAbort = () => abort.signal.removeEventListener("abort", refuse);
-                  });
-                  const deadline = setTimeout(() => abort.abort(), 20_000);
-                  try {
-                    const result = await Promise.race([
-                      returnClient.execute(
-                        {
-                          kind: "prepare-side-chat-return",
-                          requestId: decodeThreadMentionRequestId(globalThis.crypto.randomUUID()),
-                          sidecarThreadId: decodeMentionableThreadId(
-                            String(props.sidecar.sidecarThreadId),
-                          ),
-                          expectedSourceThreadId: props.sidecar.sourceThreadId,
-                          turnId,
-                          attemptId,
-                        },
-                        abort.signal,
-                      ),
-                      stopped,
-                    ]);
-                    if (!live.current || identityRef.current !== identity || abort.signal.aborted)
-                      return;
-                    if (
-                      result.kind !== "side-chat-draft-prepared" ||
-                      String(result.reference.sourceThreadId) !==
-                        String(props.sidecar.sourceThreadId) ||
-                      String(result.reference.sidecarThreadId) !== String(props.sidecarThreadId)
-                    )
-                      throw new Error("unavailable");
-                    const saved = composerThreadDrafts.appendSideChatReturn(result);
-                    if (saved.status === "refused") sayReturn("warning", saved.message);
-                    else if (saved.status === "unpersisted")
-                      sayReturn(
-                        "warning",
-                        "Added to the draft in this window, but not saved. Nothing was sent.",
-                      );
-                    else
-                      sayReturn(
-                        "neutral",
-                        "Added to the saved draft. Your text is kept. Nothing was sent or queued.",
-                      );
-                  } catch {
-                    if (live.current)
-                      sayReturn(
-                        "warning",
-                        "Could not add this reply to the draft. Reopen the thread and Side Chat, then try again. Nothing was sent.",
-                      );
-                  } finally {
-                    clearTimeout(deadline);
-                    removeAbort();
-                    if (activeReturn.current === abort) activeReturn.current = undefined;
-                    pending.current = false;
-                    if (live.current) setReturnPending(false);
-                  }
-                },
-              })}
-          providerGroups={providerGroups}
-          {...(providerController?.snapshot === undefined
-            ? {}
-            : { providerSnapshot: providerController.snapshot })}
-          {...(props.threadMentionClient === undefined
-            ? {}
-            : { threadMentionClient: props.threadMentionClient })}
-        />
-      </Suspense>
-    </>
+    <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+      <ChatWorkspace
+        controller={controller}
+        emptyConversation={{ title: "Ask about this thread", detail: props.reach }}
+        firstMessagePlaceholder="Ask something on the side…"
+        sideChatReturnPending={returnPending}
+        {...(returnClient === undefined
+          ? {}
+          : {
+              onReturnSideChatReply: async (turnId, attemptId) => {
+                if (pending.current) return;
+                pending.current = true;
+                setReturnPending(true);
+                const abort = new AbortController();
+                activeReturn.current = abort;
+                // Match the existing bounded folder-read budget. A transport may
+                // ignore abort, so race the entire prepare read, including decoding.
+                let removeAbort = () => {};
+                const stopped = new Promise<never>((_resolve, reject) => {
+                  const refuse = () => reject(new Error("Side Chat preparation was interrupted."));
+                  abort.signal.addEventListener("abort", refuse, { once: true });
+                  removeAbort = () => abort.signal.removeEventListener("abort", refuse);
+                });
+                const deadline = setTimeout(() => abort.abort(), 20_000);
+                try {
+                  const result = await Promise.race([
+                    returnClient.execute(
+                      {
+                        kind: "prepare-side-chat-return",
+                        requestId: decodeThreadMentionRequestId(globalThis.crypto.randomUUID()),
+                        sidecarThreadId: decodeMentionableThreadId(
+                          String(props.sidecar.sidecarThreadId),
+                        ),
+                        expectedSourceThreadId: props.sidecar.sourceThreadId,
+                        turnId,
+                        attemptId,
+                      },
+                      abort.signal,
+                    ),
+                    stopped,
+                  ]);
+                  if (!live.current || identityRef.current !== identity || abort.signal.aborted)
+                    return;
+                  if (
+                    result.kind !== "side-chat-draft-prepared" ||
+                    String(result.reference.sourceThreadId) !==
+                      String(props.sidecar.sourceThreadId) ||
+                    String(result.reference.sidecarThreadId) !== String(props.sidecarThreadId)
+                  )
+                    throw new Error("unavailable");
+                  const saved = composerThreadDrafts.appendSideChatReturn(result);
+                  if (saved.status === "refused") sayReturn("warning", saved.message);
+                  else if (saved.status === "unpersisted")
+                    sayReturn(
+                      "warning",
+                      "Added to the draft in this window, but not saved. Nothing was sent.",
+                    );
+                  else
+                    sayReturn(
+                      "neutral",
+                      "Added to the saved draft. Your text is kept. Nothing was sent or queued.",
+                    );
+                } catch {
+                  if (live.current)
+                    sayReturn(
+                      "warning",
+                      "Could not add this reply to the draft. Reopen the thread and Side Chat, then try again. Nothing was sent.",
+                    );
+                } finally {
+                  clearTimeout(deadline);
+                  removeAbort();
+                  if (activeReturn.current === abort) activeReturn.current = undefined;
+                  pending.current = false;
+                  if (live.current) setReturnPending(false);
+                }
+              },
+            })}
+        providerGroups={providerGroups}
+        {...(providerController?.snapshot === undefined
+          ? {}
+          : { providerSnapshot: providerController.snapshot })}
+        {...(props.threadMentionClient === undefined
+          ? {}
+          : { threadMentionClient: props.threadMentionClient })}
+      />
+    </Suspense>
   );
 }

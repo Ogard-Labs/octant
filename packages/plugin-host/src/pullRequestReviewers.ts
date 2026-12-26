@@ -12,7 +12,7 @@ import {
   PULL_REQUEST_REVIEWER_CONTRIBUTION_KIND,
   type PullRequestReviewer,
   type PullRequestReviewerId,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "./ports/pullRequestReviewer";
 
 export interface PullRequestReviewerActivationFacts {
   readonly installed: boolean;

@@ -8,7 +8,7 @@ import type {
   PlatformToolTurnContext,
   PlatformWorkflowsHostPort,
   PlatformWorkflowsOutcome,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   builtinWorkflowsToolPlugin,
   composeBuiltinPlatformToolSet,

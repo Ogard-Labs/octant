@@ -14,7 +14,8 @@ describe("the composer's columns", () => {
   it("derives every control's cell from the box's own tokens, so the strip cannot drift from the field", () => {
     expect(styles).toMatch(/--oct-composer-cell:\s*28px;/);
     expect(rule(".composer")).toMatch(/--oct-composer-send:\s*32px;/);
-    expect(rule(".composer")).toMatch(/--oct-composer-strip-h:\s*36px;/);
+    // The row under the prompt is as high as Send, which stands on its end.
+    expect(styles).not.toContain("--oct-composer-strip-h");
     for (const [selector, token] of [
       [
         // The plus is a menu's trigger with no size of its own to match on.
@@ -27,7 +28,7 @@ describe("the composer's columns", () => {
       ],
       [".composer-field__attach,\n.composer-field__actions", "var(--oct-composer-send)"],
       [".composer-input", "var(--oct-composer-send)"],
-      [".composer-row", "var(--oct-composer-strip-h)"],
+      [".composer-row", "var(--oct-composer-send)"],
     ] as const) {
       const body = rule(selector);
       expect(body).toContain(token);
@@ -35,17 +36,21 @@ describe("the composer's columns", () => {
     }
   });
 
-  it("stands the field's plus and the strip's first control on one column", () => {
+  it("stands the plus, the row's controls and Send on one line, under a prompt of the box's full width", () => {
     expect(rule(".composer-field")).toMatch(
       /padding: var\(--oct-composer-pad\) var\(--oct-composer-pad\) var\(--oct-composer-pad\)\s+var\(--oct-composer-inset\)/,
     );
     expect(rule(".composer-field")).toContain("gap: var(--oct-composer-gap)");
-    expect(rule(".composer-row")).toContain("padding-inline: var(--oct-composer-inset)");
+    const place = (selector: string) => rule(selector).match(/grid-column: ([^;]+);/)?.[1];
+    expect(place(".composer-field:has(~ .composer-row) > .composer-field__prompt")).toBe("1 / -1");
+    expect(place(".composer-field:has(~ .composer-row) > .composer-field__attach")).toBe("1");
+    expect(place(".thread-composer__surface > .composer-row")).toBe("2");
+    expect(place(".composer-field:has(~ .composer-row) > .composer-field__actions")).toBe("3");
   });
 
   it("grows every target to 44px where the pointer is a finger", () => {
     expect(styles).toMatch(
-      /@media \(pointer: coarse\) \{\s*\.composer \{\s*--oct-composer-cell: 44px;\s*--oct-composer-send: 44px;[^}]*--oct-composer-strip-h: 44px;/,
+      /@media \(pointer: coarse\) \{\s*\.composer \{\s*--oct-composer-cell: 44px;\s*--oct-composer-send: 44px;/,
     );
   });
 

@@ -1,9 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { sha256Hex } from "./keys.ts";
 import type { Clock } from "./limits.ts";
 import type { NewPasskey, PasskeyAlgorithm } from "./webauthn.ts";
 
-const CODE_LIFETIME_MS = 10 * 60 * 1000;
 const PASSKEYS_MOST = 10;
 const LOG_MOST = 1_000;
 const LOG_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
@@ -14,19 +12,30 @@ export const OPERATOR_TABLES = `
     algorithm INTEGER NOT NULL, backup_eligible INTEGER NOT NULL,
     added_at INTEGER NOT NULL, last_used_at INTEGER
   ) STRICT;
-  CREATE TABLE IF NOT EXISTS operator_codes (
-    digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL
+  CREATE TABLE IF NOT EXISTS operator_authenticator (
+    id INTEGER PRIMARY KEY CHECK (id = 1), secret TEXT NOT NULL,
+    added_at INTEGER NOT NULL, last_step INTEGER NOT NULL, last_used_at INTEGER
   ) STRICT;
   CREATE TABLE IF NOT EXISTS operator_log (
     id INTEGER PRIMARY KEY, at INTEGER NOT NULL, by TEXT NOT NULL,
     what TEXT NOT NULL, about TEXT NOT NULL
   ) STRICT;
+  DROP TABLE IF EXISTS operator_codes;
 `;
 
 export interface OperatorPasskey extends NewPasskey {
   /** What whoever added it called it, and what the log calls who did something. */
   readonly name: string;
   readonly addedAt: number;
+  readonly lastUsedAt: number | undefined;
+}
+
+/** The one authenticator app, which goes with a code that was sent and never alone. */
+export interface OperatorAuthenticator {
+  readonly secret: string;
+  readonly addedAt: number;
+  /** The thirty seconds its last code was for. An earlier one, or the same, works no more. */
+  readonly lastStep: number;
   readonly lastUsedAt: number | undefined;
 }
 
@@ -59,9 +68,9 @@ const passkeyOf = (row: PasskeyRow): OperatorPasskey => ({
 });
 
 /**
- * Who may open the panel, and what they did there. An operator is a passkey
- * and nothing else: they have no account here by it, and an account makes
- * nobody an operator. None of it is in a restored backup's place.
+ * What opens the panel beside a code sent to its operator, and what was done
+ * there. None of it is an account's, and an account opens nothing there. A
+ * restored backup changes none of it.
  */
 export class Operators {
   readonly #db: Database;
@@ -72,36 +81,17 @@ export class Operators {
     this.#clock = clock;
   }
 
-  /** Keeps a code that adds one passkey, in place of any earlier one. */
-  setCode(code: string): void {
-    this.#db.transaction(() => {
-      this.#db.query("DELETE FROM operator_codes").run();
-      this.#db
-        .query("INSERT INTO operator_codes (digest, expires_at) VALUES (?, ?)")
-        .run(sha256Hex(code), this.#clock() + CODE_LIFETIME_MS);
-    })();
-  }
-
-  codeStands(code: string): boolean {
-    return (
-      this.#db
-        .query("SELECT 1 FROM operator_codes WHERE digest = ? AND expires_at > ?")
-        .get(sha256Hex(code), this.#clock()) !== null
-    );
-  }
-
-  /** Why no passkey of that name can be added, whatever the code. */
+  /** Why no passkey of that name can be added. */
   refuses(name: string): "name-taken" | "passkeys-full" | undefined {
     const held = this.passkeys();
     if (held.some((passkey) => passkey.name === name)) return "name-taken";
     return held.length >= PASSKEYS_MOST ? "passkeys-full" : undefined;
   }
 
-  /** Adds the passkey and spends the code, or does neither. */
-  addPasskey(code: string, passkey: NewPasskey & { readonly name: string }): boolean {
+  addPasskey(passkey: NewPasskey & { readonly name: string }): boolean {
     return this.#db.transaction(() => {
-      if (!this.codeStands(code) || this.refuses(passkey.name) !== undefined) return false;
-      const added = this.#db
+      if (this.refuses(passkey.name) !== undefined) return false;
+      const { changes } = this.#db
         .query(
           `INSERT OR IGNORE INTO operator_passkeys
              (credential_id, name, public_key, algorithm, backup_eligible, added_at)
@@ -114,10 +104,8 @@ export class Operators {
           passkey.algorithm,
           passkey.backupEligible ? 1 : 0,
           this.#clock(),
-        ).changes;
-      if (added === 0) return false;
-      this.#db.query("DELETE FROM operator_codes").run();
-      return true;
+        );
+      return changes > 0;
     })();
   }
 
@@ -145,9 +133,68 @@ export class Operators {
     return this.#db.query("DELETE FROM operator_passkeys WHERE name = ?").run(name).changes > 0;
   }
 
-  removePasskeys(): number {
-    this.#db.query("DELETE FROM operator_codes").run();
-    return this.#db.query("DELETE FROM operator_passkeys").run().changes;
+  authenticator(): OperatorAuthenticator | undefined {
+    const row = this.#db
+      .query<
+        { secret: string; added_at: number; last_step: number; last_used_at: number | null },
+        []
+      >("SELECT secret, added_at, last_step, last_used_at FROM operator_authenticator")
+      .get();
+    return row === null
+      ? undefined
+      : {
+          secret: row.secret,
+          addedAt: row.added_at,
+          lastStep: row.last_step,
+          lastUsedAt: row.last_used_at ?? undefined,
+        };
+  }
+
+  /** Keeps it when there is none. The code that showed it works is spent with it. */
+  addAuthenticator(secret: string, step: number): boolean {
+    return (
+      this.#db
+        .query(
+          `INSERT OR IGNORE INTO operator_authenticator (id, secret, added_at, last_step)
+           VALUES (1, ?, ?, ?)`,
+        )
+        .run(secret, this.#clock(), step).changes > 0
+    );
+  }
+
+  /** Spends the code for those thirty seconds; false when it was spent already. */
+  usedAuthenticator(step: number): boolean {
+    return (
+      this.#db
+        .query(
+          "UPDATE operator_authenticator SET last_step = ?, last_used_at = ? WHERE last_step < ?",
+        )
+        .run(step, this.#clock(), step).changes > 0
+    );
+  }
+
+  removeAuthenticator(): boolean {
+    return this.#db.query("DELETE FROM operator_authenticator").run().changes > 0;
+  }
+
+  /** Takes everything off that was added, and ends whatever is open. */
+  reset(): { readonly passkeys: number; readonly authenticator: boolean } {
+    return this.#db.transaction(() => {
+      const passkeys = this.#db.query("DELETE FROM operator_passkeys").run().changes;
+      const authenticator = this.removeAuthenticator();
+      this.#db
+        .query("INSERT OR REPLACE INTO meta (key, value) VALUES ('panel-resets', ?)")
+        .run(String(this.resets() + 1));
+      return { passkeys, authenticator };
+    })();
+  }
+
+  /** How often that was done, so the running service sees that it was. */
+  resets(): number {
+    const row = this.#db
+      .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'panel-resets'")
+      .get();
+    return Number(row?.value ?? 0);
   }
 
   log(act: Omit<LoggedAct, "at">): void {

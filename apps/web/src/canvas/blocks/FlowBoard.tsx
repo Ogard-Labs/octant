@@ -892,7 +892,6 @@ export function FlowBoard(props: FlowBoardProps) {
                       ref={screen.screenId === firstLinkTargetId ? firstLinkTarget : undefined}
                       size="sm"
                       type="button"
-                      variant="secondary"
                     >
                       Link here
                     </OctantButton>

@@ -4,9 +4,10 @@ import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
 import {
   canvasDeckExportText,
   canvasEditableDeck,
-  canvasEditableSlidePreview,
   type CanvasEditableDeck,
+  type CanvasEditableSlide,
 } from "./canvasEditableDeck";
+import { canvasSlidePaint, type CanvasSlidePaint } from "./canvasEditableSlideLayout";
 import { editableSlideShapes } from "./canvasEditableSlideXml";
 import { canvasExportStem } from "./canvasExportFolderPolicy";
 import { canvasPaperLook, type CanvasPaperLook } from "./canvasLooks";
@@ -247,8 +248,9 @@ export type CanvasEditablePptxPreview =
       readonly kind: "ready";
       readonly fileName: string;
       readonly byteLength: number;
-      readonly slideCount: number;
-      readonly text: string;
+      /** The slides the file holds, already checked and redacted. */
+      readonly slides: ReadonlyArray<CanvasEditableSlide>;
+      readonly paint: CanvasSlidePaint;
       readonly matches: (bytes: Uint8Array) => boolean;
     };
 
@@ -260,18 +262,15 @@ export function canvasEditablePptxPreview(
   if (deck.kind === "unavailable") return deck;
   // The version dates both the document properties and the stored ZIP. The
   // same writer can therefore check every part and the archive itself exactly.
-  const expected = buildCanvasEditablePptx(
-    deck,
-    new Date(createdAt),
-    canvasPaperLook(definition.designSystem),
-  );
+  const look = canvasPaperLook(definition.designSystem);
+  const expected = buildCanvasEditablePptx(deck, new Date(createdAt), look);
   if (expected.byteLength > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
   return {
     kind: "ready",
     fileName: canvasEditablePptxFileName(definition.title),
     byteLength: expected.byteLength,
-    slideCount: deck.slides.length,
-    text: deck.slides.map(canvasEditableSlidePreview).join("\n\n"),
+    slides: deck.slides,
+    paint: canvasSlidePaint(look),
     matches: (bytes) =>
       bytes.byteLength === expected.byteLength &&
       expected.every((byte, index) => bytes[index] === byte),

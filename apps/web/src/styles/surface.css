@@ -9,10 +9,10 @@
    ───────────────────────────────────────────────────────────────────────── */
 
 :root {
-  /* The one list measure: every list page ends on this edge, and none sets
-     its own. Boards, and pages with a reader beside their list, opt out with
-     `.surface--wide`. */
-  --oct-surface-measure: 1080px;
+  /* The one list measure: every list page is this column, centred, and none
+     sets its own. Boards, and pages with a reader beside their list, opt out
+     with `.surface--wide`. */
+  --oct-surface-measure: 960px;
   --oct-surface-gutter: 24px;
   /* A window toolbar's row: the 28px rail button with 6px either side. */
   --oct-surface-header-h: 40px;
@@ -214,15 +214,65 @@
   background: var(--octant-app-background);
 }
 
-/* The column starts on the gutter, not in the middle of the pane: a page
-   kept to the list measure and a wide one then open with their titles at
-   one x. Centred, the Inbox's title stood 136px right of To-dos' in a wide
-   window. */
+/* A list page is one centred column, as a thread's text is, so a wide window
+   has its room on both sides rather than all of it at the right. Every list
+   page takes the same measure, so their titles open at one x. */
 .surface__inner {
   width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
   min-width: 0;
   padding: var(--oct-surface-head-pad) 0 64px;
-  margin: 0 auto 0 var(--oct-surface-gutter);
+  margin: 0 auto;
+}
+
+/* A list page opens on its name in the large type, with its line of state
+   under it, clear of the window's own row. A page that fills the pane keeps
+   the one toolbar row (below), since its room belongs to its columns. */
+@media (min-width: 681px) {
+  .surface:not(.surface--wide) {
+    --oct-surface-head-pad: max(var(--oct-pane-header-h, 44px), min(7vh, 64px));
+  }
+
+  .surface:not(.surface--wide) > :is(.surface__head, .surface__inner) .surface-header {
+    align-items: flex-end;
+    min-height: 0;
+    padding-block: 0;
+    padding-inline-start: var(--oct-surface-gutter);
+  }
+
+  .surface:not(.surface--wide) .surface-header__copy {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: var(--oct-space-1);
+  }
+
+  .surface:not(.surface--wide) .surface-header .oct-page-title {
+    max-width: 100%;
+    font-size: var(--oct-text-2xl);
+    letter-spacing: var(--oct-tracking-tight);
+    text-wrap: balance;
+  }
+
+  .surface:not(.surface--wide) .surface-header__detail {
+    max-width: 100%;
+    font-size: var(--oct-text-sm);
+    text-wrap: pretty;
+    white-space: normal;
+  }
+
+  .surface:not(.surface--wide) .surface-header__scope {
+    align-self: flex-start;
+  }
+
+  /* Part of the gap stands in the header, so a row that passes under it fades
+     out short of the line below the title. */
+  .surface:not(.surface--wide) > .surface__head {
+    padding-bottom: var(--oct-space-2);
+  }
+
+  .surface:not(.surface--wide) > .surface__body > .surface__inner {
+    padding-top: var(--oct-space-4);
+  }
 }
 
 /* A page with a header scrolls inside itself, and the header stands over the
@@ -1903,32 +1953,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ── Home ──────────────────────────────────────────────────────────── */
 
-/* The outline and the loaded page use the same geometry: the question with the
-   counts under it, the composer, and the sections in their columns. The
-   question is the page's title, in the one page-title role, and stands under
-   the window's own row, so it starts on the composer's edge with the sidebar
-   hidden too. */
-.home-page .surface__head .surface-header {
-  align-items: flex-start;
-  padding-block-start: calc(var(--oct-surface-header-h) - var(--oct-surface-head-pad));
-  padding-inline-start: var(--oct-surface-gutter);
+/* The outline and the loaded page use the same geometry: the greeting with the
+   counts under it, the composer, and the sections in their columns. */
+
+/* Home is read at a glance, so its two controls are quiet and how old the
+   page is says itself only when a read failed. */
+.home-page .surface-header__freshness:not([data-failed]) {
+  display: none;
 }
 
-.home-page .surface-header__copy {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--oct-space-1);
-}
-
-.home-page .oct-page-title {
-  text-wrap: balance;
-  white-space: normal;
-}
-
-.home-page .surface-header__detail {
-  font-size: var(--oct-text-sm);
-  text-wrap: pretty;
-  white-space: normal;
+.home-page .surface-header__actions > button:not(:hover, :focus-visible) {
+  color: var(--oct-meta);
 }
 
 /* What stands under the header is laid out by the page's own width, never the
@@ -1945,7 +1980,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   min-height: 89px;
   align-content: start;
-  margin-bottom: var(--oct-space-6);
+  margin-bottom: var(--oct-space-8);
 }
 
 /* At a phone's width the composer's strip is two lines. */
@@ -1969,6 +2004,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .home-composer .welcome__heading:empty {
   display: none;
+}
+
+/* Prompts to try belong to a Home with nothing on it: the person's own work
+   stands under the box as soon as there is any. */
+.home-page:not(:has(> .surface__body .home-columns[data-quiet])) .start-suggestions {
+  display: none;
+}
+
+.home-composer .start-suggestions {
+  justify-content: start;
 }
 
 /* The header stands close over the box and the page fades out under it, so the
@@ -2025,7 +2070,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 @container home-page (width >= max(720px, 45rem)) {
   .home-columns[data-columns="both"] {
-    grid-template-columns: minmax(0, 1fr) minmax(240px, 30%);
+    grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr);
     column-gap: var(--oct-space-12);
   }
 
@@ -2038,15 +2083,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: var(--oct-space-1);
 }
 
+/* The name at the row's start, its count at the end, over the one line that
+   is drawn a little stronger than those between the rows. */
 .home-section__head {
   display: flex;
   min-width: 0;
-  min-height: var(--oct-rail-button-h);
+  min-height: 34px;
   align-items: center;
   gap: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline-strong);
 }
 
 /* The rows reach a little past the words, so the wash under the pointer does
@@ -2057,21 +2104,27 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   list-style: none;
 }
 
+/* One line: the mark, the title, and at the end where it is and since when. */
 .home-section__row {
   position: relative;
   display: grid;
   min-width: 0;
-  min-height: 56px;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  min-height: 46px;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-3);
   padding: var(--oct-space-1) var(--oct-space-2);
 }
 
-.home-section__row + .home-section__row::before {
+/* A row with something to press says what it is about on a second line. */
+.home-section__row[data-lines="two"] {
+  min-height: 60px;
+}
+
+.home-section__row::after {
   position: absolute;
-  inset: 0 var(--oct-space-2) auto;
-  border-top: 1px solid var(--oct-border-faint);
+  inset: auto var(--oct-space-2) 0;
+  border-bottom: 1px solid var(--oct-border-faint);
   content: "";
 }
 
@@ -2082,8 +2135,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .home-section__bar-mark {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
 }
 
 .home-section__bar-name {

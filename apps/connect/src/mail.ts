@@ -177,7 +177,8 @@ export async function sendSmtpMail(
   }
 }
 
-const time = (at: number) => `${new Date(at).toISOString().replace("T", " ").slice(0, 16)} UTC`;
+export const time = (at: number) =>
+  `${new Date(at).toISOString().replace("T", " ").slice(0, 16)} UTC`;
 
 /** The code mail. It has no link and nothing the asker wrote, so it cannot be made to say anything else. */
 export function codeMail(input: {
@@ -290,6 +291,50 @@ export function waysInMail(input: {
       `${happened} at ${time(input.at)}, on the Octant Connect at ${new URL(input.address).host}.`,
       "",
       `It was done on one of the computers you have accepted. If it was not you, ${advice}`,
+      "",
+    ].join("\r\n"),
+  };
+}
+
+/** The code that opens the panel, for the one address it is sent to. */
+export function panelCodeMail(input: Parameters<typeof codeMail>[0]): Mail {
+  const { host } = new URL(input.address);
+  return {
+    to: input.to,
+    subject: "Your code for the Octant Connect panel",
+    text: [
+      `Your code is ${input.code.slice(0, 4)} ${input.code.slice(4)}`,
+      "",
+      `Type it on the page that asked for it, at ${host}. It works once, for ten minutes. Whoever has it can run your service, so give it to nobody.`,
+      "",
+      `Asked for at ${time(input.at)}. If you did not ask for it, somebody else has your panel's page open. It opens nothing without this code.`,
+      "",
+    ].join("\r\n"),
+  };
+}
+
+const PANEL_WAYS = {
+  "add-passkey": "A passkey was added to",
+  "remove-passkey": "A passkey was taken off",
+  "add-authenticator": "An authenticator app was added to",
+  "remove-authenticator": "The authenticator app was taken off",
+} as const;
+export type PanelWayChange = keyof typeof PANEL_WAYS;
+
+/** Sent when what opens the panel changes there. It leaves out the name somebody gave a passkey. */
+export function panelWaysMail(input: {
+  readonly to: string;
+  readonly what: PanelWayChange;
+  readonly address: string;
+  readonly at: number;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "What opens your Octant Connect panel changed",
+    text: [
+      `${PANEL_WAYS[input.what]} the panel at ${new URL(input.address).host}, at ${time(input.at)}.`,
+      "",
+      "If it was not you, somebody else reads this mailbox or has your panel open. Make sure first that only you can read it, or set another address for the panel. Then run octant-connect panel-reset on the server. It signs everyone out of the panel and takes every passkey and the authenticator app off, so that a code to this address opens it again.",
       "",
     ].join("\r\n"),
   };

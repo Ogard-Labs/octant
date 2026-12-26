@@ -58,7 +58,7 @@ import {
   type WebhookRequest,
   type WebhookRoutineRules,
 } from "@octant/domain";
-import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
+import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
 import { Schema } from "effect";
 import { publicKeyFingerprint, verifySignature } from "./hubCrypto";
 import {

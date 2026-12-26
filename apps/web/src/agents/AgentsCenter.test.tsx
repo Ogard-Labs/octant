@@ -326,77 +326,72 @@ describe("AgentsCenter", () => {
   it("keeps Open thread in the row for keyboard focus but out of its resting controls", async () => {
     render(<AgentsCenter client={createClient()} onOpenThread={vi.fn()} />);
     const open = await screen.findByRole("button", { name: "Open thread" });
-    // The stylesheet reveals this class while the row is hovered or focused
+    // The stylesheet reveals this group while the row is hovered or focused
     // and always on touch; at rest it is transparent but still in the tab order.
-    expect(open).toHaveClass("agents-center-row__open-thread");
+    expect(open.parentElement).toHaveClass("page-row__actions--quiet");
     open.focus();
     expect(open).toHaveFocus();
   });
 
-  it("lists runs as a table with a column head and each row's status and run time", async () => {
+  it("lists what is under way before what has ended, each run with its state and what it used", async () => {
     const stopped = decodeAgentRunCenterSummary({
       ...summary,
+      runId: "55555555-5555-4555-8555-555555555555",
+      task: "Check the design",
       lifecycleStatus: "completed",
       createdAt: "2026-08-01T10:00:00.000Z",
       updatedAt: "2026-08-01T10:12:00.000Z",
       usage: { inputTokens: 12_000, outputTokens: 3_000 },
     });
-    const { container } = render(
-      <AgentsCenter client={createClient({ center: vi.fn(async () => ({ items: [stopped] })) })} />,
-    );
-    const open = await screen.findByRole("button", { name: summary.task });
-    const head = container.querySelector(".agents-table__head");
-    expect(head).toHaveTextContent("AgentStatusStartedRun timeUsage");
-    expect(open).toHaveTextContent("Finished");
-    expect(open).toHaveTextContent("15k");
-    // A stopped run carries no end time, so its run time is a dash that says so.
-    expect(container.querySelector("[id$='-time']")).toHaveTextContent("—No run time");
-  });
-
-  it("shows a dash, never zero, for a run whose provider reported no usage", async () => {
-    const unreported = decodeAgentRunCenterSummary({ ...summary, usageQuality: "unavailable" });
-    const { container } = render(
+    render(
       <AgentsCenter
-        client={createClient({ center: vi.fn(async () => ({ items: [unreported] })) })}
+        client={createClient({ center: vi.fn(async () => ({ items: [stopped, summary] })) })}
       />,
     );
-    await screen.findByRole("button", { name: summary.task });
-    expect(container.querySelector("[id$='-usage']")).toHaveTextContent("—No usage reported");
-    const explanation = screen.getByRole("button", { name: /A dash means.*usage/i });
-    await userEvent.click(explanation);
-    expect(await screen.findByText(/A dash means.*usage/i)).toBeVisible();
+    const ended = await screen.findByRole("region", { name: "Ended" });
+    const working = screen.getByRole("region", { name: "Working" });
+    expect(working.compareDocumentPosition(ended)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(within(working).getByRole("button", { name: summary.task })).toBeVisible();
+    const row = within(ended).getByRole("button", { name: "Check the design" });
+    expect(row).toHaveTextContent("Finished");
+    expect(row).toHaveTextContent("15k tokens");
+    expect(row).toHaveAccessibleDescription(/Design chat .*Finished/);
   });
 
-  it("groups shared context for visible runs and keeps measured zero distinct from missing usage", async () => {
+  it("leaves usage out for a run whose provider reported none, and says a measured zero", async () => {
+    const unreported = decodeAgentRunCenterSummary({ ...summary, usageQuality: "unavailable" });
     const measured = decodeAgentRunCenterSummary({
       ...summary,
       runId: "55555555-5555-4555-8555-555555555555",
       task: "Check the design",
       usage: { inputTokens: 0, outputTokens: 0 },
     });
+    render(
+      <AgentsCenter
+        client={createClient({ center: vi.fn(async () => ({ items: [unreported, measured] })) })}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: summary.task })).not.toHaveTextContent(
+      /tokens|usage/i,
+    );
+    expect(screen.getByRole("button", { name: measured.task })).toHaveTextContent("0 tokens");
+  });
+
+  it("names a run's Project on its row, and nothing where it has none", async () => {
     const other = decodeAgentRunCenterSummary({
       ...summary,
       runId: "66666666-6666-4666-8666-666666666666",
       task: "Review the plan",
-      parentThreadTitle: "Planning",
-      parentThreadId: "88888888-8888-4888-8888-888888888888",
       projectId: "77777777-7777-4777-8777-777777777777",
     });
     render(
       <AgentsCenter
-        client={createClient({
-          center: vi.fn(async () => ({ items: [summary, measured, other] })),
-        })}
+        client={createClient({ center: vi.fn(async () => ({ items: [summary, other] })) })}
+        projectNames={new Map([["77777777-7777-4777-8777-777777777777", "Storefront"]])}
       />,
     );
-    const row = await screen.findByRole("button", { name: measured.task });
-    expect(row).toHaveTextContent("No Project");
-    expect(row).toHaveTextContent("0 in · 0 out");
-    await userEvent.type(screen.getByRole("searchbox"), "design");
-    expect(await screen.findByText("Chat · No Project")).toBeVisible();
-    expect(row).not.toHaveTextContent("No Project");
-    expect(row).toHaveTextContent("Design chat · gpt-4o");
-    expect(row).toHaveAccessibleDescription(/Chat · No Project/);
+    expect(await screen.findByRole("button", { name: other.task })).toHaveTextContent("Storefront");
+    expect(screen.getByRole("button", { name: summary.task })).not.toHaveTextContent("No Project");
   });
 
   it("says a search matched nothing in one line with Clear search as its way back", async () => {
@@ -458,7 +453,7 @@ describe("AgentsCenter", () => {
     // busy is the feedback, not a full-pane loading screen.
     expect(screen.getByText(summary.task)).toBeInTheDocument();
     expect(screen.queryByText("Loading agents")).not.toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Agent runs" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("list", { name: /agent runs$/ })).toHaveAttribute("aria-busy", "true");
 
     settleSecond?.({ items: [] });
     expect(await screen.findByText("No agent runs match.")).toBeInTheDocument();
@@ -555,11 +550,11 @@ describe("AgentsCenter", () => {
   it("offers Graph next to List and shows the parent thread above the run", async () => {
     const user = userEvent.setup();
     render(<AgentsCenter client={createClient()} />);
-    expect(await screen.findByRole("list", { name: "Agent runs" })).toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: /agent runs$/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Graph" }));
 
-    expect(screen.queryByRole("list", { name: "Agent runs" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: /agent runs$/ })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Agent run graph" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Design chat thread" })).toBeVisible();
     expect(screen.getByRole("button", { name: summary.task })).toBeVisible();
@@ -666,7 +661,7 @@ describe("AgentsCenter", () => {
 
   it("keeps Graph beside List when Agents Center is narrow", async () => {
     render(<AgentsCenter client={createClient()} narrow />);
-    expect(await screen.findByRole("list", { name: "Agent runs" })).toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: /agent runs$/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Graph" })).toBeInTheDocument();
   });
   it("graphs a grandchild under the run that launched it", async () => {

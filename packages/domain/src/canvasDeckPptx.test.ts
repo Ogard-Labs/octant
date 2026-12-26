@@ -294,11 +294,12 @@ describe("editable PowerPoint downloads", () => {
     const preview = canvasEditablePptxPreview({ definition, createdAt }, blockId);
     if (preview.kind !== "ready") throw new Error("Expected a presentation");
     expect(preview.fileName).toBe("canvas.pptx");
-    expect(preview.slideCount).toBe(3);
-    expect(preview.text).toContain("Sales & support\n- East\n- West");
-    expect(preview.text).toContain("87%\nRetention");
-    expect(preview.text).toContain("North · 12%\n[redacted] · 9%");
-    expect(preview.text).not.toMatch(/Private notes|secret-row-id|private|0123456789abcdef/);
+    expect(preview.slides).toHaveLength(3);
+    const words = preview.slides.map(canvasEditableSlidePreview).join("\n\n");
+    expect(words).toContain("Sales & support\n- East\n- West");
+    expect(words).toContain("87%\nRetention");
+    expect(words).toContain("North · 12%\n[redacted] · 9%");
+    expect(words).not.toMatch(/Private notes|secret-row-id|private|0123456789abcdef/);
     const choice = canvasEditableDeck(definition.blocks, blockId);
     if (choice.kind !== "ready") throw new Error(choice.message);
     const date = new Date(createdAt);

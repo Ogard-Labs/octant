@@ -57,13 +57,17 @@ export function ZenAssistant(props: ZenAssistantProps) {
       >
         {props.lead}
         {!showCapability ? null : toolsAvailable ? (
-          <p className="zen-assistant__capability">Typed Zen actions supported</p>
+          <p className="zen-assistant__capability">Navigator can add and arrange windows here.</p>
         ) : (
-          <div className="zen-assistant__capability" role="status">
-            <strong>Assistant actions unavailable</strong>
+          <div
+            className="zen-assistant__capability"
+            role="status"
+            title={provider?.toolCapabilityReason}
+          >
+            <strong>Navigator can't change this desk</strong>
             <p>
-              {provider?.toolCapabilityReason ??
-                "Tool capability is unavailable. Use the manual Zen controls."}
+              The model it runs on can't use the desk's tools. Threads and Add in the bar still
+              work.
             </p>
             <OctantButton onClick={props.onOpenThreads} type="button" variant="secondary">
               Open Threads
