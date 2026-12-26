@@ -38,6 +38,11 @@ export const braces16: IconDrawing = {
   box: 16,
   line: "M6.25 2.25H5.5a1.75 1.75 0 0 0-1.75 1.75v2.25A1.75 1.75 0 0 1 2 8a1.75 1.75 0 0 1 1.75 1.75V12a1.75 1.75 0 0 0 1.75 1.75h.75M9.75 2.25h.75a1.75 1.75 0 0 1 1.75 1.75v2.25A1.75 1.75 0 0 0 14 8a1.75 1.75 0 0 0-1.75 1.75V12a1.75 1.75 0 0 1-1.75 1.75h-.75",
 };
+// Two pages standing side by side.
+export const columnsTwo16: IconDrawing = {
+  box: 16,
+  line: "M2.75 1.75h2.5a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1ZM10.75 1.75h2.5a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1Z",
+};
 export const chevronsUpDown16: IconDrawing = {
   box: 16,
   line: "M4.75 6.25 8 3l3.25 3.25M4.75 9.75 8 13l3.25-3.25",

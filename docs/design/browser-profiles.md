@@ -469,8 +469,9 @@ thread made.
   profile (Project, Personal or named account). A capture of a Private page names none.
 
 The agent's activity on a profile page is visible: while the agent drives one,
-the Browser toolbar's status icon ("Agent active · Personal", as its name and tooltip) and the
-floating page preview both show the profile's name. The toolbar's profile
+the line under the Browser's toolbar ("The agent is using this page with the
+Personal profile"), or among several pages the tooltip and spoken name of that
+page's tab, and the floating page preview all show the profile's name. The toolbar's profile
 icon shows the page's profile at all times. The person can take the page
 from the agent with **Take over**
 ([Person and agent together](browser-agent-tool.md#person-and-agent-together));

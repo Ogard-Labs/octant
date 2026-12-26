@@ -1050,8 +1050,8 @@ spinner's arc, a power mark, a slash, a square and a dashed one, a tree, two
 chevrons apart, a pause in a circle, braces, an open and a new folder, a page
 of text, several pictures, a keyboard, a tablet, a picture in a picture, a truck, a saved
 file, a move cross, a quieter speaker, and the reply and history arrows turned
-the other way. A new one is a design decision, and the icon contract test names
-each one.
+the other way, and two columns for two pages side by side. A new one is a
+design decision, and the icon contract test names each one.
 
 **One glyph per meaning.** Each export of the module is a meaning, and no two
 exports register the same drawing, but for the globe:
@@ -2910,7 +2910,7 @@ icon and its matching Environment shortcut. Mono keeps both neutral. Tools and t
 Every tool's body stands on the panel's own ground in the wide panel and in the
 narrow sheet, light and dark: the Terminal's default theme takes its ground
 from the same token (colours chosen in Settings › Text still win), and the
-Browser's start page has no tile of its own; a canvas or a web page shown in a
+Browser's start page has no ground of its own; a canvas or a web page shown in a
 tool keeps its own document ground. A tool's empty-state actions (Check again,
 Run, New design and the like) are outline buttons, 32px tall with the
 sentence's 13px label, whichever layout of the empty state holds them. Why: Tests, Agents and the
@@ -4332,7 +4332,9 @@ Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from
 its tree in the editor, Review shows a small diff, and the Browser shows its
 chrome over the start page, with nothing from the web, and once more over one
-started page in the side panel, where its toolbar holds New page). The page scenes
+started page in the side panel, where its toolbar holds New page; its start page
+with recent pages, the agent on its only page and on one of four, and two pages
+side by side are scenes of their own). The page scenes
 (`pageScenes.tsx`) draw Linear and Issues on their one list, each with its
 first issue open in the reading column (a long title that wraps, the named
 filters, a description with a table or code, and comments), and the Git pane

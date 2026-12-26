@@ -1086,6 +1086,18 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   min-height: 100%;
 }
 
+/* Two of the Browser's pages: their one toolbar stands over them, and they
+   share the rest of the height. */
+.dock-tiles[data-pages="true"] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dock-tiles[data-pages="true"] > .dock-tiles__surface {
+  min-height: 0;
+  flex: 1 1 0;
+}
+
 /* Every tile is a child of this one element, placed by percentages from its
    shares, so no tool is ever moved to a new parent when its neighbours change.
    A single tool is a tile with no caption that fills it. */

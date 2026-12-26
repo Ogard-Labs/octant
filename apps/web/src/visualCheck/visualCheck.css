@@ -54,6 +54,12 @@ body,
   min-height: 0;
 }
 
+/* The whole side panel at the picture's own width. */
+.right-utility-dock.visual-check__dock {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+
 /* Three side panel tools beside each other, with the panel's own divider. */
 .visual-check__tools {
   display: grid;

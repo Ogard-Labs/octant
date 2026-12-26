@@ -1727,9 +1727,29 @@ match. The arrow keys, Home and End move between pages, with Delete,
 Backspace, Mod+W and a middle press closing one. Choosing the Browser's tab
 shows the page that was in front when it last was, and a new page opens after
 the last page, in front. The same row stands in the narrow sheet. The bottom
-panel holds one page and has no row. The panel never shows two pages side by
-side (a stored split of two pages shows the front page alone); reordering pages
-within the row is not built.
+panel holds one page and has no row. Reordering pages within the row is not
+built. While the agent uses a page, the agent's moving mark stands on that
+page's tab in the place of its icon, whichever page is in front, and **Take
+over** stands at the row's end while the page in front is the one it uses. A
+row narrower than 380px leaves Take over to the toolbar.
+
+**Two pages side by side.** With two or more pages, and where the window holds
+two sides, the toolbar has a button of two columns. It puts the next page of
+the row (the one before, from the last page) beside the page in front, and
+pressed again shows that page alone (maintainer decision, 2026-12-26; it
+replaces the rule that the panel never shows two pages). The two pages share
+one toolbar and one page row, which stand over both and speak for the page in
+front. A line in the accent goes round that page, and in the row it has the
+selected wash while the page beside it has a hairline round its tab and is
+described as shown beside this page. Clicking in either page, or choosing its
+tab, brings it to the front where it stands. Choosing a third page, or opening
+one, puts it in the place of the page in front, so there are never more than
+two. Closing one of the two shows the other alone. The line between them moves
+as the split's does, by drag and by arrow keys, and the panel asks for the same
+width as a split. The pair belongs to the Browser, not to the panel: while
+another tool is in front, or the Browser is one side of a split, the pair waits,
+and it comes back with the Browser. It is remembered with the thread's panel. A
+split of the panel itself still never holds two pages.
 
 **The split.** **Open to the side** shows that tab beside the tab in front, one
 on each side, and the panel splits in two; each side is a pane of its own, and
@@ -2176,13 +2196,19 @@ appears only with a page. Empty, its placeholder shortens to **Address** below
 it applies: **Stop recording** while the person records the page, a **status** icon (who may use the page, who holds it, how long it
 idles, or that the agent cannot use it, as its name and tooltip; a person's mark while a
 person holds or drives the page or the agent cannot use it, the agent's otherwise, and a
-spinner while the page loads or the agent drives it), **Take over** or **Hand back**, the
+spinner while the page loads), **Take over** or **Hand back**, the
 extensions button (when an extension is on in the page's profile), **New
 page** (a +, in the side panel while the Browser holds one started page and so
-draws no page row), and the
+draws no page row), the
 **profile** icon, a menu button named for the page's profile that also imports
 cookies into a stored profile and signs out of one (see
-[Cookie import](browser-profiles.md#cookie-import)). The status icon is not drawn at rest; the availability
+[Cookie import](browser-profiles.md#cookie-import)), and the button for **two
+pages side by side** (see **The Browser's pages**). While the agent uses the
+page the toolbar draws neither the status icon nor Take over: with one page open
+a line under it says "The agent is using this page", names the profile when it
+is not Private, and holds **Take over** in words; with several, the agent's mark
+stands on the page's own tab. Said in the toolbar as well, one fact stood in
+two places as two small icons. The status icon is not drawn at rest; the availability
 sentence is then part of the profile icon's tooltip. The last button is **More
 Browser actions**, which holds Screenshot, Record (Stop recording while the
 person records), Draw on page (only in a Work or Code
@@ -2198,15 +2224,16 @@ itself in the meta ink and extra-small size the dock's cards use, so a page's
 profile is named at rest as it is everywhere else; a bare eye-off glyph for
 Private said nothing until hovered (2026-12-18). The name shortens with an
 ellipsis before the address gives up width, and the icon and tooltip stay. No
-more than three icons trail the field besides New page and More. When there
+more than three icons trail the field besides the page buttons and More. When there
 would be more, or
 the address would otherwise be narrower than 120px, the left-most move into More
 (Stop recording first, then status as a non-interactive first line, then Take
-over, then the extensions, then New page as an item of the same name),
+over, then the extensions, then New page or the button for two pages as an item
+of the same name),
 each counted at its own width (the extensions button grows a count while the
 agent drives). New page takes its width and is not one of the three: it is the
 way to a second page while no row is drawn, so it never pushes another icon out
-by count. When only the profile is left and the floor still fails, the
+by count, and neither does the button for two pages, which takes its place. When only the profile is left and the floor still fails, the
 profile's choices, its cookie import and its sign-out move into More as well. Back, forward and
 reload always stay. The toolbar has 8px side insets and 8px between groups.
 Where the host refuses this window the thread's browser as a whole, the pane is the
@@ -2216,8 +2243,13 @@ toolbar: an address field over it invited an address that could go nowhere. A re
 about one page keeps the toolbar and says in a person's words whose page it is
 ("This page is open in another window.").
 With no page open the row is the history buttons, the
-empty field and the profile icon. The page below lists recent pages and running
-local servers when available. A server is named by what runs it and where
+empty field and the profile icon. The page below is a start page: a column of
+at most 720px, centred in the pane, with recent pages first and then running
+local servers when available, each a tile of the page's own icon on a square,
+its name and where it is. Tiles stand two or three beside each other in a wide
+panel and one below another in a narrow one, on the quiet surface fill, so the
+page is filled rather than a short list at the top of an empty pane (maintainer
+decision, 2026-12-26). A server is named by what runs it and where
 ("vite · web"), with its address under the name; named by its folder alone,
 three servers of one checkout all read "server". Where rows share the command
 and the folder, only the port tells them apart, so the port is the name ("Port
@@ -2225,9 +2257,8 @@ and the folder, only the port tells them apart, so the port is the name ("Port
 whole address in the row's tooltip: "bun · server on port 47861" over
 "127.0.0.1:47861" said the port twice and nothing else apart. The host gives
 the renderer a listener's process name, inferred framework, working folder,
-Project label and port, never its command line or script. Both lists draw a plain 16px
-mark, as the Pull requests list does, not a raised tile. Recent pages pair a title and address with the
-age at the trailing edge. With neither list the page centres **Start browser**.
+Project label and port, never its command line or script. Recent pages pair a
+title and address with the age at the trailing edge. With neither list the page centres **Start browser**.
 Pressed before an address is entered it puts the caret in the address field and
 opens nothing: an empty state's one action is never a dead, disabled button.
 The address and start action both name

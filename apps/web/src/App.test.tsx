@@ -639,6 +639,14 @@ function openIssueOnHome(url: string, init?: RequestInit): Response | undefined 
 
 const firstSendDisk = useFirstSendDisk(createdChatThreadId, workThreadId);
 
+/** What agents remember stands on a tab of its own on the Project's page. */
+async function openProjectMemory(
+  user: ReturnType<typeof userEvent.setup>,
+  overview: HTMLElement,
+): Promise<void> {
+  await user.click(await within(overview).findByRole("tab", { name: /^Memory/ }));
+}
+
 describe("App", () => {
   it("keeps thread-pane inputs stable when only its parent renders again", async () => {
     paneBoundary.observing = true;
@@ -1143,6 +1151,8 @@ describe("App", () => {
       // The planner's window puts its thread back; the composer's opens Home.
       if (source === "composer") await backFromLaunchHome(user);
       if (source === "planner") {
+        // The page opens on its threads and says a proposal waits.
+        await user.click(await screen.findByRole("button", { name: "Review" }, { timeout: 8000 }));
         await user.click(
           await screen.findByRole("button", { name: "Review and approve" }, { timeout: 8000 }),
         );
@@ -5881,6 +5891,7 @@ describe("App", () => {
     await openSidebarProject(user, "Octant");
     const overview = (await screen.findByDisplayValue("Octant")).closest(".project-overview");
     if (!(overview instanceof HTMLElement)) throw new Error("Expected Octant Overview.");
+    await openProjectMemory(user, overview);
     expect(await within(overview).findByText("Keep this Project's memory visible.")).toBeVisible();
     expect(document.querySelector("#environment-hub, #context-sidebar")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Project memory" })).not.toBeInTheDocument();
@@ -5980,6 +5991,7 @@ describe("App", () => {
   });
 
   it("opens memory for the invoking Chat Project instead of the globally active split", async () => {
+    const user = userEvent.setup();
     const betaMemory = deferred<Awaited<ReturnType<ProjectClient["memory"]>>>();
     const firstChatProject = {
       id: projectId,
@@ -6077,11 +6089,13 @@ describe("App", () => {
     const alphaOverview = await screen.findByDisplayValue("Project Alpha");
     const alphaProject = alphaOverview.closest(".project-overview");
     if (!(alphaProject instanceof HTMLElement)) throw new Error("Expected Project Alpha overview.");
+    await openProjectMemory(user, alphaProject);
     const alphaMemory = await within(alphaProject).findByRole("region", { name: "Project memory" });
     expect(await within(alphaMemory).findByText("Memory 1")).toBeVisible();
 
     const betaOverview = screen.getByDisplayValue("Project Beta").closest(".project-overview");
     if (!(betaOverview instanceof HTMLElement)) throw new Error("Expected Project Beta overview.");
+    await openProjectMemory(user, betaOverview);
     const betaMemoryRegion = within(betaOverview).getByRole("region", { name: "Project memory" });
     expect(within(betaMemoryRegion).queryByText("Memory 1")).not.toBeInTheDocument();
     expect(within(betaMemoryRegion).getByRole("button", { name: "Add memory" })).toBeDisabled();
@@ -6174,13 +6188,15 @@ describe("App", () => {
     const alphaOverview = await screen.findByDisplayValue("Project Alpha");
     const alphaProject = alphaOverview.closest(".project-overview");
     if (!(alphaProject instanceof HTMLElement)) throw new Error("Expected Project Alpha overview.");
-    expect(within(alphaProject).getByRole("button", { name: "Manage Memory" })).toBeVisible();
+    await openProjectMemory(user, alphaProject);
+    expect(within(alphaProject).getByRole("region", { name: "Project memory" })).toBeVisible();
 
     await user.click(screen.getByDisplayValue("Project Beta"));
     const betaOverview = screen.getByDisplayValue("Project Beta").closest(".project-overview");
     if (!(betaOverview instanceof HTMLElement)) throw new Error("Expected Project Beta overview.");
     expect(within(betaOverview).queryByText("Project Alpha")).not.toBeInTheDocument();
-    expect(within(betaOverview).getByRole("button", { name: "Manage Memory" })).toBeVisible();
+    await openProjectMemory(user, betaOverview);
+    expect(within(betaOverview).getByRole("region", { name: "Project memory" })).toBeVisible();
     await waitFor(() => expect(projectApi.memory).toHaveBeenCalledWith(otherProjectId));
   });
 
@@ -6276,6 +6292,7 @@ describe("App", () => {
     const alphaOverview = await screen.findByDisplayValue("Project Alpha");
     const alphaProject = alphaOverview.closest(".project-overview");
     if (!(alphaProject instanceof HTMLElement)) throw new Error("Expected Project Alpha overview.");
+    await openProjectMemory(user, alphaProject);
     const alphaMemory = await within(alphaProject).findByRole("region", { name: "Project memory" });
     await within(alphaMemory).findByText("Alpha remembers the roadmap.");
 

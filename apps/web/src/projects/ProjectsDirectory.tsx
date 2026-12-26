@@ -221,7 +221,7 @@ function ProjectCard(props: {
                 {work.threads === 0
                   ? "No threads yet"
                   : `${String(work.threads)} ${work.threads === 1 ? "thread" : "threads"}`}
-              </span>
+              </span>{" "}
               {work.lastActiveAt === undefined ? null : (
                 <time
                   className="project-card__age"

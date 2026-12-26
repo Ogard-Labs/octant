@@ -4646,6 +4646,44 @@ describe("BrowserSurfaceHost", () => {
     );
     expect(created.webContents.debugger.detach).toHaveBeenCalledOnce();
   });
+  it("says which page holds the keyboard, so the window can bring a clicked page to the front", async () => {
+    const created = view();
+    const host = createBrowserSurfaceHost({ createView: () => created });
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["https://example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 4,
+        sessionTimeoutMs: 300_000,
+      },
+    });
+    const window = {
+      contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
+      isDestroyed: () => false,
+      webContents: { send: vi.fn() },
+    };
+    host.attach(contextId, { windowId: "window-a", threadId }, window, {
+      x: 10,
+      y: 20,
+      width: 640,
+      height: 480,
+    });
+    const listener = (event: string) =>
+      vi.mocked(created.webContents.on).mock.calls.find(([name]) => name === event)?.[1];
+    const last = () => vi.mocked(window.webContents.send).mock.lastCall?.[1];
+
+    listener("focus")?.();
+    expect(last()).toMatchObject({ contextId, focused: true });
+    listener("blur")?.();
+    expect(last()).toMatchObject({ contextId });
+    expect(last()).not.toHaveProperty("focused");
+    // The second click says so again, though nothing else about the page changed.
+    listener("focus")?.();
+    expect(last()).toMatchObject({ contextId, focused: true });
+  });
   it("lets the person reach a new origin without handing the agent that page", async () => {
     // Browsing is the person's own action, so a link they follow may leave the
     // origins approval granted. What must not follow is the agent inheriting

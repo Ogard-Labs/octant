@@ -23,6 +23,7 @@ const ICON_SCALE = new Set([12, 16, 24]);
 
 /** The files that may ask for an icon at 24, and why. No control draws it. */
 const AT_24: ReadonlyMap<string, string> = new Map([
+  ["activeWork/ActiveWorkDigest.tsx", "an empty state's mark"],
   ["activeWork/ActiveWorkView.tsx", "an empty state's mark"],
   ["agents/AgentsCenter.tsx", "an empty state's mark"],
   ["artifacts/ArtifactLibraryView.tsx", "an empty state's mark"],
@@ -87,6 +88,7 @@ const OWN_DRAWINGS = [
   "chevronsUpDown16",
   "circlePause12",
   "circlePause16",
+  "columnsTwo16",
   "compass16",
   "fileText16",
   "folderOpen16",

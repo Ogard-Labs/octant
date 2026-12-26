@@ -1059,6 +1059,7 @@ function ShellWindowScene(props: {
                     onMoveTab: noop,
                     onShowBeside: noop,
                     onShowAlone: noop,
+                    onPagesSideBySide: noop,
                     onResizeSplit: noop,
                     resolveSurface: resolveTool,
                     add: {

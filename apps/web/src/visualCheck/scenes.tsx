@@ -22,6 +22,7 @@ import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
 import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
 import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
+import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
 import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
@@ -1670,6 +1671,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...DAY_PAGE_RENDERERS,
   ...THREAD_TOOL_RENDERERS,
   ...AGENT_TOOL_RENDERERS,
+  ...BROWSER_PANEL_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,
   ...CANVAS_DECK_RENDERERS,
   ...CANVAS_MAKING_RENDERERS,

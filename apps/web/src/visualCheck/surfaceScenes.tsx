@@ -2223,7 +2223,9 @@ function GitlabMergeTrainScene() {
 function BrowserScene() {
   return (
     <ToolPane label="Browser">
-      <BrowserWorkspace client={browserClient()} tab={BROWSER_TAB} />
+      <div className="right-utility-dock__tool">
+        <BrowserWorkspace client={browserClient()} tab={BROWSER_TAB} />
+      </div>
     </ToolPane>
   );
 }
@@ -2257,6 +2259,7 @@ const ONE_BROWSER_PAGE: BrowserPages = {
   onNew: noop,
   keyboardInRow: { current: false },
   keyboardInAddress: { current: false },
+  keyboardInSideBySide: { current: false },
 };
 
 function BrowserNewPageScene() {

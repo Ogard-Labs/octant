@@ -731,6 +731,8 @@ interface OwnedSurface {
    */
   humanInputTail: Promise<void>;
   control: BrowserSurfaceState["control"];
+  /** The page holding the person's keyboard, if one of this context's does. */
+  focusedContents?: object | undefined;
   /**
    * True while a navigation the person started from the address bar loads.
    * What it may download and what its answer may report follow this; which
@@ -2383,6 +2385,14 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     });
     view.webContents.on("focus", () => {
       owned.control = "user";
+      owned.focusedContents = view.webContents;
+      publish(contextId, owned);
+    });
+    view.webContents.on("blur", () => {
+      // Another page of this context can take the keyboard before this one
+      // reports that it lost it.
+      if (owned.focusedContents !== view.webContents) return;
+      owned.focusedContents = undefined;
       publish(contextId, owned);
     });
     // Everything that reaches these handlers is the person's: the agent drives
@@ -5540,6 +5550,7 @@ function readState(contextId: string, owned: OwnedSurface): BrowserSurfaceState 
     canGoBack: contents.navigationHistory.canGoBack(),
     canGoForward: contents.navigationHistory.canGoForward(),
     control: owned.control,
+    ...(owned.focusedContents === contents ? { focused: true } : {}),
     tabs: owned.tabs.map((tab) => ({
       tabId: tab.tabId,
       url: tab.view.webContents.getURL().slice(0, 4_096),

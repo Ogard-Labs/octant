@@ -183,6 +183,7 @@ function DocumentDock(props: { readonly files: (openDocument: () => void) => Rea
         onMoveTab: vi.fn(),
         onShowBeside: vi.fn(),
         onShowAlone: vi.fn(),
+        onPagesSideBySide: vi.fn(),
         onResizeSplit: vi.fn(),
         add: { tools: [], onChoose: vi.fn() },
       }}

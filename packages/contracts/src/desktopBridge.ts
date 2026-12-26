@@ -427,6 +427,11 @@ export interface BrowserSurfaceState {
   readonly canGoForward: boolean;
   readonly control: "idle" | "user" | "agent";
   /**
+   * The person's keyboard is in the page. With two pages side by side the
+   * window learns from it which one was clicked; older hosts report nothing.
+   */
+  readonly focused?: boolean;
+  /**
    * Every page open in this context. Older hosts report no tabs at all, so a
    * rail reads an absent list as the one page it already shows.
    */

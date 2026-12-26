@@ -676,7 +676,10 @@ import {
   resizeUtilityTabSplit,
   retainAvailableUtilityTabs,
   selectUtilityTabState,
+  shownPagePair,
   shownUtilityTabIds,
+  showPageAlone,
+  showPagesSideBySide,
   showUtilityTabAlone,
   showUtilityTabBeside,
   threadUtilityDockState,
@@ -5454,7 +5457,10 @@ function LaunchedShell(
       (tab) =>
         dockShownTabIds.includes(tab.id) && resolveDockSurface(tab.surface).kind === "surface",
     );
-    const dockTileColumns = isNarrow || displayedDockState.split === undefined ? 1 : 2;
+    const dockTileColumns =
+      isNarrow || (displayedDockState.split ?? shownPagePair(displayedDockState)) === undefined
+        ? 1
+        : 2;
     const bottomPanelSurfaceIds = new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface));
     const launchableDockSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
       (surface) =>
@@ -6737,12 +6743,14 @@ function LaunchedShell(
     }
   }
   /**
-   * A split asks for width the way a Browser or Terminal does: it clears the
-   * person's own sizing so the panel widens, and a drag afterwards holds as
-   * before.
+   * A split asks for width the way a Browser or Terminal does, and so do two
+   * of the Browser's pages: it clears the person's own sizing so the panel
+   * widens, and a drag afterwards holds as before.
    */
   function widenDockForSplit(next: ThreadUtilityDockState) {
-    if (next.split !== undefined && displayedDockState.split === undefined) {
+    const two = (state: ThreadUtilityDockState) =>
+      (state.split ?? shownPagePair(state)) !== undefined;
+    if (two(next) && !two(displayedDockState)) {
       setDockWidthChosen(false);
     }
   }
@@ -6759,6 +6767,12 @@ function LaunchedShell(
   function showDockTabAlone(tabId: string) {
     noteTerminalShown(tabId);
     changeDockTiles((state) => showUtilityTabAlone(state, tabId));
+  }
+  function showDockPagesSideBySide(besideId: string | undefined) {
+    const change = (state: ThreadUtilityDockState) =>
+      besideId === undefined ? showPageAlone(state) : showPagesSideBySide(state, besideId);
+    widenDockForSplit(change(displayedDockState));
+    changeDockTiles(change);
   }
   function moveDockTab(tabId: string, neighbourId: string, after: boolean) {
     changeDockTiles((state) => moveBarEntry(state, tabId, neighbourId, after));
@@ -8441,6 +8455,7 @@ function LaunchedShell(
       selectCodeThread,
       selectDockTab,
       moveDockTab,
+      showDockPagesSideBySide,
       showDockTabAlone,
       showDockTabBeside,
       resizeDockSplit,

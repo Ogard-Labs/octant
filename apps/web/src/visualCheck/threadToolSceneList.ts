@@ -15,4 +15,10 @@ export const THREAD_TOOL_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "tools-vitals", waitFor: ".vitals__chart" },
   // The agents a thread started, what it asked and was answered, and what it made.
   { id: "tools-agents", waitFor: ".agent-list-row" },
+  // The Browser: its start page, an agent on the only page and on one of four,
+  // and two pages side by side under one toolbar.
+  { id: "browser-start", waitFor: ".browser-workspace__server-row" },
+  { id: "browser-agent-page", waitFor: ".browser-workspace__agent-line" },
+  { id: "browser-agent-pages", waitFor: ".browser-page-row .browser-workspace__take-over" },
+  { id: "browser-side-by-side", waitFor: '.browser-page-row [data-beside="true"]' },
 ];

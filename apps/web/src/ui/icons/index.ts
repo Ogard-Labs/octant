@@ -197,6 +197,7 @@ import {
   bot24,
   braces16,
   chevronsUpDown16,
+  columnsTwo16,
   circlePause12,
   circlePause16,
   compass16,
@@ -314,6 +315,7 @@ export const CloudOff = /* @__PURE__ */ makeIcon("cloud-off", { 16: cloudOffline
 export const Code = /* @__PURE__ */ makeIcon("code", { 16: code16 });
 export const CodeJs = /* @__PURE__ */ makeIcon("code-js", { 16: codeSquare16 });
 export const CodeTs = /* @__PURE__ */ makeIcon("code-ts", { 16: fileCode16 });
+export const ColumnsTwo = /* @__PURE__ */ makeIcon("columns-two", { 16: columnsTwo16 });
 export const Compass = /* @__PURE__ */ makeIcon("compass", { 16: compass16 });
 export const Copy = /* @__PURE__ */ makeIcon("copy", { 16: copy16 });
 export const CornerUpLeft = /* @__PURE__ */ makeIcon("corner-up-left", { 16: reply16 });

@@ -20,6 +20,9 @@ import {
   openUtilityTabState,
   resizeUtilityTabSplit,
   selectUtilityTabState,
+  showPageAlone,
+  showPagesSideBySide,
+  shownPagePair,
   showUtilityTabAlone,
   showUtilityTabBeside,
   type ThreadUtilityDockState,
@@ -156,6 +159,7 @@ function SidePanel(props: {
         tabs={tabs}
         panel={{
           ...(state.split === undefined ? {} : { split: state.split }),
+          ...(shownPagePair(state) === undefined ? {} : { pagePair: shownPagePair(state)! }),
           ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
           narrow: props.narrow ?? false,
           resolveSurface:
@@ -164,6 +168,10 @@ function SidePanel(props: {
             setState((current) => moveBarEntry(current, id, neighbourId, after)),
           onShowBeside: (id) => setState((current) => showUtilityTabBeside(current, id)),
           onShowAlone: (id) => setState((current) => showUtilityTabAlone(current, id)),
+          onPagesSideBySide: (id) =>
+            setState((current) =>
+              id === undefined ? showPageAlone(current) : showPagesSideBySide(current, id),
+            ),
           onResizeSplit: (share) => setState((current) => resizeUtilityTabSplit(current, share)),
           ...(props.bottom === undefined
             ? {}
