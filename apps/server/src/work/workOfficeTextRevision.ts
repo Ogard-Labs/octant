@@ -287,15 +287,21 @@ export function reviseWord(file: OfficePackage, content: string): void {
   file.edit(path, edits);
 }
 
+// A malformed identity must never alias a different shape on a conflict read.
+function presentationId(value: string): number {
+  requireOffice(/^\d+$/.test(value));
+  const id = Number(value);
+  requireOffice(id <= 0xffffffff);
+  return id;
+}
+
 export function slideShapeTree(slide: OfficeNode): OfficeNode {
   requireOfficeParents(slide, { "p:cSld": slide.name, "p:spTree": "p:cSld" });
   const tree = officeChild(officeChild(slide, "p:cSld"), "p:spTree");
   const shapeIds = new Set<number>();
   for (const node of officeDescendants(tree, "p:cNvPr")) {
-    const shapeId = Number(officeAttribute(node, "id"));
-    requireOffice(
-      Number.isInteger(shapeId) && shapeId >= 0 && shapeId <= 0xffffffff && !shapeIds.has(shapeId),
-    );
+    const shapeId = presentationId(officeAttribute(node, "id"));
+    requireOffice(!shapeIds.has(shapeId));
     shapeIds.add(shapeId);
   }
   return tree;
@@ -323,6 +329,7 @@ function plainBoxProperties(node: OfficeNode): boolean {
     case "p:sp":
     case "a:custGeom":
     case "a:prstTxWarp":
+    case "a:flatTx":
     case "a:scene3d":
     case "a:sp3d":
     case "a:hlinkClick":
@@ -331,6 +338,9 @@ function plainBoxProperties(node: OfficeNode): boolean {
     case "a:br":
     case "a:fld":
       return false;
+    case "a:bodyPr":
+      if (!["0", "false"].includes(node.attributes.get("fromWordArt") ?? "0")) return false;
+      break;
     case "a:prstGeom":
       if (node.attributes.get("prst") !== "rect") return false;
       break;
@@ -381,10 +391,8 @@ function* presentationSlides(
   const ids = new Set<number>();
   const paths = new Set<string>();
   for (const item of ordered) {
-    const id = Number(officeAttribute(item, "id"));
-    requireOffice(
-      item.name === "p:sldId" && Number.isInteger(id) && id >= 256 && id < 2 ** 31 && !ids.has(id),
-    );
+    const id = presentationId(officeAttribute(item, "id"));
+    requireOffice(item.name === "p:sldId" && id >= 256 && id < 2 ** 31 && !ids.has(id));
     ids.add(id);
     const name = file.target(path, officeAttribute(item, "r:id"), "slide");
     requireOffice(!paths.has(name));
@@ -407,7 +415,7 @@ function slideFields(
   const characterTargets = new Set<number>();
   for (const target of officeDescendants(slide, "p:spTgt")) {
     if (!officeDescendants(target, "p:charRg").next().done)
-      characterTargets.add(Number(officeAttribute(target, "spid")));
+      characterTargets.add(presentationId(officeAttribute(target, "spid")));
   }
   const fields: SlideField[] = [];
   let title: SlideField | undefined;
@@ -435,7 +443,7 @@ function slideFields(
     if (officeDescendants(shape, "p:txBody").next().done) continue;
     const body = officeChild(shape, "p:txBody");
     const identity = officeChild(nonVisual, "p:cNvPr");
-    const shapeId = Number(officeAttribute(identity, "id"));
+    const shapeId = presentationId(officeAttribute(identity, "id"));
     const editable =
       standalone.has(shape) &&
       !characterTargets.has(shapeId) &&

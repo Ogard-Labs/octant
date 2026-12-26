@@ -1574,6 +1574,8 @@ it.each([
   ["a line break", '<a:pPr algn="ctr"/>', "<a:br/>"],
   ["an encoded break", ">Reve<", ">Rev&#10;e<"],
   ["WordArt", "<a:spAutoFit/>", '<a:prstTxWarp prst="textArchUp"><a:avLst/></a:prstTxWarp>'],
+  ["imported WordArt", 'wrap="none"', 'wrap="none" fromWordArt="1"'],
+  ["flat 3D text", "<a:spAutoFit/>", '<a:flatTx z="0"/>'],
   ["an extension", '<a:latin typeface="Georgia"/>', "<a:extLst/>"],
   [
     "an animation range",
@@ -1606,6 +1608,23 @@ it.each([
   ).toBe("saved");
   substitute(parts, boxSlide, "<a:t>Revenue</a:t>", "<a:t>Sales</a:t>");
   expect(readWorkZip(readFileSync(path))).toEqual(readWorkZip(packageBytes(parts)));
+});
+
+it.each([
+  [boxSlide, 'id="7"', 'id="0x7"'],
+  [boxSlide, 'id="7"', 'id="7e0"'],
+  ["ppt/presentation.xml", 'id="257"', 'id="257.0"'],
+  [
+    boxSlide,
+    "</p:sld>",
+    '<p:timing><p:spTgt spid="7e0"><p:txEl><p:charRg st="1" end="3"/></p:txEl></p:spTgt></p:timing></p:sld>',
+  ],
+])("refuses ambiguous PowerPoint IDs in %s (%s to %s)", async (part, from, to) => {
+  const parts = textBoxParts();
+  substitute(parts, part, from, to);
+  const { send, bytes, path } = file("pptx", parts);
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
 });
 
 it("keeps text box edits within a single unambiguous run style", async () => {
