@@ -5,6 +5,7 @@
 // a request two parsers could read differently never gets further.
 
 import type { RemoteServerRelayHeader } from "@octant/domain";
+import { latin1Bytes, latin1Text } from "./latin1";
 
 /** One connection to the loopback port, as the platform's module gives it. */
 export interface LoopbackSocket {
@@ -47,7 +48,6 @@ const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 // eslint-disable-next-line no-control-regex
 const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
 const TARGET = /^\/[\x21-\x7e]*$/;
-const LATIN1 = new TextDecoder("latin1");
 
 /** One value a header may have; undefined when it is absent, or named more than once. */
 export function onlyHeader(head: LoopbackRequestHead, name: string): string | undefined {
@@ -98,7 +98,7 @@ export class LoopbackRequestReader {
       if (!(await this.#more())) return { status: "gone" };
     }
     if (end > LOOPBACK_MAX_HEAD_BYTES) return { status: "refused", code: 431 };
-    const text = LATIN1.decode(this.#take(end));
+    const text = latin1Text(this.#take(end));
     this.#take(4);
     return readHead(text);
   }
@@ -155,7 +155,7 @@ export class LoopbackRequestReader {
     for (;;) {
       for (let at = 0; at + 1 < this.#held.byteLength; at += 1) {
         if (this.#held[at] !== 13 || this.#held[at + 1] !== 10) continue;
-        const line = LATIN1.decode(this.#take(at));
+        const line = latin1Text(this.#take(at));
         this.#take(2);
         return line;
       }
@@ -178,12 +178,6 @@ export function loopbackResponseHead(
     lines.push(`${name}: ${value}`);
   }
   return latin1Bytes(`${lines.join("\r\n")}\r\n\r\n`);
-}
-
-export function latin1Bytes(text: string): Uint8Array {
-  const bytes = new Uint8Array(text.length);
-  for (let at = 0; at < text.length; at += 1) bytes[at] = text.charCodeAt(at) & 0xff;
-  return bytes;
 }
 
 /** Only the ones a forwarder writes itself or a page commonly gets; a browser reads none of them. */
@@ -229,7 +223,7 @@ function readHead(text: string): LoopbackHeadRead {
   for (const line of lines) {
     const colon = line.indexOf(":");
     const name = line.slice(0, Math.max(0, colon));
-    const value = line.slice(colon + 1).replace(/^[\t ]+|[\t ]+$/g, "");
+    const value = trimBlanks(line.slice(colon + 1));
     // A folded line starts with a space, so its name is no token.
     if (colon <= 0 || !TOKEN.test(name) || !HEADER_VALUE.test(value)) {
       return { status: "refused", code: 400 };
@@ -241,6 +235,17 @@ function readHead(text: string): LoopbackHeadRead {
   if (bodyPlan(head).kind === "invalid") return { status: "refused", code: 400 };
   return { status: "read", head };
 }
+
+/** Steps in from each end: a pattern would take minutes over a long run of blanks. */
+function trimBlanks(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && isBlank(text.charCodeAt(start))) start += 1;
+  while (end > start && isBlank(text.charCodeAt(end - 1))) end -= 1;
+  return text.slice(start, end);
+}
+
+const isBlank = (code: number): boolean => code === 9 || code === 32;
 
 type BodyPlan =
   | { readonly kind: "length"; readonly bytes: number }

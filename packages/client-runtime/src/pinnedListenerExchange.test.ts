@@ -118,6 +118,21 @@ describe("a listener fetch over the phone's pinned exchange", () => {
     expect(host.port.resolve).not.toHaveBeenCalled();
   });
 
+  it("carries a header's bytes both ways unchanged, and a wider character as UTF-8", async () => {
+    const response = reply(
+      "HTTP/1.1 200 OK\r\nX-Bytes: \u0085\u009b\u00f8\r\nContent-Length: 0\r\n\r\n",
+    );
+    const host = listener({ served: PIN, response });
+    const fetch = createExchangeListenerFetch({ origin: ORIGIN, trust: PINNED, port: host.port });
+    // `Århus` in UTF-8, one character a byte, as a page's cookie arrives.
+    const cookie = Buffer.from("city=Århus").toString("latin1");
+    const answer = await fetch(`${ORIGIN}/sø?q=日`, { headers: { cookie } });
+    expect(answer.headers.get("x-bytes")).toBe("\u0085\u009b\u00f8");
+    const sent = Buffer.from(host.sent[0]?.request ?? []).toString("utf8");
+    expect(sent).toContain("GET /s%C3%B8?q=%E6%97%A5 HTTP/1.1\r\n");
+    expect(sent).toContain("cookie: city=Århus\r\n");
+  });
+
   it("never asks the exchange to reach an origin with no pin, and never uses the platform fetch", async () => {
     const host = listener({ served: PIN });
     const platformFetch = vi.spyOn(globalThis, "fetch");

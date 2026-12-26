@@ -116,10 +116,15 @@ describe("opening a paired computer's site on the phone", () => {
       }),
     );
     expect(seams.stop).not.toHaveBeenCalled();
+    // What a page left when the platform ended the app goes before the next one opens.
+    expect(forgetPages).toHaveBeenCalledTimes(1);
+    expect(forgetPages.mock.invocationCallOrder[0]).toBeLessThan(
+      seams.openForwarder.mock.invocationCallOrder[0] ?? 0,
+    );
     opening.site.close();
     expect(seams.stop).toHaveBeenCalledTimes(1);
     expect(seams.forget).toHaveBeenCalledTimes(1);
-    expect(forgetPages).toHaveBeenCalledTimes(1);
+    expect(forgetPages).toHaveBeenCalledTimes(2);
   });
 
   it("sends the page's requests to the address that made its session, under the pairing's pin", async () => {

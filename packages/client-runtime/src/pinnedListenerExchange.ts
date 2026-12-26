@@ -22,6 +22,7 @@ import {
 import { RELAYED_PACKING_HEADER, RELAYED_PACKING_MAX_BYTES } from "@octant/contracts";
 import { LISTENER_KEY_TRANSITION_HEADER } from "@octant/domain";
 import { gunzip } from "./gunzip";
+import { latin1Bytes, latin1Text } from "./latin1";
 import type { KeepableConnection, KeptListenerConnections } from "./keptListenerConnections";
 import { listenerTrustAfterResponse } from "./listenerKeyTransition";
 
@@ -229,7 +230,11 @@ export function createExchangeListenerFetch(options: {
     if (url !== options.origin && !url.startsWith(`${options.origin}/`)) {
       throw new TypeError("A listener fetch reaches only the origin it was made for.");
     }
-    const target = url.slice(options.origin.length).replace(/#.*$/, "");
+    const target = url
+      .slice(options.origin.length)
+      .replace(/#.*$/, "")
+      // As the platform's own fetch writes an address it was given as text.
+      .replace(/[^\u0000-\u007f]+/g, encodeURIComponent);
     const path = target === "" ? "/" : target;
     const fromRequest = typeof input === "object" && !(input instanceof URL) ? input : undefined;
     const signal = init?.signal ?? fromRequest?.signal ?? undefined;
@@ -263,7 +268,7 @@ export function createExchangeListenerFetch(options: {
     if (body !== undefined || method === "POST" || method === "PUT" || method === "PATCH") {
       lines.push(`Content-Length: ${body?.byteLength ?? 0}`);
     }
-    const head = encoder.encode(`${lines.join("\r\n")}\r\n\r\n`);
+    const head = headBytes(lines);
     const request = new Uint8Array(head.byteLength + (body?.byteLength ?? 0));
     request.set(head, 0);
     if (body !== undefined) request.set(body, head.byteLength);
@@ -485,7 +490,7 @@ export function createExchangeListenerUpgrade(options: {
       port,
       serverName: undefined,
       pins,
-      request: new TextEncoder().encode(`${lines.join("\r\n")}\r\n\r\n`),
+      request: headBytes(lines),
       signal,
     });
     if (opening.status === "failed") {
@@ -599,8 +604,19 @@ async function requestBody(
   throw new TypeError("A listener fetch sends only a text or byte body.");
 }
 
+/**
+ * A request's head as it goes out. A value is one byte a character, so what a
+ * page sent passes on unchanged. One holding a wider character, such as a file
+ * name, goes as UTF-8, where no byte can end its line.
+ */
+function headBytes(lines: ReadonlyArray<string>): Uint8Array<ArrayBuffer> {
+  const sent = lines.map((line) =>
+    /[^\u0000-\u00ff]/.test(line) ? latin1Text(new TextEncoder().encode(line)) : line,
+  );
+  return latin1Bytes(`${sent.join("\r\n")}\r\n\r\n`);
+}
+
 const UTF8_DECODER = new TextDecoder();
-const LATIN1_DECODER = new TextDecoder("latin1");
 
 /** An opened exchange: its bytes, buffered only as far as framing needs, and what it may carry next. */
 export class ListenerConnection implements KeepableConnection {
@@ -849,7 +865,7 @@ interface HttpHead {
 }
 
 async function readHttpHead(reply: ListenerConnection): Promise<HttpHead> {
-  const head = latin1(await reply.until([13, 10, 13, 10], MAX_HEAD_BYTES));
+  const head = latin1Text(await reply.until([13, 10, 13, 10], MAX_HEAD_BYTES));
   const [statusLine = "", ...headerLines] = head.split("\r\n");
   const status = /^HTTP\/1\.[01] ([1-5][0-9]{2})(?: .*)?$/.exec(statusLine);
   if (status === null) throw unreadable();
@@ -903,7 +919,7 @@ function answeredResponse(
           if (chunked) {
             if (chunksDone) return finish(controller);
             if (remaining === 0) {
-              const sizeLine = latin1(await reply.until([13, 10], 1024));
+              const sizeLine = latin1Text(await reply.until([13, 10], 1024));
               const size = /^([0-9A-Fa-f]{1,8})(?:;.*)?$/.exec(sizeLine)?.[1];
               if (size === undefined) throw unreadable();
               remaining = Number.parseInt(size, 16);
@@ -1123,11 +1139,6 @@ export function listenerHeaderLines(response: Response): ReadonlyArray<ListenerH
   });
   for (const cookie of response.headers.getSetCookie?.() ?? []) lines.push(["set-cookie", cookie]);
   return lines;
-}
-
-/** Header and chunk-size text, one byte per character. */
-function latin1(bytes: Uint8Array): string {
-  return LATIN1_DECODER.decode(bytes);
 }
 
 function unreadable(): TypeError {

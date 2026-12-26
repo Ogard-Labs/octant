@@ -23,8 +23,8 @@ import {
   remoteServerPageUpstreamHeaders,
   type RemoteServerRelayHeader,
 } from "@octant/domain";
+import { latin1Bytes } from "./latin1";
 import {
-  latin1Bytes,
   loopbackResponseHead,
   LoopbackRequestReader,
   onlyHeader,

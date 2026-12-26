@@ -279,9 +279,14 @@
       or its computer goes away, the app vault locks, Octant leaves the front
       of the phone, or the host ends the grant or the session. The person then
       reads why, with **Open again** where the panes are still there.
-    - **The page is untrusted.** It has no bridge to the app, no file access
-      and a store that keeps nothing between openings (on Android, where web
-      views share one store, it is cleared when the page closes). The view
+    - **The page is untrusted.** It has no bridge to the app, no way into the
+      phone's files and a store that keeps nothing between openings (on
+      Android, where web views share one store, it is cleared when the page
+      closes and again before the next one opens, since the system may end the
+      app in between). It gets a file only when the person picks one in the
+      system's own chooser. That works on iPhone and iPad. On Android the
+      chooser is another app, so Octant leaves the front and the page closes.
+      The view
       denies camera, microphone and place, and because Android would lend a
       page the app's own permission, the forwarder also replaces the page's
       `Permissions-Policy` with one that denies them. A service worker is

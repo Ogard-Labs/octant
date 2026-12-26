@@ -139,6 +139,8 @@ export async function openSite(input: OpenSiteInput): Promise<SiteOpening> {
     },
   });
   if (transport.status === "unavailable") return refused(SITES_COPY.needsNewApp);
+  // A page the platform ended with the app open never got to forget itself.
+  ports.forgetPages();
   const { grant } = opening;
   const forwarder = await openMobileSiteForwarder({
     grant: { grantId: String(grant.grantId), port: grant.port },

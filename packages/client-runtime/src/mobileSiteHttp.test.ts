@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { latin1Bytes } from "./latin1";
 import {
-  latin1Bytes,
   LOOPBACK_MAX_HEAD_BYTES,
   loopbackResponseHead,
   LoopbackRequestReader,
@@ -55,6 +55,38 @@ describe("the phone's loopback request reader", () => {
     ["a lower-case method", "get / HTTP/1.1\r\nHost: a\r\n\r\n"],
   ])("refuses %s", async (_what, request) => {
     await expect(headOf(request)).resolves.toEqual({ status: "refused", code: 400 });
+  });
+
+  it("reads a long run of blanks inside a value at once", async () => {
+    const value = `a${" ".repeat(60_000)}b`;
+    const started = performance.now();
+    await expect(
+      headOf(`GET / HTTP/1.1\r\nHost: a\r\nX: \t ${value} \t\r\n\r\n`),
+    ).resolves.toMatchObject({
+      status: "read",
+      head: {
+        headers: [
+          ["host", "a"],
+          ["x", value],
+        ],
+      },
+    });
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("keeps every byte of a value from 0x80 up as it came", async () => {
+    const high = Array.from({ length: 128 }, (_, at) => String.fromCharCode(0x80 + at)).join("");
+    await expect(
+      headOf(`GET / HTTP/1.1\r\nHost: a\r\nCookie: ${high}\r\n\r\n`),
+    ).resolves.toMatchObject({
+      status: "read",
+      head: {
+        headers: [
+          ["host", "a"],
+          ["cookie", high],
+        ],
+      },
+    });
   });
 
   it("refuses another version, and a head larger than it holds", async () => {
