@@ -357,6 +357,21 @@ function workbookEditor(mode: "work" | "code", display: string | number = 4) {
   return { ...fixture(manifest, chunks), request: { target: manifest.target, workbookCell } };
 }
 
+inBothModes("%s offers Edit only after a range collapses to one input", async (mode) => {
+  const { user, text } = workbookEditor(mode);
+  await user.click(await screen.findByRole("gridcell", { name: "Total" }));
+  await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+  expect(button("Quote A1:B1")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
+  expect(text).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("gridcell", { name: "4" }));
+  expect(button("Edit B1")).toBeVisible();
+  await user.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+  await user.click(screen.getByRole("tab", { name: "Fees & tax" }));
+  expect(button("Edit A1")).toBeVisible();
+  expect(screen.getByRole("gridcell", { selected: true })).toHaveTextContent("Total");
+});
+
 inBothModes(
   "%s edits the stored decimal and keeps the selected sheet and cell through save and refresh",
   async (mode) => {

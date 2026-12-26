@@ -2024,12 +2024,13 @@ person has not changed focus or selection in the meantime.
 An access refusal clears both views.
 
 In Document beside an editable local Work or Code thread, **Quote** copies
-one nonempty paragraph, cell, slide body or page of extracted PDF text to
-that thread's current draft. Include the target ID, content digest and
+one nonempty paragraph, cell, worksheet range, slide body or page of extracted
+PDF text to that thread's current draft. Include the target ID, content digest and
 location in the existing fenced quote. Keep formula and stored result
 status together. Leave out speaker notes and the opaque file reference.
-Label excerpts longer than 4,000 code units and cut them at a complete
-character. The quote is draft text the person can review or remove. It
+A selection of several cells must fit in full. For other selections, label
+excerpts longer than 4,000 code units and cut them at a complete character.
+The quote is draft text the person can review or remove. It
 does not send anything, grant access or follow later document changes.
 
 Before copying, recheck the same target through the host and validate the
@@ -2069,11 +2070,35 @@ In a workbook the first row is data. The reader can choose a sheet and select
 one cell by clicking or using the arrow keys. Home and End move across the row,
 Ctrl or Command with Home or End moves to the first or last cell in the grid,
 and Page Up or Page Down moves ten rows. Shift+Tab from the grid reaches the
-scrollable cell contents. Tab returns to the cell. Only **Quote** copies a cell to the draft. The
-formula bar shows the stored expression when available. A shared formula may
-supply only a result. Distinguish cached results, missing results and errors,
-including a stored zero or false. A cached result may be stale. Never calculate
-formulas or follow references.
+scrollable cell contents. Tab returns to the cell. Only **Quote** copies
+the selection to the draft. The formula bar shows the stored expression
+when available. A shared formula may supply only a result. Distinguish
+cached results, missing results and errors, including a stored zero or
+false. A cached result may be stale. Never calculate formulas or follow
+references.
+
+In a selectable local workbook, Shift plus an arrow key extends or shrinks
+one rectangle from the first cell. Shift-click sets the opposite corner.
+Stay inside the decoded worksheet and include every merged cell the rectangle
+touches in full. A plain click or navigation key returns to one cell. Keep
+the active cell when moving to the formula bar and back. Preserve the range
+as more rows load. Clear it when an endpoint disappears, the person switches
+worksheets or the file version changes. **Edit** remains a single-input action.
+
+In Document, **Quote** names the full range in A1 notation and rechecks it
+as one selection. Use worksheet order, including rows outside the viewport.
+Separate columns with tabs and rows with line breaks. Quote fields containing
+tabs, line breaks or double quotes and double any quotes within them. Keep
+blank positions, including those covered by a merge. Copy its top-left
+content once. Keep each formula and its result status in the same field.
+[Display masking](secret-guard.md) leaves the original quote intact.
+
+Withhold **Quote** for empty selections or inconsistent row windows. Count
+separators, field escaping and warnings toward the 4,000 UTF-16 code unit
+limit. A nonempty rectangle needs at least one code unit per cell including
+separators, so reject larger areas before reading their contents. If the
+whole range cannot fit, ask the person to select fewer cells. An excerpt
+would lose the correspondence between the cells and their addresses.
 
 For a local workbook, keep the leading rows and columns frozen when the
 worksheet has one normal left-to-right sheet view and one `frozen` or
