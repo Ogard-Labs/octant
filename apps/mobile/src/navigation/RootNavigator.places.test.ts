@@ -22,6 +22,7 @@ import { liveThreadDrafts } from "../inbox/threadDrafts";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { livePlaceListState } from "./placeListState";
 import { RootNavigator, type RootNavigatorProps } from "./RootNavigator";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 
 const context = vi.hoisted(() => {
   Object.assign(globalThis, {
@@ -363,12 +364,13 @@ async function render(
             insets: { top: 47, right: 0, bottom: 34, left: 0 },
           },
           // The browser provider measures zero in jsdom, even with initial metrics.
-          children: rightInset
-            ? createElement(SafeAreaInsetsContext.Provider, {
-                value: { top: 0, right: rightInset, bottom: 20, left: leftInset },
-                children: navigator,
-              })
-            : navigator,
+          children:
+            rightInset || leftInset
+              ? createElement(SafeAreaInsetsContext.Provider, {
+                  value: { top: 0, right: rightInset, bottom: 20, left: leftInset },
+                  children: navigator,
+                })
+              : navigator,
         }),
       }),
     ),
@@ -797,6 +799,29 @@ describe("the phone's navigation", () => {
       expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("312");
       await resize(951);
       expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("420");
+    } finally {
+      await resize(original);
+    }
+  });
+
+  it("reserves the left cutout outside usable sidebar width on unfolded iPhone Duo", async () => {
+    const original = document.documentElement.clientWidth;
+    await resize(951);
+    try {
+      await render({}, 0, 84);
+      const grip = seen("mobile-sidebar-resize");
+      expect(grip?.getAttribute("aria-valuenow")).toBe("304");
+      const sidebar = seen("mobile-pad-sidebar");
+      expect(sidebar).toBeDefined();
+      expect(getComputedStyle(sidebar!).paddingLeft).toBe("84px");
+      expect(getComputedStyle(sidebar!.parentElement!).width).toBe("388px");
+      // The search field stands on the list's own edges, past the cutout.
+      let dock = seen("mobile-sidebar-search")?.parentElement ?? null;
+      while (dock !== null && getComputedStyle(dock).position !== "absolute") {
+        dock = dock.parentElement;
+      }
+      expect(getComputedStyle(dock!).left).toBe(`${String(84 + SIDEBAR_ROW.edge)}px`);
+      expect(getComputedStyle(dock!).right).toBe(`${String(SIDEBAR_ROW.edge)}px`);
     } finally {
       await resize(original);
     }

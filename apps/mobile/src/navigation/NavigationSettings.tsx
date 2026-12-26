@@ -1,4 +1,5 @@
 import { StyleSheet, View } from "react-native";
+import { space, useTheme } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { IconButton } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
@@ -11,12 +12,14 @@ import {
 } from "./places";
 
 function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
+  const { colors } = useTheme();
   const { preferences, setNavigation } = useAppearance();
   const ids = preferences.navigation?.[bar] ?? DEFAULT_DESTINATIONS;
   const phone = bar === "phone";
   const hidden = hiddenPlaces(ids);
   const save = (next: ReadonlyArray<Destination>) =>
     setNavigation({ ...preferences.navigation, [bar]: next });
+  const visible = orderedPlaces(ids);
 
   return (
     <ListSection
@@ -27,14 +30,26 @@ function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
           : "The right rail appears on wide screens. Open hidden places from More."
       }
     >
-      {orderedPlaces(ids).map((place, index) => {
+      {visible.map((place, index) => {
         const move = (offset: number) => {
           const reordered = ids.filter((id) => id !== place.id);
           reordered.splice(index + offset, 0, place.id);
           save(reordered);
         };
+        const isLastVisible = index === visible.length - 1 && hidden.length === 0;
         return (
-          <View key={place.id} style={styles.row}>
+          <View
+            key={place.id}
+            style={[
+              styles.row,
+              isLastVisible
+                ? null
+                : {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: colors.hairline,
+                  },
+            ]}
+          >
             <View style={styles.label}>
               <ListRow
                 accessibilityLabel={`Hide ${place.label}, ${index + 1} of ${ids.length}`}
@@ -118,6 +133,6 @@ export function NavigationSettings() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center" },
+  row: { flexDirection: "row", alignItems: "center", paddingRight: space.xs },
   label: { flex: 1 },
 });

@@ -51,6 +51,7 @@ import { useNewThread } from "../inbox/NewThreadContext";
 import { pullRequestRef } from "../inbox/keptPages";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
+import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
 import { diffstatText, numberedDiffLines } from "../panes/threadPanesPresentation";
@@ -1939,7 +1940,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     ) : null;
 
   return (
-    <View style={styles.fill}>
+    <ScreenBody style={styles.fill}>
       {props.stageBar !== undefined ? (
         <StageHeaderBar
           actions={[
@@ -3386,6 +3387,6 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         truncated={checksTruncated}
         visible={checksSheetOpen}
       />
-    </View>
+    </ScreenBody>
   );
 }

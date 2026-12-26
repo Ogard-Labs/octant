@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -15,9 +16,12 @@ import {
   type ColorSchemePreference,
   type GroundEffect,
   type GroundPicture,
+  type MobileCustomTheme,
+  type MobileThemePresetId,
   type SurfaceStylePreference,
 } from "../../design-system";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
+import { ThemeEditorSlot, type ThemeEditor } from "./themeEditor";
 import { removeManagedWallpaperFile, wallpaperFileExists } from "./wallpaperFile";
 import {
   createAppearanceStore,
@@ -35,7 +39,8 @@ export interface AppearanceContextValue {
   readonly ready: boolean;
   readonly setCustomBackground: (dataUri: string) => Promise<void>;
   readonly clearCustomBackground: () => Promise<void>;
-  readonly setPicture: (picture: Exclude<GroundPicture, "custom">) => Promise<void>;
+  /** `"custom"` shows the photo already kept on this device. */
+  readonly setPicture: (picture: GroundPicture) => Promise<void>;
   readonly setEffect: (effect: GroundEffect) => Promise<void>;
   readonly setColorSchemePreference: (preference: ColorSchemePreference) => Promise<void>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<void>;
@@ -43,6 +48,10 @@ export interface AppearanceContextValue {
   readonly setHiddenActivity: (sections: ReadonlyArray<ActivitySection>) => void;
   readonly setThreadDensity: (density: ThreadDensity) => void;
   readonly setThemeSource: (source: string | undefined) => Promise<void>;
+  readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<void>;
+  readonly saveCustomTheme: (theme: MobileCustomTheme) => Promise<void>;
+  readonly selectCustomTheme: (themeId: string) => Promise<void>;
+  readonly deleteCustomTheme: (themeId: string) => Promise<void>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
 }
 
@@ -63,6 +72,7 @@ export function AppearanceProvider(props: {
   );
   const [preferences, setPreferences] = useState<AppearancePreferences>(DEFAULT_APPEARANCE);
   const [ready, setReady] = useState(false);
+  const themeEditor = useRef<ThemeEditor | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,7 +116,7 @@ export function AppearanceProvider(props: {
   }, [store]);
 
   const setPicture = useCallback(
-    async (picture: Exclude<GroundPicture, "custom">) => {
+    async (picture: GroundPicture) => {
       const next = await store.setPicture(picture);
       setPreferences(next);
     },
@@ -184,12 +194,50 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setThemePresetId = useCallback(
+    async (presetId: MobileThemePresetId) => {
+      setPreferences(await store.setThemePresetId(presetId));
+    },
+    [store],
+  );
+
+  const saveCustomTheme = useCallback(
+    async (theme: MobileCustomTheme) => {
+      setPreferences(await store.saveCustomTheme(theme));
+    },
+    [store],
+  );
+
+  const selectCustomTheme = useCallback(
+    async (themeId: string) => {
+      setPreferences(await store.selectCustomTheme(themeId));
+    },
+    [store],
+  );
+
+  const deleteCustomTheme = useCallback(
+    async (themeId: string) => {
+      setPreferences(await store.deleteCustomTheme(themeId));
+    },
+    [store],
+  );
+
   const setAccentStyle = useCallback(
     async (style: AccentStylePreference) => {
       const next = await store.setAccentStyle(style);
       setPreferences(next);
     },
     [store],
+  );
+
+  const activeCustomTheme = useMemo(
+    () =>
+      preferences.activeCustomThemeId === undefined
+        ? undefined
+        : (preferences.customThemes ?? []).find(
+            (entry) => entry.id === preferences.activeCustomThemeId,
+          ),
+    [preferences.activeCustomThemeId, preferences.customThemes],
   );
 
   const value = useMemo(
@@ -207,6 +255,10 @@ export function AppearanceProvider(props: {
       setThreadDensity,
       setHiddenActivity,
       setThemeSource,
+      setThemePresetId,
+      saveCustomTheme,
+      selectCustomTheme,
+      deleteCustomTheme,
       setAccentStyle,
     }),
     [
@@ -223,19 +275,29 @@ export function AppearanceProvider(props: {
       setThreadDensity,
       setHiddenActivity,
       setThemeSource,
+      setThemePresetId,
+      saveCustomTheme,
+      selectCustomTheme,
+      deleteCustomTheme,
       setAccentStyle,
     ],
   );
 
   return (
     <AppearanceContext.Provider value={value}>
-      <ThemeProvider
-        accentStyle={preferences.accentStyle}
-        preference={preferences.colorSchemePreference}
-        surfaceStyle={preferences.surfaceStyle}
-      >
-        {props.children}
-      </ThemeProvider>
+      <ThemeEditorSlot.Provider value={themeEditor}>
+        <ThemeProvider
+          accentStyle={preferences.accentStyle}
+          backgroundPicture={preferences.picture}
+          customBackgroundUri={preferences.customImageUri}
+          customTheme={activeCustomTheme}
+          preference={preferences.colorSchemePreference}
+          surfaceStyle={preferences.surfaceStyle}
+          themePresetId={preferences.themePresetId ?? "system"}
+        >
+          {props.children}
+        </ThemeProvider>
+      </ThemeEditorSlot.Provider>
     </AppearanceContext.Provider>
   );
 }

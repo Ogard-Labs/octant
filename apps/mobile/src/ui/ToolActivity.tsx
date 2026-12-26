@@ -145,12 +145,12 @@ function useActivityStyles() {
         },
         recordWell: {
           marginBottom: space.xs,
-          padding: space.xs,
+          padding: space.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairline,
-          borderRadius: radii.xs,
+          borderRadius: radii.sm,
           backgroundColor: colors.instrumentWell,
-          gap: 4,
+          gap: 6,
         },
         recordLabel: {
           color: colors.textTertiary,

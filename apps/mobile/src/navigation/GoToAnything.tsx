@@ -23,7 +23,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput } from "../ui/Text";
-import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { useThreadViews } from "../inbox/useThreadViews";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
@@ -465,7 +465,7 @@ export function GoToAnything(props: GoToAnythingProps) {
           right: 0,
           bottom: 0,
           left: 0,
-          backgroundColor: withAlpha(colors.shadow, 0.22),
+          backgroundColor: colors.backdrop,
         },
         card: { width: "100%", maxWidth: 560, maxHeight: "100%" },
         content: { flexShrink: 1 },
@@ -475,6 +475,10 @@ export function GoToAnything(props: GoToAnythingProps) {
           flexDirection: "row",
           alignItems: "center",
           gap: 12,
+        },
+        fieldRuled: {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.hairline,
         },
         input: {
           flex: 1,
@@ -532,7 +536,14 @@ export function GoToAnything(props: GoToAnythingProps) {
           style={styles.card}
           testID="mobile-go-to"
         >
-          <View style={styles.field}>
+          <View
+            style={[
+              styles.field,
+              hits.length > 0 || (query !== undefined && query.trim().length > 0)
+                ? styles.fieldRuled
+                : null,
+            ]}
+          >
             <Icon color={colors.textSecondary} name="search" size={20} />
             <TextInput
               accessibilityLabel={projectsOnly ? MOBILE_COPY.projects : MOBILE_COPY.goToAnything}
@@ -623,7 +634,7 @@ export function GoToAnything(props: GoToAnythingProps) {
             {!projectsOnly && query?.trim() ? (
               <Pressable
                 accessibilityRole="button"
-                style={styles.hit}
+                style={({ pressed }) => [styles.hit, pressed ? styles.pressed : null]}
                 testID="mobile-go-to-filter"
                 onPress={() => {
                   livePlaceListState.threads.keep({ search: query, scroll: { offset: 0 } });

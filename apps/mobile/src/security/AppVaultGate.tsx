@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -8,6 +16,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -28,6 +37,7 @@ import {
 import { isMobileHighRiskPromptActive } from "./mobileAuthPromptState";
 
 const UNLOCK_MESSAGE = "Unlock to open Octant.";
+const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export function AppVaultGate(props: {
   readonly authenticator: DeviceAuthenticator;
@@ -35,6 +45,7 @@ export function AppVaultGate(props: {
 }) {
   const { colors } = useTheme();
   const wide = showsColumns(useWindowDimensions().width);
+  const insets = useContext(SafeAreaInsetsContext) ?? ZERO_INSETS;
   const [state, setState] = useState<"locked" | "unlocking" | "unlocked" | "away">("locked");
   const [message, setMessage] = useState(UNLOCK_MESSAGE);
   const { active: lockDelay, setting } = useAppLockDelay();
@@ -153,9 +164,10 @@ export function AppVaultGate(props: {
           flexGrow: 1,
           justifyContent: wide ? "center" : "space-between",
           gap: wide ? space.xl : 0,
-          paddingHorizontal: space.lg,
-          paddingTop: wide ? space.xl : space.xxl * 2,
-          paddingBottom: space.xl,
+          paddingLeft: Math.max(space.lg, insets.left + space.md),
+          paddingRight: Math.max(space.lg, insets.right + space.md),
+          paddingTop: wide ? Math.max(space.xl, insets.top + space.md) : insets.top + space.xxl * 2,
+          paddingBottom: Math.max(space.xl, insets.bottom + space.md),
           backgroundColor: colors.canvas,
         },
         intro: {
@@ -164,6 +176,16 @@ export function AppVaultGate(props: {
           width: "100%",
           maxWidth: 420,
           alignSelf: "center",
+        },
+        emblem: {
+          width: 72,
+          height: 72,
+          borderRadius: radii.pill,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: colors.control,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
         },
         title: {
           color: colors.textStrong,
@@ -189,6 +211,7 @@ export function AppVaultGate(props: {
           paddingHorizontal: space.lg,
           paddingVertical: space.sm,
         },
+        buttonPressed: { opacity: 0.82 },
         buttonLabel: {
           color: colors.sendLabel,
           fontSize: typography.body.fontSize,
@@ -196,7 +219,7 @@ export function AppVaultGate(props: {
           textAlign: "center",
         },
       }),
-    [colors, wide],
+    [colors, insets.bottom, insets.left, insets.right, insets.top, wide],
   );
 
   if (state === "unlocked") {
@@ -207,7 +230,9 @@ export function AppVaultGate(props: {
   return (
     <ScrollView contentContainerStyle={styles.shell} testID="mobile-vault-locked">
       <View style={styles.intro}>
-        <Icon color={colors.accent} name="lock-closed" size={44} />
+        <View style={styles.emblem}>
+          <Icon color={colors.accent} name="lock-closed" size={34} />
+        </View>
         <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
           Unlock Octant
         </Text>
@@ -220,7 +245,10 @@ export function AppVaultGate(props: {
           accessibilityRole="button"
           disabled={state === "unlocking"}
           onPress={() => void unlock()}
-          style={styles.button}
+          style={({ pressed }) => [
+            styles.button,
+            pressed && state !== "unlocking" ? styles.buttonPressed : null,
+          ]}
           testID="mobile-vault-unlock"
         >
           {state === "unlocking" ? (

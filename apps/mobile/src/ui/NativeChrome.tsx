@@ -60,7 +60,7 @@ export interface ListSectionProps {
 
 /** An inset grouped section: a quiet header over one rounded group of rows. */
 export function ListSection(props: ListSectionProps) {
-  const { colors, surfaceStyle } = useTheme();
+  const { backgroundActive: overPicture, colors, surfaceStyle } = useTheme();
   const glass = surfaceStyle === "glass";
   const styles = useMemo(
     () =>
@@ -96,14 +96,15 @@ export function ListSection(props: ListSectionProps) {
           borderColor: glass ? colors.glassStroke : colors.hairline,
         },
         footer: {
-          color: colors.textTertiary,
+          // Over a picture step up one tone so section notes remain crisp and effortless to read.
+          color: overPicture ? colors.textSecondary : colors.textTertiary,
           fontSize: typography.meta.fontSize,
           lineHeight: 16,
           paddingHorizontal: space.md + space.md,
           marginTop: 6,
         },
       }),
-    [colors, glass],
+    [colors, glass, overPicture],
   );
   return (
     <View style={styles.section} testID={props.testID}>

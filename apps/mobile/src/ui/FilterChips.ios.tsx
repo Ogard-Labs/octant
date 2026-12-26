@@ -14,6 +14,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { space, useTheme } from "../../design-system";
 import { ChipStrip } from "./ChipStrip";
+import { SIDEBAR_ROW } from "./sidebarRow";
 import type { FilterChipsProps } from "./FilterChips";
 
 /** One choice among a few as the system's own capsule buttons, the chosen one filled. */
@@ -21,7 +22,11 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
   const { colors, scheme, surfaceStyle } = useTheme();
   const glass = surfaceStyle !== "flat" && isLiquidGlassAvailable();
   return (
-    <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>
+    <ChipStrip
+      contentContainerStyle={[styles.content, props.inset === true ? styles.contentInset : null]}
+      style={styles.row}
+      testID={props.testID}
+    >
       <Host colorScheme={scheme} ignoreSafeArea="all" matchContents>
         <HStack spacing={space.sm} modifiers={[fixedSize({ horizontal: true, vertical: true })]}>
           {props.options.map((option) => {
@@ -74,4 +79,5 @@ const styles = StyleSheet.create({
   // A button's glass casts past the strip, which would cut it off.
   row: { flexGrow: 0, overflow: "visible" },
   content: { gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
+  contentInset: { paddingHorizontal: SIDEBAR_ROW.edge },
 });

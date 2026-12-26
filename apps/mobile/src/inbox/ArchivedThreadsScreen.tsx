@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import {
   askRemoteSessionStanding,
   readMobileThreadPage,
@@ -8,6 +8,7 @@ import {
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import { space } from "../../design-system";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -162,7 +163,7 @@ export function ArchivedThreadsScreen(props: {
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-archived-threads">
       <ScreenHeader title={MOBILE_COPY.archivedThreads} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <PageScroll contentContainerStyle={styles.content}>
         {loading && rows.length === 0 ? <SkeletonRows /> : null}
         {!loading && rows.length === 0 && !unread ? (
           <EmptyPlace icon="folder-outline" text={MOBILE_COPY.archivedNone} />
@@ -196,7 +197,7 @@ export function ArchivedThreadsScreen(props: {
             testID="mobile-archived-more"
           />
         ) : null}
-      </ScrollView>
+      </PageScroll>
     </ScreenBody>
   );
 }
