@@ -16,6 +16,7 @@ import type { UtcTimestamp, AggregateType, AggregateId } from "@octant/contracts
 import type { UsageReconciliationId } from "@octant/contracts/context";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { UsageDashboard } from "./UsageDashboard";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const queryAt = "2026-07-24T12:00:00.000Z" as UtcTimestamp;
@@ -184,6 +185,29 @@ function createMockClient(response: UsageQueryResponse): UsageClient {
 }
 
 describe("UsageDashboard", () => {
+  it("keeps measurement coverage while masking prices in the Settings report and model tooltip", async () => {
+    const base = unavailableResponse();
+    const client = createMockClient({
+      ...base,
+      byProvider: base.byProvider.map((row) => ({
+        ...row,
+        modelId: "Model $54.32" as ProviderModelId,
+      })),
+    });
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <UsageDashboard client={client} showHeading={false} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(true));
+    expect(await screen.findByText("Model ••••")).toHaveAttribute("title", "Model ••••");
+    expect(screen.getByText(/1 unavailable/)).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/54\.32|zero cost/);
+    rerender(pane(false));
+    expect(screen.getByText("Model $54.32")).toHaveAttribute("title", "Model $54.32");
+    expect(client.query).toHaveBeenCalledOnce();
+  });
+
   it("shows a loading state then renders totals and quality badges", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);

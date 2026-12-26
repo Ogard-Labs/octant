@@ -16,8 +16,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { ChevronDown, ChevronUp } from "../ui/icons";
 import "../styles/usage.css";
 import { UsageName } from "./UsageName";
-import { readableModelId } from "../providers/providerModelLabel";
-import { compactTokens } from "./usageHistoryPresentation";
+import { useSettingsDisplay } from "../privacy/displayMask";
+import { compactTokens, usageModelName } from "./usageHistoryPresentation";
 
 const COLUMN_LABEL: Readonly<Record<UsageThreadFigureKey, string>> = {
   input: "Input",
@@ -42,7 +42,10 @@ export function UsageThreadMetrics(props: {
     props.summary,
     props.scopedToThread === undefined ? {} : { scopedToThread: props.scopedToThread },
   );
-  const columns = usageThreadColumns(reading.rows);
+  const display = useSettingsDisplay();
+  const columns = usageThreadColumns(reading.rows).filter(
+    (column) => !display.enabled || column !== "cost",
+  );
   const [openThreadId, setOpenThreadId] = useState<string | undefined>(undefined);
   if (reading.rows.length === 0) return null;
   return (
@@ -176,24 +179,25 @@ function TurnDrill(props: {
   readonly shared: ReadonlyArray<string>;
 }) {
   const detail = turnDetail(props.turn);
+  const display = useSettingsDisplay();
+  const model = usageModelName(props.turn.modelId, display.label);
   const when = formatDateTime(
     props.turn.endedAt,
     { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" },
     useTimestampFormat(),
   );
   return (
-    <section
-      aria-label={`Turn on ${readableModelId(String(props.turn.modelId))}`}
-      className="usage-thread-metrics__turn"
-    >
+    <section aria-label={`Turn on ${model}`} className="usage-thread-metrics__turn">
       <header>
-        <h3 title={String(props.turn.modelId)}>{readableModelId(String(props.turn.modelId))}</h3>
+        <h3 title={display.label(props.turn.modelId)}>{model}</h3>
         <time dateTime={props.turn.endedAt}>{when}</time>
       </header>
       <div className="usage-thread-metrics__details">
         {detail.tokens.length === 0 ? null : <DetailList rows={detail.tokens} title="Tokens" />}
         <DetailList rows={detail.timing} title="Timing" />
-        {detail.cost === undefined ? null : <DetailList rows={[detail.cost]} title="Cost" />}
+        {display.enabled || detail.cost === undefined ? null : (
+          <DetailList rows={[detail.cost]} title="Cost" />
+        )}
       </div>
       {detail.notes
         .filter((note) => !props.shared.includes(note))

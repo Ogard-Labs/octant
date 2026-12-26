@@ -1,9 +1,15 @@
 import { compactTokenCount } from "../context/contextInspectorModel";
 import { providerUsageColorForKind } from "@octant/theme";
 import { hasProviderLogo } from "../providers/ProviderGlyph";
+import { readableModelId } from "../providers/providerModelLabel";
 
 export type HistoryMetric = "tokens" | "cost";
 export type HistoryCostBasis = "apiEstimateUsd" | "providerRecordedUsd";
+
+/** Check both the original label and the words formed by splitting an id. */
+export function usageModelName(id: string, label: (text: string) => string): string {
+  return label(readableModelId(label(id)));
+}
 
 export function compactTokens(value: number): string {
   return compactTokenCount(value);

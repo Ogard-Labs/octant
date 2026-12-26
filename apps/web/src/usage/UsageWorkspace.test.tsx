@@ -9,6 +9,7 @@ import type {
 } from "@octant/contracts";
 import { UsageDashboardClientFailure, type UsageDashboardClient } from "@octant/client-runtime";
 import { UsageWorkspace } from "./UsageWorkspace";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { decodeProviderUsageLimitsSnapshot } from "@octant/contracts";
 
 const provider = "66000000-0000-4000-8000-000000000001";
@@ -340,6 +341,32 @@ describe("UsageWorkspace", () => {
       /Highest-usage model: GPT 4o on/,
     );
     expect(screen.getByText(/Cost: unavailable/)).toBeInTheDocument();
+  });
+
+  it("keeps non-price breakdowns and hides the cost dimension throughout a masked report", async () => {
+    const base = dashboard();
+    const { client, load } = clientReturning(
+      dashboard({
+        breakdown: [...base.breakdown, { dimension: "cost", rows: [], truncated: false }],
+        dimensionSources: [
+          { dimension: "model", status: "recorded", detail: "Recorded per request." },
+          { dimension: "cost", status: "recorded", detail: "Balance 9876" },
+        ],
+      }),
+    );
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <UsageWorkspace client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(true));
+    expect(await screen.findByText("Recorded per request.")).toBeVisible();
+    expect(screen.getByRole("table", { name: "Usage by provider instance" })).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/monetary cost|cost: unavailable|9876/i);
+    rerender(pane(false));
+    expect(screen.getByText("Balance 9876")).toBeVisible();
+    expect(screen.getByRole("table", { name: "Usage by monetary cost" })).toBeVisible();
+    expect(load).toHaveBeenCalledOnce();
   });
 
   it("reports records the host refused to aggregate", async () => {

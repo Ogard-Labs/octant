@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts";
 import { threadStats, threadStatsInputOf, turnDetail } from "@octant/domain";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { UsageDashboard } from "./UsageDashboard";
 import { UsageNamesProvider } from "./UsageName";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
@@ -84,6 +85,50 @@ function statText(summary: TurnMetricsSummary, key: string): string {
 }
 
 describe("usage thread rows", () => {
+  it("hides reported and estimated costs in the summary and open turns without losing the drill-in", () => {
+    const base = composerFixture();
+    const priced = (usage: { costUsd: number } | { estimatedCostUsd: number }) =>
+      decodeTurnMetricsRecord({
+        ...base.turns[0],
+        modelId: "Model USD\n67.89",
+        usage: { ...base.usage, ...usage },
+      });
+    const summary = decodeTurnMetricsSummary({
+      ...base,
+      turns: [priced({ costUsd: 12.34 }), priced({ estimatedCostUsd: 45.67 })],
+      turnCount: 2,
+    });
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <UsageNamesProvider names={new Map([[`code-thread/${THREAD}`, "Review $89.76"]])}>
+          <UsageThreadMetrics summary={summary} />
+        </UsageNamesProvider>
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    const table = screen.getByRole("table", { name: "Usage by thread" });
+    expect(within(table).getByRole("cell", { name: "$58.01 estimated cost" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show turns" }));
+    expect(within(table).getByText("$12.34")).toBeVisible();
+    expect(within(table).getByText("$45.67 est.")).toBeVisible();
+
+    rerender(pane(true));
+    expect(table.innerHTML).not.toMatch(
+      /\$|USD|12\.34|45\.67|58\.01|67\.89|89\.76|cost|standard API rates|Reported by the provider/i,
+    );
+    expect(
+      screen.getByRole("button", { name: "Hide turns", expanded: true }),
+    ).toHaveAccessibleDescription("Review ••••");
+    expect(within(table).getAllByRole("region", { name: "Turn on Model ••••" })).toHaveLength(2);
+    expect(within(table).getByRole("cell", { name: "100,000 input tokens" })).toBeVisible();
+    expect(within(table).getAllByText(statText(summary, "speed"))).toHaveLength(3);
+
+    rerender(pane(false));
+    expect(within(table).getByRole("cell", { name: "$58.01 estimated cost" })).toBeVisible();
+    expect(within(table).getByText("$12.34")).toBeVisible();
+    expect(within(table).getByText("$45.67 est.")).toBeVisible();
+  });
+
   it("uses Thread info's readings in the Usage tables' number form without repeating column headings", async () => {
     const summary = composerFixture();
     const client: UsageClient = {

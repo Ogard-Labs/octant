@@ -7,6 +7,7 @@ import type {
   UsageDiagnosticsRequest,
 } from "@octant/contracts";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { TurnDiagnosticsWorkspace } from "./TurnDiagnosticsWorkspace";
 import { UsageNamesProvider } from "./UsageName";
 import { UsageWorkspace } from "./UsageWorkspace";
@@ -102,6 +103,73 @@ function mount(
 }
 
 describe("the Diagnostics page", () => {
+  it("hides model costs, their sum and change in Settings while keeping the report and thread links", async () => {
+    const current = report([
+      turn({ usage: { inputTokens: 100, outputTokens: 20, costUsd: 12.34 } }),
+      turn({
+        modelId: "other-$76.54",
+        threadId: chatThread,
+        mode: "chat",
+        stopReason: "failed",
+        usage: { inputTokens: 100, outputTokens: 20, costUsd: 23.45 },
+        diagnostics: {
+          toolCalls: 0,
+          toolFailures: 0,
+          failure: { category: "rate-limited", message: "Balance USD\n87.65" },
+        },
+      }),
+    ]);
+    const previous = report([
+      turn({ usage: { inputTokens: 100, outputTokens: 20, costUsd: 4.56 } }),
+    ]);
+    const client = {
+      diagnostics: vi.fn(async (request: UsageDiagnosticsRequest) =>
+        request.filter?.to === current.generatedAt ? current : previous,
+      ),
+    };
+    const onOpenSubject = vi.fn();
+    const copyText = vi.fn(async (_text: string) => undefined);
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <TurnDiagnosticsWorkspace
+          client={client}
+          copyText={copyText}
+          embedded
+          now={() => now}
+          onOpenSubject={onOpenSubject}
+          timeZone="UTC"
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    const models = await screen.findByRole("table", { name: "Turn health by model" });
+    expect(models).toHaveTextContent("$12.34");
+    expect(models).toHaveTextContent("$23.45");
+    const cost = () => screen.getByText("Provider-reported cost").parentElement;
+    expect(cost()).not.toBeVisible();
+    await userEvent.click(screen.getByText("More turn metrics"));
+    expect(cost()).toHaveTextContent("35.79");
+    expect(cost()).toHaveTextContent("31.23");
+
+    rerender(pane(true));
+    expect(document.body.innerHTML).not.toMatch(
+      /\$|USD|12\.34|23\.45|35\.79|31\.23|76\.54|87\.65|cost/i,
+    );
+    expect(screen.getByText("Tool failure rate")).toBeVisible();
+    expect(models).toHaveTextContent("50 tok/s / 50 tok/s");
+    const failed = screen.getByRole("row", { name: /Rate limited · Balance ••••/ });
+    await userEvent.click(within(failed).getByRole("button", { name: /Open the thread/ }));
+    expect(onOpenSubject).toHaveBeenCalledWith("chat-thread", chatThread);
+    await userEvent.click(screen.getByRole("button", { name: "Copy diagnostics report as JSON" }));
+    expect(copyText).toHaveBeenCalledWith(JSON.stringify(current, null, 2));
+
+    rerender(pane(false));
+    expect(models).toHaveTextContent("$23.45");
+    expect(cost()).toBeVisible();
+    expect(cost()).toHaveTextContent("31.23");
+    expect(client.diagnostics).toHaveBeenCalledTimes(2);
+  });
+
   it("shows how turns ended, why they failed, which tools broke, and each model's speed", async () => {
     mount(async () => troubledReport);
 
