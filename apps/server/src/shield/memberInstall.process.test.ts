@@ -1131,6 +1131,22 @@ describe("permanent installation from the SSH review", () => {
     expect(calls()).toBe("");
   });
 
+  it.each([
+    ["the login paths cannot be normalized", "tr() { return 1; }"],
+    ["the state path spans multiple lines", 'export XDG_STATE_HOME="$HOME/stage\nsuffix"'],
+  ])("refuses an adoption plan when %s", async (_, override) => {
+    const setup = setUp();
+    const { ask, adopt } = sshClient(setup);
+    const { connection, calls } = setup.server;
+    const run = connection.run.bind(connection);
+    vi.spyOn(connection, "run").mockImplementation((server, input) =>
+      run(server, { ...input, script: override + "\n" + input.script }),
+    );
+    expect(await ask(adopt, 409)).toMatchObject({ kind: "member-install-refused" });
+    expect(setup.records()).toEqual([]);
+    expect(calls()).toBe("");
+  });
+
   it("keeps an adoption valid when the login adds trailing slashes to its XDG folders", async () => {
     const setup = setUp();
     const { client, plan } = await offlineAdoption(setup);

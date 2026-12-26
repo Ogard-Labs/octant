@@ -129,9 +129,11 @@ default_location() {
 }
 folder_proof() {
   default_location || return 1
+  case "$state$data$config$unit" in *[[:cntrl:]]*) return 1 ;; esac
   # An XDG base with a trailing slash still names the same folder.
-  command -v tr >/dev/null || return 1
-  digest=$(printf '%s\\000' "$state" "$data" "$config" "$unit" | LC_ALL=C tr -s / |
+  folders=$(printf '%s\\n' "$state" "$data" "$config" "$unit" | LC_ALL=C tr -s /) || return 1
+  [ -n "$folders" ] || return 1
+  digest=$(printf '%s' "$folders" |
     if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi) || return 1
   printf '%s' "\${digest%% *}"
 }
@@ -191,6 +193,8 @@ verify_service() {
  */
 const PROBE_SCRIPT = `exec 2>/dev/null
 ${ADOPTION_TARGET}
+# The line-based reply cannot represent a state path containing a newline.
+case "$state" in *[[:cntrl:]]*) exit 1 ;; esac
 printf 'system=%s\\n' "$(uname -sm)"
 printf 'state=%s\\n' "$state"
 if [ "$1" = ssh-adoption ]; then
