@@ -287,7 +287,9 @@ function liveThread(context: ZenSourceContext): ReactNode {
         >
           <AssistantMessageBody body="I'll check every place that draws a total. Three agents are on it, one for each." />
           <ThreadSubagentsContext value={subagentsRead(AGENTS)}>
-            <TurnSubagentRows window={{ from: SUBAGENT_TURN_STARTED_AT }} />
+            <div className="turn-activity__card">
+              <TurnSubagentRows window={{ from: SUBAGENT_TURN_STARTED_AT }} />
+            </div>
           </ThreadSubagentsContext>
         </article>
       </CardThread>

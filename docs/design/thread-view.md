@@ -1334,15 +1334,15 @@ of its own in Agents. Task-plan completion is never counted as child completion.
 Raw identifiers and workspace paths belong in details.
 
 Each subagent also shows in the transcript, under the activity of the turn
-that started it, as one quiet row like a tool row: its provider's logo, the
-task's first line, its latest line (an observed child's own progress; for a
+that started it, as one quiet row like a tool row: its state mark in the lead
+column every tool row has, the task's first line, its latest line (an observed child's own progress; for a
 managed run the step it is on while it works, "Bash · bun run test", then its
 result, or the host's recorded reason when it failed or was interrupted; its
 state where the host has none of these), the model and effort as
 the picker names them ("Sonnet 5.5 High"; nothing when the run reported no
-model), how long it has run (from its request or first sight to its last
-update, ticking while it works), and its state mark at the trailing edge, in a
-slot that keeps its width so nothing moves when a run finishes. The row is one
+model; its tooltip names the provider too), and how long it has run (from its
+request or first sight to its last update, ticking while it works). Both ends
+keep their width, so nothing moves when a run finishes. The row is one
 button that opens the child as a thread of its own: Enter or Space on
 it opens too, its name is the task and its state, and it keeps its look on
 hover and press. A subagent

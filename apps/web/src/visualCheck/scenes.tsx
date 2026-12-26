@@ -1835,7 +1835,9 @@ function SubagentProgressScene() {
   return (
     <Pane padded>
       <ThreadSubagentsContext value={subagentsRead(SUBAGENT_ROW_ENTRIES)}>
-        <TurnSubagentRows window={{ from: SUBAGENT_TURN_STARTED_AT }} />
+        <div className="turn-activity__card">
+          <TurnSubagentRows window={{ from: SUBAGENT_TURN_STARTED_AT }} />
+        </div>
       </ThreadSubagentsContext>
       <ThreadSubagentsContext value={subagentsRead([SUBAGENT_RESULT_ENTRY])}>
         <ChildResultCards text={SUBAGENT_RESULT_DELIVERY} />

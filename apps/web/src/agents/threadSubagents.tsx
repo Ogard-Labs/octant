@@ -7,7 +7,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { readableModelId } from "../providers/providerModelLabel";
 import { agentRunRecoveryLabel } from "./agentsCenterModel";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
-import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
+import { useSubagentProviders } from "./subagentProviders";
 import {
   buildSubagentRows,
   subagentRunTime,
@@ -155,10 +155,9 @@ export function subagentName(row: SubagentRow): string {
 
 /**
  * The subagents a turn started, one quiet row each, under the turn's own
- * activity: who runs it (the provider's logo), what it was asked, its latest
- * line, the model and effort, how long it ran, and its state. They are read
- * from the pane's shared read, so a turn outside a pane that has one draws
- * nothing.
+ * activity: its state, what it was asked, its latest line, the model and
+ * effort, and how long it ran. They are read from the pane's shared read, so a
+ * turn outside a pane that has one draws nothing.
  */
 export function TurnSubagentRows(props: {
   readonly window: TurnSubagentWindow;
@@ -207,12 +206,8 @@ export function TurnSubagentRows(props: {
           .join(", ");
         const content = (
           <>
-            <span aria-hidden="true" className="turn-subagents__mark">
-              <SubagentProviderMark
-                driverKind={row.driverKind}
-                providerName={row.providerName}
-                size={16}
-              />
+            <span aria-hidden="true" className="turn-subagents__status">
+              <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
             </span>
             <span aria-hidden="true" className="turn-subagents__name" title={row.task}>
               {name}
@@ -220,14 +215,15 @@ export function TurnSubagentRows(props: {
             <span aria-hidden="true" className="turn-subagents__latest" title={latest}>
               {latest}
             </span>
-            <span aria-hidden="true" className="turn-subagents__model" title={model}>
+            <span
+              aria-hidden="true"
+              className="turn-subagents__model"
+              title={model === "" ? undefined : `${row.providerName} · ${model}`}
+            >
               {model}
             </span>
             <span aria-hidden="true" className="turn-subagents__time">
               {ran}
-            </span>
-            <span aria-hidden="true" className="turn-subagents__status">
-              <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
             </span>
           </>
         );
