@@ -394,3 +394,33 @@ export function textBoxParts(): Parts {
   );
   return parts;
 }
+
+/** Repeated values in two tables, other shapes and notes. Keep the blank
+ * header cell in the grid and the styled bottom-right run distinguishable. */
+export function slideTableParts(): Parts {
+  const parts = speakerNotesParts();
+  const cell = (text: string) =>
+    "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p>" +
+    text +
+    "</a:p></a:txBody>" +
+    '<a:tcPr anchor="ctr"><a:solidFill><a:srgbClr val="E6F3FD"/></a:solidFill></a:tcPr></a:tc>';
+  const repeated = cell("<a:r><a:t>Revenue</a:t></a:r>");
+  const last = cell(
+    '<a:pPr algn="r"/><a:r><a:rPr lang="en-US" sz="1700"><a:latin typeface="Georgia"/></a:rPr>' +
+      '<a:t>Reve&#110;ue</a:t></a:r><a:endParaRPr lang="en-US"/>',
+  );
+  substitute(
+    parts,
+    "ppt/slides/slide2.xml",
+    "</p:spTree>",
+    '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="7" name="Results"/>' +
+      '<p:cNvGraphicFramePr><a:graphicFrameLocks noSelect="0"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>' +
+      '<p:xfrm><a:off x="230000" y="420000"/><a:ext cx="1600000" cy="700000"/></p:xfrm>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">' +
+      '<a:tbl><a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>' +
+      '<a:tblGrid><a:gridCol w="800000"/><a:gridCol w="800000"/></a:tblGrid>' +
+      `<a:tr h="350000">${repeated}${cell("")}</a:tr><a:tr h="350000">${repeated}${last}</a:tr>` +
+      "</a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree>",
+  );
+  return parts;
+}

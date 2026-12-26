@@ -12,6 +12,9 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ContextEntryId } from "@octant/contracts/context";
+import { decodeProviderModelId } from "@octant/contracts/providers";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
+import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { ComposerContextMeter } from "./ComposerContextMeter";
 import { ComposerContextMeterShortcut } from "./composerContextMeterReading";
 import {
@@ -122,6 +125,61 @@ function ShortcutTrigger() {
 }
 
 describe("ComposerContextMeter", () => {
+  it("keeps prices out of the thread name, context breakdown and inspector", async () => {
+    const user = userEvent.setup();
+    const base = contextFixture();
+    const snapshot = {
+      ...base,
+      displayLabel: "Budget $95.67",
+      modelLimits: { ...base.modelLimits, modelId: decodeProviderModelId("Plan USD\n82.19") },
+    };
+    const meter = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <Harness snapshot={snapshot} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(meter(false));
+    const ring = screen.getByRole("button", { name: /Budget \$95\.67/ });
+    rerender(meter(true));
+    expect(ring).toHaveAccessibleName(/Budget ••••/);
+    await user.click(ring);
+    await user.click(screen.getByRole("button", { name: "Context breakdown" }));
+    expect(document.body.innerHTML).not.toMatch(/95\.67|82\.19/);
+    await user.click(screen.getByRole("button", { name: "Inspect context" }));
+    const inspector = await screen.findByRole("dialog", { name: "Context inspector" });
+    expect(inspector).not.toHaveTextContent(/95\.67|82\.19/);
+    rerender(meter(false));
+    expect(inspector).toHaveTextContent("Budget $95.67");
+  });
+
+  it("masks prices in free-form provider window names and scopes", async () => {
+    const user = userEvent.setup();
+    const meter = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ComposerContextMeterProvider
+          status="not-planned"
+          fallback={{
+            limits: [
+              { window: "Plan $31.24:budget_$24.50", status: "warning", utilization: 0.91 },
+              { window: "other:five_hour", status: "allowed", utilization: 0.1 },
+            ],
+          }}
+        >
+          <ComposerContextMeterGate enabled>
+            <ComposerContextMeter />
+          </ComposerContextMeterGate>
+        </ComposerContextMeterProvider>
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(meter(false));
+    await user.click(screen.getByRole("button", { name: /24\.50/ }));
+    const popover = screen.getByRole("dialog");
+    expect(popover).toHaveTextContent("Plan $31.24");
+    rerender(meter(true));
+    expect(document.body.innerHTML).not.toMatch(/24\.50|31\.24/);
+    expect(popover).toHaveTextContent("9%");
+  });
+
   it("says a runtime that reports no usage will never show a context window", async () => {
     const user = userEvent.setup();
     render(
@@ -890,6 +948,72 @@ describe("ComposerContextMeter", () => {
     expect(popover).not.toHaveTextContent("Usage windows");
   });
 
+  it.each([undefined, 200_000])(
+    "masks only the provider cost in the open popover with context window %s",
+    async (contextWindow) => {
+      const user = userEvent.setup();
+      const client = {
+        load: vi.fn().mockResolvedValue({
+          summary: {
+            totals: { totalInputTokens: 55_200, totalOutputTokens: 1_900, totalRequests: 12 },
+            requestsWithUnavailableUsage: 0,
+          },
+        }),
+      };
+      const fallback: ComposerContextUsageFallback = {
+        inputTokens: 25_500,
+        outputTokens: 38,
+        contextTokens: 50_000,
+        ...(contextWindow === undefined ? {} : { contextWindow }),
+        costUsd: 12.3456,
+        limits: [{ window: "five_hour", status: "warning", utilization: 0.91 }],
+      };
+      const meter = (enabled: boolean) => (
+        <SettingsDisplayMaskContext value={{ enabled }}>
+          <ThreadUsageClientProvider value={client}>
+            <ComposerContextMeterProvider
+              fallback={fallback}
+              status="not-planned"
+              subjectKey="code-thread:a"
+            >
+              <ComposerContextMeterGate enabled>
+                <ComposerContextMeter />
+              </ComposerContextMeterGate>
+            </ComposerContextMeterProvider>
+          </ThreadUsageClientProvider>
+        </SettingsDisplayMaskContext>
+      );
+      const { rerender } = render(meter(false));
+      const trigger = screen.getByRole("button", { name: /Show context usage/ });
+      await user.click(trigger);
+      const popover = screen.getByRole("dialog");
+      if (contextWindow !== undefined) {
+        await user.click(within(popover).getByRole("button", { name: "Context breakdown" }));
+      }
+      await within(popover).findByText("Used by this thread");
+      expect(popover).toHaveTextContent("Cost$12.3456");
+
+      rerender(meter(true));
+      // Include the portaled popover, the ring's accessible name and the live region.
+      expect(document.body.innerHTML).not.toMatch(/\$|12\.3456/);
+      expect(popover).toHaveTextContent("Cost••••");
+      expect(popover).toHaveTextContent("Used by this thread57.1K tokens55.2K in · 1.9K out");
+      expect(popover).toHaveTextContent("5-hour limit9%");
+      expect(popover).toHaveTextContent(
+        contextWindow === undefined ? "In context now50K" : "50K / 200K (25%)",
+      );
+      const reading = contextWindow === undefined ? /Provider reported usage/ : /50K of 200K/;
+      expect(trigger).toHaveAccessibleName(reading);
+      expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
+        reading,
+      );
+
+      rerender(meter(false));
+      expect(popover).toHaveTextContent("Cost$12.3456");
+      expect(client.load).toHaveBeenCalledOnce();
+    },
+  );
+
   it("keeps provider usage and account limits useful when no context plan exists", async () => {
     const user = userEvent.setup();
     render(
@@ -1236,7 +1360,8 @@ describe("ComposerContextMeter", () => {
       const user = userEvent.setup();
       const account = decodeProviderInstanceId("10000000-0000-4000-8000-000000000001");
       const plan = sharedPlan(account);
-      render(
+      const meter = (broadcast: boolean) => (
+        <SettingsDisplayMaskContext value={{ enabled: broadcast }}>
         <PlanUsageProvider
           client={plan.client}
           instances={[{ id: account, displayName: "Claude Max" } as ProviderInstance]}
@@ -1260,8 +1385,10 @@ describe("ComposerContextMeter", () => {
               <ComposerContextMeter />
             </ComposerContextMeterGate>
           </ComposerContextMeterProvider>
-        </PlanUsageProvider>,
+        </PlanUsageProvider>
+        </SettingsDisplayMaskContext>
       );
+      const { rerender } = render(meter(false));
       await act(async () => {
         await Promise.resolve();
       });
@@ -1272,6 +1399,12 @@ describe("ComposerContextMeter", () => {
       expect(limits).not.toHaveTextContent("36%");
       // The thread's stale warning lights no dot over a plan with room.
       expect(document.querySelector("[data-limit-alert]")).toBeNull();
+      // Broadcast shows the figures and hides whose account they are.
+      rerender(meter(true));
+      expect(screen.getByRole("region", { name: "Provider account limits" })).toHaveTextContent(
+        "82% left",
+      );
+      expect(document.body).not.toHaveTextContent("Claude Max");
     } finally {
       vi.useRealTimers();
     }
@@ -1356,6 +1489,7 @@ describe("Compact session", () => {
 
   function CompactionHarness(props: {
     readonly controller: SessionCompactionController;
+    readonly names?: typeof names;
     readonly fallback?: ComposerContextUsageFallback;
     readonly children?: ReactNode;
     /** A thread composer brings its own meter. */
@@ -1365,7 +1499,7 @@ describe("Compact session", () => {
   }) {
     return (
       <ComposerContextMeterProvider
-        compaction={{ controller: props.controller, names }}
+        compaction={{ controller: props.controller, names: props.names ?? names }}
         {...(props.onOpenUsage === undefined ? {} : { onOpenUsage: props.onOpenUsage })}
         {...(props.fallback === undefined
           ? { snapshot: props.snapshot ?? contextFixture() }
@@ -1531,6 +1665,51 @@ describe("Compact session", () => {
       "aria-disabled",
       "true",
     );
+  });
+
+  it("hides prices in compaction status, announcements and the confirmation destination", async () => {
+    const user = userEvent.setup();
+    const executor = { kind: "host", providerInstanceId, modelId: "gpt-test" };
+    const controller = controllerFor(
+      {
+        compaction: { status: "available" },
+        executor,
+        latestCompaction: {
+          status: "completed",
+          receipt: {
+            ...receipt(41_200),
+            executor,
+            summary: {
+              visibility: "stored",
+              summaryId: "70000000-0000-4000-8000-000000000001",
+              summaryTokens: { kind: "known", tokens: 80, accuracy: "provider-reported" },
+              throughTurnId: "turn-3",
+            },
+          },
+        },
+      },
+      { settledId: compactionId },
+    );
+    const priced = { provider: () => "Plan $54.32", model: () => "Model $42.50" };
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <CompactionHarness controller={controller} names={priced} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(view(false));
+    await openPopover(user);
+    expect(screen.getByRole("dialog", { name: "Context window" })).toHaveTextContent("Plan $54.32");
+    rerender(view(true));
+    expect(document.body.innerHTML).not.toContain("54.32");
+    expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
+      "41.2K freed",
+    );
+    await user.click(screen.getByRole("button", { name: "Compact session" }));
+    const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
+    expect(confirm).not.toHaveTextContent("42.50");
+    rerender(view(false));
+    expect(confirm).toHaveTextContent("42.50");
+    expect(controller.compact).not.toHaveBeenCalled();
   });
 
   it("says how much a completed compaction freed and who wrote the summary", async () => {

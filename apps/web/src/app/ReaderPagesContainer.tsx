@@ -167,6 +167,7 @@ export interface ReaderPagesContainerProps {
   readonly allProjects: ProjectController["allProjects"];
   readonly archiveOpen: boolean;
   readonly artifactLibraryOpen: boolean;
+  readonly canvasRevisionsById?: WorkspaceRailLayersProps["canvasRevisionsById"];
   readonly automationCenterVisible: boolean;
   readonly automationCenterFocusId?: string;
   /** A linked run or the history requested from Settings, even when Workflows is off. */
@@ -1227,6 +1228,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         onOpenArchivedThread={actions.openArchivedThread}
         onRestoreArchivedThread={actions.restoreArchivedThread}
         artifactLibraryOpen={artifactLibraryOpen}
+        canvasRevisionsById={props.canvasRevisionsById}
         imageLibraryOpen={imageLibraryOpen}
         // The Image generator lives under Artifacts, so leaving it lands there.
         onCloseImageLibrary={() => {

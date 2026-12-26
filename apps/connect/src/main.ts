@@ -9,6 +9,10 @@ if (result.status === "refused") {
 try {
   const service = startConnectService(result.config);
   console.log(`octant-connect: ${service.address}, listening on ${service.listening}`);
+  const { panel } = result.config;
+  if (panel !== undefined) {
+    console.log(`octant-connect: panel for ${panel.address} on port ${String(panel.port)}`);
+  }
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {
       service.stop();

@@ -541,6 +541,17 @@ policy, host authorization and saved data intact.
   tooltips, accessible names and table cells that disclose amounts. Sort
   models by tokens instead of spend. Keep the original readings, token
   chart and token shares. Restore the chosen cost source when masking ends.
+- Hide costs in [thread usage](../../apps/web/src/usage/UsageThreadMetrics.tsx),
+  Thread info, Turn details, the [agent session summary](../../apps/web/src/harness/NativeHarnessSessionCard.tsx),
+  expanded turns, [turn diagnostics](../../apps/web/src/usage/TurnDiagnosticsWorkspace.tsx)
+  and the [composer context meter](../../apps/web/src/context/ComposerContextMeter.tsx).
+  Apply the same rule to open popovers, accessible names and tooltips.
+  Keep token counts, timings and cache readings available.
+- For [thread](../../apps/web/src/usage/ThreadUsagePanel.tsx) and
+  [Project](../../apps/web/src/usage/ProjectSpendCeilingSection.tsx) spend
+  ceilings, hide money amounts in summaries, controls and messages. Keep
+  a pending dollar amount in memory while masked. Never submit a hidden
+  amount or its placeholder. Restore the draft when masking ends.
 - In [Usage limits](../../apps/web/src/usage/ProviderUsageLimitsPanel.tsx),
   number accounts and computers consistently across refreshes. Hide names,
   plan details and billing information in the rows, pooled meters, accessible

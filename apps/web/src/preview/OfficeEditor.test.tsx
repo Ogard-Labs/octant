@@ -317,7 +317,7 @@ inBothModes("%s edits a quoted cell beside multiline text and protects formulas"
   expect(await screen.findByText(/preserve/)).toBeVisible();
 });
 
-function workbookEditor(mode: "work" | "code") {
+function workbookEditor(mode: "work" | "code", display: string | number = 4) {
   const manifest = forMode(
     mode,
     buildManifest({
@@ -343,7 +343,7 @@ function workbookEditor(mode: "work" | "code") {
         kind: "workbook",
         worksheetName,
         ...(index < 2 && { sheetId: 11 + index }),
-        rows: [["Total", 4]],
+        rows: [["Total", display]],
       },
     }),
   );
@@ -358,18 +358,19 @@ function workbookEditor(mode: "work" | "code") {
 }
 
 inBothModes(
-  "%s keeps the selected sheet and cell through a keyboard save and refresh",
+  "%s edits the stored decimal and keeps the selected sheet and cell through save and refresh",
   async (mode) => {
-    const { user, text, client, request } = workbookEditor(mode);
-    text.mockResolvedValueOnce({ ...ready, text: "Total,4" }).mockResolvedValueOnce(saved);
+    const { user, text, client, request } = workbookEditor(mode, "1,234.51");
+    text.mockResolvedValueOnce({ ...ready, text: "Total,1234.5050" }).mockResolvedValueOnce(saved);
     (await screen.findByRole("tab", { name: "Costs" })).focus();
     await user.keyboard("{ArrowRight}");
     await user.click(screen.getByRole("gridcell", { name: "Total" }));
     await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveTextContent("1,234.51");
     await user.click(button("Edit B1"));
     expect(await screen.findByRole("dialog", { name: "Edit B1 on sheet 2" })).toBeVisible();
     const field = await edit();
-    expect(field).toHaveValue("4");
+    expect(field).toHaveValue("1234.5050");
     expect(text).toHaveBeenCalledWith(request);
     await user.clear(field);
     await user.type(field, "17");
@@ -1082,5 +1083,140 @@ it.each(["257.7", "257.8", "258.7"])(
     if (identity === "257.7") expect(await screen.findByText("Updated")).toBeVisible();
     else expect(screen.queryByRole("region", { name: "Current file" })).toBeNull();
     expect(text).toHaveBeenCalledTimes(3);
+  },
+);
+
+const cellSource =
+  "# Plan\n|1.1.1/256.7 Same\n---\n# Plan\n|2.1.1/257.7 Same\n|2.2.1/257.7 Same\n|2.2.2/257.7 Same\n> Cue";
+const chosenCell = "Table 2, row 2, column 2";
+function tableEditor(mode: "work" | "code") {
+  const manifest = forMode(
+    mode,
+    buildManifest({
+      kind: "slides",
+      displayName: "Tables.pptx",
+      bounds: { slides: 2 },
+    }),
+  );
+  const first = {
+    headerRow: false,
+    headerColumn: false,
+    rows: [[{ startOffset: 5, endOffset: 9 }]],
+  };
+  const second = {
+    headerRow: true,
+    headerColumn: false,
+    rows: [
+      [
+        { startOffset: 10, endOffset: 14 },
+        { startOffset: 14, endOffset: 14 },
+      ],
+      [
+        { startOffset: 15, endOffset: 19 },
+        { startOffset: 20, endOffset: 24 },
+      ],
+    ],
+  };
+  const editor = fixture(manifest, [
+    buildChunk({
+      kind: "slides",
+      sequence: 0,
+      descriptor: { kind: "slides", slide: 1 },
+      payload: { kind: "slides", slideText: "Plan\nSame", tables: [first] },
+    }),
+    buildChunk({
+      kind: "slides",
+      sequence: 1,
+      isFinal: true,
+      descriptor: { kind: "slides", slide: 2 },
+      payload: {
+        kind: "slides",
+        slideText: "Plan\nSame\nSame\nSame\nSame",
+        tables: [first, second],
+        speakerNotes: "Cue",
+      },
+    }),
+  ]);
+  editor.text.mockResolvedValue({ ...ready, text: cellSource });
+  const choices = async () => {
+    await editor.user.click(button("Edit slide 2"));
+    await editor.user.click(await screen.findByRole("combobox", { name: "Slide text" }));
+    return (await screen.findAllByRole("option")).map((item) => item.textContent);
+  };
+  return { ...editor, manifest, choices };
+}
+
+inBothModes("%s reviews and saves only the chosen PowerPoint table cell", async (mode) => {
+  const { user, choices, text, manifest, client } = tableEditor(mode);
+  await user.click(await screen.findByRole("button", { name: "Next slide" }));
+  expect(screen.getByRole("table", { name: "Table 2" })).toBeVisible();
+  expect(await choices()).toEqual([
+    "Title",
+    "Table 2, row 1, column 1",
+    "Table 2, row 2, column 1",
+    chosenCell,
+    "Speaker notes",
+  ]);
+  await user.click(screen.getByRole("option", { name: chosenCell }));
+  expect(await edit()).toHaveValue("Same");
+  await user.type(await edit(), " discarded");
+  await user.click(button("Cancel"));
+  expect(text).toHaveBeenCalledTimes(1);
+  await choices();
+  await user.click(screen.getByRole("option", { name: chosenCell }));
+  expect(screen.getByRole("region", { name: "Original" })).toHaveTextContent("Same");
+  await user.clear(await edit());
+  await user.type(await edit(), "  ");
+  expect(button("Save")).toBeDisabled();
+  expect(screen.getByText("Keep some text in this cell.")).toBeVisible();
+  await user.type(await edit(), "New{Enter}line");
+  expect(button("Save")).toBeDisabled();
+  await user.clear(await edit());
+  await user.type(await edit(), "Final & approved");
+  const proposed = cellSource.replace("|2.2.2/257.7 Same", "|2.2.2/257.7 Final & approved");
+  text.mockResolvedValueOnce({ ...saved, text: proposed });
+  await user.click(button("Save"));
+  expect(text).toHaveBeenLastCalledWith({
+    target: manifest.target,
+    change: { revision: ready.revision, text: proposed },
+  });
+  await waitFor(() => expect(client.readChunks).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("omits table choices that don't match the preview range", async () => {
+  const { user, text, choices } = tableEditor("work");
+  text.mockResolvedValueOnce({
+    ...ready,
+    text: cellSource.replace("|2.2.2/257.7 Same", "|2.2.2/257.7 Other\n|3.1.1/257.8 Same"),
+  });
+  await user.click(await screen.findByRole("button", { name: "Next slide" }));
+  expect(await choices()).toEqual([
+    "Title",
+    "Table 2, row 1, column 1",
+    "Table 2, row 2, column 1",
+    "Speaker notes",
+  ]);
+});
+
+it.each(["2.2.2/257.7", "2.2.2/256.7", "2.2.2/257.8", "2.1.2/257.7"])(
+  "compares a conflicted cell only at the same slide, frame and position (%s)",
+  async (identity) => {
+    const { user, text, choices } = tableEditor("work");
+    await user.click(await screen.findByRole("button", { name: "Next slide" }));
+    await choices();
+    await user.click(screen.getByRole("option", { name: chosenCell }));
+    await user.type(await edit(), " proposal");
+    text.mockResolvedValueOnce({ kind: "conflict" }).mockResolvedValueOnce({
+      ...ready,
+      fileKey: "4".repeat(64),
+      text: cellSource.replace("|2.2.2/257.7 Same", `|${identity} Updated`),
+    });
+    await user.click(button("Save"));
+    await screen.findByText(/The file changed/);
+    expect(await edit()).toHaveValue("Same proposal");
+    expect(button("Save")).toBeDisabled();
+    if (identity === "2.2.2/257.7") expect(await screen.findByText("Updated")).toBeVisible();
+    else expect(screen.queryByRole("region", { name: "Current file" })).toBeNull();
   },
 );

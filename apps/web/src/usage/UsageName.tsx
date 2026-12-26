@@ -1,8 +1,16 @@
 import { USAGE_ERASED_THREADS_KEY } from "@octant/contracts";
 import { THREAD_LABEL } from "../shell/threadTypeLabels";
 import { createContext, useContext, type ReactNode } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 
 const UsageNames = createContext<ReadonlyMap<string, string>>(new Map());
+
+/** Keep the query bound to the actual model when its label contains a price. */
+export function useUsageModelFilter(modelId: string = "") {
+  const display = useSettingsDisplay();
+  const value = display.label(modelId);
+  return { value, readOnly: value !== modelId };
+}
 
 export function UsageNamesProvider(props: {
   readonly names: ReadonlyMap<string, string>;
@@ -38,21 +46,21 @@ export function usageKindLabel(kind: string): string {
  */
 export function UsageName(props: { readonly kind: string; readonly id: string | null }) {
   const names = useContext(UsageNames);
+  const display = useSettingsDisplay();
   if (props.id === null || (props.kind === "thread" && props.id === USAGE_ERASED_THREADS_KEY)) {
     return <span title={ERASED_THREADS_TITLE}>Erased threads</span>;
   }
   // Spend a Code Project made without a thread is named by the Project.
   const key = props.kind === "thread" ? props.id : `${props.kind}/${props.id}`;
   const known = names.get(key.replace(/^code-project\//, "project/"));
+  const id = display.label(props.id);
   const fallback =
-    props.id.length > 24
-      ? `${KIND_LABELS[props.kind] ?? "Item"} · ${props.id.slice(0, 8)}…`
-      : props.id;
+    id.length > 24 ? `${KIND_LABELS[props.kind] ?? "Item"} · ${id.slice(0, 8)}…` : id;
   // The tooltip holds the whole name, where a table cuts it to one line, over
   // the id it stands for.
   return (
-    <span title={known === undefined ? props.id : `${known}\n${props.id}`}>
-      {known ?? fallback}
+    <span title={known === undefined ? id : display.label(`${known}\n${props.id}`)}>
+      {known === undefined ? fallback : display.label(known)}
     </span>
   );
 }

@@ -13136,6 +13136,7 @@ function LaunchedShell(
                             allProjects={projectController.allProjects}
                             archiveOpen={archiveOpen}
                             artifactLibraryOpen={artifactLibraryOpen}
+                            {...(artifactLibraryOpen ? { canvasRevisionsById } : {})}
                             automationCenterVisible={automationCenterOpen}
                             {...(automationCenterFocusId === undefined
                               ? {}

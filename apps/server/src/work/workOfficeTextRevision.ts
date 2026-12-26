@@ -12,6 +12,7 @@ import {
   requireOfficeParents,
 } from "./workOfficeXml";
 import { parseMarkdownDeck, slidePlaceholderRole, slideTextLine } from "./workPptxAdapter";
+import { slideTableCells, type SlideTablePreview } from "./workSlideTable";
 
 interface TextRun {
   readonly node: OfficeNode;
@@ -308,6 +309,7 @@ export function slideShapeTree(slide: OfficeNode): OfficeNode {
 }
 
 interface SlideField {
+  readonly kind: "placeholder" | "box" | "cell";
   readonly prefix: string;
   readonly text: string;
   readonly paragraph: OfficeNode;
@@ -382,7 +384,7 @@ function plainTextBox(shape: OfficeNode, body: OfficeNode): boolean {
 
 function* presentationSlides(
   file: OfficePackage,
-  mode: "local" | "legacy",
+  preview?: SlideTablePreview,
 ): Generator<OfficeSlide> {
   const path = "ppt/presentation.xml";
   const deck = file.main(path, "presentationml.presentation.main", "p:presentation");
@@ -390,7 +392,7 @@ function* presentationSlides(
   const ordered = officeChild(deck, "p:sldIdLst").children;
   const ids = new Set<number>();
   const paths = new Set<string>();
-  for (const item of ordered) {
+  for (const [index, item] of ordered.entries()) {
     const id = presentationId(officeAttribute(item, "id"));
     requireOffice(item.name === "p:sldId" && id >= 256 && id < 2 ** 31 && !ids.has(id));
     ids.add(id);
@@ -399,7 +401,7 @@ function* presentationSlides(
     paths.add(name);
     const slide = file.part(name, "presentationml.slide", "p:sld");
     const tree = slideShapeTree(slide);
-    const fields = slideFields(slide, tree, id, mode);
+    const fields = slideFields(slide, tree, id, preview, index + 1);
     yield { name, tree, fields };
   }
 }
@@ -408,7 +410,8 @@ function slideFields(
   slide: OfficeNode,
   tree: OfficeNode,
   id: number,
-  mode: "local" | "legacy",
+  preview: SlideTablePreview | undefined,
+  slideNumber: number,
 ): readonly SlideField[] {
   // A character animation is indexed into the shape's original text. Even
   // edits in an earlier paragraph can change what the range points to.
@@ -428,7 +431,7 @@ function slideFields(
     requireOffice(placeholders.length <= 1);
     const role = slidePlaceholderRole(placeholders[0]?.attributes.get("type"));
     if (!role) {
-      if (mode !== "local" || placeholders.length || !standalone.has(shape)) continue;
+      if (!preview || placeholders.length || !standalone.has(shape)) continue;
       const settings = nonVisual.children.filter((child) => child.name === "p:cNvSpPr");
       const setting = settings[0];
       if (
@@ -476,12 +479,32 @@ function slideFields(
       // replacement shapes or slides at that position on a conflict read.
       const prefix =
         role === "title" ? "# " : role === "bullet" ? "- " : `@${box}.${line}/${id}.${shapeId} `;
-      const field = { prefix, text, paragraph, editable, plainList };
+      const field: SlideField = {
+        kind: role ? "placeholder" : "box",
+        prefix,
+        text,
+        paragraph,
+        editable,
+        plainList,
+      };
       if (role === "title") {
         requireOffice(!title);
         title = field;
       } else fields.push(field);
     }
+  }
+  if (preview?.tables.has(slideNumber)) {
+    for (const cell of slideTableCells(slide, tree, preview, slideNumber, characterTargets)) {
+      fields.push({
+        kind: "cell",
+        prefix: `|${cell.table}.${cell.row}.${cell.column}/${id}.${cell.frameId} `,
+        text: cell.text,
+        paragraph: cell.paragraph,
+        editable: true,
+        plainList: true,
+      });
+    }
+    fields.sort((a, b) => a.paragraph.start - b.paragraph.start);
   }
   if (title) fields.unshift(title);
   return fields;
@@ -490,7 +513,7 @@ function slideFields(
 export function reviseSlides(file: OfficePackage, content: string): void {
   const slides = parseMarkdownDeck(content, "revise");
   let index = 0;
-  for (const { name, tree, fields } of presentationSlides(file, "legacy")) {
+  for (const { name, tree, fields } of presentationSlides(file)) {
     const next = slides[index++];
     requireOffice(next);
     const edits: OfficeEdit[] = [];
@@ -514,8 +537,8 @@ export function reviseSlides(file: OfficePackage, content: string): void {
 
 // Construct the local review text and its patch from the same validated
 // nodes. A client-supplied prefix never selects a shape or grants an edit.
-export function localSlides(file: OfficePackage) {
-  return Array.from(presentationSlides(file, "local"), ({ name, tree, fields }) => ({
+export function localSlides(file: OfficePackage, preview: SlideTablePreview) {
+  return Array.from(presentationSlides(file, preview), ({ name, tree, fields }) => ({
     name,
     text: fields.map((field) => field.prefix + field.text).join("\n"),
     revise(text: string) {
@@ -523,17 +546,21 @@ export function localSlides(file: OfficePackage) {
       const lines = text.split("\n", fields.length + 1);
       requireOffice(lines.length === fields.length);
       const edits: OfficeEdit[] = [];
+      let changed: SlideField["kind"] | undefined;
       for (const [index, field] of fields.entries()) {
         const line = lines[index];
         requireOffice(line !== undefined && line.startsWith(field.prefix));
         const value = line.slice(field.prefix.length);
         if (value === field.text) continue;
-        requireOffice(!edits.length && field.editable && value && !value.includes("\r"));
+        requireOffice(!changed && field.editable && value && !value.includes("\r"));
+        changed = field.kind;
+        if (changed === "cell") requireOffice(value.trim() && !/[\u2028\u2029]/.test(value));
         editParagraph(field.paragraph, value, edits, field.plainList);
-        if (!field.prefix.startsWith("@")) repairWorkTransforms(tree, edits);
+        if (changed === "placeholder") repairWorkTransforms(tree, edits);
       }
-      requireOffice(edits.length);
+      requireOffice(changed && edits.length);
       file.edit(name, edits);
+      return changed;
     },
   }));
 }

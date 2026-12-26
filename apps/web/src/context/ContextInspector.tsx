@@ -20,7 +20,8 @@ import { formatDateTime, type TimestampFormatPreference } from "../theme/timesta
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantCard } from "../ui/base/OctantCard";
-import { readableModelId } from "../providers/providerModelLabel";
+import { displayModelName } from "../providers/providerModelLabel";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import "./context.css";
 
 const numberFormat = new Intl.NumberFormat("en");
@@ -44,6 +45,7 @@ export interface ContextInspectorProps {
 }
 
 export function ContextInspector(props: ContextInspectorProps) {
+  const display = useSettingsDisplay();
   const timestampFormat = useTimestampFormat();
   const { snapshot } = props;
   const { plan } = snapshot.next;
@@ -64,7 +66,7 @@ export function ContextInspector(props: ContextInspectorProps) {
       <header className="context-inspector__header">
         <div>
           <OctantDialogHeader
-            description={snapshot.displayLabel}
+            description={display.label(snapshot.displayLabel)}
             title="Context inspector"
             titleId="context-inspector-title"
           />
@@ -120,7 +122,10 @@ export function ContextInspector(props: ContextInspectorProps) {
             </span>
           </p>
           <dl className="context-inspector__facts">
-            <Fact label="Model" value={readableModelId(snapshot.modelLimits.modelId)} />
+            <Fact
+              label="Model"
+              value={displayModelName(snapshot.modelLimits.modelId, display.label)}
+            />
             <Fact
               label="Limit source"
               value={contextWindowSourceLabel(snapshot.modelLimits.source)}

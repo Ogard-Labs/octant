@@ -57,6 +57,7 @@ import type { WorkArtifactEntry } from "../work/workArtifactProjection";
 import {
   packageBytes,
   sharedWorkbookParts,
+  slideTableParts,
   speakerNotesParts,
   textBoxParts,
   substitute,
@@ -712,6 +713,13 @@ it.each([
     ",25,",
     ["xl/worksheets/sheet1.xml", "xl/worksheets/totals.xml", "xl/workbook.xml"],
   ],
+  [
+    "Table.pptx",
+    slideTableParts,
+    "|2.2.2/257.7 Revenue",
+    "|2.2.2/257.7 Final",
+    ["ppt/slides/slide2.xml"],
+  ],
   ["Boxes.pptx", textBoxParts, "@2.3/257.7 Revenue", "@2.3/257.7 Final", ["ppt/slides/slide2.xml"]],
   ["Deck.pptx", speakerNotesParts, "# Last", "# Final", ["ppt/slides/slide1.xml"]],
   [
@@ -834,46 +842,69 @@ async function workbookEditors(parts: Map<string, Uint8Array>) {
   return { path, files, Work, Code: editor(request.authority, target) };
 }
 
-it.each(["Work", "Code"] as const)(
-  "shows percentages in %s while editing only the stored decimal and clearing stale results on save",
-  async (mode) => {
-    const parts = workbookParts();
-    const first = "xl/worksheets/sheet1.xml";
-    substitute(parts, "xl/styles.xml", 'numFmtId="14"', 'numFmtId="10"');
-    substitute(parts, first, "<v>45000</v>", "<v>0.1250</v>");
-    substitute(
-      parts,
-      first,
-      '<c r="E1"><f>B1*2</f><v>38</v>',
-      '<c r="E1" s="1"><f>D1*2</f><v>0.30</v>',
-    );
-    const cell = { worksheet: 1, sheetId: 1, worksheetName: "Sheet1", row: 1, column: 4 };
-    const editors = await workbookEditors(parts);
-    const { open, send, preview } = editors[mode];
-    const before = readFileSync(editors.path);
-    const { revision, text, fileKey } = await open(cell);
-    expect(text).toBe("Label,19,TRUE,0.1250,0.30");
-    expect((await preview(fileKey))[0]).toMatchObject({
-      rows: [["Label", 19, true, "12.50%", "30.00%"]],
-      cellDetails: [{ column: 5, formula: "D1*2", result: "cached" }],
-    });
-    expect(await send(cell, { revision, text: text.replace("0.1250", "25%") })).toEqual({
-      kind: "unsupported",
-    });
-    expect(readFileSync(editors.path)).toEqual(before);
-    const result = await send(cell, { revision, text: text.replace("0.1250", "0.25") });
-    const reopened = await open(cell);
-    expect(result).toEqual({ ...reopened, kind: "saved" });
-    expect(reopened.text).toBe("Label,19,TRUE,0.25,");
-    expect((await preview(reopened.fileKey))[0]).toMatchObject({
-      rows: [["Label", 19, true, "25.00%", ""]],
-      cellDetails: [{ column: 5, formula: "D1*2", result: "missing" }],
-    });
-    expect(readWorkZip(readFileSync(editors.path)).get("xl/styles.xml")).toEqual(
-      readWorkZip(before).get("xl/styles.xml"),
-    );
-  },
-);
+for (const mode of ["Work", "Code"] as const) {
+  it.each([
+    {
+      format: 4,
+      input: "1234.5050",
+      cached: "2500.000",
+      display: ["1,234.51", "2,500.00"],
+      invalid: '"1,234.51"',
+      // The edit changes the stored digits even though the display stays the same.
+      replacement: "1234.5060",
+      after: "1,234.51",
+    },
+    {
+      format: 10,
+      input: "0.1250",
+      cached: "0.30",
+      display: ["12.50%", "30.00%"],
+      invalid: "25%",
+      replacement: "0.25",
+      after: "25.00%",
+    },
+  ])(
+    `${mode} shows $display, edits the stored decimal and clears stale results on save`,
+    async ({ format, input, cached, display, invalid, replacement, after }) => {
+      const parts = workbookParts();
+      const first = "xl/worksheets/sheet1.xml";
+      substitute(parts, "xl/styles.xml", 'numFmtId="14"', `numFmtId="${format}"`);
+      substitute(parts, first, "<v>45000</v>", `<v>${input}</v>`);
+      substitute(
+        parts,
+        first,
+        '<c r="E1"><f>B1*2</f><v>38</v>',
+        `<c r="E1" s="1"><f>D1*2</f><v>${cached}</v>`,
+      );
+      const cell = { worksheet: 1, sheetId: 1, worksheetName: "Sheet1", row: 1, column: 4 };
+      const editors = await workbookEditors(parts);
+      const { open, send, preview } = editors[mode];
+      const before = readFileSync(editors.path);
+      const { revision, text, fileKey } = await open(cell);
+      expect(text).toBe(`Label,19,TRUE,${input},${cached}`);
+      expect((await preview(fileKey))[0]).toMatchObject({
+        rows: [["Label", 19, true, ...display]],
+        numericColumns: [[1, [4, 5]]],
+        cellDetails: [{ column: 5, formula: "D1*2", result: "cached" }],
+      });
+      const edit = (value: string) => send(cell, { revision, text: text.replace(input, value) });
+      expect(await edit(invalid)).toEqual({ kind: "unsupported" });
+      expect(readFileSync(editors.path)).toEqual(before);
+      const result = await edit(replacement);
+      const reopened = await open(cell);
+      expect(result).toEqual({ ...reopened, kind: "saved" });
+      expect(reopened.text).toBe(`Label,19,TRUE,${replacement},`);
+      expect((await preview(reopened.fileKey))[0]).toMatchObject({
+        rows: [["Label", 19, true, after, ""]],
+        numericColumns: [[1, [4]]],
+        cellDetails: [{ column: 5, formula: "D1*2", result: "missing" }],
+      });
+      expect(readWorkZip(readFileSync(editors.path)).get("xl/styles.xml")).toEqual(
+        readWorkZip(before).get("xl/styles.xml"),
+      );
+    },
+  );
+}
 
 it.each(["Work", "Code"] as const)(
   "preserves both Excel tabs across successive %s saves and refuses stale edits from the other window",

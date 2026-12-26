@@ -298,6 +298,56 @@ describe("PreviewChunk", () => {
     expect(() => decodePreviewChunk(withDetail({ column: 0 }))).toThrow();
   });
 
+  it("keeps numeric alignment coordinates ordered and inside the displayed row window", () => {
+    const sheet = (numericColumns: unknown) => ({
+      ...chunk,
+      kind: "workbook",
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: 501,
+        endRow: 502,
+        startColumn: 1,
+        endColumn: 3,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName: "Plan",
+        rows: [
+          ["1,234.00", 2, "3"],
+          ["", "10%"],
+        ],
+        numericColumns,
+      },
+    });
+    const valid = sheet([
+      [501, [1, 3]],
+      [502, [2]],
+    ]);
+    expect(decodePreviewChunk(valid)).toEqual(valid);
+    for (const invalid of [
+      [[500, [1]]],
+      [[503, [1]]],
+      [[501, [0]]],
+      [[501, [4]]],
+      [[501, []]],
+      [[501, [1, 1]]],
+      [[501, [3, 1]]],
+      [[501, [2]]],
+      [[502, [1]]],
+      [
+        [502, [2]],
+        [501, [1]],
+      ],
+      [
+        [501, [1]],
+        [501, [3]],
+      ],
+    ]) {
+      expect(() => decodePreviewChunk(sheet(invalid))).toThrow();
+    }
+  });
+
   it("accepts bounded merged ranges on the first window even when they span later windows", () => {
     const range = { startRow: 500, endRow: 501, startColumn: 1, endColumn: 2 };
     const sheet = (mergedCells: unknown, startRow = 1) => ({

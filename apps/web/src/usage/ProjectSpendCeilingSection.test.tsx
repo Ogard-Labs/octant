@@ -1,9 +1,104 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectSpendCeilingSection } from "./ProjectSpendCeilingSection";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 
 describe("ProjectSpendCeilingSection", () => {
+  it("keeps a masked money draft out of Project submissions until the amount is visible again", async () => {
+    const user = userEvent.setup();
+    const snapshot = vi.fn().mockResolvedValue({});
+    const execute = vi.fn().mockResolvedValue({ kind: "set" });
+    const client = { snapshot, execute };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ProjectSpendCeilingSection
+          client={client}
+          inSettings
+          projectId="00000000-0000-4000-8000-000000000201"
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    const money = screen.getByLabelText("Project money ceiling in US dollars");
+    await user.type(money, "$372.15");
+    rerender(pane(true));
+    expect(money).toHaveAttribute("readonly");
+    expect(money).toHaveValue("••••");
+    expect(document.body.innerHTML).not.toContain("372.15");
+    await user.type(screen.getByLabelText("Project turn ceiling"), "16{Enter}");
+    const set = screen.getByRole("button", { name: "Set Project ceiling" });
+    expect(set).toBeDisabled();
+    expect(screen.getByText(/hidden dollar amount/)).toBeVisible();
+    fireEvent.submit(set.closest("form")!);
+    expect(execute).not.toHaveBeenCalled();
+    expect(snapshot).toHaveBeenCalledOnce();
+
+    rerender(pane(false));
+    expect(money).toHaveValue("$372.15");
+    expect(screen.queryByText(/hidden dollar amount/)).toBeNull();
+    expect(money).not.toHaveAttribute("readonly");
+    await user.click(set);
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "set-spend-ceiling",
+        policy: { turnBudget: 16, costBudgetUsdCents: 372_15 },
+      }),
+    );
+  });
+
+  it("masks Project amounts and refusals while allowing a turn raise without changing money", async () => {
+    const snapshot = vi.fn().mockResolvedValue({
+      project: { version: 4, policy: { turnBudget: 40, costBudgetUsdCents: 27_65 } },
+      projectRemaining: {
+        window: { kind: "calendar", period: "week", timeZone: "UTC" },
+        ceilingTurns: 40,
+        remainingTurns: 32,
+        ceilingUsdCents: 27_65,
+        remainingUsdCents: 11_87,
+      },
+      refusal: { dimension: "monetary", message: "This request needs $36.78. Open Usage." },
+    });
+    const execute = vi.fn().mockResolvedValue({
+      kind: "refused",
+      refusal: { message: "The budget changed to $58.34." },
+    });
+    const client = { snapshot, execute };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ProjectSpendCeilingSection
+          client={client}
+          projectId="00000000-0000-4000-8000-000000000201"
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(true));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "32 of 40 turns remaining this week · •••• of •••• remaining this week",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("This request needs ••••. Open Usage.");
+    expect(screen.getByRole("button", { name: "Clear Project ceiling" })).toBeDisabled();
+    expect(screen.getByLabelText("Project money ceiling in US dollars")).toHaveAttribute(
+      "readonly",
+    );
+    await userEvent.type(screen.getByLabelText("Project turn ceiling"), "45");
+    await userEvent.click(screen.getByRole("button", { name: "Raise Project ceiling" }));
+    expect(execute).toHaveBeenCalledWith({
+      kind: "raise-spend-ceiling",
+      expectedVersion: 4,
+      scope: { kind: "project", projectId: "00000000-0000-4000-8000-000000000201" },
+      turnBudget: 45,
+    });
+    expect(await screen.findByText("The budget changed to ••••.")).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/11\.87|27\.65|36\.78|58\.34/);
+    rerender(pane(false));
+    expect(screen.getByRole("status")).toHaveTextContent("$11.87 of $27.65 remaining this week");
+    expect(screen.getByText("This request needs $36.78. Open Usage.")).toBeVisible();
+    expect(screen.getByText("The budget changed to $58.34.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clear Project ceiling" })).toBeEnabled();
+    expect(snapshot).toHaveBeenCalledOnce();
+  });
+
   it("sets a monthly Project token ceiling", async () => {
     const user = userEvent.setup();
     const execute = vi.fn(async () => ({

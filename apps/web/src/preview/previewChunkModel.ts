@@ -36,6 +36,7 @@ export interface WorkbookViewModel {
     readonly sheetId: number | undefined;
     readonly frozenPane: WorkbookFrozenPane | undefined;
     readonly mergedCells: WorkbookMergedCells | undefined;
+    readonly numericColumns: ReadonlyMap<number, ReadonlySet<number>>;
     readonly details: ReadonlyMap<string, WorkbookCellDetail>;
     readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
   }>;
@@ -150,6 +151,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
       sheetId: number | undefined;
       frozenPane: WorkbookFrozenPane | undefined;
       mergedCells: WorkbookMergedCells | undefined;
+      numericColumns: Map<number, ReadonlySet<number>>;
       rows: Array<readonly WorkbookCellValue[]>;
       details: Map<string, WorkbookCellDetail>;
     }
@@ -166,6 +168,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
         sheetId: chunk.payload.sheetId,
         frozenPane: chunk.payload.frozenPane,
         mergedCells: chunk.payload.mergedCells,
+        numericColumns: new Map(),
         rows: [],
         details: new Map(),
       };
@@ -184,6 +187,10 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
     ) {
       entry.sheetId = undefined;
       if (entry.mergedCells) entry.mergedCells = "unsupported";
+    } else {
+      for (const [row, columns] of chunk.payload.numericColumns ?? []) {
+        entry.numericColumns.set(row, new Set(columns));
+      }
     }
     for (const row of chunk.payload.rows) entry.rows.push(row);
     for (const detail of chunk.payload.cellDetails ?? []) {

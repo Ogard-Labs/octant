@@ -42,12 +42,16 @@ export type CanvasExportPanelFrames = CanvasExportChosenFrames & { readonly labe
 
 export interface CanvasExportPanelProps {
   readonly offers: CanvasExportOfferList;
+  /** A refreshed destination list may describe a different version than the one on screen. */
+  readonly versionMismatch?: boolean;
   readonly refreshing?: boolean;
   readonly onRetryOffers?: () => void;
   /** Save a copy stays on the folder even when only a publisher is ready. */
   readonly folderOnly?: boolean;
   readonly loadHistory?: CanvasClient["exportHistory"];
   readonly headVersionId?: string;
+  /** A thread card can change while the Artifacts listing stays on the same version. */
+  readonly threadVersionId?: string | undefined;
   readonly onPrepare: (request: CanvasExportPrepareRequest) => Promise<CanvasExportPrepareResult>;
   readonly onDecide: (request: CanvasExportDecideRequest) => Promise<CanvasExportDecideResult>;
   /** Clears an unconfirmed-export notice without exporting again. Absent hides the action. */
@@ -212,6 +216,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     props.offers.canvasId,
     props.offers.versionId,
     props.offers.sequence,
+    props.versionMismatch,
     props.updateLink,
     selectionKey,
     unavailable,
@@ -261,8 +266,10 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   // refresh must keep the person in the folder they navigated into.
   const pickerClient = useMemo(() => (browse === undefined ? undefined : { browse }), [browse]);
 
-  const loading = props.refreshing === true || folder?.busy === true;
-  const checkingUpdate = props.updateLink !== undefined && loading;
+  const loading =
+    props.refreshing === true || folder?.busy === true || props.versionMismatch === true;
+  const approvalBlocked =
+    props.versionMismatch === true || (props.updateLink !== undefined && loading);
   async function prepare() {
     if (
       busy ||
@@ -356,7 +363,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   }
 
   async function decide(decision: CanvasExportDecideRequest["decision"]) {
-    if (card === undefined || (decision === "approved" && checkingUpdate)) return;
+    if (card === undefined || (decision === "approved" && approvalBlocked)) return;
     const terms = card.destinationLinkTerms;
     const password = terms?.allowsPassword === true ? linkPassword : "";
     if (decision === "approved" && password !== "" && !passwordFits(password)) {
@@ -513,6 +520,12 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
             ? `Review version ${props.offers.sequence} before updating this public link.`
             : "Send a copy to a destination. You see the file and where it goes before it is sent."}
       </p>
+      {props.versionMismatch && !props.refreshing && props.onRetryOffers === undefined ? (
+        <p className="canvas-export__note" role="status">
+          Export is available for a different version. Choose Save a copy to save the version on
+          screen.
+        </p>
+      ) : null}
       {props.folderOnly && props.refreshing ? (
         <p className="canvas-export__note" role="status">
           Checking the folder…
@@ -551,7 +564,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         </div>
       )}
       {card === undefined && message === undefined && props.loadHistory !== undefined ? (
-        <CanvasExportHistoryView key={props.headVersionId} {...historyProps} />
+        <CanvasExportHistoryView
+          key={`${historyProps.canvasId}:${historyProps.scope}`}
+          revisionKey={`${props.headVersionId ?? props.offers.versionId}:${props.threadVersionId ?? ""}`}
+          {...historyProps}
+        />
       ) : null}
       {notices.length > 0 ? (
         <ul className="canvas-export__statuses" data-testid="canvas-export-unconfirmed">
@@ -912,7 +929,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 {props.folderOnly ? "Cancel" : "Don't export"}
               </AskAnswer>
               <AskAnswer
-                disabled={busy || checkingUpdate}
+                disabled={busy || approvalBlocked}
                 onClick={() => void decide("approved")}
                 tone="proceed"
               >

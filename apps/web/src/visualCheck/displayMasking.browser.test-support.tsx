@@ -5,6 +5,11 @@ import { createRoot } from "react-dom/client";
 import { XtermTerminalAdapter, type TerminalOutputSink } from "../code/XtermTerminalAdapter";
 import { TerminalDisplayMaskContext } from "../code/terminalDisplayMask";
 import "../code/code-terminal-pane.css";
+import { ComposerContextMeter } from "../context/ComposerContextMeter";
+import {
+  ComposerContextMeterGate,
+  ComposerContextMeterProvider,
+} from "../context/composerContextMeterScope";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { RemoteSetupChecks } from "../settings/RemoteSetupChecks";
 import { SshHostSessionSheet } from "../settings/SshHostSessionSheet";
@@ -13,6 +18,7 @@ import { CreateFromTerminalSessionPicker } from "../terminalSessions/CreateFromT
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { IconDefaults } from "../ui/IconDefaults";
+import { ProjectSpendCeilingSection } from "../usage/ProjectSpendCeilingSection";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import {
@@ -79,6 +85,34 @@ const surfaces = {
   ),
   usage: (
     <ProviderUsageHistoryWorkspace client={{ load: async () => localUsageHistoryFixture() }} />
+  ),
+  billing: (
+    <div className="visual-check__pane visual-check__pane--padded">
+      <ProjectSpendCeilingSection
+        projectId={CODE_PROJECT.id}
+        inSettings
+        client={{
+          snapshot: async () => ({}),
+          execute: async () => {
+            throw new Error("The draft must stay local");
+          },
+        }}
+      />
+      <ComposerContextMeterProvider
+        status="not-planned"
+        fallback={{
+          inputTokens: 400,
+          outputTokens: 25,
+          contextTokens: 328,
+          costUsd: 12.37,
+          limits: [],
+        }}
+      >
+        <ComposerContextMeterGate enabled>
+          <ComposerContextMeter />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>
+    </div>
   ),
   limits: (
     <div className="visual-check__pane" style={{ container: "settings-content / inline-size" }}>

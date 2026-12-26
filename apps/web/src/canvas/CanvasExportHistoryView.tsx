@@ -28,9 +28,10 @@ interface HistoryProps {
   readonly canvasId: CanvasExportHistory["canvasId"];
   readonly scope: CanvasExportHistory["scope"];
   readonly loadHistory: ReadHistory | undefined;
+  readonly revisionKey?: string;
 }
 
-function useHistory({ canvasId, scope, loadHistory }: HistoryProps) {
+function useHistory({ canvasId, scope, loadHistory, revisionKey }: HistoryProps) {
   const [history, setHistory] = useState<CanvasExportHistory | "unavailable">();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -48,7 +49,7 @@ function useHistory({ canvasId, scope, loadHistory }: HistoryProps) {
     return () => {
       active = false;
     };
-  }, [canvasId, scope, loadHistory, revision]);
+  }, [canvasId, scope, loadHistory, revision, revisionKey]);
   function refresh() {
     setHistory(undefined);
     setRevision((value) => value + 1);
