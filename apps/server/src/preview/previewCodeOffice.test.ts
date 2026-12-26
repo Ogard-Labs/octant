@@ -22,10 +22,16 @@ import {
   decodeCodeThreadId,
   decodePreviewCodeFileRequest,
   decodePreviewHostId,
+  decodeWindowId,
   type PreviewCodeFileRequest,
   type WindowId,
 } from "@octant/contracts";
-import { decodePreviewSourceVersion, type PreviewTextRequest } from "@octant/contracts/previews";
+import {
+  decodePreviewSourceVersion,
+  decodePreviewTarget,
+  type PreviewTextRequest,
+  type PreviewWorkbookCell,
+} from "@octant/contracts/previews";
 import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
@@ -46,17 +52,20 @@ import {
   workspaceFor,
 } from "../documents/cloudDocumentScope.test-support";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { WorkFilePreviewRefs } from "../work/workFilePreviewRefs";
 import type { WorkArtifactEntry } from "../work/workArtifactProjection";
 import {
   packageBytes,
+  sharedWorkbookParts,
   speakerNotesParts,
+  substitute,
   wordParts,
   workbookParts,
 } from "../work/workOfficeRevisionFixtures";
 import { readWorkZip } from "../work/workZipPort";
 import { CodeFilePreviews } from "./codeFilePreviews";
 import { createOfficeScope } from "./previewOfficeScope";
-import { PreviewService } from "./previewService";
+import { PreviewService, type PreviewAuthorityContext } from "./previewService";
 import { buildXlsxFixture } from "./previewTestFixtures";
 
 afterEach(() => vi.restoreAllMocks());
@@ -89,7 +98,9 @@ async function fixture(
         head: { kind: "branch", name: "feature", oid: "a".repeat(40) },
       })
     : initial;
-  const work = documentTask("work", root).owner;
+  const { owner: work, work: workThread, context: workContext } = documentTask("work", root);
+  const workWindow = decodeWindowId(randomUUID());
+  const workWorkspace = workspaceFor(workContext, workWindow, root);
   const artifacts = new Map<WorkArtifactEntry["artifactId"], WorkArtifactEntry>();
   const state = {
     thread: code,
@@ -318,12 +329,21 @@ async function fixture(
   });
   const target = await files.mint(windowId, choice);
   if (!target) throw new Error("Expected a Code file");
+  // A second local window can list the same physical file in a Work Project.
+  const workFiles = new WorkFilePreviewRefs({ hostId, uuid: randomUUID });
   const service = new PreviewService({
     hostId,
     budget: { maxSniffBytes: 4096, maxByteSize: 8_388_608, maxRenderBytes },
     textBudget: { maxLinesPerChunk: 200, maxBytesPerChunk: 65536 },
     targetResolver: {
       async resolve(target, window, limit) {
+        if (target.projectId === work.id) {
+          const resolve = () => workFiles.resolveFile(work, target);
+          const source = resolve();
+          return source
+            ? { ok: true, ...source, current: () => resolve() !== undefined }
+            : { ok: false, code: "not-found" };
+        }
         const source = await files.resolveFile(window, target, limit);
         return source ? { ok: true, ...source } : { ok: false, code: "not-found" };
       },
@@ -332,14 +352,14 @@ async function fixture(
     officeScope: createOfficeScope({
       persistence: {
         readProject: (id) => (id === work.id ? work : owner),
-        readWindowWorkspace: () => ({
-          workspace: state.workspace,
-          aggregateVersion: state.workspace.version,
-        }),
+        readWindowWorkspace: (id) => {
+          const workspace = id === workWindow ? workWorkspace : state.workspace;
+          return { workspace, aggregateVersion: workspace.version };
+        },
         readShellSettings: () => undefined,
         readCodeThread: () => state.thread,
       },
-      readThread: () => undefined,
+      readThread: (id) => (id === workThread.id ? workThread : undefined),
       runningAccess: () => undefined,
       effectiveCode: () => (state.canOpen ? state.posture : undefined),
       artifacts: { snapshot: () => artifacts },
@@ -373,6 +393,8 @@ async function fixture(
     state,
     code,
     work,
+    workWindow,
+    workFiles,
     artifacts,
     path,
     bytes,
@@ -748,6 +770,183 @@ it("saves a later worksheet only in the active managed checkout at its reviewed 
   const saved = readFileSync(path);
   expect(await send(change)).toEqual({ kind: "conflict" });
   expect(readFileSync(path)).toEqual(saved);
+});
+
+async function workbookEditors(parts: Map<string, Uint8Array>) {
+  const name = "Costs.xlsx";
+  const { path, service, request, target, work, workWindow, workFiles, files } = await fixture(
+    name,
+    packageBytes(parts),
+    { managed: true },
+  );
+  if (work.type !== "work") throw new Error("Expected a Work project");
+  const workTarget = decodePreviewTarget({
+    ...workFiles.mint(work.id, name, work),
+    projectId: work.id,
+    hostId: workFiles.hostId,
+    kind: "file",
+    displayName: name,
+  });
+  function editor(authority: PreviewAuthorityContext, target: PreviewTextRequest["target"]) {
+    const send = (workbookCell: PreviewWorkbookCell, change?: PreviewTextRequest["change"]) =>
+      service.text({
+        ...request,
+        authority,
+        request: { target, workbookCell, ...(change && { change }) },
+      });
+    async function open(cell: PreviewWorkbookCell) {
+      const result = await send(cell);
+      if (result.kind !== "ready") throw new Error(result.kind);
+      return result;
+    }
+    async function preview(fileKey: string) {
+      const result = await service.open({ authority, target });
+      if (result.kind !== "limited-fidelity" && result.kind !== "ready")
+        throw new Error(result.kind);
+      const { sourceVersion } = result.manifest;
+      expect(sourceVersion.contentSha256).toBe(fileKey);
+      const reply = await service.readChunks({
+        authority,
+        target,
+        sourceVersion,
+        afterSequence: 0,
+      });
+      if (reply.kind !== "chunks") throw new Error(reply.kind);
+      return reply.chunks.map((chunk) => chunk.payload);
+    }
+    return { send, open, preview };
+  }
+  const Work = editor(
+    {
+      localWindowId: workWindow,
+      mode: "work",
+      projectType: "work",
+      activeProjectId: work.id,
+      activeHostId: workFiles.hostId,
+      posture: "approval-gated",
+    },
+    workTarget,
+  );
+  return { path, files, Work, Code: editor(request.authority, target) };
+}
+
+it.each(["Work", "Code"] as const)(
+  "preserves both Excel tabs across successive %s saves and refuses stale edits from the other window",
+  async (mode) => {
+    const parts = sharedWorkbookParts();
+    const first = "xl/worksheets/sheet1.xml";
+    const totals = "xl/worksheets/totals.xml";
+    const strings = "xl/sharedStrings.xml";
+    substitute(parts, "xl/workbook.xml", 'sheetId="2"', 'sheetId="42"');
+    substitute(parts, first, "<f>B1*2</f><v>38</v>", "<f>LEN(Totals!B2)</f><v>5</v>");
+    const a1 = { worksheet: 1, sheetId: 1, worksheetName: "Sheet1", row: 1, column: 1 };
+    const b2 = { worksheet: 2, sheetId: 42, worksheetName: "Totals", row: 2, column: 2 };
+    const editors = await workbookEditors(parts);
+    const { open, send, preview } = editors[mode];
+    const other = mode === "Work" ? editors.Code : editors.Work;
+    function checkPackage() {
+      const bytes = readFileSync(editors.path);
+      const saved = readWorkZip(bytes);
+      expect([...saved.keys()]).toEqual([...parts.keys()]);
+      for (const [name, data] of parts) expect(saved.get(name), name).toEqual(Buffer.from(data));
+      return bytes;
+    }
+
+    const original = await open(a1);
+    const pending = await other.open(b2);
+    expect(pending.fileKey).toBe(original.fileKey);
+    expect(pending.text).toBe("5\nYear,Sales\n2025,19");
+    expect(original.text).toBe("Sales,19,TRUE,45000,5,Sales");
+    expect(await preview(original.fileKey)).toMatchObject([
+      { sheetId: 1, worksheetName: "Sheet1", cellDetails: [{ result: "cached" }] },
+      { sheetId: 42, worksheetName: "Totals", cellDetails: [{ result: "cached" }] },
+    ]);
+    const result = await send(a1, {
+      revision: original.revision,
+      text: "Plan,19,TRUE,45000,5,Sales",
+    });
+    const reopened = await open(a1);
+    expect(result).toEqual({ ...reopened, kind: "saved" });
+    expect(reopened.text).toBe("Plan,19,TRUE,45000,,Sales");
+    substitute(parts, first, 's="0" t="s"><v>1', 's="0" t="s"><v>2');
+    substitute(parts, strings, 'uniqueCount="2"', 'uniqueCount="3"');
+    substitute(parts, strings, "</sst>", '<si><t xml:space="preserve">Plan</t></si></sst>');
+    substitute(parts, first, "<v>5</v>", "");
+    substitute(parts, totals, "<v>5</v>", "");
+    substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+    const installed = checkPackage();
+    expect(
+      await other.send(b2, {
+        revision: pending.revision,
+        text: pending.text.replace("Sales", "Lost"),
+      }),
+    ).toEqual({ kind: "conflict" });
+    expect(readFileSync(editors.path)).toEqual(installed);
+
+    const latest = await open(b2);
+    expect(latest).toMatchObject({ fileKey: reopened.fileKey, text: "\nYear,Sales\n2025,19" });
+    const text = '\nYear,"Net, sales"\n2025,19';
+    // The first save cleared the result. A fresh revision still cannot put it back.
+    expect(await send(b2, { revision: latest.revision, text: "5" + text })).toEqual({
+      kind: "unsupported",
+    });
+    expect(readFileSync(editors.path)).toEqual(installed);
+    expect(await open(b2)).toEqual(latest);
+    const saved = await send(b2, { revision: latest.revision, text });
+    const final = await open(b2);
+    expect(saved).toEqual({ ...final, kind: "saved" });
+    expect(final.text).toBe(text);
+    substitute(parts, totals, 'r="B2" t="s"><v>1', 'r="B2" t="s"><v>3');
+    substitute(parts, strings, 'uniqueCount="3"', 'uniqueCount="4"');
+    substitute(parts, strings, "</sst>", '<si><t xml:space="preserve">Net, sales</t></si></sst>');
+    const updated = checkPackage();
+    expect(await preview(final.fileKey)).toMatchObject([
+      {
+        sheetId: 1,
+        rows: [["Plan", 19, true, "2023-03-15", "", "Sales"]],
+        cellDetails: [{ row: 1, column: 5, formula: "LEN(Totals!B2)", result: "missing" }],
+      },
+      {
+        sheetId: 42,
+        rows: [[""], ["Year", "Net, sales"], [2025, 19]],
+        cellDetails: [{ row: 1, column: 1, formula: "LEN(Sheet1!A1)", result: "missing" }],
+      },
+    ]);
+    // Even an unchanged CSV on the first tab belongs to the new package revision.
+    const current = await open(a1);
+    expect(current.text).toBe(reopened.text);
+    expect(current.revision).not.toBe(reopened.revision);
+    expect(
+      await send(a1, { revision: reopened.revision, text: reopened.text.replace("Plan", "Lost") }),
+    ).toEqual({ kind: "conflict" });
+    expect(readFileSync(editors.path)).toEqual(updated);
+    expect(await open(a1)).toEqual(current);
+  },
+);
+
+it("rejects a Code save when Work edits another tab after the confined checkout read", async () => {
+  const { path, files, Work, Code } = await workbookEditors(workbookParts());
+  const b1 = { worksheet: 1, sheetId: 1, worksheetName: "Sheet1", row: 1, column: 2 };
+  const b3 = { worksheet: 2, sheetId: 2, worksheetName: "Totals", row: 3, column: 2 };
+  const first = await Work.open(b1);
+  const second = await Code.open(b3);
+  const read = files.resolveFile.bind(files);
+  let installed: Buffer | undefined;
+  vi.spyOn(files, "resolveFile").mockImplementationOnce(async (...args) => {
+    const source = await read(...args);
+    expect(source?.confinedRead).toEqual(readFileSync(path));
+    const result = await Work.send(b1, {
+      revision: first.revision,
+      text: first.text.replace(",19", ",25"),
+    });
+    expect(result).toMatchObject({ kind: "saved", text: "Label,25,TRUE,45000," });
+    installed = readFileSync(path);
+    return source;
+  });
+  const change = { revision: second.revision, text: second.text.replace(",19", ",28") };
+  expect(await Code.send(b3, change)).toEqual({ kind: "conflict" });
+  expect(readFileSync(path)).toEqual(installed);
+  expect((await Code.open(b3)).text).toBe("\nYear,Sales\n2025,19");
 });
 
 it("protects the other visible Excel row in a partial Code preview", async () => {
