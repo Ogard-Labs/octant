@@ -698,8 +698,12 @@ function Selection(
       busy={busy}
       page={props.page}
       actions={
-        shown && !editing && canCopy && !copy ? (
-          <OctantButton disabled={display.enabled} onClick={() => setCopy(true)} variant="ghost">
+        shown && !editing && canCopy && !copy && !pending ? (
+          <OctantButton
+            disabled={display.enabled || busy}
+            onClick={() => setCopy(true)}
+            variant="ghost"
+          >
             Save a copy…
           </OctantButton>
         ) : null
@@ -723,7 +727,20 @@ function Selection(
         </>
       ) : shown ? (
         <>
-          {!editing && copyForm}
+          {/* A copy can be made with no passage open, so its answer has to be
+              said here: the editor that would say it is not on the page. */}
+          {editing ? null : pending ? (
+            outcomeParts
+          ) : (
+            <>
+              {copyForm}
+              {success && (
+                <p className="oct-meta" role="status">
+                  {success}
+                </p>
+              )}
+            </>
+          )}
           <CloudDocumentText
             editing={editing ? edit.anchor : undefined}
             onOpen={

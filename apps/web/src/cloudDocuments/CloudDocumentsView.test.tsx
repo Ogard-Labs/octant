@@ -189,6 +189,32 @@ describe("cloud documents in the Document tool", () => {
     expect(screen.getByText("Costs fell. Again.")).toBeVisible();
   });
 
+  it("says how a copy went with no passage open, and keeps an unconfirmed one checkable", async () => {
+    const { user, client, documents, dock, copy } = setup();
+    client.open.mockResolvedValue({ ...opened, passages: [{ anchor: "1", text: "Draft" }] });
+    render(dock(documents));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    await copy("First copy");
+    expect(await screen.findByRole("status")).toHaveTextContent("Copy saved");
+
+    client.saveCopy.mockRejectedValueOnce(new Error("lost reply"));
+    await copy("Second copy");
+    expect(await screen.findByText(/This save is unconfirmed/)).toBeVisible();
+    expect(screen.queryByText("Copy saved")).toBeNull();
+    // Nothing is being edited, and no second copy starts over the open question.
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Save a copy/ })).toBeNull();
+    client.reconcile.mockResolvedValue({ ...saved, opaqueRef: "new-file" });
+    await user.click(button("Check result"));
+    expect(client.reconcile.mock.calls[0]?.[0]).toMatchObject({
+      opaqueRef: "folder-1",
+      operationId: client.saveCopy.mock.calls[1]?.[0].operationId,
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent("Copy saved");
+    expect(button("Save a copy…")).toBeVisible();
+  });
+
   it("offers no editor in a document that can only be read", async () => {
     const { user, client, documents, dock } = setup();
     client.open.mockResolvedValue({
