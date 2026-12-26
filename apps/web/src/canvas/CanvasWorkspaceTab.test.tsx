@@ -46,7 +46,12 @@ import {
   earlierSpreadsheetDocument,
   earlierWordDocument,
 } from "./test-fixtures";
-import { earlierVersionId, copyPath, folderCopyFixture } from "./folderCopyFixture";
+import {
+  earlierVersionId,
+  copyPath,
+  folderCopyFixture,
+  savedCopyHistory,
+} from "./folderCopyFixture";
 import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAsk";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
@@ -752,6 +757,85 @@ describe("CanvasWorkspaceTab", () => {
     expect(decide).toHaveBeenCalledOnce();
     expect(prepare).toHaveBeenCalledOnce();
   });
+
+  it.each(["current", "pinned", "pinned with refreshed offers"] as const)(
+    "refreshes open Export history for the %s version and ignores a late reply",
+    async (selection) => {
+      const pinned = selection !== "current";
+      const earlier = { ...readyVersion.version, versionId: earlierVersionId, sequence: 1 };
+      const offers = await folderCopyFixture().exportOffers();
+      let head = readyVersion.version;
+      const tab = pinned ? { ...canvasTab, initialVersionId: earlierVersionId } : canvasTab;
+      const delayed = Promise.withResolvers<ReturnType<typeof savedCopyHistory>>();
+      const exportHistory = vi
+        .fn<NonNullable<CanvasClient["exportHistory"]>>()
+        .mockResolvedValueOnce(savedCopyHistory(quarterlyCanvasId, 2))
+        .mockReturnValueOnce(delayed.promise)
+        .mockResolvedValue(savedCopyHistory(quarterlyCanvasId, 4));
+      const client = createCanvasClient(readyVersion, undefined, {
+        get: vi.fn<CanvasClient["get"]>(async (_, id) => ({
+          ...readyVersion,
+          version: id === earlierVersionId ? earlier : head,
+        })),
+        history: async () => ({
+          kind: "ready",
+          history: { canvasId: quarterlyCanvasId, currentVersionId: head.versionId, entries: [] },
+        }),
+        // The history read can observe a newer head than the offered version.
+        exportOffers: async () =>
+          selection === "pinned" || (pinned && head.sequence === 2)
+            ? offers
+            : { ...offers, versionId: head.versionId, sequence: head.sequence },
+        exportHistory,
+        prepareExport: vi
+          .fn()
+          .mockResolvedValue({ kind: "refused", code: "refused", message: "Not now." }),
+        decideExport: vi.fn(),
+      });
+      const view = () => (
+        <CanvasWorkspaceTab tab={tab} client={client} revisionKey={head.versionId} />
+      );
+      const { rerender } = render(view());
+      await openCanvasTool("Export…");
+      expect(await screen.findByText(/Version 2 is newer/)).toBeVisible();
+      head = { ...head, sequence: 3, versionId: decodeCanvasVersionId(crypto.randomUUID()) };
+      rerender(view());
+      await waitFor(() => expect(exportHistory).toHaveBeenCalledTimes(2));
+      head = { ...head, sequence: 4, versionId: decodeCanvasVersionId(crypto.randomUUID()) };
+      rerender(view());
+      expect(await screen.findByText(/Version 4 is newer/)).toBeVisible();
+      await act(async () => delayed.resolve(savedCopyHistory(quarterlyCanvasId, 3)));
+      expect(screen.getByText(/Version 4 is newer/)).toBeVisible();
+      expect(exportHistory).toHaveBeenLastCalledWith(quarterlyCanvasId, "all");
+      expect(client.prepareExport).not.toHaveBeenCalled();
+      expect(client.decideExport).not.toHaveBeenCalled();
+      if (pinned) {
+        expect(client.get).toHaveBeenCalledExactlyOnceWith(quarterlyCanvasId, earlierVersionId);
+        expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
+          "viewing version 1",
+        );
+      }
+      const review = screen.getByRole("button", { name: "Review export" });
+      if (selection === "pinned with refreshed offers") {
+        expect(review).toBeDisabled();
+        expect(screen.getByText(/Choose Save a copy to save the version on screen/)).toBeVisible();
+        const form = review.closest("form");
+        if (form === null) throw new Error("Expected an export form");
+        fireEvent.submit(form);
+        expect(client.prepareExport).not.toHaveBeenCalled();
+        expect(client.decideExport).not.toHaveBeenCalled();
+        return;
+      }
+      await userEvent.setup().click(review);
+      expect(client.prepareExport).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          versionId: pinned ? earlierVersionId : head.versionId,
+          expectedSequence: pinned ? 1 : head.sequence,
+        }),
+      );
+      expect(client.decideExport).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps Export disabled with an explanation while no destination is admitted", async () => {
     const prepareExport = vi.fn();
