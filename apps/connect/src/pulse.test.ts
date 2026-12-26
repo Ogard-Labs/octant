@@ -1,16 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Pulse } from "./pulse.ts";
-import type { RelayUse } from "./relay.ts";
+import type { RelayLoad } from "./relay.ts";
 
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 26, 8, 0);
 
-const use = (carriedBytes: number, computers = 0, connections = 0): RelayUse => ({
-  sockets: 0,
-  mostSockets: 0,
-  silent: 0,
-  waitingBytes: 0,
-  accounts: [],
+const use = (carriedBytes: number, computers = 0, connections = 0): RelayLoad => ({
   carriedBytes,
   computers,
   connections,

@@ -1,5 +1,5 @@
 import type { Clock } from "./limits.ts";
-import type { RelayUse } from "./relay.ts";
+import type { RelayLoad } from "./relay.ts";
 
 /** How much time one point tells about, and how many are kept: a day. */
 const SPAN_MS = 30 * 60 * 1000;
@@ -28,7 +28,7 @@ export class Pulse {
     this.#clock = clock;
   }
 
-  beat({ carriedBytes, computers, connections }: RelayUse): void {
+  beat({ carriedBytes, computers, connections }: RelayLoad): void {
     const now = this.#clock();
     const at = now - (now % SPAN_MS);
     const more = Math.max(0, carriedBytes - this.#carried);

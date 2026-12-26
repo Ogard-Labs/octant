@@ -70,6 +70,7 @@ export function startConnectService(
   const theAddress = () => address ?? "";
   const proofs = new Proofs(clock, theAddress);
   const tally = new Tally(clock);
+  const pulse = new Pulse(clock);
   const relay = new ConnectRelay({
     store,
     proofs,
@@ -77,6 +78,7 @@ export function startConnectService(
     carrier: { ...carrierLimits(config.accountMegabits), ...dependencies.relayLimits },
     limits: { known: config.maxSockets, ...dependencies.relayLimits },
     tally,
+    changes: (load) => pulse.beat(load),
     ...(dependencies.beatMs === undefined ? {} : { beatMs: dependencies.beatMs }),
   });
   const circles = new Circles({
@@ -161,7 +163,6 @@ export function startConnectService(
   address ??= listening;
 
   const { panel: panelConfig } = config;
-  const pulse = new Pulse(clock);
   const panel =
     panelConfig === undefined
       ? undefined

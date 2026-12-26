@@ -84,6 +84,9 @@ export interface RelayUse {
   }>;
 }
 
+/** What of that is told each time it changes. */
+export type RelayLoad = Pick<RelayUse, "computers" | "connections" | "carriedBytes">;
+
 type SocketPath =
   | typeof CONNECT_ROUTES.contact
   | typeof CONNECT_ROUTES.open
@@ -162,6 +165,7 @@ export class ConnectRelay {
   readonly #limits: RelayLimits;
   readonly #carrier: Carrier;
   readonly #tally: Tally;
+  readonly #changes: (load: RelayLoad) => void;
   readonly #asked: WindowCounter;
   readonly #told: WindowCounter;
   readonly #contacts = new Map<string, Contact>();
@@ -185,9 +189,12 @@ export class ConnectRelay {
     readonly limits?: Partial<RelayLimits>;
     readonly beatMs?: number;
     readonly tally?: Tally;
+    /** Told once somebody came, and before somebody goes, so that it hears of the most at once. */
+    readonly changes?: (load: RelayLoad) => void;
   }) {
     const tally = options.tally ?? new Tally(options.clock);
     this.#tally = tally;
+    this.#changes = options.changes ?? (() => {});
     this.#store = options.store;
     this.#proofs = options.proofs;
     this.#clock = options.clock;
@@ -205,6 +212,14 @@ export class ConnectRelay {
   /** Whether one more socket from a network may open now. */
   hasRoomFor(network: string): boolean {
     return (this.#silentByNetwork.get(network) ?? 0) < this.#limits.silentPerNetwork;
+  }
+
+  #tellLoad(): void {
+    this.#changes({
+      computers: this.#contacts.size,
+      connections: this.#connections.size,
+      carriedBytes: this.#carrier.total,
+    });
   }
 
   /** How much of this is in use now, and by which accounts. */
@@ -402,6 +417,7 @@ export class ConnectRelay {
   }
 
   #end(connection: Connection, code: number): void {
+    this.#tellLoad();
     this.#connections.delete(connection.connectionId);
     leave(this.#byComputer, connection.computerEntryId, connection);
     leave(this.#byAccount, connection.accountId, connection);
@@ -421,6 +437,7 @@ export class ConnectRelay {
       this.#known -= 1;
     }
     if (data.entryId !== undefined && this.#contacts.get(data.entryId)?.socket === socket) {
+      this.#tellLoad();
       this.#contacts.delete(data.entryId);
       for (const waiting of this.#introductions.values()) {
         if (waiting.computerEntryId === data.entryId) {
@@ -508,6 +525,7 @@ export class ConnectRelay {
     socket.data.entryId = entry.entryId;
     if (earlier !== undefined) this.#close(earlier.socket, CONNECT_CLOSE.replaced);
     if (!this.#makesRoomFor(socket, entry.accountId)) return;
+    this.#tellLoad();
     this.#holdToReach(entry.entryId);
     this.#tell(socket, { kind: "ready" });
   }
@@ -593,6 +611,7 @@ export class ConnectRelay {
     enter(this.#byAccount, connection.accountId, connection);
     socket.data.connection = connection;
     if (!this.#makesRoomFor(socket, entry.accountId)) return;
+    this.#tellLoad();
     socket.data.timer = setTimeout(
       () => this.#end(connection, CONNECT_CLOSE.unavailable),
       JOIN_TIMEOUT_MS,
