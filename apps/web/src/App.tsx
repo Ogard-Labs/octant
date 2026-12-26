@@ -11592,6 +11592,7 @@ function LaunchedShell(
             input.prompt,
             refusal,
             input.typedByPerson === true,
+            codeController.lastRefusedTurn.current,
           );
         return attempt !== undefined;
       }

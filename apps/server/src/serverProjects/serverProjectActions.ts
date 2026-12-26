@@ -151,11 +151,11 @@ export function createServerProjectActions(options: {
       if (action === undefined || action.preparesWorktrees === true)
         return refused("This server Project has no such runnable saved action.");
       if (command.thread !== undefined && command.workThreadId !== undefined)
-        return refused("Choose one task for this action.");
+        return refused("Choose one thread for this action.");
       if (
         project.mode === "work" ? command.thread !== undefined : command.workThreadId !== undefined
       )
-        return refused("This server action cannot use a task from another mode.");
+        return refused("This server action cannot use a thread from another mode.");
       const task =
         command.workThreadId !== undefined
           ? await options.workTask?.(windowId, project.id, command.workThreadId)
@@ -166,7 +166,7 @@ export function createServerProjectActions(options: {
         (command.thread !== undefined || command.workThreadId !== undefined) &&
         (task === undefined || !task.current())
       )
-        return refused("This server checkout or task authority changed.");
+        return refused("This server checkout or thread authority changed.");
       if (command.kind === "start-action" && task?.executionPolicy === "plan")
         return refused("Plan access cannot launch a server action.");
       const root =

@@ -189,6 +189,36 @@ describe("message queue controls", () => {
     });
   });
 
+  it("points its arrow up to where the messages open, and down while they stand there", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    host.apply(
+      decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope: { mode: "chat", threadId },
+        requestId: crypto.randomUUID(),
+        messageId: crypto.randomUUID(),
+        expectedVersion: 0,
+        payload: { mode: "chat", prompt: "First" },
+      }),
+    );
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          queue={useThreadMessageQueue({ mode: "chat", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    const more = await screen.findByRole("button", { name: "Show queued messages" });
+    expect(more.querySelector(".octant-icon-chevron-up")).not.toBeNull();
+    await user.click(more);
+    expect(more.querySelector(".octant-icon-chevron-down")).not.toBeNull();
+    expect(more.querySelector(".octant-icon-chevron-up")).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(more.querySelector(".octant-icon-chevron-up")).not.toBeNull();
+  });
+
   it("steps back without repeating a lost connection the thread already reported", async () => {
     const snapshot = decodeThreadMessageQueueSnapshot({
       scope: { mode: "chat", threadId },

@@ -114,10 +114,15 @@ function Line(props: {
         variant="bare"
       >
         {props.mark}
-        <span className="sender-line__name">{props.name}</span>
-        {open || props.words === undefined ? null : (
-          <span className="sender-line__words">{props.words}</span>
-        )}
+        <span className="sender-line__said" title={props.name}>
+          <span className="sender-line__name">{props.name}</span>
+          {props.words === undefined ? null : open ? (
+            // The message is read under the line; its first words only hold the line's width.
+            <span className="sender-line__words" data-words={props.words} />
+          ) : (
+            <span className="sender-line__words">{props.words}</span>
+          )}
+        </span>
         {props.state === undefined ? null : (
           <span className="sender-line__state" data-refused={props.state.refused}>
             {props.state.text}

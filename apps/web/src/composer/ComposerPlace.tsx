@@ -47,7 +47,7 @@ export function ComposerPlace(props: {
   const title = props.title ?? said;
   if (tools === undefined || environment === undefined || environment.press.kind === "refused") {
     return (
-      <span aria-label={said} className="composer-place" role="img" title={title}>
+      <span aria-label={said} className="composer-place" data-place="true" role="img" title={title}>
         {props.icon}
         <span className="composer-mark__name">{props.name}</span>
       </span>
@@ -81,7 +81,7 @@ export function ComposerPlace(props: {
 export function ComposerServerPlace(props: { readonly location: string }) {
   const said = `On a server: ${props.location}`;
   return (
-    <span aria-label={said} className="composer-place" role="img" title={said}>
+    <span aria-label={said} className="composer-place" data-place="true" role="img" title={said}>
       <HostTower aria-hidden="true" size={16} />
       <span className="composer-mark__name">{props.location}</span>
     </span>

@@ -4983,6 +4983,171 @@ describe("WorkThreadWorkspace", () => {
     expect(screen.queryByText("The Work turn could not be started.")).not.toBeInTheDocument();
   });
 
+  it.each([
+    { how: "answered", status: 503, pill: false },
+    { how: "lost the connection to", status: 0, pill: true },
+  ])(
+    "leaves a send the host $how to its failed turn, or keeps it in the pill",
+    async ({ status, pill }) => {
+      const user = userEvent.setup();
+      const settled = deferred<unknown>();
+      const startFirstTurn = vi.fn<WorkTurnClient["startFirstTurn"]>(async (command) => {
+        // The host took the turn, then could not launch it.
+        settled.resolve(
+          workTurn({
+            requestId: command.requestId,
+            turnId: command.turnId,
+            status: "failed",
+            response: undefined,
+            transcript: [{ role: "user", text: command.prompt }],
+            failure: {
+              category: "unavailable",
+              message: "Could not prepare this Work turn for launch.",
+            },
+          }),
+        );
+        throw new WorkTurnClientFailure("Octant Work turn service is unavailable.", status);
+      });
+      const turnClient = {
+        transcript: vi.fn(async () => ({
+          threadId,
+          turns: [workTurn({ status: "completed" })],
+          liveCursor: 0,
+        })),
+        subscribe: vi.fn(async function* (
+          _threadId: unknown,
+          _cursor: unknown,
+          signal: AbortSignal,
+        ) {
+          yield { kind: "turn-settled", sequence: 1, threadId, turn: await settled.promise };
+          await new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+        }),
+        startFirstTurn,
+        putAttachment: vi.fn(),
+        discardAttachment: vi.fn(async () => undefined),
+      };
+      render(
+        <WorkThreadWorkspace
+          changeRevision={0}
+          hostId={"local" as never}
+          initialThread={workThread()}
+          threadClient={{ execute: vi.fn() } as never}
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={turnClient as never}
+        />,
+      );
+      const composer = await screen.findByLabelText("Work prompt");
+      await user.type(composer, "one more pass");
+      await user.click(screen.getByRole("button", { name: "Send follow-up" }));
+
+      expect(
+        await screen.findByText("Could not prepare this Work turn for launch."),
+      ).toBeInTheDocument();
+      expect(composer).toHaveValue("one more pass");
+      const said = screen.queryByText("Octant Work turn service is unavailable.");
+      if (pill) expect(noticePill()).toContainElement(said);
+      else expect(said).toBeNull();
+    },
+  );
+
+  it.each(["here", "in another window"])(
+    "does not say a send's failure in the pill once the turn that told it is rewound away %s",
+    async (where) => {
+      const user = userEvent.setup();
+      const kept = workTurn({ status: "completed" });
+      const settled = deferred<unknown>();
+      let turns = [kept];
+      const turnClient = {
+        transcript: vi.fn(async () => ({ threadId, turns, liveCursor: 0 })),
+        subscribe: vi.fn(async function* (
+          _threadId: unknown,
+          _cursor: unknown,
+          signal: AbortSignal,
+        ) {
+          const turn = await settled.promise;
+          if (turns.length === 2) yield { kind: "turn-settled", sequence: 1, threadId, turn };
+          await new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+        }),
+        startFirstTurn: vi.fn<WorkTurnClient["startFirstTurn"]>(async (command) => {
+          const failed = workTurn({
+            requestId: command.requestId,
+            turnId: command.turnId,
+            prompt: command.prompt,
+            status: "failed",
+            response: undefined,
+            transcript: [{ role: "user", text: command.prompt }],
+            failure: {
+              category: "unavailable",
+              message: "Could not prepare this Work turn for launch.",
+            },
+          });
+          turns = [kept, failed];
+          settled.resolve(failed);
+          throw new WorkTurnClientFailure("Octant Work turn service is unavailable.", 503);
+        }),
+        rewindThread: vi.fn(async (command: { readonly fromRequestId: string }) => {
+          turns = [kept];
+          return {
+            kind: "thread-rewound",
+            threadId,
+            fromRequestId: command.fromRequestId,
+            removedTurns: 1,
+            prompt: "one more pass",
+          };
+        }),
+        putAttachment: vi.fn(),
+        discardAttachment: vi.fn(async () => undefined),
+      };
+      const thread = (client: typeof turnClient) => (
+        <WorkThreadWorkspace
+          changeRevision={0}
+          hostId={"local" as never}
+          initialThread={workThread()}
+          threadClient={{ execute: vi.fn() } as never}
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={client as never}
+        />
+      );
+      const { rerender } = render(thread(turnClient));
+      await user.type(await screen.findByLabelText("Work prompt"), "one more pass");
+      await user.click(screen.getByRole("button", { name: "Send follow-up" }));
+      await screen.findByText("Could not prepare this Work turn for launch.");
+
+      if (where === "here") {
+        const message = screen
+          .getAllByText("one more pass")
+          .map((words) => words.closest("article"))
+          .find((article) => article !== null);
+        if (message == null) throw new Error("The failed turn shows its message.");
+        await user.click(within(message).getByRole("button", { name: "More actions" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Rewind to here…" }));
+        await user.click(
+          within(await screen.findByRole("dialog", { name: "Rewind to here" })).getByRole(
+            "button",
+            {
+              name: "Rewind",
+            },
+          ),
+        );
+      } else {
+        // A window learns of it with its next read, as after a reconnect.
+        turns = [kept];
+        rerender(thread({ ...turnClient }));
+      }
+
+      await waitFor(() =>
+        expect(screen.queryByText("Could not prepare this Work turn for launch.")).toBeNull(),
+      );
+      expect(screen.queryByText("Octant Work turn service is unavailable.")).toBeNull();
+    },
+  );
+
   it("keeps a newer draft when an accepted send has identical text", async () => {
     const user = userEvent.setup();
     const store = createComposerThreadDraftStore(memoryDraftStorage());

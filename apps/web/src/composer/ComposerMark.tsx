@@ -59,7 +59,8 @@ export function ComposerMark(props: {
       size="sm"
       title={props.title ?? label}
       type="button"
-      variant="ghost"
+      // The strip draws a place's fill and focus edge round what is seen of it.
+      variant={props.place === true ? "bare" : "ghost"}
     >
       {props.icon}
       <span className="composer-mark__name">{props.name}</span>

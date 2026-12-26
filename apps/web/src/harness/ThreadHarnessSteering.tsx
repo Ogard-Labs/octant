@@ -6,11 +6,14 @@ import {
 } from "@octant/client-runtime/native-harness-client";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { NotebookPen } from "../ui/icons";
 import "./native-harness.css";
 import { UnreachedSteeringFollowUp } from "./UnreachedSteeringFollowUp";
-import { InCardFoot } from "../composer/cardFoot";
+import { InCardFoot, useNoteInCard } from "../composer/cardFoot";
 import { useComposerNoticeSink } from "../composer/ComposerNotice";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
+
+const PLACEHOLDER = "Add a note the agent reads at its next step";
 
 export interface ThreadHarnessSteeringProps {
   readonly client: Pick<NativeHarnessClient, "steer" | "takeSteering">;
@@ -118,6 +121,12 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
     }
   }, [busy, client, threadId, reload]);
 
+  // While a card waits above the composer, the note field is the card's own
+  // row under its answers, so the thread's foot is the card and the composer.
+  // With no card it is one line in the pill's shape.
+  const inCard = useNoteInCard();
+  const input = useRef<HTMLInputElement>(null);
+
   if (view === null || view === undefined) return null;
   // A runtime provider has a session for recovery but never reads queued notes.
   const steerable = view.session.status === "running" && view.steerable === true;
@@ -125,8 +134,19 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
   const unreached = !steerable && notes.some((note) => note.status === "queued");
   if (!steerable && notes.length === 0 && queue === undefined) return null;
 
-  // While a card waits above the composer, the note field is the card's own
-  // row under its answers, so the thread's foot is the card and the composer.
+  const field = (
+    <OctantInput
+      aria-label="Note for the agent"
+      className="thread-harness-steering__input"
+      maxLength={4_096}
+      onChange={(event) => setDraft(event.target.value)}
+      placeholder={PLACEHOLDER}
+      ref={input}
+      // Where a field cannot size itself to its words (native-harness.css).
+      {...(inCard ? {} : { size: PLACEHOLDER.length, unstyled: true })}
+      value={draft}
+    />
+  );
   return (
     <InCardFoot slot="note">
       <section aria-label="Notes for the lead" className="thread-harness-steering">
@@ -162,30 +182,40 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
         {steerable ? (
           <form
             aria-label="Steer the running turn"
-            className="native-harness-panel__actions"
+            className={
+              inCard
+                ? "native-harness-panel__actions"
+                : "thread-pill composer-notice thread-harness-steering__pill"
+            }
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
               const trimmed = draft.trim();
-              if (trimmed.length > 0) void send(trimmed);
+              if (trimmed.length === 0) return;
+              // The pill's button leaves with the note it sent, and the focus a
+              // press or a key put on it goes back to the field, for the next note.
+              input.current?.focus();
+              void send(trimmed);
             }}
           >
-            <OctantInput
-              aria-label="Note for the agent"
-              className="thread-harness-steering__input"
-              maxLength={4_096}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Add a note the agent reads at its next step"
-              value={draft}
-            />
-            <OctantButton
-              disabled={busy || draft.trim().length === 0}
-              size="sm"
-              type="submit"
-              variant="secondary"
-            >
-              Send note
-            </OctantButton>
+            {inCard ? (
+              field
+            ) : (
+              <label className="thread-harness-steering__field">
+                <NotebookPen aria-hidden="true" size={16} />
+                {field}
+              </label>
+            )}
+            {inCard || busy || draft.trim().length > 0 ? (
+              <OctantButton
+                disabled={busy || draft.trim().length === 0}
+                size="sm"
+                type="submit"
+                variant={inCard ? "secondary" : "outline"}
+              >
+                Send note
+              </OctantButton>
+            ) : null}
           </form>
         ) : null}
         {unreached ? (

@@ -36,6 +36,19 @@
 .ask-stack[data-folded] > :not(.thread-pill, .visually-hidden) {
   display: none;
 }
+/* The line stands 8px above the composer and 24px under the transcript, as
+   every pill there does, where the card keeps 24px and 4px (maintainer
+   decision, 2026-12-25). It casts no shadow, so it has 16px of room under it
+   where the card has 32px; the stack takes back 32px for both and the composer's
+   margin is 24px (pending-requests.css), which leaves 8px. */
+.ask-stack.thread-pending-requests[data-folded]:has(+ .composer.thread-composer) {
+  padding-block: var(--oct-space-6) var(--oct-space-4);
+}
+/* Passing progress, which had the card's 24px, stands above the line instead,
+   as above any pill. */
+.ask-stack[data-folded] + .composer.thread-composer .composer-progress {
+  bottom: calc(100% + 36px + var(--oct-space-2));
+}
 /* The folded request: the pill every one-line thing at a thread's foot wears
    (`.thread-pill`). Quiet ink but for the question, in the strong one. */
 .ask-fold {

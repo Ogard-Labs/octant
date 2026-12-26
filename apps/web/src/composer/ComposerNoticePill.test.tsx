@@ -97,6 +97,35 @@ describe("what a composer has to say", () => {
     expect(document.querySelectorAll(".thread-pill")).toHaveLength(1);
   });
 
+  it.each([
+    { where: "over the box", start: false, closed: "up", open: "down" },
+    { where: "under a start screen's box", start: true, closed: "down", open: "up" },
+  ])(
+    "points its arrow $closed to where the messages open $where, and $open while they stand there",
+    async ({ start, closed, open }) => {
+      const user = userEvent.setup();
+      render(
+        <ComposerNoticePill
+          idPrefix="composer"
+          notices={[
+            { key: "failure", tone: "danger", text: "Couldn't pin the thread." },
+            { key: "fact", tone: "neutral", text: "Files were restored." },
+          ]}
+          start={start}
+        />,
+      );
+      const more = screen.getByRole("button", { name: "Show all 2 messages" });
+      const arrow = (way: string) => more.querySelector(`.octant-icon-chevron-${way}`);
+      expect(arrow(closed)).not.toBeNull();
+      expect(arrow(open)).toBeNull();
+      await user.click(more);
+      expect(arrow(open)).not.toBeNull();
+      expect(arrow(closed)).toBeNull();
+      await user.keyboard("{Escape}");
+      expect(arrow(closed)).not.toBeNull();
+    },
+  );
+
   it("keeps an answer that grants access in the popover, under the words that say what it grants", async () => {
     const user = userEvent.setup();
     const allow = vi.fn();
