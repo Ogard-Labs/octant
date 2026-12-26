@@ -3,6 +3,7 @@ import type { DecisionReview } from "../inbox/computerActivity";
 import type { MobileInboxRow, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import type { SettingsPage } from "../hosts/HostsScreen";
+import type { MobileIssueRouteParams } from "../issues/issuePresentation";
 
 /** A message opens at its turn. A visual in that turn can be targeted separately. */
 export type OpenThread = (
@@ -60,6 +61,7 @@ export type MobileStackParams = {
   readonly archived: undefined;
   readonly counted: { readonly view: CountedThreads };
   readonly pullRequest: MobilePullRequestRouteParams;
+  readonly issue: MobileIssueRouteParams;
   readonly thread: {
     readonly review?: DecisionReview | undefined;
     readonly row: MobileInboxRow;

@@ -47,6 +47,7 @@ import {
   mockLocalServers,
   mockUsageQuery,
 } from "./mobileMockThreadPanes";
+import { createMockIssues } from "./mobileMockIssues";
 import { createMockPullRequests } from "./mobileMockPullRequests";
 import { createMockMessageQueue } from "./mobileMockSteering";
 import { sampleClock, type SampleClock } from "./sampleClock";
@@ -736,6 +737,7 @@ function projectBootstrap(clock: SampleClock) {
         pinned: true,
         rank: "1/1",
         binding: { canonicalRoot: "/Users/alex/Projects/octant" },
+        connectedRepository: { host: "github.com", owner: "acme", repository: "octant" },
         bindingRevisionId: BINDING_ID,
         codeAccessPersistence: "current-session",
         version: 2,
@@ -1494,6 +1496,7 @@ function createMockTransport(input: {
       running.steeredMessages = [...steered, { ...message, steeredAt: clock.stamp() }];
     },
   });
+  const issues = createMockIssues(clock);
 
   let shellSettings: ShellSettingsReading = {
     settings: { ...defaultShellSettings(), ...mockReplyDetail() },
@@ -1549,6 +1552,8 @@ function createMockTransport(input: {
       }
       const pullRequestAnswer = pullRequests(request);
       if (pullRequestAnswer !== undefined) return pullRequestAnswer;
+      const issueAnswer = issues(request);
+      if (issueAnswer !== undefined) return issueAnswer;
       if (request.method === "GET" && request.path === "/api/agent-runs/parent-summary") {
         return mockJsonResponse(
           subagentSummary(new URLSearchParams(request.query ?? "").get("parentThreadId") ?? ""),

@@ -33,7 +33,10 @@ import {
 } from "../inbox/threadArrangement";
 import type { ThreadRoleFilter } from "../inbox/threadFilters";
 import { THREAD_ROLE_OPTIONS, ThreadsScreen } from "../inbox/ThreadsScreen";
-import { PullRequestsScreen } from "../pulls/PullRequestsScreen";
+import { PullsAndIssuesScreen } from "../issues/PullsAndIssuesScreen";
+import { useIssueStage } from "../issues/issueStage";
+import { useIssuesPlace } from "../issues/issuesPlace";
+import { ISSUES_COPY } from "../issues/issuesCopy";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { Icon } from "../ui/Icon";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
@@ -110,6 +113,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
   const [prQuery, setPrQuery] = useState("");
+  const issueStage = useIssueStage();
+  const issuesListed = useIssuesPlace().list === "issues";
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInputRef>(null);
 
@@ -144,7 +149,9 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     sidebarListKind === "inbox"
       ? MOBILE_COPY.searchInbox
       : sidebarListKind === "prs"
-        ? MOBILE_COPY.searchPullRequests
+        ? issuesListed
+          ? ISSUES_COPY.search
+          : MOBILE_COPY.searchPullRequests
         : MOBILE_COPY.searchThreads;
   const setActiveQuery = (next: string) => {
     if (sidebarListKind === "inbox") {
@@ -435,12 +442,14 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                   selectedKey={props.selectedThreadKey}
                 />
               ) : sidebarListKind === "prs" ? (
-                <PullRequestsScreen
+                <PullsAndIssuesScreen
                   embeddedInSidebar
                   externalQuery={prQuery}
                   onExternalQueryChange={setPrQuery}
                   onOpen={props.onOpenPullRequest}
+                  onOpenIssue={issueStage.open}
                   onOpenThread={openThread}
+                  selectedIssueKey={issueStage.openKey}
                   selectedKey={props.selectedPullRequestKey}
                 />
               ) : (

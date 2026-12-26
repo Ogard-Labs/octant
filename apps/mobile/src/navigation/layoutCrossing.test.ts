@@ -26,6 +26,17 @@ describe("crossing the column width", () => {
     });
   });
 
+  it("keeps an issue opened from the Pull requests place across a fold and back", () => {
+    const issue = {
+      hostId: "studio",
+      issue: { forge: "github", owner: "acme", name: "octant", number: 412 },
+    } as const;
+    const pages = [{ name: "issue", params: issue }];
+    const pad = padFromPhone({ place: "prs", pages });
+    expect(pad).toEqual({ place: "prs", issue, pages: [] });
+    expect(phoneFromPad(pad)).toEqual({ place: "prs", routes: [{ name: "prsRoot" }, ...pages] });
+  });
+
   it("keeps the decision queue and its return to Activity across a fold", () => {
     const review = { items: [row], position: 0, collectionId: "work" };
     const pages = [{ name: "activity" }, { name: "thread", params: { row, review } }];

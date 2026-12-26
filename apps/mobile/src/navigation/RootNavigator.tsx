@@ -92,7 +92,12 @@ import { UsageScreen } from "../usage/UsageScreen";
 import { mobileUsageWidget } from "../usage/mobileUsageWidget";
 import { useUsageWidgetSync } from "../usage/useUsageWidgetSync";
 import { PullRequestDetailScreen } from "../pulls/PullRequestDetailScreen";
-import { PullRequestsScreen } from "../pulls/PullRequestsScreen";
+import { IssueDetailScreen } from "../issues/IssueDetailScreen";
+import type { MobileIssueRouteParams } from "../issues/issuePresentation";
+import { ISSUES_COPY } from "../issues/issuesCopy";
+import { useIssuesPlace } from "../issues/issuesPlace";
+import { IssueStageProvider, useIssueStage } from "../issues/issueStage";
+import { PullsAndIssuesScreen } from "../issues/PullsAndIssuesScreen";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import {
   mobileTodoDraftAfterHostChange,
@@ -269,6 +274,8 @@ function stageTitle(place: MobilePlaceId): string {
 
 function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "stageRoot">) {
   const stage = useContext(PadStageContext);
+  const issueStage = useIssueStage();
+  const issuesListed = useIssuesPlace().list === "issues";
   const { colors } = useTheme();
   const { setInboxHostFilter } = useMobileSession();
   // A page pushed over the stage names it on its back button. Untitled, the
@@ -295,6 +302,15 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
   );
 
   if (stage.activePlace === "prs") {
+    if (issueStage.openIssue !== undefined) {
+      return (
+        <IssueDetailScreen
+          issue={issueStage.openIssue}
+          key={issueStage.openKey}
+          stageBar={stage.stageBar}
+        />
+      );
+    }
     if (stage.openPullRequest !== undefined) {
       return (
         <PullRequestDetailScreen
@@ -309,10 +325,10 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
     return (
       <View style={styles.fill}>
         <StageEmptyState
-          body={MOBILE_COPY.selectPullRequestBody}
-          icon="git-pull-request-outline"
+          body={issuesListed ? ISSUES_COPY.selectBody : MOBILE_COPY.selectPullRequestBody}
+          icon={issuesListed ? "radio-button-on" : "git-pull-request-outline"}
           testID="mobile-place-columns-empty"
-          title={MOBILE_COPY.selectPullRequestTitle}
+          title={issuesListed ? ISSUES_COPY.selectTitle : MOBILE_COPY.selectPullRequestTitle}
         />
         {floatingCorner}
       </View>
@@ -541,8 +557,9 @@ function InboxRoute({ navigation }: ScreenProps<"inboxRoot">) {
 
 function PullRequestsRoute({ navigation }: ScreenProps<"prsRoot">) {
   return (
-    <PullRequestsScreen
+    <PullsAndIssuesScreen
       onOpen={(pullRequest) => navigation.push("pullRequest", pullRequest)}
+      onOpenIssue={(issue) => navigation.push("issue", issue)}
       onOpenThread={(row) => navigation.push("thread", { row })}
     />
   );
@@ -556,6 +573,10 @@ function PullRequestRoute({ navigation, route }: ScreenProps<"pullRequest">) {
       pullRequest={route.params}
     />
   );
+}
+
+function IssueRoute({ route }: ScreenProps<"issue">) {
+  return <IssueDetailScreen issue={route.params} />;
 }
 
 function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
@@ -779,6 +800,7 @@ function PlaceStack(props: { readonly place: Destination }) {
           )}
           <Stack.Screen component={CountedRoute} name="counted" />
           <Stack.Screen component={PullRequestRoute} name="pullRequest" />
+          <Stack.Screen component={IssueRoute} name="issue" />
           <Stack.Screen component={ThreadRoute} name="thread" />
           {props.place === "settings" ? null : (
             <Stack.Screen component={SettingsRoute} name="settings" options={ROOT_OPTIONS} />
@@ -916,6 +938,7 @@ function PadStageStack() {
       <PadStage.Screen component={ActivityRoute} name="activity" />
       <PadStage.Screen component={CountedRoute} name="counted" />
       <PadStage.Screen component={PullRequestRoute} name="pullRequest" />
+      <PadStage.Screen component={IssueRoute} name="issue" />
       <PadStage.Screen component={ThreadRoute} name="thread" />
       <PadStage.Screen component={SettingsRoute} name="settings" />
       <PadStage.Screen component={SettingsRoute} name="settingsTopic" />
@@ -951,6 +974,7 @@ function PadShell(props: {
   readonly stageBanner?: ReactNode | undefined;
 }) {
   const shell = useShell();
+  const openIssueKey = useIssueStage().openKey;
   const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
   const { environment, hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
@@ -1055,11 +1079,13 @@ function PadShell(props: {
   // whatever opened it: the sidebar, New, a shared item or a link.
   const opened =
     props.page ??
-    (props.activePlace === "prs" && props.openPullRequest !== undefined
-      ? `pull:${pullRequestRouteKey(props.openPullRequest)}`
-      : props.openThread !== undefined
-        ? `thread:${props.openThread.focusNonce}`
-        : undefined);
+    (props.activePlace === "prs" && openIssueKey !== undefined
+      ? `issue:${openIssueKey}`
+      : props.activePlace === "prs" && props.openPullRequest !== undefined
+        ? `pull:${pullRequestRouteKey(props.openPullRequest)}`
+        : props.openThread !== undefined
+          ? `thread:${props.openThread.focusNonce}`
+          : undefined);
   const lastOpened = useRef(opened);
   useEffect(() => {
     if (opened === lastOpened.current) return;
@@ -1453,6 +1479,7 @@ function MobileNavigator(
   const [padPullRequest, setPadPullRequest] = useState<MobilePullRequestRouteParams | undefined>(
     initial?.pad?.pullRequest,
   );
+  const [padIssue, setPadIssue] = useState<MobileIssueRouteParams | undefined>(initial?.pad?.issue);
   const [padPage, setPadPage] = useState<string>();
   const phoneTabs = useAppearance().preferences.navigation?.phone;
   const [padBeside, setPadBeside] = useState<PadOpenThread | undefined>();
@@ -1517,6 +1544,16 @@ function MobileNavigator(
   const openPadPullRequest = useCallback(
     (pullRequest: MobilePullRequestRouteParams) => {
       setPadPullRequest(pullRequest);
+      setPadIssue(undefined);
+      setPadPlace("prs");
+      popStageToRoot();
+    },
+    [popStageToRoot],
+  );
+  const openPadIssue = useCallback(
+    (issue: MobileIssueRouteParams) => {
+      setPadIssue(issue);
+      setPadPullRequest(undefined);
       setPadPlace("prs");
       popStageToRoot();
     },
@@ -1557,11 +1594,12 @@ function MobileNavigator(
           place: padPlace === "inbox" ? "inbox" : padPlace === "prs" ? "prs" : "threads",
           thread: padThread,
           pullRequest: padPullRequest,
+          issue: padIssue,
           pages: padPages.current,
         },
         phoneTabs,
       ),
-    [padPlace, padPullRequest, padThread, phoneTabs],
+    [padIssue, padPlace, padPullRequest, padThread, phoneTabs],
   );
   useEffect(() => {
     if (previousWide.current === wide) return;
@@ -1598,6 +1636,7 @@ function MobileNavigator(
         setPadBeside(undefined);
       }
       setPadPullRequest(pad.pullRequest);
+      setPadIssue(pad.issue);
       setPadPlace(pad.place);
       pendingPadPages.current = pad.pages;
     }
@@ -2070,24 +2109,26 @@ function MobileNavigator(
                     theme={theme}
                   >
                     {wide ? (
-                      <PadShell
-                        activePlace={padPlace}
-                        besideThread={padBeside}
-                        onCloseBeside={closePadBeside}
-                        onOpenBeside={openPadBeside}
-                        onOpenPullRequest={openPadPullRequest}
-                        onOpenSettings={() => openPadSubpage("settings", {})}
-                        onOpenThread={openPadThread}
-                        onOpenTodos={() => openPadSubpage("todos")}
-                        onOpenActivity={(viewId) => openPadSubpage("activity", { viewId })}
-                        onOpenArchived={() => openPadSubpage("archived")}
-                        onSelectPlace={selectPadPlace}
-                        openPullRequest={padPullRequest}
-                        openThread={padThread}
-                        page={padPage}
-                        stageBanner={props.stageBanner}
-                        width={width}
-                      />
+                      <IssueStageProvider onOpen={openPadIssue} openIssue={padIssue}>
+                        <PadShell
+                          activePlace={padPlace}
+                          besideThread={padBeside}
+                          onCloseBeside={closePadBeside}
+                          onOpenBeside={openPadBeside}
+                          onOpenPullRequest={openPadPullRequest}
+                          onOpenSettings={() => openPadSubpage("settings", {})}
+                          onOpenThread={openPadThread}
+                          onOpenTodos={() => openPadSubpage("todos")}
+                          onOpenActivity={(viewId) => openPadSubpage("activity", { viewId })}
+                          onOpenArchived={() => openPadSubpage("archived")}
+                          onSelectPlace={selectPadPlace}
+                          openPullRequest={padPullRequest}
+                          openThread={padThread}
+                          page={padPage}
+                          stageBanner={props.stageBanner}
+                          width={width}
+                        />
+                      </IssueStageProvider>
                     ) : (
                       <StageBannerContext.Provider value={props.stageBanner}>
                         <PlacesShell navigation={navigation} />

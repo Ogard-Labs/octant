@@ -1,5 +1,5 @@
 import type { ForgeAccount } from "@octant/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { useFocusEffect } from "@react-navigation/native";
@@ -96,6 +96,8 @@ export function PullRequestsScreen(props: {
   /** Search query owned by the workbench sidebar inline field. */
   readonly externalQuery?: string | undefined;
   readonly onExternalQueryChange?: ((query: string) => void) | undefined;
+  /** Drawn above the filters, where this place also lists issues. */
+  readonly switcher?: ReactNode;
 }) {
   const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
@@ -538,6 +540,7 @@ export function PullRequestsScreen(props: {
           />
         }
       >
+        {props.switcher}
         <ChipStrip contentContainerStyle={styles.pills} style={styles.pillRow}>
           <Pressable
             accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}

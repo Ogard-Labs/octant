@@ -26,6 +26,7 @@ import {
   type MobileCodeProjectOption,
   type MobileInboxRow,
   type MobileProviderDirectoryEntry,
+  type MobileThreadIssue,
   type MobileWorkProjectOption,
 } from "@octant/client-runtime";
 import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
@@ -57,6 +58,7 @@ import { useVoiceDictation, type ComposerVoice } from "../voice/useVoiceDictatio
 import { appendTranscript } from "../voice/voiceDictation";
 import { CodeCheckoutSheet } from "./CodeCheckoutSheet";
 import { validateCodeCheckoutFields } from "./codeCheckoutValidation";
+import { ISSUES_COPY } from "../issues/issuesCopy";
 import type { MobileCreateMode } from "./createModePresentation";
 import type { KeptPairing } from "./keptThreads";
 import { useMobileThreads } from "./MobileThreadsContext";
@@ -84,11 +86,25 @@ export interface PullRequestCodeThreadSource {
   readonly url?: string | undefined;
 }
 
+/** An issue a new Code thread starts from, by the reference its computer reads it with. */
+export interface IssueCodeThreadSource {
+  readonly hostId: string;
+  /** How the prompt and the page name it, such as `acme/octant#41` or `ENG-12`. */
+  readonly reference: string;
+  readonly title: string;
+  /** Goes to the host, which reads the issue again itself. */
+  readonly issue: MobileThreadIssue;
+  /** The GitHub repository whose Project the thread starts in, as `owner/name`. */
+  readonly repository?: string | undefined;
+}
+
 /** The New thread page, which New opens from every place. */
 export interface NewThread {
   readonly openNewThread: () => void;
   /** Opens the New thread page in Code mode pre-scoped to one pull request. */
   readonly startCodeThreadFromPullRequest: (source: PullRequestCodeThreadSource) => void;
+  /** Opens the New thread page in Code mode on one issue; nothing starts until Send. */
+  readonly startCodeThreadFromIssue: (source: IssueCodeThreadSource) => void;
   /** Why this computer takes no new thread from the phone; New is off while it stands. */
   readonly accessReason: string | undefined;
   /** What a new thread waits on besides access: a computer gone stale. */
@@ -166,10 +182,13 @@ interface RetainedNewThreadDraft {
   readonly linkedBranch?: string | undefined;
   readonly todoSource?: { readonly todoId: string; readonly projectId?: string } | undefined;
   readonly pullRequestSource?: { readonly number: number; readonly projectId: string } | undefined;
+  readonly issueSource?: IssueCodeThreadSource | undefined;
 }
 
 interface PendingPromptHints {
   readonly mode: MobileCreateMode;
+  /** The computer whose Projects answer the hints; absent takes whichever are read. */
+  readonly hostId?: string | undefined;
   readonly projectId?: string | undefined;
   readonly repo?: string | undefined;
   readonly provider?: string | undefined;
@@ -380,6 +399,9 @@ export function NewThreadProvider(props: {
   // "failed" when either list could not be read: an empty list is then no
   // proof the to-do's Project is missing, so a Start says so instead.
   const [projectsRead, setProjectsRead] = useState<"no" | "read" | "failed">("no");
+  // The computer those Projects are on: right after a change of computer the
+  // last one's still stand here for a moment.
+  const projectsHost = useRef<string | undefined>(undefined);
   // The to-do this draft came from; the host's create command carries nothing about it.
   const [todoSource, setTodoSource] = useState<
     { readonly todoId: string; readonly projectId?: string } | undefined
@@ -387,6 +409,7 @@ export function NewThreadProvider(props: {
   const [pullRequestSource, setPullRequestSource] = useState<
     { readonly number: number; readonly projectId: string } | undefined
   >();
+  const [issueSource, setIssueSource] = useState<IssueCodeThreadSource | undefined>();
   const [pendingRetry, setCodeRetry] = useState<PendingCodeRetry>();
   // The person's choices for the next Code thread; a Project's own habit
   // stands until they choose where it starts.
@@ -635,6 +658,7 @@ export function NewThreadProvider(props: {
       const nextWork = nextWorkRaw.filter((project) => project.origin !== "scratch");
       setWorkProjects(nextWork);
       setCodeProjects(nextCode.filter((project) => project.origin !== "scratch"));
+      projectsHost.current = placementTransport.hostId;
       setProjectsRead(failed ? "failed" : "read");
     });
     return () => {
@@ -655,6 +679,8 @@ export function NewThreadProvider(props: {
   todoSourceRef.current = todoSource;
   const pullRequestSourceRef = useRef(pullRequestSource);
   pullRequestSourceRef.current = pullRequestSource;
+  const issueSourceRef = useRef(issueSource);
+  issueSourceRef.current = issueSource;
   const linkedModelOptionIdRef = useRef(linkedModelOptionId);
   linkedModelOptionIdRef.current = linkedModelOptionId;
   const linkedModelOptionValuesRef = useRef(linkedModelOptionValues);
@@ -692,6 +718,7 @@ export function NewThreadProvider(props: {
       ...(pullRequestSourceRef.current === undefined
         ? {}
         : { pullRequestSource: pullRequestSourceRef.current }),
+      ...(issueSourceRef.current === undefined ? {} : { issueSource: issueSourceRef.current }),
     };
   }, [takeAll, hostId, codeRetry, retryHostId]);
 
@@ -725,6 +752,7 @@ export function NewThreadProvider(props: {
       ...(draft.projectId === undefined ? {} : { projectId: draft.projectId }),
     });
     setPullRequestSource(undefined);
+    setIssueSource(undefined);
     setLinkedModelOptionId(undefined);
     setLinkedBranch(undefined);
     setPendingPromptHints(undefined);
@@ -902,6 +930,9 @@ export function NewThreadProvider(props: {
             }
             return checkout;
           },
+          ...(issueSource?.hostId === placementTransport.hostId
+            ? { issue: issueSource.issue }
+            : {}),
           onCreated: started,
           ...(attach === undefined ? {} : { attach }),
           ...(codeRetry === undefined ? {} : { retry: codeRetry.retry }),
@@ -920,6 +951,7 @@ export function NewThreadProvider(props: {
         setStartAsCoordinator(false);
         setSelectedTerminalSession(undefined);
         setPullRequestSource(undefined);
+        setIssueSource(undefined);
         void refresh();
         onOpenThread(row);
         return;
@@ -1066,6 +1098,7 @@ export function NewThreadProvider(props: {
     setStartAsCoordinator(false);
     setTodoSource(undefined);
     setPullRequestSource(undefined);
+    setIssueSource(undefined);
     setLinkedModelOptionId(undefined);
     setLinkedModelOptionValues({});
     setLinkedBranch(undefined);
@@ -1095,11 +1128,39 @@ export function NewThreadProvider(props: {
       setSelection({ mode: "code", hostId: source.hostId, projectId: source.projectId });
       setTodoSource(undefined);
       setPullRequestSource({ number: source.number, projectId: source.projectId });
+      setIssueSource(undefined);
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
       setLinkedBranch(undefined);
       setPendingPromptHints(undefined);
       setPrompt(lines.join("\n"));
+      setComposerError(undefined);
+      setCodeRetry(undefined);
+      openPage();
+    },
+    [openPage, retainCurrentDraft, setPlacementHostId],
+  );
+  const startCodeThreadFromIssue = useCallback(
+    (source: IssueCodeThreadSource) => {
+      if (creatingRef.current) return;
+      retainCurrentDraft();
+      setSelectedTerminalSession(undefined);
+      setStartAsCoordinator(false);
+      setPlacementHostId(source.hostId);
+      setSelection({ mode: "code", hostId: source.hostId, projectId: undefined });
+      setTodoSource(undefined);
+      setPullRequestSource(undefined);
+      setIssueSource(source);
+      setLinkedModelOptionId(undefined);
+      setLinkedModelOptionValues({});
+      setLinkedBranch(undefined);
+      setDraftNotice(undefined);
+      setPendingPromptHints(
+        source.repository === undefined
+          ? undefined
+          : { mode: "code", hostId: source.hostId, repo: source.repository },
+      );
+      setPrompt(`Work on ${source.reference}: ${source.title}`);
       setComposerError(undefined);
       setCodeRetry(undefined);
       openPage();
@@ -1142,6 +1203,7 @@ export function NewThreadProvider(props: {
       setPrompt(link.prompt);
       setTodoSource(undefined);
       setPullRequestSource(undefined);
+      setIssueSource(undefined);
       setSelectedTerminalSession(undefined);
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
@@ -1219,6 +1281,7 @@ export function NewThreadProvider(props: {
       setLinkedBranch(target.linkedBranch);
       setTodoSource(target.todoSource);
       setPullRequestSource(target.pullRequestSource);
+      setIssueSource(target.issueSource);
       setSelectedTerminalSession(retry?.terminalSession);
       setComposerError(undefined);
       setDraftNotice(undefined);
@@ -1274,7 +1337,10 @@ export function NewThreadProvider(props: {
       if (next.mode === "chat") {
         next = { ...next, projectId: undefined, repo: undefined };
         changed = true;
-      } else if (projectsRead !== "no") {
+      } else if (
+        projectsRead !== "no" &&
+        (next.hostId === undefined || next.hostId === projectsHost.current)
+      ) {
         if (next.projectId === undefined && next.repo !== undefined && next.mode === "code") {
           const targetIdentity = normalizedRepositoryIdentity(next.repo);
           const matched =
@@ -1354,6 +1420,7 @@ export function NewThreadProvider(props: {
     () => ({
       openNewThread,
       startCodeThreadFromPullRequest,
+      startCodeThreadFromIssue,
       accessReason: placementAccessReason,
       staleReason:
         placementTransport === undefined || staleGate.allowProductMutations
@@ -1365,6 +1432,7 @@ export function NewThreadProvider(props: {
       placementAccessReason,
       placementTransport,
       staleGate,
+      startCodeThreadFromIssue,
       startCodeThreadFromPullRequest,
     ],
   );
@@ -1405,10 +1473,20 @@ export function NewThreadProvider(props: {
         ? MOBILE_COPY.todoSource
         : pullRequestSource !== undefined
           ? MOBILE_COPY.pullRequestSourceLabel(pullRequestSource.number)
-          : undefined,
+          : issueSource !== undefined &&
+              composerMode === "code" &&
+              issueSource.hostId === placementTransport?.hostId &&
+              selectedCodeProject?.onServer !== true
+            ? ISSUES_COPY.sourceLabel(issueSource.reference)
+            : undefined,
     onRemoveSource: () => {
       setTodoSource(undefined);
       setPullRequestSource(undefined);
+      if (issueSource !== undefined) {
+        // The first send named the issue, so what is left is another thread.
+        setIssueSource(undefined);
+        setCodeRetry(undefined);
+      }
     },
     onChangePrompt: (next) => {
       setPrompt(next);

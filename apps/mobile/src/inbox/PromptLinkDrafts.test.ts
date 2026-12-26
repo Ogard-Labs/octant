@@ -328,6 +328,61 @@ describe("prompt links in NewThreadContext", () => {
     expect(uploadAttachmentsMock).not.toHaveBeenCalled();
   });
 
+  it("starts a Code thread from an issue in its repository's Project, and only while it is named", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let actions: ReturnType<typeof useNewThread> | undefined;
+    await mount(
+      createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+          onActions: (next) => {
+            actions = next;
+          },
+        }),
+      }),
+    );
+    const issue = {
+      issueContext: { owner: "ogard-labs", name: "beta", number: 412 },
+    } as never;
+    const start = () =>
+      act(async () =>
+        actions?.startCodeThreadFromIssue({
+          hostId,
+          reference: "Ogard-Labs/beta#412",
+          title: "Sync stops after sleep",
+          issue,
+          repository: "Ogard-Labs/beta",
+        }),
+      );
+    await start();
+    expect(page?.mode).toBe("code");
+    expect(page?.prompt).toBe("Work on Ogard-Labs/beta#412: Sync stops after sleep");
+    expect(page?.selectedProjectId).toBe(projectBId);
+    expect(page?.sourceLabel).toBe("Issue Ogard-Labs/beta#412");
+    expect(createCodeMock).not.toHaveBeenCalled();
+    createCodeMock.mockResolvedValueOnce({ mode: "code", threadId: "first", hostId });
+    await act(async () => page?.onSubmit());
+    expect(createCodeMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        issue,
+        project: expect.objectContaining({ projectId: projectBId }),
+      }),
+    );
+    // The issue went with that thread; the next one starts without it.
+    expect(page?.sourceLabel).toBeUndefined();
+    await start();
+    await act(async () => page?.onRemoveSource());
+    expect(page?.sourceLabel).toBeUndefined();
+    createCodeMock.mockResolvedValueOnce({ mode: "code", threadId: "second", hostId });
+    await act(async () => page?.onSubmit());
+    expect(createCodeMock).toHaveBeenCalledTimes(2);
+    expect(createCodeMock.mock.calls[1]?.[0]).not.toHaveProperty("issue");
+  });
+
   async function mountCodeDraft() {
     let page: ReturnType<typeof useNewThreadPage>;
     let actions: ReturnType<typeof useNewThread>;

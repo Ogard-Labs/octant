@@ -1,4 +1,5 @@
 import type { NavigationState, PartialState } from "@react-navigation/native";
+import type { MobileIssueRouteParams } from "../issues/issuePresentation";
 import { DEFAULT_DESTINATIONS, hasMoreTab, type Destination, type MobilePlaceId } from "./places";
 import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 
@@ -31,6 +32,8 @@ export interface PadLayout {
       >
     | undefined;
   readonly pullRequest?: MobilePullRequestRouteParams | undefined;
+  /** Open in the Pull requests place instead of a pull request; never both. */
+  readonly issue?: MobileIssueRouteParams | undefined;
   readonly pages: ReadonlyArray<CarriedPage>;
 }
 
@@ -62,8 +65,8 @@ function padPlaceFor(place: string): PadLayout["place"] {
 
 /**
  * The workbench that shows what the phone had open: its newest thread moves to
- * the stage with the pages opened from it still above, and a pull request
- * opened from the Pull requests list takes the stage the same way.
+ * the stage with the pages opened from it still above, and a pull request or an
+ * issue opened from the Pull requests place takes the stage the same way.
  */
 export function padFromPhone(stack: PhoneStack): PadLayout {
   // These three places are pages on the workbench. Keep their entire path,
@@ -100,6 +103,9 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
       pages: rest,
     };
   }
+  if (stack.place === "prs" && first?.name === "issue" && first.params !== undefined) {
+    return { place: "prs", issue: first.params as MobileIssueRouteParams, pages: rest };
+  }
   return { place: padPlaceFor(stack.place), pages: stack.pages };
 }
 
@@ -117,7 +123,9 @@ export function phoneFromPad(
     layout.place === "prs"
       ? layout.pullRequest !== undefined
         ? [{ name: "pullRequest", params: layout.pullRequest }]
-        : []
+        : layout.issue !== undefined
+          ? [{ name: "issue", params: layout.issue }]
+          : []
       : layout.thread !== undefined
         ? [
             {
