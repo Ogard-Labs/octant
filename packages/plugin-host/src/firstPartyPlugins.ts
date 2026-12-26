@@ -25,6 +25,11 @@ export type FirstPartyPluginComponentId =
   | "preview-viewers"
   | "zen";
 
+export const BOARD_EXTENSION_ID = "10000000-0000-4000-8000-0000000000b1" as const;
+export const GITHUB_EXTENSION_ID = "10000000-0000-4000-8000-0000000000c1" as const;
+export const GITLAB_EXTENSION_ID = "10000000-0000-4000-8000-000000000071" as const;
+export const ZEN_EXTENSION_ID = "10000000-0000-4000-8000-000000000051" as const;
+
 export const SECOND_MODEL_PULL_REQUEST_REVIEWER_EXTENSION_ID =
   "10000000-0000-4000-8000-000000000061" as const;
 export const SECOND_MODEL_PULL_REQUEST_REVIEWER_COMPONENT_ID =
@@ -61,7 +66,7 @@ function boardPlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["work", "code"],
       providerFamilies: [],
     },
@@ -109,7 +114,7 @@ function githubPlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["code"],
       providerFamilies: [],
     },
@@ -175,7 +180,7 @@ function gitlabPlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["code"],
       providerFamilies: [],
     },
@@ -219,7 +224,7 @@ function linearPlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["code"],
       providerFamilies: [],
     },
@@ -276,7 +281,7 @@ function appearancePlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["chat", "work", "code"],
       providerFamilies: [],
     },
@@ -424,7 +429,7 @@ function previewPlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["chat", "work", "code"],
       providerFamilies: [],
     },
@@ -462,7 +467,11 @@ function azurePlugin(): ExtensionPackageManifest {
     source: { kind: "bundled", sourceRef: "app:azure-arm" },
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
-    compatibility: { platforms: ["macos", "linux"], modes: ["code"], providerFamilies: [] },
+    compatibility: {
+      platforms: ["macos", "linux", "windows"],
+      modes: ["code"],
+      providerFamilies: [],
+    },
     declaredCapabilities: ["network", "credentials"],
     primaryComponentId: "azure-arm-integration",
     components: [
@@ -497,7 +506,7 @@ function zenPlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["chat", "work", "code"],
       providerFamilies: [],
     },
@@ -534,7 +543,7 @@ function secondModelPullRequestReviewerPlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos", "linux"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["code"],
       providerFamilies: [],
     },
@@ -570,7 +579,7 @@ function bundledPullRequestGuideWriterPlugin(): ExtensionPackageManifest {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos", "linux"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["code"],
       providerFamilies: [],
     },
@@ -700,6 +709,34 @@ export function switchableFirstPartyPlugins(): ReadonlyArray<ExtensionPackageMan
   return firstPartyPlugins()
     .filter((plugin) => plugin.switchable)
     .map((plugin) => plugin.manifest);
+}
+
+export interface SwitchableFirstPartyFeature {
+  readonly extensionId: ExtensionPackageManifest["extensionId"];
+  readonly slug: ExtensionPackageManifest["slug"];
+  readonly displayName: string;
+  readonly componentId: FirstPartyPluginComponentId;
+}
+
+/** Plain descriptors for the built-in Octant features a person can toggle in Settings. */
+export function switchableFirstPartyFeatures(): ReadonlyArray<SwitchableFirstPartyFeature> {
+  return switchableFirstPartyPlugins().map((manifest) => ({
+    extensionId: manifest.extensionId,
+    slug: manifest.slug,
+    displayName: manifest.displayName,
+    componentId: String(
+      manifest.primaryComponentId ?? manifest.components[0]?.id,
+    ) as FirstPartyPluginComponentId,
+  }));
+}
+
+/** The switchable built-in feature with this extension id, if it is one. */
+export function switchableFirstPartyFeature(
+  extensionId: string,
+): SwitchableFirstPartyFeature | undefined {
+  return switchableFirstPartyFeatures().find(
+    (feature) => String(feature.extensionId) === extensionId,
+  );
 }
 
 /** The switchable bundled plugin with this extension id, if it is one. */

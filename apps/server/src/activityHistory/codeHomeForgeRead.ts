@@ -8,7 +8,7 @@ import {
 import type {
   IntegrationActivityObservation,
   IntegrationActivitySource,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 import type {
   CodeHomeActivityForgeRecord,
   CodeHomeActivityForgeResult,

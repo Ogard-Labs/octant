@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import type { ProviderInstanceId } from "@octant/contracts";
 import type {
   ClaudeCompactionSettings,
@@ -30,6 +30,7 @@ const MAX_CONFIG_BYTES = 256 * 1024;
 const MAX_CLAUDE_GLOBAL_BYTES = 8 * 1024 * 1024;
 
 const ORIGIN_ID_PREFIX: Readonly<Record<DiscoveredAgentToolingOrigin, string>> = {
+  "project-mcp-json": "project",
   "claude-code": "claude",
   codex: "codex",
   opencode: "opencode",
@@ -48,6 +49,7 @@ const ORIGIN_ID_PREFIX: Readonly<Record<DiscoveredAgentToolingOrigin, string>> =
 };
 
 const ORIGIN_NOTE_LABEL: Readonly<Record<DiscoveredAgentToolingOrigin, string>> = {
+  "project-mcp-json": "Project .mcp.json",
   "claude-code": "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",
@@ -93,10 +95,18 @@ export interface ClaudeSettingsFolders {
   }>;
 }
 
+export interface DiscoveredProjectRootEntry {
+  readonly id?: string;
+  readonly name: string;
+  readonly root: string;
+}
+
 export interface AgentToolingDiscoveryOptions {
   readonly home: string;
   /** The folders of the Projects this host knows, for a Project's own `.mcp.json` and local servers. */
   readonly projectRoots: () => ReadonlyArray<string>;
+  /** Optional named active local Projects, used to label Project `.mcp.json` servers. */
+  readonly projectEntries?: () => ReadonlyArray<DiscoveredProjectRootEntry>;
   /** The environment the other tools would read `${VAR}` and token variables from. */
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly parseToml: (text: string) => unknown;
@@ -104,6 +114,9 @@ export interface AgentToolingDiscoveryOptions {
   readonly claudeFolders?: () => Promise<ClaudeSettingsFolders>;
   readonly fs?: {
     readonly readFile: (path: string) => Promise<string>;
+    readonly readdir?: (path: string) => Promise<ReadonlyArray<string>>;
+    readonly isDirectory?: (path: string) => Promise<boolean>;
+    readonly realpath?: (path: string) => Promise<string>;
   };
 }
 
@@ -118,20 +131,19 @@ export type DiscoveredServerRefusal =
   | { readonly kind: "needs-values"; readonly names: ReadonlyArray<string> };
 
 /**
- * Lists MCP servers other agent tools know. Nothing is added, trusted or enabled by
- * listing; the person's click on one item is what imports that one item, and
+ * Reads what other agent tools keep on this computer, read-only, and offers
+ * their MCP servers to the person. Nothing is added, trusted or enabled by
+ * listing; the person's click on one item is what imports that one server, and
  * Octant never writes to the other tools' files.
  */
 export class AgentToolingDiscovery {
   readonly #options: AgentToolingDiscoveryOptions;
-  readonly #fs: NonNullable<AgentToolingDiscoveryOptions["fs"]>;
+  readonly #readFile: (path: string) => Promise<string>;
   #servers = new Map<string, DiscoveredServerRecord>();
 
   constructor(options: AgentToolingDiscoveryOptions) {
     this.#options = options;
-    this.#fs = options.fs ?? {
-      readFile: (path) => readFile(path, "utf8"),
-    };
+    this.#readFile = options.fs?.readFile ?? ((path) => readFile(path, "utf8"));
   }
 
   /** The request behind a listed server, by its id, or undefined once the listing is stale. */
@@ -161,6 +173,7 @@ export class AgentToolingDiscovery {
     const servers = new Map<string, DiscoveredServerRecord>();
     const identities = new Map<string, string>();
     const notes: string[] = [];
+    await this.#projectMcpJsonServers(servers, identities, notes);
     await this.#claudeCodeServers(servers, identities, notes);
     await this.#codexServers(servers, identities, notes);
     await this.#openCodeServers(servers, identities, notes);
@@ -248,6 +261,74 @@ export class AgentToolingDiscovery {
     };
   }
 
+  /**
+   * Reads each active local Project's root `.mcp.json` read-only with symlink
+   * confinement and a 256 KiB bound. Starts nothing and grants no authority.
+   */
+  async #projectMcpJsonServers(
+    servers: Map<string, DiscoveredServerRecord>,
+    identities: Map<string, string>,
+    notes: string[],
+  ): Promise<void> {
+    const entries: ReadonlyArray<DiscoveredProjectRootEntry> =
+      this.#options.projectEntries?.() ??
+      this.#options.projectRoots().map((root) => ({
+        root,
+        name: basename(root) || "Project",
+      }));
+    const seenRoots = new Set<string>();
+    for (const entry of entries) {
+      const normalizedRoot = resolve(entry.root);
+      if (seenRoots.has(normalizedRoot)) continue;
+      seenRoots.add(normalizedRoot);
+      const projectConfig = await this.#readConfinedProjectJson(entry.root, ".mcp.json");
+      if (isRecord(projectConfig)) {
+        const trimmedName = entry.name.trim().slice(0, 128);
+        this.#collectNamedServers(
+          servers,
+          identities,
+          notes,
+          "project-mcp-json",
+          "project",
+          projectConfig.mcpServers,
+          { http: "typed-url", ...(trimmedName.length > 0 ? { projectName: trimmedName } : {}) },
+        );
+      }
+    }
+  }
+
+  async #readConfinedProjectJson(root: string, fileName: string): Promise<unknown> {
+    const filePath = join(root, fileName);
+    if (this.#options.fs === undefined) {
+      try {
+        const canonicalRoot = await realpath(resolve(root));
+        const info = await lstat(filePath);
+        if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_CONFIG_BYTES) {
+          return undefined;
+        }
+        const canonicalFile = await realpath(filePath);
+        const rel = relative(canonicalRoot, canonicalFile);
+        if (rel === "" || isAbsolute(rel) || rel.split(/[\\/]/).includes("..")) {
+          return undefined;
+        }
+      } catch {
+        return undefined;
+      }
+    } else if (this.#options.fs.realpath !== undefined) {
+      try {
+        const canonicalRoot = await this.#options.fs.realpath(root);
+        const canonicalFile = await this.#options.fs.realpath(filePath);
+        const rel = relative(canonicalRoot, canonicalFile);
+        if (rel === "" || isAbsolute(rel) || rel.split(/[\\/]/).includes("..")) {
+          return undefined;
+        }
+      } catch {
+        return undefined;
+      }
+    }
+    return this.#readJson(filePath);
+  }
+
   async #claudeCodeServers(
     servers: Map<string, DiscoveredServerRecord>,
     identities: Map<string, string>,
@@ -262,12 +343,6 @@ export class AgentToolingDiscovery {
         const entry = projects[root] ?? projects[`${root}/`];
         if (isRecord(entry))
           this.#collectClaudeServers(servers, identities, notes, entry.mcpServers, "project");
-      }
-    }
-    for (const root of roots) {
-      const projectConfig = await this.#readJson(join(root, ".mcp.json"));
-      if (isRecord(projectConfig)) {
-        this.#collectClaudeServers(servers, identities, notes, projectConfig.mcpServers, "project");
       }
     }
   }
@@ -318,8 +393,9 @@ export class AgentToolingDiscovery {
     scope: "user" | "project",
     name: string,
     found: FoundTransport,
+    projectName?: string,
   ): void {
-    const built = this.#buildOffer(origin, scope, name, found);
+    const built = this.#buildOffer(origin, scope, name, found, projectName);
     const identity = connectionIdentity(built.request);
     const existingId = identities.get(identity);
     if (existingId !== undefined) {
@@ -332,6 +408,9 @@ export class AgentToolingDiscovery {
         listing: {
           ...current.listing,
           alsoFound,
+          ...(current.listing.projectName === undefined && built.listing.projectName !== undefined
+            ? { projectName: built.listing.projectName }
+            : {}),
           ...(preferNew
             ? {
                 needsValues: built.listing.needsValues,
@@ -353,6 +432,7 @@ export class AgentToolingDiscovery {
     scope: "user" | "project",
     name: string,
     found: FoundTransport,
+    projectName?: string,
   ): DiscoveredServerRecord {
     const needsValues: string[] = [];
     const unsupported: string[] = [];
@@ -398,6 +478,7 @@ export class AgentToolingDiscovery {
         id,
         origin,
         scope,
+        ...(projectName === undefined || projectName.length === 0 ? {} : { projectName }),
         alsoFound: [],
         name: name.slice(0, 128),
         transport: request.server.type,
@@ -718,15 +799,6 @@ export class AgentToolingDiscovery {
         identities,
         notes,
         "copilot",
-        join(root, ".mcp.json"),
-        "project",
-        "typed-url",
-      );
-      await this.#collectJsonMcp(
-        servers,
-        identities,
-        notes,
-        "copilot",
         join(root, ".github", "mcp.json"),
         "project",
         "typed-url",
@@ -819,7 +891,7 @@ export class AgentToolingDiscovery {
     origin: DiscoveredAgentToolingOrigin,
     scope: "user" | "project",
     declared: unknown,
-    options: { readonly http: HttpShape },
+    options: { readonly http: HttpShape; readonly projectName?: string },
   ): void {
     if (!isRecord(declared)) return;
     for (const [name, value] of Object.entries(declared)) {
@@ -839,7 +911,7 @@ export class AgentToolingDiscovery {
           `${name} (${ORIGIN_NOTE_LABEL[origin]}): its working folder is left out; Octant starts it in its own folder.`,
         );
       }
-      this.#offer(servers, identities, origin, scope, name, found);
+      this.#offer(servers, identities, origin, scope, name, found, options.projectName);
     }
   }
 
@@ -1022,7 +1094,7 @@ export class AgentToolingDiscovery {
   }
 
   async #readBounded(path: string, maxBytes = MAX_CONFIG_BYTES): Promise<string | undefined> {
-    const text = await this.#fs.readFile(path);
+    const text = await this.#readFile(path);
     if (Buffer.byteLength(text, "utf8") > maxBytes) return undefined;
     return text.replace(/^\uFEFF/, "");
   }

@@ -5,7 +5,7 @@ import {
   decodePlatformSelectedDocumentReplaceInput,
   decodePlatformSelectedDocumentReplaceOutcome,
   type PlatformToolPluginDefinition,
-} from "@octant/plugin-api/platform-tools";
+} from "./ports/platformTools";
 
 export const SELECTED_DOCUMENT_TOOL_NAME = "octant_document";
 

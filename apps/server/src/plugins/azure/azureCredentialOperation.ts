@@ -1,4 +1,4 @@
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 
 /** One ARM read. No URL, tenant, subscription or command comes from the model. */
 export const azureCredentialOperation: CredentialOperation = {

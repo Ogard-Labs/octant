@@ -19,10 +19,14 @@ export type FirstPartyIntegrationMissingRow = "effective" | "ineffective";
  * is the bundled default: both are on.
  */
 export function isFirstPartyIntegrationEffective(
-  snapshot: Pick<ExtensionSnapshot, "packages">,
+  snapshot: Pick<ExtensionSnapshot, "packages" | "bundledFeatureSwitches">,
   componentId: string,
   options: { readonly missingRow: FirstPartyIntegrationMissingRow },
 ): boolean {
+  const featureSwitch = snapshot.bundledFeatureSwitches?.find(
+    (entry) => String(entry.componentId) === componentId,
+  );
+  if (featureSwitch !== undefined) return featureSwitch.desired;
   const component = snapshot.packages
     .flatMap((pkg) => pkg.components)
     .find((entry) => String(entry.component.id) === componentId);
@@ -45,7 +49,7 @@ export function isFirstPartyIntegrationEffective(
  * row is not effective.
  */
 export function isGithubIntegrationEffective(
-  snapshot: Pick<ExtensionSnapshot, "packages">,
+  snapshot: Pick<ExtensionSnapshot, "packages" | "bundledFeatureSwitches">,
 ): boolean {
   return isFirstPartyIntegrationEffective(snapshot, GITHUB_INTEGRATION_COMPONENT_ID, {
     missingRow: "effective",
@@ -58,7 +62,7 @@ export function isGithubIntegrationEffective(
  * withholds its forge adapter before any `glab` run or request.
  */
 export function isGitlabIntegrationEffective(
-  snapshot: Pick<ExtensionSnapshot, "packages">,
+  snapshot: Pick<ExtensionSnapshot, "packages" | "bundledFeatureSwitches">,
 ): boolean {
   return isFirstPartyIntegrationEffective(snapshot, GITLAB_INTEGRATION_COMPONENT_ID, {
     missingRow: "effective",
@@ -72,7 +76,7 @@ export function isGitlabIntegrationEffective(
  * still constructs no GraphQL, OAuth, or issue-context.
  */
 export function isLinearIntegrationEffective(
-  snapshot: Pick<ExtensionSnapshot, "packages">,
+  snapshot: Pick<ExtensionSnapshot, "packages" | "bundledFeatureSwitches">,
 ): boolean {
   return isFirstPartyIntegrationEffective(snapshot, LINEAR_INTEGRATION_COMPONENT_ID, {
     missingRow: "effective",
@@ -84,7 +88,7 @@ export function isLinearIntegrationEffective(
  * views and openers while preserving thread projections and data underneath.
  */
 export function isThreadBoardPluginEffective(
-  snapshot: Pick<ExtensionSnapshot, "packages">,
+  snapshot: Pick<ExtensionSnapshot, "packages" | "bundledFeatureSwitches">,
 ): boolean {
   return isFirstPartyIntegrationEffective(snapshot, THREAD_BOARD_COMPONENT_ID, {
     missingRow: "effective",
@@ -92,14 +96,14 @@ export function isThreadBoardPluginEffective(
 }
 
 export function githubReadToolSetIfEffective(
-  snapshot: Pick<ExtensionSnapshot, "packages">,
+  snapshot: Pick<ExtensionSnapshot, "packages" | "bundledFeatureSwitches">,
   create: () => AppManagedToolSet,
 ): AppManagedToolSet {
   return isGithubIntegrationEffective(snapshot) ? create() : emptyGithubReadToolSet;
 }
 
 export function linearReadToolSetIfEffective(
-  snapshot: Pick<ExtensionSnapshot, "packages">,
+  snapshot: Pick<ExtensionSnapshot, "packages" | "bundledFeatureSwitches">,
   create: () => AppManagedToolSet,
 ): AppManagedToolSet {
   return isLinearIntegrationEffective(snapshot) ? create() : emptyGithubReadToolSet;

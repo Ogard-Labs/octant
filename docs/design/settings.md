@@ -153,7 +153,7 @@ decision, 2026-12-23):
 | Look          | Appearance · Text · Sidebar · Keybindings                                           | How it looks and is driven                                                  |
 | Models        | Providers & Models · Navigator & background tasks · Voice, images & video · Usage   | Which provider or model answers each job, and what it costs                 |
 | Threads       | Threads · Instructions · Orchestration · Compaction · Worktrees · Editor & terminal | How a thread starts, runs, splits its work, ends and shows its files        |
-| Tools         | Skills & Extensions · Integrations · Browser · Computer use                         | What a running agent may use                                                |
+| Tools         | MCP & Connectors · Skills · Integrations · Browser · Computer use                   | What a running agent may use                                                |
 | Safety        | Permissions · Limits · Secret stores · Memory                                       | What an agent may touch, reach and remember, and how far it runs unattended |
 | This computer | Computers & devices · This computer · Data & storage · Diagnostics · Experimental   | Which computers it talks to, what it stores, and which features to try      |
 
@@ -282,9 +282,12 @@ simulator and emulator tools Octant ships, each named for what it is (**iOS
 Simulator stream**, **Android emulator stream**), and **Check device tools**. An
 update row's answer ("Up to date", each tool's state) reads under the row's name
 and only its check stands at its end.
-**Integrations** draws one section per service an enabled plugin contributes,
-GitHub, then GitLab, then Linear, and web search last (the data policy, then the
-backends), since a service is what a person comes here to connect. A service is headed by its own mark and name. Its row says
+**Integrations** opens with plain built-in switches (GitHub, GitLab, Git branch
+delivery, second-model pull-request reviewer, and pull-request review guide) so
+turning GitHub or GitLab off keeps its switch visible to turn back on. Below
+them it draws one section per enabled integration (GitHub, then GitLab, then
+Linear), and web search last (the data policy, then the backends), since a
+service is what a person comes here to connect. A service is headed by its own mark and name. Its row says
 whose account Octant reads, with the connection's state word (Connected in green,
 Not connected plain, a failed read in red); it offers one
 main action (**Connect** while nothing is connected) and **Manage**. Manage
@@ -752,7 +755,7 @@ whose closed row names the picture in use, and
 the dials that tune it stand in its Adjust fold. A picture's tile
 takes the room its still and its name need; hover, focus and the picture in
 use are drawn on the still and the name, never as a ground behind the tile.
-The ASCII field's pattern, characters, density and speed sit in that fold. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
+The ASCII field's pattern, characters, density and speed sit in that fold. The starter set menu gains a "From plugins" group, each entry named with its plugin, while installed, trusted and enabled plugins offer grounds; a pick is copied and saved once. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
 Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. Both
 draw the same hairline. A row has a sentence only when its label and control do
 not already say it, and never one that restates them. **More** (`more`) is for a
@@ -1776,30 +1779,27 @@ controls sit above kit sections (overview, token totals, provider limits,
 breakdown), each a heading, its hairline and its rows on the page's ground,
 and the Settings header is the only title.
 
-## Extension, skill, and Usage cards
-
-**Package downloads** in Settings › Skills & Extensions controls this host's
-provider downloads, provider version checks and pinned Connector packages.
-The [outbound disclosure](host-protocol.md#local-first-traffic-inventory)
-uses the same label. Keep the stored `marketplaceFetchesEnabled` value and
-`marketplace-fetches` setting ID so existing preferences and links still work.
-Library search and skill discovery stay local with the switch in either state.
+## MCP & Connectors, Skills, and Usage cards
 
 Usage totals stand on the page's ground inside Settings, in the kit's flat
 section. Provider create forms and artifact cards use the flat card recipe; in
-Settings the extension and skill collections are plain rows between hairlines,
-and the Library and Installed views share a segmented control on the first
-section's label line, like the Usage tabs. A Library row names
-its item at the row label's 14px medium weight (15px semibold was the heaviest text
-in Settings), names its category only where it differs from the fold it sits in
-(under Featured it names its source, as the category folds do, since the picks
-are mostly Popular and the word stood on nearly every row), and says **High authority** in words only on an item that has it, the level of the
-others kept for assistive technology: dots with one "High" read as an unexplained
-rating. A search or filter that leaves nothing is the section's empty row, **No
-tools match.** with **Clear search** (**Clear filters** while a filter is set),
-as every no-match in Settings says it; a 480px card with an icon, a title, a
-sentence and an outlined button was a look of its own. Network details' lines
-are short paragraphs, not an indented list without marks.
+Settings, **MCP & Connectors** and **Skills** are separate pages in the Tools
+group. **MCP & Connectors** switches cleanly between **Connectors** (curated
+catalog and Cloud documents), **MCP servers** (connected servers, manual setup,
+1-click import from other agent tools on this computer, and a link to
+remembered tool approvals), and **Claude and Codex** (each account's own tools)
+using the same segmented control as Usage. **Skills** renders discovered
+`SKILL.md` skills directly above **Skill folders** without sub-tabs or a
+Marketplace view. A connector row names its item at the row label's 14px medium
+weight (15px semibold was the heaviest text in Settings), names its category
+only where it differs from the fold it sits in (under Featured it names its
+source, as the category folds do, since the picks are mostly Popular and the
+word stood on nearly every row), and says **High authority** in words only on
+an item that has it, the level of the others kept for assistive technology:
+dots with one "High" read as an unexplained rating. A search or filter that
+leaves nothing is the section's empty row, **No tools match.** with **Clear
+search** (**Clear filters** while a filter is set), as every no-match in
+Settings says it.
 
 ## Permissions
 

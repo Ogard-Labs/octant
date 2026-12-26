@@ -4,10 +4,10 @@
 
 ## MCP session policy
 
-- The connector catalog ships with Octant. Browsing or filtering the
-  Library uses local data. It never sends search terms to a marketplace.
-  The host contacts a connector or downloads its pinned command only as
-  part of the requested setup or an authorized operation.
+- External plugin and skill marketplaces (`skills.sh`, npm Agent Plugins, and
+  curated static plugin catalogs) are retired. Curated Connectors install
+  pinned server packages only on explicit user action, verifying tarball
+  integrity before unpacking. Opening Settings does not fetch external catalogs.
 - A structured mention cannot install, trust, enable, or elevate anything.
 - A curated workspace preset may name skills, and naming is all it does: the
   host reports each named skill's state (in use, installed but not enabled,
@@ -80,23 +80,53 @@
   the turn's selections) runs its tool calls under the host's own scope, so
   its prompts wait and are listed the same way; before, such a call reached
   no window and was refused.
-  A stdio launch gives the server the `mcp` capability. It grants the
-  model no shell. The sandbox grants reads around the launched file.
-  A `#!` line can name an interpreter outside that grant, so the host
-  refuses such a script before startup and never reports it ready. A script
-  inside the plugin is refused on any host. On macOS a launcher found on the
-  host path or outside the plugin (`npx` and `npm` measured, which fail at exec
-  under the profile) is refused as well, with the form to declare instead:
-  `node` as the command and a script from a package installed inside the
-  plugin's own folder (`${PLUGIN_ROOT}/node_modules/...`) as an argument; the
-  profile reads that folder and not a global install. `uvx`, and `uv` run
-  as `tool` or `run`, are native binaries that fail under the profile for a
-  different reason (they read `uv` beside them through a Homebrew link), so
-  they are refused by name; the working form is a virtual environment inside the
-  package with its `.venv/bin/python` as the command. The host requires
-  [process confinement](extensions.md#extensions-and-skills-1) on each platform.
+  An MCP
+  server's launch command starts the server, not a shell the model holds, so
+  a stdio server is declared `mcp`, not `shell`. Under **Strict** (and for
+  catalog/non-hand-added servers), the deny-default sandbox grants reads around
+  the file it launches, not around the interpreter a `#!` line names, so a
+  stdio server whose command is a `#!` script is refused before it starts and
+  is never reported ready. A script inside the package is refused on any host.
+  On macOS a launcher found on the host path or outside the package (`npx` and
+  `npm` measured, which fail at exec under the profile) is refused as well,
+  with the form to declare instead: `node` as the command and a script from a
+  package installed inside the package's own folder
+  (`${PLUGIN_ROOT}/node_modules/...`) as an argument; the profile reads that
+  folder and not a global install. `uvx`, and `uv` run as `tool` or `run`, are
+  native binaries that fail under the profile for a different reason (they read
+  `uv` beside them through a Homebrew link), so they are refused by name; the
+  working form is a virtual environment inside the package with its
+  `.venv/bin/python` as the command. On Linux, Strict stdio MCP servers run
+  under Bubblewrap (`--unshare-all`, read-only system and package roots,
+  writable plugin data folder, private `/tmp`, and no network or a host
+  allow-list CONNECT proxy bridged over a private Unix socket); on Windows they
+  run under AppContainer and Job Object confinement (`octant-windows-confine.exe`).
 
-  A stdio server has no network unless the bundled catalog entry for its
+  **Outside Strict (trusted hand-added `stdio` servers).** When a thread or
+  host runs outside **Strict**, an explicitly trusted and enabled hand-added
+  `stdio` MCP server runs through `ExtensionSupervisor` (`trusted-host-stdio`)
+  with host `PATH` lookup and a clean host-toolchain environment (inheriting
+  `PATH`, `HOME`, `TMPDIR`, locale, and the server's declared/broker-resolved
+  environment without leaking unrelated host shell secrets), so real-world
+  launchers (`npx`, `bunx`, `uvx`, `uv tool run`, `node`, `python`, `python3`,
+  and `#!` scripts) work without hand-vendoring packages. Outbound network
+  stays blocked by default on macOS (Seatbelt `(deny network*)`) and Linux
+  (Bubblewrap `--unshare-net`) unless the person explicitly opted that server
+  into **Allow outbound network access outside Strict** (`allowNetwork: true`,
+  persisted beside the host's generated package directory, never read from
+  `mcp.json` or external packages). On Windows, because no network-only wrapper
+  exists for arbitrary host-`PATH` launchers, hand-added `stdio` servers with
+  `allowNetwork` off remain in offline Windows AppContainer confinement (`.exe`
+  only, `reach: "confined-stdio"`), and `nodeExtensionProcessPort` fails closed
+  if asked to launch `trusted-host-stdio` on Windows with `allowNetwork: false`;
+  opting into `allowNetwork: true` outside Strict runs host-`PATH` launchers
+  with `reach: "network"`. Enabling `allowNetwork` marks the server's reach as
+  `network`, so outside-content tainting and Octant Shield's Watcher apply, and
+  Plan access still asks on every call. Switching Strict back on immediately
+  closes any relaxed session and enforces full Strict confinement
+  (ignoring `allowNetwork`).
+
+  Under **Strict**, a stdio server has no network unless the bundled catalog entry for its
   reserved `connector-<id>` package lists hosts (`egress` on
   `ConnectorCatalogEntry`). The host looks the hosts up from the catalog by the
   folder its own store wrote; a package never names its own, so a third-party
@@ -636,8 +666,9 @@ with the call and draws it under the tool row
 ## Connectors and user-added MCP servers
 
 **Connectors and user-added MCP servers.** A person connects an MCP server
-from Settings › Skills & Extensions without writing a package: Add MCP server
-takes a command Octant starts (with arguments and environment) or an address
+from **Settings › MCP & Connectors** without writing a package: Add MCP server
+takes a command Octant starts (with arguments, environment, and optional
+outbound network opt-in outside Strict) or an address
 it connects to over Streamable HTTP (with headers). Environment values
 belong only to a command and headers only to an address: the dialog keeps the
 two lists apart and submits only the selected transport's, and the request
@@ -707,11 +738,16 @@ listing or the saved package; the row names it (`unsupportedPlaceholders`).
 A variable the environment lacks is named on the row rather than invented
 (`needsValues`). The server refuses to add either kind before writing
 anything, and the row's button is off with the reason; the person adds such
-a server by hand.
-
-**Tools on a Claude Code or Codex account.** These tools belong to the
-provider. Octant does not import the provider's plugin packages into its own
-catalog. Settings › Skills & Extensions › Library › Claude and Codex
+a server by hand. Active local Work and Code Projects' root `.mcp.json` files
+are read the same way (`origin: "project-mcp-json"`, carrying the Project's
+name, symlink-confined inside the Project root, bounded at 256 KiB): listing
+starts nothing and grants no authority, and clicking **Add to Octant** imports
+the server through the normal user-added server path (secrets in the credential
+broker, refusing unresolved placeholders in command/args/url and refusing
+silent overwrite). Legacy `.codex-plugin` and `.claude-plugin` folder package
+importing is retired; Claude Code and Codex run their own native plugins when
+_Run as itself_ is on. **Tools on a Claude Code or Codex account.**
+**Settings › MCP & Connectors › Claude and Codex**
 lets the person add or remove an MCP server, a plugin marketplace, or a plugin
 on one Claude Code or Codex account by running that program's own commands
 against the account's own folder (`claude mcp add|remove`, `claude plugin
@@ -871,13 +907,12 @@ names, or every provider when it names none; a package with MCP servers adds
 that a provider which cannot carry Octant's tools refuses a turn that selects
 them. The card never claims more than the activation ladder would grant.
 
-**Library.** Settings › Skills & Extensions opens on the Library. Its
-searchable grid combines the bundled connector list, local Paper setup,
-installed extension snapshot, skills and MCP servers found on this computer.
-Opening it makes no external request. Each card shows its source, provider
-and next step. A connector that is not installed shows Connect (Add key…
-when the vendor issues a key). A found server opens for review. An installed
-item shows its state only when the state tells
+**Connectors view.** **Settings › MCP & Connectors** opens on the Connectors
+view, a searchable grid over bundled Connectors, connected MCP servers, and
+read-only local discovery from Project `.mcp.json` files and other agent tools
+on this computer. It adds no external network fetch when opened. Each card shows its source, provider and one next step: a connector that is not installed shows
+Connect (Add key… when the vendor issues a key), a found server
+shows Review or Add to Octant, and an installed item shows its state only when the state tells
 something (needs trust, off, blocked, on). The authority level, taken from the
 capabilities its components declare (instructions low; tool servers, network,
 browser, apps and agents medium; files, commands, screen control,
@@ -921,8 +956,8 @@ Stripe, Sentry and Supabase differ. Rationale: a card that says the same
 thing on every item hides the one thing that differs, and install belongs where
 the person decided to.
 
-**Connectors catalog.** Settings › Skills & Extensions has a Connectors view:
-a bundled, first-party list of hosted MCP servers (`connectorCatalog` in
+**Connectors catalog.** **Settings › MCP & Connectors** shows a
+bundled, first-party list of hosted MCP servers (`connectorCatalog` in
 `@octant/domain`), each with a name, one line, a category, search keywords,
 the vendor's own address and setup page, and how it is reached: sign-in
 through the MCP authorization flow, a key the vendor issues sent in one
@@ -1330,13 +1365,14 @@ adopted as current authenticated content. Unrelated components stay usable.
 Only later authoritative task reconciliation initializes and lists again with
 the current broker grant; Settings does not probe tools.
 
-Settings › Skills & Extensions › Installed opens with **Server connections**:
-every installed MCP server and connector with its package, transport, state,
-last error sentence and when the host last saw it connect or fail. **Add MCP
-server…** is the last row of that list, and its empty row's own action while
-there is none. **Sources** shows **Package downloads** and the skill folders
-at the end of Installed. The host builds the listing
-(`/api/extensions/connections`, `list`) from
+**Settings › MCP & Connectors › MCP servers** opens with **Server
+connections**: every installed MCP server and connector with its package,
+transport, state, last error sentence and when the host last saw it connect or
+fail. **Add MCP server…** is the last row of that list, and its empty row's own
+action while there is none. Below it sits **Found on this computer** (Project
+`.mcp.json` files and MCP servers configured in other agent CLIs). Skill
+folders live on **Settings › Skills**. The
+listing (`/api/extensions/connections`, `list`) is composed on the host from
 retained facts only: the lifecycle snapshot's switches and blocks, the stored
 sign-in record's status read as a reader (a pending attempt reports its last
 view and is never polled, so a listing cannot finish a sign-in), the session
@@ -1783,7 +1819,7 @@ and the
 
 ## Cloud document access
 
-Choose **Settings → Skills & Extensions → Connectors → Cloud documents**
+Choose **Settings → MCP & Connectors → Connectors → Cloud documents**
 in an active local Work or Code thread. A sign-in that is waiting, refused or
 cancelled is said above the list of services, with **Cancel sign-in** while
 it waits. Choose the account in **Document** to browse, search or open an
@@ -1962,7 +1998,7 @@ The host resolves each operation (browse, read, edit, create or copy) to a
 fixed service action and bounded inputs. Neither a plugin nor an agent can
 supply an arbitrary request, endpoint or credential. Keep vendor payloads at
 the adapter. The optional `octant_document` tool uses the selected-document
-[platform tool port](../../packages/plugin-api/src/platformTools.ts).
+[platform tool port](../../packages/plugin-host/src/ports/platformTools.ts).
 It can read the selected native region or propose an edit against its
 observed revision. Require a separate, verified agent grant for that
 account, file and operation. An open pane or MCP connection alone cannot

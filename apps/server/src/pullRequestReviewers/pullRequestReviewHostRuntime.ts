@@ -30,7 +30,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { parseUnifiedDiff } from "@octant/domain";
-import type { PullRequestReviewSummaryCommentResult } from "@octant/plugin-api/pull-request-reviewer";
+import type { PullRequestReviewSummaryCommentResult } from "@octant/plugin-host/ports/pull-request-reviewer";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Schema } from "effect";
 import { deriveCodeFileId } from "../code/codeFileIdentity";

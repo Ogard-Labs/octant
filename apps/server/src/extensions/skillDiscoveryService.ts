@@ -74,11 +74,24 @@ export interface SkillDiscoveryServiceOptions {
   readonly homeDirectory?: string;
 }
 
+/**
+ * Host-internal location of a discovered `SKILL.md` package and any sibling
+ * companion folders (`references/`, `scripts/`, `assets/`). Never serialized
+ * onto `ExtensionSnapshot` or exposed to Chat threads.
+ */
+export interface SkillDirectoryContext {
+  readonly directory: string;
+  readonly companionDirectories: ReadonlyArray<"references" | "scripts" | "assets">;
+}
+
+const SKILL_COMPANION_DIRECTORIES = ["references", "scripts", "assets"] as const;
+
 export class SkillDiscoveryService {
   readonly #roots: SkillDiscoveryRootProvider;
   readonly #maximumContentBytes: number;
   readonly #homeDirectory: string;
   #catalog: SkillCatalog = { skills: [], collisions: [] };
+  #skillDirectories = new Map<string, SkillDirectoryContext>();
   #watchers: FSWatcher[] = [];
   #reconcileTimer: ReturnType<typeof setTimeout> | undefined;
   #rootStatuses = new Map<string, SkillRootStatus>();
@@ -99,6 +112,14 @@ export class SkillDiscoveryService {
 
   snapshot(): SkillCatalog {
     return this.#catalog;
+  }
+
+  /**
+   * Returns the canonical package folder and companion directories for a
+   * discovered skill, for Work and Code turn context only.
+   */
+  directoryContext(qualifiedId: string): SkillDirectoryContext | undefined {
+    return this.#skillDirectories.get(qualifiedId);
   }
 
   rootStatuses(): ReadonlyArray<SkillRootStatus> {
@@ -122,6 +143,7 @@ export class SkillDiscoveryService {
 
   async #reconcile(): Promise<SkillCatalog> {
     this.#rootStatuses = new Map();
+    const nextSkillDirectories = new Map<string, SkillDirectoryContext>();
     const records: Array<StandaloneSkillRecord> = [];
     const seenGlobalRoots = new Set<string>();
     const seenExtraRoots = new Set<string>();
@@ -132,18 +154,26 @@ export class SkillDiscoveryService {
         if (seenExtraRoots.has(key)) continue;
         seenExtraRoots.add(key);
         records.push(
-          ...(await this.#scanSkillsDirectory(extra.path, extra.sourceRef, undefined, {}, true)),
+          ...(await this.#scanSkillsDirectory(
+            extra.path,
+            extra.sourceRef,
+            undefined,
+            {},
+            true,
+            nextSkillDirectories,
+          )),
         );
       }
-      records.push(...(await this.#discoverProjectRoots(roots)));
+      records.push(...(await this.#discoverProjectRoots(roots, nextSkillDirectories)));
       if (!seenGlobalRoots.has(resolve(roots.userGlobalSkillsRoot))) {
         seenGlobalRoots.add(resolve(roots.userGlobalSkillsRoot));
-        records.push(...(await this.#discoverUserGlobal(roots)));
+        records.push(...(await this.#discoverUserGlobal(roots, nextSkillDirectories)));
       }
     }
     const uniqueRecords = new Map(
       records.map((record) => [String(record.skill.qualifiedId), record] as const),
     );
+    this.#skillDirectories = nextSkillDirectories;
     this.#catalog = buildSkillCatalog([...uniqueRecords.values()]);
     return this.#catalog;
   }
@@ -330,6 +360,7 @@ export class SkillDiscoveryService {
 
   async #discoverProjectRoots(
     roots: SkillDiscoveryRootSet,
+    skillDirectories: Map<string, SkillDirectoryContext>,
   ): Promise<ReadonlyArray<StandaloneSkillRecord>> {
     const boundRoot = await canonicalDirectory(roots.projectRoot);
     const workingDirectory = await canonicalDirectory(roots.workingDirectory);
@@ -367,6 +398,8 @@ export class SkillDiscoveryService {
               : roots.scope === undefined
                 ? {}
                 : { scope: roots.scope },
+            false,
+            skillDirectories,
           )),
         );
       }
@@ -392,8 +425,16 @@ export class SkillDiscoveryService {
 
   async #discoverUserGlobal(
     roots: SkillDiscoveryRootSet,
+    skillDirectories: Map<string, SkillDirectoryContext>,
   ): Promise<ReadonlyArray<StandaloneSkillRecord>> {
-    return this.#scanSkillsDirectory(roots.userGlobalSkillsRoot, "user-global", undefined, {});
+    return this.#scanSkillsDirectory(
+      roots.userGlobalSkillsRoot,
+      "user-global",
+      undefined,
+      {},
+      false,
+      skillDirectories,
+    );
   }
 
   async #scanSkillsDirectory(
@@ -402,6 +443,7 @@ export class SkillDiscoveryService {
     allowedRoot: string | undefined,
     scope: DiscoveredSkillScope,
     reportRoot = false,
+    skillDirectories?: Map<string, SkillDirectoryContext>,
   ): Promise<ReadonlyArray<StandaloneSkillRecord>> {
     const report = (status: SkillRootStatus["status"], skillCount = 0) => {
       if (reportRoot)
@@ -464,7 +506,9 @@ export class SkillDiscoveryService {
         );
         continue;
       }
-      records.push(await this.#readPackage(packagePath, entry.name, source, root, scope));
+      records.push(
+        await this.#readPackage(packagePath, entry.name, source, root, scope, skillDirectories),
+      );
     }
     report("ready", records.length);
     return records;
@@ -476,6 +520,7 @@ export class SkillDiscoveryService {
     source: ExtensionSource,
     root: string,
     scope: DiscoveredSkillScope,
+    skillDirectories?: Map<string, SkillDirectoryContext>,
   ): Promise<StandaloneSkillRecord> {
     const emptyDigest = digest(new Uint8Array());
     const skillPath = join(packagePath, "SKILL.md");
@@ -513,7 +558,7 @@ export class SkillDiscoveryService {
       const contentDigest = digest(content);
       const diagnostic = validateSkillContent(content);
       const instructions = diagnostic === undefined ? new TextDecoder().decode(content) : undefined;
-      return this.#record({
+      const record = this.#record({
         name,
         source,
         digest: contentDigest,
@@ -522,6 +567,14 @@ export class SkillDiscoveryService {
         ...(diagnostic === undefined ? {} : { diagnostic }),
         ...scope,
       });
+      if (diagnostic === undefined && skillDirectories !== undefined) {
+        const companionDirectories = await detectCompanionDirectories(packageRealPath);
+        skillDirectories.set(String(record.skill.qualifiedId), {
+          directory: packageRealPath,
+          companionDirectories,
+        });
+      }
+      return record;
     } catch {
       return this.#invalidRecord(name, source, "unreadable-skill", 0, emptyDigest, scope);
     }
@@ -581,6 +634,24 @@ export class SkillDiscoveryService {
       ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
     };
   }
+}
+
+async function detectCompanionDirectories(
+  packageRealPath: string,
+): Promise<ReadonlyArray<"references" | "scripts" | "assets">> {
+  const found: Array<"references" | "scripts" | "assets"> = [];
+  for (const name of SKILL_COMPANION_DIRECTORIES) {
+    const candidate = join(packageRealPath, name);
+    try {
+      const info = await lstat(candidate);
+      if (!info.isDirectory() || info.isSymbolicLink()) continue;
+      const canonical = await realpath(candidate);
+      if (isWithin(packageRealPath, canonical)) found.push(name);
+    } catch {
+      // Optional companion folder is absent.
+    }
+  }
+  return found;
 }
 
 function agentsSource(sourceRef: string): ExtensionSource {

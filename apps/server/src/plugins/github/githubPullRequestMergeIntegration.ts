@@ -1,7 +1,7 @@
 import type {
   IntegrationHostPort,
   IntegrationPullRequestMergeSource,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 
 /** Contributes GitHub's one-PR read without receiving a thread, credentials or a command runner. */
 export function contributeGithubPullRequestMerges(

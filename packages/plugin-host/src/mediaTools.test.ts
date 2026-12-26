@@ -7,7 +7,7 @@ import {
   decodeVideoJobId,
   MAX_VIDEO_PROMPT_CHARACTERS,
 } from "@octant/contracts";
-import type { MediaToolHostPort } from "@octant/plugin-api/media-tools";
+import type { MediaToolHostPort } from "./ports/mediaTools";
 import { describe, expect, it, vi } from "vitest";
 import {
   BUILTIN_MEDIA_TOOL_NAMES,

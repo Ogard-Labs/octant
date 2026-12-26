@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PlatformToolHostPort } from "@octant/plugin-api/platform-tools";
+import type { PlatformToolHostPort } from "./ports/platformTools";
 import {
   composeBuiltinPlatformToolSet,
   builtinSelectedDocumentToolPlugin,

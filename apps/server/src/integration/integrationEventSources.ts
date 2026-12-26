@@ -2,7 +2,7 @@ import type { AutomationIntegrationEvent } from "@octant/contracts";
 import type {
   IntegrationEventSource,
   IntegrationEventSourceProvider,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 
 /** Only the adapter which supplied the bound source can attest to the event's target. */
 export interface BoundRoutineEventSource extends IntegrationEventSource {

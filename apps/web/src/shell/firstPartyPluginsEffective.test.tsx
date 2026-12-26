@@ -56,6 +56,35 @@ function snapshotOf(...packages: ReadonlyArray<unknown>): ExtensionSnapshot {
 }
 
 describe("first-party plugins read from the host snapshot", () => {
+  it("reads plain bundledFeatureSwitches without fake package rows", () => {
+    const github = manifest("github");
+    const board = manifest("board");
+    const effective = firstPartyPluginsEffectiveFromSnapshot({
+      packages: [],
+      bundledFeatureSwitches: [
+        {
+          extensionId: github.extensionId,
+          slug: github.slug,
+          displayName: github.displayName,
+          componentId: "github-integration" as never,
+          stateVersion: 1 as never,
+          desired: false,
+        },
+        {
+          extensionId: board.extensionId,
+          slug: board.slug,
+          displayName: board.displayName,
+          componentId: "board" as never,
+          stateVersion: 0 as never,
+          desired: true,
+        },
+      ],
+    });
+    expect(effective.get("github-integration")).toBe(false);
+    expect(effective.get("board")).toBe(true);
+    expect(effective.get("linear-integration")).toBe(true);
+  });
+
   it("turns off only the plugin the host reports switched off", () => {
     const effective = firstPartyPluginsEffectiveFromSnapshot(
       snapshotOf(bundledRow("github", false), bundledRow("board", true)),

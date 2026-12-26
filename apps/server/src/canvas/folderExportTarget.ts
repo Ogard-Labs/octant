@@ -9,7 +9,10 @@ import {
   type CanvasExportRenderedOutput,
 } from "@octant/contracts/canvas-export";
 import { canvasExportPlannedName, freeCanvasExportFileName } from "@octant/domain";
-import type { CanvasExportTarget, CanvasExportDestination } from "@octant/plugin-api/canvas-export";
+import type {
+  CanvasExportTarget,
+  CanvasExportDestination,
+} from "@octant/plugin-host/ports/canvas-export";
 import type { CanvasExportFilePort } from "./canvasExportFilePort";
 
 // The id is stored with every export, so it keeps the name it was first given.

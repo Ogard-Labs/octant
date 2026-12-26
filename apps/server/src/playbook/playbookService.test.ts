@@ -8,7 +8,7 @@ import { DEFAULT_PLAYBOOK_LIMITS } from "@octant/contracts/playbook";
 import type {
   PlatformPlaybookOutcome,
   PlatformPlaybooksHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   composeBuiltinPlatformToolSet,
   PLAYBOOKS_TOOL_DEFINITION,

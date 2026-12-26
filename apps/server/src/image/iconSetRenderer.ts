@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { MediaIconSetTarget } from "@octant/plugin-api/media-tools";
+import type { MediaIconSetTarget } from "@octant/plugin-host/ports/media-tools";
 import { checkNewFileUnder } from "./generatedImageSave";
 import { pngWithoutAlpha } from "./pngOpacity";
 import { pureJsIconResizer } from "./pureJsIconResizer";

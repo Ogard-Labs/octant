@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
-import type { MediaIconSetTarget } from "@octant/plugin-api/media-tools";
+import type { MediaIconSetTarget } from "@octant/plugin-host/ports/media-tools";
 import {
   hostIconSetRenderer,
   ICON_SET_SPECS,

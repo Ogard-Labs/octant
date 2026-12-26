@@ -6,7 +6,7 @@ import type {
   IntegrationPkceBeginResult,
   IntegrationPkceRefreshResult,
   IntegrationRevokeResult,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 
 export interface IntegrationHostPortDependencies {
   readonly registerCredentialOperation?: IntegrationHostPort["registerCredentialOperation"];

@@ -39,7 +39,7 @@ import {
   type DesktopInputResult,
   type DesktopOwnedResource,
   type DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import {
   readSandboxFile,
   runInSandbox,

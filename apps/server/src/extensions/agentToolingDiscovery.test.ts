@@ -4,13 +4,33 @@ import { AgentToolingDiscovery, type ClaudeSettingsFolders } from "./agentToolin
 
 const HOME = "/Users/ada";
 
-function fixtureFs(files: Readonly<Record<string, string>>) {
+function fixtureFs(files: Readonly<Record<string, string>>, directories: ReadonlyArray<string>) {
+  const dirs = new Set(directories);
+  for (const path of Object.keys(files)) {
+    const parts = path.split("/");
+    for (let index = 1; index < parts.length; index += 1) {
+      dirs.add(parts.slice(0, index).join("/"));
+    }
+  }
   return {
     readFile: async (path: string) => {
       const content = files[path];
       if (content === undefined) throw new Error("ENOENT");
       return content;
     },
+    readdir: async (path: string) => {
+      const names = new Set<string>();
+      for (const candidate of [...dirs, ...Object.keys(files)]) {
+        if (candidate.startsWith(`${path}/`)) {
+          const rest = candidate.slice(path.length + 1).split("/")[0];
+          if (rest !== undefined && rest.length > 0) names.add(rest);
+        }
+      }
+      if (names.size === 0 && !dirs.has(path)) throw new Error("ENOENT");
+      return [...names];
+    },
+    isDirectory: async (path: string) => dirs.has(path),
+    realpath: async (path: string) => path,
   };
 }
 
@@ -61,6 +81,7 @@ function parseFixtureToml(text: string): unknown {
 function discovery(
   files: Readonly<Record<string, string>>,
   options: {
+    readonly directories?: ReadonlyArray<string>;
     readonly env?: Readonly<Record<string, string>>;
     readonly projectRoots?: ReadonlyArray<string>;
     readonly toml?: unknown;
@@ -72,14 +93,14 @@ function discovery(
     projectRoots: () => options.projectRoots ?? [],
     env: options.env ?? {},
     parseToml: (text) => (options.toml !== undefined ? options.toml : parseFixtureToml(text)),
-    fs: fixtureFs(files),
+    fs: fixtureFs(files, options.directories ?? []),
     ...(options.claudeFolders === undefined
       ? {}
       : { claudeFolders: async () => options.claudeFolders ?? { own: undefined, accounts: [] } }),
   });
 }
 
-describe("servers other agent tools know on this computer", () => {
+describe("servers and plugins other agent tools know on this computer", () => {
   it("lists Claude Code's servers, fills in a variable from the environment, and keeps a credential secret", async () => {
     const found = discovery(
       {
@@ -106,12 +127,13 @@ describe("servers other agent tools know on this computer", () => {
     );
     const listing = await found.list();
     expect(listing.servers.map((server) => [server.name, server.origin, server.scope])).toEqual([
+      ["shared", "project-mcp-json", "project"],
       ["docs", "claude-code", "user"],
       ["remote", "claude-code", "user"],
       ["local", "claude-code", "project"],
-      ["shared", "claude-code", "project"],
     ]);
-    const docs = listing.servers[0];
+    expect(listing.servers[0]?.projectName).toBe("app");
+    const docs = listing.servers[1];
     expect(docs?.summary).toBe("npx -y docs-mcp");
     expect(docs?.secretNames).toEqual(["DOCS_TOKEN"]);
     expect(docs?.needsValues).toEqual([]);
@@ -212,6 +234,26 @@ describe("servers other agent tools know on this computer", () => {
     expect(listing.notes).toEqual([
       "browser (Codex): its working folder is left out; Octant starts it in its own folder.",
     ]);
+  });
+
+  it("leaves Claude Code and Codex plugin folders unimported while keeping MCP server discovery intact", async () => {
+    const found = discovery(
+      {
+        [`${HOME}/.claude/settings.json`]: JSON.stringify({
+          enabledPlugins: { "notes@team": false },
+        }),
+        [`${HOME}/.claude/plugins/cache/team/notes/1.2.0/.claude-plugin/plugin.json`]: "{}",
+        [`${HOME}/.codex/plugins/cache/openai-curated/github/1.1.0/.codex-plugin/plugin.json`]:
+          "{}",
+        [`${HOME}/.codex/config.toml`]: "read by the injected parser",
+      },
+      {
+        toml: { plugins: { "github@openai-curated": { enabled: true } } },
+      },
+    );
+    const listing = await found.list();
+    expect(listing.plugins).toEqual([]);
+    expect(JSON.stringify(listing)).not.toContain(HOME);
   });
 
   it("lists nothing, without failing, on a computer that has neither tool", async () => {
@@ -741,5 +783,56 @@ describe("what the person's own runtime files say about compacting", () => {
       claude: { autoCompact: true },
       codex: {},
     });
+  });
+
+  it("discovers Project .mcp.json servers with the Project name and ignores symlink escapes", async () => {
+    const found = new AgentToolingDiscovery({
+      home: HOME,
+      projectRoots: () => ["/Users/ada/src/alpha", "/Users/ada/src/escaped"],
+      projectEntries: () => [
+        { id: "p-1", name: "Alpha Web", root: "/Users/ada/src/alpha" },
+        { id: "p-2", name: "Escaped", root: "/Users/ada/src/escaped" },
+      ],
+      env: { ALPHA_KEY: "secret-val" },
+      parseToml: (text) => Bun.TOML.parse(text),
+      fs: {
+        readFile: async (path) => {
+          if (path === "/Users/ada/src/alpha/.mcp.json") {
+            return JSON.stringify({
+              mcpServers: {
+                repoTools: {
+                  type: "stdio",
+                  command: "npx",
+                  args: ["-y", "@example/repo-mcp"],
+                  env: { ALPHA_KEY: "${ALPHA_KEY}" },
+                },
+              },
+            });
+          }
+          if (path === "/Users/ada/src/escaped/.mcp.json") {
+            return JSON.stringify({
+              mcpServers: { leak: { type: "stdio", command: "node", args: ["server.js"] } },
+            });
+          }
+          throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        },
+        realpath: async (path) => {
+          if (path === "/Users/ada/src/escaped/.mcp.json") return "/etc/secret.json";
+          return path;
+        },
+      },
+    });
+    const listing = await found.list();
+    expect(listing.servers).toHaveLength(1);
+    expect(listing.servers[0]).toMatchObject({
+      origin: "project-mcp-json",
+      scope: "project",
+      projectName: "Alpha Web",
+      name: "repoTools",
+      transport: "stdio",
+      summary: "npx -y @example/repo-mcp",
+      secretNames: ["ALPHA_KEY"],
+    });
+    expect(JSON.stringify(listing)).not.toContain("secret-val");
   });
 });

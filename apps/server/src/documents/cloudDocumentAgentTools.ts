@@ -7,7 +7,7 @@ import type {
   PlatformSelectedDocumentReplaceInput,
   PlatformSelectedDocumentReplaceOutcome,
   PlatformToolTurnContext,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   builtinSelectedDocumentToolPlugin,
   composeBuiltinPlatformToolSet,

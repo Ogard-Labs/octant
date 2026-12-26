@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -552,5 +552,46 @@ describe("a Project-root skill stays with its own Project", () => {
       "alpha-notes",
       "shared-notes",
     ]);
+  });
+
+  it("tracks canonical package directory and non-symlink companion folders without exposing them on the catalog", async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), "octant-skill-companions-"));
+    directories.push(tempRoot);
+    const projectRoot = join(tempRoot, "project");
+    const outside = join(tempRoot, "outside");
+    const skillDir = join(projectRoot, ".agents", "skills", "deploy-helper");
+    await mkdir(join(skillDir, "references"), { recursive: true });
+    await mkdir(join(skillDir, "assets"), { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await symlink(outside, join(skillDir, "scripts"));
+    await writeFile(
+      join(skillDir, "SKILL.md"),
+      "---\nname: deploy-helper\ndescription: Deploy safely\n---\n\nRead references/checklist.md.\n",
+      "utf8",
+    );
+
+    const service = new SkillDiscoveryService({
+      roots: {
+        resolve: async () => [
+          {
+            workingDirectory: projectRoot,
+            projectRoot,
+            projectRef: "project-comp",
+            userGlobalSkillsRoot: join(tempRoot, "global-skills"),
+          },
+        ],
+      },
+    });
+    const catalog = await service.reconcile();
+    const record = catalog.skills.find((entry) => entry.skill.name === "deploy-helper");
+    expect(record).toBeDefined();
+    // Host filesystem paths never appear on the serialized catalog record.
+    expect(JSON.stringify(record)).not.toContain(tempRoot);
+
+    const context = service.directoryContext(String(record?.skill.qualifiedId));
+    expect(context).toEqual({
+      directory: await realpath(skillDir),
+      companionDirectories: ["references", "assets"],
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -17,10 +17,13 @@ import {
   TOOL_EGRESS_THREAD_AGGREGATE,
   decodeCodeCheckoutIdentity,
   decodeCodeRelativePath,
+  decodeCodeSettings,
   decodeCodeThread,
   decodeEventActor,
   decodeToolActionAuthority,
+  type CodeSettings,
   type CodeThread,
+  type CustomCodeDebugAdapter,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -36,19 +39,9 @@ import {
   type CodeDebugSessionRequest,
   type CodeDebugSessionResult,
 } from "@octant/contracts/code-debug";
-import type { ExtensionCommandResult, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
+import { decodeExtensionDebugAdapterDeclaration } from "@octant/contracts/extensions";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { PrincipalKind } from "@octant/domain";
-import { DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH } from "@octant/plugin-api/debug-adapter-package";
-import { ExtensionPackageResolver } from "../extensions/extensionPackageResolver";
-import { ExtensionApiService } from "../extensions/extensionApiService";
-import {
-  ExtensionLifecycleService,
-  NOOP_EXTENSION_SUPERVISOR,
-} from "../extensions/extensionLifecycleService";
-import { ExtensionPackageStore } from "../extensions/extensionPackageStore";
-import { LocalPluginFolderRegistry } from "../extensions/localPluginFolderRegistry";
-import { isExtensionCompatibilityCompatible } from "../extensions/packageInspector";
 import { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -67,6 +60,7 @@ import {
 import { deriveCodeFileId } from "./codeFileIdentity";
 import { withProjectExtraFolders } from "./codeProjectFolderRoot";
 import { CodeDebugService } from "./codeDebugService";
+import { CodeToolchainRegistry } from "./codeToolchainRegistry";
 import {
   createLiveDebugAttachTargetInspector,
   type DebugAttachTargetInspector,
@@ -81,7 +75,6 @@ import {
   fakeDebugProgram,
   type FakeDebugAdapterMode,
 } from "./fakeDebugAdapter";
-import { installedDebugAdapterComponents } from "./installedDebugAdapters";
 
 const now = "2026-10-27T12:00:00.000Z";
 const scopeId = "10000000-0000-4000-8000-000000000001" as WindowId;
@@ -159,7 +152,7 @@ function adapterFolder(
     readonly attach?: "none" | "process" | "both";
     readonly slugSuffix?: string;
   } = {},
-): string {
+): CustomCodeDebugAdapter {
   const children =
     options.declareChildren === false
       ? {}
@@ -200,50 +193,32 @@ function adapterFolder(
           }
         : {};
   const suffix = options.slugSuffix ?? "";
-  const folder = join(root, `fixture-adapter-${mode}${suffix}`);
+  const folder = join(root, `fixture-adapter-${mode}${suffix}-${randomUUID()}`);
   mkdirSync(join(folder, "bin"), { recursive: true });
-  writeFileSync(join(folder, "bin", "adapter"), fakeDebugAdapterScript(mode), { mode: 0o755 });
-  const capabilities = ["filesystem", "shell", "network"];
-  writeFileSync(
-    join(folder, DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH),
-    JSON.stringify({
-      manifest: {
-        manifestVersion: 1,
-        slug: `fixture-adapter-${mode}${suffix}`,
-        displayName: "Fixture adapter",
-        version: "1.0.0",
-        provenance: { publisher: "Example", canonicalUrl: "https://example.com/adapter" },
-        license: { kind: "spdx", identifier: "MIT" },
-        compatibility: { platforms: ["macos", "linux"], modes: ["code"], providerFamilies: [] },
-        declaredCapabilities: capabilities,
-        components: [
-          {
-            id: "adapter",
-            kind: "debug-adapter",
-            displayName: "Fixture adapter",
-            declaredCapabilities: capabilities,
-            entryPoint: "bin/adapter",
-            debugAdapter: {
-              runtimes: ["node"],
-              launchArguments: {
-                type: "fixture",
-                program: "{{program}}",
-                args: "{{args}}",
-                cwd: "{{cwd}}",
-                env: "{{env}}",
-                stopOnEntry: "{{stopOnEntry}}",
-              },
-              importTypes: ["fixture"],
-              debugPorts: 0,
-              ...children,
-              ...attach,
-            },
-          },
-        ],
+  const executablePath = join(folder, "bin", "adapter");
+  writeFileSync(executablePath, fakeDebugAdapterScript(mode), { mode: 0o755 });
+  return {
+    id: randomUUID(),
+    displayName: "Fixture adapter",
+    executablePath,
+    args: [],
+    declaration: decodeExtensionDebugAdapterDeclaration({
+      runtimes: ["node"],
+      launchArguments: {
+        type: "fixture",
+        program: "{{program}}",
+        args: "{{args}}",
+        cwd: "{{cwd}}",
+        env: "{{env}}",
+        stopOnEntry: "{{stopOnEntry}}",
       },
+      importTypes: ["fixture"],
+      debugPorts: 0,
+      ...children,
+      ...attach,
     }),
-  );
-  return folder;
+    enabled: false,
+  };
 }
 
 const passthrough: ProcessConfinementPort = {
@@ -270,20 +245,17 @@ async function host(
     projections: runtime.projections,
     clock: () => now,
   });
-  const store = new ExtensionPackageStore({ dataDirectory, uuid: randomUUID });
-  await store.initialize();
-  const lifecycle = new ExtensionLifecycleService({
-    connection,
-    journal,
-    store,
-    supervisor: NOOP_EXTENSION_SUPERVISOR,
-    uuid: randomUUID,
-    clock: () => now,
+
+  let settings: CodeSettings = decodeCodeSettings({
+    defaultExecutionPolicy: "approval-gated",
+    defaultPermissionPersistence: "current-session",
+    requireGitRepository: false,
+    version: 1,
+    updatedAt: now,
   });
-  const folders = new LocalPluginFolderRegistry();
-  const extensions = new ExtensionApiService({
-    lifecycle,
-    resolver: new ExtensionPackageResolver({ localFolderRegistry: folders }),
+  const registry = new CodeToolchainRegistry({
+    settings: () => settings,
+    env: () => ({}),
   });
 
   const checkout = join(root, "checkout");
@@ -422,12 +394,7 @@ async function host(
       }),
     },
     approvals: approvalStore,
-    adapters: installedDebugAdapterComponents({
-      snapshot: () => extensions.snapshot(),
-      store,
-      compatible: (compatibility) =>
-        isExtensionCompatibilityCompatible(compatibility, "1.0.0", process.platform),
-    }),
+    adapters: () => registry.debugAdapterComponents(),
     processes: {
       launch: async (input) => {
         launches += 1;
@@ -453,17 +420,13 @@ async function host(
   });
   services.push(service);
 
-  const execute = async (command: Parameters<ExtensionApiService["execute"]>[0]) => {
-    const result = await extensions.execute(command);
-    if (result.kind === "extension-command-failed") {
-      throw new Error(`extension command failed: ${result.failure.message}`);
-    }
-    return result;
-  };
-  const installed = (): ExtensionSnapshot["packages"][number] => {
-    const found = extensions.snapshot().packages[0];
-    if (found === undefined) throw new Error("no package is installed");
-    return found;
+  const installed = () => {
+    const found = settings.codeToolchains?.customDebugAdapters?.[0];
+    if (found === undefined) throw new Error("no debug adapter is configured");
+    return {
+      extensionId: found.id,
+      adapterId: `${found.id}/custom-debug-adapter`,
+    };
   };
   const journaled = (aggregateType: string) =>
     journal
@@ -475,7 +438,7 @@ async function host(
   ): CodeDebugConfiguration =>
     decodeCodeDebugConfiguration({
       name: "Run the fixture",
-      adapter: `${String(installed().extensionId)}/adapter`,
+      adapter: installed().adapterId,
       program: "src/main.js",
       args: ["--verbose"],
       env: [{ key: "FIXTURE_MODE", value: "debug" }],
@@ -487,7 +450,6 @@ async function host(
     root,
     checkout,
     outsideMarker,
-    store,
     service,
     threads,
     thread,
@@ -511,55 +473,39 @@ async function host(
     caller,
     installed,
     configuration,
-    install: async (folder: string) => {
-      const registered = await folders.register(folder);
-      const inspected = await execute({ kind: "inspect-package", source: registered.source });
-      if (inspected.kind !== "package-inspected") throw new Error("package was not inspected");
-      const { entry } = inspected.preview;
-      await execute({
-        kind: "install-package",
-        extensionId: entry.extensionId,
-        packageId: entry.packageId,
-        version: entry.version,
-        digest: entry.digest,
+    install: async (spec: CustomCodeDebugAdapter) => {
+      settings = decodeCodeSettings({
+        ...settings,
+        version: settings.version + 1,
+        codeToolchains: {
+          ...settings.codeToolchains,
+          customDebugAdapters: [spec],
+        },
       });
       return installed();
     },
-    inspect: async (folder: string): Promise<ExtensionCommandResult> => {
-      const registered = await folders.register(folder);
-      return extensions.execute({ kind: "inspect-package", source: registered.source });
-    },
-    /** Trusts the package and switches it on, as a person does in Settings. */
     enable: async () => {
-      await execute({
-        kind: "set-source-trust",
-        commandVersion: 1,
-        extensionId: installed().extensionId,
-        trusted: true,
-        expectedStateVersion: installed().stateVersion,
-      } as Parameters<ExtensionApiService["execute"]>[0]);
-      for (const kind of ["set-plugin-desired", "set-component-desired"] as const) {
-        await execute({
-          kind,
-          commandVersion: 1,
-          extensionId: installed().extensionId,
-          ...(kind === "set-component-desired"
-            ? { componentId: installed().components[0]?.component.id }
-            : {}),
-          desired: true,
-          expectedStateVersion: installed().stateVersion,
-        } as Parameters<ExtensionApiService["execute"]>[0]);
-      }
+      const adapters = settings.codeToolchains?.customDebugAdapters ?? [];
+      settings = decodeCodeSettings({
+        ...settings,
+        version: settings.version + 1,
+        codeToolchains: {
+          ...settings.codeToolchains,
+          customDebugAdapters: adapters.map((entry) => ({ ...entry, enabled: true })),
+        },
+      });
     },
-    switchComponent: (desired: boolean) =>
-      execute({
-        kind: "set-component-desired",
-        commandVersion: 1,
-        extensionId: installed().extensionId,
-        componentId: installed().components[0]?.component.id,
-        desired,
-        expectedStateVersion: installed().stateVersion,
-      } as Parameters<ExtensionApiService["execute"]>[0]),
+    switchComponent: async (desired: boolean) => {
+      const adapters = settings.codeToolchains?.customDebugAdapters ?? [];
+      settings = decodeCodeSettings({
+        ...settings,
+        version: settings.version + 1,
+        codeToolchains: {
+          ...settings.codeToolchains,
+          customDebugAdapters: adapters.map((entry) => ({ ...entry, enabled: desired })),
+        },
+      });
+    },
     folderGate,
     launchGate,
     hasSession: () => service.hasSession(thread().id),
@@ -654,61 +600,6 @@ describe("a debug session that is still starting", () => {
     expect(test.hasSession()).toBe(true);
     release();
     await starting;
-  });
-});
-
-describe("debug adapters a person adds", () => {
-  it("names the binary, its digest, the runtimes, the launch body, and the port in review, and installs it untrusted", async () => {
-    const test = await host(passthrough);
-    const folder = adapterFolder(test.root);
-    const inspected = await test.inspect(folder);
-    if (inspected.kind !== "package-inspected") {
-      throw new Error(`package was not inspected: ${JSON.stringify(inspected)}`);
-    }
-    expect(inspected.preview.review.components[0]?.debugAdapter).toEqual({
-      runtimes: ["node"],
-      launchArguments: {
-        type: "fixture",
-        program: "{{program}}",
-        args: "{{args}}",
-        cwd: "{{cwd}}",
-        env: "{{env}}",
-        stopOnEntry: "{{stopOnEntry}}",
-      },
-      importTypes: ["fixture"],
-      debugPorts: 0,
-      binary: "bin/adapter",
-      binaryDigest: `sha256:${createHash("sha256")
-        .update(readFileSync(join(folder, "bin", "adapter")))
-        .digest("hex")}`,
-    });
-    const installed = await test.install(folder);
-    expect(installed.components[0]?.effectiveState).toEqual({
-      kind: "blocked",
-      reason: "untrusted",
-    });
-    // Installed but not reviewed and switched on, it is offered nowhere.
-    expect(await test.configurations()).toMatchObject({ status: "listed", adapters: [] });
-  });
-
-  it("says in review that an adapter also debugs the program's children, and how it announces one", async () => {
-    const test = await host(passthrough);
-    const inspected = await test.inspect(adapterFolder(test.root, "children-event"));
-    if (inspected.kind !== "package-inspected") throw new Error(JSON.stringify(inspected));
-    expect(inspected.preview.review.components[0]?.debugAdapter).toMatchObject({
-      childSessions: 1,
-      childAnnouncement: { kind: "event", event: "fixtureAttach" },
-    });
-  });
-
-  it("refuses a package that ships another program besides its binary", async () => {
-    const test = await host(passthrough);
-    const folder = adapterFolder(test.root);
-    writeFileSync(join(folder, "bin", "helper"), "#!/bin/sh\n", { mode: 0o755 });
-    const result = await test.inspect(folder);
-    expect(result.kind === "extension-command-failed" ? result.failure.message : undefined).toBe(
-      "This debug adapter ships a program besides its own binary.",
-    );
   });
 });
 
@@ -2292,12 +2183,8 @@ function processAlive(pid: number): boolean {
 describe("attaching to a running process", () => {
   it("refuses attach below Full access with full-access-required (never asks), refuses in Plan, and enforces adapter attach declarations", async () => {
     const test = await host(passthrough);
-    const folder = adapterFolder(test.root, "normal", { attach: "process", slugSuffix: "-proc" });
-    const inspected = await test.inspect(folder);
-    expect(inspected.kind).toBe("package-inspected");
-    if (inspected.kind !== "package-inspected") throw new Error("expected package-inspected");
-    // Package review surfaces the declared attach body before install.
-    expect(inspected.preview.review.components[0]?.debugAdapter?.attach).toEqual({
+    const spec = adapterFolder(test.root, "normal", { attach: "process", slugSuffix: "-proc" });
+    expect(spec.declaration.attach).toEqual({
       processArguments: {
         type: "fixture",
         processId: "{{processId}}",
@@ -2305,9 +2192,9 @@ describe("attaching to a running process", () => {
         cwd: "{{cwd}}",
       },
     });
-    await test.install(folder);
+    await test.install(spec);
     await test.enable();
-    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+    const adapterId = `${String(test.installed().extensionId)}/custom-debug-adapter` as never;
 
     // Below Full access: refused with full-access-required, both directly and via octant_debug (never asks!).
     expect(
@@ -2359,7 +2246,8 @@ describe("attaching to a running process", () => {
     await noAttachHost.install(adapterFolder(noAttachHost.root, "normal", { attach: "none" }));
     await noAttachHost.enable();
     noAttachHost.threads[0] = { ...noAttachHost.thread(), executionPolicy: "full-access" };
-    const noAttachAdapterId = `${String(noAttachHost.installed().extensionId)}/adapter` as never;
+    const noAttachAdapterId =
+      `${String(noAttachHost.installed().extensionId)}/custom-debug-adapter` as never;
     expect(
       await noAttachHost.service.attach(noAttachHost.caller(), {
         threadId: noAttachHost.thread().id,
@@ -2463,7 +2351,7 @@ describe("attaching to a running process", () => {
     await test.install(adapterFolder(test.root, "normal", { attach: "both", slugSuffix: "-sec" }));
     await test.enable();
     test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
-    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+    const adapterId = `${String(test.installed().extensionId)}/custom-debug-adapter` as never;
 
     const inCheckoutProgram = join(test.checkout, "src", "main.js");
     const outsideProgram = join(test.root, "outside-script.js");
@@ -2602,7 +2490,7 @@ describe("attaching to a running process", () => {
     await test.install(adapterFolder(test.root, "normal", { attach: "both", slugSuffix: "-pid" }));
     await test.enable();
     test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
-    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+    const adapterId = `${String(test.installed().extensionId)}/custom-debug-adapter` as never;
 
     const targetScript = join(test.checkout, "src", "running-target.js");
     writeFileSync(targetScript, fakeAttachableProgram());
@@ -2707,7 +2595,7 @@ describe("attaching to a running process", () => {
     expect(listed.isError).toBe(false);
     expect(listed.result.attachAdapters).toEqual([
       expect.objectContaining({
-        adapterId: `${String(test.installed().extensionId)}/adapter`,
+        adapterId: `${String(test.installed().extensionId)}/custom-debug-adapter`,
         modes: ["process", "port"],
       }),
     ]);
@@ -2775,7 +2663,7 @@ describe("attaching to a running process", () => {
     );
     await test.enable();
     test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
-    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+    const adapterId = `${String(test.installed().extensionId)}/custom-debug-adapter` as never;
 
     const extraDir = join(test.root, "extra-lib");
     mkdirSync(extraDir, { recursive: true });
@@ -2832,7 +2720,7 @@ describe("attaching to a running process", () => {
     const sessionId = await startedSession(test);
     const activeAdapterPid = test.running()?.pid;
     expect(activeAdapterPid).toBeGreaterThan(1);
-    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+    const adapterId = `${String(test.installed().extensionId)}/custom-debug-adapter` as never;
 
     expect(
       await test.service.attach(test.caller(), {
@@ -2897,7 +2785,7 @@ describe("attaching to a running process", () => {
     test.threads[0] = { ...test.thread(), executionPolicy: "full-access" };
     checkoutPath = test.checkout;
     targetPath = join(test.checkout, "src", "main.js");
-    const adapterId = `${String(test.installed().extensionId)}/adapter` as never;
+    const adapterId = `${String(test.installed().extensionId)}/custom-debug-adapter` as never;
 
     const attaching = test.service.attach(test.caller(), {
       threadId: test.thread().id,

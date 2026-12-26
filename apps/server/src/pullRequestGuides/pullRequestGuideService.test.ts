@@ -44,7 +44,7 @@ import { PullRequestGuideWriterRegistry } from "./pullRequestGuideWriterRegistry
 import {
   PULL_REQUEST_GUIDE_WRITER_CONTRIBUTION_KIND,
   type PullRequestGuideWriter,
-} from "@octant/plugin-api/pull-request-guide-writer";
+} from "@octant/plugin-host/ports/pull-request-guide-writer";
 
 const NOW = "2026-11-26T12:00:00.000Z";
 const WINDOW_ID = decodeWindowId("10000000-0000-4000-8000-000000000001");

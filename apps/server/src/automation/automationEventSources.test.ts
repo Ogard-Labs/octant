@@ -20,7 +20,7 @@ import {
   type UtcTimestamp,
   type WebhookEndpointId,
 } from "@octant/contracts";
-import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
+import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
 import type { HubState, HubStatePort } from "../hub/hubStateStore";
 import { SpokeWebhookService } from "../hub/spokeWebhookService";
 import { webhookBodyFiles } from "../hub/webhookBodyFiles";

@@ -32,6 +32,7 @@ describe("SettingsSectionId", () => {
       "harness",
       "compaction",
       "voice",
+      "connectors",
       "skills",
       "web-search",
       "computer-use",

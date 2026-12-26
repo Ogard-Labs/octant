@@ -127,6 +127,7 @@ import {
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   CodeFileSaveResultEnvelope,
   CodeThread,
+  CodeToolchainInventory,
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
   CodeTranscriptSearch,
@@ -268,6 +269,8 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   ): Promise<ProviderFileReviewDecision>;
   readonly providerCloudSessions?: ProviderCloudSessionClient;
   bootstrap(): Promise<CodeBootstrap>;
+  /** Read-only host PATH & configured Code language servers and debug adapters. */
+  readCodeToolchains?(signal?: AbortSignal): Promise<CodeToolchainInventory>;
   navigation(): Promise<CodeNavigation>;
   /** One page of archived threads, newest first, which navigation and bootstrap leave out. */
   archivedThreads?(page?: {
@@ -626,6 +629,14 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         new URL("/api/code/bootstrap", options.baseUrl).toString(),
         { method: "GET", headers },
         decodeBootstrap,
+      );
+    },
+    readCodeToolchains(signal) {
+      return request(
+        fetch,
+        new URL("/api/code/toolchains", options.baseUrl).toString(),
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+        decodeHostAnswer(CodeToolchainInventory),
       );
     },
     navigation() {

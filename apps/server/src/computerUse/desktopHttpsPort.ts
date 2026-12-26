@@ -13,7 +13,7 @@ import {
   desktopProviderHostDeclared,
   type DesktopHttpsPort,
   type DesktopHttpsResult,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 
 export type DesktopHttpsFetch = (input: string, init: RequestInit) => Promise<Response>;
 

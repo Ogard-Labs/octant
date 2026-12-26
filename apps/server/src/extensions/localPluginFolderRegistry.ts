@@ -1,12 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { ExtensionSource, ExtensionSourceReference } from "@octant/contracts/extensions";
-import { localPluginSourceRefForPath, readPluginDirectory } from "./agentPluginFilesystem";
-import type { AgentPluginPackageInput } from "./agentPluginIngestion";
-import type { LanguageServerPackageInput } from "./languageServerPackage";
-import type { DebugAdapterPackageInput } from "./debugAdapterPackage";
+import type { ExtensionSource } from "@octant/contracts/extensions";
+import { fail } from "@octant/plugin-host/agent-plugins";
+import { localPluginSourceRefForPath } from "./agentPluginFilesystem";
+import type { PluginPackageInput } from "./extensionPackageResolver";
 import type { ExtensionArchiveEntry } from "./packageInspector";
-import { loadPluginDirectory } from "./pluginDirectoryLoader";
+import { loadPluginDirectory, type PluginDirectoryFormat } from "./pluginDirectoryLoader";
 
 /** The source kinds a folder registry may hand out: a folder the person picked, or one the host wrote for a server they added. */
 export type LocalPluginFolderSourceKind = "local-folder" | "user-added";
@@ -14,10 +13,11 @@ export type LocalPluginFolderSourceKind = "local-folder" | "user-added";
 export interface RegisteredLocalPluginFolder {
   readonly source: Extract<ExtensionSource, { readonly kind: LocalPluginFolderSourceKind }>;
   readonly absolutePath: string;
-  readonly packageInput:
-    | AgentPluginPackageInput
-    | LanguageServerPackageInput
-    | DebugAdapterPackageInput;
+  readonly packageInput: PluginPackageInput;
+  /** The layout the folder was read as. */
+  readonly format: PluginDirectoryFormat;
+  /** What the loader left out of another tool's plugin, in plain words. */
+  readonly notes: ReadonlyArray<string>;
 }
 
 interface PersistedLocalPluginFolders {
@@ -26,7 +26,8 @@ interface PersistedLocalPluginFolders {
 }
 
 /**
- * Registers local Code packages or host-generated MCP folders, in separate registries.
+ * Registers and materializes Agent Plugins directories from the local filesystem
+ * for inspect/install through the existing local-folder source kind.
  * When `statePath` is provided, absolute paths are persisted so inspect remains
  * available after process restart without re-importing.
  */
@@ -54,6 +55,12 @@ export class LocalPluginFolderRegistry {
 
   get(sourceRef: string): RegisteredLocalPluginFolder | undefined {
     return this.#folders.get(sourceRef);
+  }
+
+  snapshot(): ReadonlyMap<string, PluginPackageInput> {
+    return new Map(
+      [...this.#folders.entries()].map(([sourceRef, folder]) => [sourceRef, folder.packageInput]),
+    );
   }
 
   async initialize(): Promise<void> {
@@ -92,25 +99,23 @@ export class LocalPluginFolderRegistry {
     absolutePath: string,
     options: { readonly persist?: boolean } = {},
   ): Promise<RegisteredLocalPluginFolder> {
-    // The generated MCP layout is private to the registry used by UserAddedMcpServerStore.
-    const loaded =
-      this.#sourceKind === "user-added"
-        ? { ...(await readPluginDirectory(absolutePath)), format: "user-added" as const }
-        : await loadPluginDirectory(absolutePath);
-    const sourceRef = localPluginSourceRefForPath(loaded.pluginRoot) as ExtensionSourceReference;
-    const source = { kind: this.#sourceKind, sourceRef };
+    if (this.#sourceKind !== "user-added") {
+      fail("manifest-schema", "Importing local plugin folders is no longer supported.");
+    }
+    const loaded = await loadPluginDirectory(absolutePath);
+    const sourceRef = localPluginSourceRefForPath(loaded.pluginRoot);
+    const source = {
+      kind: this.#sourceKind,
+      sourceRef,
+    } as Extract<ExtensionSource, { readonly kind: LocalPluginFolderSourceKind }>;
     const entries: ExtensionArchiveEntry[] = loaded.entries.map((entry) => ({
       path: entry.path,
       kind: entry.kind === "directory" ? "directory" : "file",
       ...(entry.content === undefined ? {} : { content: entry.content }),
-      // Code packages must declare the only executable they contain.
-      ...(this.#sourceKind === "local-folder" && entry.executable === true
-        ? { executable: true }
-        : {}),
     }));
-    const base = {
+    const packageInput: PluginPackageInput = {
       source,
-      format: "directory" as const,
+      format: "directory",
       archiveBytes: loaded.archiveBytes,
       entries,
       appVersion: this.#appVersion,
@@ -119,7 +124,9 @@ export class LocalPluginFolderRegistry {
     const registered: RegisteredLocalPluginFolder = {
       source,
       absolutePath: loaded.pluginRoot,
-      packageInput: loaded.format === "user-added" ? base : { ...base, layout: loaded.format },
+      packageInput,
+      format: loaded.format,
+      notes: loaded.notes,
     };
     this.#folders.set(sourceRef, registered);
     if (options.persist !== false) {

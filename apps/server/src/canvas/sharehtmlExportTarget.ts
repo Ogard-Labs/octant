@@ -5,7 +5,7 @@ import {
   type CanvasExportDelivery,
 } from "@octant/contracts/canvas-export";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
-import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
+import type { CanvasExportTarget } from "@octant/plugin-host/ports/canvas-export";
 import type { SharehtmlPort } from "./sharehtmlPort";
 
 /**

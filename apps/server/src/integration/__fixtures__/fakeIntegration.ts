@@ -1,4 +1,7 @@
-import type { IntegrationHostPort, IntegrationRuntime } from "@octant/plugin-api/integration";
+import type {
+  IntegrationHostPort,
+  IntegrationRuntime,
+} from "@octant/plugin-host/ports/integration";
 
 export default function createFakeIntegration(_hostPort: IntegrationHostPort): IntegrationRuntime {
   return {

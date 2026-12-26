@@ -152,11 +152,12 @@ The codebase rests on a small set of invariants that every package obeys:
   provider-neutral capabilities. Core Apple development cannot depend on an
   optional extension. App-managed tools sit alongside a provider's own tools,
   never replacing them ([Providers](#providers)).
-- **New providers, tools, and capabilities use typed ports.** Bundled
-  features use `@octant/provider-sdk`, `@octant/plugin-api`, and
-  `@octant/plugin-host`. Keep these interfaces provider-neutral. Extend a
-  port in its own change when needed. Never wire a provider or tool directly
-  into server internals or grant one vendor special access.
+- **Built-in features compose over typed internal seams.** Providers, forges,
+  platform tools, media tools, and integrations reach the host through typed
+  internal ports (`@octant/provider-sdk`, `@octant/plugin-host/ports`,
+  `@octant/plugin-host`) rather than widening into server internals. User
+  extensibility is focused on folder-native **Skills** (`SKILL.md`) and **MCP
+  servers / Connectors** rather than a third-party Octant plugin platform.
 - **Threads and evidence.** The host reports live work and requests for input.
   Settle puts a thread aside, Snooze defers it and Archive takes it out of use
   until restored. A turn result and its checks are evidence for review.
@@ -555,23 +556,21 @@ inference and command egress.
 
 ## Extensions and skills
 
-People extend Octant with folder skills, curated connectors and MCP servers
-they add themselves. The host also accepts local Code packages for
-[language servers](design/language-services.md) and
-[debug adapters](design/debugger.md). Installation, trust and enablement are
-separate decisions. Discovery grants no authority. The host confines stdio
-MCP servers with Seatbelt on macOS, Bubblewrap on Linux and AppContainer on
-Windows.
-
-Octant has retired third-party plugin imports, plugin and skill marketplaces,
-CLI plugin authoring and installation, and outside provider drivers. This
-keeps executable integrations on the host's reviewed paths. Existing
-extension events still replay, without activating retired packages. Claude
-Code and Codex retain their own native setup under the
-[provider policy](design/provider-registry.md#driver-policy-catalog-and-accounts).
+User extensibility in Octant centers on **Skills** (`SKILL.md` folders) and
+**MCP servers / Connectors** (plus Tier-1 providers running their own native
+plugins when _Run as itself_ is on). Trust and enablement remain separate
+permissions, and discovery never grants authority. Under **Strict**, `stdio`
+MCP servers run confined offline under macOS Seatbelt, Linux Bubblewrap, or
+Windows AppContainer (or through a catalog host allow-list proxy). Outside
+**Strict**, trusted hand-added `stdio` MCP servers may use standard local
+launchers (`npx`, `bunx`, `uvx`, `#!` scripts) and opt into outbound network
+access (marked network-capable for tainting and Shield Watcher). Third-party
+Octant package formats (`octant-*.json`), external marketplaces, and the
+`octant plugin` CLI SDK are retired; existing SQLite journals decode historical
+records losslessly.
 
 - [Extensions and skills](design/extensions.md#extensions-and-skills-1)
-- [MCP session policy](design/connectors.md#mcp-session-policy)
+- [Connectors and MCP session policy](design/connectors.md#mcp-session-policy)
 - [Cloud documents](design/connectors.md#cloud-document-access) stay with
   their provider. The host brokers direct access separately from agent
   grants. A selection in Work or Code confers no plugin authority and
@@ -580,16 +579,19 @@ Code and Codex retain their own native setup under the
 - [Computer use plugin](design/computer-use.md#computer-use-plugin)
 - [Composer window capture](design/workspace.md#composer-window-capture)
 - [Managed device tools](design/device-workbench.md#managed-device-tools-1)
-- [Plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)
+- [Internal feature boundaries](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)
 
 ### Plugin boundaries and remaining extraction
 
-The host enforces trust and activation for bundled features. The
-[boundary table](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)
-records which capabilities each port exposes and which stay in the host.
-Forges plug in through one public forge adapter seam, routed by the
+Internal typed ports (`@octant/plugin-host/ports`, `@octant/provider-sdk`)
+keep built-in features modular without exposing a third-party plugin platform.
+Switchable built-in features (GitHub, GitLab, Thread board, Zen, Git branch
+delivery, PR reviewer, PR review guide, Boat.dev cloud machines) are toggled as
+plain host switches in their owning Settings pages rather than appearing as
+synthetic installed extension packages.
+Forges plug in through one typed forge adapter seam, routed by the
 request's forge host; GitHub is a host-private bridge over `gh` behind the same
-router. A bundled, switchable GitLab plugin signs in through the person's own
+router. Bundled, switchable GitLab signs in through the person's own
 `glab` login and reads repositories, the viewer and merge requests (list and
 detail, on the Pull requests pages and Home). It declares the create, edit,
 comment, resolve, review, request-changes, line-comment, unapprove and
@@ -605,7 +607,7 @@ server-private router surface scoped to that action. The host owns thread
 links and checks merge authority, including for an agent's own `glab` commands
 where Octant runs them ([Pull requests](design/pull-requests.md#local-actions)).
 
-[Plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
+[Internal feature boundaries](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
 
 ## Security and authority
 
@@ -770,23 +772,22 @@ desktop and paired browser.
 
 ## Package map
 
-| Package                   | Responsibility                                                                                                                                                                      | Depends on                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `packages/contracts`      | Effect Schema entities, commands, events, RPC and wire contracts; no runtime logic                                                                                                  | `effect`                                                          |
-| `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                | contracts, theme                                                  |
-| `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                         | contracts                                                         |
-| `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                             | contracts, `effect`                                               |
-| `packages/plugin-host`    | Component model, activation policy, addressing, bundled skills and first-party manifests                                                                                            | contracts, `yaml`                                                 |
-| `packages/plugin-api`     | Manifest and component schemas and capability-scoped ports for bundled features                                                                                                     | contracts                                                         |
-| `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI) | —                                                                 |
-| `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                  | contracts, domain                                                 |
-| `packages/cli`            | `octant` binary: headless server run, service manager, status, `web` launcher, artifact install                                                                                     | contracts, host-runtime                                           |
-| `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                   | contracts, domain, plugin-host, host-runtime, provider-sdk, theme |
-| `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                   | contracts, domain, host-runtime                                   |
-| `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                      | client-runtime, contracts, domain, plugin-host, theme             |
-| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                    | client-runtime, contracts, domain                                 |
-| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                        | contracts, domain                                                 |
-| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and optional profile and thread settings sync                           | contracts, domain                                                 |
+| Package                   | Responsibility                                                                                                                                                                         | Depends on                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `packages/contracts`      | Effect Schema entities, commands, events, RPC and wire contracts; no runtime logic                                                                                                     | `effect`                                                          |
+| `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                   | contracts, theme                                                  |
+| `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                            | contracts                                                         |
+| `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                                | contracts, `effect`                                               |
+| `packages/plugin-host`    | Internal feature ports (`@octant/plugin-host/ports`), extension activation ladder, addressing, bundled skills, built-in feature switch catalog, and internal MCP server package loader | contracts, `yaml`                                                 |
+| `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI)    | —                                                                 |
+| `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                     | contracts, domain                                                 |
+| `packages/cli`            | `octant` binary: headless server run, service manager, status, `web` launcher, artifact install                                                                                        | contracts, host-runtime                                           |
+| `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                      | contracts, domain, plugin-host, host-runtime, provider-sdk, theme |
+| `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                      | contracts, domain, host-runtime                                   |
+| `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                         | client-runtime, contracts, domain, plugin-host, theme             |
+| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                       | client-runtime, contracts, domain                                 |
+| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                           | contracts, domain                                                 |
+| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and optional profile and thread settings sync                              | contracts, domain                                                 |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
@@ -829,12 +830,12 @@ Windows:
   Keychain integration, iOS Simulator workbench (`describe-ui` and
   tap-by-element), Android emulator pane, Computer use, and signed updates.
 - **Linux** ships the desktop shell, AppImage with signed feed, Bubblewrap
-  confinement for providers, tools and MCP servers, and
+  confinement for providers, tools, MCP servers, and Canvas export workers, and
   headless server / Server Project support.
 - **Windows** ships Full access with Job Object process-tree reaping, provider
   turns below Full access using each provider's own approvals (with no Octant
   sandbox claimed), packaged signed installer update handoff, AppContainer
-  confinement for Octant's stdio MCP servers, and
+  confinement for Octant's confined MCP servers and Canvas export workers, and
   [Windows Strict, phase 1](#windows-strict-phase-1) for Codex. Arbitrary
   Windows shells and non-Codex CLIs below Full access are not boxed in
   AppContainer — claiming or forcing brittle containerization over arbitrary
@@ -909,10 +910,8 @@ require an approved design change to revisit:
   mechanism (settled 2026-12-11).
 - File/event routines in Chat, `readOnlyHint` pre-suggestion, multi-repo
   submodule commits/rewinds, deferred board stack/host badges, a separate Chat
-  background-task origin marker (retired 2026-12-11).
-- Third-party plugin packages and marketplaces, including external media tools,
-  Canvas export targets, cloud machine targets and provider drivers. See
-  [retired packages and replay](design/extensions.md#retired-packages-and-replay).
+  background-task origin marker, and non-driver package admission through the
+  provider-driver path (retired 2026-12-11).
 
 Creating an external account, spending money, submitting to an app store,
 deploying a hosted service, or weakening a hard line always requires a separate
@@ -923,7 +922,7 @@ explicit maintainer action.
 Windows Strict covers Codex Work and Code turns at Full access (using Codex's
 own elevated sandbox) and Strict Codex catalog reads (using Octant's
 AppContainer launcher), alongside AppContainer confinement for Octant's
-stdio MCP servers. Arbitrary Windows shells and
+confined MCP servers and Canvas export workers. Arbitrary Windows shells and
 non-Codex CLIs below Full access are not boxed in AppContainer and remain
 refused under Strict by name.
 

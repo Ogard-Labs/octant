@@ -4,7 +4,10 @@ import type {
   IntegrationAuthenticationSnapshot,
   IntegrationObservation,
 } from "@octant/contracts/integration";
-import type { IntegrationHostPort, IntegrationRuntime } from "@octant/plugin-api/integration";
+import type {
+  IntegrationHostPort,
+  IntegrationRuntime,
+} from "@octant/plugin-host/ports/integration";
 import {
   LINEAR_AUTHORIZE_URL,
   LINEAR_OAUTH_SCOPES,

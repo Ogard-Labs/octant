@@ -4,7 +4,7 @@ import { chmod, link, lstat, unlink } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 import type { Duplex } from "node:stream";
-import type { DesktopPreviewRelay } from "@octant/plugin-api/desktop-provider";
+import type { DesktopPreviewRelay } from "@octant/plugin-host/ports/desktop-provider";
 import { isWebSocketKey, webSocketAcceptFor, WebSocketEndpoint } from "../webSocketRelay";
 
 const PROOF_HEADER = "x-octant-preview-key";

@@ -27,7 +27,7 @@ import {
   type DesktopProvider,
   type DesktopScreen,
   type LaunchedDesktop,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import { DesktopStreamChannel, type DesktopReply } from "./hostLocalDesktopChannel";
 import { HOST_LOCAL_PREVIEW_PROXY } from "./hostLocalPreviewProxy";
 

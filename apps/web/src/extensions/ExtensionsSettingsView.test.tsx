@@ -7,18 +7,15 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type {
   ExtensionCommand,
   ExtensionCommandResult,
-  ExtensionEffectiveSnapshot,
   ExtensionSnapshot,
 } from "@octant/contracts/extension-rpc";
 import type { ExtensionActivationScope } from "@octant/contracts/extensions";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
-import { firstPartyPluginCatalog } from "../shell/firstPartyPluginCatalog";
 import { ExtensionsSettingsView } from "./ExtensionsSettingsView";
 
 const extensionId = "15000000-0000-4000-8000-000000000001";
 const packageId = "15000000-0000-4000-8000-000000000002";
 const digest = `sha256:${"a".repeat(64)}`;
-const catalogEpoch = `sha256:${"b".repeat(64)}`;
 const scope: ExtensionActivationScope = {
   hostId: "local" as never,
   mode: "code",
@@ -29,34 +26,6 @@ const scope: ExtensionActivationScope = {
 
 type Activation = ExtensionSnapshot["packages"][number]["activation"];
 type EffectiveState = ExtensionSnapshot["packages"][number]["components"][number]["effectiveState"];
-type Preview = Extract<ExtensionCommandResult, { readonly kind: "package-inspected" }>["preview"];
-
-function previewReview(overrides: Partial<Preview["review"]> = {}): Preview["review"] {
-  return {
-    description: "Build and refine projects with the Build Helper workflows.",
-    provenance: {
-      canonicalUrl: "https://example.com/build-helper",
-      publisher: "Example Publisher",
-      reviewed: false,
-    },
-    license: { kind: "spdx", identifier: "MIT" },
-    compatibility: {
-      platforms: ["macos"],
-      modes: ["code"],
-      providerFamilies: [],
-    },
-    declaredCapabilities: ["mcp"],
-    components: [
-      {
-        id: "server",
-        kind: "mcp-server",
-        displayName: "Server",
-        declaredCapabilities: ["mcp"],
-      },
-    ],
-    ...overrides,
-  } as never;
-}
 
 function baseActivation(overrides: Partial<Activation> = {}): Activation {
   return {
@@ -81,13 +50,6 @@ interface InstalledSnapshotOptions {
   readonly activation?: Activation;
   readonly componentActivation?: Activation;
   readonly componentEffectiveState?: EffectiveState;
-  readonly publisher?: Record<string, string>;
-  readonly updated?: {
-    readonly previousVersion: string;
-    readonly previousDigest: string;
-    readonly at: string;
-    readonly rollbackAvailable: boolean;
-  };
   readonly diagnostics?: ReadonlyArray<{ readonly code: string; readonly message: string }>;
 }
 
@@ -112,18 +74,15 @@ function installedSnapshot(options: InstalledSnapshotOptions = {}): ExtensionSna
         version: "1.2.0" as never,
         digest: digest as never,
         source: {
-          kind: "catalog",
-          catalogId: "octant" as never,
-          entryId: "build-helper" as never,
+          kind: "user-added",
+          sourceRef: "user-added:build-helper" as never,
         },
         compatibility: {
-          platforms: ["macos"],
+          platforms: ["macos", "linux", "windows"],
           modes: ["code"],
           providerFamilies: [],
         },
         activation,
-        ...(options.publisher === undefined ? {} : { publisher: options.publisher }),
-        ...(options.updated === undefined ? {} : { updated: options.updated }),
         components: [
           {
             component: {
@@ -144,94 +103,31 @@ function installedSnapshot(options: InstalledSnapshotOptions = {}): ExtensionSna
   } as never;
 }
 
-function effectiveSnapshot(
-  snapshot: ExtensionSnapshot,
-  overrides: Partial<ExtensionEffectiveSnapshot> = {},
-): ExtensionEffectiveSnapshot {
-  return {
-    sequence: snapshot.sequence,
-    snapshotAt: snapshot.snapshotAt,
-    scope,
-    catalogEpoch: catalogEpoch as never,
-    catalogStatus: "available",
-    stale: false,
-    packages: snapshot.packages.map((pkg) => ({
-      ...pkg,
-      components: pkg.components.map((componentState) => ({
-        component: componentState.component,
-        activation: componentState.activation,
-        policy: {
-          revision: 0,
-          projectRevision: 0,
-          threadRevision: 0,
-          hostAllowed: true,
-          modeAllowed: true,
-          projectAllowed: true,
-          threadAllowed: true,
-          policyAllowed: true,
-        },
-        effectiveState: componentState.effectiveState,
-        contextContribution: {
-          kind: "zero" as const,
-          reason:
-            componentState.effectiveState.kind === "effective"
-              ? ("not-selected" as const)
-              : componentState.effectiveState.reason,
-        },
-      })),
-    })),
-    collisions: [],
-    ...overrides,
-  } as never;
-}
-
-function client(
-  snapshots: {
-    readonly snapshot?: ExtensionSnapshot;
-    readonly effective?: ExtensionEffectiveSnapshot;
-  } = {},
-): ExtensionClient & {
+function client(snapshots: { readonly snapshot?: ExtensionSnapshot } = {}): ExtensionClient & {
   readonly calls: Array<ExtensionCommand>;
   readonly results: Array<ExtensionCommandResult>;
 } {
   const calls: Array<ExtensionCommand> = [];
   const results: Array<ExtensionCommandResult> = [];
   const snapshot = snapshots.snapshot ?? installedSnapshot();
-  const effective = snapshots.effective ?? effectiveSnapshot(snapshot);
   return {
     calls,
     results,
     snapshot: vi.fn(async () => snapshot),
-    effectiveState: vi.fn(async () => effective),
-    addUserMcpServer: vi.fn(async () => {
-      const result: ExtensionCommandResult = {
-        kind: "extension-command-failed",
-        failure: { category: "unavailable", message: "Not configured in this test." },
-      };
-      return result;
-    }),
+    effectiveState: vi.fn(async () => ({}) as never),
+    addUserMcpServer: vi.fn(async () => ({
+      kind: "extension-command-failed",
+      failure: { category: "unavailable", message: "Not configured in this test." },
+    })),
     listDiscoveredTooling: vi.fn(async () => ({ servers: [], plugins: [], notes: [] })),
     runtimeCompactionDefaults: async () => ({ claude: { autoCompact: true }, codex: {} }),
     mcpServerSignIn: vi.fn(async () => ({ kind: "not-applicable" }) as const),
+    mcpServerConnections: vi.fn(async () => ({ servers: [] })),
     projectPins: vi.fn(async () => ({ projects: [], pins: [] })),
-    applyDiscoveredTooling: vi.fn(async () => {
-      const result: ExtensionCommandResult = {
-        kind: "extension-command-failed",
-        failure: { category: "unavailable", message: "Not configured in this test." },
-      };
-      return result;
-    }),
-    importLocalPluginReceipt: vi.fn(async () => {
-      const result: ExtensionCommandResult = {
-        kind: "extension-command-failed",
-        failure: {
-          category: "unavailable",
-          message: "Local package import is not configured in this test.",
-        },
-      };
-      results.push(result);
-      return result;
-    }),
+    applyDiscoveredTooling: vi.fn(async () => ({
+      kind: "extension-command-failed",
+      failure: { category: "unavailable", message: "Not configured in this test." },
+    })),
     execute: vi.fn(async (command: ExtensionCommand) => {
       calls.push(command);
       if (command.kind === "uninstall-package") {
@@ -256,478 +152,74 @@ function viewButton(name: RegExp) {
   return within(screen.getByRole("group", { name: "View" })).getByRole("button", { name });
 }
 
-describe("ExtensionsSettingsView", () => {
-  it("keeps folder skills and Connectors available without marketplace actions", async () => {
-    const c = client();
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await screen.findByText("Build Helper");
-    expect(viewButton(/installed/i)).toHaveAttribute("aria-pressed", "true");
-    expect(viewButton(/connectors/i)).toBeVisible();
-    expect(screen.queryByRole("button", { name: /marketplace/i })).toBeNull();
-    expect(c.calls).toEqual([{ kind: "reconcile-skills" }]);
-    expect(c.effectiveState).not.toHaveBeenCalled();
-  });
-
-  it("keeps installed controls mounted while a lifecycle change refreshes the snapshot", async () => {
+describe("ExtensionsSettingsView — MCP & Connectors surface", () => {
+  it("keeps server controls mounted while a lifecycle change refreshes the snapshot", async () => {
     const c = client();
     const pending = Promise.withResolvers<ExtensionSnapshot>();
     const snapshot = vi
       .fn()
       .mockResolvedValueOnce(installedSnapshot())
       .mockReturnValueOnce(pending.promise);
-    render(<ExtensionsSettingsView initialView="installed" client={{ ...c, snapshot }} />);
+    render(
+      <ExtensionsSettingsView
+        initialView="servers"
+        client={{ ...c, snapshot }}
+        scope={scope}
+        surface="connectors"
+      />,
+    );
     const title = await screen.findByText("Build Helper");
     fireEvent.click(screen.getByRole("button", { name: /trust source/i }));
     await waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Build Helper")).toBe(title);
-    expect(screen.queryByText("Loading extensions…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading MCP & Connectors…")).not.toBeInTheDocument();
     await act(async () => pending.resolve(installedSnapshot()));
     expect(screen.getByText("Build Helper")).toBe(title);
   });
 
-  it("uses open collection sections for installed packages and standalone skills", async () => {
-    const c = client({ snapshot: installedSnapshot({ activation: baseActivation() }) });
-    const { container } = render(<ExtensionsSettingsView initialView="installed" client={c} />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "Extension packages" })).toBeVisible(),
-    );
-    expect(
-      screen.getByRole("heading", { name: "Extension packages" }).closest("section"),
-    ).toHaveClass("extensions-settings__section");
-    expect(
-      screen.getByRole("heading", { name: "Standalone skills" }).closest("section"),
-    ).toHaveClass("extensions-settings__section");
-    expect(container.querySelector(".extensions-settings__section.setgroup")).toBeNull();
-  });
-
-  it("loads installed packages and shows desired-vs-effective, provenance, and compatibility", async () => {
+  it("loads connected MCP servers and shows desired-vs-effective, provenance, and compatibility without Marketplace", async () => {
     const snapshot = installedSnapshot({
       activation: baseActivation({ trusted: true, pluginDesired: true, componentDesired: true }),
       componentEffectiveState: { kind: "effective" } as never,
     });
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
+    render(
+      <ExtensionsSettingsView
+        initialView="servers"
+        client={c}
+        scope={scope}
+        surface="connectors"
+      />,
+    );
 
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     expect(screen.getByText("1.2.0")).toBeInTheDocument();
     expect(screen.getByText("macos")).toBeInTheDocument();
     expect(screen.getByText("code")).toBeInTheDocument();
     expect(screen.getByRole("status", { name: /effective/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /marketplace/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /import local/i })).not.toBeInTheDocument();
   });
 
-  it("hides uninstalled lifecycle tombstones from the Installed tab", async () => {
+  it("hides uninstalled lifecycle tombstones and bundled built-in rows from connected MCP servers", async () => {
     const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
+    render(
+      <ExtensionsSettingsView
+        initialView="servers"
+        client={c}
+        scope={scope}
+        surface="connectors"
+      />,
+    );
 
     await waitFor(() =>
-      expect(screen.getByText("No extension packages are installed.")).toBeInTheDocument(),
+      expect(screen.getByText("No MCP servers are connected yet.")).toBeInTheDocument(),
     );
     expect(screen.queryByText("Build Helper")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /uninstall/i })).not.toBeInTheDocument();
   });
 
-  it("renders source-qualified Project and user-global standalone skills with collisions", async () => {
-    const projectSkillId =
-      "agents-skills-directory:project-skill:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as never;
-    const globalSkillId =
-      "agents-skills-directory:global-skill:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as never;
-    const snapshot = {
-      ...installedSnapshot({ activation: baseActivation({ installed: false }) }),
-      skills: [
-        {
-          skill: {
-            qualifiedId: projectSkillId,
-            name: "review",
-            sourceKind: "agents-skills-directory",
-            digest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            available: true,
-          },
-          source: {
-            kind: "agents-skills-directory",
-            sourceRef: "project:project-123:parent-1",
-          },
-          displayName: "Project review",
-          provenance: { reviewed: false },
-          contentBytes: 128,
-          reviewed: false,
-          desiredEnabled: false,
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-        {
-          skill: {
-            qualifiedId: globalSkillId,
-            name: "review",
-            sourceKind: "agents-skills-directory",
-            digest: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            available: true,
-          },
-          source: {
-            kind: "agents-skills-directory",
-            sourceRef: "user-global",
-          },
-          displayName: "Global review",
-          provenance: { reviewed: false },
-          contentBytes: 256,
-          reviewed: false,
-          desiredEnabled: false,
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-      ],
-      collisions: [
-        {
-          name: "review",
-          candidates: [projectSkillId, globalSkillId],
-        },
-      ],
-    } as unknown as ExtensionSnapshot;
-    const c = client({ snapshot });
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-
-    await waitFor(() => expect(screen.getByText("Project review")).toBeInTheDocument());
-    expect(screen.getByText("Global review")).toBeInTheDocument();
-    // The row's second line says where it came from and the one step it is
-    // waiting on, instead of a separate status column.
-    expect(screen.getByText("Project skill · Needs review")).toBeInTheDocument();
-    expect(screen.getByText("User skill · Needs review")).toBeInTheDocument();
-    expect(screen.queryByText("Project skills · parent 1")).toBeNull();
-    expect(screen.queryByText("User-global · ~/.agents/skills")).toBeNull();
-    expect(screen.queryByText(String(projectSkillId))).toBeNull();
-    expect(screen.queryByText(String(globalSkillId))).toBeNull();
-    expect(screen.getByRole("status", { name: "Standalone skill summary" })).toHaveTextContent(
-      "2 need review",
-    );
-    expect(screen.queryByText("Blocked — Untrusted")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show details for Project review" }));
-    expect(screen.getByText("Project skills · parent 1")).toBeVisible();
-    expect(screen.getByText(String(projectSkillId))).toBeVisible();
-    expect(screen.getByText("Blocked — Untrusted")).toBeVisible();
-    expect(screen.queryByText(String(globalSkillId))).toBeNull();
-    expect(screen.getByRole("status", { name: "Skill name collision: review" })).toHaveTextContent(
-      "2 source-qualified candidates",
-    );
-    expect(c.calls).toContainEqual({ kind: "reconcile-skills" });
-  });
-
-  it("says when the Project's copy of a skill is in use and names the one turned off for it", async () => {
-    const projectSkillId =
-      "agents-skills-directory:project-skill:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as never;
-    const globalSkillId =
-      "agents-skills-directory:global-skill:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as never;
-    const skill = (qualifiedId: string, displayName: string, sourceRef: string, on: boolean) => ({
-      skill: {
-        qualifiedId,
-        name: "review",
-        sourceKind: "agents-skills-directory",
-        digest: qualifiedId.slice(qualifiedId.indexOf("sha256:")),
-        available: true,
-      },
-      source: { kind: "agents-skills-directory", sourceRef },
-      displayName,
-      provenance: { reviewed: true },
-      contentBytes: 128,
-      reviewed: true,
-      desiredEnabled: on,
-      effectiveState: on ? { kind: "effective" } : { kind: "blocked", reason: "superseded" },
-    });
-    const snapshot = {
-      ...installedSnapshot({ activation: baseActivation({ installed: false }) }),
-      skills: [
-        skill(projectSkillId, "Project review", "project:project-123:root", true),
-        skill(globalSkillId, "Global review", "user-global", false),
-      ],
-      collisions: [],
-      projectSkillsInUse: [{ name: "review", used: projectSkillId, gaveWay: globalSkillId }],
-    } as unknown as ExtensionSnapshot;
-
-    render(<ExtensionsSettingsView initialView="installed" client={client({ snapshot })} />);
-
-    expect(
-      await screen.findByRole("status", { name: "Project skill in use: review" }),
-    ).toHaveTextContent(
-      "Two skills named review were on. The Project's copy, Project review, is used, and Global review was turned off. Turn Global review on to use it instead.",
-    );
-  });
-
-  it("shows the .claude/skills source on the row and in expanded details alongside .agents/skills", async () => {
-    const agentsRootId =
-      "agents-skills-directory:project:project-123:root:review:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as never;
-    const claudeRootId =
-      "agents-skills-directory:project:project-123:claude:root:review:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as never;
-    const claudeWorkingId =
-      "agents-skills-directory:project:project-123:thread:thread-1:claude:working:triage:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" as never;
-    const claudeParentId =
-      "agents-skills-directory:project:project-123:claude:parent-1:audit:sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd" as never;
-    const snapshot = {
-      ...installedSnapshot({ activation: baseActivation({ installed: false }) }),
-      skills: [
-        {
-          skill: {
-            qualifiedId: agentsRootId,
-            name: "review",
-            sourceKind: "agents-skills-directory",
-            digest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            available: true,
-          },
-          source: {
-            kind: "agents-skills-directory",
-            sourceRef: "project:project-123:root",
-          },
-          displayName: "Agents root review",
-          provenance: { reviewed: false },
-          contentBytes: 128,
-          reviewed: false,
-          desiredEnabled: false,
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-        {
-          skill: {
-            qualifiedId: claudeRootId,
-            name: "review",
-            sourceKind: "agents-skills-directory",
-            digest: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            available: true,
-          },
-          source: {
-            kind: "agents-skills-directory",
-            sourceRef: "project:project-123:claude:root",
-          },
-          displayName: "Claude root review",
-          provenance: { reviewed: false },
-          contentBytes: 256,
-          reviewed: false,
-          desiredEnabled: false,
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-        {
-          skill: {
-            qualifiedId: claudeWorkingId,
-            name: "triage",
-            sourceKind: "agents-skills-directory",
-            digest: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-            available: true,
-          },
-          source: {
-            kind: "agents-skills-directory",
-            sourceRef: "project:project-123:thread:thread-1:claude:working",
-          },
-          displayName: "Claude working triage",
-          provenance: { reviewed: true },
-          contentBytes: 192,
-          reviewed: true,
-          desiredEnabled: true,
-          effectiveState: { kind: "effective" },
-        },
-        {
-          skill: {
-            qualifiedId: claudeParentId,
-            name: "audit",
-            sourceKind: "agents-skills-directory",
-            digest: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-            available: true,
-          },
-          source: {
-            kind: "agents-skills-directory",
-            sourceRef: "project:project-123:claude:parent-1",
-          },
-          displayName: "Claude parent audit",
-          provenance: { reviewed: true },
-          contentBytes: 160,
-          reviewed: true,
-          desiredEnabled: false,
-          effectiveState: { kind: "blocked", reason: "disabled-by-user" },
-        },
-      ],
-      collisions: [
-        {
-          name: "review",
-          candidates: [agentsRootId, claudeRootId],
-        },
-      ],
-    } as unknown as ExtensionSnapshot;
-    const c = client({ snapshot });
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-
-    await waitFor(() => expect(screen.getByText("Claude root review")).toBeInTheDocument());
-    expect(screen.getByText("Project skill · Needs review")).toBeInTheDocument();
-    expect(screen.getByText("Project skill · .claude/skills · Needs review")).toBeInTheDocument();
-    expect(screen.getAllByText("Project skill · .claude/skills")).toHaveLength(2);
-
-    fireEvent.click(screen.getByRole("button", { name: "Show details for Agents root review" }));
-    expect(screen.getByText("Project skills · .agents/skills")).toBeVisible();
-
-    fireEvent.click(screen.getByRole("button", { name: "Show details for Claude root review" }));
-    expect(screen.getByText("Project skills · .claude/skills")).toBeVisible();
-
-    fireEvent.click(screen.getByRole("button", { name: "Show details for Claude working triage" }));
-    expect(screen.getByText("Project skills · .claude/skills · working directory")).toBeVisible();
-
-    fireEvent.click(screen.getByRole("button", { name: "Show details for Claude parent audit" }));
-    expect(screen.getByText("Project skills · .claude/skills · parent 1")).toBeVisible();
-  });
-
-  it("bounds a long installed skill list and filters it locally", async () => {
-    const user = userEvent.setup();
-    const base = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    const skills = Array.from({ length: 14 }, (_, index) => ({
-      skill: {
-        qualifiedId:
-          `agents-skills-directory:skill-${String(index)}:sha256:${String(index).padStart(64, "0")}` as never,
-        name: `skill-${String(index)}`,
-        sourceKind: "agents-skills-directory" as const,
-        digest: `sha256:${String(index).padStart(64, "0")}` as never,
-        available: true,
-      },
-      source: { kind: "agents-skills-directory" as const, sourceRef: "user-global" },
-      displayName: `Skill ${String(index)}`,
-      provenance: { reviewed: false },
-      contentBytes: 128,
-      reviewed: false,
-      desiredEnabled: false,
-      effectiveState: { kind: "blocked" as const, reason: "untrusted" as const },
-    }));
-    const c = client({ snapshot: { ...base, skills } as unknown as ExtensionSnapshot });
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-
-    await screen.findByText("Skill 0");
-    const list = screen.getByRole("list", { name: "Standalone skills" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(12);
-    expect(screen.getByRole("button", { name: "Show all 14 skills" })).toBeVisible();
-
-    const search = screen.getByRole("searchbox", { name: "Filter installed skills" });
-    await user.type(search, "Skill 13");
-    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(list).getByText("Skill 13")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Clear installed skill filter" })).toBeVisible();
-  });
-
-  function standaloneSkillSnapshot(options: {
-    readonly desiredEnabled: boolean;
-    readonly effectiveState: unknown;
-  }): ExtensionSnapshot {
-    const base = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    return {
-      ...base,
-      packages: [],
-      skills: [
-        {
-          skill: {
-            qualifiedId: `agents-skills-directory:review:${digest}` as never,
-            name: "review",
-            sourceKind: "agents-skills-directory" as const,
-            digest: digest as never,
-            available: true,
-          },
-          source: { kind: "agents-skills-directory" as const, sourceRef: "user-global" },
-          displayName: "Review helper",
-          provenance: { reviewed: true },
-          contentBytes: 128,
-          reviewed: true,
-          desiredEnabled: options.desiredEnabled,
-          effectiveState: options.effectiveState,
-        },
-      ],
-    } as unknown as ExtensionSnapshot;
-  }
-
-  it("keeps enabling a standalone skill disabled while runtime cleanup is unresolved", async () => {
-    const c = client({
-      snapshot: standaloneSkillSnapshot({
-        desiredEnabled: false,
-        effectiveState: { kind: "blocked", reason: "unavailable" },
-      }),
-    });
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-
-    const enable = await screen.findByRole("switch", { name: "Enable Review helper" });
-    expect(enable).toHaveAttribute("aria-checked", "false");
-    expect(enable).toHaveAttribute("data-disabled");
-    fireEvent.click(enable);
-    expect(c.calls.some((command) => command.kind === "set-skill-desired")).toBe(false);
-  });
-
-  it("still allows disabling a standalone skill that is desired-on while runtime-blocked", async () => {
-    const c = client({
-      snapshot: standaloneSkillSnapshot({
-        desiredEnabled: true,
-        effectiveState: { kind: "blocked", reason: "draining" },
-      }),
-    });
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-
-    const disable = await screen.findByRole("switch", { name: "Enable Review helper" });
-    expect(disable).toHaveAttribute("aria-checked", "true");
-    expect(disable).not.toHaveAttribute("data-disabled");
-    fireEvent.click(disable);
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) => command.kind === "set-skill-desired" && command.desired === false,
-        ),
-      ).toBe(true),
-    );
-  });
-
-  it("says why a skill switched on is not running when the host prohibits it", async () => {
-    const c = client({
-      snapshot: standaloneSkillSnapshot({
-        desiredEnabled: true,
-        effectiveState: { kind: "blocked", reason: "host-prohibited" },
-      }),
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-
-    const toggle = await screen.findByRole("switch", { name: "Enable Review helper" });
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText(/Blocked on this computer/)).toBeVisible();
-  });
-
-  it.each([true, false])(
-    "keeps cleanup available for a retired driver with desired state %s",
-    async (desired) => {
-      const snapshot = installedSnapshot({
-        retiredDriver: true,
-        activation: baseActivation({
-          trusted: desired,
-          pluginDesired: desired,
-          componentDesired: desired,
-          unavailable: true,
-        }),
-        componentEffectiveState: { kind: "blocked", reason: desired ? "unavailable" : "untrusted" },
-      });
-      render(<ExtensionsSettingsView initialView="installed" client={client({ snapshot })} />);
-      expect(
-        await screen.findByRole("status", { name: "No longer supported" }),
-      ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Uninstall" })).toBeEnabled();
-      for (const name of ["Trust source", "Enable plugin", "Enable component"]) {
-        expect(screen.queryByRole("button", { name })).toBeNull();
-      }
-      if (desired) {
-        for (const name of ["Revoke trust", "Disable plugin", "Disable component"]) {
-          expect(screen.getByRole("button", { name })).toBeEnabled();
-        }
-      }
-    },
-  );
-
-  it("shows an honest blocked state and reason when a component is not effective", async () => {
-    const snapshot = installedSnapshot();
-    const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    expect(screen.getByRole("status", { name: /blocked/i })).toBeInTheDocument();
-    expect(screen.getByText(/untrusted/i)).toBeInTheDocument();
-  });
-
-  it("surfaces quarantine, draining, broken, unavailable, interrupted, and waiting runtime states", async () => {
+  it("shows an honest blocked state and surfaces runtime cleanup states", async () => {
     const states = [
       "quarantined",
       "draining",
@@ -750,180 +242,35 @@ describe("ExtensionsSettingsView", () => {
       });
       document.body.innerHTML = "";
       const c = client({ snapshot });
-      render(<ExtensionsSettingsView initialView="installed" client={c} />);
+      render(
+        <ExtensionsSettingsView
+          initialView="servers"
+          client={c}
+          scope={scope}
+          surface="connectors"
+        />,
+      );
       await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
       expect(screen.getByText(new RegExp(state, "i"))).toBeInTheDocument();
     }
   });
 
-  it("shows the pinned and the new publisher key together, and sends either publisher action with the key shown", async () => {
-    const pinned = `ed25519:${"a".repeat(64)}`;
-    const selected = `ed25519:${"b".repeat(64)}`;
-    const c = client({
-      snapshot: installedSnapshot({
-        activation: baseActivation({ quarantined: true }),
-        publisher: { pinned, selected, held: "publisher-changed" },
-      }),
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    const keys = screen.getByLabelText("Publisher keys");
-    expect(within(keys).getByText("Pinned publisher").nextSibling?.textContent).toBe(pinned);
-    expect(within(keys).getByText("New publisher").nextSibling?.textContent).toBe(selected);
-    expect(screen.getByText(/Another publisher signed this version/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Trust new publisher" }));
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) =>
-            command.kind === "trust-new-publisher" && String(command.publisherKey) === selected,
-        ),
-      ).toBe(true),
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Forget publisher" })).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Forget publisher" }));
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) =>
-            command.kind === "forget-publisher" && String(command.publisherKey) === pinned,
-        ),
-      ).toBe(true),
-    );
-  });
-
-  it("shows what an update that kept trust changed and when, and rolls it back in one click", async () => {
-    const previousDigest = `sha256:${"c".repeat(64)}`;
-    const c = client({
-      snapshot: installedSnapshot({
-        activation: baseActivation({ trusted: true, pluginDesired: true }),
-        updated: {
-          previousVersion: "1.1.0",
-          previousDigest,
-          at: "2026-11-13T09:30:00.000Z",
-          rollbackAvailable: true,
-        },
-      }),
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    const notice = screen.getByRole("status", { name: "Updated" });
-    expect(notice).toHaveTextContent("Updated from v1.1.0 to v1.2.0");
-    expect(notice).toHaveTextContent("2026-11-13");
-    const digests = screen.getByLabelText("Update digests");
-    expect(within(digests).getByText("Was").nextSibling?.textContent).toBe(previousDigest);
-    expect(within(digests).getByText("Now").nextSibling?.textContent).toBe(digest);
-
-    fireEvent.click(screen.getByRole("button", { name: "Roll back to v1.1.0" }));
-    await waitFor(() =>
-      expect(c.calls).toContainEqual({
-        kind: "rollback-package",
-        extensionId,
-        packageId,
-        version: "1.1.0",
-        digest: previousDigest,
-        restoreTrust: true,
-      }),
-    );
-  });
-
-  it("shows the key a first signed version carries and says trusting the source pins it", async () => {
-    const selected = `ed25519:${"b".repeat(64)}`;
-    const c = client({ snapshot: installedSnapshot({ publisher: { selected } }) });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    expect(screen.getByText(/Trusting this source pins the key below/)).toBeInTheDocument();
-    const keys = screen.getByLabelText("Publisher keys");
-    expect(within(keys).getByText("Signed by").nextSibling?.textContent).toBe(selected);
-    expect(screen.getByRole("button", { name: "Trust source" })).toBeEnabled();
-  });
-
-  it("says an unsigned held version is unsigned and does not offer to trust a new publisher", async () => {
-    const pinned = `ed25519:${"a".repeat(64)}`;
-    const c = client({
-      snapshot: installedSnapshot({
-        activation: baseActivation({ quarantined: true }),
-        publisher: { pinned, held: "publisher-changed" },
-      }),
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    expect(screen.getByText(/This version is unsigned/)).toBeInTheDocument();
-    expect(screen.queryByText(/Another publisher signed/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Trust new publisher" })).not.toBeInTheDocument();
-  });
-
-  it("disables Trust source while the package is held for a new publisher", async () => {
-    const pinned = `ed25519:${"a".repeat(64)}`;
-    const selected = `ed25519:${"b".repeat(64)}`;
-    const c = client({
-      snapshot: installedSnapshot({
-        activation: baseActivation({ quarantined: true }),
-        publisher: { pinned, selected, held: "publisher-changed" },
-      }),
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    expect(screen.getByRole("button", { name: "Trust source" })).toBeDisabled();
-  });
-
-  it("keeps Revoke trust usable on a held package that is still trusted", async () => {
-    const pinned = `ed25519:${"a".repeat(64)}`;
-    const selected = `ed25519:${"b".repeat(64)}`;
-    const c = client({
-      snapshot: installedSnapshot({
-        activation: baseActivation({ trusted: true }),
-        publisher: { pinned, selected, held: "publisher-changed" },
-      }),
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    expect(screen.getByRole("button", { name: "Revoke trust" })).toBeEnabled();
-  });
-
-  it("shows the publisher hold sentence once even when the host also reports it as a diagnostic", async () => {
-    const pinned = `ed25519:${"a".repeat(64)}`;
-    const selected = `ed25519:${"b".repeat(64)}`;
-    const c = client({
-      snapshot: installedSnapshot({
-        activation: baseActivation({ quarantined: true }),
-        publisher: { pinned, selected, held: "publisher-changed" },
-        diagnostics: [
-          {
-            code: "outside-driver-publisher-changed",
-            message:
-              "Another publisher signed this package, or nobody did. It stays held until you trust the new publisher or forget the old one.",
-          },
-          { code: "other", message: "Something else." },
-        ],
-      }),
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    expect(screen.getAllByText(/Another publisher signed/)).toHaveLength(1);
-    expect(screen.getByText("Something else.")).toBeInTheDocument();
-  });
-
-  it("trusts, enables the plugin, enables the component, and uninstalls through the client", async () => {
+  it("trusts, enables the server, enables the component, and removes through the client", async () => {
     const c = client();
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
+    render(
+      <ExtensionsSettingsView
+        initialView="servers"
+        client={c}
+        scope={scope}
+        surface="connectors"
+      />,
+    );
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
-    // Wait for the refreshed snapshot and the command to settle before the next action.
     const expectCommandThenSettled = async (match: (command: ExtensionCommand) => boolean) => {
       await waitFor(() => {
         expect(c.calls.some(match)).toBe(true);
-        expect(screen.getByRole("button", { name: /uninstall/i })).toBeEnabled();
+        expect(screen.getByRole("button", { name: /^Remove$/ })).toBeEnabled();
       });
     };
 
@@ -932,7 +279,7 @@ describe("ExtensionsSettingsView", () => {
       (command) => command.kind === "set-source-trust" && command.trusted,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /enable plugin/i }));
+    fireEvent.click(screen.getByRole("button", { name: /enable server/i }));
     await expectCommandThenSettled(
       (command) => command.kind === "set-plugin-desired" && command.desired,
     );
@@ -942,100 +289,58 @@ describe("ExtensionsSettingsView", () => {
       (command) => command.kind === "set-component-desired" && command.desired,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
-    const uninstallDialog = await screen.findByRole("dialog", { name: /uninstall/i });
-    fireEvent.click(within(uninstallDialog).getByRole("button", { name: "Uninstall extension" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Remove$/ }));
+    const removeDialog = await screen.findByRole("dialog", { name: /remove/i });
+    fireEvent.click(within(removeDialog).getByRole("button", { name: "Remove server" }));
     await waitFor(() =>
       expect(c.calls.some((command) => command.kind === "uninstall-package")).toBe(true),
     );
   });
 
-  it("shows a plugin built into Octant with only its on/off switch, and switches it off through the client", async () => {
-    const github = firstPartyPluginCatalog().find((plugin) => plugin.slug === "github");
-    if (github === undefined) throw new Error("GitHub is not in the first-party catalog.");
-    const on = baseActivation({ trusted: true, pluginDesired: true, componentDesired: true });
-    const snapshot = {
-      ...installedSnapshot(),
-      packages: [
-        {
-          extensionId: github.extensionId,
-          packageId: github.packageId,
-          slug: github.slug,
-          displayName: github.displayName,
-          stateVersion: 2 as never,
-          version: github.version,
-          digest: github.digest,
-          source: github.source,
-          compatibility: github.compatibility,
-          activation: on,
-          components: github.components.map((component) => ({
-            component,
-            activation: on,
-            effectiveState: { kind: "effective" as const },
-          })),
-          diagnostics: [],
-        },
-      ],
-    } as ExtensionSnapshot;
-    const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    const card = (await screen.findByText("GitHub")).closest("li");
-    if (card === null) throw new Error("The GitHub card is missing.");
-    expect(within(card).getByText("Built into Octant")).toBeInTheDocument();
-    const toggle = within(card).getByRole("switch", { name: "Enable GitHub" });
-    expect(toggle).toBeChecked();
-    for (const name of [/uninstall/i, /trust/i, /enable plugin/i, /component/i]) {
-      expect(within(card).queryByRole("button", { name })).not.toBeInTheDocument();
-    }
-
-    fireEvent.click(toggle);
-    await waitFor(() =>
-      expect(c.calls).toContainEqual({
-        kind: "set-plugin-desired",
-        commandVersion: 1,
-        extensionId: github.extensionId,
-        expectedStateVersion: 2,
-        desired: false,
-      }),
+  it("disables enabling while quarantined, but still allows disabling or revoking trust when desired-on", async () => {
+    const blockedOff = baseActivation({ trusted: true, quarantined: true });
+    render(
+      <ExtensionsSettingsView
+        initialView="servers"
+        client={client({
+          snapshot: installedSnapshot({
+            activation: blockedOff,
+            componentActivation: blockedOff,
+            componentEffectiveState: { kind: "blocked", reason: "quarantined" } as never,
+          }),
+        })}
+        scope={scope}
+        surface="connectors"
+      />,
     );
-  });
-
-  it("disables enabling the plugin/component while quarantine or drain is pending and desired is off", async () => {
-    const activation = baseActivation({ trusted: true, quarantined: true });
-    const snapshot = installedSnapshot({
-      activation,
-      componentActivation: activation,
-      componentEffectiveState: { kind: "blocked", reason: "quarantined" } as never,
-    });
-    const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: /enable plugin/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /enable server/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /enable component/i })).toBeDisabled();
-  });
 
-  it("allows disabling the plugin when it is desired-on but runtime-blocked (quarantined)", async () => {
-    const activation = baseActivation({
+    document.body.innerHTML = "";
+    const blockedOn = baseActivation({
       trusted: true,
       pluginDesired: true,
-      quarantined: true,
+      componentDesired: true,
+      draining: true,
     });
-    const snapshot = installedSnapshot({
-      activation,
-      componentActivation: baseActivation({
-        trusted: true,
-        pluginDesired: true,
-        componentDesired: true,
-        quarantined: true,
+    const c = client({
+      snapshot: installedSnapshot({
+        activation: blockedOn,
+        componentActivation: blockedOn,
+        componentEffectiveState: { kind: "blocked", reason: "draining" } as never,
       }),
-      componentEffectiveState: { kind: "blocked", reason: "quarantined" } as never,
     });
-    const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
+    render(
+      <ExtensionsSettingsView
+        initialView="servers"
+        client={c}
+        scope={scope}
+        surface="connectors"
+      />,
+    );
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    const disablePluginButton = screen.getByRole("button", { name: /disable plugin/i });
-    expect(disablePluginButton).not.toBeDisabled();
-    fireEvent.click(disablePluginButton);
+    fireEvent.click(screen.getByRole("button", { name: /disable server/i }));
     await waitFor(() =>
       expect(
         c.calls.some(
@@ -1043,64 +348,7 @@ describe("ExtensionsSettingsView", () => {
         ),
       ).toBe(true),
     );
-  });
-
-  it("allows disabling a component when it is desired-on but runtime-blocked (draining)", async () => {
-    const activation = baseActivation({
-      trusted: true,
-      pluginDesired: true,
-      draining: true,
-    });
-    const snapshot = installedSnapshot({
-      activation,
-      componentActivation: baseActivation({
-        trusted: true,
-        pluginDesired: true,
-        componentDesired: true,
-        draining: true,
-      }),
-      componentEffectiveState: { kind: "blocked", reason: "draining" } as never,
-    });
-    const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    const disableComponentButton = screen.getByRole("button", { name: /disable component/i });
-    expect(disableComponentButton).not.toBeDisabled();
-    fireEvent.click(disableComponentButton);
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) =>
-            command.kind === "set-component-desired" &&
-            command.desired === false &&
-            command.componentId === "server",
-        ),
-      ).toBe(true),
-    );
-  });
-
-  it("allows revoking trust when the plugin is desired-on but runtime-blocked (broken)", async () => {
-    const activation = baseActivation({
-      trusted: true,
-      pluginDesired: true,
-      broken: true,
-    });
-    const snapshot = installedSnapshot({
-      activation,
-      componentActivation: baseActivation({
-        trusted: true,
-        pluginDesired: true,
-        componentDesired: true,
-        broken: true,
-      }),
-      componentEffectiveState: { kind: "blocked", reason: "broken" } as never,
-    });
-    const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    const revokeButton = screen.getByRole("button", { name: /revoke trust/i });
-    expect(revokeButton).not.toBeDisabled();
-    fireEvent.click(revokeButton);
+    fireEvent.click(screen.getByRole("button", { name: /revoke trust/i }));
     await waitFor(() =>
       expect(
         c.calls.some((command) => command.kind === "set-source-trust" && command.trusted === false),
@@ -1108,311 +356,42 @@ describe("ExtensionsSettingsView", () => {
     );
   });
 
-  it("shows an actionable failure category when a lifecycle command fails", async () => {
-    const snapshot = installedSnapshot();
-    const c = client({ snapshot });
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      if (command.kind === "uninstall-package") {
-        return {
-          kind: "extension-command-failed",
-          failure: { category: "waiting", message: "Cleanup is waiting." },
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot } as ExtensionCommandResult;
-    }) as never;
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
-    const uninstallFailureDialog = await screen.findByRole("dialog", { name: /uninstall/i });
-    fireEvent.click(
-      within(uninstallFailureDialog).getByRole("button", { name: "Uninstall extension" }),
-    );
-    await waitFor(() => expect(screen.getByText(/^waiting$/i)).toBeInTheDocument());
-    expect(screen.getByText(/cleanup is waiting/i)).toBeInTheDocument();
-  });
-
-  it("reports an unavailable transport without leaking error detail", async () => {
-    const c = client();
-    c.snapshot = vi.fn(async () => {
-      throw new (class extends Error {
-        readonly category = "unavailable";
-        constructor() {
-          super("private transport detail");
-          this.name = "ExtensionClientFailure";
-        }
-      })();
-    }) as never;
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    const line = await screen.findByText("Extensions could not be read.");
-    expect(line).toHaveAttribute("role", "status");
-    expect(screen.queryByText(/private transport detail/i)).toBeNull();
-    // The line carries the way back: the same read, once more.
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(c.snapshot).toHaveBeenCalledTimes(2));
-  });
-});
-
-describe("local Code package import", () => {
-  it("does not expose a renderer-entered local filesystem path", async () => {
-    const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    const c = client({ snapshot });
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} />);
-    await waitFor(() =>
-      expect(screen.getByText("No extension packages are installed.")).toBeInTheDocument(),
-    );
-    expect(
-      screen.queryByRole("textbox", { name: /local package folder path/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /add language server or debug adapter/i }),
-    ).not.toBeInTheDocument();
-  });
-
-  async function reviewLanguageServer(launchClass: "static" | "repo-tooling") {
-    const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    const c = client({ snapshot });
-    const binaryDigest = `sha256:${"c".repeat(64)}`;
-    c.importLocalPluginReceipt = vi.fn(async () => ({
-      kind: "package-inspected",
-      preview: {
-        entry: {
-          extensionId: extensionId as never,
-          packageId: packageId as never,
-          slug: "lua-language" as never,
-          displayName: "Lua",
-          version: "1.0.0" as never,
-          digest: digest as never,
-          source: {
-            kind: "local-folder",
-            sourceRef: "local-cccccccccccccccccccccccccccccccc" as never,
-          },
-        },
-        review: previewReview({
-          declaredCapabilities: ["filesystem"],
-          components: [
-            {
-              id: "language-server",
-              kind: "language-server",
-              displayName: "Lua language server",
-              declaredCapabilities: ["filesystem"],
-              languageServer: {
-                languages: ["lua"],
-                launchClass,
-                binary: "bin/lua-language-server",
-                binaryDigest,
-              },
-            },
-          ],
-        } as never),
-        diagnostics: [],
-      },
-    })) as never;
-
+  it("switches cleanly between Connectors, MCP servers, and Claude and Codex", async () => {
+    const user = userEvent.setup();
     render(
       <ExtensionsSettingsView
-        initialView="installed"
-        client={c}
-        pickLocalPluginFolder={async () => ({ receiptId: "R".repeat(43), displayName: "lua" })}
+        accountTools={<p>Account tools panel</p>}
+        client={client({ snapshot: installedSnapshot() })}
+        scope={scope}
+        surface="connectors"
       />,
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /add language server or debug adapter/i }),
-    );
-
-    const review = await screen.findByLabelText("Language server review");
-    expect(within(review).getByText("bin/lua-language-server")).toBeVisible();
-    expect(within(review).getByText(binaryDigest)).toBeVisible();
-    expect(within(review).getByText("lua")).toBeVisible();
-    expect(within(review).getByText(launchClass)).toBeVisible();
-    expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
-    expect(c.importLocalPluginReceipt).toHaveBeenCalledWith("R".repeat(43));
-    return c;
-  }
-
-  it.each([
-    ["Confirm install", undefined, undefined],
-    ["Install and trust", true, undefined],
-    ["Install, trust and turn on", true, true],
-  ] as const)(
-    "asks for only the chosen Code package steps with %s",
-    async (action, trust, enable) => {
-      const c = await reviewLanguageServer("static");
-      fireEvent.click(screen.getByRole("button", { name: action }));
-      await waitFor(() =>
-        expect(c.calls.find((command) => command.kind === "install-package")).toEqual({
-          kind: "install-package",
-          extensionId,
-          packageId,
-          version: "1.0.0",
-          digest,
-          trust,
-          enable,
-        }),
-      );
-    },
-  );
-
-  it("names a language server's binary, digest, languages, and class, and what it cannot do, before install", async () => {
-    await reviewLanguageServer("static");
-    expect(
-      screen.getByText(/it cannot write, run other programs, or reach the network\./i),
-    ).toBeVisible();
+    await screen.findByRole("button", { name: "Build Helper" });
+    expect(viewButton(/^Connectors$/)).toHaveAttribute("aria-pressed", "true");
+    await user.click(viewButton(/^MCP servers$/));
+    expect(viewButton(/^MCP servers$/)).toHaveAttribute("aria-pressed", "true");
+    await user.click(viewButton(/^Claude and Codex$/));
+    expect(await screen.findByText("Account tools panel")).toBeTruthy();
   });
 
-  it("names a debug adapter's binary, digest, runtimes, launch request, and port, and what trusting it grants, before install", async () => {
-    const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    const c = client({ snapshot });
-    const binaryDigest = `sha256:${"d".repeat(64)}`;
-    c.importLocalPluginReceipt = vi.fn(async () => ({
-      kind: "package-inspected",
-      preview: {
-        entry: {
-          extensionId: extensionId as never,
-          packageId: packageId as never,
-          slug: "debugpy" as never,
-          displayName: "Python (debugpy)",
-          version: "1.8.22" as never,
-          digest: digest as never,
-          source: {
-            kind: "local-folder",
-            sourceRef: "local-dddddddddddddddddddddddddddddddd" as never,
-          },
-        },
-        review: previewReview({
-          declaredCapabilities: ["filesystem", "shell", "network"],
-          components: [
-            {
-              id: "adapter",
-              kind: "debug-adapter",
-              displayName: "Python (debugpy)",
-              declaredCapabilities: ["filesystem", "shell", "network"],
-              debugAdapter: {
-                runtimes: ["python"],
-                launchArguments: { type: "python", program: "{{program}}" },
-                importTypes: ["python"],
-                debugPorts: 0,
-                binary: "bin/adapter",
-                binaryDigest,
-              },
-            },
-          ],
-        } as never),
-        diagnostics: [],
-      },
-    })) as never;
-
+  it("opens connector detail with GitHub access options before connecting", async () => {
+    const user = userEvent.setup();
+    const addUserMcpServer = vi.fn();
     render(
       <ExtensionsSettingsView
-        initialView="installed"
-        client={c}
-        pickLocalPluginFolder={async () => ({ receiptId: "R".repeat(43), displayName: "debugpy" })}
+        client={{ ...client(), addUserMcpServer, toolGrantsAvailable: true }}
+        scope={scope}
+        surface="connectors"
       />,
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /add language server or debug adapter/i }),
-    );
-
-    const review = await screen.findByLabelText("Debug adapter review");
-    expect(within(review).getByText("bin/adapter")).toBeVisible();
-    expect(within(review).getByText(binaryDigest)).toBeVisible();
-    expect(within(review).getByText("python")).toBeVisible();
-    expect(within(review).getByText("None")).toBeVisible();
-    expect(screen.getByText(/"program": "\{\{program\}\}"/)).toBeVisible();
-    expect(
-      screen.getByText(
-        /it runs programs from the checkout and can write the checkout\. it reaches only the hosts the thread's network rules allow, and runs only a configuration you confirm and start yourself\. it never runs with plan access, for a paired device, or for an agent\./i,
-      ),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
-    expect(c.importLocalPluginReceipt).toHaveBeenCalledWith("R".repeat(43));
-    return c;
+    await user.click(await screen.findByRole("button", { name: /^Add key… GitHub$/ }));
+    const detail = await screen.findByRole("dialog", { name: /^GitHub$/ });
+    expect(within(detail).getByRole("button", { name: "GitHub repositories" })).toBeVisible();
+    expect(within(detail).getByRole("button", { name: "GitHub OAuth App" })).toBeVisible();
+    expect(addUserMcpServer).not.toHaveBeenCalled();
   });
 
-  it("shows declared attach bodies and the unconfined Full-access note in a debug adapter review", async () => {
-    const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    const c = client({ snapshot });
-    const binaryDigest = `sha256:${"f".repeat(64)}`;
-    c.importLocalPluginReceipt = vi.fn(async () => ({
-      kind: "package-inspected",
-      preview: {
-        entry: {
-          extensionId: extensionId as never,
-          packageId: packageId as never,
-          slug: "node-dbg" as never,
-          displayName: "Node debugger",
-          version: "1.9.0" as never,
-          digest: digest as never,
-          source: {
-            kind: "local-folder",
-            sourceRef: "local-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as never,
-          },
-        },
-        review: previewReview({
-          declaredCapabilities: ["filesystem", "shell", "network"],
-          components: [
-            {
-              id: "adapter",
-              kind: "debug-adapter",
-              displayName: "Node debugger",
-              declaredCapabilities: ["filesystem", "shell", "network"],
-              debugAdapter: {
-                runtimes: ["node"],
-                launchArguments: { type: "node", program: "{{program}}" },
-                attach: {
-                  processArguments: { type: "node", processId: "{{processId}}" },
-                  portArguments: { type: "node", host: "{{host}}", port: "{{port}}" },
-                },
-                importTypes: ["node"],
-                debugPorts: 0,
-                binary: "bin/adapter",
-                binaryDigest,
-              },
-            },
-          ],
-        } as never),
-        diagnostics: [],
-      },
-    })) as never;
-
-    render(
-      <ExtensionsSettingsView
-        initialView="installed"
-        client={c}
-        pickLocalPluginFolder={async () => ({ receiptId: "R".repeat(43), displayName: "node-dbg" })}
-      />,
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: /add language server or debug adapter/i }),
-    );
-
-    const review = await screen.findByLabelText("Debug adapter review");
-    expect(
-      within(review).getByText(
-        "By process ID or loopback port (Full access only, outside the sandbox)",
-      ),
-    ).toBeVisible();
-    expect(screen.getByText(/"processId": "\{\{processId\}\}"/)).toBeVisible();
-    expect(screen.getByText(/"port": "\{\{port\}\}"/)).toBeVisible();
-    expect(
-      screen.getByText(
-        /the adapter runs outside the sandbox at full access only and never attaches to octant's own processes/i,
-      ),
-    ).toBeVisible();
-  });
-
-  it("says before install that a server running the repository's tooling asks for an approval and what that approval grants", async () => {
-    await reviewLanguageServer("repo-tooling");
-    expect(
-      screen.getByText(
-        /it runs the repository's own tools\. it starts only after you allow it for a checkout or a project, and then it can write that checkout, run programs, and reach the hosts your project's network rules allow\. it never runs with plan access or for a paired device\./i,
-      ),
-    ).toBeVisible();
-  });
-});
-
-describe("Use in a Project", () => {
-  it("offers one switch per Project and records a pin through the host", async () => {
+  it("offers Project pins and records pin toggles through the host", async () => {
     const projectId = "72000000-0000-4000-8000-00000000000a";
     const c = client({
       snapshot: installedSnapshot({
@@ -1429,8 +408,10 @@ describe("Use in a Project", () => {
       });
     render(
       <ExtensionsSettingsView
-        initialView="installed"
+        initialView="servers"
         client={{ ...c, projectPins, toolGrantsAvailable: true }}
+        scope={scope}
+        surface="connectors"
       />,
     );
     await screen.findByText("Build Helper");
@@ -1446,263 +427,93 @@ describe("Use in a Project", () => {
         pinned: true,
       }),
     );
-    await waitFor(() =>
-      expect(screen.getByRole("switch", { name: "Use in Studio" })).toBeChecked(),
-    );
   });
 
-  it("lays the Project switches out across the card instead of in its icon column", async () => {
-    // Observed at 1440px: the disclosure sat in the card grid's 16px icon
-    // column, so "Use in a Project" and its sentence wrapped one word a line.
-    const { container } = render(
-      <ExtensionsSettingsView
-        initialView="installed"
-        client={{
-          ...client({
-            snapshot: installedSnapshot({
-              activation: baseActivation({ trusted: true, pluginDesired: true }),
-            }),
-          }),
-          projectPins: vi.fn(async () => ({
-            projects: [
-              { projectId: "72000000-0000-4000-8000-00000000000a", name: "Studio", type: "work" },
-            ],
-            pins: [],
-          })) as never,
-          toolGrantsAvailable: true,
-        }}
-      />,
-    );
-    const styles = readFileSync(
-      resolve(process.cwd(), "src/styles/extensions-settings.css"),
-      "utf8",
-    ).replace(/\s+/g, " ");
-    await screen.findByText("Use in a Project");
-    expect(container.querySelector("li.extcard > details")).toHaveClass(
-      "extensions-settings__pins-disclosure",
-    );
-    expect(styles).toMatch(
-      /\.extcard > \.extensions-settings__pins-disclosure \{[^}]*grid-column: 2 \/ -1;/,
-    );
-  });
-});
-
-describe("Installed cards at phone width", () => {
-  it("gives a card's actions their own row so the name keeps the width beside the icon", () => {
-    // Observed at 390px: the three lifecycle buttons beside the name left its
-    // column 0px wide, so the name vanished and its source wrapped a word a line.
-    const styles = readFileSync(
-      resolve(process.cwd(), "src/styles/extensions-settings.css"),
-      "utf8",
-    ).replace(/\s+/g, " ");
-    expect(styles).toMatch(
-      /@container settings-content \(max-width: 640px\) \{ \.extensions-settings__cards \.extcard > \.extcard-right \{[^}]*grid-column: 2 \/ -1;[^}]*grid-row: 3;/,
-    );
-  });
-});
-
-describe("Install review at phone width", () => {
-  const styles = () =>
-    readFileSync(resolve(process.cwd(), "src/styles/extensions-settings.css"), "utf8").replace(
-      /\s+/g,
-      " ",
-    );
-
-  it("keeps each review label in its own column so a long digest wraps beside it", () => {
-    // Observed at 390px: the digest's value column took the whole row, the
-    // label column was 0px wide, and "Binary digest" was drawn over the digest.
-    expect(styles()).toMatch(
-      /\.extensions-settings__compatibility > div \{[^}]*grid-template-columns: auto minmax\(0, 1fr\);/,
-    );
-  });
-
-  it("bounds only a package's own text, never what trusting a language server grants", () => {
-    // Observed at 390px: the whole language-server review scrolled inside a
-    // 42vh box, so its grant sentence was cut off above Confirm install.
-    const css = styles();
-    const review = /\.extensions-settings__instruction-review \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(review).not.toMatch(/max-height|overflow/);
-    expect(css).toMatch(
-      /\.extensions-settings__instruction-review pre \{[^}]*max-height: min\(42vh, 420px\);[^}]*overflow: auto;/,
-    );
-  });
-
-  it("puts a reviewed component's kind under its name on a phone", () => {
-    // Observed at 390px: the kind line kept its column beside the name and the
-    // two were drawn over each other.
-    expect(styles()).toMatch(
-      /@container settings-content \(max-width: 640px\) \{ \.extensions-settings__preview \.extensions-settings__component \{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
-    );
-  });
-});
-
-describe("Connector setup", () => {
-  it("opens the shared detail from Connectors and lists GitHub access options before connecting", async () => {
+  it("keeps the same server number in connections, the card, and remove confirmation under display masking", async () => {
     const user = userEvent.setup();
-    const addUserMcpServer = vi.fn();
-    render(
-      <ExtensionsSettingsView
-        initialView="connectors"
-        client={{ ...client(), addUserMcpServer, toolGrantsAvailable: true }}
-      />,
+    const base = installedSnapshot();
+    const [pkg] = base.packages;
+    if (pkg === undefined) throw new Error("Expected a package");
+    const name = "Opal office";
+    const snapshot: ExtensionSnapshot = {
+      ...base,
+      packages: [
+        {
+          ...pkg,
+          addedInSettings: true as const,
+          components: pkg.components.map((entry) => ({
+            ...entry,
+            component: { ...entry.component, displayName: name },
+          })),
+        },
+      ],
+    };
+    const c = client({ snapshot });
+    const server = {
+      extensionId,
+      packageId,
+      componentId: "server",
+      packageName: "Opal",
+      serverName: name,
+      transport: "streamable-http",
+      state: "ready",
+    };
+    const host = {
+      ...c,
+      mcpServerConnections: vi.fn(
+        async () =>
+          ({
+            servers: [{ ...server, componentId: "other", serverName: "Opal lab" }, server],
+          }) as never,
+      ),
+    };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ExtensionsSettingsView
+          initialView="servers"
+          client={host}
+          scope={scope}
+          surface="connectors"
+        />
+      </SettingsDisplayMaskContext>
     );
-    await user.click(await screen.findByRole("button", { name: /^Connect GitHub$/ }));
-    const detail = await screen.findByRole("dialog", { name: /^GitHub$/ });
-    expect(within(detail).getByRole("button", { name: "GitHub repositories" })).toBeVisible();
-    expect(within(detail).getByRole("button", { name: "GitHub OAuth App" })).toBeVisible();
-    expect(addUserMcpServer).not.toHaveBeenCalled();
+    const mounted = render(pane(false));
+    await screen.findByText("Opal · Opal lab");
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await screen.findByRole("dialog", { name: "Remove Opal office?" });
+    mounted.rerender(pane(true));
+    const dialog = await screen.findByRole("dialog", { name: "Remove Server 2?" });
+    expect(document.body.innerHTML).not.toContain("Opal");
+    expect(dialog).toHaveTextContent("This removes Server 2");
+    await user.click(within(dialog).getByRole("button", { name: "Remove server" }));
+    await waitFor(() =>
+      expect(c.calls).toContainEqual({ kind: "uninstall-package", extensionId, packageId }),
+    );
   });
-});
 
-describe("Sign in to a server you added", () => {
-  it.each([true, false])(
-    "keeps the same server number in connections, the package and an open uninstall confirmation (added in Settings %s)",
-    async (added) => {
-      const user = userEvent.setup();
-      const base = installedSnapshot();
-      const [pkg] = base.packages;
-      if (pkg === undefined) throw new Error("Expected a package");
-      const name = "Opal office";
-      const snapshot: ExtensionSnapshot = {
-        ...base,
-        packages: [
-          {
-            ...pkg,
-            ...(added ? { addedInSettings: true as const } : { displayName: name }),
-            components: pkg.components.map((entry) => ({
-              ...entry,
-              component: { ...entry.component, displayName: name },
-            })),
-          },
-        ],
-      };
-      const c = client({ snapshot });
-      const server = {
-        extensionId,
-        packageId,
-        componentId: "server",
-        packageName: "Opal",
-        serverName: name,
-        transport: "streamable-http",
-        state: "ready",
-      };
-      const host = {
-        ...c,
-        mcpServerConnections: vi.fn(
-          async () =>
-            ({
-              servers: [{ ...server, componentId: "other", serverName: "Opal lab" }, server],
-            }) as never,
-        ),
-      };
-      const pane = (enabled: boolean) => (
-        <SettingsDisplayMaskContext value={{ enabled }}>
-          <ExtensionsSettingsView initialView="installed" client={host} />
-        </SettingsDisplayMaskContext>
-      );
-      const mounted = render(pane(false));
-      await screen.findByText("Opal · Opal lab");
-      await user.click(screen.getByRole("button", { name: "Uninstall" }));
-      await screen.findByRole("dialog", { name: "Uninstall Opal office?" });
-      mounted.rerender(pane(true));
-      const dialog = await screen.findByRole("dialog", { name: "Uninstall Server 2?" });
-      expect(document.body.innerHTML).not.toContain("Opal");
-      expect(screen.getAllByText("Server 2")).toHaveLength(3);
-      expect(dialog).toHaveTextContent("This removes Server 2");
-      mounted.rerender(pane(false));
-      expect(dialog).toHaveAccessibleName("Uninstall Opal office?");
-      mounted.rerender(pane(true));
-      await user.click(within(dialog).getByRole("button", { name: "Uninstall extension" }));
-      await waitFor(() =>
-        expect(c.calls).toContainEqual({ kind: "uninstall-package", extensionId, packageId }),
-      );
-    },
-  );
-
-  it("offers Sign in on the card of a hosted server the host reports as a plain plugin package", async () => {
-    // The host rewrites a generated package's installed source to
-    // "plugin-package", so the card cannot wait for "user-added": the host's
-    // own sign-in status says which components can sign in.
+  it("offers Sign in on hosted MCP server cards for a local host and omits it for paired devices", async () => {
     const added = installedSnapshot({
       activation: baseActivation({ trusted: true, pluginDesired: true, componentDesired: true }),
     });
-    const [pkg] = added.packages;
-    if (pkg === undefined) throw new Error("Expected the installed package.");
-    const snapshot = {
-      ...added,
-      packages: [{ ...pkg, source: { kind: "plugin-package", sourceRef: "local-docs" } }],
-    } as never;
     const mcpServerSignIn = vi.fn(async () => ({ kind: "signed-out" }) as const);
-    render(
+    const { unmount } = render(
       <ExtensionsSettingsView
-        initialView="installed"
-        client={{ ...client({ snapshot }), mcpServerSignIn, toolGrantsAvailable: true }}
+        initialView="servers"
+        client={{ ...client({ snapshot: added }), mcpServerSignIn, toolGrantsAvailable: true }}
+        scope={scope}
+        surface="connectors"
       />,
     );
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeVisible();
-    expect(mcpServerSignIn).toHaveBeenCalledWith({
-      kind: "status",
-      extensionId,
-      componentId: "server",
-    });
-  });
+    unmount();
 
-  it("names a server added in Settings by the name the person gave it, and says where it came from", async () => {
-    // The host names the package it writes after a slug and reports its
-    // source as a plain plugin package, so these cards read
-    // "connector-linear" and "Plugin package". Its mark on the package, not
-    // the slug, says the host wrote it.
-    const base = installedSnapshot();
-    const [pkg] = base.packages;
-    if (pkg === undefined) throw new Error("Expected the installed package.");
-    const written = (slug: string, serverName: string, id: string) => ({
-      ...pkg,
-      extensionId: id,
-      slug,
-      displayName: slug,
-      version: "1.0.0",
-      source: { kind: "plugin-package", sourceRef: `user-added:${slug}` },
-      addedInSettings: true,
-      components: pkg.components.map((component) => ({
-        ...component,
-        component: { ...component.component, displayName: serverName },
-      })),
-    });
-    const snapshot = {
-      ...base,
-      packages: [
-        written("docs-search", "Docs search", "71000000-0000-4000-8000-000000000001"),
-        written("connector-linear", "Linear", "71000000-0000-4000-8000-000000000002"),
-        {
-          ...pkg,
-          extensionId: "71000000-0000-4000-8000-000000000003",
-          slug: "connector-notion",
-          displayName: "connector-notion",
-          source: { kind: "plugin-package", sourceRef: "local-notion" },
-        },
-      ],
-    } as never;
-    const { container } = render(
-      <ExtensionsSettingsView initialView="installed" client={client({ snapshot })} />,
-    );
-    await screen.findByText("Docs search", { selector: ".extcard-name" });
-    const cards = [...container.querySelectorAll("li.extcard")].map((card) => [
-      card.querySelector(".extcard-name")?.textContent,
-      card.querySelector(".extcard-src")?.textContent,
-    ]);
-    expect(cards).toEqual([
-      ["Docs search", "Added by you · v1.0.0"],
-      ["Linear", "Connector · v1.0.0"],
-      ["connector-notion", "Plugin package · v1.2.0"],
-    ]);
-  });
-
-  it("asks nothing of a paired device, which cannot sign in", async () => {
-    const mcpServerSignIn = vi.fn(async () => ({ kind: "signed-out" }) as const);
+    mcpServerSignIn.mockClear();
     render(
       <ExtensionsSettingsView
-        initialView="installed"
-        client={{ ...client(), mcpServerSignIn, toolGrantsAvailable: false }}
+        initialView="servers"
+        client={{ ...client({ snapshot: added }), mcpServerSignIn, toolGrantsAvailable: false }}
+        scope={scope}
+        surface="connectors"
       />,
     );
     await screen.findByText("Build Helper");
@@ -1710,37 +521,270 @@ describe("Sign in to a server you added", () => {
     expect(mcpServerSignIn).not.toHaveBeenCalled();
   });
 
-  it("opens on the Library, trusts an installed package from its card, and contacts no registry", async () => {
-    const user = userEvent.setup();
-    const c = client({ snapshot: installedSnapshot() });
-    render(<ExtensionsSettingsView client={c} />);
-    await user.click(await screen.findByRole("button", { name: "Build Helper" }));
-    const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Trust this source" }));
-    await waitFor(() =>
-      expect(c.calls).toContainEqual(
-        expect.objectContaining({ kind: "set-source-trust", trusted: true }),
-      ),
-    );
-  });
-
-  it("offers Claude and Codex as a view of its own, from the Library, when the panel is given", async () => {
-    const user = userEvent.setup();
+  it("links to remembered tool approvals when callback is supplied", async () => {
+    const onOpenToolApprovals = vi.fn();
     render(
       <ExtensionsSettingsView
-        accountTools={<p>Account tools panel</p>}
-        client={client({ snapshot: installedSnapshot() })}
+        initialView="servers"
+        client={client()}
+        onOpenToolApprovals={onOpenToolApprovals}
+        scope={scope}
+        surface="connectors"
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Add it to an account" }));
-    expect(await screen.findByText("Account tools panel")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Library" }));
-    expect(await screen.findByRole("button", { name: "Build Helper" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Remembered tool approvals" }));
+    expect(onOpenToolApprovals).toHaveBeenCalledTimes(1);
   });
 
-  it("shows no Claude and Codex view when no panel is given", async () => {
-    render(<ExtensionsSettingsView client={client({ snapshot: installedSnapshot() })} />);
-    await screen.findByRole("button", { name: "Build Helper" });
-    expect(screen.queryByRole("button", { name: "Claude and Codex" })).toBeNull();
+  it.each([true, false])(
+    "keeps cleanup available for a retired driver with desired state %s",
+    async (desired) => {
+      const snapshot = installedSnapshot({
+        retiredDriver: true,
+        activation: baseActivation({
+          trusted: desired,
+          pluginDesired: desired,
+          componentDesired: desired,
+          unavailable: true,
+        }),
+        componentEffectiveState: { kind: "blocked", reason: desired ? "unavailable" : "untrusted" },
+      });
+      render(
+        <ExtensionsSettingsView
+          initialView="servers"
+          client={client({ snapshot })}
+          scope={scope}
+          surface="connectors"
+        />,
+      );
+      expect(
+        await screen.findByRole("status", { name: "No longer supported" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled();
+      for (const name of ["Trust source", "Enable server", "Enable component"]) {
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      }
+      if (desired) {
+        for (const name of ["Revoke trust", "Disable server", "Disable component"]) {
+          expect(screen.getByRole("button", { name })).toBeEnabled();
+        }
+      }
+    },
+  );
+});
+
+describe("ExtensionsSettingsView — Skills surface", () => {
+  it("renders discovered Project and personal skills with collisions and details without sub-tabs", async () => {
+    const projectSkillId =
+      "agents-skills-directory:project-skill:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as never;
+    const globalSkillId =
+      "agents-skills-directory:global-skill:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as never;
+    const snapshot = {
+      ...installedSnapshot({ activation: baseActivation({ installed: false }) }),
+      skills: [
+        {
+          skill: {
+            qualifiedId: projectSkillId,
+            name: "review",
+            sourceKind: "agents-skills-directory",
+            digest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            available: true,
+          },
+          source: { kind: "agents-skills-directory", sourceRef: "project:project-123:parent-1" },
+          displayName: "Project review",
+          provenance: { reviewed: false },
+          contentBytes: 128,
+          reviewed: false,
+          desiredEnabled: false,
+          effectiveState: { kind: "blocked", reason: "untrusted" },
+        },
+        {
+          skill: {
+            qualifiedId: globalSkillId,
+            name: "review",
+            sourceKind: "agents-skills-directory",
+            digest: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            available: true,
+          },
+          source: { kind: "agents-skills-directory", sourceRef: "user-global" },
+          displayName: "Global review",
+          provenance: { reviewed: false },
+          contentBytes: 256,
+          reviewed: false,
+          desiredEnabled: false,
+          effectiveState: { kind: "blocked", reason: "untrusted" },
+        },
+      ],
+      collisions: [{ name: "review", candidates: [projectSkillId, globalSkillId] }],
+    } as unknown as ExtensionSnapshot;
+    const c = client({ snapshot });
+
+    render(<ExtensionsSettingsView client={c} scope={scope} surface="skills" />);
+
+    await waitFor(() => expect(screen.getByText("Project review")).toBeInTheDocument());
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    expect(screen.getByText("Global review")).toBeInTheDocument();
+    expect(screen.getByText("Project skill · Needs review")).toBeInTheDocument();
+    expect(screen.getByText("Personal skill · Needs review")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Skill summary" })).toHaveTextContent(
+      "2 need review",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Project review" }));
+    expect(screen.getByText("Project skills · parent 1")).toBeVisible();
+    expect(screen.getByRole("status", { name: "Skill name collision: review" })).toHaveTextContent(
+      "2 source-qualified candidates",
+    );
+    expect(c.calls).toContainEqual({ kind: "reconcile-skills" });
+  });
+
+  it("shows Project-over-global precedence notice and .claude/skills labels", async () => {
+    const projectSkillId =
+      "agents-skills-directory:project:project-123:claude:root:review:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as never;
+    const globalSkillId =
+      "agents-skills-directory:global-skill:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as never;
+    const snapshot = {
+      ...installedSnapshot({ activation: baseActivation({ installed: false }) }),
+      skills: [
+        {
+          skill: {
+            qualifiedId: projectSkillId,
+            name: "review",
+            sourceKind: "agents-skills-directory",
+            digest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            available: true,
+          },
+          source: { kind: "agents-skills-directory", sourceRef: "project:project-123:claude:root" },
+          displayName: "Project review",
+          provenance: { reviewed: true },
+          contentBytes: 128,
+          reviewed: true,
+          desiredEnabled: true,
+          effectiveState: { kind: "effective" },
+        },
+        {
+          skill: {
+            qualifiedId: globalSkillId,
+            name: "review",
+            sourceKind: "agents-skills-directory",
+            digest: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            available: true,
+          },
+          source: { kind: "agents-skills-directory", sourceRef: "user-global" },
+          displayName: "Global review",
+          provenance: { reviewed: true },
+          contentBytes: 128,
+          reviewed: true,
+          desiredEnabled: false,
+          effectiveState: { kind: "blocked", reason: "superseded" },
+        },
+      ],
+      collisions: [],
+      projectSkillsInUse: [{ name: "review", used: projectSkillId, gaveWay: globalSkillId }],
+    } as unknown as ExtensionSnapshot;
+
+    render(<ExtensionsSettingsView client={client({ snapshot })} scope={scope} surface="skills" />);
+
+    expect(
+      await screen.findByRole("status", { name: "Project skill in use: review" }),
+    ).toHaveTextContent(
+      "Two skills named review were on. The Project's copy, Project review, is used, and Global review was turned off.",
+    );
+    expect(screen.getByText("Project skill · .claude/skills")).toBeVisible();
+  });
+
+  it("bounds a long discovered skill list and filters it locally", async () => {
+    const user = userEvent.setup();
+    const base = installedSnapshot({ activation: baseActivation({ installed: false }) });
+    const skills = Array.from({ length: 14 }, (_, index) => ({
+      skill: {
+        qualifiedId:
+          `agents-skills-directory:skill-${String(index)}:sha256:${String(index).padStart(64, "0")}` as never,
+        name: `skill-${String(index)}`,
+        sourceKind: "agents-skills-directory" as const,
+        digest: `sha256:${String(index).padStart(64, "0")}` as never,
+        available: true,
+      },
+      source: { kind: "agents-skills-directory" as const, sourceRef: "user-global" },
+      displayName: `Skill ${String(index)}`,
+      provenance: { reviewed: false },
+      contentBytes: 128,
+      reviewed: false,
+      desiredEnabled: false,
+      effectiveState: { kind: "blocked" as const, reason: "untrusted" as const },
+    }));
+    const c = client({ snapshot: { ...base, skills } as unknown as ExtensionSnapshot });
+
+    render(<ExtensionsSettingsView client={c} scope={scope} surface="skills" />);
+
+    await screen.findByText("Skill 0");
+    const list = screen.getByRole("list", { name: "Discovered skills" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(12);
+    expect(screen.getByRole("button", { name: "Show all 14 skills" })).toBeVisible();
+
+    const search = screen.getByRole("searchbox", { name: "Filter discovered skills" });
+    await user.type(search, "Skill 13");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByText("Skill 13")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clear skill filter" })).toBeVisible();
+  });
+
+  it("keeps enabling disabled while runtime cleanup is pending, but allows disabling desired-on skills", async () => {
+    const base = installedSnapshot({ activation: baseActivation({ installed: false }) });
+    const makeSnapshot = (desiredEnabled: boolean, reason: string) =>
+      ({
+        ...base,
+        packages: [],
+        skills: [
+          {
+            skill: {
+              qualifiedId: `agents-skills-directory:review:${digest}` as never,
+              name: "review",
+              sourceKind: "agents-skills-directory" as const,
+              digest: digest as never,
+              available: true,
+            },
+            source: { kind: "agents-skills-directory" as const, sourceRef: "user-global" },
+            displayName: "Review helper",
+            provenance: { reviewed: true },
+            contentBytes: 128,
+            reviewed: true,
+            desiredEnabled,
+            effectiveState: { kind: "blocked", reason },
+          },
+        ],
+      }) as unknown as ExtensionSnapshot;
+
+    const c1 = client({ snapshot: makeSnapshot(false, "unavailable") });
+    const { unmount } = render(
+      <ExtensionsSettingsView client={c1} scope={scope} surface="skills" />,
+    );
+    const enable = await screen.findByRole("switch", { name: "Enable Review helper" });
+    expect(enable).toHaveAttribute("data-disabled");
+    unmount();
+
+    const c2 = client({ snapshot: makeSnapshot(true, "draining") });
+    render(<ExtensionsSettingsView client={c2} scope={scope} surface="skills" />);
+    const disable = await screen.findByRole("switch", { name: "Enable Review helper" });
+    expect(disable).not.toHaveAttribute("data-disabled");
+    fireEvent.click(disable);
+    await waitFor(() =>
+      expect(
+        c2.calls.some(
+          (command) => command.kind === "set-skill-desired" && command.desired === false,
+        ),
+      ).toBe(true),
+    );
+  });
+});
+
+describe("Installed cards at phone width", () => {
+  it("gives a card's actions their own row so the name keeps the width beside the icon", () => {
+    const styles = readFileSync(
+      resolve(process.cwd(), "src/styles/extensions-settings.css"),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    expect(styles).toMatch(
+      /@container settings-content \(max-width: 640px\) \{ \.extensions-settings__cards \.extcard > \.extcard-right \{[^}]*grid-column: 2 \/ -1;[^}]*grid-row: 3;/,
+    );
   });
 });

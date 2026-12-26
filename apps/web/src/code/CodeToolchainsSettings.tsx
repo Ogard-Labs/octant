@@ -1,0 +1,606 @@
+import {
+  decodeExtensionDebugAdapterDeclaration,
+  decodeExtensionLanguageId,
+  type CodeToolchainInventory,
+  type CodeToolchainPresetId,
+  type CodeToolchainSettings,
+  type CustomCodeDebugAdapter,
+  type CustomCodeLanguageServer,
+  type ExtensionLanguageServerClass,
+  type SettingsSettingId,
+} from "@octant/contracts";
+import { useCallback, useEffect, useState } from "react";
+import { SettingRow, SettingsSection } from "../settings/primitives";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantFieldError } from "../ui/base/OctantField";
+import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { OctantTextarea } from "../ui/base/OctantTextarea";
+
+export interface CodeToolchainsSettingsProps {
+  readonly settings: CodeToolchainSettings | undefined;
+  readonly focusedSetting?: SettingsSettingId | undefined;
+  readonly readInventory?: ((signal?: AbortSignal) => Promise<CodeToolchainInventory>) | undefined;
+  readonly onUpdate: (next: CodeToolchainSettings) => Promise<boolean>;
+}
+
+const LAUNCH_CLASS_OPTIONS: ReadonlyArray<{
+  readonly id: ExtensionLanguageServerClass;
+  readonly label: string;
+}> = [
+  { id: "static", label: "Static (read-only, no network)" },
+  { id: "repo-tooling", label: "Project tooling (requires approval)" },
+];
+
+const DEFAULT_DEBUG_LAUNCH_JSON = JSON.stringify(
+  {
+    type: "custom",
+    request: "launch",
+    program: "{{program}}",
+    args: "{{args}}",
+    cwd: "{{cwd}}",
+    env: "{{env}}",
+    stopOnEntry: "{{stopOnEntry}}",
+  },
+  null,
+  2,
+);
+
+function createCustomId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "10000000-0000-4000-8000-00000000e001";
+}
+
+function parseArgs(text: string): ReadonlyArray<string> {
+  return text
+    .split(/\s+/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+function parseList(text: string): ReadonlyArray<string> {
+  return text
+    .split(/[\s,]+/)
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.length > 0);
+}
+
+export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
+  const [inventory, setInventory] = useState<CodeToolchainInventory>();
+  const [loadError, setLoadError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string>();
+
+  const [showAddLsp, setShowAddLsp] = useState(false);
+  const [lspName, setLspName] = useState("");
+  const [lspExecutable, setLspExecutable] = useState("");
+  const [lspArgs, setLspArgs] = useState("");
+  const [lspLanguages, setLspLanguages] = useState("");
+  const [lspClass, setLspClass] = useState<ExtensionLanguageServerClass>("static");
+
+  const [showAddDap, setShowAddDap] = useState(false);
+  const [dapName, setDapName] = useState("");
+  const [dapExecutable, setDapExecutable] = useState("");
+  const [dapArgs, setDapArgs] = useState("");
+  const [dapRuntimes, setDapRuntimes] = useState("node");
+  const [dapImportTypes, setDapImportTypes] = useState("node");
+  const [dapLaunchJson, setDapLaunchJson] = useState(DEFAULT_DEBUG_LAUNCH_JSON);
+
+  const readInventory = props.readInventory;
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      if (readInventory === undefined) return;
+      try {
+        const next = await readInventory(signal);
+        if (!signal?.aborted) {
+          setInventory(next);
+          setLoadError(undefined);
+        }
+      } catch {
+        if (!signal?.aborted) {
+          setLoadError("Could not inspect local language servers and debug adapters.");
+        }
+      }
+    },
+    [readInventory],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh, props.settings]);
+
+  const currentSettings: CodeToolchainSettings = props.settings ?? {};
+  const disabledPresets = new Set<string>(currentSettings.disabledPresetIds ?? []);
+  const customLanguageServers: ReadonlyArray<CustomCodeLanguageServer> =
+    currentSettings.customLanguageServers ?? [];
+  const customDebugAdapters: ReadonlyArray<CustomCodeDebugAdapter> =
+    currentSettings.customDebugAdapters ?? [];
+
+  async function save(next: CodeToolchainSettings): Promise<boolean> {
+    setSaving(true);
+    setFeedback(undefined);
+    try {
+      const ok = await props.onUpdate(next);
+      if (!ok) {
+        setFeedback("Change was not saved. Configure local toolchains from a local window.");
+        return false;
+      }
+      await refresh();
+      return true;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function togglePreset(id: CodeToolchainPresetId, enabled: boolean) {
+    const nextDisabled = new Set<CodeToolchainPresetId>(currentSettings.disabledPresetIds ?? []);
+    if (enabled) nextDisabled.delete(id);
+    else nextDisabled.add(id);
+    void save({
+      ...currentSettings,
+      disabledPresetIds: [...nextDisabled],
+    });
+  }
+
+  function toggleCustomLsp(id: string, enabled: boolean) {
+    void save({
+      ...currentSettings,
+      customLanguageServers: customLanguageServers.map((entry) =>
+        entry.id === id ? { ...entry, enabled } : entry,
+      ),
+    });
+  }
+
+  function removeCustomLsp(id: string) {
+    void save({
+      ...currentSettings,
+      customLanguageServers: customLanguageServers.filter((entry) => entry.id !== id),
+    });
+  }
+
+  function toggleCustomDap(id: string, enabled: boolean) {
+    void save({
+      ...currentSettings,
+      customDebugAdapters: customDebugAdapters.map((entry) =>
+        entry.id === id ? { ...entry, enabled } : entry,
+      ),
+    });
+  }
+
+  function removeCustomDap(id: string) {
+    void save({
+      ...currentSettings,
+      customDebugAdapters: customDebugAdapters.filter((entry) => entry.id !== id),
+    });
+  }
+
+  async function addCustomLanguageServer() {
+    setFeedback(undefined);
+    const displayName = lspName.trim();
+    const executablePath = lspExecutable.trim();
+    if (displayName.length === 0) {
+      setFeedback("Enter a name for the language server.");
+      return;
+    }
+    if (
+      executablePath.length === 0 ||
+      (!executablePath.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(executablePath))
+    ) {
+      setFeedback("Language server executable must be an absolute path.");
+      return;
+    }
+    const rawLanguages = parseList(lspLanguages);
+    if (rawLanguages.length === 0) {
+      setFeedback("Enter at least one language id (for example: python, rust, go).");
+      return;
+    }
+    let languages;
+    try {
+      languages = rawLanguages.map((id) => decodeExtensionLanguageId(id));
+    } catch {
+      setFeedback("Language ids must be lowercase letters, digits, or hyphens.");
+      return;
+    }
+    const ok = await save({
+      ...currentSettings,
+      customLanguageServers: [
+        ...customLanguageServers,
+        {
+          id: createCustomId(),
+          displayName,
+          executablePath,
+          args: parseArgs(lspArgs),
+          languages,
+          launchClass: lspClass,
+          enabled: true,
+        },
+      ],
+    });
+    if (ok) {
+      setShowAddLsp(false);
+      setLspName("");
+      setLspExecutable("");
+      setLspArgs("");
+      setLspLanguages("");
+      setLspClass("static");
+    }
+  }
+
+  async function addCustomDebugAdapter() {
+    setFeedback(undefined);
+    const displayName = dapName.trim();
+    const executablePath = dapExecutable.trim();
+    if (displayName.length === 0) {
+      setFeedback("Enter a name for the debug adapter.");
+      return;
+    }
+    if (
+      executablePath.length === 0 ||
+      (!executablePath.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(executablePath))
+    ) {
+      setFeedback("Debug adapter executable must be an absolute path.");
+      return;
+    }
+    let launchArguments: unknown;
+    try {
+      launchArguments = JSON.parse(dapLaunchJson);
+    } catch {
+      setFeedback("Launch arguments must be valid JSON.");
+      return;
+    }
+    let declaration;
+    try {
+      declaration = decodeExtensionDebugAdapterDeclaration({
+        runtimes: parseList(dapRuntimes),
+        importTypes: parseList(dapImportTypes),
+        debugPorts: JSON.stringify(launchArguments).includes("{{debugPort}}") ? 1 : 0,
+        launchArguments,
+      });
+    } catch {
+      setFeedback(
+        "Debug adapter declaration is invalid. Launch JSON must include {{program}} and valid runtimes.",
+      );
+      return;
+    }
+    const ok = await save({
+      ...currentSettings,
+      customDebugAdapters: [
+        ...customDebugAdapters,
+        {
+          id: createCustomId(),
+          displayName,
+          executablePath,
+          args: parseArgs(dapArgs),
+          declaration,
+          enabled: true,
+        },
+      ],
+    });
+    if (ok) {
+      setShowAddDap(false);
+      setDapName("");
+      setDapExecutable("");
+      setDapArgs("");
+      setDapRuntimes("node");
+      setDapImportTypes("node");
+      setDapLaunchJson(DEFAULT_DEBUG_LAUNCH_JSON);
+    }
+  }
+
+  if (readInventory === undefined && inventory === undefined) {
+    return null;
+  }
+
+  return (
+    <>
+      <SettingsSection
+        description="Octant detects installed language servers on your PATH without auto-installing anything. Project tooling servers still ask for checkout approval before starting."
+        title="Language servers"
+      >
+        <div className="setgroup" id="code-toolchains-language-servers">
+          {inventory?.languageServers.map((entry) => {
+            const checked =
+              entry.source === "preset" ? !disabledPresets.has(entry.id) : entry.enabled;
+            const status = entry.available
+              ? entry.executablePath
+                ? `Found at ${entry.executablePath}`
+                : "Found on PATH"
+              : "Not found on PATH";
+            const classLabel = entry.launchClass === "static" ? "Static" : "Project tooling";
+            return (
+              <SettingRow
+                key={`${entry.source}:${entry.id}`}
+                description={`${entry.languages.join(", ")} · ${classLabel} · ${status}`}
+                focused={props.focusedSetting === "code-toolchains-language-servers"}
+                label={entry.displayName}
+                scope="host"
+                settingId="code-toolchains-language-servers"
+              >
+                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                  <OctantSwitch
+                    checked={checked}
+                    disabled={saving}
+                    label={entry.displayName}
+                    onCheckedChange={(next) => {
+                      if (entry.source === "preset") {
+                        togglePreset(entry.id as CodeToolchainPresetId, next);
+                      } else {
+                        toggleCustomLsp(entry.id, next);
+                      }
+                    }}
+                  />
+                  {entry.source === "custom" ? (
+                    <OctantButton
+                      disabled={saving}
+                      onClick={() => removeCustomLsp(entry.id)}
+                      variant="ghost"
+                    >
+                      Remove
+                    </OctantButton>
+                  ) : null}
+                </div>
+              </SettingRow>
+            );
+          })}
+          <SettingRow
+            description="Point Octant at a local language-server binary by absolute path."
+            label="Custom language server"
+            scope="host"
+            settingId="code-toolchains-language-servers"
+          >
+            <OctantButton
+              disabled={saving}
+              onClick={() => setShowAddLsp((open) => !open)}
+              variant="secondary"
+            >
+              {showAddLsp ? "Cancel" : "Add language server"}
+            </OctantButton>
+          </SettingRow>
+          {showAddLsp ? (
+            <div className="setgroup">
+              <SettingRow label="Name" scope="host" settingId="code-toolchains-language-servers">
+                <OctantInput
+                  aria-label="Language server name"
+                  className="settings-view__text-input"
+                  onChange={(event) => setLspName(event.currentTarget.value)}
+                  placeholder="Lua language server"
+                  type="text"
+                  value={lspName}
+                />
+              </SettingRow>
+              <SettingRow
+                description="An absolute path."
+                label="Executable path"
+                scope="host"
+                settingId="code-toolchains-language-servers"
+              >
+                <OctantInput
+                  aria-label="Language server executable"
+                  className="settings-view__text-input"
+                  onChange={(event) => setLspExecutable(event.currentTarget.value)}
+                  placeholder="/usr/local/bin/lua-language-server"
+                  type="text"
+                  value={lspExecutable}
+                />
+              </SettingRow>
+              <SettingRow
+                description="Optional space-separated flags."
+                label="Arguments"
+                scope="host"
+                settingId="code-toolchains-language-servers"
+              >
+                <OctantInput
+                  aria-label="Language server arguments"
+                  className="settings-view__text-input"
+                  onChange={(event) => setLspArgs(event.currentTarget.value)}
+                  placeholder="--stdio"
+                  type="text"
+                  value={lspArgs}
+                />
+              </SettingRow>
+              <SettingRow
+                description="Comma-separated LSP language ids."
+                label="Languages"
+                scope="host"
+                settingId="code-toolchains-language-servers"
+              >
+                <OctantInput
+                  aria-label="Language server languages"
+                  className="settings-view__text-input"
+                  onChange={(event) => setLspLanguages(event.currentTarget.value)}
+                  placeholder="lua"
+                  type="text"
+                  value={lspLanguages}
+                />
+              </SettingRow>
+              <SettingRow
+                label="Confinement class"
+                scope="host"
+                settingId="code-toolchains-language-servers"
+              >
+                <OctantSelectField
+                  aria-label="Language server class"
+                  className="settings-view__select window-no-drag"
+                  onValueChange={(value) => {
+                    if (value === "static" || value === "repo-tooling") setLspClass(value);
+                  }}
+                  options={LAUNCH_CLASS_OPTIONS}
+                  value={lspClass}
+                />
+              </SettingRow>
+              <SettingRow label="" scope="host" settingId="code-toolchains-language-servers">
+                <OctantButton disabled={saving} onClick={() => void addCustomLanguageServer()}>
+                  Save language server
+                </OctantButton>
+              </SettingRow>
+            </div>
+          ) : null}
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        description="Detected debug adapters run inside the checkout sandbox and ask for configuration confirmation before starting."
+        title="Debug adapters"
+      >
+        <div className="setgroup" id="code-toolchains-debug-adapters">
+          {inventory?.debugAdapters.map((entry) => {
+            const checked =
+              entry.source === "preset" ? !disabledPresets.has(entry.id) : entry.enabled;
+            const status = entry.available
+              ? entry.executablePath
+                ? `Found at ${entry.executablePath}`
+                : "Found on PATH"
+              : "Not found on PATH";
+            return (
+              <SettingRow
+                key={`${entry.source}:${entry.id}`}
+                description={`${entry.runtimes.join(", ")} · ${status}`}
+                focused={props.focusedSetting === "code-toolchains-debug-adapters"}
+                label={entry.displayName}
+                scope="host"
+                settingId="code-toolchains-debug-adapters"
+              >
+                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                  <OctantSwitch
+                    checked={checked}
+                    disabled={saving}
+                    label={entry.displayName}
+                    onCheckedChange={(next) => {
+                      if (entry.source === "preset") {
+                        togglePreset(entry.id as CodeToolchainPresetId, next);
+                      } else {
+                        toggleCustomDap(entry.id, next);
+                      }
+                    }}
+                  />
+                  {entry.source === "custom" ? (
+                    <OctantButton
+                      disabled={saving}
+                      onClick={() => removeCustomDap(entry.id)}
+                      variant="ghost"
+                    >
+                      Remove
+                    </OctantButton>
+                  ) : null}
+                </div>
+              </SettingRow>
+            );
+          })}
+          <SettingRow
+            description="Point Octant at a local DAP debug adapter binary by absolute path."
+            label="Custom debug adapter"
+            scope="host"
+            settingId="code-toolchains-debug-adapters"
+          >
+            <OctantButton
+              disabled={saving}
+              onClick={() => setShowAddDap((open) => !open)}
+              variant="secondary"
+            >
+              {showAddDap ? "Cancel" : "Add debug adapter"}
+            </OctantButton>
+          </SettingRow>
+          {showAddDap ? (
+            <div className="setgroup">
+              <SettingRow label="Name" scope="host" settingId="code-toolchains-debug-adapters">
+                <OctantInput
+                  aria-label="Debug adapter name"
+                  className="settings-view__text-input"
+                  onChange={(event) => setDapName(event.currentTarget.value)}
+                  placeholder="Custom Python adapter"
+                  type="text"
+                  value={dapName}
+                />
+              </SettingRow>
+              <SettingRow
+                description="An absolute path."
+                label="Executable path"
+                scope="host"
+                settingId="code-toolchains-debug-adapters"
+              >
+                <OctantInput
+                  aria-label="Debug adapter executable"
+                  className="settings-view__text-input"
+                  onChange={(event) => setDapExecutable(event.currentTarget.value)}
+                  placeholder="/usr/local/bin/debugpy-adapter"
+                  type="text"
+                  value={dapExecutable}
+                />
+              </SettingRow>
+              <SettingRow
+                description="Optional space-separated flags."
+                label="Arguments"
+                scope="host"
+                settingId="code-toolchains-debug-adapters"
+              >
+                <OctantInput
+                  aria-label="Debug adapter arguments"
+                  className="settings-view__text-input"
+                  onChange={(event) => setDapArgs(event.currentTarget.value)}
+                  placeholder="dap"
+                  type="text"
+                  value={dapArgs}
+                />
+              </SettingRow>
+              <SettingRow
+                description="Comma-separated runtime labels."
+                label="Runtimes"
+                scope="host"
+                settingId="code-toolchains-debug-adapters"
+              >
+                <OctantInput
+                  aria-label="Debug adapter runtimes"
+                  className="settings-view__text-input"
+                  onChange={(event) => setDapRuntimes(event.currentTarget.value)}
+                  placeholder="python"
+                  type="text"
+                  value={dapRuntimes}
+                />
+              </SettingRow>
+              <SettingRow
+                description="launch.json types matched when importing configurations."
+                label="Import types"
+                scope="host"
+                settingId="code-toolchains-debug-adapters"
+              >
+                <OctantInput
+                  aria-label="Debug adapter import types"
+                  className="settings-view__text-input"
+                  onChange={(event) => setDapImportTypes(event.currentTarget.value)}
+                  placeholder="python, debugpy"
+                  type="text"
+                  value={dapImportTypes}
+                />
+              </SettingRow>
+              <SettingRow
+                description="DAP launch request JSON containing {{program}}."
+                label="Launch template JSON"
+                scope="host"
+                settingId="code-toolchains-debug-adapters"
+              >
+                <OctantTextarea
+                  aria-label="Debug adapter launch JSON"
+                  className="settings-view__text-input"
+                  onChange={(event) => setDapLaunchJson(event.currentTarget.value)}
+                  value={dapLaunchJson}
+                />
+              </SettingRow>
+              <SettingRow label="" scope="host" settingId="code-toolchains-debug-adapters">
+                <OctantButton disabled={saving} onClick={() => void addCustomDebugAdapter()}>
+                  Save debug adapter
+                </OctantButton>
+              </SettingRow>
+            </div>
+          ) : null}
+        </div>
+        {loadError !== undefined ? <OctantFieldError>{loadError}</OctantFieldError> : null}
+        {feedback !== undefined ? <OctantFieldError>{feedback}</OctantFieldError> : null}
+      </SettingsSection>
+    </>
+  );
+}

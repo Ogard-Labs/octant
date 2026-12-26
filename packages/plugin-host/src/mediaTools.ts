@@ -1,6 +1,6 @@
 /**
  * Host-side bridge, validation, and built-in media tool plugins
- * over the public `@octant/plugin-api/media-tools` port.
+ * over the public `./ports/mediaTools` port.
  *
  * Each built-in tool composes its definitions and execution through
  * `MediaToolHostPort`. Confinement, raw media bytes, provider credentials,
@@ -44,7 +44,7 @@ import {
   type MediaToolResult,
   type MediaVideoGenerateRequest,
   type MediaVideoSaveRequest,
-} from "@octant/plugin-api/media-tools";
+} from "./ports/mediaTools";
 
 export const TRANSCRIBE_TOOL_NAME = "octant_transcribe" as const;
 export const NARRATE_TOOL_NAME = "octant_narrate" as const;

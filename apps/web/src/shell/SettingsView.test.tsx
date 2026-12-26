@@ -1513,7 +1513,7 @@ describe("SettingsView", () => {
     const header = screen.getByRole("heading", { level: 1, name: "General" }).closest("header")!;
     expect(
       within(header).getByText(
-        "Applies to this app, except Default folder, which applies to this computer.",
+        "Applies to this app, except Default folder, Thread board and Zen workspace, which apply to this computer.",
       ),
     ).toBeVisible();
     const general = screen.getByRole("heading", { name: "General" }).closest("section")!;
@@ -2713,7 +2713,7 @@ describe("SettingsView", () => {
 
   it("sends a link to a setting's old page to the page it moved to", () => {
     renderSettings({ initialDeepLink: { section: "general", setting: "marketplace-fetches" } });
-    expect(screen.getByRole("button", { name: "Skills & Extensions" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "MCP & Connectors" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -3359,8 +3359,7 @@ describe("SettingsView", () => {
         }),
       } as never,
     });
-    // Where skills come from is the last section of Installed.
-    fireEvent.click(await screen.findByRole("button", { name: /installed/i }));
+    // Skill folders sit directly under Skills without an extra sub-tab hop.
     expect(await screen.findByText(/future-skills: Folder does not exist yet/)).toBeVisible();
     const before = execute.mock.calls.length;
     readable = true;
@@ -3373,7 +3372,7 @@ describe("SettingsView", () => {
     expect(onSettingsChange).not.toHaveBeenCalled();
   });
 
-  it("mounts the Skills & Extensions settings view when an extension client is provided", async () => {
+  it("mounts the Skills and MCP & Connectors settings views when an extension client is provided", async () => {
     const onSettingsChange = vi.fn(async () => true);
     const pickSkillFolder = vi.fn(async () => "/tmp/selected-skills");
     const extensionClient = {
@@ -3414,6 +3413,7 @@ describe("SettingsView", () => {
       listDiscoveredTooling: vi.fn(async () => ({ servers: [], plugins: [], notes: [] })),
       runtimeCompactionDefaults: async () => ({ claude: { autoCompact: true }, codex: {} }),
       mcpServerSignIn: vi.fn() as never,
+      mcpServerConnections: vi.fn(async () => ({ servers: [] })),
       projectPins: vi.fn() as never,
       applyDiscoveredTooling: vi.fn() as never,
     };
@@ -3422,13 +3422,10 @@ describe("SettingsView", () => {
       onSettingsChange,
       pickSkillFolder,
     });
-    navigateTo("Skills & Extensions");
-    expect(await screen.findAllByRole("heading", { name: "Skills & Extensions" })).toHaveLength(1);
-    fireEvent.click(
-      within(await screen.findByRole("group", { name: "View" })).getByRole("button", {
-        name: /installed/i,
-      }),
-    );
+    navigateTo("MCP & Connectors");
+    expect(await screen.findAllByRole("heading", { name: "MCP & Connectors" })).toHaveLength(1);
+    navigateTo("Skills");
+    expect(await screen.findAllByRole("heading", { name: "Skills" })).toHaveLength(1);
     expect(await screen.findByText(/missing-skills: Folder does not exist yet/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await waitFor(() =>
@@ -3806,7 +3803,7 @@ describe("SettingsView", () => {
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Web search"]);
+    ).toEqual(["Built-in integrations", "Web search"]);
   });
 
   it("opens Integrations on the backend row for a link written when Web search was a page", async () => {
@@ -3833,7 +3830,7 @@ describe("SettingsView", () => {
     expect(await page.findByRole("heading", { name: "Web search backends" })).toBeVisible();
     expect(
       page.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Web search", "Web search backends"]);
+    ).toEqual(["Built-in integrations", "Web search", "Web search backends"]);
     await waitFor(() =>
       expect(document.querySelector('[data-setting-id="web-search-add"]')).toHaveAttribute(
         "data-focused",

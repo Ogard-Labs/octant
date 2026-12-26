@@ -15,7 +15,7 @@ import {
   type CloudCredentialHandle,
   type CloudMachineHttpsPort,
   type CloudMachineHttpsResult,
-} from "@octant/plugin-api/cloud-machine-target";
+} from "@octant/plugin-host/ports/cloud-machine-target";
 import type { ProviderCredentialStore } from "../providers/credentialBrokerClient";
 import type { CloudMachineAct } from "./cloudMachineService";
 

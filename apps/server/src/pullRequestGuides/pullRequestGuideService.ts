@@ -44,12 +44,12 @@ import {
   resolvePullRequestLink,
   type PullRequestLinkRegistryState,
 } from "@octant/domain/pull-request-identity-policy";
-import type { PullRequestGuideStopProposal } from "@octant/plugin-api/pull-request-guide-writer";
+import type { PullRequestGuideStopProposal } from "@octant/plugin-host/ports/pull-request-guide-writer";
 import type { PullRequestGuideWriterRegistry } from "./pullRequestGuideWriterRegistry";
 import type {
   PullRequestReviewDiffSnapshot,
   PullRequestReviewTurnResult,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "@octant/plugin-host/ports/pull-request-reviewer";
 import { Schema } from "effect";
 import {
   decodePullRequestLinkEnvelopeEvent,

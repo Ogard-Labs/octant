@@ -1,60 +1,79 @@
-import type { ExtensionCommand } from "@octant/contracts/extension-rpc";
-import { normalizeAgentPluginPackage } from "./agentPluginIngestion";
-import { DebugAdapterPackageRefusedError, readDebugAdapterPackage } from "./debugAdapterPackage";
+import type { ExtensionCatalogEntry, ExtensionCommand } from "@octant/contracts/extension-rpc";
+import type { ExtensionSource } from "@octant/contracts/extensions";
+import { normalizeAgentPluginPackage, type AgentPluginPackageInput } from "./agentPluginIngestion";
 import type { ExtensionPackageResolverPort } from "./extensionApiService";
-import {
-  LanguageServerPackageRefusedError,
-  readLanguageServerPackage,
-} from "./languageServerPackage";
-import type { LocalPluginFolderRegistry } from "./localPluginFolderRegistry";
 import type { ResolvedExtensionPackage } from "./packageInspector";
 
-interface ExtensionPackageResolverOptions {
-  readonly localFolderRegistry?: Pick<LocalPluginFolderRegistry, "get">;
-  readonly userAddedRegistry?: Pick<LocalPluginFolderRegistry, "get">;
+export type PluginPackageInput = AgentPluginPackageInput;
+
+export interface ExtensionPackageResolverOptions {
+  readonly localFolders?: ReadonlyMap<string, PluginPackageInput>;
+  /** Resolves registered local folders for internal host-managed packages. */
+  readonly localFolderRegistry?: {
+    get(sourceRef: string): { readonly packageInput: PluginPackageInput } | undefined;
+  };
+  /** Resolves the packages the host wrote for MCP servers a person added by hand or from Connectors. */
+  readonly userAddedRegistry?: {
+    get(sourceRef: string): { readonly packageInput: PluginPackageInput } | undefined;
+  };
 }
 
-/** Resolve only folders registered on this host, with the source kind they were granted. */
 export class ExtensionPackageResolver implements ExtensionPackageResolverPort {
-  readonly #options: ExtensionPackageResolverOptions;
+  readonly #localFolders: ReadonlyMap<string, PluginPackageInput>;
+  readonly #localFolderRegistry:
+    | { get(sourceRef: string): { readonly packageInput: PluginPackageInput } | undefined }
+    | undefined;
+  readonly #userAddedRegistry: ExtensionPackageResolverOptions["userAddedRegistry"];
 
-  constructor(options: ExtensionPackageResolverOptions) {
-    this.#options = options;
+  constructor(options: ExtensionPackageResolverOptions = {}) {
+    this.#localFolders = options.localFolders ?? new Map();
+    this.#localFolderRegistry = options.localFolderRegistry;
+    this.#userAddedRegistry = options.userAddedRegistry;
   }
 
   async resolve(
     command: Extract<ExtensionCommand, { readonly kind: "inspect-package" }>,
+    _signal?: AbortSignal,
   ): Promise<ResolvedExtensionPackage> {
-    const { source, expectedDigest } = command;
-    if (source.kind !== "local-folder" && source.kind !== "user-added") {
-      throw new Error("Package source is unsupported.");
-    }
-    const registry =
-      source.kind === "user-added"
-        ? this.#options.userAddedRegistry
-        : this.#options.localFolderRegistry;
-    const input = registry?.get(source.sourceRef)?.packageInput;
-    if (
-      input === undefined ||
-      input.source.kind !== source.kind ||
-      input.source.sourceRef !== source.sourceRef
-    ) {
-      throw new Error("Package folder is unavailable.");
-    }
-    const checked = { ...input, expectedDigest: expectedDigest ?? input.expectedDigest };
-    if (source.kind === "user-added" && !("layout" in checked)) {
-      return normalizeAgentPluginPackage(checked);
-    }
-    if (source.kind !== "local-folder" || !("layout" in checked)) {
-      throw new Error("Package layout is unsupported.");
-    }
-    if (checked.layout === "debug-adapter-package") {
-      const reading = readDebugAdapterPackage(checked);
-      if (reading.status === "refused") throw new DebugAdapterPackageRefusedError(reading.reason);
-      return reading.resolved;
-    }
-    const reading = readLanguageServerPackage(checked);
-    if (reading.status === "refused") throw new LanguageServerPackageRefusedError(reading.reason);
-    return reading.resolved;
+    const input = this.#resolveInput(command.source);
+    return normalizeAgentPluginPackage({
+      ...input,
+      expectedDigest: command.expectedDigest ?? input.expectedDigest,
+    });
   }
+
+  searchCatalog(): {
+    readonly entries: ReadonlyArray<ExtensionCatalogEntry>;
+    readonly nextCursor?: string;
+  } {
+    return { entries: [] };
+  }
+
+  #resolveInput(source: ExtensionSource): PluginPackageInput {
+    if (source.kind === "local-folder") {
+      const input =
+        this.#localFolders.get(source.sourceRef) ??
+        this.#localFolderRegistry?.get(source.sourceRef)?.packageInput;
+      if (input === undefined || !sameSource(input.source, source)) {
+        throw new Error("Local plugin folder is unavailable.");
+      }
+      return input;
+    }
+    if (source.kind === "user-added") {
+      const input = this.#userAddedRegistry?.get(source.sourceRef)?.packageInput;
+      if (input === undefined || !sameSource(input.source, source)) {
+        throw new Error("The added server's package is unavailable.");
+      }
+      return input;
+    }
+    throw new Error("Plugin source is unsupported.");
+  }
+}
+
+function sameSource(left: ExtensionSource, right: ExtensionSource): boolean {
+  if (left.kind !== right.kind) return false;
+  if (left.kind === "catalog" && right.kind === "catalog") {
+    return left.catalogId === right.catalogId && left.entryId === right.entryId;
+  }
+  return "sourceRef" in left && "sourceRef" in right && left.sourceRef === right.sourceRef;
 }

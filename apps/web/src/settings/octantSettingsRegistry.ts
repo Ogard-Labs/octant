@@ -93,6 +93,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "octant nightly own test folder trash",
         },
         {
+          id: settingId("feature-board"),
+          label: "Thread board",
+          scope: "host",
+          keywords: "thread board kanban work code workspace built-in feature toggle",
+        },
+        {
+          id: settingId("feature-zen"),
+          label: "Zen workspace",
+          scope: "host",
+          keywords: "zen workspace focus desk mode built-in feature toggle",
+        },
+        {
           id: settingId("user-profile"),
           label: "Your profile",
           scope: "app",
@@ -1546,6 +1558,20 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "language services language server typescript javascript type errors diagnostics problems go to definition lsp editor bundled",
         },
         {
+          id: settingId("code-toolchains-language-servers"),
+          label: "Language servers",
+          scope: "host",
+          keywords:
+            "language server lsp pyright python rust-analyzer rust gopls go sourcekit-lsp swift custom binary path toolchain",
+        },
+        {
+          id: settingId("code-toolchains-debug-adapters"),
+          label: "Debug adapters",
+          scope: "host",
+          keywords:
+            "debug adapter debugger dap debugpy python js-debug node dlv delve go lldb-dap codelldb breakpoints attach custom binary path toolchain",
+        },
+        {
           id: settingId("code-editor-executable"),
           label: "External editor",
           scope: "app",
@@ -1590,10 +1616,31 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.skills,
+      ...octantSettingsNavigation.connectors,
       keywords:
-        "skills extensions connectors installed plugin package trust enable component desired effective provenance compatibility quarantine draining broken unavailable interrupted waiting offline failure mcp skill",
+        "mcp connectors servers curated catalog oauth sign-in cloud documents google drive onedrive outlook paper linear slack github discovered local tools claude codex offer in every new thread project pins package downloads",
       settings: [
+        {
+          id: settingId("connectors-catalog"),
+          label: "Curated connectors",
+          scope: "host",
+          keywords:
+            "connectors catalog curated linear slack github google drive onedrive outlook paper oauth sign-in offer in every new thread marketplace",
+        },
+        {
+          id: settingId("mcp-servers"),
+          label: "MCP servers",
+          scope: "host",
+          keywords:
+            "mcp servers stdio streamable http sse add server connection health reconnect project pins trust enable",
+        },
+        {
+          id: settingId("discovered-mcp-servers"),
+          label: "Found on this computer",
+          scope: "host",
+          keywords:
+            "discovered mcp servers found on this computer claude code codex opencode cursor copilot gemini import copy",
+        },
         {
           id: settingId("cloud-documents"),
           label: "Cloud documents",
@@ -1609,6 +1656,32 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "package downloads providers connectors npm github registry check install privacy off",
         },
         {
+          id: settingId("provider-tooling-account"),
+          label: "Claude and Codex account",
+          scope: "host",
+          keywords: "claude codex account add own folder run as itself",
+        },
+        {
+          id: settingId("provider-tooling-configured"),
+          label: "Tools already added to Claude and Codex",
+          scope: "host",
+          keywords: "claude codex configured list remove",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.skills,
+      keywords:
+        "skills skill.md instructions project personal folders claude codex review trust enable collision",
+      settings: [
+        {
+          id: settingId("skills-discovered"),
+          label: "Discovered skills",
+          scope: "host",
+          keywords:
+            "skills skill.md discovered project personal bundled review trust enable collision",
+        },
+        {
           id: settingId("skill-folder-claude"),
           label: "Claude Code skills",
           scope: "host",
@@ -1621,18 +1694,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "skill folders codex home skills provider index",
         },
         {
-          id: settingId("provider-tooling-account"),
-          label: "Claude and Codex account",
-          scope: "host",
-          keywords: "claude codex account add own folder run as itself",
-        },
-        {
-          id: settingId("provider-tooling-configured"),
-          label: "Tools already added to Claude and Codex",
-          scope: "host",
-          keywords: "claude codex configured list remove",
-        },
-        {
           id: settingId("skill-folders-added"),
           label: "Added skill folders",
           scope: "host",
@@ -1643,8 +1704,40 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.integrations,
       keywords:
-        "integrations connections accounts services issues trackers web search backends data policy zdr eu searxng staan mojeek linkup brave exa api key fallback provider search",
+        "integrations connections accounts services issues trackers github gitlab linear web search backends data policy zdr eu searxng staan mojeek linkup brave exa api key fallback provider search",
       settings: [
+        {
+          id: settingId("feature-github"),
+          label: "GitHub",
+          scope: "host",
+          keywords:
+            "github integration built-in feature enable disable toggle repositories issues pull requests",
+        },
+        {
+          id: settingId("feature-gitlab"),
+          label: "GitLab",
+          scope: "host",
+          keywords:
+            "gitlab integration built-in feature enable disable toggle repositories merge requests",
+        },
+        {
+          id: settingId("feature-git-branch-delivery"),
+          label: "Git branch delivery",
+          scope: "host",
+          keywords: "git branch delivery ship target push branch remote built-in feature toggle",
+        },
+        {
+          id: settingId("feature-pr-reviewer"),
+          label: "Second-model pull-request reviewer",
+          scope: "host",
+          keywords: "pull request reviewer second model review built-in feature toggle",
+        },
+        {
+          id: settingId("feature-pr-guide"),
+          label: "Pull-request review guide",
+          scope: "host",
+          keywords: "pull request review guide writer built-in feature toggle",
+        },
         {
           id: settingId("web-search-policy"),
           label: "Web search data policy",
@@ -3041,6 +3134,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Cloud machine provisioning",
           scope: "host",
           keywords: "experimental boat.dev new cloud machine create provisioning server project",
+        },
+        {
+          id: settingId("feature-boat-cloud-machine"),
+          label: "Boat.dev cloud machines",
+          scope: "host",
+          keywords: "boat.dev cloud machines server project wake built-in feature toggle",
         },
         {
           id: settingId("hub-public-entrance"),

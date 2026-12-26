@@ -40,7 +40,7 @@ import {
   canvasLookDesignSystem,
   defaultWorkspaceFrameTheme,
 } from "@octant/domain";
-import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
+import type { CanvasExportTarget } from "@octant/plugin-host/ports/canvas-export";
 import * as powerPointImport from "@octant/domain/canvas-powerpoint-import";
 import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
 import type { ExtensionEffectiveState } from "@octant/contracts/extensions";

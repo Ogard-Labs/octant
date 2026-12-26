@@ -96,12 +96,19 @@ export function useCommandExtensions(
               .filter(
                 (record) => record.skill.available && record.effectiveState.kind === "effective",
               )
-              .map((record) => ({
-                skillId: String(record.skill.qualifiedId),
-                displayName: record.displayName,
-                ...(record.scope === undefined ? {} : { scope: record.scope }),
-                ...(record.projectScope === undefined ? {} : { projectScope: record.projectScope }),
-              })),
+              .map((record) => {
+                const sourceLabel = commandSkillSourceLabel(record.source);
+                return {
+                  skillId: String(record.skill.qualifiedId),
+                  displayName: record.displayName,
+                  skillName: record.skill.name,
+                  ...(sourceLabel === undefined ? {} : { sourceLabel }),
+                  ...(record.scope === undefined ? {} : { scope: record.scope }),
+                  ...(record.projectScope === undefined
+                    ? {}
+                    : { projectScope: record.projectScope }),
+                };
+              }),
           ),
         );
         setPluginServers((current) =>
@@ -168,11 +175,32 @@ export function useCommandExtensions(
             mode === undefined ||
             skillReachesAudience(skill, { mode, projectId, threadRef: threadId }),
         )
-        .map(({ skillId, displayName }) => ({ skillId, displayName })),
+        .map(({ skillId, displayName, skillName, sourceLabel }) => ({
+          skillId,
+          displayName,
+          ...(skillName === undefined ? {} : { skillName }),
+          ...(sourceLabel === undefined ? {} : { sourceLabel }),
+        })),
     [offered, mode, projectId, threadId],
   );
 
   return { skills, pluginServers };
+}
+
+/** Plain-language origin shown beside each Octant skill in the composer and palette. */
+function commandSkillSourceLabel(
+  source: StandaloneSkillRecord["source"] | undefined,
+): string | undefined {
+  if (source === undefined) return undefined;
+  if (source.kind === "bundled") return "Bundled skill";
+  if (source.kind !== "agents-skills-directory") return undefined;
+  const sourceRef = String(source.sourceRef);
+  if (sourceRef === "user-global") return "Personal skill";
+  if (sourceRef.startsWith("project:")) return "Project skill";
+  if (sourceRef === "provider:claude") return "Claude Code folder · Octant skill";
+  if (sourceRef === "provider:codex") return "Codex folder · Octant skill";
+  if (sourceRef.startsWith("folder:")) return "Skill folder";
+  return undefined;
 }
 
 /** Keep the previous array when the host reports the same skills in the same scopes. */
@@ -185,6 +213,8 @@ function sameSkills(
     (skill, index) =>
       skill.skillId === next[index]?.skillId &&
       skill.displayName === next[index]?.displayName &&
+      skill.skillName === next[index]?.skillName &&
+      skill.sourceLabel === next[index]?.sourceLabel &&
       scopeKey(skill) === scopeKey(next[index]),
   )
     ? current

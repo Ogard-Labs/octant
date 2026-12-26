@@ -260,6 +260,10 @@ import { AppUpdateSettings } from "../settings/AppUpdateSettings";
 import { DataFolderSettings } from "../settings/DataFolderSettings";
 import { BackgroundHostSettings } from "../settings/BackgroundHostSettings";
 import {
+  BuiltInIntegrationsSection,
+  BuiltInWorkspacesSection,
+} from "../settings/BuiltInFeatureSwitches";
+import {
   PackageDownloadDisclosure,
   PackageDownloadSettings,
 } from "../settings/PackageDownloadSettings";
@@ -492,7 +496,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   compaction: "How a long thread's history is summarized to make room.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   editor: "Where files open, how changes are drawn, and what terminals keep.",
-  skills: "Review skills, then trust and enable only what you want.",
+  connectors: "Connect services and MCP servers, and choose which tools agents can use.",
+  skills: "Discover, review, and enable SKILL.md folders from your Projects and computer.",
   integrations: "The services Octant connects to on this computer.",
   browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
   permissions: "What you have allowed, files agents may not touch, and places they may reach.",
@@ -1292,6 +1297,10 @@ function ActiveSectionContent({
     case "linear":
       return (
         <div className="settings-section-stack" id="settings-integrations">
+          <BuiltInIntegrationsSection
+            client={props.extensionClient}
+            focusedSetting={focusedSetting}
+          />
           {integrationEntryPoints.map((entryPoint) => (
             <PluginSettingsSection
               entryPoint={entryPoint}
@@ -1391,6 +1400,7 @@ function ActiveSectionContent({
               focusedSetting={focusedSetting}
               onUpdate={props.codeController.updateSettings}
               part="editor"
+              readCodeToolchains={props.codeController.readCodeToolchains}
               settings={props.codeController.bootstrap.settings}
             />
           )}
@@ -1895,6 +1905,7 @@ function ActiveSectionContent({
       return (
         <div className="settings-section-stack" id="settings-experimental">
           <ExperimentalSettings
+            extensionClient={props.extensionClient}
             settings={props.settings}
             focusedSetting={focusedSetting}
             onOpenWorkflowHistory={props.onOpenWorkflowHistory}
@@ -2180,16 +2191,18 @@ function ActiveSectionContent({
           )}
         </div>
       );
-    case "skills":
+    case "connectors":
       // Package downloads is this host's own switch, so it stays reachable
       // while the extension catalog is loading or unavailable.
       return (
-        <SkillsSection
+        <ConnectorsSection
           focusedSetting={focusedSetting}
           onApplyDeepLink={onApplyDeepLink}
           props={props}
         />
       );
+    case "skills":
+      return <SkillsSection focusedSetting={focusedSetting} props={props} />;
     default:
       return null;
   }
@@ -2763,6 +2776,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           </SettingRow>
         </div>
       </SettingsSection>
+      <BuiltInWorkspacesSection client={props.extensionClient} focusedSetting={focusedSetting} />
     </section>
   );
 }
@@ -2810,38 +2824,25 @@ function NotificationsSection({
   );
 }
 
-/**
- * Skills & Extensions with its skill folders and package download switch. The count
- * of saved skill-folder changes tells the extension list to discover again once
- * the host holds the new folders, not while the save is still in flight.
- */
-function SkillsSection({
+/** Settings › MCP & Connectors: curated connectors, MCP servers, package downloads, and Claude/Codex own tools. */
+function ConnectorsSection({
   focusedSetting,
   onApplyDeepLink,
   props,
 }: SectionProps & { readonly onApplyDeepLink: (link: SettingsDeepLink) => void }) {
-  const [skillFolderSaves, setSkillFolderSaves] = useState(0);
-  const [skillRoots, setSkillRoots] = useState<ReadonlyArray<SkillRootStatus>>([]);
   const otherComputers = useHostFederationStack()?.transports;
-  const sources = (
-    <SkillSourcesSection
-      focusedSetting={focusedSetting}
-      onFoldersSaved={() => setSkillFolderSaves((count) => count + 1)}
-      props={props}
-      skillRoots={skillRoots}
-    />
-  );
   return (
-    <div className="settings-section-stack" id="settings-skills">
+    <div className="settings-section-stack" id="settings-connectors">
       {props.extensionClient === undefined ? (
-        sources
+        <SettingsSection title="MCP & Connectors">
+          <SettingsEmptyRow>MCP &amp; Connectors are managed on this computer.</SettingsEmptyRow>
+        </SettingsSection>
       ) : (
         <ExtensionsSettingsView
           client={props.extensionClient}
-          onSkillRootsChanged={setSkillRoots}
-          sources={sources}
-          sourcesLinked={
-            focusedSetting !== undefined && SKILL_SOURCE_SETTINGS.has(String(focusedSetting))
+          {...(focusedSetting === undefined ? {} : { focusedSetting: String(focusedSetting) })}
+          onOpenToolApprovals={() =>
+            onApplyDeepLink({ section: "permissions", setting: settingId("tool-approvals") })
           }
           {...(props.cloudDocumentSetupClient === undefined ||
           props.hostBridge?.openBrowserExternal === undefined
@@ -2857,8 +2858,8 @@ function SkillsSection({
                 ),
               })}
           {...(otherComputers === undefined ? {} : { otherComputers })}
-          skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}
           showHeading={false}
+          surface="connectors"
           {...(props.providerToolingClient === undefined || props.providerController === undefined
             ? {}
             : {
@@ -2887,31 +2888,68 @@ function SkillsSection({
                   />
                 ),
               })}
-          {...(props.pickLocalPluginFolder === undefined
-            ? {}
-            : { pickLocalPluginFolder: props.pickLocalPluginFolder })}
+        />
+      )}
+      <SettingsSection title="Downloads">
+        <div className="setgroup">
+          <SettingRow
+            description="Allow provider version checks and downloads for providers and Connectors."
+            focused={focusedSetting === settingId("marketplace-fetches")}
+            label="Package downloads"
+            scope="host"
+            settingId="marketplace-fetches"
+          >
+            <PackageDownloadSettings
+              enabled={props.settings.marketplaceFetchesEnabled}
+              onEnabledChange={(enabled) =>
+                props.onSettingsChange({ marketplaceFetchesEnabled: enabled })
+              }
+            />
+          </SettingRow>
+          <PackageDownloadDisclosure />
+        </div>
+      </SettingsSection>
+    </div>
+  );
+}
+
+/**
+ * Settings › Skills: discovered SKILL.md files and skill folder sources. The
+ * count of saved skill-folder changes tells discovery to re-index once the host
+ * holds the new folders.
+ */
+function SkillsSection({ focusedSetting, props }: SectionProps) {
+  const [skillFolderSaves, setSkillFolderSaves] = useState(0);
+  const [skillRoots, setSkillRoots] = useState<ReadonlyArray<SkillRootStatus>>([]);
+  const sources = (
+    <SkillSourcesSection
+      focusedSetting={focusedSetting}
+      onFoldersSaved={() => setSkillFolderSaves((count) => count + 1)}
+      props={props}
+      skillRoots={skillRoots}
+    />
+  );
+  return (
+    <div className="settings-section-stack" id="settings-skills">
+      {props.extensionClient === undefined ? (
+        sources
+      ) : (
+        <ExtensionsSettingsView
+          client={props.extensionClient}
+          {...(focusedSetting === undefined ? {} : { focusedSetting: String(focusedSetting) })}
+          onSkillRootsChanged={setSkillRoots}
+          showHeading={false}
+          skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}
+          sources={sources}
+          surface="skills"
         />
       )}
     </div>
   );
 }
 
-/** The rows of Sources, so a link to one opens the view that draws it. */
-const SKILL_SOURCE_SETTINGS: ReadonlySet<string> = new Set([
-  "marketplace-fetches",
-  "skill-folder-claude",
-  "skill-folder-codex",
-  "skill-folders-added",
-]);
-
-/**
- * Where skills and extensions come from: whether search may reach outside
- * registries, the key providers' own skill folders and folders the person
- * adds. Listing a folder indexes its skills only; the activation ladder still
- * applies.
- */
+/** Skill folders beyond a Project's `.agents/skills` and `~/.agents/skills`. */
 function SkillSourcesSection({
-  focusedSetting,
   onFoldersSaved,
   props,
   skillRoots,
@@ -2921,7 +2959,7 @@ function SkillSourcesSection({
 }) {
   return (
     <SettingsSection
-      title="Sources"
+      title="Skill folders"
       actions={
         props.extensionClient === undefined ? undefined : (
           <OctantButton
@@ -2935,23 +2973,6 @@ function SkillSourcesSection({
         )
       }
     >
-      <div className="setgroup">
-        <SettingRow
-          description="Allow provider version checks and downloads for providers and Connectors."
-          focused={focusedSetting === settingId("marketplace-fetches")}
-          label="Package downloads"
-          scope="host"
-          settingId="marketplace-fetches"
-        >
-          <PackageDownloadSettings
-            enabled={props.settings.marketplaceFetchesEnabled}
-            onEnabledChange={(enabled) =>
-              props.onSettingsChange({ marketplaceFetchesEnabled: enabled })
-            }
-          />
-        </SettingRow>
-        <PackageDownloadDisclosure />
-      </div>
       <SkillFolderSettingsPanel
         {...(props.pickSkillFolder === undefined ? {} : { pickFolder: props.pickSkillFolder })}
         statuses={skillRoots}

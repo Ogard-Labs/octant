@@ -15,8 +15,8 @@ import { decodeComputerControlCommand } from "@octant/contracts/computer-use-plu
 import {
   DESKTOP_CREDENTIAL_REJECTED,
   type DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
-import { runDesktopProviderConformance } from "@octant/plugin-api/desktop-provider-conformance";
+} from "@octant/plugin-host/ports/desktop-provider";
+import { runDesktopProviderConformance } from "@octant/plugin-host/ports/desktop-provider-conformance";
 import { createDesktopHttpsPort } from "../../computerUse/desktopHttpsPort";
 import { createDesktopLeaseService } from "../../computerUse/desktopLeaseService";
 import { Journal } from "../../persistence/journal";
@@ -328,7 +328,7 @@ describe("Boat.dev desktop provider", () => {
           specifier.startsWith("./") ||
           specifier === "@octant/contracts" ||
           specifier.startsWith("@octant/contracts/") ||
-          specifier === "@octant/plugin-api/desktop-provider";
+          specifier === "@octant/plugin-host/ports/desktop-provider";
         expect(allowed, `${file} imports ${specifier}`).toBe(true);
       }
       expect(source, `${file} reaches the network itself`).not.toMatch(/\bfetch\s*\(/);

@@ -2,7 +2,7 @@ import {
   MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_FAILURES,
   type PullRequestBabysitStatus,
 } from "@octant/contracts";
-import type { ForgeObservation } from "@octant/plugin-api/forge";
+import type { ForgeObservation } from "@octant/plugin-host/ports/forge";
 import type {
   ForgeAutoFixFailureDetail,
   ForgePullRequestActivity,

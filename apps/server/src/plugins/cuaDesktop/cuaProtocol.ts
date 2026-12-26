@@ -26,7 +26,7 @@ import {
   ProtobufWriter,
   readProtobuf,
   type ProtobufField,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 
 type Fields = ReadonlyArray<ProtobufField>;
 

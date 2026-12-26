@@ -22,53 +22,58 @@ async function folder(files: Readonly<Record<string, string>>): Promise<string> 
   return root;
 }
 
-describe("local Code packages", () => {
-  it.each([
-    ".codex-plugin/plugin.json",
-    ".claude-plugin/plugin.json",
-    ".mcp.json",
-    "plugin.json",
-    "skills/example/SKILL.md",
-    "octant-provider-driver.json",
-    "octant-media-tool.json",
-    "octant-cloud-machine.json",
-    "octant-canvas-export.json",
-  ])("rejects %s as a local package", async (file) => {
-    const root = await folder({ [file]: "{}" });
-    await expect(loadPluginDirectory(root)).rejects.toThrow(/language server or debug adapter/i);
-  });
+function text(entries: ReadonlyArray<{ path: string; content?: Uint8Array }>, path: string) {
+  const entry = entries.find((candidate) => candidate.path === path);
+  return entry?.content === undefined ? undefined : new TextDecoder().decode(entry.content);
+}
 
-  it("rejects a folder containing both Code package documents", async () => {
+describe("loading a package folder", () => {
+  it("passes an internal Agent Plugins package through untouched", async () => {
     const root = await folder({
-      "octant-language-server.json": "{}",
-      "octant-debug-adapter.json": "{}",
+      "plugin.json": JSON.stringify({
+        $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        name: "tools",
+      }),
     });
-    await expect(loadPluginDirectory(root)).rejects.toThrow(/one package document/i);
+    const loaded = await loadPluginDirectory(root);
+    expect(loaded.format).toBe("agent-plugins");
+    expect(loaded.entries.map((entry) => entry.path)).toEqual(["plugin.json"]);
   });
 
-  it.each(["language-server", "debug-adapter"])(
-    "refuses a %s folder that also holds a retired package document",
-    async (kind) => {
-      for (const retired of ["provider-driver", "media-tool", "cloud-machine", "canvas-export"]) {
-        const root = await folder({
-          [`octant-${kind}.json`]: "{}",
-          [`octant-${retired}.json`]: "unused",
-        });
-        await expect(loadPluginDirectory(root)).rejects.toThrow(/one package document/i);
-      }
-    },
-  );
+  it("ignores .git directories when loading a package folder", async () => {
+    const root = await folder({
+      "plugin.json": JSON.stringify({
+        $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        name: "cloned",
+        version: "1.0.0",
+      }),
+      "skills/greet/SKILL.md": "---\nname: greet\ndescription: Greets\n---\nSay hi.",
+      ".git/HEAD": "ref: refs/heads/main",
+      ".git/objects/pack/pack-1.pack": "x".repeat(4_096),
+    });
+    const loaded = await loadPluginDirectory(root, { maximumFileBytes: 1_024 });
+    expect(loaded.entries.some((entry) => entry.path.startsWith(".git"))).toBe(false);
+    expect(text(loaded.entries, "skills/greet/SKILL.md")).toContain("Say hi.");
+  });
 
-  it.each(["language-server", "debug-adapter"])(
-    "loads only the %s document and ignores git history",
-    async (kind) => {
-      const root = await folder({
-        [`octant-${kind}.json`]: "{}",
-        ".git/large": "a".repeat(2048),
-      });
-      const loaded = await loadPluginDirectory(root, { maximumFileBytes: 1024 });
-      expect(loaded.format).toBe(`${kind}-package`);
-      expect(loaded.entries.map((entry) => entry.path)).toEqual([`octant-${kind}.json`]);
-    },
-  );
+  it.each([
+    ["plain folder", { "README.md": "nothing here" }],
+    [
+      "Claude Code plugin folder",
+      { ".claude-plugin/plugin.json": JSON.stringify({ name: "deploy", version: "1.0.0" }) },
+    ],
+    [
+      "Codex plugin folder",
+      { ".codex-plugin/plugin.json": JSON.stringify({ name: "github", version: "1.0.0" }) },
+    ],
+    ["outside provider driver folder", { "octant-provider-driver.json": "{}" }],
+    ["language server package folder", { "octant-language-server.json": "{}" }],
+    ["debug adapter package folder", { "octant-debug-adapter.json": "{}" }],
+    ["media tool package folder", { "octant-media-tool.json": "{}" }],
+    ["Canvas export package folder", { "octant-canvas-export.json": "{}" }],
+    ["cloud machine package folder", { "octant-cloud-machine.json": "{}" }],
+  ])("refuses a retired or unsupported layout (%s)", async (_label, files) => {
+    const root = await folder(files);
+    await expect(loadPluginDirectory(root)).rejects.toThrow(/supported package document/);
+  });
 });

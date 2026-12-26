@@ -1,4 +1,4 @@
-import type { IntegrationHostPort } from "@octant/plugin-api/integration";
+import type { IntegrationHostPort } from "@octant/plugin-host/ports/integration";
 import type { IntegrationExecutionResult } from "@octant/contracts/integration";
 import { isRecord, linearGraphql, readName } from "./linearGraphql";
 

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  decodePullRequestReviewerId,
-  type PullRequestReviewer,
-} from "@octant/plugin-api/pull-request-reviewer";
+import { decodePullRequestReviewerId, type PullRequestReviewer } from "./ports/pullRequestReviewer";
 import { offerPullRequestReviewer, offeredPullRequestReviewers } from "./pullRequestReviewers";
 
 const unused = async (): Promise<never> => {

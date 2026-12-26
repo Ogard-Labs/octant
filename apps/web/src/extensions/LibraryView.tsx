@@ -11,7 +11,7 @@ import type {
   DiscoveredAgentToolingListing,
   ExtensionCommandFailure,
 } from "@octant/contracts/extension-rpc";
-import { BookOpen, Check, Puzzle, Search, HostTower, X } from "../ui/icons";
+import { Check, Search, HostTower, X } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -67,11 +67,11 @@ const ConnectorOnOtherComputers = lazy(() =>
   })),
 );
 
-const KINDS: ReadonlyArray<LibraryKind> = ["connector", "plugin", "skill", "mcp-server"];
+const KINDS: ReadonlyArray<LibraryKind> = ["connector", "mcp-server"];
 const STATE_FILTERS = [
   { value: "all", label: "Any state" },
-  { value: "installed", label: "Installed" },
-  { value: "available", label: "Not installed" },
+  { value: "installed", label: "Connected" },
+  { value: "available", label: "Not connected" },
   { value: "attention", label: "Needs a decision" },
 ] as const;
 
@@ -96,7 +96,7 @@ const AUTHORITY_DOTS: Readonly<Record<AuthorityLevel, number>> = {
 
 const HANDOFF_ACTION: Readonly<Record<LibraryHandoff, string>> = {
   connectors: "Connect…",
-  installed: "Open in Installed",
+  installed: "Manage server",
 };
 
 export interface LibraryViewProps {
@@ -104,9 +104,9 @@ export interface LibraryViewProps {
   readonly initialDetailId?: string;
   readonly onCloseDetail?: () => void;
   readonly onRemoveOldConnection?: (item: LibraryItem) => Promise<boolean>;
-  /** Set while the installed set has not been read yet. */
+  /** Set while the connected set has not been read yet. */
   readonly loading?: boolean;
-  /** The local scan of Claude Code and Codex failed or has not answered. */
+  /** The local scan of other agent tools failed or has not answered. */
   readonly scanFailed?: boolean;
   readonly disabled: boolean;
   readonly busyExtensionId?: string | undefined;
@@ -115,10 +115,10 @@ export interface LibraryViewProps {
   readonly onOpenAccountTools?: () => void;
   readonly onTrust: (item: LibraryItem, trusted: boolean) => void;
   readonly onPluginDesired: (item: LibraryItem, desired: boolean) => void;
-  /** Connects a catalog connector from the Library; without it a connector can only be opened. */
+  /** Connects a catalog connector from the list; without it a connector can only be opened. */
   readonly connectClient?: Pick<ExtensionClient, "addUserMcpServer" | "mcpServerSignIn"> &
     Partial<Pick<ExtensionClient, "reconnectMcpServer" | "connectorAccess">>;
-  /** Whether this host keeps keys and runs sign-ins: the Octant window on it. */
+  /** Whether this computer keeps keys and runs sign-ins: the Octant window on it. */
   readonly localHost?: boolean;
   /**
    * The sessions this window holds to the person's other computers. A catalog
@@ -351,211 +351,210 @@ export function LibraryView(props: LibraryViewProps) {
   };
 
   return (
-    <SettingsSection
-      className="extensions-settings__section library-section"
-      description="Connectors, plugins, skills and MCP servers in one place. Nothing here is fetched to show it."
-      title="Library"
-    >
-      <div className="library">
-        {/* One toolbar: the search field, then every filter as a select at
-            its end. The kind was a second segmented control under the
-            search, and a filter is never a segmented control. */}
-        <div className="library__toolbar">
-          <div className="library__search">
-            <Search aria-hidden="true" className="icon" size={16} />
-            <OctantInput
-              aria-label="Search the library"
-              className="library__search-input"
-              id={`${ids}-search`}
-              onChange={(event) => {
-                const query = event.currentTarget.value;
-                if (display.enabled) setMaskedQuery(query);
-                else setFilter((current) => ({ ...current, query }));
-              }}
-              placeholder="Search the library"
-              type="search"
-              value={filter.query}
-            />
-          </div>
-          <div className="library__selects">
-            <OctantSelectField
-              aria-label="Kind"
-              className="library__select"
-              onValueChange={(value) => {
-                const kind =
-                  value === "all" ? "all" : KINDS.find((candidate) => candidate === value);
-                if (kind !== undefined) setFilter((current) => ({ ...current, kind }));
-              }}
-              options={[
-                { id: "all", label: `Any kind (${props.items.length})` },
-                ...KINDS.map((kind) => ({
-                  id: kind,
-                  label: `${LIBRARY_KIND_LABEL[kind]} (${counts[kind]})`,
-                })),
-              ]}
-              value={filter.kind}
-            />
-            <OctantSelectField
-              aria-label="State"
-              className="library__select"
-              onValueChange={(value) => {
-                const state = value as LibraryFilter["state"];
-                setFilter((current) => ({ ...current, state }));
-              }}
-              options={STATE_FILTERS.map((option) => ({ id: option.value, label: option.label }))}
-              value={filter.state}
-            />
-            {providers.length > 0 ? (
-              <OctantSelectField
-                aria-label="Provider"
-                className="library__select"
-                onValueChange={(provider) => setFilter((current) => ({ ...current, provider }))}
-                options={[
-                  { id: ALL_PROVIDERS, label: "Any provider" },
-                  ...providers.map((provider) => ({ id: provider, label: provider })),
-                ]}
-                value={filter.provider}
+    <div data-setting-id="connectors-catalog">
+      <SettingsSection
+        className="extensions-settings__section library-section"
+        description="Connect services and MCP servers. Nothing here contacts a service until you connect it."
+        title="Curated connectors"
+      >
+        <div className="library">
+          <div className="library__toolbar">
+            <div className="library__search">
+              <Search aria-hidden="true" className="icon" size={16} />
+              <OctantInput
+                aria-label="Search connectors and MCP servers"
+                className="library__search-input"
+                id={`${ids}-search`}
+                onChange={(event) => {
+                  const query = event.currentTarget.value;
+                  if (display.enabled) setMaskedQuery(query);
+                  else setFilter((current) => ({ ...current, query }));
+                }}
+                placeholder="Search connectors and MCP servers"
+                type="search"
+                value={filter.query}
               />
-            ) : null}
+            </div>
+            <div className="library__selects">
+              <OctantSelectField
+                aria-label="Kind"
+                className="library__select"
+                onValueChange={(value) => {
+                  const kind =
+                    value === "all" ? "all" : KINDS.find((candidate) => candidate === value);
+                  if (kind !== undefined) setFilter((current) => ({ ...current, kind }));
+                }}
+                options={[
+                  { id: "all", label: `Any kind (${props.items.length})` },
+                  ...KINDS.map((kind) => ({
+                    id: kind,
+                    label: `${LIBRARY_KIND_LABEL[kind]} (${counts[kind]})`,
+                  })),
+                ]}
+                value={filter.kind}
+              />
+              <OctantSelectField
+                aria-label="State"
+                className="library__select"
+                onValueChange={(value) => {
+                  const state = value as LibraryFilter["state"];
+                  setFilter((current) => ({ ...current, state }));
+                }}
+                options={STATE_FILTERS.map((option) => ({ id: option.value, label: option.label }))}
+                value={filter.state}
+              />
+              {providers.length > 0 ? (
+                <OctantSelectField
+                  aria-label="Provider"
+                  className="library__select"
+                  onValueChange={(provider) => setFilter((current) => ({ ...current, provider }))}
+                  options={[
+                    { id: ALL_PROVIDERS, label: "Any provider" },
+                    ...providers.map((provider) => ({ id: provider, label: provider })),
+                  ]}
+                  value={filter.provider}
+                />
+              ) : null}
+            </div>
           </div>
-        </div>
-        {props.onOpenAccountTools === undefined ? null : (
-          <p className="library__note">
-            Want a tool inside Claude Code or Codex itself?{" "}
-            <OctantButton onClick={props.onOpenAccountTools} type="button" variant="link">
-              Add it to an account
-            </OctantButton>
-          </p>
-        )}
-        {props.scanFailed === true ? (
-          <p className="library__note" role="status">
-            Octant could not look for tools already set up in Claude Code and Codex on this
-            computer.
-          </p>
-        ) : null}
-        {failure === undefined || open !== undefined ? null : (
-          <OctantAlert tone="warning">{display.text(failure.message, "host")}</OctantAlert>
-        )}
-        {props.loading === true ? (
-          <ul aria-label="Loading the library" aria-busy="true" className="library__list">
-            {Array.from({ length: 6 }, (_, index) => (
-              <li className="library__row library__row--skeleton" key={index} />
-            ))}
-          </ul>
-        ) : shown.length === 0 ? (
-          // No match is the Settings empty line with its one way back, as every
-          // Settings list says it; a 480px card with an icon, a title, a
-          // sentence and an outlined button was a look of its own.
-          <div className="library__none">
-            <SettingsEmptyRow>
-              {filtering ? (
-                <>
-                  No tools match.{" "}
-                  <OctantButton
-                    onClick={() => {
-                      if (display.enabled) setMaskedQuery("");
-                      setFilter({
-                        query: display.enabled ? originalFilter.query : "",
-                        kind: "all",
-                        state: "all",
-                        provider: ALL_PROVIDERS,
-                      });
-                    }}
-                    type="button"
-                    variant="link"
+          {props.onOpenAccountTools === undefined ? null : (
+            <p className="library__note">
+              Want a tool inside Claude Code or Codex itself?{" "}
+              <OctantButton onClick={props.onOpenAccountTools} type="button" variant="link">
+                Add it to an account
+              </OctantButton>
+            </p>
+          )}
+          {props.scanFailed === true ? (
+            <p className="library__note" role="status">
+              Octant could not look for MCP servers already set up in other agent tools on this
+              computer.
+            </p>
+          ) : null}
+          {failure === undefined || open !== undefined ? null : (
+            <OctantAlert tone="warning">{display.text(failure.message, "host")}</OctantAlert>
+          )}
+          {props.loading === true ? (
+            <ul aria-label="Loading the library" aria-busy="true" className="library__list">
+              {Array.from({ length: 6 }, (_, index) => (
+                <li className="library__row library__row--skeleton" key={index} />
+              ))}
+            </ul>
+          ) : shown.length === 0 ? (
+            // No match is the Settings empty line with its one way back, as every
+            // Settings list says it; a 480px card with an icon, a title, a
+            // sentence and an outlined button was a look of its own.
+            <div className="library__none">
+              <SettingsEmptyRow>
+                {filtering ? (
+                  <>
+                    No tools match.{" "}
+                    <OctantButton
+                      onClick={() => {
+                        if (display.enabled) setMaskedQuery("");
+                        setFilter({
+                          query: display.enabled ? originalFilter.query : "",
+                          kind: "all",
+                          state: "all",
+                          provider: ALL_PROVIDERS,
+                        });
+                      }}
+                      type="button"
+                      variant="link"
+                    >
+                      {onlySearch ? "Clear search" : "Clear filters"}
+                    </OctantButton>
+                  </>
+                ) : (
+                  "Nothing here yet. Connectors you can add, and anything installed, will show here."
+                )}
+              </SettingsEmptyRow>
+            </div>
+          ) : (
+            <div className="library__groups">
+              {lead.length === 0 ? null : (
+                <section aria-label={FEATURED} className="library__group library__group--lead">
+                  <SettingsFold
+                    onOpenChange={(nextOpen) => setGroupOpen("featured", nextOpen)}
+                    open={groupOpenOverrides["featured"] ?? true}
+                    state={lead.length}
+                    title={FEATURED}
+                    titleAs="h3"
                   >
-                    {onlySearch ? "Clear search" : "Clear filters"}
-                  </OctantButton>
-                </>
-              ) : (
-                "Nothing here yet. Connectors you can add, and anything installed, will show here."
+                    <p className="library__note">Picked for everyday agent work.</p>
+                    {renderList("featured", lead, FEATURED)}
+                  </SettingsFold>
+                </section>
               )}
-            </SettingsEmptyRow>
-          </div>
-        ) : (
-          <div className="library__groups">
-            {lead.length === 0 ? null : (
-              <section aria-label={FEATURED} className="library__group library__group--lead">
-                <SettingsFold
-                  onOpenChange={(nextOpen) => setGroupOpen("featured", nextOpen)}
-                  open={groupOpenOverrides["featured"] ?? true}
-                  state={lead.length}
-                  title={FEATURED}
-                  titleAs="h3"
-                >
-                  <p className="library__note">Picked for everyday agent work.</p>
-                  {renderList("featured", lead, FEATURED)}
-                </SettingsFold>
-              </section>
-            )}
-            {groups.map((group) => (
-              <section aria-label={group.title} className="library__group" key={group.key}>
-                {/* Reference lists (the catalog's categories, what was found on
+              {groups.map((group) => (
+                <section aria-label={group.title} className="library__group" key={group.key}>
+                  {/* Reference lists (the catalog's categories, what was found on
                     this computer) stay closed until asked for; what a person has
                     installed, and any search or filter, is open. The count stays
                     on the closed line. */}
-                <SettingsFold
-                  onOpenChange={(nextOpen) => setGroupOpen(group.key, nextOpen)}
-                  open={groupOpenOverrides[group.key] ?? libraryGroupOpen(group.key, filtering)}
-                  state={group.items.length}
-                  title={group.title}
-                  titleAs="h3"
-                >
-                  {renderList(group.key, group.items, group.title)}
-                </SettingsFold>
-              </section>
-            ))}
-          </div>
-        )}
-      </div>
-      <OctantDialogPresence>
-        {open === undefined ? null : (
-          <LibraryDetail
-            busy={
-              props.busyExtensionId !== undefined &&
-              props.busyExtensionId === open.packageRef?.extensionId
-            }
-            canConnect={canConnect}
-            connecting={connectingId !== undefined}
-            connectClient={props.connectClient}
-            connectFailure={failure}
-            disabled={props.disabled}
-            fresh={open.connectorId === undefined ? undefined : fresh[open.connectorId]}
-            item={displayItem(open)}
-            localHost={props.localHost === true}
-            {...(props.otherComputers === undefined
-              ? {}
-              : { otherComputers: props.otherComputers })}
-            newThreadOffers={props.newThreadOffers}
-            key={open.connectorId ?? open.id}
-            options={options}
-            onSelectOption={(item) => {
-              setOpenId(item.id);
-              setFailure(undefined);
-              setFresh({});
-            }}
-            onConnectionChanged={() => props.onConnected?.()}
-            onRemoveOldConnection={async () => {
-              if (open.connectorId === undefined || props.onRemoveOldConnection === undefined)
-                return;
-              if (await props.onRemoveOldConnection(open)) {
-                setFresh({});
-                setOpenId(`connector:${open.connectorId}`);
+                  <SettingsFold
+                    onOpenChange={(nextOpen) => setGroupOpen(group.key, nextOpen)}
+                    open={groupOpenOverrides[group.key] ?? libraryGroupOpen(group.key, filtering)}
+                    state={group.items.length}
+                    title={group.title}
+                    titleAs="h3"
+                  >
+                    {renderList(group.key, group.items, group.title)}
+                  </SettingsFold>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+        <OctantDialogPresence>
+          {open === undefined ? null : (
+            <LibraryDetail
+              busy={
+                props.busyExtensionId !== undefined &&
+                props.busyExtensionId === open.packageRef?.extensionId
               }
-            }}
-            onClose={closeDetail}
-            onConnect={(secret) => connect(open, secret)}
-            onOpen={(target) => {
-              closeDetail();
-              props.onOpen(target, open);
-            }}
-            onPluginDesired={(desired) => props.onPluginDesired(open, desired)}
-            onTrust={(trusted) => props.onTrust(open, trusted)}
-            restoreFocus={opener}
-          />
-        )}
-      </OctantDialogPresence>
-    </SettingsSection>
+              canConnect={canConnect}
+              connecting={connectingId !== undefined}
+              connectClient={props.connectClient}
+              connectFailure={failure}
+              disabled={props.disabled}
+              fresh={open.connectorId === undefined ? undefined : fresh[open.connectorId]}
+              item={displayItem(open)}
+              localHost={props.localHost === true}
+              {...(props.otherComputers === undefined
+                ? {}
+                : { otherComputers: props.otherComputers })}
+              newThreadOffers={props.newThreadOffers}
+              key={open.connectorId ?? open.id}
+              options={options}
+              onSelectOption={(item) => {
+                setOpenId(item.id);
+                setFailure(undefined);
+                setFresh({});
+              }}
+              onConnectionChanged={() => props.onConnected?.()}
+              onRemoveOldConnection={async () => {
+                if (open.connectorId === undefined || props.onRemoveOldConnection === undefined)
+                  return;
+                if (await props.onRemoveOldConnection(open)) {
+                  setFresh({});
+                  setOpenId(`connector:${open.connectorId}`);
+                }
+              }}
+              onClose={closeDetail}
+              onConnect={(secret) => connect(open, secret)}
+              onOpen={(target) => {
+                closeDetail();
+                props.onOpen(target, open);
+              }}
+              onPluginDesired={(desired) => props.onPluginDesired(open, desired)}
+              onTrust={(trusted) => props.onTrust(open, trusted)}
+              restoreFocus={opener}
+            />
+          )}
+        </OctantDialogPresence>
+      </SettingsSection>
+    </div>
   );
 }
 
@@ -752,12 +751,8 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
         {monogramFor(item.name)}
       </span>
     );
-  } else if (item.kind === "skill") {
-    mark = <BookOpen aria-hidden="true" size={20} />;
-  } else if (item.kind === "mcp-server") {
-    mark = <HostTower aria-hidden="true" size={20} />;
   } else {
-    mark = <Puzzle aria-hidden="true" size={20} />;
+    mark = <HostTower aria-hidden="true" size={20} />;
   }
   return (
     <span
@@ -1119,7 +1114,8 @@ function LibraryDetail(props: LibraryDetailProps) {
   const catalogEntry = item.connectorId === undefined ? undefined : connectorById(item.connectorId);
   const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
   const keyErrorId = `${titleId}-key-error`;
-  const { authority, abilities } = item;
+  const authority = item.authority;
+  const abilities = item.abilities;
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
   const google =
@@ -1522,7 +1518,7 @@ function LibraryDetail(props: LibraryDetailProps) {
             type="button"
             variant={item.state === "blocked" ? "outline" : "ghost"}
           >
-            Open in Installed
+            Manage server
           </OctantButton>
         ) : null}
       </footer>
@@ -1536,7 +1532,7 @@ function LibraryDetail(props: LibraryDetailProps) {
               ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation. Tool calls still follow the thread's approval policy."
               : "Connect from the Octant window on that computer; Settings in a browser cannot keep a key or run a sign-in."
             : ref === undefined
-              ? "Installing never trusts or turns anything on by itself. You confirm each step, except a server you add directly, whose confirmation covers those steps."
+              ? "Review the server details before adding it. Tool calls still follow the thread's approval policy."
               : "Tool calls follow the thread's approval policy, including approvals you chose to remember."}
       </p>
     </OctantDialog>

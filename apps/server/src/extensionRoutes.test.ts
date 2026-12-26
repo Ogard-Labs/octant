@@ -2051,6 +2051,60 @@ describe("plugins pinned to a Project", () => {
   });
 });
 
+describe("extension create-skill route", () => {
+  it("requires a host-person principal and validates the request", async () => {
+    const createSkill = vi.fn(async () => ({
+      kind: "skill-created" as const,
+      skillName: "code-review",
+      snapshot: setupSnapshot(),
+    }));
+    const handler = createExtensionRouteHandler({
+      service: { snapshot: setupSnapshot, execute: vi.fn() } as never,
+      windowAuthorityStore: registeredWindowStore(),
+      createSkill,
+      now: () => now,
+    });
+
+    const unauthorized = await handler(
+      new Request("http://127.0.0.1:4193/api/extensions/skills/create", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "code-review",
+          description: "Review diffs",
+          instructions: "Check invariants.",
+          target: { kind: "personal" },
+        }),
+      }),
+    );
+    expect(unauthorized?.status).toBe(401);
+    expect(createSkill).not.toHaveBeenCalled();
+
+    const invalid = await handler(
+      request("/api/extensions/skills/create", {
+        name: "Bad_Name",
+        description: "Review diffs",
+        instructions: "Check invariants.",
+        target: { kind: "personal" },
+      }),
+    );
+    expect(invalid?.status).toBe(400);
+    expect(createSkill).not.toHaveBeenCalled();
+
+    const ok = await handler(
+      request("/api/extensions/skills/create", {
+        name: "code-review",
+        description: "Review diffs",
+        instructions: "Check invariants.",
+        target: { kind: "personal" },
+      }),
+    );
+    expect(ok?.status).toBe(200);
+    expect(createSkill).toHaveBeenCalledTimes(1);
+    expect(await ok?.json()).toMatchObject({ kind: "skill-created", skillName: "code-review" });
+  });
+});
+
 function registeredWindowStore(): WindowAuthorityStore {
   const windowAuthorityStore = new WindowAuthorityStore();
   windowAuthorityStore.register({ windowId: windowId as never, capability, now });

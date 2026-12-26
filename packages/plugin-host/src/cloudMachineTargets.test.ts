@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CloudMachineTarget } from "@octant/plugin-api";
+import type { CloudMachineTarget } from "./ports/index";
 import { offerCloudMachineTarget, offeredCloudMachineTargets } from "./cloudMachineTargets";
 
 const unused = async (): Promise<never> => {

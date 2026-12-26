@@ -35,8 +35,11 @@ import {
   decodeComputerControlCommand,
   decodeComputerUseOwner,
 } from "@octant/contracts/computer-use-plugin";
-import type { DesktopLaunchPort, DesktopProvider } from "@octant/plugin-api/desktop-provider";
-import { runDesktopProviderConformance } from "@octant/plugin-api/desktop-provider-conformance";
+import type {
+  DesktopLaunchPort,
+  DesktopProvider,
+} from "@octant/plugin-host/ports/desktop-provider";
+import { runDesktopProviderConformance } from "@octant/plugin-host/ports/desktop-provider-conformance";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { createComputerUseToolService } from "./computerUseToolService";
 import {

@@ -18,7 +18,11 @@ export function computerUsePluginManifest(): ExtensionPackageManifest {
     source: { kind: "bundled", sourceRef: "app:computer-use" },
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
-    compatibility: { platforms: ["macos"], modes: ["chat", "work", "code"], providerFamilies: [] },
+    compatibility: {
+      platforms: ["macos", "linux", "windows"],
+      modes: ["chat", "work", "code"],
+      providerFamilies: [],
+    },
     declaredCapabilities: ["computer-use"],
     primaryComponentId: "computer",
     components: [

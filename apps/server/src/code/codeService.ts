@@ -4874,6 +4874,17 @@ export class CodeService {
         "Only you, from a window or a device you paired, can change a Project's review flows choice.",
       );
     }
+    if (
+      command.codeToolchains !== undefined &&
+      (isRoutineHostScope(authenticatedWindowId) ||
+        actor?.kind === "agent" ||
+        actor?.kind === "system")
+    ) {
+      throw this.#failure(
+        "unauthorized",
+        "Code language servers and debug adapters are configured from a window on this computer.",
+      );
+    }
     const cloneEnvFilesProjectIds =
       command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
     const settings = decodeCodeSettings({
@@ -4890,6 +4901,9 @@ export class CodeService {
         : {
             bundledLanguageServer: command.bundledLanguageServer ?? current.bundledLanguageServer,
           }),
+      ...((command.codeToolchains ?? current.codeToolchains) === undefined
+        ? {}
+        : { codeToolchains: command.codeToolchains ?? current.codeToolchains }),
       // A change that leaves these out keeps what the person chose before.
       // Absent keeps the stored choice, as for the reviewer below.
       ...((command.defaultStrict ?? current.defaultStrict) === undefined
