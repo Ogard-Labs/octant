@@ -36,18 +36,18 @@ vi.mock("react-native", async () => {
 });
 vi.mock("./InlineCanvasPage", () => import("./InlineCanvasPage.native"));
 let failPage: (() => void) | undefined;
-const injectJavaScript = vi.fn<(script: string) => void>();
+const postToShell = vi.fn<(message: string) => void>();
 let liveSource: unknown;
 let pageLoaded: (() => void) | undefined;
 vi.mock("react-native-webview", () => ({
   WebView: (props: {
     readonly testID: string;
     readonly onError: () => void;
-    readonly ref: Ref<{ readonly injectJavaScript: typeof injectJavaScript }>;
+    readonly ref: Ref<{ readonly postMessage: typeof postToShell }>;
     readonly source: unknown;
     readonly onLoad: () => void;
   }) => {
-    useImperativeHandle(props.ref, () => ({ injectJavaScript }));
+    useImperativeHandle(props.ref, () => ({ postMessage: postToShell }));
     liveSource = props.source;
     pageLoaded = props.onLoad;
     failPage = props.onError;
@@ -419,12 +419,12 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     const frame = visual.find("frame");
     const source = liveSource;
     expect(frame).not.toBeNull();
-    injectJavaScript.mockClear();
+    postToShell.mockClear();
     await visual.draw("dark");
-    expect(injectJavaScript).toHaveBeenCalledWith(expect.stringContaining('"scheme":"dark"'));
-    injectJavaScript.mockClear();
+    expect(postToShell).toHaveBeenCalledWith(expect.stringContaining('"scheme":"dark"'));
+    postToShell.mockClear();
     pageLoaded?.();
-    expect(injectJavaScript).toHaveBeenCalledWith(expect.stringContaining('"scheme":"dark"'));
+    expect(postToShell).toHaveBeenCalledWith(expect.stringContaining('"scheme":"dark"'));
     expect(visual.find("frame")).toBe(frame);
     expect(liveSource).toBe(source);
     expect(visual.tickets()).toBe(1);

@@ -5393,6 +5393,9 @@ executes a page, and editing a visual retires its snapshot.
 On phones the controls for an inline HTML reply sit outside its web view.
 The visual starts automatically. **Stop** cancels a pending load or closes
 the running visual. A theme change keeps the same WebView and ticket.
+The phone posts colors as JSON to its local shell. The shell forwards
+native theme messages to its sandboxed frame and accepts only size
+reports from that frame.
 Changing the theme or scrolling away and back does not
 restart a stopped visual. **Run** requests a fresh preview. If a load fails,
 show the reason and **Run again**. Ignore late results from a previous run.

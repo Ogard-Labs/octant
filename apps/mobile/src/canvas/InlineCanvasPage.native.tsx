@@ -11,7 +11,7 @@ import {
   inlineCanvasHostBaseUrl,
   inlineCanvasHostShellHtml,
   inlineCanvasSrcdocShellHtml,
-  inlineCanvasThemeScript,
+  inlineCanvasThemeMessage,
   readInlineCanvasHeightMessage,
   type InlineCanvasPageProps,
 } from "./inlineCanvasPageUrl";
@@ -49,7 +49,7 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
   const view = useRef<WebView<unknown> | null>(null);
   const shareTheme = useCallback(() => {
     if (props.frameTheme !== undefined) {
-      view.current?.injectJavaScript(inlineCanvasThemeScript(props.frameTheme));
+      view.current?.postMessage(inlineCanvasThemeMessage(props.frameTheme));
     }
   }, [props.frameTheme]);
   useEffect(shareTheme, [shareTheme]);

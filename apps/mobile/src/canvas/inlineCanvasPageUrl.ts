@@ -16,15 +16,14 @@ export interface InlineCanvasPageProps {
   readonly testID?: string;
 }
 
-/** Post from the local shell to its opaque frame without replacing the document. */
-export function inlineCanvasThemeScript(theme: CanvasFrameTheme): string {
-  const message = JSON.stringify({
+/** Send colors to the local WebView shell as data, including changes made during startup. */
+export function inlineCanvasThemeMessage(theme: CanvasFrameTheme): string {
+  return JSON.stringify({
     channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
     type: "theme",
     scheme: theme.scheme,
     tokens: theme.tokens,
   });
-  return `(function(){var frame=document.getElementById("octant-frame");if(frame && frame.contentWindow) frame.contentWindow.postMessage(${message}, "*");})();true;`;
 }
 
 export const INLINE_CANVAS_MIN_HEIGHT = 140;
@@ -82,6 +81,37 @@ function escapeHtmlAttribute(value: string): string {
 }
 
 /**
+ * Both shells receive native messages on window (iOS) or document (Android).
+ * Capture covers both targets once, including non-bubbling document events.
+ * Only the native bridge sends a string with no source. The sandboxed frame
+ * can report its size but cannot send theme updates through the shell.
+ */
+const INLINE_CANVAS_BRIDGE = `<script>(function () {
+  "use strict";
+  var channel = ${JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL)};
+  var frame = document.getElementById("octant-frame");
+  window.addEventListener("message", function (event) {
+    if (!frame || !frame.isConnected || !frame.contentWindow) return;
+    var data = event.data;
+    if (event.source === null && typeof data === "string") {
+      try { data = JSON.parse(data); } catch { return; }
+      if (!data || data.channel !== channel || data.type !== "theme") return;
+      if ((data.scheme !== "light" && data.scheme !== "dark") || !Array.isArray(data.tokens)) return;
+      frame.contentWindow.postMessage({
+        channel: channel, type: "theme", scheme: data.scheme, tokens: data.tokens
+      }, "*");
+      return;
+    }
+    if (event.source !== frame.contentWindow) return;
+    if (!data || typeof data !== "object" || data.channel !== channel || data.type !== "size") return;
+    if (typeof data.height !== "number" || !isFinite(data.height)) return;
+    if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === "function") {
+      window.ReactNativeWebView.postMessage(JSON.stringify({ height: data.height }));
+    }
+  }, true);
+})();</script>`;
+
+/**
  * Local shell HTML loaded inside the native WebView with `baseUrl` set to the
  * paired computer's origin so `/api/canvas/design-page?ticket=...` loads inside
  * a sandboxed `<iframe sandbox="allow-scripts">` (`Sec-Fetch-Dest: iframe`,
@@ -91,7 +121,6 @@ function escapeHtmlAttribute(value: string): string {
 export function inlineCanvasHostShellHtml(src: string, title: string): string {
   const safeSrc = escapeHtmlAttribute(src);
   const safeTitle = escapeHtmlAttribute(title);
-  const channel = JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL);
   return [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
@@ -99,20 +128,7 @@ export function inlineCanvasHostShellHtml(src: string, title: string): string {
     "<style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:0;display:block;background:transparent;overflow:hidden;}</style>",
     "</head><body>",
     `<iframe id="octant-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${safeSrc}" title="${safeTitle}"></iframe>`,
-    "<script>(function(){",
-    '"use strict";',
-    `var channel=${channel};`,
-    'var frame=document.getElementById("octant-frame");',
-    'window.addEventListener("message",function(event){',
-    "if(!frame||event.source!==frame.contentWindow)return;",
-    "var d=event.data;",
-    'if(!d||typeof d!=="object"||d.channel!==channel||d.type!=="size")return;',
-    'if(typeof d.height!=="number"||!isFinite(d.height))return;',
-    'if(window.ReactNativeWebView&&typeof window.ReactNativeWebView.postMessage==="function"){',
-    "window.ReactNativeWebView.postMessage(JSON.stringify({height:d.height}));",
-    "}",
-    "});",
-    "})();</script>",
+    INLINE_CANVAS_BRIDGE,
     "</body></html>",
   ].join("");
 }
@@ -128,7 +144,6 @@ export function inlineCanvasHostShellHtml(src: string, title: string): string {
 export function inlineCanvasSrcdocShellHtml(pageHtml: string, title: string): string {
   const safeDoc = escapeHtmlAttribute(pageHtml);
   const safeTitle = escapeHtmlAttribute(title);
-  const channel = JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL);
   const csp =
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src about:; form-action 'none'; base-uri 'none'; object-src 'none'";
   return [
@@ -139,20 +154,7 @@ export function inlineCanvasSrcdocShellHtml(pageHtml: string, title: string): st
     "<style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:0;display:block;background:transparent;overflow:hidden;}</style>",
     "</head><body>",
     `<iframe id="octant-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${safeDoc}" title="${safeTitle}"></iframe>`,
-    "<script>(function(){",
-    '"use strict";',
-    `var channel=${channel};`,
-    'var frame=document.getElementById("octant-frame");',
-    'window.addEventListener("message",function(event){',
-    "if(!frame||event.source!==frame.contentWindow)return;",
-    "var d=event.data;",
-    'if(!d||typeof d!=="object"||d.channel!==channel||d.type!=="size")return;',
-    'if(typeof d.height!=="number"||!isFinite(d.height))return;',
-    'if(window.ReactNativeWebView&&typeof window.ReactNativeWebView.postMessage==="function"){',
-    "window.ReactNativeWebView.postMessage(JSON.stringify({height:d.height}));",
-    "}",
-    "});",
-    "})();</script>",
+    INLINE_CANVAS_BRIDGE,
     "</body></html>",
   ].join("");
 }
