@@ -3170,10 +3170,12 @@ Surface (measure 960px and centred, or wide)
   (`--oct-surface-measure`, 960px), centred in the stage, with a 24px gutter where
   the stage is narrower (maintainer decision, 2026-12-26; pages stood against the left
   gutter before and left half of a wide window empty on one side): Home, Inbox, To-dos,
-  Projects, Agents, Automations, Artifacts, Archive. No page sets its own; four pages had four
+  Projects, Agents, Automations, Workflows, Artifacts, Archive. No page sets its own; four pages had four
   right edges in one window. Boards, and pages with a reader beside their list,
-  take the pane's full width (`measure="wide"`): the Board, To review, Issues, Linear, Pull requests, the agents graph, workflow
-  runs, and Agents and Automations while a detail is open.
+  take the pane's full width (`measure="wide"`): the Board, To review, Issues, Linear, Pull requests, the agents graph, and
+  Agents while a detail is open. An open automation and an open workflow run stand
+  beside their list inside the column, behind one plain line: a page that widened for
+  its detail moved its title and its list under the pointer.
 - **One list.** A list page's parts are `PageSection`: the part's name in 15px/600 at the
   start, its count at the end, and the strong hairline under both. Its rows are a
   `page-list`: 48px, 60px with a second line, a faint hairline between them, the name on

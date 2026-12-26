@@ -284,7 +284,10 @@ const GALLERY: ArtifactLibraryListing = {
   }),
 };
 
-function ArtifactsScene(props: { readonly listing: ArtifactLibraryListing }) {
+function ArtifactsScene(props: {
+  readonly listing: ArtifactLibraryListing;
+  readonly view?: "gallery" | "list";
+}) {
   return (
     <Surface ariaLabel="Artifact library" header={<ArtifactLibraryHeader {...STARTS} />}>
       <ArtifactLibraryView
@@ -297,7 +300,7 @@ function ArtifactsScene(props: { readonly listing: ArtifactLibraryListing }) {
         onOpen={noop}
         onViewChange={noop}
         pageHeader="shell"
-        view="gallery"
+        view={props.view ?? "gallery"}
       />
     </Surface>
   );

@@ -430,7 +430,7 @@ describe("the workflow run detail", () => {
       run: workflowRunSummaryFixture(run),
       steps: { items: [openStep()] },
     });
-    expect(screen.getByText(`step · ${word}`)).toBeVisible();
+    expect(screen.getByText(word, { selector: ".workflow-steps__text > .oct-meta" })).toBeVisible();
   });
 
   it("a turn that runs on under a revoked run still says Working", () => {
@@ -438,7 +438,7 @@ describe("the workflow run detail", () => {
       ...workflowRunFixture("waiting-turn"),
       run: { ...workflowRunFixture("waiting-turn").run, overlay: "revoked" },
     });
-    expect(screen.getByText("agent · Working")).toBeVisible();
+    expect(screen.getByText("Working, agent")).toBeVisible();
   });
 
   it("a step its run ended on stops counting there", () => {

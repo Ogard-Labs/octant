@@ -43,6 +43,7 @@ import { buildModelPickerGroups } from "@octant/domain";
 import {
   AUTOMATION_UI_TEST_IDS,
   automationDefinitionFixture,
+  automationRunFixture,
   automationSummaryFixture,
   automationWorkDraftFixture,
 } from "../automation/automationTestFixtures";
@@ -252,7 +253,14 @@ export function automationClient(): AutomationClient {
   ];
   return {
     list: async () => ({ kind: "automation-list" as const, items }),
-    get: never,
+    get: async () => ({
+      kind: "automation-detail" as const,
+      automation: webhookRoutine(),
+      eventSource: WEBHOOK_ROUTINE_SOURCE,
+      eventSourceNotRun: 3,
+      runs: [automationRunFixture(webhookRoutine(), { lifecycle: "completed" })],
+    }),
+    webhookDeliveries: loadWebhookRoutineDeliveries,
     history: never,
     execute: never,
   } as unknown as AutomationClient;

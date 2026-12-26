@@ -1413,18 +1413,26 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    // A webhook automation opened beside the list: its events, its recent
+    // deliveries and what it is set to.
     id: "routine-webhook-detail",
     render: () => (
-      <Pane padded>
-        <AutomationEventSourceStatus
-          automation={webhookRoutine()}
-          source={WEBHOOK_ROUTINE_SOURCE}
-          notRun={3}
-          execute={async () => ({ kind: "unconfirmed" }) as never}
-          refresh={noop}
+      <Pane>
+        <AutomationCenter
+          catalog={automationCatalog()}
+          client={automationClient()}
+          displayTimeZone="UTC"
+          localHostId="local"
+          now={() => VISUAL_NOW}
         />
       </Pane>
     ),
+    settled: async () => {
+      await drawn(".automation-row__open")();
+      if (document.querySelector(".automation-detail") === null)
+        document.querySelector<HTMLElement>(".automation-row__open")?.click();
+      await drawn(".automation-detail .page-list .page-row")();
+    },
   },
   {
     // The detail's recent deliveries with one opened: the request as the
