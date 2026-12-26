@@ -203,6 +203,7 @@ const config: ExpoConfig = {
     "./plugins/withOctantQuickActions",
     "./plugins/withOctantShare",
     "./plugins/withOctantAndroidMaterial",
+    "./plugins/withOctantSiteLoopback",
     "expo-secure-store",
     "expo-local-authentication",
     [

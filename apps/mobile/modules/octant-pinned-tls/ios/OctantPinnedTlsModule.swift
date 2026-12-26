@@ -3,7 +3,8 @@
 // chunk at a time. Bytes cross as base64 strings. A stream is the same
 // exchange over bytes the app carries through the hub's relay: the app
 // pushes the listener's ciphertext in and pulls events, ciphertext to send
-// among them, one at a time.
+// among them, one at a time. A loopback is a port on the phone itself, open
+// while the app's web view shows a page of a paired computer.
 
 import ExpoModulesCore
 import Foundation
@@ -11,6 +12,7 @@ import Foundation
 public class OctantPinnedTlsModule: Module {
   private var running: [String: PinnedTlsExchange] = [:]
   private var streams: [String: (stream: PinnedTlsStream, inbox: StreamInbox)] = [:]
+  private var loopbacks: [String: LoopbackListener] = [:]
   private let lock = NSLock()
 
   public func definition() -> ModuleDefinition {
@@ -65,6 +67,13 @@ public class OctantPinnedTlsModule: Module {
           promise.resolve(["status": "failed"])
         }
       }
+    }
+
+    AsyncFunction("write") { (id: String, chunk: String, promise: Promise) in
+      guard let bytes = Data(base64Encoded: chunk),
+        let exchange = self.lock.withLock({ self.running[id] })
+      else { return promise.resolve(false) }
+      exchange.write(bytes) { promise.resolve($0) }
     }
 
     Function("cancel") { (id: String) in
@@ -123,6 +132,59 @@ public class OctantPinnedTlsModule: Module {
     Function("streamCancel") { (id: String) in
       self.lock.withLock { self.streams.removeValue(forKey: id) }?.stream.cancel()
     }
+
+    AsyncFunction("loopbackOpen") { (id: String, promise: Promise) in
+      let loopback = LoopbackListener()
+      self.lock.withLock { self.loopbacks[id] = loopback }
+      loopback.open { port in
+        if port == nil { self.lock.withLock { _ = self.loopbacks.removeValue(forKey: id) } }
+        promise.resolve(port.map { Int($0) })
+      }
+    }
+
+    AsyncFunction("loopbackAccept") { (id: String, promise: Promise) in
+      guard let loopback = self.loopback(id) else { return promise.resolve(nil) }
+      loopback.accept { promise.resolve($0) }
+    }
+
+    AsyncFunction("loopbackRead") { (id: String, connection: Int, promise: Promise) in
+      guard let loopback = self.loopback(id) else { return promise.resolve(nil) }
+      loopback.read(connection) { promise.resolve($0?.base64EncodedString()) }
+    }
+
+    AsyncFunction("loopbackWrite") {
+      (id: String, connection: Int, chunk: String, promise: Promise) in
+      guard let bytes = Data(base64Encoded: chunk), let loopback = self.loopback(id) else {
+        return promise.resolve(false)
+      }
+      loopback.write(connection, bytes) { promise.resolve($0) }
+    }
+
+    Function("loopbackEnd") { (id: String, connection: Int) in
+      self.loopback(id)?.end(connection)
+    }
+
+    Function("loopbackClose") { (id: String, connection: Int) in
+      self.loopback(id)?.close(connection)
+    }
+
+    Function("loopbackStop") { (id: String) in
+      self.lock.withLock { self.loopbacks.removeValue(forKey: id) }?.stop()
+    }
+
+    // The runtime that would answer the port is gone, as after a reload.
+    OnDestroy {
+      let open = self.lock.withLock {
+        let open = Array(self.loopbacks.values)
+        self.loopbacks = [:]
+        return open
+      }
+      for loopback in open { loopback.stop() }
+    }
+  }
+
+  private func loopback(_ id: String) -> LoopbackListener? {
+    lock.withLock { loopbacks[id] }
   }
 
   private func forget(_ id: String) {
