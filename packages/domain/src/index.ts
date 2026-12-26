@@ -155,6 +155,7 @@ export * from "./threadExportPolicy";
 export * from "./threadHandOffPolicy";
 export * from "./eventPolicy";
 export * from "./goalPolicy";
+export * from "./goalPresentation";
 export * from "./goalLoopPolicy";
 export * from "./shipPolicy";
 export * from "./threadPlanPolicy";
