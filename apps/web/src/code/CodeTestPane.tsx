@@ -258,6 +258,9 @@ export function CodeTestPane(props: CodeTestPaneProps) {
   const reading =
     activeRun !== undefined || evidence === undefined ? undefined : readTestOutput(evidence);
   const passedWhole = result?.state === "completed" && result.verdict === "passed";
+  // The host's verdict decides a run. A suite that never loaded, or a run that
+  // was stopped, is in no count, so the counts alone would call it a pass.
+  const countsSayAll = result === undefined || countsSayOutcome(result, reading);
   const place =
     selected === undefined
       ? undefined
@@ -294,7 +297,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
           }
           title={headline(activeRun, result, reading, selected)}
         />
-        {reading === undefined ? null : (
+        {reading === undefined || !countsSayAll ? null : (
           <TestShare failed={reading.failed} passed={reading.passed} />
         )}
         {props.executionPolicy !== "plan" ? null : (
@@ -322,9 +325,11 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             {failure}
           </OctantAlert>
         )}
-        {/* A reading already says what failed and how much passed; without
-            one the outcome is said in a sentence over the output. */}
-        {activeRun !== undefined || result === undefined || reading !== undefined ? null : (
+        {/* A reading already says what failed and how much passed. Without
+            one, or where its counts miss the outcome, a sentence says it. */}
+        {activeRun !== undefined ||
+        result === undefined ||
+        (reading !== undefined && countsSayAll) ? null : (
           <p className="tool-part__empty">{outcomeCopy(result)}</p>
         )}
         {reading === undefined || reading.failures.length === 0 ? null : (
@@ -455,6 +460,7 @@ function headline(
     return selected === undefined ? "Tests" : definitionLabel(selected.name);
   if (reading !== undefined) {
     const parts = [
+      countsSayOutcome(result, reading) ? undefined : resultLabel(result),
       reading.failed > 0 ? `${String(reading.failed)} failed` : undefined,
       `${String(reading.passed)} passed`,
       reading.skipped > 0 ? `${String(reading.skipped)} skipped` : undefined,
@@ -462,6 +468,13 @@ function headline(
     return parts.filter((part) => part !== undefined).join(", ");
   }
   return resultLabel(result);
+}
+
+/** Whether the counted tests already show how the run ended: passed, or with a failure named. */
+function countsSayOutcome(result: TestResult, reading: TestOutputReading | undefined): boolean {
+  if (result.state !== "completed") return false;
+  if (result.verdict === "passed") return true;
+  return result.verdict === "failed" && reading !== undefined && reading.failed > 0;
 }
 
 /** The share that passed and failed, drawn; the head says it in numbers. */

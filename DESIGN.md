@@ -1800,9 +1800,12 @@ when the tool waits on the person, and the tool's own actions stand at the
 line's end. Its parts follow 24px apart, each a quiet name with its count at
 the end and rows of one height with a faint line between them. A row of two
 lines, such as an agent, has no line and takes its room from its own 8px. A
-part the first line has already counted has no heading. What a program
-printed stands in a well on the surface fill. No part is a card, and the panel's
-inset is 20px on every side.
+part the first line has already counted has no heading. Counts read from a
+program's output never replace the host's verdict. A test run that was stopped,
+gave no verdict, or failed with no failing test counted says that first
+("Failed, 2 passed"), with that outcome's sentence under it and no share bar.
+What a program printed stands in a well on the surface fill. No part is a card,
+and the panel's inset is 20px on every side.
 
 Environment keeps Pin and Close in view outside its scrolling
 rows. Beside a thread, unpinned it is a card clear of the pane's edges and

@@ -497,4 +497,40 @@ describe("CodeTestPane", () => {
     );
     expect(screen.getByText(/Added to your message/)).toBeVisible();
   });
+
+  it.each([
+    { state: "completed", verdict: "failed", title: "Failed, 2 passed", says: /Tests failed/ },
+    { state: "completed", verdict: "cancelled", title: "Cancelled, 2 passed", says: /cancelled/ },
+    { state: "interrupted", title: "Interrupted, 2 passed", says: /was interrupted/ },
+  ])("keeps the host's verdict over counts that miss it ($title)", async (run) => {
+    // One suite never loaded, so no test in it was counted as failed.
+    const printed = ["Test Suites: 1 failed, 1 passed, 2 total", "Tests:       2 passed, 2 total"];
+    const { container } = render(
+      <CodeTestPane
+        client={codeClient({ evidence: printed.join("\n") })}
+        createOperationId={() => ids.operation as never}
+        createTestRunId={() => ids.testRun as never}
+        definitions={[testDefinition]}
+        executionPolicy="full-access"
+        result={
+          {
+            kind: "repository-test-state",
+            operationId: ids.operation,
+            testRunId: ids.testRun,
+            state: run.state,
+            ...(run.verdict === undefined ? {} : { verdict: run.verdict }),
+            evidence: evidence(false),
+            concerns: [],
+          } as never
+        }
+        scope={scope}
+      />,
+    );
+
+    expect(await screen.findByText(run.title)).toBeVisible();
+    expect(screen.getByText(run.says)).toBeVisible();
+    // No bar drawn wholly in the passing colour, and the output stands open.
+    expect(container.querySelector(".code-test-pane__share")).toBeNull();
+    expect(screen.getByText(/1 failed, 1 passed, 2 total/)).toBeVisible();
+  });
 });
