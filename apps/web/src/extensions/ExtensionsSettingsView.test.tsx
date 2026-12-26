@@ -46,6 +46,7 @@ function baseActivation(overrides: Partial<Activation> = {}): Activation {
 }
 
 interface InstalledSnapshotOptions {
+  readonly retiredDriver?: boolean;
   readonly activation?: Activation;
   readonly componentActivation?: Activation;
   readonly componentEffectiveState?: EffectiveState;
@@ -86,7 +87,7 @@ function installedSnapshot(options: InstalledSnapshotOptions = {}): ExtensionSna
           {
             component: {
               id: "server" as never,
-              kind: "mcp-server",
+              kind: options.retiredDriver ? "provider-driver" : "mcp-server",
               displayName: "Server",
               declaredCapabilities: ["mcp"],
               entryPoint: "runtime/main.mjs",
@@ -534,6 +535,42 @@ describe("ExtensionsSettingsView — MCP & Connectors surface", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Remembered tool approvals" }));
     expect(onOpenToolApprovals).toHaveBeenCalledTimes(1);
   });
+
+  it.each([true, false])(
+    "keeps cleanup available for a retired driver with desired state %s",
+    async (desired) => {
+      const snapshot = installedSnapshot({
+        retiredDriver: true,
+        activation: baseActivation({
+          trusted: desired,
+          pluginDesired: desired,
+          componentDesired: desired,
+          unavailable: true,
+        }),
+        componentEffectiveState: { kind: "blocked", reason: desired ? "unavailable" : "untrusted" },
+      });
+      render(
+        <ExtensionsSettingsView
+          initialView="servers"
+          client={client({ snapshot })}
+          scope={scope}
+          surface="connectors"
+        />,
+      );
+      expect(
+        await screen.findByRole("status", { name: "No longer supported" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Remove" })).toBeEnabled();
+      for (const name of ["Trust source", "Enable server", "Enable component"]) {
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      }
+      if (desired) {
+        for (const name of ["Revoke trust", "Disable server", "Disable component"]) {
+          expect(screen.getByRole("button", { name })).toBeEnabled();
+        }
+      }
+    },
+  );
 });
 
 describe("ExtensionsSettingsView — Skills surface", () => {

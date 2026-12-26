@@ -100,6 +100,14 @@ const RETIRED_STORED_COMPONENT_KINDS: ReadonlySet<ExtensionComponent["kind"]> = 
 ]);
 
 /**
+ * Whether a stored component belongs to a retired third-party kind. Retired
+ * declarations stay decodable on replay for cleanup and history, never activate.
+ */
+export function isRetiredStoredComponent(component: Pick<ExtensionComponent, "kind">): boolean {
+  return RETIRED_STORED_COMPONENT_KINDS.has(component.kind);
+}
+
+/**
  * Whether a host may run or expose a stored component. Retired third-party
  * component kinds always resolve as host-prohibited while historical journal
  * records still decode losslessly.
@@ -109,7 +117,7 @@ export function isExtensionComponentHostAdmitted(
   component: ExtensionComponent,
   _options?: { readonly windowsConfinementAvailable?: boolean },
 ): boolean {
-  return !RETIRED_STORED_COMPONENT_KINDS.has(component.kind);
+  return !isRetiredStoredComponent(component);
 }
 
 export interface ExtensionActivationContext extends ExtensionActivationState {

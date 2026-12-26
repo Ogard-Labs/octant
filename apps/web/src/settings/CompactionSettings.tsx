@@ -1,6 +1,7 @@
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import type {
-  AccountCompactionRules,
+import {
+  isOutsideDriverProviderInstance,
+  type AccountCompactionRules,
   ClaudeQuietCompaction,
   ProviderInstance,
   ProviderInstanceId,
@@ -423,7 +424,10 @@ export function accountCompactionPatch(
  */
 function AccountCompactionChoices(props: CompactionSettingsProps) {
   const accounts = props.instances.filter(
-    (instance) => instance.enabled && !isMediaProfileDriverKind(instance.driverKind),
+    (instance) =>
+      instance.enabled &&
+      !isMediaProfileDriverKind(instance.driverKind) &&
+      !isOutsideDriverProviderInstance(instance),
   );
   if (accounts.length === 0) return null;
   const chosen = props.settings.accountCompaction ?? {};

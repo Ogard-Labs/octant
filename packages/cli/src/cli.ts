@@ -1640,7 +1640,6 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
     octant:
       "setup offer <computer-id> update-channel stable|preview|candidate [--mirror <signed-feed.json>]",
   },
-  { octant: "setup offer <computer-id> plugin <catalog-id> <entry-id> <sha256:digest>" },
   { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
   { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
   { octant: "connect sign-in <address> [--email <email> | --provider]" },
@@ -1690,12 +1689,11 @@ const HUB_USAGE: typeof USAGE = [
   { octant: "hub relay on|off|list | allow|forget <device-id>" },
   { octant: "hub provision on|off" },
   { octant: "hub offer update-channel stable|preview|candidate [--mirror <signed-feed.json>]" },
-  { octant: "hub offer plugin <catalog-id> <entry-id> <sha256:digest>" },
   { octant: "hub offer agent-profile|model-endpoint|routine <fields.json>" },
   { octant: "hub offer-withdraw <offer-id>" },
   { octant: "hub apply <offer-id> [--project <project-id>]" },
   { octant: "hub dismiss <offer-id>" },
-  { octant: "hub auto-apply update-channel|plugin|agent-profile on|off" },
+  { octant: "hub auto-apply update-channel|agent-profile on|off" },
 ];
 
 function printUsage(identity: DesktopIdentity, existingGroup = false): void {

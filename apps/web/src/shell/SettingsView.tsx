@@ -31,6 +31,7 @@ import type { ShellSettings } from "@octant/contracts/shell";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import {
+  isOutsideDriverProviderInstance,
   type ProjectId,
   type ProviderInstanceId,
   type ProviderObservedState,
@@ -2376,7 +2377,12 @@ function ProvidersSection(props: {
     // untouched until the user explicitly enables them.
     const enabledInstanceIds = props.providerController
       .readInstances()
-      .filter((instance) => instance.enabled && !isMediaProfileDriverKind(instance.driverKind))
+      .filter(
+        (instance) =>
+          instance.enabled &&
+          !isMediaProfileDriverKind(instance.driverKind) &&
+          !isOutsideDriverProviderInstance(instance),
+      )
       .map((instance) => instance.id);
     await Promise.all(
       enabledInstanceIds.map((instanceId) => props.providerController.probe(instanceId)),

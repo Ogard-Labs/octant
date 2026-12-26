@@ -139,7 +139,6 @@ import { PairedDeviceAlerts } from "../remote/pairedDeviceAlerts";
 /** What a test host's services did for applied offers. */
 export interface ProvisionedByOffer {
   channel: AppReleaseRing | undefined;
-  readonly plugins: Array<{ entryId: string; trusted: boolean; enabled: boolean }>;
   readonly profiles: Array<{ displayName: string }>;
   readonly endpoints: Array<{ displayName: string; enabled: boolean }>;
   readonly routines: Array<{ displayName: string; projectId: string; authoredBy: "local-window" }>;
@@ -773,10 +772,9 @@ export async function startHubTestHost(input: {
     handoff: () => computerPush.handoff,
   });
   // This host's own services for each kind of offer, as fakes a test reads: what the spoke
-  // would install, add, or author is recorded here, and a test can make any of them fail.
+  // would change, add, or author is recorded here, and a test can make any of them fail.
   const provisioned: ProvisionedByOffer = {
     channel: undefined,
-    plugins: [],
     profiles: [],
     endpoints: [],
     routines: [],
@@ -802,18 +800,6 @@ export async function startHubTestHost(input: {
         set: async (channel) => {
           if (provisioned.fail) return { status: "failed", kind: "apply-failed" };
           provisioned.channel = channel;
-          return { status: "applied" };
-        },
-      },
-      plugin: {
-        install: async (offer) => {
-          if (provisioned.fail) return { status: "failed", kind: "apply-failed" };
-          // Installed only: untrusted and disabled, whatever the offer said.
-          provisioned.plugins.push({
-            entryId: String(offer.entryId),
-            trusted: false,
-            enabled: false,
-          });
           return { status: "applied" };
         },
       },

@@ -142,6 +142,23 @@ describe("the library model", () => {
     );
   });
 
+  it("omits retired packages and keeps a mixed package's MCP server in the library", () => {
+    const server = pkg("mixed", {});
+    const driver = { component: { id: "old", kind: "provider-driver", declaredCapabilities: [] } };
+    const items = buildLibrary({
+      snapshot: snapshot(pkg("retired", {}, { components: [driver] }), {
+        ...server,
+        components: [driver, ...server.components],
+      }),
+      connectors: [],
+    });
+    expect(items.some((item) => item.id === "package:retired")).toBe(false);
+    expect(items.find((item) => item.id === "package:mixed")).toMatchObject({
+      kind: "mcp-server",
+      state: "needs-trust",
+    });
+  });
+
   it("walks an installed package from needs trust to off to on", () => {
     const [needsTrust] = buildLibrary({ snapshot: snapshot(pkg("a", {})), connectors: [] });
     expect(needsTrust).toMatchObject({

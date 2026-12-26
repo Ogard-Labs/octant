@@ -29,7 +29,11 @@ plugin marketplaces (`skills.sh`, npm Agent Plugins, curated static catalogs),
 commands, outside provider drivers, and third-party media-tool, Canvas-export,
 cloud-machine, theme, ground, home-widget, and declarative Code-tool plugin
 contributions are retired; historical journal records decode losslessly and
-resolve as `host-prohibited`.
+resolve as `host-prohibited`. A stored package containing only retired
+components can still be disabled, have trust revoked, or be removed, and cannot
+be trusted or enabled again; a retained MCP server in a mixed package still uses
+its own controls. Saved `outside-*` provider instances remain unavailable and
+still clear their stored API keys on removal.
 
 **Activation ladder.** `resolveExtensionActivation` resolves each component to
 an effective state with a structured reason. Install, trust, and enable stay

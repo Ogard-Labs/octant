@@ -1,3 +1,4 @@
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import { BookOpen, ChevronDown, ChevronUp, HostTower, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
@@ -1288,8 +1289,12 @@ function ProviderFitLine(props: { readonly packageState: ExtensionSnapshot["pack
 
 function InstalledServerCard(props: InstalledServerCardProps) {
   const pkg = props.packageState;
+  const retired =
+    pkg.components.length > 0 &&
+    pkg.components.every(({ component }) => isRetiredStoredComponent(component));
   const runtimeBlocked = pkg.components.some(
     (component) =>
+      !isRetiredStoredComponent(component.component) &&
       component.effectiveState.kind === "blocked" &&
       ENABLE_BLOCKING_STATES.has(component.effectiveState.reason),
   );
@@ -1302,26 +1307,30 @@ function InstalledServerCard(props: InstalledServerCardProps) {
       </span>
       <span className="extcard-name">{installedPackageName(pkg, props.serverName)}</span>
       <span className="extcard-right">
-        <OctantButton
-          size="sm"
-          variant="secondary"
-          aria-label={pkg.activation.trusted ? "Revoke trust" : "Trust source"}
-          disabled={props.busy}
-          onClick={() => void props.onTrust(!pkg.activation.trusted)}
-          type="button"
-        >
-          {pkg.activation.trusted ? "Revoke trust" : "Trust source"}
-        </OctantButton>
-        <OctantButton
-          size="sm"
-          variant="secondary"
-          aria-label={pkg.activation.pluginDesired ? "Disable server" : "Enable server"}
-          disabled={enableDisabled}
-          onClick={() => void props.onPluginDesired(!pkg.activation.pluginDesired)}
-          type="button"
-        >
-          {pkg.activation.pluginDesired ? "Disable" : "Enable"}
-        </OctantButton>
+        {!retired || pkg.activation.trusted ? (
+          <OctantButton
+            size="sm"
+            variant="secondary"
+            aria-label={pkg.activation.trusted ? "Revoke trust" : "Trust source"}
+            disabled={props.busy}
+            onClick={() => void props.onTrust(!pkg.activation.trusted)}
+            type="button"
+          >
+            {pkg.activation.trusted ? "Revoke trust" : "Trust source"}
+          </OctantButton>
+        ) : null}
+        {!retired || pkg.activation.pluginDesired ? (
+          <OctantButton
+            size="sm"
+            variant="secondary"
+            aria-label={pkg.activation.pluginDesired ? "Disable server" : "Enable server"}
+            disabled={enableDisabled}
+            onClick={() => void props.onPluginDesired(!pkg.activation.pluginDesired)}
+            type="button"
+          >
+            {pkg.activation.pluginDesired ? "Disable" : "Enable"}
+          </OctantButton>
+        ) : null}
         <OctantButton
           size="sm"
           variant="secondary"
@@ -1357,6 +1366,10 @@ function InstalledServerCard(props: InstalledServerCardProps) {
       {pkg.components.length > 0 ? (
         <div className="extensions-settings__components">
           {pkg.components.map((componentState) => {
+            const componentRetired = isRetiredStoredComponent(componentState.component);
+            const label = componentRetired
+              ? "No longer supported"
+              : effectiveLabel(componentState.effectiveState);
             const componentRuntimeBlocked =
               componentState.effectiveState.kind === "blocked" &&
               ENABLE_BLOCKING_STATES.has(componentState.effectiveState.reason);
@@ -1380,31 +1393,33 @@ function InstalledServerCard(props: InstalledServerCardProps) {
                   className="extensions-settings__effective"
                   data-blocked={componentState.effectiveState.kind === "blocked" ? "true" : "false"}
                   role="status"
-                  aria-label={effectiveLabel(componentState.effectiveState)}
+                  aria-label={label}
                 >
-                  {effectiveLabel(componentState.effectiveState)}
+                  {label}
                 </p>
-                <OctantButton
-                  size="sm"
-                  variant="secondary"
-                  aria-label={
-                    componentState.activation.componentDesired
+                {!componentRetired || componentState.activation.componentDesired ? (
+                  <OctantButton
+                    size="sm"
+                    variant="secondary"
+                    aria-label={
+                      componentState.activation.componentDesired
+                        ? "Disable component"
+                        : "Enable component"
+                    }
+                    disabled={componentEnableDisabled}
+                    onClick={() =>
+                      void props.onComponentDesired(
+                        componentState.component.id,
+                        !componentState.activation.componentDesired,
+                      )
+                    }
+                    type="button"
+                  >
+                    {componentState.activation.componentDesired
                       ? "Disable component"
-                      : "Enable component"
-                  }
-                  disabled={componentEnableDisabled}
-                  onClick={() =>
-                    void props.onComponentDesired(
-                      componentState.component.id,
-                      !componentState.activation.componentDesired,
-                    )
-                  }
-                  type="button"
-                >
-                  {componentState.activation.componentDesired
-                    ? "Disable component"
-                    : "Enable component"}
-                </OctantButton>
+                      : "Enable component"}
+                  </OctantButton>
+                ) : null}
                 {props.signIn !== undefined && componentState.component.kind === "mcp-server" ? (
                   <McpServerSignInControl
                     client={props.signIn}
@@ -1418,7 +1433,8 @@ function InstalledServerCard(props: InstalledServerCardProps) {
           })}
         </div>
       ) : null}
-      {props.projectPins !== undefined &&
+      {!retired &&
+      props.projectPins !== undefined &&
       props.onPin !== undefined &&
       props.projectPins.projects.length > 0 &&
       pkg.activation.installed ? (

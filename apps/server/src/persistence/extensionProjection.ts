@@ -18,7 +18,10 @@ import {
   outsideDriverPublisherStanding,
   updateAwaitsPublisherTrust,
 } from "@octant/domain/outside-driver-publisher-policy";
-import { resolveExtensionActivation } from "@octant/plugin-host/activation";
+import {
+  isRetiredStoredComponent,
+  resolveExtensionActivation,
+} from "@octant/plugin-host/activation";
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
 
@@ -554,7 +557,12 @@ function applyRuntimeState(
 function projectPackageState(record: ProjectedExtensionRecord): ExtensionPackageState {
   const manifest = record.current!;
   const installed = !record.tombstoned;
-  const packageActivation = activation(record, installed, false);
+  const packageActivation = activation(
+    record,
+    installed,
+    false,
+    manifest.components.length > 0 && manifest.components.every(isRetiredStoredComponent),
+  );
   return {
     extensionId: manifest.extensionId,
     packageId: manifest.packageId,
@@ -574,7 +582,12 @@ function projectPackageState(record: ProjectedExtensionRecord): ExtensionPackage
     ...(updatedState(record) === undefined ? {} : { updated: updatedState(record) }),
     components: manifest.components.map((component) => {
       const desired = record.componentDesired[component.id] ?? false;
-      const componentActivation = activation(record, installed, desired);
+      const componentActivation = activation(
+        record,
+        installed,
+        desired,
+        isRetiredStoredComponent(component),
+      );
       return {
         component,
         activation: componentActivation,
@@ -589,6 +602,7 @@ function activation(
   record: ProjectedExtensionRecord,
   installed: boolean,
   componentDesired: boolean,
+  retired: boolean,
 ): ExtensionActivationState {
   return {
     installed,
@@ -600,7 +614,7 @@ function activation(
     quarantined: isQuarantined(record),
     draining: record.draining,
     broken: record.broken,
-    unavailable: record.unavailable,
+    unavailable: retired || record.unavailable,
     interrupted: record.interrupted,
     waiting: record.waiting,
   };
@@ -668,7 +682,13 @@ function decodeRecord(row: ProjectionRow): ProjectedExtensionRecord {
   );
   if (parsed.current !== undefined) decodeExtensionPackageManifest(parsed.current);
   for (const version of parsed.versions) decodeExtensionPackageManifest(version.manifest);
-  return parsed;
+  // Older checkpoints instructed people to trust a driver that can no longer run.
+  return {
+    ...parsed,
+    diagnostics: parsed.diagnostics.map((diagnostic) =>
+      diagnostic.code === OUTSIDE_DRIVER_QUARANTINE.code ? OUTSIDE_DRIVER_QUARANTINE : diagnostic,
+    ),
+  };
 }
 
 function selectVersion(
@@ -879,7 +899,7 @@ function admitOutsideDriver(
 
 const OUTSIDE_DRIVER_QUARANTINE: ExtensionDiagnostic = {
   code: "outside-driver-quarantined",
-  message: "An outside provider driver stays quarantined until you trust its source.",
+  message: "This provider driver is no longer supported.",
 };
 
 export function hasCapabilityExpansion(

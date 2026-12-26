@@ -45,7 +45,7 @@ export function decideOfferAdmission(input: {
   readonly maxProposals: number;
 }): OfferAdmission {
   if (!input.provisionGranted) return { status: "refuse", kind: "provision-not-granted" };
-  if (!input.supportedKinds.includes(input.offer.kind)) {
+  if (input.offer.kind === "plugin" || !input.supportedKinds.includes(input.offer.kind)) {
     return { status: "refuse", kind: "kind-unsupported" };
   }
   const offer = input.offer;
@@ -71,12 +71,12 @@ export function decideOfferAdmission(input: {
   return { status: "propose" };
 }
 
-export function isAutoApplyKind(kind: HubOfferKind): kind is HubAutoApplyKind {
-  return (HUB_AUTO_APPLY_KINDS as ReadonlyArray<string>).includes(kind);
+export function isAutoApplyKind(kind: string): kind is (typeof HUB_AUTO_APPLY_KINDS)[number] {
+  return HUB_AUTO_APPLY_KINDS.some((candidate) => candidate === kind);
 }
 
 /**
- * Whether a proposal applies on arrival. Only the three kinds decision H5 names
+ * Whether a proposal applies on arrival. Only update channels and profiles
  * can, and only where the spoke's person turned that kind on; a routine and an
  * endpoint row always wait for the person.
  */
