@@ -116,6 +116,21 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       await page.screenshot({
         path: resolve(artifacts, `workbook-percentages-${mode}-${scheme}.png`),
       });
+      await page.keyboard.press("ArrowRight");
+      await reachable(page, "0:2");
+      expect(await probe.getByRole("region", { name: "Cell C1 contents" }).textContent()).toBe(
+        "1,234.57",
+      );
+      if (mode === "work") {
+        await probe.getByRole("button", { name: "Edit C1" }).click();
+        const editor = page.getByRole("dialog", { name: "Edit C1 on sheet 2" });
+        expect(await editor.getByRole("textbox", { name: "Proposed change" }).inputValue()).toBe(
+          "1234.567",
+        );
+        await editor.getByRole("button", { name: "Cancel" }).click();
+        await editor.waitFor({ state: "hidden" });
+      }
+      await cached.click();
       await page.keyboard.press("ArrowLeft");
       await reachable(page, "0:0");
       expect(await probe.getByRole("region", { name: "Cell A1 contents" }).textContent()).toBe(
