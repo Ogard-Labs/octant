@@ -353,6 +353,7 @@ describe("suites split across machines", () => {
     (name) => {
       const count = shards(name).length;
       expect(count).toBeGreaterThan(1);
+      expect(job(name)).toContain('OCTANT_CI_BALANCE: "1"');
       expect(shards(name)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
       expect(job(name)).toContain(`\${{ matrix.shard }}/${count})\n`);
       const divisors = job(name).match(/--shard=\$\{\{ matrix\.shard \}\}\/\d+/g) ?? [];
