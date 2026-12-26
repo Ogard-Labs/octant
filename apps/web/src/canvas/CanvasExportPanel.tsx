@@ -191,6 +191,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   // picker mounted and let decisions already sent finish on their original
   // version, including receipt lookup if the reply was lost.
   const reviewRevision = useRef(0);
+  const selectionKey = frames && JSON.stringify([frames.blockId, frames.frameIds]);
   const unavailable = props.onRetryOffers !== undefined;
   useLayoutEffect(() => {
     reviewRevision.current++;
@@ -198,7 +199,13 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     setLinkPassword("");
     setFormat(undefined);
     setDeckId(undefined);
-  }, [props.offers.canvasId, props.offers.versionId, props.offers.sequence, unavailable]);
+  }, [
+    props.offers.canvasId,
+    props.offers.versionId,
+    props.offers.sequence,
+    selectionKey,
+    unavailable,
+  ]);
   // Notices the host confirmed dismissed in this panel; the next offers read
   // no longer lists them.
   const [dismissed, setDismissed] = useState<ReadonlyArray<string>>([]);
@@ -380,6 +387,16 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       });
       setCard(undefined);
       setLinkPassword("");
+      // For this approval, contradictory frame IDs rule out count-only
+      // recovery even if the record also disagrees on another field.
+      if (
+        result.kind === "exported" &&
+        result.record.approvalId === approvalId &&
+        !sameFrames(result.record.frames, card.frames)
+      ) {
+        recover("frame-mismatch");
+        return;
+      }
       if (
         decision === "approved" &&
         ((result.kind === "refused" && result.code === "approval-required") ||
@@ -392,10 +409,6 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               result.record.format !== format)))
       ) {
         recover();
-        return;
-      }
-      if (result.kind === "exported" && !sameFrames(result.record.frames, card.frames)) {
-        recover("frame-mismatch");
         return;
       }
       if (result.kind === "exported" || result.kind === "unrecorded") {

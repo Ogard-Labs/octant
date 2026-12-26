@@ -854,11 +854,12 @@ describe("CanvasExportPanel", () => {
       format: "pdf",
       payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     };
-    function receipt(frames: Selection | undefined) {
+    function receipt(frames: Selection | undefined, sequence = identity.sequence) {
       return decodeCanvasExportDecideResult({
         kind: "exported",
         record: {
           ...identity,
+          sequence,
           kind: "canvas-export",
           exportId: entry.exportId,
           frames,
@@ -867,13 +868,8 @@ describe("CanvasExportPanel", () => {
       });
     }
 
-    async function approvePdf(
-      frames: Selection | undefined,
-      onDecide: CanvasExportPanelProps["onDecide"],
-      loadHistory: NonNullable<CanvasExportPanelProps["loadHistory"]>,
-    ) {
-      const user = userEvent.setup();
-      const card = decodeCanvasExportApprovalCard({
+    function pdfCard(frames: Selection | undefined) {
+      return decodeCanvasExportApprovalCard({
         ...identity,
         kind: "canvas-export-approval",
         title: "Report",
@@ -884,6 +880,15 @@ describe("CanvasExportPanel", () => {
         drawsDesignFrames: true,
         frames,
       });
+    }
+
+    async function approvePdf(
+      frames: Selection | undefined,
+      onDecide: CanvasExportPanelProps["onDecide"],
+      loadHistory: NonNullable<CanvasExportPanelProps["loadHistory"]>,
+    ) {
+      const user = userEvent.setup();
+      const card = pdfCard(frames);
       const onPrepare = vi.fn().mockResolvedValue({ kind: "approval", card });
       render(
         <CanvasExportPanel
@@ -906,6 +911,30 @@ describe("CanvasExportPanel", () => {
       scope: "all" as const,
     });
 
+    it("discards a pending review for another design with the same frame IDs", async () => {
+      const preparation = Promise.withResolvers<unknown>();
+      const props = {
+        offers: offerFor(folderTarget, "pdf"),
+        onDecide: vi.fn(),
+        onPrepare: vi.fn().mockReturnValue(preparation.promise),
+      };
+      const panel = (blockId: string) => {
+        const { frames } = pdfCard({ ...selection, blockId });
+        if (frames === undefined) throw new Error("Missing test selection");
+        return <CanvasExportPanel {...props} frames={{ ...frames, label: blockId }} />;
+      };
+      const user = userEvent.setup();
+      const { rerender } = render(panel("site"));
+      await user.click(screen.getByRole("button", { name: "Review export" }));
+      expect(props.onPrepare).toHaveBeenCalledOnce();
+      rerender(panel("other"));
+      await act(async () => preparation.resolve({ kind: "approval", card: pdfCard(selection) }));
+      expect(screen.getByTestId("canvas-export-frames")).toHaveTextContent("other");
+      expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Review export" })).toBeEnabled();
+      expect(props.onDecide).not.toHaveBeenCalled();
+    });
+
     it("confirms a recorded copy of the exact ordered selection", async () => {
       const loadHistory = vi.fn().mockResolvedValue(allHistory());
       const onDecide = vi.fn().mockResolvedValue(receipt(selection));
@@ -923,13 +952,19 @@ describe("CanvasExportPanel", () => {
       ["another block", selection, { ...selection, blockId: "other" }],
       ["another frame", selection, { ...selection, frameIds: ["home", "about"] }],
       ["reordered frames", selection, { ...selection, frameIds: ["pricing", "home"] }],
+      [
+        "reordered frames and wrong sequence",
+        selection,
+        { ...selection, frameIds: ["pricing", "home"] },
+        2,
+      ],
       ["fewer frames", selection, { ...selection, frameIds: ["home"] }],
       ["missing selection", selection, undefined],
       ["unexpected selection", undefined, selection],
     ] as const)(
       "never confirms a contradictory record from its count alone (%s)",
-      async (_, reviewed, returned) => {
-        const onDecide = vi.fn().mockResolvedValue(receipt(returned));
+      async (_, reviewed, returned, sequence?: number) => {
+        const onDecide = vi.fn().mockResolvedValue(receipt(returned, sequence));
         const loadHistory = vi
           .fn()
           .mockResolvedValueOnce(allHistory())
