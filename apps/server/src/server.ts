@@ -4091,6 +4091,7 @@ export function startOctantServer(
       personQuitRoutes,
       supportBundleRoutes,
       threadMoveRequestRoutes,
+      threadVisitorLinkRoutes,
       connectHostRoutes,
       hubAdministrationRoutes,
       newDeviceAlertRoutes,
@@ -4432,6 +4433,7 @@ export function startOctantServer(
                 handle: accessActivityRoutes,
               },
               { segments: ["thread-move-requests"], handle: threadMoveRequestRoutes },
+              { segments: ["thread-visitor-links"], handle: threadVisitorLinkRoutes },
               { segments: ["desktop", "providers"], handle: providerCredentialRoutes },
               { segments: ["secret-stores"], handle: secretStoresRoutes },
               {

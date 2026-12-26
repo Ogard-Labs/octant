@@ -17,8 +17,9 @@ import {
   type ThreadMoveRequestOutcome,
   type ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
+import { principalIsDirectlyPaired } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
-import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
+import { isDeviceMoveCommand, type PersonalThreadMoves } from "../environment/personalThreadMoves";
 import {
   authenticateRoutePrincipal,
   boundPrincipalIsAgent,
@@ -153,16 +154,22 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         return respond(options.received(context.scopeId), 200, origin);
       }
       if (transfer) {
-        if (
-          !options.transfer ||
-          context.principal.kind !== "local-window" ||
-          !boundPrincipalIsThePerson(request)
-        )
-          return respond(
-            { error: "A local window is required to move a conversation." },
+        // A window here, or a device this host's person paired directly at
+        // Full. The service checks the device's registration again at each step.
+        const refused = () =>
+          respond(
+            { error: "Move a conversation from its computer or a device paired with Full access." },
             403,
             origin,
           );
+        const { principal } = context;
+        const byDevice = principal.kind === "remote-device";
+        if (
+          !options.transfer ||
+          !boundPrincipalIsThePerson(request) ||
+          (byDevice && !principalIsDirectlyPaired(principal))
+        )
+          return refused();
         const current = retainRouteAdmissionCurrent({
           request,
           context,
@@ -179,10 +186,11 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         } catch {
           return respond({ error: "Invalid move." }, 400, origin);
         }
+        if (byDevice && !isDeviceMoveCommand(command)) return refused();
         return respond(
           await options.transfer.command(
             command,
-            eventActorForPrincipal(context.principal),
+            eventActorForPrincipal(principal),
             current,
             context.scopeId,
           ),

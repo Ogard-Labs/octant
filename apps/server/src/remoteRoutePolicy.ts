@@ -4,9 +4,15 @@ import {
 } from "@octant/contracts/continue-on-desktop";
 import {
   MOVE_PHONE_PATH,
+  PERSONAL_MOVE_COMMAND_PATH,
   PERSONAL_MOVE_MAX_BYTES,
   PERSONAL_MOVE_PATH,
 } from "@octant/contracts/thread-move-requests";
+import {
+  THREAD_VISITOR_LINK_SHARE_PATH,
+  THREAD_VISITOR_LINK_STOP_PATH,
+  THREAD_VISITOR_LINKS_PATH,
+} from "@octant/contracts/thread-visitor-links";
 import {
   PERSON_MEMORY_SYNC_MAX_BYTES,
   PERSON_MEMORY_SYNC_PATH,
@@ -1845,6 +1851,30 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4096,
   },
+  // Moving a thread from a device the host's own person paired directly at
+  // Full. A list of selected new files can exceed the ordinary card answer.
+  {
+    kind: "exact" as const,
+    path: PERSONAL_MOVE_COMMAND_PATH,
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: PERSONAL_MOVE_MAX_BYTES,
+  },
+  // This thread's live visitor links, for the same devices.
+  {
+    kind: "exact" as const,
+    path: THREAD_VISITOR_LINKS_PATH,
+    methods: ["GET"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowQuery: true,
+  },
+  ...[THREAD_VISITOR_LINK_SHARE_PATH, THREAD_VISITOR_LINK_STOP_PATH].map((path) => ({
+    kind: "exact" as const,
+    path,
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 1_024,
+  })),
   // A thread's move cards: an agent's waiting move request and a limited
   // arrival, read by `?mode=&threadId=` and answered on the commands route.
   // Catalogued as reading the overview and answering a request once, so a

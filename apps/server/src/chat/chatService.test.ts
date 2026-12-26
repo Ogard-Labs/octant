@@ -18283,6 +18283,73 @@ describe("moving a personal conversation", () => {
     expect(source).not.toHaveProperty("note");
   });
 
+  it("moves a Chat for a paired device under its own name and stops when the host withdraws the device", async () => {
+    const { laptop, here, receiver, source, threadId } = await pair();
+    const destination = "88000000-0000-4000-8000-000000000002";
+    const deviceId = "88000000-0000-4000-8000-00000000000d";
+    const device = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+    const scope = decodeWindowId(deviceId);
+    let paired = true;
+    let withdrawOnPrepare = true;
+    const sent: string[] = [];
+    const moves = new PersonalThreadMoves({
+      persistence: laptop.persistence,
+      chat: laptop.service,
+      canvases: here.service,
+      self: () => source,
+      permissionVersion: () => 1,
+      targets: () => [{ memberId: destination, name: "Devbox" }],
+      permitted: (id, direction) => id === destination && direction === "send",
+      personDevice: (id) => id === deviceId && paired,
+      send: async (_id, request) => {
+        sent.push(request.kind);
+        const reply = await receiver().receive(source, request);
+        if (request.kind === "prepare" && withdrawOnPrepare) paired = false;
+        return reply;
+      },
+      childWorkGoing: () => false,
+    });
+    const run = (action: Parameters<PersonalThreadMoves["command"]>[0], window = scope) =>
+      moves.command(action, device, () => true, window);
+    const inspect = { kind: "inspect", threadId } as const;
+
+    // Another scope, a command only a window has, and a device the host no
+    // longer lists each reach nothing.
+    expect(await run(inspect, decodeWindowId(crypto.randomUUID()))).toMatchObject({
+      status: "refused",
+    });
+    expect(await run({ kind: "list-checkpoints" })).toMatchObject({ status: "refused" });
+    paired = false;
+    expect(await run(inspect)).toMatchObject({ status: "refused" });
+    paired = true;
+    expect(sent).toEqual([]);
+
+    expect(await run(inspect)).toMatchObject({
+      status: "available",
+      computers: [{ memberId: destination, name: "Devbox" }],
+    });
+    const preview = await run({ kind: "preview", threadId, destination });
+    if (preview.status !== "preview") throw new Error(JSON.stringify(preview));
+    const appended = vi.spyOn(laptop.persistence.journal, "append");
+    const confirm = { kind: "confirm", threadId, destination, review: preview.review } as const;
+    await run(confirm);
+    // Withdrawn while the copy travelled: the source keeps the thread.
+    expect(moveHead(laptop.persistence.journal, OUTGOING_MOVE, threadId)?.record.phase).toBe(
+      "preparing",
+    );
+    expect(await run({ kind: "retry", threadId })).toMatchObject({ status: "refused" });
+    paired = true;
+    withdrawOnPrepare = false;
+    expect(await run(inspect)).toMatchObject({ status: "pending", canCancel: true });
+    expect(await run({ kind: "retry", threadId })).toMatchObject({ status: "complete" });
+    expect(threadMoveHeld(laptop.persistence.journal, threadId)).toBe(true);
+    const actors = appended.mock.calls.flatMap(([request]) =>
+      (request as { events: ReadonlyArray<{ actor: unknown }> }).events.map(({ actor }) => actor),
+    );
+    expect(actors.length).toBeGreaterThan(2);
+    for (const actor of actors) expect(actor).toEqual(device);
+  });
+
   it("moves a partial shutdown batch over direct links and continues with the laptop shut down", async () => {
     const { startHubTestHost, HubTestNetwork } = await import("../hub/hubHost.test-support");
     const network = new HubTestNetwork();
