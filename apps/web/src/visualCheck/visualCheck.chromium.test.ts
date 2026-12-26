@@ -11,6 +11,7 @@ import { failureOf, pictureFile, reportMarkdown, reportPage } from "./pictureRep
 import type { PictureChange, PictureReport } from "./pictureReport.test-support";
 import { verifyThreadReturn } from "./threadReturn.test-support";
 import { verifyPdfReading } from "./pdfReading.test-support";
+import { verifyWordReading } from "./wordReading.test-support";
 import { verifyWorkbookReading } from "./workbookReading.test-support";
 import { verifyCloudDocumentReading } from "./cloudDocumentReading.test-support";
 import { verifyPairedDraftPurge } from "./pairedDraftPurge.test-support";
@@ -165,6 +166,7 @@ const READING_CHECKS = [
   verifyPdfReading,
   verifyWorkbookReading,
   verifyCloudDocumentReading,
+  verifyWordReading,
 ];
 
 it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(

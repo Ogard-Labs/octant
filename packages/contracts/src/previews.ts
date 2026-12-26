@@ -410,6 +410,30 @@ const WorkbookPayload = Schema.Struct({
   mergedCells: Schema.optional(WorkbookMergedCells),
 });
 
+// Absolute values let a chunk stand alone after a paragraph or a batch boundary.
+// No custom counter names, marker text or stylesheet fragments cross the boundary.
+export const DocumentListMarker = Schema.Struct({
+  value: NonNegativeInt.check(Schema.isLessThanOrEqualTo(0x7fffffff)),
+  format: Schema.Literals([
+    "decimal",
+    "decimal-leading-zero",
+    "lower-alpha",
+    "upper-alpha",
+    "lower-roman",
+    "upper-roman",
+  ]),
+  punctuation: Schema.Literals([".", ")", "()", ""]),
+}).check(
+  // Beyond these ranges the browser switches to decimal or uses a
+  // different letter sequence from Word.
+  Schema.makeFilter(({ value, format }) => {
+    if (format.endsWith("-roman")) return value >= 1 && value <= 3999;
+    if (format.endsWith("-alpha")) return value >= 1 && value <= 26;
+    return true;
+  }),
+);
+export type DocumentListMarker = typeof DocumentListMarker.Type;
+
 const DocumentPayload = Schema.Struct({
   kind: Schema.Literal("document"),
   text: Schema.String,
@@ -426,7 +450,8 @@ const DocumentPayload = Schema.Struct({
         id: NonNegativeInt,
         level: NonNegativeInt.check(Schema.isLessThanOrEqualTo(8)),
         ordered: Schema.Boolean,
-      }),
+        marker: Schema.optional(DocumentListMarker),
+      }).check(Schema.makeFilter((item) => !item.marker || (item.ordered && item.id > 0))),
       Schema.Struct({
         kind: Schema.Literal("cell"),
         table: PositiveInt,

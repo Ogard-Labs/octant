@@ -235,6 +235,24 @@ describe("PreviewChunk", () => {
     expect(decodePreviewChunk(paragraph())).toEqual(paragraph());
     const heading = paragraph({ kind: "heading", level: 2 });
     expect(decodePreviewChunk(heading)).toEqual(heading);
+    const list = { kind: "list", level: 0, id: 7, ordered: true };
+    const marker = { value: 4, format: "upper-roman", punctuation: "." };
+    for (const item of [list, { ...list, marker }]) {
+      expect(decodePreviewChunk(paragraph(item))).toEqual(paragraph(item));
+    }
+    for (const invalid of [
+      { ordered: false, marker },
+      { id: 0, marker },
+      { marker: { ...marker, value: -1 } },
+      { marker: { ...marker, value: 1.5 } },
+      { marker: { ...marker, value: 2 ** 31 } },
+      { marker: { ...marker, value: 4000 } },
+      { marker: { ...marker, value: 27, format: "upper-alpha" } },
+      { marker: { ...marker, format: "url(https://example.test)" } },
+      { marker: { ...marker, punctuation: "%1.%2." } },
+    ]) {
+      expect(() => decodePreviewChunk(paragraph({ ...list, ...invalid }))).toThrow();
+    }
     expect(() => decodePreviewChunk(paragraph({ kind: "heading", level: 10 }))).toThrow();
     expect(() =>
       decodePreviewChunk(paragraph({ kind: "list", id: 2, level: 9, ordered: false })),

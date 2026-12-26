@@ -2038,12 +2038,29 @@ A full preview tab has no destination of its own.
 
 For Word, keep one block per body paragraph in reading order, including
 empty paragraphs and each paragraph in a table cell. Recognize heading styles
-and outline levels, built-in list styles and explicit list numbering. Resolve
-numbering references only through an internal numbering part. Use bullets when
-the numbering format is unknown. Numbering, restarts and page layout are
-approximate. Keep simple tables together and preserve only explicit header
-rows. Nested or merged tables fall back to paragraphs. Render link labels
-as text. Omit images, field instructions and comments.
+and outline levels, built-in list styles and explicit list numbering. Keep
+simple tables together and preserve only explicit header rows. Nested or
+merged tables fall back to paragraphs. Render link labels as text. Omit
+images, field instructions and comments.
+
+Resolve explicit lists through a single internal numbering part. Count each
+list instance and level in body order, including numbered headings and cells
+that keep their own roles. Honor level starts, instance overrides and restart
+levels. A child normally restarts when its parent appears. A zero restart
+level keeps the count. Resume the same list after other paragraphs and across
+chunk boundaries. Send the resolved value with each local item so reopening
+a later chunk never starts a new count. Keep markers out of paragraph text,
+quotes and edits. Prefer the original text when structure exceeds a budget.
+
+Show simple decimal and zero-padded decimal markers, single letters and
+Roman numerals through 3,999. Keep the case and simple punctuation around
+the current level's number. Use bullets for unresolved or ambiguous lists,
+composite labels, picture markers and unsupported values. An unsupported
+zero in a letter or Roman list still advances the counter. With file display
+masking enabled, replace explicit counters with bullets because the document
+can supply a private number. Keep the selection and quote intact. Built-in styles
+alone give an approximate list without a restart or continuation guarantee.
+Numbering and page layout may still differ from Word.
 
 In a workbook the first row is data. The reader can choose a sheet and select
 one cell by clicking or using the arrow keys. Home and End move across the row,

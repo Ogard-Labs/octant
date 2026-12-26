@@ -9,7 +9,8 @@ import {
   type PreviewSourceVersion,
   type PreviewTargetId,
 } from "@octant/contracts/previews";
-import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
+import { visitOfficeXml } from "./previewOfficeXml";
+import { documentNumbering, wordNumber } from "./previewDocumentNumbering";
 import { readWorkZip } from "../work/workZipPort";
 import {
   computePreviewSourceVersionFromBytes,
@@ -51,67 +52,10 @@ export interface ParsedDocument {
   readonly truncated: boolean;
 }
 
-function numericId(value: string | undefined): number | undefined {
-  return value && /^\d{1,10}$/.test(value) ? Number(value) : undefined;
-}
-
-// A numId refers to an abstract list, whose levels may alternate between
-// numbers and bullets. Never resolve a field, picture bullet or external part.
-function listNumbering(entries: ReadonlyMap<string, Uint8Array>, limit: number) {
-  const definitions = new Map<number, Set<number>>();
-  const instances = new Map<number, number>();
-  const paths = officeRelationships(entries, "word/document.xml", "numbering");
-  const path = paths.size === 1 ? paths.values().next().value : undefined;
-  const bytes = path && entries.get(path);
-  if (bytes) {
-    let definition: number | undefined;
-    let level: number | undefined;
-    let instance: number | undefined;
-    visitOfficeXml(bytes, "w:numbering", {
-      open(name, attrs, parent) {
-        if (name === "w:abstractNum" && parent === "w:numbering") {
-          definition = numericId(attrs.get("w:abstractNumId"));
-        }
-        if (name === "w:lvl" && parent === "w:abstractNum") level = numericId(attrs.get("w:ilvl"));
-        if (
-          name === "w:numFmt" &&
-          parent === "w:lvl" &&
-          definition !== undefined &&
-          level !== undefined &&
-          level <= 8 &&
-          (definitions.has(definition) || definitions.size < limit) &&
-          /^(decimal|decimalZero|lowerLetter|upperLetter|lowerRoman|upperRoman)$/.test(
-            attrs.get("w:val") ?? "",
-          )
-        ) {
-          const ordered = definitions.get(definition) ?? new Set<number>();
-          ordered.add(level);
-          definitions.set(definition, ordered);
-        }
-        if (name === "w:num" && parent === "w:numbering")
-          instance = numericId(attrs.get("w:numId"));
-        if (
-          name === "w:abstractNumId" &&
-          parent === "w:num" &&
-          instance &&
-          instances.size < limit
-        ) {
-          const id = numericId(attrs.get("w:val"));
-          if (id !== undefined) instances.set(instance, id);
-        }
-      },
-      close(name) {
-        if (name === "w:abstractNum") definition = undefined;
-        if (name === "w:lvl") level = undefined;
-        if (name === "w:num") instance = undefined;
-      },
-    });
-  }
-  return (id: number, level: number) =>
-    definitions.get(instances.get(id) ?? -1)?.has(level) ?? false;
-}
-
 interface Paragraph {
+  readonly depth: number;
+  hasNumbering?: boolean;
+  invalidNumbering?: boolean;
   text: string;
   bytes: number;
   clipped: boolean;
@@ -131,24 +75,25 @@ function appendText(paragraph: Paragraph, text: string, limit: number) {
 
 function paragraphStructure(
   p: Paragraph,
-  ordered: (id: number, level: number) => boolean,
+  nextMarker: ReturnType<typeof documentNumbering>,
 ): Structure | undefined {
   const style = p.style ?? "";
+  const builtIn = /^List(Bullet|Number)([2-9]?)$/i.exec(style);
+  const level = p.level ?? Number(builtIn?.[2] || 1) - 1;
+  const marker =
+    p.list && !p.invalidNumbering && level <= 8 ? nextMarker(p.list, level) : undefined;
   const heading = /^Heading ?([1-9])$/i.exec(style);
   if (p.outline !== undefined && p.outline < 9) return { kind: "heading", level: p.outline + 1 };
   if (p.outline === undefined && heading) return { kind: "heading", level: Number(heading[1]) };
   // An explicit zero removes inherited numbering. The built-in list styles
   // also occur on their own in documents without per-paragraph numPr.
-  if (p.list === 0) return undefined;
-  const builtIn = /^List(Bullet|Number)([2-9]?)$/i.exec(style);
-  if (!p.list && !builtIn) return undefined;
-  const level = p.level ?? Number(builtIn?.[2] || 1) - 1;
-  if (level > 8) return undefined;
+  if (p.invalidNumbering || p.list === 0 || (!p.list && !builtIn) || level > 8) return undefined;
   return {
     kind: "list",
     id: p.list ?? 0,
     level,
-    ordered: p.list ? ordered(p.list, level) : builtIn?.[1]?.toLowerCase() === "number",
+    ordered: p.list ? marker !== undefined : builtIn?.[1]?.toLowerCase() === "number",
+    ...(marker ? { marker } : {}),
   };
 }
 
@@ -212,7 +157,7 @@ export function parseDocument(
     const entries = readWorkZip(bytes);
     const document = entries.get("word/document.xml");
     if (!document) return undefined;
-    const ordered = listNumbering(entries, budget.maxBlocks);
+    const nextMarker = documentNumbering(entries, budget.maxBlocks);
     const blocks: string[] = [];
     const structure = new Map<number, Structure>();
     let truncated = false;
@@ -226,7 +171,7 @@ export function parseDocument(
     let structureBytes = 0;
 
     visitOfficeXml(document, "w:document", {
-      open(name, attrs, parent) {
+      open(name, attrs, parent, depth) {
         if (
           skipped ||
           !name.startsWith("w:") ||
@@ -269,7 +214,7 @@ export function parseDocument(
             return;
           }
           if (paragraph) throw new Error("Nested paragraph");
-          paragraph = { text: "", bytes: 0, clipped: false };
+          paragraph = { depth, text: "", bytes: 0, clipped: false };
         }
         if (!paragraph) return;
         if (parent === "w:r") {
@@ -277,12 +222,26 @@ export function parseDocument(
           if (name === "w:br" || name === "w:cr")
             appendText(paragraph, "\n", budget.maxBlockTextBytes);
         }
-        if (parent === "w:pPr" && name === "w:pStyle" && value) paragraph.style = value;
-        const number = numericId(value);
-        if (number === undefined) return;
-        if (parent === "w:pPr" && name === "w:outlineLvl") paragraph.outline = number;
-        if (parent === "w:numPr" && name === "w:numId") paragraph.list = number;
-        if (parent === "w:numPr" && name === "w:ilvl") paragraph.level = number;
+        if (depth === paragraph.depth + 2 && parent === "w:pPr") {
+          if (name === "w:pStyle" && value) paragraph.style = value;
+          if (name === "w:outlineLvl") {
+            const number = wordNumber(value);
+            if (number !== undefined) paragraph.outline = number;
+          }
+          if (name === "w:numPr") {
+            if (paragraph.hasNumbering) paragraph.invalidNumbering = true;
+            paragraph.hasNumbering = true;
+          }
+        }
+        if (name === "w:numPr" && parent !== "w:pPr") paragraph.invalidNumbering = true;
+        if (parent === "w:numPr" && paragraph.hasNumbering && depth === paragraph.depth + 3) {
+          const key = name === "w:numId" ? "list" : name === "w:ilvl" ? "level" : undefined;
+          if (!key) return;
+          const number = wordNumber(value);
+          if (number === undefined || paragraph[key] !== undefined)
+            paragraph.invalidNumbering = true;
+          else paragraph[key] = number;
+        }
       },
       close(name, text, parent) {
         if (skipped) {
@@ -307,7 +266,8 @@ export function parseDocument(
         if (name !== "w:p") return;
         truncated ||= paragraph.clipped;
         textBytes += paragraph.bytes;
-        const detail = table ? cellStructure(table) : paragraphStructure(paragraph, ordered);
+        const role = paragraphStructure(paragraph, nextMarker);
+        const detail = table ? cellStructure(table) : role;
         const detailBytes = detail ? Buffer.byteLength(JSON.stringify({ structure: detail })) : 0;
         if (detail && paragraph.bytes + detailBytes <= budget.maxBlockTextBytes) {
           structure.set(blocks.length, detail);
