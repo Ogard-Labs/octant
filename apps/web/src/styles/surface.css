@@ -264,8 +264,14 @@
     align-self: flex-start;
   }
 
+  /* Part of the gap stands in the header, so a row that passes under it fades
+     out short of the line below the title. */
+  .surface:not(.surface--wide) > .surface__head {
+    padding-bottom: var(--oct-space-2);
+  }
+
   .surface:not(.surface--wide) > .surface__body > .surface__inner {
-    padding-top: var(--oct-space-6);
+    padding-top: var(--oct-space-4);
   }
 }
 
