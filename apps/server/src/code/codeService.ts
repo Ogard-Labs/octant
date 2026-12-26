@@ -1104,6 +1104,14 @@ export interface CodeServiceOptions {
    * navigation row would call a parked turn executing.
    */
   readonly turnAwaiting?: (threadId: string) => "approval" | "user-input" | undefined;
+  /**
+   * What a coordinator's worker waits on after it escalated a request, and
+   * since when. Its turn may have ended, so without this the worker would
+   * read as finished while it needs an answer.
+   */
+  readonly workerRequestWait?: (
+    threadId: string,
+  ) => { readonly on: "person" | "coordinator"; readonly since: UtcTimestamp } | undefined;
   readonly projectReportPage?: import("./projectReports").ProjectReportReader["projectReportPage"];
   readonly projectReportActivity?: import("./projectReports").ProjectReportReader["projectReportActivity"];
   /** Cached host-fact diff statistics attached to Project report rows. */
@@ -1880,6 +1888,7 @@ export class CodeService {
     | undefined;
   readonly #awaitsHarnessApproval: ((threadId: string) => boolean) | undefined;
   readonly #turnAwaiting: CodeServiceOptions["turnAwaiting"];
+  readonly #workerRequestWait: CodeServiceOptions["workerRequestWait"];
   readonly #issueContext?: GithubIssueContextPort;
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
   readonly #linearIssueContext?: LinearIssueContextPort;
@@ -1976,6 +1985,7 @@ export class CodeService {
     this.#withNavigationSummaries = options.withNavigationSummaries ?? ((read) => read(new Set()));
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
+    this.#workerRequestWait = options.workerRequestWait;
     this.#projectReportPage = options.projectReportPage;
     this.#projectReportActivity = options.projectReportActivity;
     this.#readReportEvidence = options.readReportEvidence;
@@ -2722,7 +2732,7 @@ export class CodeService {
       thread.lifecycle !== "active" ||
       thread.completedAt !== undefined
         ? undefined
-        : readWaitingSince(waits, thread.id);
+        : this.#waitingSince(thread.id, waits);
     const attention =
       parked || thread.lifecycle === "waiting" || thread.lifecycle === "interrupted";
     const woke = threadWoke(thread, { now: nowIso, executing, awaitingInput: parked });
@@ -2752,9 +2762,28 @@ export class CodeService {
     // A turn parked on the agent's own approval is owed by the person, not
     // executing, the same as the board reads it. The thread keeps saying so
     // after a restart took the turn: the approval stays until it is resumed.
-    const awaitingKind =
+    const parkedOn =
       this.#awaitsHarnessApproval?.(String(threadId)) === true ? ("approval" as const) : asked;
-    return { executing: executing && awaitingKind === undefined, awaitingKind };
+    if (parkedOn !== undefined) return { executing: false, awaitingKind: parkedOn };
+    // A worker still at work after it asked is working; its request waits in
+    // Needs you either way. Once it stops, the request is what it waits on.
+    const awaitingKind =
+      !executing && this.#workerRequestWait?.(String(threadId))?.on === "person"
+        ? ("user-input" as const)
+        : undefined;
+    return { executing, awaitingKind };
+  }
+
+  /** Since when a thread between turns waits on something other than the person. */
+  #waitingSince(
+    threadId: CodeThreadId,
+    waits: ReadonlyMap<string, string> | undefined,
+  ): UtcTimestamp | undefined {
+    const request = this.#workerRequestWait?.(String(threadId));
+    return (
+      readWaitingSince(waits, threadId) ??
+      (request?.on === "coordinator" ? request.since : undefined)
+    );
   }
 
   #boardActivity(
@@ -2833,7 +2862,7 @@ export class CodeService {
         thread.lifecycle !== "active" ||
         thread.completedAt !== undefined
           ? undefined
-          : readWaitingSince(waits, thread.id);
+          : this.#waitingSince(thread.id, waits);
       // Only add facts this authorized row carries. Most threads have no
       // live work, and constructing empty spreads for each fact dominated
       // the cost of joining those rows.
@@ -2861,7 +2890,11 @@ export class CodeService {
         this.#limitStops.delete(thread.id);
       }
       if (live !== undefined) Object.assign(row, live);
-      if (waitingSince !== undefined) row.waitingSince = waitingSince;
+      if (waitingSince !== undefined) {
+        row.waitingSince = waitingSince;
+        if (this.#workerRequestWait?.(String(thread.id))?.on === "coordinator")
+          row.waitingForCoordinator = true;
+      }
       if (runningTerminalCount > 0) row.runningTerminalCount = runningTerminalCount;
       if (runningSubagentCount > 0) row.runningSubagentCount = runningSubagentCount;
       return row;
@@ -6341,10 +6374,12 @@ export class CodeService {
 
   /**
    * What keeps the host from settling a thread by itself: whatever would keep
-   * it in view for anyone, or an open follow-up suggestion.
+   * it in view for anyone, a worker's unanswered request, or an open follow-up
+   * suggestion.
    */
   #holdsHostSettle(thread: CodeThread): "busy" | "child-work" | "follow-ups-open" | undefined {
     if (this.#moveHeld?.(thread.id)) return "busy";
+    if (this.#workerRequestWait?.(String(thread.id)) !== undefined) return "busy";
     return (
       this.#holdsSettle(thread) ??
       (this.#openFollowUps?.(String(thread.id)) === true ? "follow-ups-open" : undefined)

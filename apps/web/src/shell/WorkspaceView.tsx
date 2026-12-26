@@ -201,6 +201,11 @@ const CoordinatorWorkerRequests = lazy(() =>
     default: module.CoordinatorWorkerRequests,
   })),
 );
+const WorkerEscalationCards = lazy(() =>
+  import("../code/WorkerEscalationCards").then((module) => ({
+    default: module.WorkerEscalationCards,
+  })),
+);
 const CoordinatorWorkerAskRows = lazy(() =>
   import("../code/CoordinatorWorkerRequests").then((module) => ({
     default: module.CoordinatorWorkerAskRows,
@@ -1718,8 +1723,8 @@ function PaneThreadCards(props: {
 /**
  * What the stack above the composer of a pane that shows a Chat, Work, or Code
  * thread adds after the thread view's own cards: the agent's own approval (or
- * a Work agent's own question), a coordinator's workers' requests, and the
- * thread's children's requests. Each waits on the person, so none is drawn
+ * a Work agent's own question), what a worker asked, a coordinator's workers'
+ * requests, and the thread's children's requests. Each waits on the person, so none is drawn
  * inside the composer.
  */
 function threadAsksFor(
@@ -1733,6 +1738,7 @@ function threadAsksFor(
   const ownHost = onOwnHost(surface);
   const harness =
     props.nativeHarnessClient === undefined || !ownHost ? null : <ThreadHarnessAsks />;
+  const escalations = ownHost ? workerEscalationsFor(surface, props) : null;
   const workerRequests = ownHost ? coordinatorWorkerRequestsFor(surface, threadId, props) : null;
   const childRequests =
     props.agentRunClient === undefined || props.nativeHarnessClient === undefined ? null : (
@@ -1761,7 +1767,13 @@ function threadAsksFor(
         : { windowCapability: props.projectWindowCapability })}
     />
   );
-  if (harness === null && workerRequests === null && childRequests === null && moveCards === null) {
+  if (
+    harness === null &&
+    escalations === null &&
+    workerRequests === null &&
+    childRequests === null &&
+    moveCards === null
+  ) {
     return null;
   }
   // While a card's code loads the stack draws nothing for it, rather than
@@ -1769,6 +1781,7 @@ function threadAsksFor(
   return (
     <Suspense fallback={null}>
       {harness}
+      {escalations}
       {workerRequests}
       {childRequests}
       {moveCards}
@@ -1852,6 +1865,23 @@ function coordinatorWorkersSourceFor(
         props.onOpenCodeThread(thread.threadId, thread.title, thread.projectId);
     },
   };
+}
+
+/** What a coordinator's worker asked, in the worker's own stack; no other thread asks this way. */
+function workerEscalationsFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
+  if (surface.kind !== "code-overview" || props.workerRequestSource === undefined) return null;
+  const thread = (props.codeController.navigation ?? []).find(
+    (candidate) => String(candidate.threadId) === String(surface.threadId),
+  );
+  if (thread?.coordinatorThreadId === undefined) return null;
+  return (
+    <WorkerEscalationCards
+      controllers={props.codeControllers}
+      key={String(surface.threadId)}
+      source={props.workerRequestSource}
+      threadId={surface.threadId}
+    />
+  );
 }
 
 /**

@@ -2210,6 +2210,70 @@ describe("WorkspaceView coordinator composer", () => {
     expect(panel).toHaveTextContent("Fix the parser");
   });
 
+  it("asks what a worker escalated above the worker's own composer, and in no other thread", async () => {
+    const coordinatorId = "40000000-0000-4000-8000-0000000000ac";
+    const base = propsFor(codeTab("code-overview", "Tidy the address book"));
+    const view = (worker: boolean) => (
+      <WorkspaceView
+        {...base}
+        codeController={
+          {
+            ...(base.codeController as object),
+            navigation: [
+              {
+                threadId: codeIds.thread,
+                projectId: ids.project,
+                title: "Tidy the address book",
+                ...(worker ? { coordinatorThreadId: coordinatorId } : {}),
+              },
+            ],
+          } as never
+        }
+        workerRequestSource={{
+          pendingRequestClient: {
+            list: async () => ({
+              requests: [
+                {
+                  mode: "code",
+                  kind: "question",
+                  projectId: ids.project,
+                  threadId: codeIds.thread,
+                  threadTitle: "Tidy the address book",
+                  text: "Drop the staging table?",
+                  options: [{ label: "Drop it" }, { label: "Keep it" }],
+                  requestedAt: "2026-10-06T09:56:00.000Z",
+                  answer: {
+                    threadId: codeIds.thread,
+                    checkoutId: codeIds.checkout,
+                    requestId: "escalation-1",
+                  },
+                },
+              ],
+              truncated: false,
+            }),
+          } as never,
+          answerClients: {} as never,
+          feedRevision: 0,
+          modes: ["code"],
+          settings: {},
+          workspace: {},
+        }}
+      />
+    );
+    const { rerender } = render(view(true));
+    const card = await screen.findByRole(
+      "region",
+      { name: "Provider question" },
+      { timeout: 5_000 },
+    );
+    expectAskAboveComposer(card);
+    expect(card).toHaveTextContent("Drop the staging table?");
+    rerender(view(false));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Provider question" })).toBeNull(),
+    );
+  });
+
   it("lists a worker's approval above its coordinator's composer and opens that worker", async () => {
     const user = userEvent.setup();
     const workerId = "40000000-0000-4000-8000-0000000000aa";

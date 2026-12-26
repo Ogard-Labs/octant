@@ -5686,6 +5686,7 @@ function providerTurnFixture(
       | "threadReadOutsideContent"
       | "standingMergeAllowance"
       | "stoppedTurn"
+      | "workerRequests"
     >
   > & {
     readonly thread?: CodeThread;
@@ -5792,6 +5793,82 @@ function providerTurnFixture(
   });
   return { service, turns, events, git, evidence };
 }
+
+describe("CodeOperationService answering a worker's request", () => {
+  const requestId = "50505050-5050-4050-8050-505050505050";
+  const command = (named: string = requestId) => ({
+    kind: "answer-provider-input" as const,
+    operationId: ids.operation,
+    threadId: ids.thread,
+    checkoutId: ids.checkout,
+    requestId: named as never,
+    response: decodeCodeEvidenceReference({
+      contentId: "61616161-6161-4161-8161-616161616161",
+      digest: "e".repeat(64),
+      byteLength: 6,
+    }),
+  });
+  type Requests = NonNullable<CodeOperationServiceOptions["workerRequests"]>;
+  const answering = (outcome: Awaited<ReturnType<Requests["answer"]>> = { status: "answered" }) => {
+    const answer = vi.fn<Requests["answer"]>(async () => outcome);
+    const fixture = providerTurnFixture({
+      evidence: { put: vi.fn(), read: vi.fn(async () => "Keep it") } as never,
+      workerRequests: {
+        names: (threadId, named) => String(threadId) === String(ids.thread) && named === requestId,
+        answer,
+      },
+    });
+    return { ...fixture, answer };
+  };
+
+  it("sends the person's answer to the worker, not into a turn", async () => {
+    const { service, answer, turns } = answering();
+    await expect(
+      service.execute(ids.window, command(), { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+    expect(answer).toHaveBeenCalledExactlyOnceWith({
+      windowId: ids.window,
+      threadId: ids.thread,
+      requestId,
+      answer: "Keep it",
+    });
+    expect(turns.answerInput).not.toHaveBeenCalled();
+  });
+
+  it("takes no answer from an agent, or from a device whose access ended meanwhile", async () => {
+    const { service, answer, turns } = answering();
+    for (const options of [
+      { initiator: "agent" as const },
+      { initiator: "user" as const, admissionCurrent: () => false },
+    ])
+      await expect(service.execute(ids.window, command(), options)).resolves.toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "unauthorized" },
+      });
+    expect(answer).not.toHaveBeenCalled();
+    expect(turns.answerInput).not.toHaveBeenCalled();
+  });
+
+  it("says why an answer was not taken, and leaves a turn's own question to its turn", async () => {
+    const { service, answer, turns } = answering({
+      status: "refused",
+      message: "This request is no longer waiting for an answer.",
+    });
+    await expect(
+      service.execute(ids.window, command(), { initiator: "user" }),
+    ).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { message: "This request is no longer waiting for an answer." },
+    });
+    answer.mockClear();
+    turns.answerInput.mockResolvedValue({ state: "running" });
+    await expect(
+      service.execute(ids.window, command("question-1"), { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "provider-turn-state" });
+    expect(answer).not.toHaveBeenCalled();
+    expect(turns.answerInput).toHaveBeenCalledOnce();
+  });
+});
 
 describe("CodeOperationService pull", () => {
   const pullCommand = {

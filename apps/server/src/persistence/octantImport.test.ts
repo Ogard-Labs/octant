@@ -40,6 +40,7 @@ import { AutomationEventStore } from "../automation/automationEventStore";
 import { automationDefinitionFixture } from "../automation/automationTestFixtures";
 import { createCloudDocumentConnections } from "../documents/cloudDocumentConnections";
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
+import { createCoordinatorEscalationJournal } from "../coordinator/coordinatorEscalationJournal";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
 import { reapsStaleProviderSession } from "@octant/domain";
 import { readProviderInstances } from "../providers/providerProjection";
@@ -723,7 +724,7 @@ describe("importing Octant's data into Nightly", () => {
     merged.close();
   });
 
-  it("brings running work settled: wake-ups missed, routines paused and coordinator wakes held, without writing to Octant", () => {
+  it("brings running work settled: wake-ups missed, routines paused, coordinator wakes held and a worker's request asking the person, without writing to Octant", () => {
     const paths = folders();
     const octant = openStore(paths.octant);
     const wakeupId = "0c7a0000-0000-4000-8000-000000000401";
@@ -760,6 +761,21 @@ describe("importing Octant's data into Nightly", () => {
       senderThreadId: ids.octantOnly,
       hop: 0,
     });
+    const workerThread = "0c7a0000-0000-4000-8000-000000000404";
+    const escalationId = "0c7a0000-0000-4000-8000-000000000405";
+    createCoordinatorEscalationJournal({
+      journal: octant.journal,
+      connection: octant.connection,
+      clock: () => now,
+    }).raise(workerThread, {
+      escalationId,
+      coordinatorThreadId: coordinatorThread,
+      projectId: ids.octantOnly,
+      kind: "ambiguous",
+      summary: "Which index should the search page use?",
+      asks: "coordinator",
+      raisedAt: now as never,
+    });
     const octantEvents = octant.connection
       .prepare("SELECT count(*) AS value FROM event_journal")
       .get();
@@ -767,7 +783,7 @@ describe("importing Octant's data into Nightly", () => {
 
     const outcome = imported(runImport(paths));
 
-    expect(outcome.counts.settled).toBe(3);
+    expect(outcome.counts.settled).toBe(4);
     const reopened = openStore(paths.octant);
     expect(
       reopened.connection.prepare("SELECT count(*) AS value FROM event_journal").get(),
@@ -793,6 +809,10 @@ describe("importing Octant's data into Nightly", () => {
       reason: "host-mismatch",
     });
     expect(last("coordinator-wake", coordinatorThread)).toEqual({ wakeId, outcome: "held" });
+    expect(last("coordinator-escalation", workerThread)).toEqual({
+      escalationId,
+      reason: "coordinator-unavailable",
+    });
     merged.close();
   });
 

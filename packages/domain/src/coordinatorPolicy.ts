@@ -6,6 +6,7 @@ import {
   MAX_COORDINATORS_PER_PROJECT,
   type CoordinatorAutoReviewByProject,
   type CoordinatorBounds,
+  type CoordinatorEscalationKind,
   type CoordinatorStartRefuseReason,
   type CoordinatorStartingByProject,
   type CoordinatorStartingChoice,
@@ -337,6 +338,22 @@ export function decideMessageWake(input: {
   }
   if (!input.recipient.idle) return { status: "carry", reason: "busy" };
   return { status: "wake" };
+}
+
+/** How many requests one worker may have waiting for an answer at once. */
+export const MAX_OPEN_WORKER_ESCALATIONS = 4;
+
+/**
+ * Who a worker's request asks first. A blocked worker, and one that needs a
+ * decision, has stopped for something only the person may be able to give, so
+ * the person hears at once. What is unclear or out of scope is usually the
+ * coordinator's own to settle, so it is asked first, and the person only when
+ * it does not answer (docs/design/coordinator-threads.md#worker-escalation).
+ */
+export function workerEscalationAsksFirst(
+  kind: CoordinatorEscalationKind,
+): "person" | "coordinator" {
+  return kind === "blocked" || kind === "needs-decision" ? "person" : "coordinator";
 }
 
 /**

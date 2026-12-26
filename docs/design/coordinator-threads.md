@@ -560,14 +560,9 @@ on). The person's fallback list is their consent (maintainer decision,
   settled worker's delivery branch when `baseFromDependency` is set). If a
   prerequisite is archived without settling, the staged start becomes
   `blocked` and wakes the coordinator.
-- **Worker escalation (`escalate`) and host-fact notice evidence.** A Code
-  worker thread outside Plan may call `octant_threads escalate` with a
-  closed-set `kind` (`blocked`, `ambiguous`, `scope-change`, or
-  `needs-decision`), a bounded `summary`, and optional `options`. The summary
-  and options travel through the ordinary outside-content-marked messaging
-  channel, while the coordinator's state notice carries only the closed-set
-  kind plus cached host-verified evidence (PR state/checks and changed-file
-  counts) so the roster stays untainted.
+- **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
+  for a decision it cannot make, and the request waits until someone answers it
+  ([Worker escalation](#worker-escalation)).
 - **Automatic worker review.** Off by default. A person turns it on in Settings
   › Orchestration › Coordinators › **Automatic worker review**, and a Code
   Project's overview has the same choice with **Use Settings**, **On** and
@@ -749,6 +744,64 @@ Rationale: without notices, a coordinator learns that a worker finished only by
 polling with `wait`, which spends its turn budget and its context. A closed set
 of states is enough to decide whether to read the worker, and it keeps the
 coordinator unmarked until it chooses to read.
+
+## Worker escalation
+
+A Code worker outside Plan calls `octant_threads escalate` with a closed-set
+`kind` (`blocked`, `ambiguous`, `scope-change`, or `needs-decision`), a bounded
+`summary`, and optional `options`. The request is for its coordinator, and an
+unanswered one always reaches the person (maintainer request, 2026-12-26).
+
+- **Whom it asks.** `blocked` and `needs-decision` ask the person at once,
+  beside the coordinator. `ambiguous` and `scope-change` ask the coordinator
+  first, and pass on to the person when the coordinator ends its turn without
+  answering, or cannot be woken: it is busy, past its hourly wakes or its
+  rounds, has its wake turned off, no longer coordinates, or its mailbox
+  refused the message. Rationale: a stopped worker costs time from the first
+  minute, while a wording question is what a coordinator is for.
+- **The coordinator.** It is woken as for a state notice, under the same
+  bounds. The summary and options travel through the ordinary
+  outside-content-marked messaging channel. Its roster carries only the
+  closed-set kind, that the request is unanswered, and cached host-verified
+  evidence (PR state and checks, changed-file counts), so the roster stays
+  untainted. An idle coordinator that was busy when the worker asked is woken
+  once for it afterwards, whether or not the person was asked meanwhile.
+- **How the person sees it.** As an ordinary question in Needs you, the Inbox
+  and the coordinator's thread, naming the worker and "via" its coordinator,
+  and as the question card in the worker's own thread
+  ([Questions and approvals](#questions-and-approvals)). A row reaches only a
+  window or device that lists the worker and could start its next turn. A
+  phone is alerted as for any question, with the worker's name under the same
+  title privacy, and never the request's own words.
+- **What the worker reads as.** Never Finished. Between turns it needs the
+  person while the person is asked, and is Waiting while only its coordinator
+  is, and its newest Project report says so in place of Finished. Its ended turn
+  sends no completion alert, and the host settles it by no
+  rule of its own (inactivity, a merged pull request) until the request closes.
+- **Answering.** The person's answer goes into the worker's message queue under
+  the window or device that gave it, so it joins the running turn or starts
+  the next one by the queue's own rules, and outlives a restart. With several
+  requests open, the message names the one it answers. An agent and a routine
+  are refused this answer: a coordinator answers with `send`.
+- **What closes it.** The person's answer; any message the person writes in the
+  worker's thread, or its coordinator sends it, which closes every request it
+  could have been about; or the worker or the coordinator being archived,
+  settled or marked Done after the request. Nothing else does: not a restart, a
+  routine's turn, another thread's message, a turn the host sends again after a
+  usage limit, or **Stop coordinating**. The coordinator's next roster says
+  when the person answered.
+- **Bounds.** A worker has at most four open requests. Asking again in the same
+  words is the same request.
+- **It grants nothing.** An escalation changes no access level, approves
+  nothing and answers no approval. Its text is the worker's own: held secrets
+  are redacted before it is journaled, and it is outside content to every agent
+  that reads it.
+
+Each request is journaled on the worker's `coordinator-escalation` aggregate:
+`coordinator.escalation-raised@1`, `coordinator.escalation-passed-on@1` when it
+passes on, and `coordinator.escalation-settled@1` with how it closed. A request
+with no last frame is open, so a restart finds it again, and purging the worker
+takes its requests ([Journal](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 ## Host-checked done-when condition
 
@@ -1016,7 +1069,11 @@ reaches the person through the coordinator they are already talking to.
 - **The person answers, not the coordinator.** A coordinator agent never answers
   a worker's approval or question. It can read the worker, ask the person with
   `ask-user`, and `send` the worker what the person decided, but a pending
-  approval stays the person's.
+  approval stays the person's. An [escalation](#worker-escalation) is the one
+  request the worker addressed to its coordinator, which answers it with `send`.
+- **In the worker's own thread.** What a worker escalated to the person is a
+  question card in the stack above the worker's composer, the card its turn's
+  own questions take, answered through the same command as its Needs you row.
 - **Needs you.** A worker's request stays a Needs you row naming the worker,
   with the worker mark and "via" its coordinator beside it, in Needs you and the
   Inbox, whatever the Show workers setting says: requests are never hidden. The
@@ -1221,7 +1278,13 @@ worker's live state; and an open worker not being added to the sidebar. Rendered
 checks cover the sidebar section, the Workers panel at desktop and phone width,
 the worker requests card above the composer, the worker request rows in the
 thread view, and the dock's worker rows and
-graphs. For host-checked done-when conditions: strict decoding of the closed
+graphs. For escalations: each kind asking whom it should; a request passing on
+when the coordinator is busy, past its bounds, switched off, stopped or ends its
+turn without answering; each way it closes, and the ones that do not close it;
+replay after a restart at every step; the words kept out of the roster, the
+alert and the milestone events; a window that does not list the worker shown no
+row; an agent refused the person's answer; and the worker never read as
+Finished, alerted as complete or settled by the host while it waits. For host-checked done-when conditions: strict decoding of the closed
 set and rejection of unknown/duplicate/oversized items; waking the coordinator
 with only the unmet items under backoff and wake bounds; surviving host
 restart; stopping checks once all items hold or the condition is cleared; never

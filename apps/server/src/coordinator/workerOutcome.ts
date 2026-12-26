@@ -4,6 +4,8 @@ import type { ThreadSettledBy, WorkThread } from "@octant/contracts";
 export interface CoordinatorTurn {
   readonly id: string;
   readonly failed: boolean;
+  /** Where the turn began in the journal, to tell what it can have read. */
+  readonly sequence?: number | undefined;
 }
 
 export interface WorkerOutcome {

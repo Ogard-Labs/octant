@@ -647,6 +647,7 @@ import { registerArtifactMirrorEvents } from "../canvas/artifactMirrorEventStore
 import { registerGoalLoopEvents } from "../goal/goalLoopEventStore";
 import { registerCoordinatorWakeEvents } from "../coordinator/coordinatorWakeJournal";
 import { registerCoordinatorStagedStartEvents } from "../coordinator/coordinatorStagedJournal";
+import { registerCoordinatorEscalationEvents } from "../coordinator/coordinatorEscalationJournal";
 import {
   CLOUD_DOCUMENT_CONNECTIONS_UPDATED,
   CloudDocumentConnectionsUpdated,
@@ -1324,6 +1325,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerGoalLoopEvents(events);
   registerCoordinatorWakeEvents(events);
   registerCoordinatorStagedStartEvents(events);
+  registerCoordinatorEscalationEvents(events);
   registerNativeHarnessEvents(events);
   registerTurnMetricsEvents(events);
   registerToolEffectEvents(events);

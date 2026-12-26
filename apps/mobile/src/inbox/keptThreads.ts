@@ -64,6 +64,7 @@ function lasting(row: MobileInboxRow): MobileInboxRow {
     waitingAsk: _waitingAsk,
     limited: _limited,
     waitingSince: _waitingSince,
+    waitingForCoordinator: _waitingForCoordinator,
     snooze,
     ...kept
   } = row;

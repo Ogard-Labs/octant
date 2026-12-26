@@ -695,6 +695,17 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
+  it("tells the thread lists when a worker's request to be answered changes", async () => {
+    const feed = new MachineChangeFeed();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+    feed.publishCommitted({ events: [{ aggregateType: "coordinator-escalation" }] });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { kind: "changed", topics: ["code-navigation"] },
+    });
+    controller.abort();
+  });
+
   it.each([CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE, "code-thread-follow-up"])(
     "tells follow-up readers when %s changes",
     async (aggregateType) => {

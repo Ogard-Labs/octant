@@ -10,6 +10,7 @@ import {
   formatCoordinatorEvidenceFacts,
   readsAsCoordinator,
   validateCoordinatorAfter,
+  workerEscalationAsksFirst,
 } from "./coordinatorPolicy";
 import { threadsToolOperations } from "./siblingThreadPolicy";
 
@@ -462,5 +463,14 @@ describe("the threads tool for a coordinator", () => {
         workerOfCoordinator: false,
       }),
     ).not.toContain("escalate");
+  });
+});
+
+describe("whom a worker's request asks first", () => {
+  it("asks the person at once only for a block and a needed decision", () => {
+    expect(workerEscalationAsksFirst("blocked")).toBe("person");
+    expect(workerEscalationAsksFirst("needs-decision")).toBe("person");
+    expect(workerEscalationAsksFirst("ambiguous")).toBe("coordinator");
+    expect(workerEscalationAsksFirst("scope-change")).toBe("coordinator");
   });
 });

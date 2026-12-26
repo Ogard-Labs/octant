@@ -133,6 +133,10 @@ describe("a thread row's state", () => {
     expect(threadRowState({ ...waiting, live: "needs-input" }, now).kind).toBe("asking");
     // It ranks last: a thread whose turn finished unread says so first.
     expect(threadRowState({ ...waiting, unread: true }, now).kind).toBe("finished");
+    // Except a worker that asked its coordinator: its turn ended, its work did not.
+    expect(
+      threadRowState({ ...waiting, unread: true, waitingForCoordinator: true }, now).kind,
+    ).toBe("waiting");
   });
 
   it("never shows a status from the words in the lifecycle text", () => {

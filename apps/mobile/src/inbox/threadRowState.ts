@@ -208,6 +208,7 @@ function stateInPlay(
     !row.restored &&
     row.status !== "archived" &&
     !needsPerson &&
+    row.waitingForCoordinator !== true &&
     !hasTurnStop(row)
   )
     return said("finished", "Finished");

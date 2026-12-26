@@ -305,7 +305,8 @@ extension install leaves its package files in Nightly.
   already renumber. On the first import, a stream both stores hold (a
   setting) takes Octant's, and the confirmation says so.
 - **Work in flight arrives settled.** Queued messages and pending approvals
-  arrive cancelled, coordinator wakes held, wake-ups missed, routines blocked
+  arrive cancelled, coordinator wakes held, a worker's request to its
+  coordinator asking the person instead, wake-ups missed, routines blocked
   as belonging to another host, and goal loops paused, each through the event
   the host already writes for that state, so nothing imported runs until the
   person starts it. Restart continuations stay behind.

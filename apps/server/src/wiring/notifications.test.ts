@@ -177,6 +177,7 @@ describe("wireThreadNotifications live-status precedence", () => {
               chatHiddenThreadIds: () => new Set<string>(),
               chatService: { hasOpenQuestion: () => false },
               codeOperationRuntime: { hasOpenTurnRequest: () => true },
+              coordinatorEscalations: { openFor: () => [] },
               workCoordinatorProjection: new WorkCoordinatorProjection(),
               workThreadProjection: workThreadProjection as never,
               liveTurns: {
@@ -400,6 +401,9 @@ function wireRequestPhone(
   dir: string,
   thread: { readonly id: string; readonly projectId: string; readonly mode: "work" | "code" },
   codeOperationRuntime?: ThreadNotificationDependencies["codeOperationRuntime"],
+  coordinatorEscalations: ThreadNotificationDependencies["coordinatorEscalations"] = {
+    openFor: () => [],
+  },
 ) {
   return Effect.gen(function* () {
     const transport = createRecordingPushDeliveryTransport();
@@ -432,6 +436,7 @@ function wireRequestPhone(
       chatHiddenThreadIds: () => new Set(),
       chatService: { hasOpenQuestion: () => false },
       codeOperationRuntime,
+      coordinatorEscalations,
     });
     const advance = (ms: number) =>
       Effect.promise(async () => {
@@ -571,6 +576,133 @@ it.each(["answered", "undelivered"])(
   },
 );
 
+describe("a worker's request for a decision", () => {
+  const worker = "44444444-4444-4444-8444-444444444444";
+  const projectId = "33333333-3333-4333-8333-333333333333";
+  const escalationId = "66666666-6666-4666-8666-666666666666";
+  const request = (asks: "person" | "coordinator") => ({
+    escalationId,
+    coordinatorThreadId: "77777777-7777-4777-8777-777777777777",
+    projectId,
+    kind: asks === "person" ? "needs-decision" : "ambiguous",
+    summary: "Drop the staging table?",
+    options: ["Drop it", "Keep it"],
+    asks,
+    raisedAt: "2026-11-28T12:00:00.000Z",
+  });
+  const event = (eventName: string, payload: unknown) => ({
+    events: [{ eventName, aggregateId: worker, payload }],
+  });
+  type Open = ReturnType<ThreadNotificationDependencies["coordinatorEscalations"]["openFor"]>;
+
+  /** One worker's requests, as its journal holds them, against one paired phone. */
+  const withPhone = async (
+    run: (phone: {
+      readonly hold: (asks: "person" | "coordinator" | undefined) => void;
+      readonly commit: (eventName: string, payload: unknown) => void;
+      readonly advance: (ms: number) => Promise<void>;
+      readonly sent: ReadonlyArray<{ readonly message: CheckedPushMessageV2 }>;
+    }) => Promise<void>,
+  ) => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-notify-escalation-"));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            let open: Open = [];
+            const wired = yield* wireRequestPhone(
+              dir,
+              { mode: "code", id: worker, projectId },
+              { hasOpenTurnRequest: () => false },
+              { openFor: (threadId) => (threadId === worker ? open : []) },
+            );
+            yield* Effect.promise(() =>
+              run({
+                hold: (asks) => {
+                  open =
+                    asks === undefined
+                      ? []
+                      : ([{ ...request(asks), workerThreadId: worker, sequence: 1 }] as never);
+                },
+                commit: (eventName, payload) =>
+                  wired.threadNotifications.onCommittedAppend(event(eventName, payload)),
+                advance: (ms) => Effect.runPromise(wired.advance(ms)),
+                sent: wired.transport.sent as never,
+              }),
+            );
+          }),
+        ),
+      );
+    } finally {
+      vi.useRealTimers();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("alerts the phone when it asks the person, without the request's words", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      hold("person");
+      commit("coordinator.escalation-raised@1", request("person"));
+      await advance(2_999);
+      expect(sent).toEqual([]);
+      await advance(1);
+      expect(sent).toMatchObject([{ message: { alert: { threadId: worker, kind: "waiting" } } }]);
+      const words = JSON.stringify(sent);
+      expect(words).not.toContain("staging table");
+      expect(words).not.toContain("Drop it");
+    });
+  });
+
+  it("stays quiet while only the coordinator is asked, and alerts once the request passes on", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      hold("coordinator");
+      commit("coordinator.escalation-raised@1", request("coordinator"));
+      await advance(10_000);
+      expect(sent).toEqual([]);
+      hold("person");
+      commit("coordinator.escalation-passed-on@1", {
+        escalationId,
+        reason: "coordinator-did-not-answer",
+      });
+      await advance(3_000);
+      expect(sent).toMatchObject([{ message: { alert: { threadId: worker, kind: "waiting" } } }]);
+    });
+  });
+
+  it("sends nothing for one answered before the alert was due", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      hold("person");
+      commit("coordinator.escalation-raised@1", request("person"));
+      await advance(1_000);
+      hold(undefined);
+      commit("coordinator.escalation-settled@1", { escalationId, outcome: "person-answered" });
+      await advance(5_000);
+      expect(sent).toEqual([]);
+    });
+  });
+
+  it("does not announce the worker as finished while its request waits", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      const turnEnded = (id: string) =>
+        commit("code.runtime-work-updated@1", {
+          kind: "runtime-work-updated",
+          work: { id, threadId: worker, kind: "provider-turn", state: "completed" },
+        });
+      hold("coordinator");
+      turnEnded("88888888-8888-4888-8888-888888888888");
+      await advance(5_000);
+      expect(sent).toEqual([]);
+      hold(undefined);
+      turnEnded("99999999-9999-4999-8999-999999999999");
+      await advance(5_000);
+      expect(sent).toMatchObject([
+        { message: { alert: { threadId: worker, kind: "completion" } } },
+      ]);
+    });
+  });
+});
+
 it("releases only unanswered requests outside the open native conversation", async () => {
   const dir = mkdtempSync(join(tmpdir(), "octant-notify-requests-"));
   const work = "33333333-3333-4333-8333-333333333333";
@@ -658,6 +790,7 @@ it("releases only unanswered requests outside the open native conversation", asy
                   operationId === "turn" &&
                   !acceptedCodeRequests.has(`${ask}:${requestId}`),
               },
+              coordinatorEscalations: { openFor: () => [] },
             },
           );
           const commit = (eventName: string, payload: unknown, aggregateId = code) =>
