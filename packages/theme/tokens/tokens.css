@@ -277,6 +277,7 @@
   --oct-radius-sm: 8px;
   --oct-radius-xl: 20px;
   /* ── Icon sizes ── */
+  --oct-icon-gap: 6px;
   --oct-icon-lg: 20px;
   --oct-icon-mark: 32px;
   --oct-icon-md: 16px;
