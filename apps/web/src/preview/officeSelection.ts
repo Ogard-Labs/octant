@@ -1,4 +1,4 @@
-import type { PreviewWorkbookCell } from "@octant/contracts/previews";
+import type { PreviewWorkbookCell, SlideTable } from "@octant/contracts/previews";
 
 export type OfficeSelection =
   | { readonly kind: "document"; readonly index: number; readonly text: string }
@@ -7,7 +7,13 @@ export type OfficeSelection =
       readonly workbookCell: PreviewWorkbookCell;
       readonly address: string;
     }
-  | { readonly kind: "slides"; readonly slide: number; readonly notes: string };
+  | {
+      readonly kind: "slides";
+      readonly slide: number;
+      readonly notes: string;
+      readonly slideText: string;
+      readonly tables: readonly SlideTable[];
+    };
 
 export function selectionLabel(selection: OfficeSelection): string {
   switch (selection.kind) {
@@ -22,7 +28,8 @@ export function selectionLabel(selection: OfficeSelection): string {
 
 interface Field {
   readonly label: string;
-  readonly textBox?: string;
+  readonly identity?: string;
+  readonly tableCell?: { readonly table: number; readonly row: number; readonly column: number };
   readonly speakerNotes?: true;
   readonly start: number;
   readonly end: number;
@@ -78,18 +85,25 @@ function slideFields(source: string, slide: number): Field[] {
   if (body && lines.length <= maxSlideLines) {
     for (const line of lines) {
       // The label describes the position. Keep the host's slide and shape
-      // identities too so a conflict cannot show a different box's text.
+      // identities too so a conflict cannot show a different box or table.
       const box = /^@([1-9]\d*)\.([1-9]\d*)\/\d+\.\d+ /.exec(line);
-      if (!box && !/^[#-] /.test(line)) return [];
-      const length = box?.[0].length ?? 2;
-      const label = box
-        ? `Text box ${box[1]}, line ${box[2]}`
-        : line.startsWith("# ")
-          ? "Title"
-          : "Line " + ++bullet;
+      const cell = /^\|([1-9]\d*)\.([1-9]\d*)\.([1-9]\d*)\/\d+\.\d+ /.exec(line);
+      const identity = box?.[0] ?? cell?.[0];
+      if (!identity && !/^[#-] /.test(line)) return [];
+      const length = identity?.length ?? 2;
+      const label = cell
+        ? `Table ${cell[1]}, row ${cell[2]}, column ${cell[3]}`
+        : box
+          ? `Text box ${box[1]}, line ${box[2]}`
+          : line.startsWith("# ")
+            ? "Title"
+            : "Line " + ++bullet;
       fields.push({
         label,
-        ...(box && { textBox: box[0] }),
+        ...(identity && { identity }),
+        ...(cell && {
+          tableCell: { table: Number(cell[1]), row: Number(cell[2]), column: Number(cell[3]) },
+        }),
         start: offset + length,
         end: offset + line.length,
         value: line.slice(length),
@@ -105,6 +119,13 @@ function slideFields(source: string, slide: number): Field[] {
     value: notes < 0 ? "" : content.slice(notes + notePrefix.length).replaceAll(notePrefix, "\n"),
   });
   return fields;
+}
+
+export function matchesSlideCell(selection: OfficeSelection, field: Field): boolean {
+  if (!field.tableCell || selection.kind !== "slides") return true;
+  const { table, row, column } = field.tableCell;
+  const range = selection.tables[table - 1]?.rows[row - 1]?.[column - 1];
+  return !!range && selection.slideText.slice(range.startOffset, range.endOffset) === field.value;
 }
 
 /** Only complete source returned for this exact preview can supply edit offsets. */
