@@ -353,7 +353,13 @@ These rules hold for every phase and are not reopened by any slice:
   overlaid sidebar drawer stays opaque so stage text never bleeds behind it.
   Left and right cutouts are reserved outside the sidebar's usable width, and
   wide iOS layouts align the sidebar header, filter strip, stage bar, native
-  pushed bar, and trailing controls onto one top baseline. System Reduce
+  pushed bar, and trailing controls onto one top baseline. Where the system
+  keeps its clock and status in a strip down the right edge (iPhone Duo held
+  sideways and unfolded), the trailing controls stand in that strip instead:
+  New and More directly under the status items, the places at its foot, so the
+  stage reaches the strip and no second column stands beside it. The
+  background is saved from its own print, never from what the screen last
+  showed, because a phone empties that once it is shown. System Reduce
   Transparency forces flat solid controls and deepens background veils; system
   Increase Contrast turns background pictures off, switches to high-contrast
   Mono inks, and strengthens borders.
