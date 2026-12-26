@@ -21,6 +21,7 @@ import {
   describeChangeNotice,
   relativeTimeLabel,
 } from "./accessActivityPresentation";
+import { t, tShared } from "../language/translate";
 
 /** The phone is in someone's hand while this is open, so it is read often; a pocket reads nothing. */
 const REFRESH_MS = 15_000;
@@ -82,10 +83,10 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
     [transport],
   );
   const load = useCallback(async (): Promise<Reading> => {
-    if (client === undefined) throw new Error("No connection.");
+    if (client === undefined) throw new Error(t("No connection."));
     const [activity, notices] = await Promise.all([client.readActivity(), client.readNotices()]);
     // A refused or unreadable answer keeps what was last shown.
-    if (activity === undefined || notices === undefined) throw new Error("Not readable.");
+    if (activity === undefined || notices === undefined) throw new Error(t("Not readable."));
     return { activity, notices };
   }, [client]);
   const resource = usePolledResource(load, {
@@ -158,7 +159,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
       if (outcome.status === "blocked") setRefusal(outcome.message);
       else if (outcome.value.status === "refused") setRefusal(outcome.value.message);
     } catch {
-      setRefusal("Couldn't send that. Check the connection and try again.");
+      setRefusal(t("Couldn't send that. Check the connection and try again."));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -173,21 +174,24 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
   return (
     <View style={styles.panel} testID="mobile-access-activity">
       {reading === undefined && resource.error === undefined ? (
-        <View accessibilityLabel="Reading access activity" testID="mobile-access-activity-loading">
+        <View
+          accessibilityLabel={t("Reading access activity")}
+          testID="mobile-access-activity-loading"
+        >
           <ActivityIndicator color={colors.accent} />
         </View>
       ) : null}
       {reading === undefined && resource.error !== undefined ? (
         <Text style={styles.help} testID="mobile-access-activity-error">
-          Access activity could not be read.
+          {t("Access activity could not be read.")}
         </Text>
       ) : null}
       {reading !== undefined && resource.error !== undefined ? (
-        <Text style={styles.help}>Reconnecting…</Text>
+        <Text style={styles.help}>{t("Reconnecting…")}</Text>
       ) : null}
       {refusal === undefined ? null : (
         <Text accessibilityLiveRegion="polite" style={styles.help} testID="mobile-access-refusal">
-          {refusal}
+          {tShared(refusal)}
         </Text>
       )}
       {reading?.notices.notices.map((notice) => {
@@ -199,7 +203,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
             <Text style={styles.boxTitle}>{description}</Text>
             <Text style={styles.help}>
               {relativeTimeLabel(notice.at)}
-              {actions.noUndoReason === undefined ? "" : ` · ${actions.noUndoReason}`}
+              {actions.noUndoReason === undefined ? "" : ` · ${tShared(actions.noUndoReason)}`}
             </Text>
             {asking ? (
               <>
@@ -218,14 +222,14 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
                     <Text style={styles.dangerLabel}>{actions.revokeConfirmLabel}</Text>
                   </Pressable>
                   <Pressable
-                    accessibilityLabel="Keep it"
+                    accessibilityLabel={t("Keep it")}
                     accessibilityRole="button"
                     disabled={busy}
                     onPress={() => setConfirming(undefined)}
                     style={styles.button}
                     testID="mobile-change-notice-revoke-cancel"
                   >
-                    <Text style={styles.buttonLabel}>Keep it</Text>
+                    <Text style={styles.buttonLabel}>{t("Keep it")}</Text>
                   </Pressable>
                 </View>
               </>
@@ -233,7 +237,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
               <View style={styles.actions}>
                 {actions.undo ? (
                   <Pressable
-                    accessibilityLabel={`Undo: ${description}`}
+                    accessibilityLabel={t`Undo: ${description}`}
                     accessibilityRole="button"
                     accessibilityState={{ disabled: busy, busy }}
                     disabled={busy}
@@ -241,7 +245,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
                     style={[styles.button, busy ? styles.disabled : null]}
                     testID="mobile-change-notice-undo"
                   >
-                    <Text style={styles.buttonLabel}>Undo</Text>
+                    <Text style={styles.buttonLabel}>{t("Undo")}</Text>
                   </Pressable>
                 ) : null}
                 <Pressable
@@ -256,7 +260,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
                   <Text style={styles.buttonLabel}>{actions.revokeLabel}</Text>
                 </Pressable>
                 <Pressable
-                  accessibilityLabel={`Dismiss: ${description}`}
+                  accessibilityLabel={t`Dismiss: ${description}`}
                   accessibilityRole="button"
                   accessibilityState={{ disabled: busy, busy }}
                   disabled={busy}
@@ -264,7 +268,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
                   style={[styles.button, busy ? styles.disabled : null]}
                   testID="mobile-change-notice-dismiss"
                 >
-                  <Text style={styles.buttonLabel}>Dismiss</Text>
+                  <Text style={styles.buttonLabel}>{t("Dismiss")}</Text>
                 </Pressable>
               </View>
             )}
@@ -297,7 +301,7 @@ export function AccessActivityPanel(props: AccessActivityPanelProps) {
           testID="mobile-access-activity-more"
         >
           <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
-            {showAll ? "Show fewer" : `Show all ${entries.length}`}
+            {showAll ? t("Show fewer") : t`Show all ${entries.length}`}
           </Text>
         </Pressable>
       ) : null}

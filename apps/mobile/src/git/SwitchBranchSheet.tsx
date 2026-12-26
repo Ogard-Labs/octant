@@ -24,6 +24,7 @@ import {
   TOUCH_TARGET,
   type GitNotice,
 } from "./GitSheetParts";
+import { tShared } from "../language/translate";
 
 /** Branches and files drawn at once; searching reaches the rest. */
 const SHOWN = 100;
@@ -322,7 +323,9 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
                       <Icon color={colors.textSecondary} name="git-branch-outline" size={18} />
                       <View style={styles.words}>
                         <Text style={styles.name}>{branch.name}</Text>
-                        {detail === undefined ? null : <Text style={styles.detail}>{detail}</Text>}
+                        {detail === undefined ? null : (
+                          <Text style={styles.detail}>{tShared(detail)}</Text>
+                        )}
                       </View>
                       {checked ? <Icon color={colors.accent} name="checkmark" size={20} /> : null}
                     </Pressable>

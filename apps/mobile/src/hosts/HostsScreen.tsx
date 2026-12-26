@@ -65,6 +65,7 @@ import type { GuestSpokeRefusal } from "./hubGuestFlow";
 import { NewDevicesPanel } from "./NewDevicesPanel";
 import { OwnerAlertsPanel } from "./OwnerAlertsPanel";
 import { PairingPanel, type PairedHost } from "./PairingPanel";
+import { t, tShared } from "../language/translate";
 
 /** One page of Settings: a paired computer's own, or a topic's. */
 export type SettingsPage =
@@ -105,8 +106,8 @@ function notifiedValue(
 ): string | undefined {
   if (notified === undefined) return undefined;
   const on = hosts.filter(({ hostId }) => notified.has(hostId)).length;
-  if (on === 0) return "Off";
-  return on === hosts.length ? "On" : `${on} of ${hosts.length}`;
+  if (on === 0) return t("Off");
+  return on === hosts.length ? t("On") : t`${on} of ${hosts.length}`;
 }
 
 /** The theme's name; none while the colours follow a computer. */
@@ -174,7 +175,8 @@ export function HostsScreen(props: {
   const offlineDemo = environment.kind === "mock" && environment.offlineDemo;
   const pairedHostIds = useMemo(() => hosts.map((host) => host.hostId), [hosts]);
   const computerName = useCallback(
-    (hostId: string) => hosts.find((host) => host.hostId === hostId)?.label ?? "A paired computer",
+    (hostId: string) =>
+      hosts.find((host) => host.hostId === hostId)?.label ?? t("A paired computer"),
     [hosts],
   );
   const [notAccepted, setNotAccepted] = useState<ReadonlyArray<GuestSpokeRefusal>>([]);
@@ -370,13 +372,13 @@ export function HostsScreen(props: {
   const removalNotices = (
     <>
       {removeFailed ? (
-        <Text style={styles.sectionBody}>{"Couldn't remove that computer. Try again."}</Text>
+        <Text style={styles.sectionBody}>{t("Couldn't remove that computer. Try again.")}</Text>
       ) : null}
       {notificationKeyKept ? (
         <Text style={styles.sectionBody} testID="mobile-notification-key-kept">
-          {
-            "This phone could not delete its notification key for that computer. Octant will try again the next time it opens."
-          }
+          {t(
+            "This phone could not delete its notification key for that computer. Octant will try again the next time it opens.",
+          )}
         </Text>
       ) : null}
       {keyNotDeleted ? (
@@ -392,11 +394,11 @@ export function HostsScreen(props: {
   const offersAdd =
     props.onAddComputer !== undefined &&
     environment.kind === "live" &&
-    findInPage(MOBILE_COPY.addWorkspace, [["Pair", "code scan"]], wanted) !== undefined;
+    findInPage(MOBILE_COPY.addWorkspace, [[t("Pair"), t("code scan")]], wanted) !== undefined;
   const placement = hosts.find(({ hostId }) => hostId === placementHostId)?.hostId ?? "";
   const placementFound = findInPage(
     MOBILE_COPY.placementSection,
-    [["Computer", "default start"]],
+    [[t("Computer"), t("default start")]],
     wanted,
   );
   const open = (page: SettingsPage) =>
@@ -555,15 +557,15 @@ export function HostsScreen(props: {
             <ListSection
               footer={
                 environment.leaveDemo === undefined
-                  ? "Pairing is off in this sample workspace. Leave it to connect a computer."
-                  : "Pairing is off in the demo. Leave it to connect your own computer."
+                  ? t("Pairing is off in this sample workspace. Leave it to connect a computer.")
+                  : t("Pairing is off in the demo. Leave it to connect your own computer.")
               }
               testID="mobile-hosts-mock-notice"
             >
               <ListRow
                 icon="qr-code-outline"
                 iconTone={colors.paletteBlue}
-                label="Pair a computer"
+                label={t("Pair a computer")}
                 last={environment.leaveDemo === undefined}
               />
               {environment.leaveDemo === undefined ? null : (
@@ -571,7 +573,7 @@ export function HostsScreen(props: {
                   accessory="none"
                   icon="log-out-outline"
                   iconTone={colors.paletteTeal}
-                  label="Leave demo and connect"
+                  label={t("Leave demo and connect")}
                   labelTone={colors.accent}
                   last
                   onPress={environment.leaveDemo}
@@ -695,22 +697,26 @@ export function HostsScreen(props: {
           <>
             {environment.kind === "mock" ? (
               <ListSection
-                footer="This sample workspace lives on this phone. Nothing you do here reaches a computer."
+                footer={t(
+                  "This sample workspace lives on this phone. Nothing you do here reaches a computer.",
+                )}
                 testID="mobile-hosts-mock-notice"
               >
                 <ListRow
                   detail={environment.label}
                   icon="flask-outline"
                   iconTone={colors.paletteTeal}
-                  label="Sample workspace"
+                  label={t("Sample workspace")}
                   last
                 />
               </ListSection>
             ) : null}
             {props.notice !== undefined ? (
-              <Text style={styles.sectionBody}>{props.notice}</Text>
+              <Text style={styles.sectionBody}>{tShared(props.notice)}</Text>
             ) : null}
-            {hostsError !== undefined ? <Text style={styles.sectionBody}>{hostsError}</Text> : null}
+            {hostsError !== undefined ? (
+              <Text style={styles.sectionBody}>{tShared(hostsError)}</Text>
+            ) : null}
             {removalNotices}
             {/* What needs the person now stays on the first page. These panels
                 draw their own layout; the gutter keeps them off the screen edge. */}
@@ -743,7 +749,7 @@ export function HostsScreen(props: {
                 title={MOBILE_COPY.workspaces}
                 footer={
                   environment.kind === "live" && computerRows.length > 0 && props.onOpenPage
-                    ? "Choose one for its connection, notifications and access."
+                    ? t("Choose one for its connection, notifications and access.")
                     : undefined
                 }
               >
@@ -754,7 +760,9 @@ export function HostsScreen(props: {
                     <ListRow
                       accessory={props.onOpenPage === undefined ? "none" : "chevron"}
                       detail={`${connectionLabel(status?.kind ?? "idle")}${
-                        status?.diagnosis ? ` · ${hostConnectionStoppedAt(status.diagnosis)}` : ""
+                        status?.diagnosis
+                          ? ` · ${tShared(hostConnectionStoppedAt(status.diagnosis))}`
+                          : ""
                       }`}
                       detailTone={tone === "neutral" ? undefined : healthTint[tone]}
                       icon="desktop-outline"
@@ -820,7 +828,7 @@ export function HostsScreen(props: {
                 {rows.map((topic, index) => (
                   <ListRow
                     accessory="chevron"
-                    detail={topic.detail}
+                    detail={tShared(topic.detail)}
                     icon={topic.icon}
                     iconTone={topic.tone}
                     key={topic.id}

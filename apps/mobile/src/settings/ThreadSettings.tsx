@@ -13,6 +13,7 @@ import { ChoiceRow } from "../ui/ChoiceRow";
 import { ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { TurnSendSetting } from "./TurnSendSetting";
+import { t } from "../language/translate";
 
 /** The same choices as Thread views, a thread's details and Activity's own menu, in one place. */
 export function ThreadSettings() {
@@ -22,8 +23,8 @@ export function ThreadSettings() {
   return (
     <>
       <ListSection
-        title="Thread list"
-        footer="Saved filters and collections are under the sliders in Threads."
+        title={t("Thread list")}
+        footer={t("Saved filters and collections are under the sliders in Threads.")}
       >
         <View style={[styles.arrangement, { borderBottomColor: colors.hairline }]}>
           <SegmentedControl
@@ -43,7 +44,7 @@ export function ThreadSettings() {
       />
       <ReplyDetailDefaults computers={sources} />
       <TurnSendSetting />
-      <ListSection title="Activity shows" footer="Decisions always appear first.">
+      <ListSection title={t("Activity shows")} footer={t("Decisions always appear first.")}>
         <ActivityChoices last />
       </ListSection>
     </>
@@ -82,22 +83,22 @@ function RowDetails(props: {
   };
   return (
     <ListSection
-      title="Each thread shows"
+      title={t("Each thread shows")}
       footer={
         props.demo
-          ? "The title and status always show. Changes stay in this demo."
-          : "The title and status always show. Saved on the computer for all your devices."
+          ? t("The title and status always show. Changes stay in this demo.")
+          : t("The title and status always show. Saved on the computer for all your devices.")
       }
     >
       {known.length > 1 ? (
         <ChoiceRow
           divider
-          label="Threads from"
+          label={t("Threads from")}
           onSelect={setChosen}
           options={known.map(({ label, transport }) => ({ id: transport.hostId, label }))}
           selected={source.transport.hostId}
           testID="mobile-settings-details-computer"
-          title="Computer"
+          title={t("Computer")}
         />
       ) : null}
       <ThreadDetailChoices

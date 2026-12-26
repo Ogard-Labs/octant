@@ -18,6 +18,7 @@ import {
 } from "@octant/domain/routine-presentation";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
+import { spokenLabels, t, tSpan } from "../language/translate";
 
 export const AUTOMATION_GROUPS = [
   "needs-you",
@@ -109,7 +110,8 @@ export function automationRowText(summary: AutomationSummary, now: string): Auto
   const latest = lastRun?.lifecycle ?? summary.latestRunLifecycle;
   const span =
     lastRun === undefined ? undefined : compactSpan(Date.parse(now) - Date.parse(lastRun.at));
-  const age = span === undefined ? undefined : span === "now" ? "just now" : `${span} ago`;
+  const age =
+    span === undefined ? undefined : span === "now" ? t("just now") : t`${tSpan(span)} ago`;
   const last = latest === undefined ? undefined : AUTOMATION_RUN_PRESENTATION[latest];
   const active = latest !== undefined && automationRunIsActive(latest);
   const state =
@@ -130,11 +132,11 @@ export function automationRowText(summary: AutomationSummary, now: string): Auto
           : `${last.label} ${age}`;
   const next =
     summary.lifecycle === "enabled" && summary.nextDueAt !== null
-      ? routineNextRunLabel(summary.nextDueAt, now)
+      ? routineNextRunLabel(summary.nextDueAt, now, spokenLabels())
       : undefined;
   return {
     title: summary.displayName,
-    schedule: routineScheduleLabel(summary.trigger),
+    schedule: routineScheduleLabel(summary.trigger, spokenLabels()),
     state,
     // An age belongs beside the result it dates.
     notes: (state === last ? [lastWords, next] : [next, lastWords]).filter(
@@ -172,7 +174,7 @@ export function groupMobileAutomations(
       (query === "" ||
         [
           automation.summary.displayName,
-          routineScheduleLabel(automation.summary.trigger),
+          routineScheduleLabel(automation.summary.trigger, spokenLabels()),
           projectName(automation) ?? "",
         ].some((text) => text.toLowerCase().includes(query))),
   );

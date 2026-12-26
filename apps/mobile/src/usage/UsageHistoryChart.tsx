@@ -11,6 +11,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { Text } from "../ui/Text";
 import { hapticSelect } from "../ui/haptics";
 import { USAGE_HISTORY_COPY as COPY } from "./usageHistoryCopy";
+import { spokenLocale } from "../language/translate";
 
 const PLOT_HEIGHT = 168;
 const MAX_BAR = 24;
@@ -188,7 +189,7 @@ export function UsageHistoryChart(props: {
         >
           {namedDays(stacks.map((stack) => stack.day)).map((day) => (
             <Text key={day} maxFontSizeMultiplier={MAX_TICK_SCALE} style={styles.tick}>
-              {formatUsageDay(day)}
+              {formatUsageDay(day, spokenLocale())}
             </Text>
           ))}
         </View>

@@ -35,8 +35,9 @@ import {
   type UnlockAppState,
 } from "./unlockAttemptGuard";
 import { isMobileHighRiskPromptActive } from "./mobileAuthPromptState";
+import { t, tShared } from "../language/translate";
 
-const UNLOCK_MESSAGE = "Unlock to open Octant.";
+const UNLOCK_MESSAGE = t("Unlock to open Octant.");
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export function AppVaultGate(props: {
@@ -234,10 +235,10 @@ export function AppVaultGate(props: {
           <Icon color={colors.accent} name="lock-closed" size={34} />
         </View>
         <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
-          Unlock Octant
+          {t("Unlock Octant")}
         </Text>
         <Text selectable style={styles.body}>
-          {message}
+          {tShared(message)}
         </Text>
       </View>
       <View style={styles.actions}>
@@ -254,7 +255,7 @@ export function AppVaultGate(props: {
           {state === "unlocking" ? (
             <ActivityIndicator color={colors.sendLabel} />
           ) : (
-            <Text style={styles.buttonLabel}>Unlock</Text>
+            <Text style={styles.buttonLabel}>{t("Unlock")}</Text>
           )}
         </Pressable>
         <WelcomeReturnLink testID="mobile-vault-welcome-return" />

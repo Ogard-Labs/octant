@@ -1,5 +1,6 @@
 import type { AutomationTrigger } from "@octant/contracts/automation";
 import type { AutomationFormatOptions } from "./automationCenterModel";
+import { inEnglish } from "./say";
 import { routineClockTime, routineDayLabel, routineScheduleLabel } from "./routineSchedule";
 
 export { routineScheduleLabel };
@@ -44,10 +45,11 @@ export function routineNextRunLabel(
   now: string,
   options: AutomationFormatOptions = {},
 ): string {
-  if (nextDueAt === null) return "Not scheduled";
+  const say = options.say ?? inEnglish;
+  if (nextDueAt === null) return say`Not scheduled`;
   const when = relativeWhen(nextDueAt, now, options);
-  if (when === undefined) return "Not scheduled";
-  return when === "now" ? "Next run due now" : `Next run ${when}`;
+  if (when === undefined) return say`Not scheduled`;
+  return when === "now" ? say`Next run due now` : say`Next run ${when}`;
 }
 
 /** When a pending follow-up sends its turn: "Follows up tomorrow at 9:00". */
@@ -57,8 +59,9 @@ export function followUpWhenLabel(
   options: AutomationFormatOptions = {},
 ): string {
   const when = relativeWhen(scheduledAt, now, options);
-  if (when === undefined) return "Follow-up time unknown";
-  return when === "now" ? "Follows up now" : `Follows up ${when}`;
+  const say = options.say ?? inEnglish;
+  if (when === undefined) return say`Follow-up time unknown`;
+  return when === "now" ? say`Follows up now` : say`Follows up ${when}`;
 }
 
 function relativeWhen(
@@ -71,16 +74,17 @@ function relativeWhen(
   if (!Number.isFinite(dueMs) || !Number.isFinite(nowMs)) return undefined;
   if (dueMs <= nowMs) return "now";
 
-  const minutes = Math.round((dueMs - nowMs) / 60_000);
+  const say = options.say ?? inEnglish;
+  const minutes = Math.max(1, Math.round((dueMs - nowMs) / 60_000));
   if (minutes < 60) {
-    return `in ${String(Math.max(1, minutes))} minute${minutes === 1 ? "" : "s"}`;
+    return minutes === 1 ? say`in ${minutes} minute` : say`in ${minutes} minutes`;
   }
   const time = routineClockTime(dueAt, options);
   const days = calendarDaysBetween(now, dueAt, options);
-  if (days === 0) return `today at ${time}`;
-  if (days === 1) return `tomorrow at ${time}`;
-  if (days < 7) return `on ${weekdayName(dueAt, options)} at ${time}`;
-  return `on ${routineDayLabel(dueAt, options)} at ${time}`;
+  if (days === 0) return say`today at ${time}`;
+  if (days === 1) return say`tomorrow at ${time}`;
+  if (days < 7) return say`on ${weekdayName(dueAt, options)} at ${time}`;
+  return say`on ${routineDayLabel(dueAt, options)} at ${time}`;
 }
 
 /** The row's whole schedule line: what it does, then when it next does it. */
@@ -111,7 +115,7 @@ export function routineHasCompleted(trigger: AutomationTrigger, nextDueAt: strin
 }
 
 function weekdayName(instant: string, options: AutomationFormatOptions): string {
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(options.locale ?? "en-US", {
     ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
     weekday: "long",
   }).format(new Date(instant));

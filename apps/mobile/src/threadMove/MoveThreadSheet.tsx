@@ -28,6 +28,7 @@ import { MOVE_COPY } from "./moveCopy";
 import { moveReview, type MoveReviewEntry } from "./moveReview";
 import { moveCanContinue, movedMessageFits, type MovePreview } from "./moveState";
 import type { MoveAction, ThreadMove } from "./useThreadMove";
+import { tShared } from "../language/translate";
 
 /** This phone's own pairing with the computer a thread moves to, where it has one. */
 export interface MoveDestination {
@@ -72,7 +73,7 @@ export function MoveThreadSheet(props: MoveThreadSheetProps) {
     said.current = outcome;
     if (!visible || before === undefined || before === outcome || outcome === undefined) return;
     const words = spokenOutcome(move.state.uncertain, move.state.result, props.host);
-    if (words !== undefined) AccessibilityInfo.announceForAccessibility(words);
+    if (words !== undefined) AccessibilityInfo.announceForAccessibility(tShared(words));
     if (outcome === "complete") hapticSuccess();
     else if (outcome === "refused" || outcome === "uncertain") hapticFailure();
   }, [move.state, props.host, status, visible]);
@@ -324,14 +325,14 @@ function CannotMove(
     const words = requested ? MOVE_COPY.requested(host) : MOVE_COPY.requestFailed;
     if (requested) hapticSuccess();
     else hapticFailure();
-    AccessibilityInfo.announceForAccessibility(words);
+    AccessibilityInfo.announceForAccessibility(tShared(words));
     setNotice(words);
     setBusy(false);
   };
   return (
     <Step
       text={
-        notice ??
+        tShared(notice) ??
         `${props.failure === "update-host" ? MOVE_COPY.updateHost(host) : MOVE_COPY.notAllowed(host)}\n\n${MOVE_COPY.requestInstead(host)}`
       }
       testID={`mobile-move-${props.failure}`}
@@ -626,13 +627,17 @@ function Entry(props: { readonly entry: MoveReviewEntry; readonly last: boolean 
         text
       )}
       {entry.note === undefined ? null : (
-        <Text style={[styles.itemLabel, { color: colors.textSecondary }]}>{entry.note}</Text>
+        <Text style={[styles.itemLabel, { color: colors.textSecondary }]}>
+          {tShared(entry.note)}
+        </Text>
       )}
       {items.map((item, index) => (
         <View key={index} style={styles.item}>
           <Text style={[styles.itemLabel, { color: colors.textSecondary }]}>{item.label}</Text>
           {item.detail === undefined || item.detail === "" ? null : (
-            <Text style={[styles.itemDetail, { color: colors.textTertiary }]}>{item.detail}</Text>
+            <Text style={[styles.itemDetail, { color: colors.textTertiary }]}>
+              {tShared(item.detail)}
+            </Text>
           )}
         </View>
       ))}

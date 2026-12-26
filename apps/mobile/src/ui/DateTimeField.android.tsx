@@ -4,6 +4,7 @@ import { useTheme } from "../../design-system";
 import type { DateTimeFieldProps } from "./DateTimeField.types";
 import { dateTimeLabel, withPickedPart } from "./dateTimeParts";
 import { ListRow } from "./NativeChrome";
+import { tShared } from "../language/translate";
 
 export type { DateTimeFieldProps } from "./DateTimeField.types";
 
@@ -16,13 +17,13 @@ export function DateTimeField(props: DateTimeFieldProps) {
   return (
     <>
       <ListRow
-        accessibilityLabel={`${label}, ${words}`}
+        accessibilityLabel={`${label}, ${tShared(words)}`}
         accessory="none"
         disabled={props.disabled === true}
         label={label}
         last
         onPress={() => setOpen(true)}
-        value={words}
+        value={tShared(words)}
         valueTone={colors.accent}
       />
       {open ? (

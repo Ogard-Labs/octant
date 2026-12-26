@@ -14,14 +14,15 @@ import {
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import type { ThreadReplyDetail } from "./thread/useThreadReplyDetail";
+import { t } from "../language/translate";
 
-const TITLE = "Reply detail";
+const TITLE = t("Reply detail");
 const LEVELS = REPLY_DETAIL_LEVELS.map((id) => ({ id, label: REPLY_DETAIL_LABELS[id] }));
 
 function sayNotSaved() {
   Alert.alert(
-    "Couldn’t change Reply detail",
-    "Check your connection and access to this computer, then try again.",
+    t("Couldn’t change Reply detail"),
+    t("Check your connection and access to this computer, then try again."),
   );
 }
 
@@ -39,7 +40,7 @@ export function ThreadReplyDetailChoice(props: { readonly replyDetail: ThreadRep
           });
         }}
         options={[
-          { id: "default", label: `Default (${REPLY_DETAIL_LABELS[defaultLevel]})` },
+          { id: "default", label: t`Default (${REPLY_DETAIL_LABELS[defaultLevel]})` },
           ...LEVELS,
         ]}
         selected={own ?? "default"}
@@ -61,8 +62,10 @@ export function ReplyDetailDefaults(props: { readonly computers: ReadonlyArray<C
   if (computers.length === 0) return null;
   return (
     <ListSection
-      title={computers.length > 1 ? TITLE : "Replies"}
-      footer="How much of an agent’s thinking and tool calls a thread shows. Saved on the computer for all your devices. A thread can set its own under Thread details."
+      title={computers.length > 1 ? TITLE : t("Replies")}
+      footer={t(
+        "How much of an agent’s thinking and tool calls a thread shows. Saved on the computer for all your devices. A thread can set its own under Thread details.",
+      )}
     >
       {computers.map((computer, index) => (
         <DefaultRow
@@ -99,7 +102,7 @@ function DefaultRow(props: {
       <ListRow
         label={props.label}
         last={props.last}
-        value={level === undefined ? "Checking…" : "Not available"}
+        value={level === undefined ? t("Checking…") : t("Not available")}
       />
     );
   }

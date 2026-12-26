@@ -22,6 +22,7 @@ import { Fact, FieldNote, OutcomeNote, TextField } from "./AutomationFields";
 import { automationAccessLabel } from "./automationsPresentation";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
 import type { AutomationChanges } from "./useAutomationChange";
+import { tParts, tShared } from "../language/translate";
 
 /** Asks for the change, then has the page read what came of it. */
 export type RunAutomationChange = (
@@ -143,9 +144,11 @@ export function AutomationFileInput(
             source?.phase !== "held" &&
             review === undefined
           }
-          text={`${archived ? AUTOMATIONS_COPY.groups.archived : routineFileSourceLabel(source)} · ${AUTOMATIONS_COPY.startsLeft(source?.remainingStarts ?? trigger.automaticStartLimit)}`}
+          text={`${archived ? AUTOMATIONS_COPY.groups.archived : tShared(routineFileSourceLabel(source))} · ${AUTOMATIONS_COPY.startsLeft(source?.remainingStarts ?? trigger.automaticStartLimit)}`}
         />
-        {reason === undefined ? null : <ListNote icon="alert-circle-outline" text={reason} />}
+        {reason === undefined ? null : (
+          <ListNote icon="alert-circle-outline" text={tShared(reason)} />
+        )}
         {source?.coverageGap === true ? (
           <ListNote icon="alert-circle-outline" text={AUTOMATIONS_COPY.fileGap} />
         ) : null}
@@ -213,7 +216,7 @@ export function AutomationFileInput(
             <Fact label={AUTOMATIONS_COPY.task} value={automation.taskPrompt} />
             <Fact
               label={AUTOMATIONS_COPY.model}
-              value={`${String(automation.executionProfile.modelId)} · ${automationAuthoritySummary(automation.authorityProfile)}`}
+              value={`${String(automation.executionProfile.modelId)} · ${tParts(automationAuthoritySummary(automation.authorityProfile))}`}
             />
             <Fact label={AUTOMATIONS_COPY.access} last value={automationAccessLabel(automation)} />
           </ListSection>
@@ -325,9 +328,11 @@ export function AutomationEventInput(
     <>
       <ListSection testID="mobile-automation-events" title={AUTOMATIONS_COPY.eventInput}>
         {notes.map((note) => (
-          <ListNote key={note} text={note} />
+          <ListNote key={note} text={tShared(note)} />
         ))}
-        {reason === undefined ? null : <ListNote icon="alert-circle-outline" text={reason} />}
+        {reason === undefined ? null : (
+          <ListNote icon="alert-circle-outline" text={tShared(reason)} />
+        )}
         {source?.coverageGap === true ? (
           <ListNote icon="alert-circle-outline" text={AUTOMATIONS_COPY.eventGap} />
         ) : null}
@@ -365,7 +370,7 @@ export function AutomationEventInput(
             <Fact
               label={AUTOMATIONS_COPY.authority}
               last
-              value={automationAuthoritySummary(automation.authorityProfile)}
+              value={tParts(automationAuthoritySummary(automation.authorityProfile))}
             />
           </ListSection>
           {stale ? <FieldNote>{AUTOMATIONS_COPY.reviewChanged}</FieldNote> : null}

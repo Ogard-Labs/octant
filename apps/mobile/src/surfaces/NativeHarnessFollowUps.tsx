@@ -19,6 +19,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { useUnconfirmedFollowUps } from "./unconfirmedFollowUps";
+import { tShared } from "../language/translate";
 
 /** The thread a suggestion started, enough of it to open. */
 export interface StartedFollowUpThread {
@@ -280,7 +281,7 @@ export function NativeHarnessFollowUps(props: {
             style={[mobileTypography.caption, styles.words, { color: colors.textSecondary }]}
             testID="mobile-native-harness-follow-up-said"
           >
-            {said.words}
+            {tShared(said.words)}
           </Text>
           {started === undefined ? null : (
             <ToolButton

@@ -1,6 +1,7 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { needsInboxAttention, rowsToReview } from "./inboxWorkPresentation";
 import { activeThreadState } from "./threadRowState";
+import { t } from "../language/translate";
 
 export type MobileInboxFilter = "all" | "urgent" | "decide" | "stuck" | "finished" | "failed";
 
@@ -12,14 +13,14 @@ export const MOBILE_INBOX_FILTERS: ReadonlyArray<{
 }> = [
   {
     id: "all",
-    label: "All",
-    empty: "Threads that need an answer, an approval or a look show up here.",
+    label: t("All"),
+    empty: t("Threads that need an answer, an approval or a look show up here."),
   },
-  { id: "urgent", label: "Urgent", empty: "Nothing urgent." },
-  { id: "decide", label: "Decide", empty: "No decisions waiting." },
-  { id: "stuck", label: "Stuck", empty: "Nothing stuck." },
-  { id: "finished", label: "Finished", empty: "No finished turns waiting." },
-  { id: "failed", label: "Failed", empty: "No failed turns." },
+  { id: "urgent", label: t("Urgent"), empty: t("Nothing urgent.") },
+  { id: "decide", label: t("Decide"), empty: t("No decisions waiting.") },
+  { id: "stuck", label: t("Stuck"), empty: t("Nothing stuck.") },
+  { id: "finished", label: t("Finished"), empty: t("No finished turns waiting.") },
+  { id: "failed", label: t("Failed"), empty: t("No failed turns.") },
 ];
 
 /** Stuck is every wait that is not a decision, as on the desktop. */

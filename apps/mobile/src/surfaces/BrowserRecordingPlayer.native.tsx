@@ -5,6 +5,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { radii, typography, useTheme } from "../../design-system";
 import { Text } from "../ui/Text";
 import type { BrowserRecordingPlayerProps } from "./BrowserRecordingPlayer";
+import { t, tShared } from "../language/translate";
 
 function decodeBase64DataUrl(dataUrl: string): Uint8Array | undefined {
   const comma = dataUrl.indexOf(",");
@@ -31,7 +32,7 @@ export function BrowserRecordingPlayer(props: BrowserRecordingPlayerProps) {
   useEffect(() => {
     const bytes = decodeBase64DataUrl(props.dataUrl);
     if (bytes === undefined) {
-      setError("Could not decode recording video.");
+      setError(t("Could not decode recording video."));
       return;
     }
     const ext = props.dataUrl.startsWith("data:video/mp4") ? "mp4" : "webm";
@@ -45,7 +46,7 @@ export function BrowserRecordingPlayer(props: BrowserRecordingPlayerProps) {
       setUri(file.uri);
       setError(undefined);
     } catch {
-      setError("Could not cache recording for playback.");
+      setError(t("Could not cache recording for playback."));
     }
     return () => {
       try {
@@ -63,7 +64,7 @@ export function BrowserRecordingPlayer(props: BrowserRecordingPlayerProps) {
   if (error !== undefined) {
     return (
       <Text style={{ color: colors.textSecondary, fontSize: typography.caption.fontSize }}>
-        {error}
+        {tShared(error)}
       </Text>
     );
   }

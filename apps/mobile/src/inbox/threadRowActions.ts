@@ -11,12 +11,13 @@ import type { MobileIconName } from "../ui/symbols";
 import { activeThreadState, lifecycleNeedsPerson } from "./threadRowState";
 import { SNOOZE_COPY } from "./snoozeCopy";
 import { mobileThreadShelf } from "./threadShelf";
+import { t } from "../language/translate";
 
 const REFUSAL: Readonly<Record<string, string>> = {
-  archived: "This thread is archived.",
-  executing: "A turn is running. Settle it when it finishes.",
-  "awaiting-input": "The agent is waiting on you. Answer it first.",
-  "wake-time-not-in-future": "Pick a later time.",
+  archived: t("This thread is archived."),
+  executing: t("A turn is running. Settle it when it finishes."),
+  "awaiting-input": t("The agent is waiting on you. Answer it first."),
+  "wake-time-not-in-future": t("Pick a later time."),
 };
 
 /**
@@ -107,13 +108,13 @@ export function threadRowActions(
             row.unread === true
               ? {
                   id: "mark-read",
-                  label: "Mark as read",
+                  label: t("Mark as read"),
                   icon: "mail-open-outline",
                   run: { kind: "mark-read" },
                 }
               : {
                   id: "mark-unread",
-                  label: "Mark as unread",
+                  label: t("Mark as unread"),
                   icon: "mail-unread-outline",
                   run: { kind: "mark-unread" },
                 },
@@ -125,7 +126,7 @@ export function threadRowActions(
     settleOffer(row, shelf, lifecycle, awaitingInput),
     action({
       id: "pin",
-      label: row.pinned === true ? "Unpin" : "Pin",
+      label: row.pinned === true ? t("Unpin") : t("Pin"),
       icon: row.pinned === true ? "pin" : "pin-outline",
       run: { kind: "pin", pinned: row.pinned !== true },
     }),
@@ -133,29 +134,34 @@ export function threadRowActions(
       id: "auto-settle",
       label:
         row.autoSettle === "never"
-          ? "Settle automatically by default"
-          : "Never settle automatically",
+          ? t("Settle automatically by default")
+          : t("Never settle automatically"),
       icon: "shield-outline",
       run: { kind: "auto-settle", autoSettle: row.autoSettle === "never" ? "default" : "never" },
     }),
-    action({ id: "rename", label: "Rename", icon: "create-outline", run: { kind: "ask-title" } }),
+    action({
+      id: "rename",
+      label: t("Rename"),
+      icon: "create-outline",
+      run: { kind: "ask-title" },
+    }),
     ...readMark,
     archived
       ? action({
           id: "unarchive",
-          label: "Unarchive",
+          label: t("Unarchive"),
           icon: "arrow-undo-outline",
           run: { kind: "unarchive" },
         })
       : {
           kind: "choice",
           id: "more",
-          label: "More",
+          label: t("More"),
           icon: "ellipsis-horizontal",
           actions: [
             {
               id: "archive",
-              label: "Archive",
+              label: t("Archive"),
               icon: "archive-outline",
               run: { kind: "archive" },
             },
@@ -221,7 +227,7 @@ export function threadSelectionActions(
     rows.some((row) => row.completedAt === undefined)
   ) {
     return common.map((action) =>
-      action.run.kind === "reopen" ? { ...action, label: "Reopen" } : action,
+      action.run.kind === "reopen" ? { ...action, label: t("Reopen") } : action,
     );
   }
   return common ?? [];
@@ -290,7 +296,7 @@ function snoozeOffer(
   if (row.snooze !== undefined && shelf === "snoozed")
     return {
       kind: "action",
-      action: { id: "wake", label: "Wake now", icon: "alarm-outline", run: { kind: "wake" } },
+      action: { id: "wake", label: t("Wake now"), icon: "alarm-outline", run: { kind: "wake" } },
     };
   const allowed = decideSnoozeThread({
     lifecycle,
@@ -302,14 +308,14 @@ function snoozeOffer(
     return {
       kind: "refused",
       id: "snooze",
-      label: "Snooze",
+      label: t("Snooze"),
       icon: "time-outline",
-      reason: REFUSAL[allowed.reason] ?? "This thread cannot be snoozed.",
+      reason: REFUSAL[allowed.reason] ?? t("This thread cannot be snoozed."),
     };
   return {
     kind: "choice",
     id: "snooze",
-    label: "Snooze",
+    label: t("Snooze"),
     icon: "time-outline",
     actions: times ?? snoozeTimes(now),
   };
@@ -326,7 +332,7 @@ function settleOffer(
       kind: "action",
       action: {
         id: "reopen",
-        label: shelf === "completed" ? "Un-settle" : "Reopen",
+        label: shelf === "completed" ? t("Un-settle") : t("Reopen"),
         icon: "arrow-undo-outline",
         run: { kind: "reopen" },
       },
@@ -340,15 +346,15 @@ function settleOffer(
     ? {
         kind: "refused",
         id: "put-away",
-        label: "Settle",
+        label: t("Settle"),
         icon: "checkmark-done-outline",
-        reason: REFUSAL[complete.reason] ?? "This thread cannot be settled.",
+        reason: REFUSAL[complete.reason] ?? t("This thread cannot be settled."),
       }
     : {
         kind: "action",
         action: {
           id: "put-away",
-          label: "Settle",
+          label: t("Settle"),
           icon: "checkmark-done-outline",
           run: { kind: "put-away" },
         },

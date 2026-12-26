@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { space, typography, useTheme } from "../../design-system";
 import { Icon } from "./Icon";
 import { SIDEBAR_ROW } from "./sidebarRow";
+import { tNumber } from "../language/translate";
 
 /**
  * The one heading over a group of rows on a page: Threads' groups and shelves,
@@ -65,7 +66,7 @@ export function GroupHeading(props: {
     [colors, inset],
   );
   const folded = props.folded === true;
-  const count = props.count?.toLocaleString("en-US");
+  const count = props.count === undefined ? undefined : tNumber(props.count);
   const spoken = count === undefined ? undefined : `${props.label}, ${count}`;
   const content = (
     <>

@@ -33,6 +33,7 @@ import { useProjectComputers } from "../projects/useProjectComputers";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { useTextScale } from "../ui/textSizes";
+import { t, tShared } from "../language/translate";
 
 export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
@@ -183,7 +184,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <ScreenHeader
           actions={[
             {
-              label: "Search threads",
+              label: t("Search threads"),
               icon: "search",
               onPress: props.onOpenThreads,
               testID: "mobile-home-search",
@@ -201,7 +202,7 @@ export function HomeScreen(props: HomeScreenProps) {
               testID: "mobile-home-open-automations",
             },
             {
-              label: "Settings",
+              label: t("Settings"),
               icon: "settings-outline",
               onPress: props.onOpenSettings,
               testID: "mobile-home-settings",
@@ -306,7 +307,7 @@ export function HomeScreen(props: HomeScreenProps) {
                     }`;
                     return (
                       <Pressable
-                        accessibilityLabel={`${host.label}, ${detail}`}
+                        accessibilityLabel={`${host.label}, ${tShared(detail)}`}
                         accessibilityRole="button"
                         key={host.hostId}
                         onPress={() => props.onOpenWorkspace(host.hostId)}
@@ -336,7 +337,7 @@ export function HomeScreen(props: HomeScreenProps) {
                               ]}
                             />
                             <Text numberOfLines={1} style={styles.computerDetail}>
-                              {detail}
+                              {tShared(detail)}
                             </Text>
                           </View>
                         </View>

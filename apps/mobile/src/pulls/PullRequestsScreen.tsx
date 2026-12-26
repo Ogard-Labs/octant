@@ -55,6 +55,7 @@ import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
+import { t } from "../language/translate";
 
 const GROUP_OPTIONS: ReadonlyArray<{ readonly id: PullRequestGroupBy; readonly label: string }> = [
   { id: "status", label: MOBILE_COPY.pullRequestsGroupStatus },
@@ -641,7 +642,7 @@ export function PullRequestsScreen(props: {
           {/* The sidebar's own search field already shows its words. */}
           {!embedded && filter.query.trim().length > 0 ? (
             <Pressable
-              accessibilityLabel={`Clear search ${filter.query.trim()}`}
+              accessibilityLabel={t`Clear search ${filter.query.trim()}`}
               accessibilityRole="button"
               onPress={() => updateFilter({ query: "" })}
               testID="mobile-prs-active-query"

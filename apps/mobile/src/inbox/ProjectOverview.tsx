@@ -15,6 +15,7 @@ import { ActivityPullRow, type ActivityLinks } from "./ActivityBriefing";
 import { useMobileThreads, type MobileProjectRecord } from "./MobileThreadsContext";
 import type { ActivityGroups, ActivityPull } from "./computerActivity";
 import { compactAge, threadRowState } from "./threadRowState";
+import { t, tShared } from "../language/translate";
 
 // A Project on one computer may be linked from a list kept on another.
 // Read each owner's list directly and drop a replaced transport's answer.
@@ -71,18 +72,18 @@ function useProjectTodos(
   );
   const detail =
     enabled && sources.length && !value && !error
-      ? "Reading lists…"
+      ? t("Reading lists…")
       : !lists.length
-        ? "To-do lists unavailable"
-        : `Linked items · ${lists.length} of ${sources.length} lists read`;
+        ? t("To-do lists unavailable")
+        : t`Linked items · ${lists.length} of ${sources.length} lists read`;
   return { items, detail, available: lists.length > 0 };
 }
 
 const labels = {
-  pulls: "Linked pull requests",
-  checks: "PRs with failed checks",
-  changes: "Recent changes",
-  todos: "Outstanding to-dos",
+  pulls: t("Linked pull requests"),
+  checks: t("PRs with failed checks"),
+  changes: t("Recent changes"),
+  todos: t("Outstanding to-dos"),
 } as const;
 
 export function ProjectOverview(
@@ -116,20 +117,20 @@ export function ProjectOverview(
   const selectedPulls = page === "checks" ? checks : pulls;
   const now = new Date();
   return (
-    <ListSection title="Project overview" testID="mobile-project-overview">
+    <ListSection title={t("Project overview")} testID="mobile-project-overview">
       {!hidden?.includes("pullRequests") ? (
         <>
           <ListRow
             label={labels.pulls}
             value={String(pulls.length)}
-            detail="First link per thread · Open or draft"
+            detail={t("First link per thread · Open or draft")}
             onPress={pulls.length ? () => select("pulls") : undefined}
             testID="mobile-project-pulls"
           />
           <ListRow
             label={labels.checks}
             value={unknownChecks && !checks.length ? undefined : String(checks.length)}
-            detail={unknownChecks ? "Some results unavailable" : undefined}
+            detail={unknownChecks ? t("Some results unavailable") : undefined}
             onPress={checks.length ? () => select("checks") : undefined}
             testID="mobile-project-checks"
           />
@@ -138,7 +139,7 @@ export function ProjectOverview(
       {!hidden?.includes("recent") ? (
         <ListRow
           label={labels.changes}
-          detail="Active threads by latest update"
+          detail={t("Active threads by latest update")}
           value={String(rows.length)}
           onPress={rows.length ? () => select("changes") : undefined}
           testID="mobile-project-changes"
@@ -148,7 +149,7 @@ export function ProjectOverview(
       {!props.urgent ? (
         <ListRow
           label={labels.todos}
-          detail={todos.detail}
+          detail={tShared(todos.detail)}
           value={todos.available ? String(todos.items.length) : undefined}
           onPress={todos.items.length ? () => select("todos") : undefined}
           testID="mobile-project-todos"
@@ -165,7 +166,10 @@ export function ProjectOverview(
           <FlatList
             data={todos.items}
             ListEmptyComponent={
-              <ListNote text={todos.available ? "No open linked to-dos." : todos.detail} last />
+              <ListNote
+                text={todos.available ? t("No open linked to-dos.") : tShared(todos.detail)}
+                last
+              />
             }
             keyExtractor={(item) => item.key}
             renderItem={({ item: { title, row, hostId }, index }) => (
@@ -180,7 +184,7 @@ export function ProjectOverview(
         ) : page === "changes" ? (
           <FlatList
             data={rows}
-            ListEmptyComponent={<ListNote text="No active threads." last />}
+            ListEmptyComponent={<ListNote text={t("No active threads.")} last />}
             keyExtractor={(row) => JSON.stringify([row.hostId, row.mode, row.threadId])}
             renderItem={({ item: row, index }) => (
               <ListRow
@@ -207,7 +211,7 @@ export function ProjectOverview(
         ) : (
           <FlatList
             data={selectedPulls}
-            ListEmptyComponent={<ListNote text="No matching pull requests." last />}
+            ListEmptyComponent={<ListNote text={t("No matching pull requests.")} last />}
             keyExtractor={(entry) => entry.key}
             renderItem={({ item, index }) => (
               <ActivityPullRow

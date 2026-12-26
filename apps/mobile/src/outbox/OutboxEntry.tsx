@@ -16,6 +16,7 @@ import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import type { WaitingMessage } from "./outbox";
 import { useOutbox } from "./OutboxContext";
 import { WaitingMessages } from "./WaitingMessages";
+import { t, tShared } from "../language/translate";
 
 function byThread(messages: ReadonlyArray<WaitingMessage>) {
   const groups = new Map<string, WaitingMessage[]>();
@@ -40,19 +41,19 @@ export function OutboxEntry(props: {
   const place = props.place ?? "inbox";
   const blocked = messages.filter((message) => message.refused !== undefined).length;
   const detail = unsaved
-    ? "Changes not saved"
+    ? t("Changes not saved")
     : blocked
-      ? `${blocked} blocked`
+      ? t`${blocked} blocked`
       : messages.some((message) => message.attempted)
-        ? "Waiting for confirmation"
+        ? t("Waiting for confirmation")
         : undefined;
   return (
     <>
       <ListRow
-        label="Outbox"
+        label={t("Outbox")}
         icon="file-tray-outline"
         value={String(messages.length)}
-        detail={detail}
+        detail={tShared(detail)}
         detailTone={unsaved || blocked ? colors.danger : undefined}
         onPress={() => showAt(place)}
         testID="mobile-open-outbox"
@@ -60,7 +61,7 @@ export function OutboxEntry(props: {
       <BottomSheet
         visible={openAt === place}
         onClose={() => showAt(undefined)}
-        title="Outbox"
+        title={t("Outbox")}
         testID="mobile-outbox"
       >
         <OutboxMessages
@@ -123,12 +124,12 @@ function OutboxMessages(props: {
         const issue = !sameComputer
           ? MOBILE_COPY.outboxOtherComputer
           : state === "unauthorized"
-            ? "This computer rejected the pairing."
+            ? t("This computer rejected the pairing.")
             : state === "incompatible"
-              ? "Update Octant on this computer to send messages."
+              ? t("Update Octant on this computer to send messages.")
               : session && !writable
                 ? start === undefined
-                  ? "This phone can only read this thread."
+                  ? t("This phone can only read this thread.")
                   : MOBILE_COPY.threadCreationWatchingOnly
                 : host?.keyId !== first.pairing.keyId
                   ? MOBILE_COPY.outboxPairedAgain
@@ -136,16 +137,16 @@ function OutboxMessages(props: {
         const title = row
           ? formatScreenshotSafeLabel(row.title)
           : start === undefined
-            ? "Thread unavailable"
+            ? t("Thread unavailable")
             : formatScreenshotSafeLabel(waitingStartTitle(first));
         const computer = sameComputer
           ? formatScreenshotSafeLabel(hostLabel(hostId))
-          : "Previous computer";
+          : t("Previous computer");
         return (
           <ListSection key={first.id}>
             <ListRow
               label={title}
-              accessibilityLabel={row ? `Open ${title} on ${computer}` : undefined}
+              accessibilityLabel={row ? t`Open ${title} on ${computer}` : undefined}
               detail={
                 start?.ownFolder === true
                   ? computer

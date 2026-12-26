@@ -22,6 +22,7 @@ import { OutsideContentNote } from "./OutsideContentNote";
 import { mobileTypography } from "../theme/tokens";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
+import { t, tShared } from "../language/translate";
 
 export interface ExtensionToolApprovalCardProps {
   readonly transport: MobileRemoteTransport;
@@ -124,7 +125,7 @@ function ExtensionToolApprovalItem(props: {
           ? outcome.message
           : outcome.value === "accepted"
             ? undefined
-            : "The host did not take that answer.",
+            : t("The host did not take that answer."),
       );
     } catch {
       setNote(MOBILE_COPY.approvalSendFailed);
@@ -142,22 +143,24 @@ function ExtensionToolApprovalItem(props: {
         <AskCard>
           <AskCardHead kind="permission" />
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-            {`Share earlier connector data with ${pending.providerLabel}?`}
+            {t`Share earlier connector data with ${pending.providerLabel}?`}
           </Text>
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-            Earlier messages can include results from connected services.
+            {t("Earlier messages can include results from connected services.")}
           </Text>
           {props.watchingOnly === true ? null : (
             <ApprovalDecisionButtons
-              allowLabel="Share once"
+              allowLabel={t("Share once")}
               busy={busy}
-              denyLabel="Keep private"
+              denyLabel={t("Keep private")}
               onAllow={() => void decide("approved")}
               onDeny={() => void decide("denied")}
             />
           )}
           {note === undefined ? null : (
-            <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
+            <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+              {tShared(note)}
+            </Text>
           )}
         </AskCard>
       </AskSlot>
@@ -168,19 +171,19 @@ function ExtensionToolApprovalItem(props: {
   // person's tap in the page from the page's own script, so the answer covers
   // this call and is never kept, as on the desktop card.
   if (pending.askedByApp === true) {
-    const appInput = pending.inputJson === "" ? "(empty input)" : pending.inputJson;
+    const appInput = pending.inputJson === "" ? t("(empty input)") : pending.inputJson;
     const appTitle =
       pending.appAsks === "message"
-        ? "Send the app's message as yours?"
+        ? t("Send the app's message as yours?")
         : pending.appAsks === "save-files"
-          ? "Save the app's files?"
-          : `The app asks to run ${pending.mcpToolName}`;
+          ? t("Save the app's files?")
+          : t`The app asks to run ${pending.mcpToolName}`;
     const appDetail =
       pending.appAsks === "message"
-        ? `Server: ${pending.serverName}. Allowing sends this as your message, once.`
+        ? t`Server: ${pending.serverName}. Allowing sends this as your message, once.`
         : pending.appAsks === "save-files"
-          ? `Server: ${pending.serverName}. Allowing saves these files once.`
-          : `Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`;
+          ? t`Server: ${pending.serverName}. Allowing saves these files once.`
+          : t`Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`;
     return (
       <AskSlot>
         <AskCard testID="mobile-extension-tool-approval">
@@ -197,15 +200,17 @@ function ExtensionToolApprovalItem(props: {
           />
           {props.watchingOnly === true ? null : (
             <ApprovalDecisionButtons
-              allowLabel="Allow once"
+              allowLabel={t("Allow once")}
               busy={busy}
-              denyLabel="Decline"
+              denyLabel={t("Decline")}
               onAllow={() => void decide("approved")}
               onDeny={() => void decide("denied")}
             />
           )}
           {note === undefined ? null : (
-            <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
+            <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+              {tShared(note)}
+            </Text>
           )}
         </AskCard>
       </AskSlot>
@@ -218,19 +223,19 @@ function ExtensionToolApprovalItem(props: {
   // from a session acting as its own person, so it is offered to no other.
   const canNarrow = covers === "server" && props.actsAsHostPerson === true;
   const input =
-    googleApproval?.message ?? (pending.inputJson === "" ? "(empty input)" : pending.inputJson);
+    googleApproval?.message ?? (pending.inputJson === "" ? t("(empty input)") : pending.inputJson);
 
   return (
     <AskSlot>
       <AskCard testID="mobile-extension-tool-approval">
         <AskCardHead kind="permission" />
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-          {googleApproval?.title ?? `Allow ${pending.mcpToolName}?`}
+          {googleApproval?.title ?? t`Allow ${pending.mcpToolName}?`}
         </Text>
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {googleApproval === undefined
-            ? `Server: ${pending.serverName}.`
-            : "Google Workspace is asking for confirmation."}
+            ? t`Server: ${pending.serverName}.`
+            : t("Google Workspace is asking for confirmation.")}
         </Text>
         <AskWell
           copyable
@@ -295,7 +300,9 @@ function ExtensionToolApprovalItem(props: {
           </Text>
         )}
         {note === undefined ? null : (
-          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            {tShared(note)}
+          </Text>
         )}
       </AskCard>
     </AskSlot>

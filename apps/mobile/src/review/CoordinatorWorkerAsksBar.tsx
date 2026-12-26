@@ -7,6 +7,7 @@ import { radii, space, typography } from "../../design-system/tokens";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
+import { t, tShared } from "../language/translate";
 
 /**
  * Surfaces waiting child workers on a coordinator thread (with a jump button
@@ -64,7 +65,7 @@ export function CoordinatorWorkerAsksBar(props: {
         <View style={styles.stripLead}>
           <Icon color={colors.textSecondary} name="layers-outline" size={14} />
           <Text numberOfLines={1} style={[styles.stripLabel, { color: colors.textSecondary }]}>
-            Worker of {parentTitle}
+            {t`Worker of ${parentTitle}`}
           </Text>
         </View>
         <Pressable
@@ -74,7 +75,9 @@ export function CoordinatorWorkerAsksBar(props: {
           style={[styles.jumpButton, { borderColor: colors.hairlineStrong }]}
           testID="mobile-worker-open-coordinator"
         >
-          <Text style={[styles.jumpLabel, { color: colors.textPrimary }]}>Open coordinator</Text>
+          <Text style={[styles.jumpLabel, { color: colors.textPrimary }]}>
+            {t("Open coordinator")}
+          </Text>
         </Pressable>
       </View>
     );
@@ -97,7 +100,9 @@ export function CoordinatorWorkerAsksBar(props: {
           <Icon color={colors.textSecondary} name="people-outline" size={14} />
           <Text style={[styles.headerText, { color: colors.textSecondary }]}>
             {waitingWorkers.length > 0
-              ? `${String(waitingWorkers.length)} ${waitingWorkers.length === 1 ? "worker" : "workers"} waiting · ${String(childWorkers.length)} total`
+              ? waitingWorkers.length === 1
+                ? t`${String(waitingWorkers.length)} worker waiting · ${String(childWorkers.length)} total`
+                : t`${String(waitingWorkers.length)} workers waiting · ${String(childWorkers.length)} total`
               : `${String(childWorkers.length)} ${childWorkers.length === 1 ? "worker" : "workers"}`}
           </Text>
         </View>
@@ -109,7 +114,11 @@ export function CoordinatorWorkerAsksBar(props: {
             testID="mobile-coordinator-workers-toggle"
           >
             <Text style={[styles.toggleText, { color: colors.accent }]}>
-              {showAllWorkers ? (waitingWorkers.length > 0 ? "Waiting only" : "Hide") : "Show all"}
+              {showAllWorkers
+                ? waitingWorkers.length > 0
+                  ? t("Waiting only")
+                  : t("Hide")
+                : t("Show all")}
             </Text>
           </Pressable>
         ) : null}
@@ -150,17 +159,19 @@ export function CoordinatorWorkerAsksBar(props: {
                   },
                 ]}
               >
-                {detail}
+                {tShared(detail)}
               </Text>
             </View>
             <Pressable
-              accessibilityLabel={`Open worker ${workerTitle}`}
+              accessibilityLabel={t`Open worker ${workerTitle}`}
               accessibilityRole="button"
               onPress={() => props.onOpenThread(worker)}
               style={[styles.jumpButton, { borderColor: colors.hairlineStrong }]}
               testID={`mobile-coordinator-open-worker-${worker.threadId}`}
             >
-              <Text style={[styles.jumpLabel, { color: colors.textPrimary }]}>Open worker</Text>
+              <Text style={[styles.jumpLabel, { color: colors.textPrimary }]}>
+                {t("Open worker")}
+              </Text>
             </Pressable>
           </View>
         );

@@ -7,6 +7,7 @@ import type {
 } from "@octant/contracts";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
+import { t } from "../language/translate";
 
 /**
  * The system alert, as React Native's `Alert.alert` takes it. Its buttons
@@ -31,7 +32,7 @@ async function confirmEffectOnPhone(
 ): Promise<string | undefined> {
   const asked = await client.ask({ effect });
   if (asked.status === "refused") {
-    alert("Couldn't confirm this", asked.message, [{ text: "OK" }]);
+    alert(t("Couldn't confirm this"), asked.message, [{ text: "OK" }]);
     return undefined;
   }
   const { challenge } = asked;
@@ -40,8 +41,8 @@ async function confirmEffectOnPhone(
       challenge.message,
       challenge.detail,
       [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Approve once", onPress: () => resolve(true) },
+        { text: t("Cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: t("Approve once"), onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     );
@@ -57,7 +58,7 @@ async function confirmEffectOnPhone(
   });
   if (outcome.status === "blocked") {
     await client.cancel(challenge).catch(() => undefined);
-    alert("Couldn't confirm this", outcome.message, [{ text: "OK" }]);
+    alert(t("Couldn't confirm this"), outcome.message, [{ text: "OK" }]);
     return undefined;
   }
   return outcome.value;

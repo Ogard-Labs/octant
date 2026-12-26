@@ -42,6 +42,7 @@ import { activityViews, collectionActivityId, collectionRows } from "../inbox/th
 import { goToHits, MOST_PER_GROUP, messageId, type GoToAction, type GoToHit } from "./goToHits";
 import { livePlaceListState } from "./placeListState";
 import { workbenchPlaces, type MobilePlaceId } from "./places";
+import { t, tShared } from "../language/translate";
 
 // Keep the query and scope when the phone unfolds. The new layout supplies
 // its own destinations, and a Project picker stays limited to Projects.
@@ -177,7 +178,7 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
       } = hit.review;
       return {
         key: "review-" + hit.review.id,
-        heading: "Resume",
+        heading: t("Resume"),
         label: formatScreenshotSafeLabel(
           `${target.repositoryOwner}/${target.repositoryName} ${pullRequestNumber(target)}`,
         ),
@@ -194,10 +195,10 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
     case "resume":
       return {
         key: `resume-${hit.row.hostId}:${hit.row.mode}:${hit.row.threadId}`,
-        heading: "Resume",
+        heading: t("Resume"),
         label: formatScreenshotSafeLabel(hit.row.title),
         detail: [
-          hit.draft ? "Unsent draft" : "Recently opened",
+          hit.draft ? t("Unsent draft") : t("Recently opened"),
           formatScreenshotSafeLabel(hostLabel(hit.row.hostId)),
         ]
           .filter(Boolean)
@@ -207,7 +208,7 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
     case "view":
       return {
         key: "view-" + hit.view.id,
-        heading: "Saved views",
+        heading: t("Saved views"),
         label: formatScreenshotSafeLabel(hit.view.name),
         detail: hit.view.detail,
         icon: "layers-outline" as const,
@@ -297,7 +298,7 @@ export function GoToAnything(props: GoToAnythingProps) {
                 detail:
                   first && view.members.length === 1
                     ? formatScreenshotSafeLabel(hostLabel(first.hostId))
-                    : `${new Set(view.members.map((m) => m.hostId)).size} computers`,
+                    : t`${new Set(view.members.map((m) => m.hostId)).size} computers`,
               },
             ];
           }),
@@ -590,7 +591,7 @@ export function GoToAnything(props: GoToAnythingProps) {
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.list}>
             <SearchProgress
               search={overflow ? { ...search, truncated: true } : search}
-              label={(id) => (byHost.has(id) && hostLabel(id)) || "Computer"}
+              label={(id) => (byHost.has(id) && hostLabel(id)) || t("Computer")}
             />
             {query !== undefined &&
             hits.length === 0 &&
@@ -608,7 +609,9 @@ export function GoToAnything(props: GoToAnythingProps) {
                   ) : null}
                   <PointerHover effect="hover" radius={radii.sm}>
                     <Pressable
-                      accessibilityLabel={detail === undefined ? label : `${label}, ${detail}`}
+                      accessibilityLabel={
+                        detail === undefined ? label : `${label}, ${tShared(detail)}`
+                      }
                       accessibilityRole="button"
                       onPress={() => choose(hit)}
                       style={({ pressed }) => [
@@ -629,7 +632,7 @@ export function GoToAnything(props: GoToAnythingProps) {
                             numberOfLines={hit.kind === "message" ? 2 : 1}
                             style={[styles.hitDetail, index === 0 ? styles.firstDetail : null]}
                           >
-                            {detail}
+                            {tShared(detail)}
                           </Text>
                         )}
                       </View>
@@ -650,7 +653,7 @@ export function GoToAnything(props: GoToAnythingProps) {
                 }}
               >
                 <Icon name="options-outline" size={18} color={colors.textSecondary} />
-                <Text style={styles.hitLabel}>Filter current threads</Text>
+                <Text style={styles.hitLabel}>{t("Filter current threads")}</Text>
               </Pressable>
             ) : null}
             <View style={styles.foot} />

@@ -10,6 +10,7 @@ import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
 import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
+import { t } from "../language/translate";
 
 type CheckItem = CodeProjectPullRequestDetailObserved["checks"][number];
 
@@ -30,11 +31,11 @@ const CHECK_STATE_KEY: Readonly<Record<CheckItem["state"], keyof typeof CHECK_PR
 };
 
 const CHECK_WORD: Readonly<Record<CheckItem["state"], string>> = {
-  success: "Passing",
-  failure: "Failing",
-  pending: "Pending",
-  neutral: "Neutral",
-  unknown: "Unknown",
+  success: t("Passing"),
+  failure: t("Failing"),
+  pending: t("Pending"),
+  neutral: t("Neutral"),
+  unknown: t("Unknown"),
 };
 
 export function openExternalCheckUrl(url: string, name: string) {
@@ -46,11 +47,11 @@ export function openExternalCheckUrl(url: string, name: string) {
   }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password) return;
   Alert.alert(
-    "Open check details?",
-    `Open "${formatScreenshotSafeLabel(name)}" on ${parsed.host} in your browser?`,
+    t("Open check details?"),
+    t`Open "${formatScreenshotSafeLabel(name)}" on ${parsed.host} in your browser?`,
     [
-      { text: "Cancel", style: "cancel" },
-      { text: "Open", onPress: () => void Linking.openURL(parsed.toString()) },
+      { text: t("Cancel"), style: "cancel" },
+      { text: t("Open"), onPress: () => void Linking.openURL(parsed.toString()) },
     ],
   );
 }
@@ -72,11 +73,11 @@ export function FailedChecksButton(props: {
   const { colors } = useTheme();
   const failures = props.checks.filter((check) => check.state === "failure");
   if (failures.length === 0) return null;
-  const label = failures.length === 1 ? "1 failed check" : `${failures.length} failed checks`;
+  const label = failures.length === 1 ? t("1 failed check") : t`${failures.length} failed checks`;
   return (
     <>
       <Pressable
-        accessibilityLabel={`Show ${label}`}
+        accessibilityLabel={t`Show ${label}`}
         accessibilityRole="button"
         onPress={() => setVisible(true)}
         style={styles.jump}
@@ -111,7 +112,7 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
     <BottomSheet
       onClose={props.onClose}
       testID="mobile-pr-checks-sheet"
-      title={`${props.failuresOnly ? "Failed checks" : "Checks"} (${String(sorted.length)})`}
+      title={`${props.failuresOnly ? t("Failed checks") : t("Checks")} (${String(sorted.length)})`}
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.body}>
@@ -120,7 +121,7 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
             {sorted.length === 0 ? (
               <ListNote
                 last
-                text="No checks reported for this pull request."
+                text={t("No checks reported for this pull request.")}
                 tone={colors.textSecondary}
               />
             ) : (
@@ -132,9 +133,9 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
                     accessory={detailsUrl === undefined ? "none" : "chevron"}
                     detail={
                       detailsUrl !== undefined
-                        ? "Open check details"
+                        ? t("Open check details")
                         : props.failuresOnly
-                          ? "No details link reported"
+                          ? t("No details link reported")
                           : undefined
                     }
                     icon={STATUS_GLYPH_ICONS[presentation.glyph]}
@@ -156,7 +157,9 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
             {props.truncated === true ? (
               <ListNote
                 last
-                text="More checks exist on the forge; open the pull request in your browser to see every run."
+                text={t(
+                  "More checks exist on the forge; open the pull request in your browser to see every run.",
+                )}
                 tone={colors.textSecondary}
               />
             ) : null}

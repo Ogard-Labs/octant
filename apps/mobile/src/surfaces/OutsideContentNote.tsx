@@ -6,11 +6,12 @@ import { Text } from "../ui/Text";
 import { useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { spokenLocale, tShared } from "../language/translate";
 
 function readTime(at: string | undefined): string | undefined {
   if (at === undefined) return undefined;
   const parsed = new Date(at);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toLocaleString(spokenLocale());
 }
 
 /**
@@ -34,13 +35,15 @@ export function OutsideContentNote(props: { readonly outsideContent: ApprovalOut
           {MOBILE_COPY.outsideContentLead}
         </Text>
       </View>
-      <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>{reason}</Text>
+      <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
+        {tShared(reason)}
+      </Text>
       {rows.map((row) => (
         <Text
           key={row.sourceLabel}
           style={[mobileTypography.caption, { color: colors.textSecondary }]}
         >
-          {row.name} · {row.reads}
+          {row.name} · {tShared(row.reads)}
         </Text>
       ))}
       {more === undefined ? null : (

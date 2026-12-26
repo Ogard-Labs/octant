@@ -19,6 +19,7 @@ import {
 import { AskSlot } from "./AskSlot";
 import { readThreadPendingRequests } from "./threadPendingRequests";
 import { THREAD_ASKS_INTERVAL_MS, useThreadAsks } from "./useThreadAsks";
+import { t } from "../language/translate";
 
 /** A Chat or Code question the phone can answer in its thread. */
 export type ThreadPendingQuestion = Extract<
@@ -127,7 +128,7 @@ function codeRefusal(result: CodeOperationResult): string | undefined {
   if (result.kind !== "provider-turn-state") return undefined;
   if (result.failure !== undefined) return result.failure.message;
   return result.state === "failed"
-    ? "The answer was not delivered. The turn changed since it asked."
+    ? t("The answer was not delivered. The turn changed since it asked.")
     : undefined;
 }
 
@@ -163,7 +164,7 @@ async function answerThreadQuestion(
           : {}),
       }),
     });
-    return response.ok ? undefined : refusalOf(response, "The answer was refused.");
+    return response.ok ? undefined : refusalOf(response, t("The answer was refused."));
   }
   const staged = await transport.authenticatedFetch({
     method: "PUT",
@@ -175,7 +176,7 @@ async function answerThreadQuestion(
     },
     contentType: "text/plain; charset=utf-8",
   });
-  if (!staged.ok) return refusalOf(staged, "The answer could not be staged on the host.");
+  if (!staged.ok) return refusalOf(staged, t("The answer could not be staged on the host."));
   const evidence = decodeHostAnswer(CodeEvidenceReference)(await staged.json());
   const result = await executeMobileCodeOperation(transport, {
     kind: "answer-provider-input",

@@ -23,6 +23,7 @@ import { sentSegments } from "./replyMarkdown";
 import { transcriptTarget } from "./transcriptLayout";
 import { useCodeHighlight } from "./useCodeHighlight";
 import { useLinkOffer } from "./useLinkOffer";
+import { t } from "../language/translate";
 
 export interface MessageBlocksProps {
   readonly text: string;
@@ -310,7 +311,7 @@ function BlockView(props: {
               const label = task[2] ?? "";
               return (
                 <Text
-                  accessibilityLabel={`${checked ? "Checked" : "Unchecked"}: ${label}`}
+                  accessibilityLabel={`${checked ? t("Checked") : t("Unchecked")}: ${label}`}
                   key={`${index}:${item.slice(0, 12)}`}
                   style={styles.listItem}
                 >

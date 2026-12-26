@@ -67,6 +67,7 @@ import {
   workingTreeTotals,
   type MobileThreadPaneId,
 } from "./threadPanesPresentation";
+import { t, tShared } from "../language/translate";
 
 export interface ThreadPanesContentProps {
   readonly hostLabel?: string | undefined;
@@ -229,7 +230,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
           <ListSection>
             <ListRow
               accessory="chevron"
-              detail={props.goal.detail}
+              detail={tShared(props.goal.detail)}
               icon="locate-outline"
               label={GOAL_COPY.title}
               last
@@ -377,11 +378,11 @@ export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
 
 /** The desktop tool names; the segment says Context for room, the title says it whole. */
 const PANE_TITLES: Readonly<Record<MobileThreadPaneId, string>> = {
-  environment: "Environment",
-  review: "Review",
+  environment: t("Environment"),
+  review: t("Review"),
   files: MOBILE_COPY.filesPaneTitle,
-  context: "Context & usage",
-  agents: "Agents",
+  context: t("Context & usage"),
+  agents: t("Agents"),
 };
 
 const styles = StyleSheet.create({
@@ -430,7 +431,7 @@ function ReadNote(props: { readonly read: MobilePaneRead<unknown> }) {
   return (
     <ListNote
       last
-      text={props.read.message}
+      text={tShared(props.read.message)}
       tone={props.read.status === "refused" ? colors.textSecondary : colors.danger}
     />
   );
@@ -438,15 +439,15 @@ function ReadNote(props: { readonly read: MobilePaneRead<unknown> }) {
 
 function formatGigabytes(bytes: number): string {
   const gib = bytes / (1024 * 1024 * 1024);
-  return gib >= 10 ? `${Math.round(gib)} GB` : `${gib.toFixed(1)} GB`;
+  return gib >= 10 ? t`${Math.round(gib)} GB` : t`${gib.toFixed(1)} GB`;
 }
 
 const FETCH_STOPPED_COPY: Readonly<Record<string, string>> = {
-  off: "Background fetch is off for this repository.",
-  "no-remote-branch": "This branch has no remote tracking branch yet.",
-  "auth-failed": "Background fetch failed authentication on the host.",
-  timeout: "Background fetch timed out on the host.",
-  backoff: "Background fetch paused temporarily after errors.",
+  off: t("Background fetch is off for this repository."),
+  "no-remote-branch": t("This branch has no remote tracking branch yet."),
+  "auth-failed": t("Background fetch failed authentication on the host."),
+  timeout: t("Background fetch timed out on the host."),
+  backoff: t("Background fetch paused temporarily after errors."),
 };
 
 function EnvironmentPane(props: {
@@ -521,7 +522,7 @@ function EnvironmentPane(props: {
               detail={`${
                 observation.branch.kind === "named"
                   ? observation.branch.name
-                  : `Detached HEAD ${observation.branch.oid.slice(0, 12)}`
+                  : t`Detached HEAD ${observation.branch.oid.slice(0, 12)}`
               } · ${folderName(observation.worktreeRoot)}`}
               icon="git-branch-outline"
               label={formatScreenshotSafeLabel(observation.projectName)}
@@ -530,14 +531,14 @@ function EnvironmentPane(props: {
                     value:
                       [
                         observation.commitsAhead !== undefined && observation.commitsAhead > 0
-                          ? `${String(observation.commitsAhead)} ahead`
+                          ? t`${String(observation.commitsAhead)} ahead`
                           : undefined,
                         observation.commitsBehind !== undefined && observation.commitsBehind > 0
-                          ? `${String(observation.commitsBehind)} behind`
+                          ? t`${String(observation.commitsBehind)} behind`
                           : undefined,
                       ]
                         .filter((part): part is string => part !== undefined)
-                        .join(" · ") || "Up to date",
+                        .join(" · ") || t("Up to date"),
                   }
                 : {})}
             />
@@ -551,7 +552,7 @@ function EnvironmentPane(props: {
               <ListRow
                 accessory="none"
                 icon="arrow-down"
-                label={pullBusy ? "Pulling branch…" : "Pull branch (fast-forward)"}
+                label={pullBusy ? t("Pulling branch…") : t("Pull branch (fast-forward)")}
                 labelTone={colors.accent}
                 onPress={
                   pullBusy
@@ -560,14 +561,14 @@ function EnvironmentPane(props: {
                         const targetThread = props.codeThread;
                         if (targetThread === undefined) return;
                         Alert.alert(
-                          "Fast-forward branch?",
-                          `Pull ${String(observation.commitsBehind)} remote ${
-                            observation.commitsBehind === 1 ? "commit" : "commits"
-                          } onto this branch? Diverged branches are left untouched.`,
+                          t("Fast-forward branch?"),
+                          observation.commitsBehind === 1
+                            ? t`Pull ${String(observation.commitsBehind)} remote commit onto this branch? Diverged branches are left untouched.`
+                            : t`Pull ${String(observation.commitsBehind)} remote commits onto this branch? Diverged branches are left untouched.`,
                           [
-                            { text: "Cancel", style: "cancel" },
+                            { text: t("Cancel"), style: "cancel" },
                             {
-                              text: "Pull",
+                              text: t("Pull"),
                               onPress: () => {
                                 setPullBusy(true);
                                 setPullNotice(undefined);
@@ -582,7 +583,7 @@ function EnvironmentPane(props: {
                                     if (outcome.status === "ok") {
                                       setPullNotice({
                                         tone: "done",
-                                        text: "Branch fast-forwarded.",
+                                        text: t("Branch fast-forwarded."),
                                       });
                                       setRefreshEpoch((n) => n + 1);
                                     } else {
@@ -603,7 +604,7 @@ function EnvironmentPane(props: {
               <ListNote
                 text={
                   FETCH_STOPPED_COPY[observation.backgroundFetchStopped] ??
-                  "Background fetch is paused for this repository."
+                  t("Background fetch is paused for this repository.")
                 }
                 tone={colors.textSecondary}
               />
@@ -616,11 +617,13 @@ function EnvironmentPane(props: {
             )}
             <ListRow
               accessibilityLabel={
-                observation.changes === "clean" ? "No uncommitted changes" : "View changes"
+                observation.changes === "clean" ? t("No uncommitted changes") : t("View changes")
               }
               icon="document-text-outline"
               label={
-                observation.changes === "clean" ? "No uncommitted changes" : "Uncommitted changes"
+                observation.changes === "clean"
+                  ? t("No uncommitted changes")
+                  : t("Uncommitted changes")
               }
               last
               testID="mobile-pane-environment-changes"
@@ -651,30 +654,32 @@ function EnvironmentPane(props: {
       ) : null}
 
       {!props.onServer ? null : (
-        <ListSection title="Server vitals">
+        <ListSection title={t("Server vitals")}>
           {vitals === undefined ? (
-            <ListRow icon="pulse-outline" label="Server load" last value="Reading" />
+            <ListRow icon="pulse-outline" label={t("Server load")} last value={t("Reading")} />
           ) : vitals.status === "ready" ? (
             <>
               <ListRow
                 icon="speedometer-outline"
                 label="CPU"
-                value={`${String(vitals.snapshot.cpuPercent)}% · ${String(vitals.snapshot.cores)} ${
-                  vitals.snapshot.cores === 1 ? "core" : "cores"
-                }`}
+                value={
+                  vitals.snapshot.cores === 1
+                    ? t`${String(vitals.snapshot.cpuPercent)}% · ${vitals.snapshot.cores} core`
+                    : t`${String(vitals.snapshot.cpuPercent)}% · ${vitals.snapshot.cores} cores`
+                }
               />
               <ListRow
                 icon="hardware-chip-outline"
-                label="Memory"
+                label={t("Memory")}
                 last={vitals.snapshot.disk === undefined && vitals.snapshot.gpu === undefined}
                 value={`${formatGigabytes(vitals.snapshot.memory.usedBytes)} / ${formatGigabytes(vitals.snapshot.memory.totalBytes)}`}
               />
               {vitals.snapshot.disk === undefined ? null : (
                 <ListRow
                   icon="disc-outline"
-                  label="Disk"
+                  label={t("Disk")}
                   last={vitals.snapshot.gpu === undefined}
-                  value={`${formatGigabytes(vitals.snapshot.disk.usedBytes)} used · ${formatGigabytes(vitals.snapshot.disk.freeBytes)} free`}
+                  value={t`${formatGigabytes(vitals.snapshot.disk.usedBytes)} used · ${formatGigabytes(vitals.snapshot.disk.freeBytes)} free`}
                 />
               )}
               {vitals.snapshot.gpu === undefined ? null : (
@@ -691,30 +696,30 @@ function EnvironmentPane(props: {
               last
               text={
                 vitals.status === "unsupported"
-                  ? "This server does not report live load figures."
+                  ? t("This server does not report live load figures.")
                   : vitals.status === "refused"
-                    ? "Only the computer's own person can read server vitals."
-                    : "Server vitals could not be read."
+                    ? t("Only the computer's own person can read server vitals.")
+                    : t("Server vitals could not be read.")
               }
               tone={colors.textSecondary}
             />
           )}
         </ListSection>
       )}
-      <ListSection title="Running">
+      <ListSection title={t("Running")}>
         {servers === undefined ? (
-          <ListRow icon="radio-outline" label="Local servers" value="Reading" />
+          <ListRow icon="radio-outline" label={t("Local servers")} value={t("Reading")} />
         ) : servers.status !== "ready" ? (
           <>
-            <ListRow icon="radio-outline" label="Local servers" />
+            <ListRow icon="radio-outline" label={t("Local servers")} />
             <ReadNote read={servers} />
           </>
         ) : servers.value.currentCheckout.length === 0 ? (
           <ListRow
             icon="radio-outline"
-            label="Local servers"
+            label={t("Local servers")}
             value={
-              servers.value.other.length === 0 ? "None" : `${servers.value.other.length} other`
+              servers.value.other.length === 0 ? t("None") : t`${servers.value.other.length} other`
             }
           />
         ) : (
@@ -722,20 +727,20 @@ function EnvironmentPane(props: {
         )}
         <ListRow
           icon="people-outline"
-          label="Subagents"
+          label={t("Subagents")}
           last
           onPress={props.onOpenAgents}
           detail={
             agents === undefined
               ? card === undefined
-                ? "Reading"
-                : "Unknown"
+                ? t("Reading")
+                : t("Unknown")
               : subagentSummary(agents)
           }
         />
       </ListSection>
 
-      <ListSection title="Delivery">
+      <ListSection title={t("Delivery")}>
         {(() => {
           const openLinked = (() => {
             if (props.onOpenPullRequest === undefined) return undefined;
@@ -767,7 +772,7 @@ function EnvironmentPane(props: {
           return (
             <ListRow
               icon="git-pull-request-outline"
-              label="Pull request"
+              label={t("Pull request")}
               last={
                 !(
                   linked?.kind === "none" &&
@@ -779,9 +784,9 @@ function EnvironmentPane(props: {
               onPress={openLinked}
               testID="mobile-pane-environment-pull-request"
               {...(linked === undefined
-                ? { value: card === undefined ? "Reading" : "Unknown" }
+                ? { value: card === undefined ? t("Reading") : t("Unknown") }
                 : linked.kind === "none"
-                  ? { value: "None" }
+                  ? { value: t("None") }
                   : {
                       value: `#${linked.number} · ${linked.state}`,
                       detail: `${linked.headBranch} → ${linked.baseBranch}`,
@@ -797,7 +802,7 @@ function EnvironmentPane(props: {
             <ListRow
               accessory="none"
               icon="add-circle-outline"
-              label="Create pull request…"
+              label={t("Create pull request…")}
               labelTone={colors.accent}
               last
               onPress={() => setCreatePrOpen(true)}
@@ -920,7 +925,7 @@ function ReviewPane(props: {
     };
     return (
       <ChangedFilePager
-        backLabel="All changes"
+        backLabel={t("All changes")}
         backTestID="mobile-pane-review-back"
         editing={previewBusy}
         files={files.filter((file) => !file.binary && !file.withoutDiff)}
@@ -936,9 +941,9 @@ function ReviewPane(props: {
               label={
                 line && !stale
                   ? line.side === "original"
-                    ? `Continue on desktop · original line ${line.number}`
-                    : `Continue on desktop · modified line ${line.number}`
-                  : "Continue on desktop"
+                    ? t`Continue on desktop · original line ${line.number}`
+                    : t`Continue on desktop · modified line ${line.number}`
+                  : t("Continue on desktop")
               }
               icon="desktop-outline"
               onPress={() =>
@@ -956,7 +961,7 @@ function ReviewPane(props: {
           )}
           {stale ? (
             <ListNote
-              text="The checkout changed. The selected line is no longer available."
+              text={t("The checkout changed. The selected line is no longer available.")}
               tone={colors.danger}
             />
           ) : null}
@@ -969,27 +974,27 @@ function ReviewPane(props: {
             testID="mobile-pane-review-preview"
           />
           {previewError === undefined ? null : (
-            <ListNote last text={previewError} tone={colors.danger} />
+            <ListNote last text={tShared(previewError)} tone={colors.danger} />
           )}
         </ListSection>
         {patch?.status === "update-required" ? (
           <ListNote
             last
-            text={`Update Octant on ${formatScreenshotSafeLabel(props.hostLabel ?? "your computer")} to read this file.`}
+            text={t`Update Octant on ${formatScreenshotSafeLabel(props.hostLabel ?? t("your computer"))} to read this file.`}
           />
         ) : patch && patch.status !== "ready" ? (
           <ReadNote read={patch} />
         ) : resolved?.truncated ? (
           <ListNote
             last
-            text="This file’s diff was cut at 256 KiB. Later lines are missing."
+            text={t("This file’s diff was cut at 256 KiB. Later lines are missing.")}
             testID="mobile-pane-review-file-cut"
           />
         ) : null}
         {opened.pendingDiffPaths && patch === undefined ? (
           <Loading />
         ) : resolved?.file.binary ? (
-          <ListNote last text="Binary file" />
+          <ListNote last text={t("Binary file")} />
         ) : (
           <UnifiedDiff
             key={opened.path}
@@ -1029,7 +1034,10 @@ function ReviewPane(props: {
     <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
       <View testID="mobile-pane-review">
         {open && changes.status === "ready" ? (
-          <ListNote text="This file no longer has a readable diff." tone={colors.textSecondary} />
+          <ListNote
+            text={t("This file no longer has a readable diff.")}
+            tone={colors.textSecondary}
+          />
         ) : null}
         {files.length > 0 && props.codeThread !== undefined ? (
           <CodeGitActions
@@ -1043,25 +1051,25 @@ function ReviewPane(props: {
         <ListSection
           footer={
             changes.status === "ready" && changes.value.truncated
-              ? "The first diff was cut at 256 KiB. Open a file to read its changes."
+              ? t("The first diff was cut at 256 KiB. Open a file to read its changes.")
               : undefined
           }
           title={
             files.length === 0
-              ? "Uncommitted changes"
-              : `Uncommitted changes · ${diffstatText(totals.additions, totals.deletions)}`
+              ? t("Uncommitted changes")
+              : t`Uncommitted changes · ${diffstatText(totals.additions, totals.deletions)}`
           }
         >
           {changes.status !== "ready" ? (
             <ReadNote read={changes} />
           ) : files.length === 0 ? (
-            <ListNote last text="No uncommitted changes." tone={colors.textSecondary} />
+            <ListNote last text={t("No uncommitted changes.")} tone={colors.textSecondary} />
           ) : (
             files.map((file, index) => {
               const row = changedFileRow(file, changes.value.truncated);
               return (
                 <ListRow
-                  detail={row.detail}
+                  detail={tShared(row.detail)}
                   key={file.path}
                   label={file.path}
                   last={index === files.length - 1}
@@ -1073,13 +1081,13 @@ function ReviewPane(props: {
             })
           )}
         </ListSection>
-        <ListSection title="History">
+        <ListSection title={t("History")}>
           {history === undefined ? (
-            <ListRow label="Reading history" />
+            <ListRow label={t("Reading history")} />
           ) : history.status !== "ready" ? (
             <ReadNote read={history} />
           ) : history.value.commits.length === 0 ? (
-            <ListNote last text="No commits on this branch yet." tone={colors.textSecondary} />
+            <ListNote last text={t("No commits on this branch yet.")} tone={colors.textSecondary} />
           ) : (
             history.value.commits
               .slice(0, 20)
@@ -1142,7 +1150,7 @@ function ContextPane(props: {
       : [];
   return (
     <View testID="mobile-pane-context">
-      <ListSection title="Context">
+      <ListSection title={t("Context")}>
         {shown === undefined ? (
           <ReadNote read={meter} />
         ) : (
@@ -1150,36 +1158,36 @@ function ContextPane(props: {
             <Text style={meterStyles.label}>{shown.label}</Text>
             {shown.fraction === undefined ? null : (
               <View
-                accessibilityLabel={`Context ${shown.label}`}
+                accessibilityLabel={t`Context ${shown.label}`}
                 accessibilityRole="progressbar"
                 style={meterStyles.track}
               >
                 <View style={[meterStyles.fill, { width: `${shown.fraction * 100}%` }]} />
               </View>
             )}
-            <Text style={meterStyles.note}>{shown.note}</Text>
+            <Text style={meterStyles.note}>{tShared(shown.note)}</Text>
           </View>
         )}
       </ListSection>
-      <ListSection title="Usage">
+      <ListSection title={t("Usage")}>
         {usage === undefined ? (
-          <ListRow label="Reading usage" />
+          <ListRow label={t("Reading usage")} />
         ) : usage.status !== "ready" ? (
           <ReadNote read={usage} />
         ) : stats.length === 0 ? (
           <ListNote
             last
-            text="The provider reported no usage for this thread."
+            text={t("The provider reported no usage for this thread.")}
             tone={colors.textSecondary}
           />
         ) : (
           stats.map((stat, index) => (
             <ListRow
-              accessibilityLabel={stat.label}
+              accessibilityLabel={tShared(stat.label)}
               key={stat.key}
               label={STAT_NAMES[stat.key]}
               last={index === stats.length - 1}
-              value={stat.text}
+              value={tShared(stat.text)}
             />
           ))
         )}
@@ -1188,7 +1196,7 @@ function ContextPane(props: {
   );
 }
 
-const SUBAGENTS = "Subagents";
+const SUBAGENTS = t("Subagents");
 
 /**
  * How the thread's own session is doing, then its subagents: one row that opens
@@ -1271,11 +1279,11 @@ function CodeAgentCounts(props: {
   }
   return (
     <ListSection footer={MOBILE_COPY.subagentsOnComputer} title={SUBAGENTS}>
-      <ListRow label="Working" value={String(agents.active)} />
-      <ListRow label="To review" value={String(agents.unacknowledgedResults)} />
-      <ListRow label="Finished" value={String(agents.completed)} />
+      <ListRow label={t("Working")} value={String(agents.active)} />
+      <ListRow label={t("To review")} value={String(agents.unacknowledgedResults)} />
+      <ListRow label={t("Finished")} value={String(agents.completed)} />
       <ListRow
-        label="Failed"
+        label={t("Failed")}
         last={agents.latestSummary === undefined}
         value={String(agents.failed)}
         {...(agents.failed > 0 ? { valueTone: colors.danger } : {})}
@@ -1335,7 +1343,7 @@ function FilesPane(props: {
       }>
     > => {
       if (scope === undefined) {
-        return { status: "unavailable", message: "Files are not ready yet." };
+        return { status: "unavailable", message: t("Files are not ready yet.") };
       }
       const read = await listMobileThreadDirectory({
         transport: props.transport,
@@ -1411,7 +1419,9 @@ function FilesPane(props: {
             testID="mobile-pane-files-up"
           />
         )}
-        {previewError === undefined ? null : <ListNote text={previewError} tone={colors.danger} />}
+        {previewError === undefined ? null : (
+          <ListNote text={tShared(previewError)} tone={colors.danger} />
+        )}
         {listing.status !== "ready" ? (
           <ReadNote read={listing} />
         ) : listing.value.files.length === 0 ? (

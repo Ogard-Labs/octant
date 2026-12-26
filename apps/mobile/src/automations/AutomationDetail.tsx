@@ -42,6 +42,7 @@ import {
 } from "./automationsPresentation";
 import { useAutomationChange } from "./useAutomationChange";
 import { useAutomationDetail } from "./useAutomationDetail";
+import { spokenLabels, tParts, tShared } from "../language/translate";
 
 const DONE = AUTOMATIONS_COPY.done;
 
@@ -205,7 +206,7 @@ export function AutomationDetail(props: {
         : undefined;
   const nextRun =
     automation.lifecycle === "enabled" && automation.nextDueAt !== null
-      ? routineNextRunLabel(automation.nextDueAt, now)
+      ? routineNextRunLabel(automation.nextDueAt, now, spokenLabels())
       : undefined;
 
   return page(
@@ -226,7 +227,7 @@ export function AutomationDetail(props: {
                   },
                 ]}
               >
-                {AUTOMATION_RUN_PRESENTATION[active.lifecycle].label}
+                {tShared(AUTOMATION_RUN_PRESENTATION[active.lifecycle].label)}
               </Text>
             </>
           )}
@@ -330,7 +331,7 @@ export function AutomationDetail(props: {
           <ListNote
             icon="alert-circle-outline"
             last
-            text={automationBlockedMessage(automation, runs)}
+            text={tShared(automationBlockedMessage(automation, runs))}
           />
         </ListSection>
       )}
@@ -343,7 +344,7 @@ export function AutomationDetail(props: {
         <ListSection testID="mobile-automation-wait">
           <ListNote
             last={finishWait.state !== "missed" && finishWait.state !== "armed"}
-            text={automationFinishWaitSummary(finishWait)}
+            text={automationFinishWaitSummary(finishWait, spokenLabels())}
           />
           {finishWait.state === "missed" ? (
             <ListRow
@@ -394,7 +395,7 @@ export function AutomationDetail(props: {
         <Fact
           label={AUTOMATIONS_COPY.schedule}
           testID="mobile-automation-schedule"
-          value={automationTriggerSummary(automation.trigger)}
+          value={automationTriggerSummary(automation.trigger, spokenLabels())}
         />
         <Fact label={AUTOMATIONS_COPY.task} last value={automation.taskPrompt} />
       </ListSection>
@@ -476,7 +477,7 @@ function settingsFacts(
       : [{ label: AUTOMATIONS_COPY.access, value: automationAccessLabel(automation) }]),
     {
       label: AUTOMATIONS_COPY.authority,
-      value: automationAuthoritySummary(automation.authorityProfile),
+      value: tParts(automationAuthoritySummary(automation.authorityProfile)),
     },
     ...(automation.playbookName === undefined
       ? []
@@ -500,7 +501,7 @@ function settingsFacts(
       label: AUTOMATIONS_COPY.confirmation,
       value: AUTOMATIONS_COPY.confirmedAt(
         automation.deliveryTarget.summary,
-        formatAutomationInstant(automation.deliveryTarget.confirmedAt),
+        formatAutomationInstant(automation.deliveryTarget.confirmedAt, spokenLabels()),
       ),
     },
   ];
@@ -539,10 +540,10 @@ function RunRow(props: {
       <View style={styles.runHead}>
         <StateMark state={state} />
         <Text style={[typography.detail, { color: statusInk(state.tone, colors) }]}>
-          {state.label}
+          {tShared(state.label)}
         </Text>
         <Text style={[typography.meta, styles.when, { color: colors.textTertiary }]}>
-          {`${automationRunKindLabel(run)} · ${formatAutomationInstant(run.claimedAt)}`}
+          {`${automationRunKindLabel(run)} · ${formatAutomationInstant(run.claimedAt, spokenLabels())}`}
         </Text>
       </View>
       {words.map((text) => (
@@ -555,7 +556,7 @@ function RunRow(props: {
           {props.onOpen === undefined ? null : (
             <ToolButton
               accessibilityLabel={AUTOMATIONS_COPY.openThreadOf(
-                formatAutomationInstant(run.claimedAt),
+                formatAutomationInstant(run.claimedAt, spokenLabels()),
               )}
               label={AUTOMATIONS_COPY.openThread}
               onPress={props.onOpen}

@@ -25,6 +25,7 @@ import {
   pullRequestStateMark,
   type MobilePullRequest,
 } from "./pullRequestPresentation";
+import { t } from "../language/translate";
 
 /**
  * One pull request in the list using the desktop's row anatomy at phone scale:
@@ -142,13 +143,13 @@ export function PullRequestRow(props: {
   const repository = pullRequestRepository(row);
   const age = compactAge(row.updatedAt, new Date());
   const open = row.state === "open";
-  const stackLabel = stack === undefined ? undefined : `${stack.position} of ${stack.size}`;
+  const stackLabel = stack === undefined ? undefined : t`${stack.position} of ${stack.size}`;
   const stackSpoken =
     stack === undefined
       ? undefined
       : stack.parent === undefined
-        ? `Layer ${stack.position} of ${stack.size} of a stack`
-        : `Layer ${stack.position} of ${stack.size} of a stack, on ${pullRequestNumber({ forge: row.forge, number: stack.parent })}`;
+        ? t`Layer ${stack.position} of ${stack.size} of a stack`
+        : t`Layer ${stack.position} of ${stack.size} of a stack, on ${pullRequestNumber({ forge: row.forge, number: stack.parent })}`;
 
   const leadingSwipe: SwipeAction[] = [];
   const trailingSwipe: SwipeAction[] = [];
@@ -210,7 +211,7 @@ export function PullRequestRow(props: {
       accessibilityLabel={[
         title,
         state.label,
-        `${repository} ${row.forge === "gitlab" ? "merge request " : ""}${pullRequestNumber(row)}`,
+        `${repository} ${row.forge === "gitlab" ? t("merge request ") : ""}${pullRequestNumber(row)}`,
         open ? checks.label : "",
         open ? review.label : "",
         ...badges,

@@ -52,6 +52,7 @@ import { PlaceSplitHost } from "./PlaceSplitHost";
 import type { OpenThread, MobilePullRequestRouteParams } from "./routes";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import type { StagePageActions } from "./StageHeaderBar";
+import { t } from "../language/translate";
 
 const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
 
@@ -277,7 +278,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         ? [
             {
               id: "roles",
-              title: "Role",
+              title: t("Role"),
               icon: "options-outline" as const,
               folded: true,
               items: THREAD_ROLE_OPTIONS.map((option) => ({
@@ -314,7 +315,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
             ? [
                 {
                   id: "conversation",
-                  label: "Conversation only",
+                  label: t("Conversation only"),
                   icon: "expand-outline" as const,
                   onPress: props.onConversationOnly,
                 },
@@ -502,7 +503,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           variant="ghost"
           size={HEADER_CONTROL}
           iconSize={HEADER_GLYPH}
-          accessibilityLabel="Activity across computers"
+          accessibilityLabel={t("Activity across computers")}
           testID="mobile-sidebar-activity"
           onPress={() => props.onOpenActivity()}
         />

@@ -6,6 +6,7 @@ import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { settleableRows } from "./threadRowActions";
 import { runThreadChanges, selectionNotice } from "./threadChanges";
+import { t } from "../language/translate";
 
 /**
  * Settles every thread under a heading, each with its own command and version,
@@ -19,7 +20,7 @@ export function useSettleAll(): (rows: ReadonlyArray<MobileInboxRow>) => void {
         const outcome = await runThreadChanges(rows, async (row) => {
           const transport = transportFor(row.hostId);
           return transport === undefined
-            ? { status: "refused", message: "This computer is not connected." }
+            ? { status: "refused", message: t("This computer is not connected.") }
             : setMobileThreadRest({ transport, row, action: { kind: "put-away" } });
         });
         const { text, undo } = selectionNotice("put-away", outcome);

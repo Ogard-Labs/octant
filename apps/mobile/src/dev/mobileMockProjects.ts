@@ -201,8 +201,10 @@ function asAnswered(project: {
   readonly binding: { readonly canonicalRoot: string };
   readonly bindingRevisionId: string;
   readonly createdAt: string;
+  readonly connectedRepository?: unknown;
 }) {
-  const { bindingRevisionId, ...rest } = project;
+  // The list adds its linked repository; the answer to a command has none.
+  const { bindingRevisionId, connectedRepository: _repository, ...rest } = project;
   return {
     ...rest,
     bindingHistory: [

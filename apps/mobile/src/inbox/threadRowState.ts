@@ -9,6 +9,7 @@ import {
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
 import { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
+import { t, tSpan } from "../language/translate";
 
 /**
  * A Code thread whose own lifecycle the host records as `waiting` or
@@ -57,15 +58,20 @@ export interface ThreadRowState {
 
 /** An age as short as a row has room for, on the desktop's scale. */
 export function compactAge(at: string, now: Date): string {
+  return tSpan(ageFigure(at, now));
+}
+
+/** The age before it is put in words: "9m", "now", or nothing. */
+function ageFigure(at: string, now: Date): string {
   return shortAge(at, now.getTime()) ?? "";
 }
 
-const SPOKEN_UNITS: ReadonlyMap<string, string> = new Map([
-  ["m", "minute"],
-  ["h", "hour"],
-  ["d", "day"],
-  ["w", "week"],
-  ["y", "year"],
+const SPOKEN_UNITS: ReadonlyMap<string, (count: number) => string> = new Map([
+  ["m", (count) => (count === 1 ? t`${count} minute` : t`${count} minutes`)],
+  ["h", (count) => (count === 1 ? t`${count} hour` : t`${count} hours`)],
+  ["d", (count) => (count === 1 ? t`${count} day` : t`${count} days`)],
+  ["w", (count) => (count === 1 ? t`${count} week` : t`${count} weeks`)],
+  ["y", (count) => (count === 1 ? t`${count} year` : t`${count} years`)],
 ]);
 
 /** "9m" read aloud: "9 minutes". Absent under a minute, which has no figure. */
@@ -73,14 +79,14 @@ function spokenSpan(short: string): string | undefined {
   const count = Number.parseInt(short, 10);
   const unit = SPOKEN_UNITS.get(short.slice(-1));
   if (Number.isNaN(count) || unit === undefined) return undefined;
-  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+  return unit(count);
 }
 
 /** "2 days ago", or "just now" under a minute; nothing where the age is hidden. */
 function spokenAgo(short: string): string {
   if (short === "") return "";
   const span = spokenSpan(short);
-  return span === undefined ? "just now" : `${span} ago`;
+  return span === undefined ? t("just now") : t`${span} ago`;
 }
 
 /** A state that has lasted a while, with how long in words once there is a minute to say. */
@@ -95,10 +101,10 @@ function lasting(word: string, age: string): string {
  */
 export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string | undefined {
   if (row.completedAt === undefined) return undefined;
-  const settled = compactAge(row.completedAt, now);
+  const settled = ageFigure(row.completedAt, now);
   return [
     // Under a minute reads "just now", as the desktop's notice does.
-    settled === "" || settled === "now" ? "Settled just now" : `Settled ${settled} ago`,
+    settled === "" || settled === "now" ? t("Settled just now") : t`Settled ${tSpan(settled)} ago`,
     settledCauseText(row.settledBy),
   ]
     .filter((part) => part !== undefined)
@@ -112,16 +118,22 @@ export function activeThreadState(row: MobileInboxRow, now: Date): ThreadRowKind
 }
 
 export function threadRowState(row: MobileInboxRow, now: Date, showAge = true): ThreadRowState {
+  const state = readRowState(row, now, showAge);
+  const age = tSpan(state.age);
+  return { ...state, age, word: state.word === state.age ? age : state.word };
+}
+
+function readRowState(row: MobileInboxRow, now: Date, showAge: boolean): ThreadRowState {
   if (row.snooze !== undefined && mobileThreadShelf(row, now) === "snoozed") {
     return asleep(stateInPlay(row, now, false, true), row.snooze.until, now);
   }
   if (row.completedAt !== undefined) {
-    const settled = showAge ? compactAge(row.completedAt, now) : "";
+    const settled = showAge ? ageFigure(row.completedAt, now) : "";
     const cause = settledCauseText(row.settledBy);
     return {
       kind: "settled",
       word: settled,
-      spoken: [`Settled ${spokenAgo(settled)}`.trimEnd(), cause].filter(Boolean).join(", "),
+      spoken: [t`Settled ${spokenAgo(settled)}`.trimEnd(), cause].filter(Boolean).join(", "),
       age: settled,
     };
   }
@@ -136,7 +148,7 @@ export function threadRowState(row: MobileInboxRow, now: Date, showAge = true): 
 function asleep(held: ThreadRowState, until: string, now: Date): ThreadRowState {
   const wake = until === INDEFINITE_SNOOZE_UNTIL ? "" : snoozeWakeLabel(until, now.toISOString());
   const span = spokenSpan(wake);
-  const rests = span === undefined ? MOBILE_COPY.rowSnoozedIndefinitely : `Wakes in ${span}`;
+  const rests = span === undefined ? MOBILE_COPY.rowSnoozedIndefinitely : t`Wakes in ${span}`;
   return {
     kind: held.kind,
     word: held.kind === "idle" ? rests : held.word,
@@ -153,7 +165,7 @@ function stateInPlay(
   showAge: boolean,
   resting: boolean,
 ): ThreadRowState {
-  const age = showAge ? compactAge(row.freshness, now) : "";
+  const age = showAge ? ageFigure(row.freshness, now) : "";
   const said = (kind: ThreadRowKind, word: string): ThreadRowState => ({
     kind,
     word,
@@ -171,13 +183,13 @@ function stateInPlay(
     };
   }
   if (row.waitingAsk !== undefined) return said("asking", row.waitingAsk.label);
-  if (row.live === "needs-input") return said("asking", "Needs you");
+  if (row.live === "needs-input") return said("asking", t("Needs you"));
   if (row.reviewState === "changes-requested")
-    return said("changes-requested", "Changes requested");
+    return said("changes-requested", t("Changes requested"));
   if (row.live === "working") {
     // From the turn's own start: each update of the turn moves the thread, and
     // counting from there kept falling back to nothing.
-    const ran = showAge ? compactAge(row.turnStartedAt ?? row.freshness, now) : "";
+    const ran = showAge ? ageFigure(row.turnStartedAt ?? row.freshness, now) : "";
     return {
       kind: "working",
       word: MOBILE_COPY.working,
@@ -211,12 +223,12 @@ function stateInPlay(
     row.waitingForCoordinator !== true &&
     !hasTurnStop(row)
   )
-    return said("finished", "Finished");
-  if (row.reviewState === "pending") return said("in-review", "In review");
-  if (row.reviewState === "approved") return said("approved", "Approved");
-  if (needsPerson) return said("asking", "Needs you");
+    return said("finished", t("Finished"));
+  if (row.reviewState === "pending") return said("in-review", t("In review"));
+  if (row.reviewState === "approved") return said("approved", t("Approved"));
+  if (needsPerson) return said("asking", t("Needs you"));
   if (row.waitingSince !== undefined) {
-    const waited = showAge ? compactAge(row.waitingSince, now) : "";
+    const waited = showAge ? ageFigure(row.waitingSince, now) : "";
     return {
       kind: "waiting",
       word: MOBILE_COPY.rowWaiting,
@@ -244,7 +256,7 @@ function limitedState(row: MobileInboxRow, now: Date, age: string): ThreadRowSta
   return {
     kind: "limited",
     word: MOBILE_COPY.rowLimited,
-    spoken: `${MOBILE_COPY.rowLimited}, resets in ${spokenSpan(until) ?? until}`,
+    spoken: t`${MOBILE_COPY.rowLimited}, resets in ${spokenSpan(until) ?? tSpan(until)}`,
     age: until,
   };
 }
@@ -275,11 +287,11 @@ export function pullRequestChip(pullRequests: MobileRowPullRequests): string {
 
 /** The same mark read aloud: the row's label once gave the number and never the state. */
 export function pullRequestSpoken(pullRequests: MobileRowPullRequests): string {
-  if (pullRequests.count !== 1) return `${pullRequests.count} pull requests`;
+  if (pullRequests.count !== 1) return t`${pullRequests.count} pull requests`;
   const { state } = pullRequests;
   return state === "unknown"
-    ? `Pull request ${pullRequests.number}`
-    : `Pull request ${pullRequests.number}, ${PULL_REQUEST_PRESENTATION[state].label.toLowerCase()}`;
+    ? t`Pull request ${pullRequests.number}`
+    : t`Pull request ${pullRequests.number}, ${PULL_REQUEST_PRESENTATION[state].label.toLowerCase()}`;
 }
 
 /**
@@ -298,15 +310,15 @@ export function threadPullRequestStatus(pullRequests: MobileRowPullRequests): st
         : pullRequests.state === "draft"
           ? "draft"
           : pullRequests.checks === "failing"
-            ? "checks failing"
+            ? t("checks failing")
             : pullRequests.mergeability === "conflicting"
-              ? "has conflicts"
+              ? t("has conflicts")
               : pullRequests.merging !== undefined
                 ? "merging"
                 : pullRequests.readyToMerge === true
-                  ? "ready to merge"
+                  ? t("ready to merge")
                   : pullRequests.checks === "pending"
-                    ? "checks running"
+                    ? t("checks running")
                     : "open";
   return `${number} ${words}${more}`;
 }

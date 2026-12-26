@@ -5,6 +5,7 @@ import { localServerRow } from "../panes/threadPanesPresentation";
 import { ListNote, ListRow } from "../ui/NativeChrome";
 import { SITES_COPY } from "./sitesCopy";
 import type { ThreadSites } from "./useOpenSite";
+import { tShared } from "../language/translate";
 
 /** Whether a row offers Open, on the facts its computer decides by. That computer still judges each one. */
 export function mayOpenSite(listener: LocalServerListener): boolean {
@@ -47,7 +48,7 @@ export function ThreadServerRows(props: {
                     value: opening ? SITES_COPY.opening : SITES_COPY.open,
                   }
                 : {})}
-              detail={row.detail}
+              detail={tShared(row.detail)}
               icon="radio-outline"
               label={row.label}
               testID={`mobile-thread-server-${String(listener.port)}`}

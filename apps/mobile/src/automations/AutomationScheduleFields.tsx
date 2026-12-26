@@ -30,6 +30,7 @@ import {
   matchingTimeZones,
 } from "./automationEditorState";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
+import { t, tShared } from "../language/translate";
 
 type ChangeSchedule = (
   update: (previous: RoutineScheduleFormState) => RoutineScheduleFormState,
@@ -323,7 +324,7 @@ function FileFields(props: {
         label={AUTOMATIONS_COPY.fileDirectory}
         note={AUTOMATIONS_COPY.fileDirectoryNote}
         onChangeText={(fileDirectory) => set({ fileDirectory })}
-        placeholder="Inbox"
+        placeholder={t("Inbox")}
         testID="mobile-automation-folder"
         value={trigger.fileDirectory}
       />
@@ -333,7 +334,7 @@ function FileFields(props: {
         label={AUTOMATIONS_COPY.fileSuffixes}
         note={AUTOMATIONS_COPY.fileSuffixesNote}
         onChangeText={(fileExtensions) => set({ fileExtensions })}
-        placeholder="pdf, txt"
+        placeholder={t("pdf, txt")}
         value={trigger.fileExtensions}
       />
       <TextField
@@ -342,7 +343,7 @@ function FileFields(props: {
         label={AUTOMATIONS_COPY.fileExclusions}
         note={AUTOMATIONS_COPY.fileExclusionsNote}
         onChangeText={(fileExclusions) => set({ fileExclusions })}
-        placeholder="processed, output"
+        placeholder={t("processed, output")}
         value={trigger.fileExclusions}
       />
       <TextField
@@ -413,7 +414,7 @@ function EventFields(props: {
                 autoCorrect={false}
                 label={field.required ? AUTOMATIONS_COPY.requiredField(field.label) : field.label}
                 maxLength={256}
-                note={note}
+                note={tShared(note)}
                 onChangeText={change}
                 placeholder={field.placeholder}
                 value={value}

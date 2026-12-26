@@ -20,6 +20,7 @@ import { ToolButton } from "../ui/ToolButton";
 import { GOAL_COPY } from "./goalCopy";
 import { goalSpent, goalStanding, goalUsed, loopActions, type LoopAction } from "./goalReading";
 import { useGoalLoop, type ThreadGoalState } from "./useThreadGoal";
+import { spokenLocale, tShared } from "../language/translate";
 
 export interface ThreadGoalSheetProps {
   readonly visible: boolean;
@@ -91,7 +92,7 @@ export function ThreadGoalSheet(props: ThreadGoalSheetProps) {
             ) : null}
             {state.message === undefined ? null : (
               <Text style={[styles.pad, styles.refusal]} testID="mobile-goal-refusal">
-                {state.message}
+                {tShared(state.message)}
               </Text>
             )}
             {goal === null ? null : (
@@ -172,7 +173,7 @@ function GoalReading(props: {
           ) : null}
           <ListSection testID="mobile-goal-budget">
             <ListRow
-              detail={goalBudgetReading(goalBudgetDraftFrom(goal.budget))}
+              detail={tShared(goalBudgetReading(goalBudgetDraftFrom(goal.budget)))}
               label={GOAL_COPY.budget}
             />
             <ListRow detail={goalUsed(goal)} label={GOAL_COPY.used} last />
@@ -239,7 +240,7 @@ function Criterion(props: { readonly criterion: ThreadGoalCriterion; readonly la
 function observedAt(value: string): string {
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime())
-    ? parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    ? parsed.toLocaleString(spokenLocale(), { dateStyle: "medium", timeStyle: "short" })
     : value;
 }
 
@@ -421,13 +422,13 @@ function GoalLoopSection(props: {
             )}
             <Text style={styles.detail}>{spent.text}</Text>
             {loop.pauseReason === undefined ? null : (
-              <Text style={styles.note}>{goalLoopPauseText(loop.pauseReason)}</Text>
+              <Text style={styles.note}>{tShared(goalLoopPauseText(loop.pauseReason))}</Text>
             )}
           </>
         )}
         {state.message === undefined ? null : (
           <Text style={styles.refusal} testID="mobile-goal-loop-refusal">
-            {state.message}
+            {tShared(state.message)}
           </Text>
         )}
         {props.goal.status === "complete" ? null : (

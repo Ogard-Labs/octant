@@ -11,6 +11,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { Icon } from "../ui/Icon";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { Text } from "../ui/Text";
+import { tShared } from "../language/translate";
 
 /** The platform's smallest comfortable touch target. */
 export const TOUCH_TARGET = Platform.OS === "android" ? 48 : 44;
@@ -97,7 +98,9 @@ export function SheetFooter(props: {
     <View style={[styles.footer, { borderTopColor: colors.hairline }]}>
       <View style={styles.footerInner}>
         {props.note === undefined ? null : (
-          <Text style={[styles.footerNote, { color: colors.textSecondary }]}>{props.note}</Text>
+          <Text style={[styles.footerNote, { color: colors.textSecondary }]}>
+            {tShared(props.note)}
+          </Text>
         )}
         {props.children}
       </View>

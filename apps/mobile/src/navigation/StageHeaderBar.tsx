@@ -12,6 +12,7 @@ import type { MobileIconName } from "../ui/symbols";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { BAR_TEXT_SCALE } from "./stageBar";
 import { useCoversStageTop } from "./stageTop";
+import { t } from "../language/translate";
 
 /**
  * The open page's actions as the workbench's More menu shows them. The menu
@@ -57,7 +58,7 @@ export function StageSidebarToggle(props: { readonly controls: StageBarControls 
         <Pressable
           accessibilityLabel={
             onExitConversation
-              ? "Exit conversation only"
+              ? t("Exit conversation only")
               : closes
                 ? MOBILE_COPY.closeBeside
                 : sidebarOpen

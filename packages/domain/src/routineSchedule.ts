@@ -2,17 +2,20 @@ import type {
   AutomationThreadFinishCondition,
   AutomationTrigger,
 } from "@octant/contracts/automation";
+import { inEnglish, type LabelLanguage, type Say } from "./say";
 
-export function threadWaitPhrase(condition: AutomationThreadFinishCondition): string {
-  return condition === "done" ? "is settled" : "finishes its turn";
+export function threadWaitPhrase(
+  condition: AutomationThreadFinishCondition,
+  say: Say = inEnglish,
+): string {
+  return condition === "done" ? say`is settled` : say`finishes its turn`;
 }
 
 /** The zone a time reads in; the viewer's own when absent. */
-export interface RoutineScheduleFormatOptions {
+export interface RoutineScheduleFormatOptions extends LabelLanguage {
   readonly timeZone?: string;
 }
 
-const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const WEEKDAY_SET = { weekdays: [1, 2, 3, 4, 5], weekend: [6, 7] } as const;
 
 /**
@@ -26,25 +29,25 @@ export function routineScheduleLabel(
   trigger: AutomationTrigger,
   options: RoutineScheduleFormatOptions = {},
 ): string {
+  const say = options.say ?? inEnglish;
   switch (trigger.kind) {
     case "integration-event":
-      return trigger.sourceLabel ?? "Integration events";
+      return trigger.sourceLabel ?? say`Integration events`;
     case "file-arrival":
-      return `File arrivals in ${trigger.directory}`;
+      return say`File arrivals in ${trigger.directory}`;
     case "thread-finished": {
-      const onComputer =
-        trigger.targetMemberId === undefined
-          ? ""
-          : ` on ${trigger.targetMemberName ?? String(trigger.targetMemberId).slice(0, 8)}`;
-      return `When the thread${onComputer} ${threadWaitPhrase(trigger.condition)}`;
+      const finished = threadWaitPhrase(trigger.condition, say);
+      if (trigger.targetMemberId === undefined) return say`When the thread ${finished}`;
+      const computer = trigger.targetMemberName ?? String(trigger.targetMemberId).slice(0, 8);
+      return say`When the thread on ${computer} ${finished}`;
     }
     case "once":
-      return `Once on ${routineDayLabel(trigger.scheduledAt, options)} at ${routineClockTime(trigger.scheduledAt, options)}`;
+      return say`Once on ${routineDayLabel(trigger.scheduledAt, options)} at ${routineClockTime(trigger.scheduledAt, options)}`;
     case "interval": {
-      const cadence = intervalCadence(trigger.intervalMinutes);
+      const cadence = intervalCadence(trigger.intervalMinutes, say);
       // Below a day, a time of day would be a lie: it fires many times a day.
       return trigger.intervalMinutes % 1_440 === 0
-        ? `${cadence} at ${routineClockTime(trigger.anchorAt, options)}`
+        ? say`${cadence} at ${routineClockTime(trigger.anchorAt, options)}`
         : cadence;
     }
     case "weekly-local": {
@@ -52,21 +55,27 @@ export function routineScheduleLabel(
       // The stored local time is a padded "HH:MM"; reading it back through the
       // same clock format is what keeps one row from saying 09:00 where the
       // next says 9:00.
-      return `${weekdayPhrase(days)} at ${normalizeClock(trigger.localTime)}`;
+      return say`${weekdayPhrase(days, say)} at ${normalizeClock(trigger.localTime)}`;
     }
   }
 }
 
-function intervalCadence(intervalMinutes: number): string {
+export function intervalCadence(intervalMinutes: number, say: Say = inEnglish): string {
   if (intervalMinutes % 1_440 === 0) {
     const days = intervalMinutes / 1_440;
-    return days === 1 ? "Every day" : `Every ${String(days)} days`;
+    return days === 1 ? say`Every day` : say`Every ${days} days`;
   }
   if (intervalMinutes % 60 === 0) {
     const hours = intervalMinutes / 60;
-    return hours === 1 ? "Every hour" : `Every ${String(hours)} hours`;
+    return hours === 1 ? say`Every hour` : say`Every ${hours} hours`;
   }
-  return intervalMinutes === 1 ? "Every minute" : `Every ${String(intervalMinutes)} minutes`;
+  return intervalMinutes === 1 ? say`Every minute` : say`Every ${intervalMinutes} minutes`;
+}
+
+/** Monday first, as schedules count: "Mon, Wed". */
+export function weekdayList(days: ReadonlyArray<number>, say: Say = inEnglish): string {
+  const labels = [say`Mon`, say`Tue`, say`Wed`, say`Thu`, say`Fri`, say`Sat`, say`Sun`];
+  return days.map((day) => labels[day - 1] ?? "").join(", ");
 }
 
 /**
@@ -75,11 +84,11 @@ function intervalCadence(intervalMinutes: number): string {
  * "Mon, Tue, Wed, Thu, Fri" is five words for one idea, and a row has no room
  * to spend them.
  */
-function weekdayPhrase(days: ReadonlyArray<number>): string {
-  if (days.length === 7) return "Every day";
-  if (sameDays(days, WEEKDAY_SET.weekdays)) return "Weekdays";
-  if (sameDays(days, WEEKDAY_SET.weekend)) return "Weekends";
-  return `Weekly on ${days.map((day) => WEEKDAY_LABELS[day - 1] ?? "").join(", ")}`;
+function weekdayPhrase(days: ReadonlyArray<number>, say: Say): string {
+  if (days.length === 7) return say`Every day`;
+  if (sameDays(days, WEEKDAY_SET.weekdays)) return say`Weekdays`;
+  if (sameDays(days, WEEKDAY_SET.weekend)) return say`Weekends`;
+  return say`Weekly on ${weekdayList(days, say)}`;
 }
 
 function sameDays(left: ReadonlyArray<number>, right: ReadonlyArray<number>): boolean {
@@ -113,7 +122,7 @@ function normalizeClock(localTime: string): string {
 }
 
 export function routineDayLabel(instant: string, options: RoutineScheduleFormatOptions): string {
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(options.locale ?? "en-US", {
     ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
     month: "short",
     day: "numeric",

@@ -20,6 +20,7 @@ import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { ADD_PROJECT_COPY, FOLDER_BROWSER_COPY } from "./addProjectCopy";
 import type { ProjectComputer } from "./useProjectComputers";
+import { tShared } from "../language/translate";
 
 type ProjectKind = MobileProjectDraft["kind"];
 
@@ -382,7 +383,7 @@ function AddProjectForm(props: {
       ) : null}
       {tooLong || failure !== undefined ? (
         <Text accessibilityLiveRegion="polite" style={styles.failure}>
-          {tooLong ? ADD_PROJECT_COPY.nameTooLong(MOBILE_PROJECT_NAME_MAX) : failure}
+          {tooLong ? ADD_PROJECT_COPY.nameTooLong(MOBILE_PROJECT_NAME_MAX) : tShared(failure)}
         </Text>
       ) : null}
       <View style={styles.actions}>

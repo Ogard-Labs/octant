@@ -18,15 +18,16 @@ import {
 import { radii, useTheme } from "../../../design-system";
 import { connectorAppAllowsLoad, connectorAppWebViewGrants } from "./connectorApp";
 import type { ConnectorAppPageProps } from "./ConnectorAppPage";
+import { t } from "../../language/translate";
 
 function confirmLink(url: string): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(
-      "Open link outside Octant?",
+      t("Open link outside Octant?"),
       url,
       [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Open link", onPress: () => resolve(true) },
+        { text: t("Cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: t("Open link"), onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     );
@@ -107,9 +108,9 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
       mediaCapturePermissionGrantType={grants.mediaCapturePermissionGrantType}
       mediaPlaybackRequiresUserAction
       nestedScrollEnabled
-      onContentProcessDidTerminate={() => stop("The app's page went away, so it was stopped.")}
-      onError={() => stop("The phone could not load the app's page.")}
-      onHttpError={() => stop("The computer refused the app's page.")}
+      onContentProcessDidTerminate={() => stop(t("The app's page went away, so it was stopped."))}
+      onError={() => stop(t("The phone could not load the app's page."))}
+      onHttpError={() => stop(t("The computer refused the app's page."))}
       onLoad={shareContext}
       onMessage={(event) => {
         const message = readWebViewMessage(
@@ -118,12 +119,12 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
         );
         if (source.kind === "paired" && appLeftFrame(message)) {
           relay.current?.close();
-          stop("The app tried to open another page, so it was stopped.");
+          stop(t("The app tried to open another page, so it was stopped."));
           return;
         }
         relay.current?.take(message);
       }}
-      onRenderProcessGone={() => stop("The app's page went away, so it was stopped.")}
+      onRenderProcessGone={() => stop(t("The app's page went away, so it was stopped."))}
       onShouldStartLoadWithRequest={(request) => {
         // iOS asks for subframe loads too, marked as not the top frame.
         const allowed = connectorAppAllowsLoad(
@@ -131,7 +132,7 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
           { url: request.url, isTopFrame: request.isTopFrame },
         );
         if (!allowed && request.isTopFrame !== false) {
-          stop("The app tried to open another page, so it was stopped.");
+          stop(t("The app tried to open another page, so it was stopped."));
         }
         return allowed;
       }}

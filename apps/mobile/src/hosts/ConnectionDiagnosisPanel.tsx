@@ -9,6 +9,7 @@ import {
 import { MOBILE_COPY } from "../copy";
 import { useTheme } from "../../design-system";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { tShared } from "../language/translate";
 
 /**
  * Under a computer that could not be reached: the stage that stopped the
@@ -34,7 +35,7 @@ export function ConnectionDiagnosisPanel(props: {
   };
   return (
     <ListSection
-      title={`${MOBILE_COPY.connectionStoppedAt}: ${hostConnectionStoppedAt(props.diagnosis)}`}
+      title={`${MOBILE_COPY.connectionStoppedAt}: ${tShared(hostConnectionStoppedAt(props.diagnosis))}`}
       {...(props.testID === undefined ? {} : { testID: props.testID })}
     >
       {props.diagnosis.nextSteps.map((step) => (

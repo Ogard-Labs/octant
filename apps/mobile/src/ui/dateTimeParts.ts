@@ -1,3 +1,5 @@
+import { spokenLocale } from "../language/translate";
+
 const pad = (value: number) => String(value).padStart(2, "0");
 
 /** Takes only the part a picker is for, so a date chosen never moves the time. */
@@ -37,7 +39,7 @@ export function dateTimeFromInput(
 
 export function dateTimeLabel(value: Date, mode: "date" | "time"): string {
   return new Intl.DateTimeFormat(
-    undefined,
+    spokenLocale(),
     mode === "date"
       ? { weekday: "short", day: "numeric", month: "short", year: "numeric" }
       : { hour: "2-digit", minute: "2-digit" },

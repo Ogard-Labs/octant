@@ -28,6 +28,7 @@ import type {
   TurnReview,
 } from "./turnActivity";
 import { useTextScale } from "../../ui/textSizes";
+import { tNumber, tShared } from "../../language/translate";
 
 const TASK_ICON: Readonly<Record<PlanTask["state"], MobileIconName>> = {
   pending: "ellipse-outline",
@@ -413,7 +414,7 @@ function ReviewLine(props: { readonly review: TurnReview; readonly testID: strin
         <Text numberOfLines={3} style={styles.verdict}>
           {verdict} <Text style={styles.call}>{call}</Text>
         </Text>
-        {reason === undefined ? null : <Text style={styles.reason}>{reason}</Text>}
+        {reason === undefined ? null : <Text style={styles.reason}>{tShared(reason)}</Text>}
       </View>
     </View>
   );
@@ -556,8 +557,8 @@ export function TurnPlanView(props: {
 /** The lines a file gained and lost. A side with none is left out: "−0" is nothing to read. */
 function lineCounts(insertions: number, deletions: number) {
   return {
-    added: insertions === 0 ? undefined : insertions.toLocaleString("en"),
-    removed: deletions === 0 ? undefined : deletions.toLocaleString("en"),
+    added: insertions === 0 ? undefined : tNumber(insertions),
+    removed: deletions === 0 ? undefined : tNumber(deletions),
   };
 }
 

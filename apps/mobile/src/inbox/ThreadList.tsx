@@ -18,6 +18,7 @@ import {
   type KeptListScroll,
   type PlaceList,
 } from "../navigation/placeListState";
+import { t } from "../language/translate";
 
 /**
  * On the web the list wraps its footer in a plain block element, and a row
@@ -87,7 +88,7 @@ export function ThreadList(props: {
           action={
             settles && !item.folded
               ? {
-                  label: `Settle all ${settleRows.length}`,
+                  label: t`Settle all ${settleRows.length}`,
                   onPress: () => settleAll(settleRows),
                 }
               : undefined

@@ -12,6 +12,7 @@ import { MOVE_COPY } from "./moveCopy";
 import { moveHoldsThread, type MoveState } from "./moveState";
 import { MoveThreadSheet } from "./MoveThreadSheet";
 import { useThreadMove } from "./useThreadMove";
+import { tShared } from "../language/translate";
 
 export interface ThreadMoveAndShareInput {
   /** The thread's computer, while this phone acts there as its person at Full; else nothing is offered. */
@@ -152,7 +153,7 @@ export function useThreadMoveAndShare(input: ThreadMoveAndShareInput): ThreadMov
           <EarlierConversationSheet
             history={history}
             host={host}
-            note={state.note}
+            note={tShared(state.note)}
             onClose={close}
             visible={shown === "earlier"}
           />

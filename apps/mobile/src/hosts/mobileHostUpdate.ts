@@ -2,6 +2,7 @@ import { decodeAppVersion } from "@octant/contracts/app-updates";
 import type { HostUpdateManagementSnapshot, HostUpdateStatus } from "@octant/contracts/host-update";
 import { compareAppVersions, fleetUpdateSkipMessage } from "@octant/domain";
 import type { ActiveHostUpdateRecord } from "./hostUpdateRequestStore";
+import { t } from "../language/translate";
 
 export function inProgress(status: HostUpdateStatus) {
   return (
@@ -15,9 +16,13 @@ export function inProgress(status: HostUpdateStatus) {
 export function updateBlock(snapshot: HostUpdateManagementSnapshot, target: string | undefined) {
   const { policy, capabilities } = snapshot;
   if (capabilities.hostKind === "desktop")
-    return "Update on the desktop. The phone cannot confirm which version the desktop would install.";
+    return t(
+      "Update on the desktop. The phone cannot confirm which version the desktop would install.",
+    );
   if (!capabilities.canSelfUpdate || !capabilities.canCheck) {
-    return capabilities.skipReason ?? "This installation does not support updates from the phone.";
+    return (
+      capabilities.skipReason ?? t("This installation does not support updates from the phone.")
+    );
   }
   if (policy.mode === "pinned" || policy.pinnedVersion !== undefined)
     return fleetUpdateSkipMessage("pinned");
@@ -26,14 +31,14 @@ export function updateBlock(snapshot: HostUpdateManagementSnapshot, target: stri
       if (
         compareAppVersions(decodeAppVersion(target), decodeAppVersion(snapshot.runningVersion)) <= 0
       ) {
-        return "Only a newer release can be installed from the phone.";
+        return t("Only a newer release can be installed from the phone.");
       }
     } catch {
-      return "Cannot verify these versions. Check the release on the computer.";
+      return t("Cannot verify these versions. Check the release on the computer.");
     }
   }
   if (target !== undefined && snapshot.quarantinedVersions.includes(target)) {
-    return "This version is quarantined. Review recovery on the computer first.";
+    return t("This version is quarantined. Review recovery on the computer first.");
   }
   if (!capabilities.supportedChannels.includes(policy.ring))
     return fleetUpdateSkipMessage("ring-no-headless-build");
@@ -81,7 +86,7 @@ export function observeRequest(
   if (status === undefined || status.state === "idle" || status.state === "update-available") {
     return {
       kind: "waiting",
-      message: "The computer has not confirmed this update yet.",
+      message: t("The computer has not confirmed this update yet."),
       retry:
         status?.state === "update-available" &&
         Date.now() - Date.parse(saved.startedAt) >= 30_000 &&
@@ -111,7 +116,9 @@ export function observeRequest(
   ) {
     return {
       kind: "waiting",
-      message: "The response does not match the saved update. Check this computer before retrying.",
+      message: t(
+        "The response does not match the saved update. Check this computer before retrying.",
+      ),
     };
   }
   if (
@@ -123,7 +130,7 @@ export function observeRequest(
     if (snapshot.runningVersion !== expected) {
       return {
         kind: "waiting",
-        message: `Waiting to verify Octant ${expected}. This computer reports ${snapshot.runningVersion}.`,
+        message: t`Waiting to verify Octant ${expected}. This computer reports ${snapshot.runningVersion}.`,
       };
     }
   }
@@ -136,33 +143,36 @@ export function updateSummary(status: HostUpdateStatus, version: string) {
     case "idle":
       return undefined;
     case "preparing":
-      return "Checking for updates…";
+      return t("Checking for updates…");
     case "update-available":
       return undefined;
     case "up-to-date":
-      return "Up to date.";
+      return t("Up to date.");
     case "waiting-for-work":
-      return "Waiting for active work to finish before restart.";
+      return t("Waiting for active work to finish before restart.");
     case "installing":
-      return target === undefined ? "Installing…" : `Installing to ${target}…`;
+      return target === undefined ? t("Installing…") : t`Installing to ${target}…`;
     case "running":
-      return target === undefined ? "Updating…" : `Updating to ${target}…`;
+      return target === undefined ? t("Updating…") : t`Updating to ${target}…`;
     case "updated":
       return status.toVersion === version
-        ? `Updated to ${version}.`
-        : "Check the running version on this computer.";
+        ? t`Updated to ${version}.`
+        : t("Check the running version on this computer.");
     case "rolled-back":
-      if (status.fromVersion !== version) return "Check the running version on this computer.";
+      if (status.fromVersion !== version) return t("Check the running version on this computer.");
       return (
-        `Rolled back to ${status.fromVersion}.` + (status.storeRestored ? " Data restored." : "")
+        t`Rolled back to ${status.fromVersion}.` +
+        (status.storeRestored ? t(" Data restored.") : "")
       );
     case "recovery-required":
-      return "Recovery required. Check the installation and backup on this computer before updating again.";
+      return t(
+        "Recovery required. Check the installation and backup on this computer before updating again.",
+      );
     case "deferred":
-      return "Update deferred. Check again when work has finished.";
+      return t("Update deferred. Check again when work has finished.");
     case "refused":
-      return "Update refused. " + (status.message ?? "Check for updates again.");
+      return t("Update refused. ") + (status.message ?? t("Check for updates again."));
     case "failed":
-      return "Update failed. " + (status.message ?? "Check for updates again.");
+      return t("Update failed. ") + (status.message ?? t("Check for updates again."));
   }
 }

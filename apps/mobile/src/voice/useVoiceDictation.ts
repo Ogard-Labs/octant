@@ -7,6 +7,7 @@ import {
 } from "@octant/client-runtime";
 import { useExpoVoiceRecorder } from "./expoVoiceRecorder";
 import { VoiceDictation, type VoiceDictationView } from "./voiceDictation";
+import { t } from "../language/translate";
 
 /** What a composer needs to draw its microphone; absent, it draws none. */
 export interface ComposerVoice {
@@ -43,7 +44,7 @@ export function useVoiceDictation(input: {
             return {
               status: "refused",
               category: "unavailable",
-              message: "No computer is connected to transcribe the recording.",
+              message: t("No computer is connected to transcribe the recording."),
             };
           }
           return transcribeMobileClip({ transport, audio: clip.audio, mediaType: clip.mediaType });

@@ -22,6 +22,7 @@ import { space, typography, useTheme } from "../../design-system";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { sheetsClosing } from "./sheetsClosing";
+import { t } from "../language/translate";
 
 /**
  * How tall a sheet opens: as tall as what it holds, half the screen with room
@@ -172,7 +173,7 @@ export function BottomSheet(props: BottomSheetProps) {
       <View style={styles.header}>
         {dismissible && glass ? (
           <Pressable
-            accessibilityLabel="Close"
+            accessibilityLabel={t("Close")}
             accessibilityRole="button"
             onPress={close}
             style={styles.close}
@@ -189,7 +190,7 @@ export function BottomSheet(props: BottomSheetProps) {
           </Pressable>
         ) : dismissible ? (
           <IconButton
-            accessibilityLabel="Close"
+            accessibilityLabel={t("Close")}
             iconSize={17}
             name="close"
             onPress={close}

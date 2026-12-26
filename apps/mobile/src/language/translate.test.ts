@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { languageForPhone, parseLanguageChoice } from "./languages";
-import { pluralForm, speak, t, tNumber, tShared } from "./translate";
+import { routineScheduleLabel } from "@octant/domain/routine-presentation";
+import { pluralForm, speak, spokenLabels, t, tNumber, tParts, tShared, tSpan } from "./translate";
 
 afterEach(() => speak("en", undefined));
 
@@ -67,6 +68,56 @@ describe("a sentence a shared package wrote", () => {
     speak("nb", { "{0} of {1}": "{0} av {1}" });
     expect(tShared("fatal: not a git repository")).toBe("fatal: not a git repository");
     expect(tShared("Head of Sales")).toBe("Head of Sales");
+    expect(tShared("3 of 5")).toBe("3 av 5");
+  });
+
+  it("has the shared words inside it translated too", () => {
+    speak("nb", {
+      "1 minute": "1 minutt",
+      "{0} minutes": "{0} minutter",
+      "Nothing has come back for {0}.": "Ingenting har kommet på {0}.",
+      "Full access": "Full tilgang",
+      shell: "skall",
+    });
+    expect(tShared("Nothing has come back for 12 minutes.")).toBe(
+      "Ingenting har kommet på 12 minutter.",
+    );
+    expect(tParts("Full access · shell, git")).toBe("Full tilgang · skall, git");
+  });
+});
+
+describe("a shared label", () => {
+  it("writes a short span with the language's own units", () => {
+    expect(["now", "9m", "2h 5m", "", "Tuesday"].map(tSpan)).toEqual([
+      "now",
+      "9m",
+      "2h 5m",
+      "",
+      "Tuesday",
+    ]);
+    speak("nb", { now: "nå", "{0}h": "{0} t", "{0}m": "{0} min" });
+    expect(["now", "2h 5m"].map(tSpan)).toEqual(["nå", "2 t 5 min"]);
+  });
+
+  it("builds a schedule from the language's words", () => {
+    const trigger = {
+      kind: "weekly-local",
+      weekdays: [1, 3],
+      localTime: "09:00",
+      timeZone: "Europe/Oslo",
+    } as const;
+    expect(routineScheduleLabel(trigger as never, spokenLabels())).toBe(
+      "Weekly on Mon, Wed at 9:00",
+    );
+    speak("nb", {
+      "{0} at {1}": "{0} kl. {1}",
+      "Weekly on {0}": "Hver uke {0}",
+      Mon: "man",
+      Wed: "ons",
+    });
+    expect(routineScheduleLabel(trigger as never, spokenLabels())).toBe(
+      "Hver uke man, ons kl. 9:00",
+    );
   });
 });
 

@@ -33,6 +33,7 @@ import { SegmentedControl } from "../ui/SegmentedControl";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { THREAD_SHARE_COPY } from "./threadShareCopy";
+import { spokenLocale, tShared } from "../language/translate";
 
 const REREAD_MS = 15_000;
 const LIFETIMES = [
@@ -44,7 +45,7 @@ const LIFETIMES = [
 type SharedLink = Extract<ThreadVisitorShareResult, { status: "shared" }>;
 
 const when = (at: number) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(at).toLocaleString(spokenLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 function failureWords(failure: ThreadVisitorLinksFailure, host: string, lost: string): string {
   if (failure === "update-host") return THREAD_SHARE_COPY.updateHost(host);
@@ -122,7 +123,7 @@ function VisitorShare(props: Parameters<typeof VisitorShareSheet>[0]) {
   const say = (words: string, went: boolean) => {
     if (went) hapticSuccess();
     else hapticFailure();
-    AccessibilityInfo.announceForAccessibility(words);
+    AccessibilityInfo.announceForAccessibility(tShared(words));
     if (here.current) setNotice(words);
   };
   const make = async () => {
@@ -289,7 +290,7 @@ function VisitorShare(props: Parameters<typeof VisitorShareSheet>[0]) {
           style={[styles.lead, { color: colors.textPrimary }]}
           testID="mobile-visitor-notice"
         >
-          {notice}
+          {tShared(notice)}
         </Text>
       )}
       {view === undefined ? null : (

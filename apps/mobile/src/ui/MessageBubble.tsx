@@ -26,6 +26,7 @@ import {
 import { useScreenReaderRunning } from "./useScreenReader";
 import { messageTime } from "./turnTime";
 import { activityLine, transcriptTarget } from "./transcriptLayout";
+import { t } from "../language/translate";
 
 export interface MessageBubbleProps {
   readonly role: string;
@@ -180,7 +181,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
         ];
   const copy: MessageActionItem = {
     id: "copy",
-    label: "Copy",
+    label: t("Copy"),
     icon: "copy-outline",
     onPress: async () => {
       await Clipboard.setStringAsync(user ? props.body : answer);

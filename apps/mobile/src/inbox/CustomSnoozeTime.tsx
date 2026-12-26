@@ -11,6 +11,7 @@ import { ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { SNOOZE_COPY } from "./snoozeCopy";
+import { spokenLocale, tShared } from "../language/translate";
 
 const MINUTE_MS = 60_000;
 
@@ -52,7 +53,7 @@ export function CustomSnoozeTime(props: {
   const summary =
     chosen.status === "ok"
       ? SNOOZE_COPY.wakes(
-          new Date(chosen.until).toLocaleString(undefined, {
+          new Date(chosen.until).toLocaleString(spokenLocale(), {
             weekday: "long",
             day: "numeric",
             month: "short",
@@ -107,11 +108,11 @@ export function CustomSnoozeTime(props: {
           ]}
           testID="mobile-snooze-custom-summary"
         >
-          {summary}
+          {tShared(summary)}
         </Text>
       </View>
       {props.message === undefined ? null : (
-        <Text style={[styles.message, { color: colors.danger }]}>{props.message}</Text>
+        <Text style={[styles.message, { color: colors.danger }]}>{tShared(props.message)}</Text>
       )}
       <View style={styles.actions}>
         <View>

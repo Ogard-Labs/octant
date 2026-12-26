@@ -35,6 +35,7 @@ import {
 import type { PushRegistrationBook } from "./pushRegistrationBook";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
+import { t, tShared } from "../language/translate";
 
 export interface PushNotificationsPanelProps {
   readonly transport: MobileRemoteTransport | undefined;
@@ -57,13 +58,17 @@ export interface PushNotificationsPanelProps {
 export function unavailableCopy(reason: PushUnavailableReason | undefined): string {
   switch (reason) {
     case "built-without-push":
-      return "This build was made without notifications. Install the current TestFlight build.";
+      return t("This build was made without notifications. Install the current TestFlight build.");
     case "simulator":
-      return "The Simulator cannot receive notifications. Use Octant on a phone.";
+      return t("The Simulator cannot receive notifications. Use Octant on a phone.");
     case "no-firebase":
-      return "This build was made without a Firebase project, so it cannot receive notifications. Install the current internal Android build.";
+      return t(
+        "This build was made without a Firebase project, so it cannot receive notifications. Install the current internal Android build.",
+      );
     default:
-      return "Push notifications are unavailable in this build. Open Octant to check for updates from your paired hosts.";
+      return t(
+        "Push notifications are unavailable in this build. Open Octant to check for updates from your paired hosts.",
+      );
   }
 }
 
@@ -220,21 +225,25 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         setMessage(
           result.status === "registered"
             ? value
-              ? "Lock screen notifications, Live Activity, and widgets will include thread and project names."
-              : "Lock screen notifications, Live Activity, and widgets will show only status and computer name."
+              ? t(
+                  "Lock screen notifications, Live Activity, and widgets will include thread and project names.",
+                )
+              : t(
+                  "Lock screen notifications, Live Activity, and widgets will show only status and computer name.",
+                )
             : result.status === "cancelled"
-              ? "Notifications were turned off for this computer."
+              ? t("Notifications were turned off for this computer.")
               : formatEnableRefusal(result.reason, props.hostLabel),
         );
       } else {
         setMessage(
           value
-            ? "Live status and widgets will include thread and project names."
-            : "Live status and widgets will show only status and computer name.",
+            ? t("Live status and widgets will include thread and project names.")
+            : t("Live status and widgets will show only status and computer name."),
         );
       }
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Could not change the setting.");
+      setMessage(cause instanceof Error ? cause.message : t("Could not change the setting."));
     } finally {
       setBusy(false);
     }
@@ -250,7 +259,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       if (!value) {
         await props.permission.endLiveStatus?.(props.transport.hostId);
         await clearMobileLiveStatusToken(props.transport).catch(() => undefined);
-        setMessage("Live status is off for this computer.");
+        setMessage(t("Live status is off for this computer."));
       } else {
         if (props.permission.platform === "android" && props.permission.available) {
           const token = await props.permission.getDevicePushToken();
@@ -265,12 +274,16 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         }
         setMessage(
           props.permission.platform === "ios"
-            ? "Live status is on. A Live Activity will appear while agents work on this computer."
-            : "Live status is on. An ongoing notification will show active agents on this computer.",
+            ? t(
+                "Live status is on. A Live Activity will appear while agents work on this computer.",
+              )
+            : t(
+                "Live status is on. An ongoing notification will show active agents on this computer.",
+              ),
         );
       }
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Could not change live status.");
+      setMessage(cause instanceof Error ? cause.message : t("Could not change live status."));
     } finally {
       setBusy(false);
     }
@@ -308,11 +321,11 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
             ? onText
             : offText
           : result.status === "cancelled"
-            ? "Notifications were turned off for this computer."
+            ? t("Notifications were turned off for this computer.")
             : formatEnableRefusal(result.reason, props.hostLabel),
       );
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Could not change the setting.");
+      setMessage(cause instanceof Error ? cause.message : t("Could not change the setting."));
     } finally {
       setBusy(false);
     }
@@ -321,7 +334,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const enable = async () => {
     if (!props.permission.available) return;
     if (props.transport === undefined) {
-      setMessage("Connect to a computer before turning on notifications.");
+      setMessage(t("Connect to a computer before turning on notifications."));
       return;
     }
     setBusy(true);
@@ -349,7 +362,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       } else {
         setMessage(
           result.status === "cancelled"
-            ? "Notifications were turned off for this computer."
+            ? t("Notifications were turned off for this computer.")
             : formatEnableRefusal(result.reason, props.hostLabel),
         );
       }
@@ -359,7 +372,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           ? cause.message
           : cause instanceof Error
             ? cause.message
-            : "Could not enable notifications.",
+            : t("Could not enable notifications."),
       );
     } finally {
       setBusy(false);
@@ -380,7 +393,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
 
   const disable = async () => {
     if (props.transport === undefined) {
-      setMessage("Connect to a computer before clearing notifications.");
+      setMessage(t("Connect to a computer before clearing notifications."));
       return;
     }
     setBusy(true);
@@ -398,10 +411,14 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       props.onRegistrationChange?.();
       setMessage(
         !forgotten.localCleared
-          ? "Notifications are off, but this phone could not clear its local notification state. Octant will try again the next time it opens."
+          ? t(
+              "Notifications are off, but this phone could not clear its local notification state. Octant will try again the next time it opens.",
+            )
           : forgotten.clearedOnComputer
-            ? "Notifications are off for this computer."
-            : "Notifications are off on this phone. The computer could not be told, so it may still try to send them.",
+            ? t("Notifications are off for this computer.")
+            : t(
+                "Notifications are off on this phone. The computer could not be told, so it may still try to send them.",
+              ),
       );
     } catch (cause) {
       setMessage(
@@ -409,7 +426,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           ? cause.message
           : cause instanceof Error
             ? cause.message
-            : "Could not clear notifications.",
+            : t("Could not clear notifications."),
       );
     } finally {
       setBusy(false);
@@ -485,18 +502,18 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     <View style={styles.panel} testID="mobile-push-panel">
       {onComputerPage ? null : (
         <Text accessibilityRole="header" style={styles.title}>
-          Notifications
+          {t("Notifications")}
         </Text>
       )}
       {props.permission.available ? (
         <>
           <Text style={styles.help}>
-            Hear when a thread on this computer finishes, fails, or waits for you. Notifications are
-            sent directly from this computer and show the status and computer name unless you turn
-            on Show thread names.
+            {t(
+              "Hear when a thread on this computer finishes, fails, or waits for you. Notifications are sent directly from this computer and show the status and computer name unless you turn on Show thread names.",
+            )}
           </Text>
           {checking ? (
-            <Text style={styles.help}>Checking notifications…</Text>
+            <Text style={styles.help}>{t("Checking notifications…")}</Text>
           ) : blocked !== undefined ? (
             <Text style={styles.help} testID="mobile-push-host-notice">
               {formatEnableRefusal(blocked, props.hostLabel)}
@@ -511,13 +528,13 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               {busy ? (
                 <ActivityIndicator color={colors.sendLabel} />
               ) : (
-                <Text style={styles.buttonLabel}>Turn on for this computer</Text>
+                <Text style={styles.buttonLabel}>{t("Turn on for this computer")}</Text>
               )}
             </Pressable>
           ) : (
             <>
               <Text style={styles.rowLabel} testID="mobile-push-on">
-                {`Notifications are on for ${props.hostLabel}.`}
+                {t`Notifications are on for ${props.hostLabel}.`}
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -526,17 +543,19 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                 style={styles.secondary}
                 testID="mobile-push-test"
               >
-                <Text style={styles.secondaryLabel}>Send a test notification</Text>
+                <Text style={styles.secondaryLabel}>{t("Send a test notification")}</Text>
               </Pressable>
             </>
           )}
           {test === undefined ? null : (
             <Text accessibilityLiveRegion="polite" style={styles.message}>
               {test.status === "sent"
-                ? describePushTestResult(test.result)
+                ? tShared(describePushTestResult(test.result))
                 : test.status === "update-host"
-                  ? `Update Octant on ${props.hostLabel} to send a test notification.`
-                  : "The test notification could not be sent. Check the connection to this computer."}
+                  ? t`Update Octant on ${props.hostLabel} to send a test notification.`
+                  : t(
+                      "The test notification could not be sent. Check the connection to this computer.",
+                    )}
             </Text>
           )}
         </>
@@ -549,20 +568,22 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         <View style={styles.group}>
           <View style={styles.row} testID="mobile-push-live-status">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>Live status</Text>
+              <Text style={styles.rowLabel}>{t("Live status")}</Text>
               <Text style={styles.help}>
                 {props.permission.platform === "ios"
-                  ? "Show active agents on the Lock Screen and Dynamic Island while a turn runs."
-                  : "Show an ongoing notification (Live Update on Android 16+) while agents work."}
+                  ? t("Show active agents on the Lock Screen and Dynamic Island while a turn runs.")
+                  : t(
+                      "Show an ongoing notification (Live Update on Android 16+) while agents work.",
+                    )}
                 {props.permission.platform !== "ios" || !liveStatusOn
                   ? null
                   : liveStatusStart === "starts"
-                    ? " This computer starts it, with Octant open or closed."
-                    : " It starts while Octant is open."}
+                    ? t(" This computer starts it, with Octant open or closed.")
+                    : t(" It starts while Octant is open.")}
               </Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel="Live status"
+              accessibilityLabel={t("Live status")}
               disabled={busy}
               onValueChange={(value) => void toggleLiveStatus(value)}
               value={liveStatusOn}
@@ -570,14 +591,15 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </View>
           <View style={styles.row} testID="mobile-push-thread-titles">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>Show thread names</Text>
+              <Text style={styles.rowLabel}>{t("Show thread names")}</Text>
               <Text style={styles.help}>
-                Include thread and project names in notifications, Live Activity, and widgets.
-                Checked against secrets on this computer before sending.
+                {t(
+                  "Include thread and project names in notifications, Live Activity, and widgets. Checked against secrets on this computer before sending.",
+                )}
               </Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel="Show thread names"
+              accessibilityLabel={t("Show thread names")}
               disabled={busy}
               onValueChange={(value) => void updateThreadTitles(value)}
               value={registered?.threadTitles ?? livePrefs.threadTitles}
@@ -589,19 +611,19 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         <View style={styles.group}>
           <View style={styles.row} testID="mobile-push-kind-approval">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>Approval needed</Text>
+              <Text style={styles.rowLabel}>{t("Approval needed")}</Text>
               <Text style={styles.help}>
-                Alert when an agent asks permission for a tool, browser, or terminal action.
+                {t("Alert when an agent asks permission for a tool, browser, or terminal action.")}
               </Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel="Approval needed"
+              accessibilityLabel={t("Approval needed")}
               disabled={busy}
               onValueChange={(value) =>
                 void updatePreference(
                   { approvalNeeded: value },
-                  "Approval alerts are on for this computer.",
-                  "Approval alerts are off for this computer.",
+                  t("Approval alerts are on for this computer."),
+                  t("Approval alerts are off for this computer."),
                   value,
                 )
               }
@@ -610,19 +632,19 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </View>
           <View style={styles.row} testID="mobile-push-kind-waiting">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>Waiting for you</Text>
+              <Text style={styles.rowLabel}>{t("Waiting for you")}</Text>
               <Text style={styles.help}>
-                Alert when a thread asks a question or needs a secret to continue.
+                {t("Alert when a thread asks a question or needs a secret to continue.")}
               </Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel="Waiting for you"
+              accessibilityLabel={t("Waiting for you")}
               disabled={busy}
               onValueChange={(value) =>
                 void updatePreference(
                   { waiting: value },
-                  "Waiting alerts are on for this computer.",
-                  "Waiting alerts are off for this computer.",
+                  t("Waiting alerts are on for this computer."),
+                  t("Waiting alerts are off for this computer."),
                   value,
                 )
               }
@@ -631,24 +653,28 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </View>
           {props.decisionsOnly ? (
             <Text style={styles.help}>
-              Focus quiets failure and completion alerts. These switches set your usual alerts.
+              {t(
+                "Focus quiets failure and completion alerts. These switches set your usual alerts.",
+              )}
             </Text>
           ) : null}
           <View style={styles.row} testID="mobile-push-kind-failure">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>Thread failed</Text>
-              <Text style={styles.help}>Alert when a running turn fails or is interrupted.</Text>
+              <Text style={styles.rowLabel}>{t("Thread failed")}</Text>
+              <Text style={styles.help}>
+                {t("Alert when a running turn fails or is interrupted.")}
+              </Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel="Thread failed"
+              accessibilityLabel={t("Thread failed")}
               disabled={busy}
               onValueChange={(value) =>
                 void updatePreference(
                   { failure: value },
                   props.decisionsOnly
-                    ? "Failure alerts will resume with Usual alerts."
-                    : "Failure alerts are on for this computer.",
-                  "Failure alerts are off for this computer.",
+                    ? t("Failure alerts will resume with Usual alerts.")
+                    : t("Failure alerts are on for this computer."),
+                  t("Failure alerts are off for this computer."),
                   value,
                 )
               }
@@ -657,19 +683,19 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </View>
           <View style={styles.row} testID="mobile-push-kind-completion">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>Thread completed</Text>
-              <Text style={styles.help}>Alert when a background turn finishes.</Text>
+              <Text style={styles.rowLabel}>{t("Thread completed")}</Text>
+              <Text style={styles.help}>{t("Alert when a background turn finishes.")}</Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel="Thread completed"
+              accessibilityLabel={t("Thread completed")}
               disabled={busy}
               onValueChange={(value) =>
                 void updatePreference(
                   { completion: value },
                   props.decisionsOnly
-                    ? "Completion alerts will resume with Usual alerts."
-                    : "Completion alerts are on for this computer.",
-                  "Completion alerts are off for this computer.",
+                    ? t("Completion alerts will resume with Usual alerts.")
+                    : t("Completion alerts are on for this computer."),
+                  t("Completion alerts are off for this computer."),
                   value,
                 )
               }
@@ -678,19 +704,19 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </View>
           <View style={styles.row} testID="mobile-push-new-devices">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>New devices</Text>
+              <Text style={styles.rowLabel}>{t("New devices")}</Text>
               <Text style={styles.help}>
-                Hear when a device joins this computer's hub or pairs with it, with its name.
+                {t("Hear when a device joins this computer's hub or pairs with it, with its name.")}
               </Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel="New devices"
+              accessibilityLabel={t("New devices")}
               disabled={busy}
               onValueChange={(value) =>
                 void updatePreference(
                   { newDevices: value },
-                  "This phone will hear when a new device joins or pairs.",
-                  "This phone will no longer hear about new devices from this computer.",
+                  t("This phone will hear when a new device joins or pairs."),
+                  t("This phone will no longer hear about new devices from this computer."),
                   value,
                 )
               }
@@ -706,10 +732,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           style={styles.secondary}
           testID="mobile-push-clear"
         >
-          <Text style={styles.secondaryLabel}>Turn off for this computer</Text>
+          <Text style={styles.secondaryLabel}>{t("Turn off for this computer")}</Text>
         </Pressable>
       ) : null}
-      {message !== undefined ? <Text style={styles.message}>{message}</Text> : null}
+      {message !== undefined ? <Text style={styles.message}>{tShared(message)}</Text> : null}
     </View>
   );
 }

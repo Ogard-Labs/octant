@@ -17,6 +17,7 @@ import {
   type CanvasPlanTaskStatus,
   type CanvasVersion,
 } from "@octant/contracts";
+import { t } from "../language/translate";
 
 const LOCAL_CANVAS_ACTOR_ID = "00000000-0000-4000-8000-000000000002";
 
@@ -24,10 +25,10 @@ export const BOARD_TASK_STATUSES: ReadonlyArray<{
   readonly id: CanvasPlanTaskStatus;
   readonly label: string;
 }> = [
-  { id: "todo", label: "To do" },
-  { id: "doing", label: "Doing" },
-  { id: "blocked", label: "Blocked" },
-  { id: "done", label: "Done" },
+  { id: "todo", label: t("To do") },
+  { id: "doing", label: t("Doing") },
+  { id: "blocked", label: t("Blocked") },
+  { id: "done", label: t("Done") },
 ];
 
 export type BoardEditResult =
@@ -78,14 +79,14 @@ export function addBoardColumn(
   phaseId?: string,
 ): BoardEditResult {
   const title = rawTitle.trim();
-  if (title.length === 0) return { ok: false, message: "Enter a column name." };
+  if (title.length === 0) return { ok: false, message: t("Enter a column name.") };
   if (block.phases.length >= CANVAS_MAX_PLAN_PHASES) {
-    return { ok: false, message: "This board has reached its maximum number of columns." };
+    return { ok: false, message: t("This board has reached its maximum number of columns.") };
   }
   const nextId =
     phaseId === undefined ? uniquePhaseId(block.phases) : decodeCanvasPlanPhaseId(phaseId);
   if (block.phases.some((phase) => String(phase.phaseId) === String(nextId))) {
-    return { ok: false, message: "That column already exists." };
+    return { ok: false, message: t("That column already exists.") };
   }
   return {
     ok: true,
@@ -102,14 +103,14 @@ export function renameBoardColumn(
   rawTitle: string,
 ): BoardEditResult {
   const title = rawTitle.trim();
-  if (title.length === 0) return { ok: false, message: "Enter a column name." };
+  if (title.length === 0) return { ok: false, message: t("Enter a column name.") };
   if (!block.phases.some((phase) => String(phase.phaseId) === String(phaseId))) {
-    return { ok: false, message: "That column no longer exists." };
+    return { ok: false, message: t("That column no longer exists.") };
   }
   const [first, ...rest] = block.phases.map((phase) =>
     String(phase.phaseId) === String(phaseId) ? { ...phase, title } : phase,
   );
-  if (first === undefined) return { ok: false, message: "A board needs at least one column." };
+  if (first === undefined) return { ok: false, message: t("A board needs at least one column.") };
   return { ok: true, block: { ...block, phases: [first, ...rest] } };
 }
 
@@ -119,7 +120,7 @@ export function moveBoardColumn(
   direction: "left" | "right",
 ): BoardEditResult {
   const index = block.phases.findIndex((phase) => String(phase.phaseId) === String(phaseId));
-  if (index < 0) return { ok: false, message: "That column no longer exists." };
+  if (index < 0) return { ok: false, message: t("That column no longer exists.") };
   const target = direction === "left" ? index - 1 : index + 1;
   if (target < 0 || target >= block.phases.length) return { ok: true, block };
   const next = [...block.phases];
@@ -129,7 +130,7 @@ export function moveBoardColumn(
   next[index] = neighbour;
   next[target] = current;
   const [first, ...rest] = next;
-  if (first === undefined) return { ok: false, message: "A board needs at least one column." };
+  if (first === undefined) return { ok: false, message: t("A board needs at least one column.") };
   return { ok: true, block: { ...block, phases: [first, ...rest] } };
 }
 
@@ -138,14 +139,14 @@ export function removeBoardColumn(
   phaseId: CanvasPlanPhaseId,
 ): BoardEditResult {
   if (block.phases.length <= 1) {
-    return { ok: false, message: "A board must keep at least one column." };
+    return { ok: false, message: t("A board must keep at least one column.") };
   }
   const index = block.phases.findIndex((phase) => String(phase.phaseId) === String(phaseId));
-  if (index < 0) return { ok: false, message: "That column no longer exists." };
+  if (index < 0) return { ok: false, message: t("That column no longer exists.") };
   const remaining = block.phases.filter((phase) => String(phase.phaseId) !== String(phaseId));
   const [first, ...rest] = remaining;
   if (first === undefined) {
-    return { ok: false, message: "A board must keep at least one column." };
+    return { ok: false, message: t("A board must keep at least one column.") };
   }
   // Keep cards from a removed column by moving them into the nearest remaining
   // column so every task keeps a valid phaseId and no work disappears silently.
@@ -174,12 +175,12 @@ export function addBoardCard(
   },
 ): BoardEditResult {
   const title = input.title.trim();
-  if (title.length === 0) return { ok: false, message: "Enter a card title." };
+  if (title.length === 0) return { ok: false, message: t("Enter a card title.") };
   if (block.tasks.length >= CANVAS_MAX_PLAN_TASKS) {
-    return { ok: false, message: "This board has reached its maximum number of cards." };
+    return { ok: false, message: t("This board has reached its maximum number of cards.") };
   }
   if (!block.phases.some((phase) => String(phase.phaseId) === String(input.phaseId))) {
-    return { ok: false, message: "Choose an existing column for this card." };
+    return { ok: false, message: t("Choose an existing column for this card.") };
   }
   const nextId =
     input.taskId === undefined ? uniqueTaskId(block.tasks) : decodeCanvasPlanTaskId(input.taskId);
@@ -211,12 +212,12 @@ export function editBoardCard(
   },
 ): BoardEditResult {
   const existing = block.tasks.find((task) => String(task.taskId) === String(taskId));
-  if (existing === undefined) return { ok: false, message: "That card no longer exists." };
+  if (existing === undefined) return { ok: false, message: t("That card no longer exists.") };
   const nextTitle = patch.title === undefined ? existing.title : patch.title.trim();
-  if (nextTitle.length === 0) return { ok: false, message: "Enter a card title." };
+  if (nextTitle.length === 0) return { ok: false, message: t("Enter a card title.") };
   const nextPhaseId = patch.phaseId ?? existing.phaseId;
   if (!block.phases.some((phase) => String(phase.phaseId) === String(nextPhaseId))) {
-    return { ok: false, message: "Choose an existing column for this card." };
+    return { ok: false, message: t("Choose an existing column for this card.") };
   }
   const { notes: existingNotes, ...withoutNotes } = existing;
   const resolvedNotes = patch.notes === undefined ? existingNotes : patch.notes.trim();
@@ -246,7 +247,7 @@ export function moveBoardCard(
   },
 ): BoardEditResult {
   const existing = block.tasks.find((task) => String(task.taskId) === String(taskId));
-  if (existing === undefined) return { ok: false, message: "That card no longer exists." };
+  if (existing === undefined) return { ok: false, message: t("That card no longer exists.") };
   if (target.phaseId !== undefined || target.status !== undefined) {
     return editBoardCard(block, taskId, {
       ...(target.phaseId === undefined ? {} : { phaseId: target.phaseId }),
@@ -277,7 +278,7 @@ export function moveBoardCard(
 
 export function removeBoardCard(block: CanvasPlanBlock, taskId: CanvasPlanTaskId): BoardEditResult {
   if (!block.tasks.some((task) => String(task.taskId) === String(taskId))) {
-    return { ok: false, message: "That card no longer exists." };
+    return { ok: false, message: t("That card no longer exists.") };
   }
   const tasks = block.tasks
     .filter((task) => String(task.taskId) !== String(taskId))

@@ -25,8 +25,9 @@ import { usageWidgetHostRead, type UsageWidgetHostRead } from "./usageWidget";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { UsageHistory } from "./UsageHistory";
 import { USAGE_HISTORY_COPY } from "./usageHistoryCopy";
+import { t, tShared } from "../language/translate";
 
-const NEUTRAL_ACCOUNT_NAME = "Provider account";
+const NEUTRAL_ACCOUNT_NAME = t("Provider account");
 
 type UsageView = "limits" | "cost" | "tokens";
 
@@ -274,10 +275,10 @@ export function UsageScreen() {
       {account.state === "windows" ? (
         account.rows.map((row) => windowRow(computerId, account.providerInstanceId, row))
       ) : account.state === "unavailable" ? (
-        <Text style={styles.secondary}>{account.reason}</Text>
+        <Text style={styles.secondary}>{tShared(account.reason)}</Text>
       ) : (
         <>
-          <Text style={styles.secondary}>{account.message}</Text>
+          <Text style={styles.secondary}>{tShared(account.message)}</Text>
           {account.staleRows.map((row) => windowRow(computerId, account.providerInstanceId, row))}
         </>
       )}
@@ -335,7 +336,7 @@ export function UsageScreen() {
                     ) : computer.status === "refused" ? (
                       <Text style={styles.note}>{MOBILE_COPY.usageRefused}</Text>
                     ) : computer.status === "unavailable" ? (
-                      <Text style={styles.note}>{computer.message}</Text>
+                      <Text style={styles.note}>{tShared(computer.message)}</Text>
                     ) : computer.accounts.length === 0 ? (
                       <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
                     ) : (
@@ -365,7 +366,7 @@ export function UsageScreen() {
                       style={styles.note}
                       testID={`mobile-usage-hub-spoke-stale-${spoke.memberId}`}
                     >
-                      Cached usage — this computer is currently disconnected.
+                      {t("Cached usage — this computer is currently disconnected.")}
                     </Text>
                   ) : null}
                   {spokeUsage.status === "loading" ? (
@@ -373,7 +374,7 @@ export function UsageScreen() {
                   ) : spokeUsage.status === "refused" ? (
                     <Text style={styles.note}>{MOBILE_COPY.usageRefused}</Text>
                   ) : spokeUsage.status === "unavailable" ? (
-                    <Text style={styles.note}>{spokeUsage.message}</Text>
+                    <Text style={styles.note}>{tShared(spokeUsage.message)}</Text>
                   ) : spokeUsage.accounts.length === 0 ? (
                     <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
                   ) : (

@@ -8,6 +8,7 @@ import {
   type MobileUsageAccount,
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
+import { t } from "../language/translate";
 
 /** `providerInstanceId` → the label the person typed and the account's driver kind. */
 export type UsageAccountNames = ReadonlyMap<
@@ -124,5 +125,5 @@ export async function readPairedComputerUsage(input: {
 
 /** A hub member's section title on the Usage screen and in the widget. */
 export function hubSpokeLabel(spoke: Pick<HubSpokeUsageEntry, "label" | "viaLabel">): string {
-  return `${spoke.label} · via ${spoke.viaLabel}`;
+  return t`${spoke.label} · via ${spoke.viaLabel}`;
 }

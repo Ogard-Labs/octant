@@ -75,15 +75,13 @@ export function usageAxisValue(value: number, metric: UsageHistoryMetric): strin
       }).format(value);
 }
 
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
+const DAY: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: "UTC" };
+const dayFormat = new Intl.DateTimeFormat(undefined, DAY);
 
 /** A `YYYY-MM-DD` calendar day as "Dec 26", whatever zone this device is in. */
-export function formatUsageDay(day: string): string {
-  return dayFormat.format(new Date(`${day}T12:00:00Z`));
+export function formatUsageDay(day: string, locale?: string | undefined): string {
+  const format = locale === undefined ? dayFormat : new Intl.DateTimeFormat(locale, DAY);
+  return format.format(new Date(`${day}T12:00:00Z`));
 }
 
 export function usageHistoryProviderDriverKind(key: string): string {

@@ -23,6 +23,7 @@ import { dropSignInDraft } from "./signInDraft";
 import { askSignOutHere } from "./signOutHere";
 import { useConnectStatus } from "./useConnectStatus";
 import { refusalWords, useStep } from "./useStep";
+import { t, tShared } from "../language/translate";
 
 const REFRESH_MS = 30_000;
 
@@ -85,7 +86,7 @@ export function ConnectPanel(props: ConnectPanelProps) {
   if (problem !== undefined) {
     return (
       <ListSection footer={connectRefusalWords(problem)}>
-        <ListRow label="This phone could not read its sign-in" last />
+        <ListRow label={t("This phone could not read its sign-in")} last />
       </ListSection>
     );
   }
@@ -121,11 +122,11 @@ export function ConnectPanel(props: ConnectPanelProps) {
   return (
     <>
       <Entries {...props} />
-      <ListSection testID="mobile-connect-account" title="Signed in">
+      <ListSection testID="mobile-connect-account" title={t("Signed in")}>
         <ListRow detail={connectAddressName(inNow.address)} label={inNow.email} />
         <ListRow
           accessory="none"
-          label="Sign out"
+          label={t("Sign out")}
           labelTone={colors.danger}
           last
           onPress={() => askSignOutHere(connect, inNow)}
@@ -159,14 +160,18 @@ function Entries(props: ConnectPanelProps) {
 
   const askSignOut = ({ computer, entryId }: ConnectAccountEntry, name: string): void =>
     Alert.alert(
-      `Sign out ${name}?`,
+      t`Sign out ${name}?`,
       computer === undefined
-        ? "It can no longer use Octant Connect. If you lost it, sign it out on one of your computers instead, in Settings › Computers & devices. That also takes it off all of them."
-        : "It can no longer be reached through Octant Connect. To take it off your other apps too, sign it out on one of your computers, in Settings › Computers & devices.",
+        ? t(
+            "It can no longer use Octant Connect. If you lost it, sign it out on one of your computers instead, in Settings › Computers & devices. That also takes it off all of them.",
+          )
+        : t(
+            "It can no longer be reached through Octant Connect. To take it off your other apps too, sign it out on one of your computers, in Settings › Computers & devices.",
+          ),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Sign out",
+          text: t("Sign out"),
           style: "destructive",
           onPress: () =>
             void run(async () => {
@@ -178,15 +183,17 @@ function Entries(props: ConnectPanelProps) {
       ],
     );
   const attempt = (step: Promise<void>): void =>
-    void step.catch(() => setProblem("Couldn't do that. Try again."));
+    void step.catch(() => setProblem(t("Couldn't do that. Try again.")));
   const askReplace = (hostId: string, name: string): void =>
     Alert.alert(
-      `Replace ${name}?`,
-      "This computer is not the one you paired with. Replace it only if you reinstalled Octant there.",
+      t`Replace ${name}?`,
+      t(
+        "This computer is not the one you paired with. Replace it only if you reinstalled Octant there.",
+      ),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Replace",
+          text: t("Replace"),
           style: "destructive",
           onPress: () => attempt(computers.replace(hostId)),
         },
@@ -196,11 +203,13 @@ function Entries(props: ConnectPanelProps) {
   const askComputer = (computer: ConnectComputerHere, name: string): void => {
     const { here: has, hostId } = computer;
     Alert.alert(name, hereWords(computer), [
-      ...(has === "changed" ? [{ text: "Replace…", onPress: () => askReplace(hostId, name) }] : []),
+      ...(has === "changed"
+        ? [{ text: t("Replace…"), onPress: () => askReplace(hostId, name) }]
+        : []),
       has === "off"
-        ? { text: "Show on this phone", onPress: () => attempt(computers.use(hostId, true)) }
-        : { text: "Take off this phone", onPress: () => attempt(computers.use(hostId, false)) },
-      { text: "Cancel", style: "cancel" },
+        ? { text: t("Show on this phone"), onPress: () => attempt(computers.use(hostId, true)) }
+        : { text: t("Take off this phone"), onPress: () => attempt(computers.use(hostId, false)) },
+      { text: t("Cancel"), style: "cancel" },
     ]);
   };
 
@@ -222,13 +231,17 @@ function Entries(props: ConnectPanelProps) {
         ) : null
       ) : (
         <ListSection
-          footer="They connect by themselves. Touch and hold one to take it off this phone. Sign one out in Settings › Computers & devices on a computer."
-          title="Your computers"
+          footer={t(
+            "They connect by themselves. Touch and hold one to take it off this phone. Sign one out in Settings › Computers & devices on a computer.",
+          )}
+          title={t("Your computers")}
         >
           {here.length + strangers.length === 0 ? (
             <ListNote
               last
-              text="No computer is signed in now. On a computer, sign in in Settings › Computers & devices."
+              text={t(
+                "No computer is signed in now. On a computer, sign in in Settings › Computers & devices.",
+              )}
               tone={colors.textSecondary}
             />
           ) : null}
@@ -250,7 +263,7 @@ function Entries(props: ConnectPanelProps) {
                 key={computer.hostId}
                 label={name}
                 last={index === here.length + strangers.length - 1}
-                longPressLabel="Computer actions"
+                longPressLabel={t("Computer actions")}
                 onLongPress={ask}
                 onPress={opens ?? ask}
                 testID={`mobile-connect-computer-${computer.hostId}`}
@@ -260,7 +273,11 @@ function Entries(props: ConnectPanelProps) {
           {strangers.map((entry, index) => (
             <ListRow
               accessory="none"
-              detail={`${entry.computer?.online === true ? "Online" : "Offline"} · Not accepted yet`}
+              detail={
+                entry.computer?.online === true
+                  ? t`Online · Not accepted yet`
+                  : t`Offline · Not accepted yet`
+              }
               icon="desktop-outline"
               iconTone={colors.textTertiary}
               key={entry.entryId}
@@ -273,19 +290,24 @@ function Entries(props: ConnectPanelProps) {
         </ListSection>
       )}
       {problem === undefined ? null : (
-        <ListSection title={here === undefined ? "Your computers" : undefined}>
-          <ListNote last testID="mobile-connect-list-problem" text={problem} tone={colors.danger} />
+        <ListSection title={here === undefined ? t("Your computers") : undefined}>
+          <ListNote
+            last
+            testID="mobile-connect-list-problem"
+            text={tShared(problem)}
+            tone={colors.danger}
+          />
         </ListSection>
       )}
       {devices.length === 0 ? null : (
-        <ListSection title="Your devices">
+        <ListSection title={t("Your devices")}>
           {devices.map((entry, index) => (
             <ListRow
               accessory="none"
               detail={`${PLATFORM_NAMES[entry.platform]} · ${
                 entry.current
-                  ? "This phone"
-                  : `Last used ${messageTime(entry.lastUsedAt, new Date())}`
+                  ? t("This phone")
+                  : t`Last used ${messageTime(entry.lastUsedAt, new Date())}`
               }`}
               key={entry.entryId}
               label={entry.name}
@@ -302,18 +324,18 @@ function Entries(props: ConnectPanelProps) {
 
 /** Where a computer is that this phone does not show yet; one it shows says only that it answers. */
 const NOT_HERE: Readonly<Record<Exclude<ConnectComputerHere["here"], "on">, string>> = {
-  off: "Not on this phone",
-  adding: "Being added",
-  waiting: "Not on this phone yet",
-  changed: "Not the computer you paired with",
+  off: t("Not on this phone"),
+  adding: t("Being added"),
+  waiting: t("Not on this phone yet"),
+  changed: t("Not the computer you paired with"),
 };
 
 const hereWords = ({ here, online, reachable, refusal }: ConnectComputerHere): string =>
   [
-    online ? "Online" : "Offline",
+    online ? t("Online") : t("Offline"),
     ...(here === "on" ? [] : [NOT_HERE[here]]),
     ...(here === "on" && online && !reachable && refusal === undefined
-      ? ["Not reached through Connect"]
+      ? [t("Not reached through Connect")]
       : []),
     // Said only where it is news: the row says already that it is offline.
     ...(refusal === undefined || refusal === "offline" ? [] : [connectAddRefusalWords(refusal)]),

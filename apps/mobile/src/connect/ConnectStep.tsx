@@ -2,6 +2,7 @@ import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { Text, TextInput } from "../ui/Text";
+import { t, tShared } from "../language/translate";
 
 /** Where the service is, who the person is, the code, and being accepted. */
 export const CONNECT_STEPS = 4;
@@ -54,7 +55,7 @@ export function ConnectStep(props: {
   return (
     <View style={styles.page} testID={props.testID}>
       <View
-        accessibilityLabel={`Step ${String(props.step)} of ${String(CONNECT_STEPS)}`}
+        accessibilityLabel={t`Step ${String(props.step)} of ${String(CONNECT_STEPS)}`}
         accessible
         style={styles.bar}
       >
@@ -68,7 +69,7 @@ export function ConnectStep(props: {
           />
         ))}
       </View>
-      {props.note === undefined ? null : <Text style={styles.note}>{props.note}</Text>}
+      {props.note === undefined ? null : <Text style={styles.note}>{tShared(props.note)}</Text>}
       <View style={styles.words}>
         <Text accessibilityRole="header" style={styles.title}>
           {props.title}
@@ -149,7 +150,7 @@ export function StepField(props: {
           style={styles.problem}
           testID="mobile-connect-problem"
         >
-          {props.problem}
+          {tShared(props.problem)}
         </Text>
       )}
       <StepButton

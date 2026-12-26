@@ -19,6 +19,7 @@ import { diffSides, grammarForPath, type CodeToken } from "./codeHighlight";
 import { HighlightedCode } from "./HighlightedCode";
 import { useCodeHighlight } from "./useCodeHighlight";
 import { useTextScale } from "./textSizes";
+import { t } from "../language/translate";
 
 export interface DiffLineCommentTarget {
   readonly path: string;
@@ -204,14 +205,14 @@ export function UnifiedDiff(props: {
         ListEmptyComponent={
           <Text style={diffStyles.path} testID="mobile-pane-review-diff-empty">
             {props.truncated === true
-              ? "The diff was cut at the phone's limit; this file's patch is not available."
-              : "No patch lines available for this file."}
+              ? t("The diff was cut at the phone's limit; this file's patch is not available.")
+              : t("No patch lines available for this file.")}
           </Text>
         }
         ListFooterComponent={
           props.truncated === true && lines.length > 0 ? (
             <Text style={diffStyles.path} testID="mobile-pane-review-diff-truncated">
-              The diff was cut at the phone's limit; later lines or files may be missing.
+              {t("The diff was cut at the phone's limit; later lines or files may be missing.")}
             </Text>
           ) : undefined
         }
@@ -263,11 +264,11 @@ interface DiffRowStyles {
 }
 
 const DIFF_KIND_WORDS = {
-  added: "Added line",
-  removed: "Removed line",
-  context: "Line",
-  hunk: "Section",
-  meta: "Note",
+  added: t("Added line"),
+  removed: t("Removed line"),
+  context: t("Line"),
+  hunk: t("Section"),
+  meta: t("Note"),
 } as const;
 
 /**
@@ -342,8 +343,8 @@ const DiffRow = memo(function DiffRow(props: {
       <Pressable
         accessibilityHint={
           props.onSelectChange
-            ? "Select line to continue on desktop"
-            : "Double tap to comment on this line"
+            ? t("Select line to continue on desktop")
+            : t("Double tap to comment on this line")
         }
         accessibilityState={{ selected: props.selected }}
         accessibilityLabel={diffRowLabel(line)}
@@ -377,7 +378,7 @@ const DiffRow = memo(function DiffRow(props: {
           style={diff.draftBox}
           testID={`mobile-diff-draft-${draft.id}`}
         >
-          <Text style={diff.draftMeta}>{`Draft · Line ${draft.line} (${draft.side})`}</Text>
+          <Text style={diff.draftMeta}>{t`Draft · Line ${draft.line} (${draft.side})`}</Text>
           <Text style={diff.draftBody}>{draft.body}</Text>
         </Pressable>
       ))}

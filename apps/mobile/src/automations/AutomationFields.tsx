@@ -4,6 +4,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import type { AutomationOutcome } from "./useAutomationChange";
 import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
+import { tShared } from "../language/translate";
 
 /** A named fact in a group, its words whole however long they are. */
 export function Fact(props: {
@@ -89,7 +90,9 @@ export function TextField(
         style={[styles.input, input.multiline === true ? styles.tall : null]}
       />
       {note === undefined ? null : (
-        <Text style={[typography.meta, { color: colors.textSecondary, marginTop: 6 }]}>{note}</Text>
+        <Text style={[typography.meta, { color: colors.textSecondary, marginTop: 6 }]}>
+          {tShared(note)}
+        </Text>
       )}
     </View>
   );

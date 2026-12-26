@@ -16,10 +16,15 @@ import { RowDensityChoice } from "./RowDensityChoice";
 import { MOBILE_THREAD_ARRANGEMENTS, type MobileThreadArrangement } from "./threadArrangement";
 import type { MobileThreadFilter, ThreadRoleFilter } from "./threadFilters";
 import type { SavedThreadFilter, useThreadViews } from "./useThreadViews";
-import { CollectionSection, ThreadCollectionEditor } from "./ThreadCollectionEditor";
+import {
+  CollectionSection,
+  filterProjects,
+  ThreadCollectionEditor,
+} from "./ThreadCollectionEditor";
 import type { CollectionMember, ThreadCollection } from "./threadCollections";
 import { sayViewsNotSaved, ThreadDetailChoices } from "./ThreadDetailChoices";
 import { NotificationProfileEditor } from "./NotificationProfileEditor";
+import { t, tShared } from "../language/translate";
 
 function toggle<T>(items: ReadonlyArray<T>, item: T) {
   return items.includes(item) ? items.filter((entry) => entry !== item) : [...items, item];
@@ -51,7 +56,7 @@ export function ThreadViewsSheet(props: {
     ...props.shared.collections.map((c) => ({
       id: c.id,
       name: c.name,
-      detail: "Collection · applies to its filters",
+      detail: t("Collection · applies to its filters"),
       members: c.members,
     })),
     ...sources.flatMap(
@@ -84,7 +89,7 @@ export function ThreadViewsSheet(props: {
       editCollection(undefined);
       if (!remove) props.onApplyCollection(item.id);
     } catch {
-      Alert.alert("Couldn’t save collection", "Check your paired computers and try again.");
+      Alert.alert(t("Couldn’t save collection"), t("Check your paired computers and try again."));
     } finally {
       setPending(false);
     }
@@ -162,19 +167,21 @@ export function ThreadViewsSheet(props: {
         {profile === "choose" ? (
           <>
             <ToolButton
-              label="Back to views"
+              label={t("Back to views")}
               testID="mobile-profile-back"
               onPress={() => setProfile(undefined)}
             />
             <ListSection
-              title="Choose a view"
-              footer="A collection applies the same delivery choices to each of its saved filters."
+              title={t("Choose a view")}
+              footer={t(
+                "A collection applies the same delivery choices to each of its saved filters.",
+              )}
             >
               {profiles.map((entry, i) => (
                 <ListRow
                   key={entry.id}
                   label={formatScreenshotSafeLabel(entry.name)}
-                  detail={entry.detail}
+                  detail={tShared(entry.detail)}
                   accessory="chevron"
                   testID={"mobile-profile-" + entry.id}
                   last={i === profiles.length - 1}
@@ -193,7 +200,9 @@ export function ThreadViewsSheet(props: {
             />
             <ListNote
               last
-              text="Widgets use this order and put urgent threads first. Choose a filter or collection when you edit a widget."
+              text={t(
+                "Widgets use this order and put urgent threads first. Choose a filter or collection when you edit a widget.",
+              )}
             />
             <ListSection>
               <RowDensityChoice />
@@ -210,7 +219,7 @@ export function ThreadViewsSheet(props: {
                 <ListRow
                   testID="mobile-notification-profiles"
                   icon="notifications-outline"
-                  label="Notification profiles"
+                  label={t("Notification profiles")}
                   accessory="chevron"
                   last
                   onPress={() => setProfile("choose")}
@@ -221,9 +230,9 @@ export function ThreadViewsSheet(props: {
               <View style={{ alignSelf: "flex-start" }}>
                 <ChoicePill
                   testID="mobile-view-computer"
-                  title="Computer"
+                  title={t("Computer")}
                   options={[
-                    ...(source ? [] : [{ id: target, label: "Choose computer" }]),
+                    ...(source ? [] : [{ id: target, label: t("Choose computer") }]),
                     ...sources.map((s) => ({ id: s.transport.hostId, label: s.label })),
                   ]}
                   selected={hostId ?? target}
@@ -233,13 +242,15 @@ export function ThreadViewsSheet(props: {
             ) : null}
             {source === undefined ? (
               <ListNote
-                text="Connect to a computer you manage to share project filters and thread details."
+                text={t(
+                  "Connect to a computer you manage to share project filters and thread details.",
+                )}
                 last
               />
             ) : views === undefined ? (
               <ListRow
                 last
-                label={loading ? "Loading views…" : "Reload views"}
+                label={loading ? t("Loading views…") : t("Reload views")}
                 disabled={loading}
                 onPress={() => void reload()}
               />
@@ -249,15 +260,15 @@ export function ThreadViewsSheet(props: {
                   title={sources.length > 1 ? undefined : source.label}
                   footer={
                     demo
-                      ? "Changes stay in this demo."
-                      : "Saved on this computer for your paired devices."
+                      ? t("Changes stay in this demo.")
+                      : t("Saved on this computer for your paired devices.")
                   }
                 >
                   <ListRow
                     testID="mobile-thread-details-edit"
                     icon="options-outline"
-                    label="Thread details"
-                    detail={layout === "projects" ? "Projects" : "List"}
+                    label={t("Thread details")}
+                    detail={layout === "projects" ? t("Projects") : t("List")}
                     accessory="chevron"
                     last
                     onPress={() => {
@@ -271,10 +282,10 @@ export function ThreadViewsSheet(props: {
                   />
                 </ListSection>
                 <ListSection
-                  title="Saved project filters"
+                  title={t("Saved project filters")}
                   footer={
                     views.filters.length
-                      ? "Touch and hold to edit or remove a view on all paired devices."
+                      ? t("Touch and hold to edit or remove a view on all paired devices.")
                       : undefined
                   }
                 >
@@ -283,18 +294,22 @@ export function ThreadViewsSheet(props: {
                       key={filter.id ?? filter.name}
                       label={formatScreenshotSafeLabel(filter.name)}
                       icon="bookmark-outline"
-                      detail={`${filter.projectIds.length || "All"} ${filter.projectIds.length === 1 ? "project" : "projects"}${filter.mode === "coordinators" ? " · Coordinators" : ""}`}
+                      detail={
+                        filter.mode === "coordinators"
+                          ? `${filterProjects(filter)} · ${t("Coordinators")}`
+                          : filterProjects(filter)
+                      }
                       accessory="chevron"
                       onPress={() => props.onApply(source.transport.hostId, filter)}
-                      longPressLabel="Edit or remove filter"
+                      longPressLabel={t("Edit or remove filter")}
                       onLongPress={() =>
                         Alert.alert(
                           formatScreenshotSafeLabel(filter.name),
-                          "Changes apply to this computer and its paired devices.",
+                          t("Changes apply to this computer and its paired devices."),
                           [
-                            { text: "Cancel", style: "cancel" },
+                            { text: t("Cancel"), style: "cancel" },
                             {
-                              text: "Edit",
+                              text: t("Edit"),
                               onPress: () => {
                                 setName(filter.name);
                                 setSelected(filter.projectIds);
@@ -307,7 +322,7 @@ export function ThreadViewsSheet(props: {
                               },
                             },
                             {
-                              text: "Remove",
+                              text: t("Remove"),
                               style: "destructive",
                               onPress: () =>
                                 void commit(views, {
@@ -321,7 +336,7 @@ export function ThreadViewsSheet(props: {
                     />
                   ))}
                   <ListRow
-                    label="New project filter"
+                    label={t("New project filter")}
                     testID="mobile-thread-filter-new"
                     icon="add-circle-outline"
                     labelTone={colors.accent}
@@ -353,7 +368,7 @@ export function ThreadViewsSheet(props: {
               }}
             >
               <ToolButton
-                label="Cancel"
+                label={t("Cancel")}
                 testID="mobile-thread-view-cancel"
                 disabled={pending}
                 onPress={() => setEdit(undefined)}
@@ -361,10 +376,10 @@ export function ThreadViewsSheet(props: {
               <ToolButton
                 label={
                   pending
-                    ? "Saving…"
+                    ? t("Saving…")
                     : editing.kind === "details"
-                      ? "Save details"
-                      : "Save and apply"
+                      ? t("Save details")
+                      : t("Save and apply")
                 }
                 primary
                 disabled={pending || (editing.kind === "filter" && (!label || duplicate === true))}
@@ -393,20 +408,22 @@ export function ThreadViewsSheet(props: {
             </View>
             {editing.kind === "details" ? (
               <ListSection
-                title={layout === "projects" ? "Projects" : "List"}
-                footer="The title and thread status stay visible. Widget privacy is set separately."
+                title={layout === "projects" ? t("Projects") : t("List")}
+                footer={t(
+                  "The title and thread status stay visible. Widget privacy is set separately.",
+                )}
               >
                 <ThreadDetailChoices disabled={pending} hidden={hidden} onChange={setHidden} />
               </ListSection>
             ) : (
               <>
                 <TextInput
-                  accessibilityLabel="Filter name"
+                  accessibilityLabel={t("Filter name")}
                   testID="mobile-thread-filter-name"
                   value={name}
                   maxLength={80}
                   editable={!pending}
-                  placeholder="Filter name"
+                  placeholder={t("Filter name")}
                   placeholderTextColor={colors.textTertiary}
                   onChangeText={setName}
                   style={{
@@ -418,19 +435,19 @@ export function ThreadViewsSheet(props: {
                     padding: space.md,
                   }}
                 />
-                {duplicate ? <ListNote text="Choose a different filter name." last /> : null}
+                {duplicate ? <ListNote text={t("Choose a different filter name.")} last /> : null}
                 <ListSection
-                  title={mode === "coordinators" ? "Projects · Coordinators" : "Projects"}
+                  title={mode === "coordinators" ? t("Projects · Coordinators") : t("Projects")}
                   footer={
                     selected.length && mode !== "coordinators"
-                      ? "This view also appears in the matching sidebar on your computer."
-                      : "Saves this selection on your paired devices."
+                      ? t("This view also appears in the matching sidebar on your computer.")
+                      : t("Saves this selection on your paired devices.")
                   }
                 >
                   <ListRow
-                    label="All projects"
+                    label={t("All projects")}
                     accessibilityLabel={
-                      selected.length === 0 ? "All projects, selected" : "All projects"
+                      selected.length === 0 ? t("All projects, selected") : t("All projects")
                     }
                     accessory={selected.length === 0 ? "check" : "none"}
                     disabled={pending}
@@ -441,7 +458,11 @@ export function ThreadViewsSheet(props: {
                     <ListRow
                       key={project.projectId}
                       label={formatScreenshotSafeLabel(project.name)}
-                      accessibilityLabel={`${formatScreenshotSafeLabel(project.name)}, ${selected.includes(project.projectId) ? "selected" : "not selected"}`}
+                      accessibilityLabel={
+                        selected.includes(project.projectId)
+                          ? t`${formatScreenshotSafeLabel(project.name)}, selected`
+                          : t`${formatScreenshotSafeLabel(project.name)}, not selected`
+                      }
                       testID={`mobile-thread-view-project-${project.projectId}`}
                       accessory={selected.includes(project.projectId) ? "check" : "none"}
                       disabled={pending}
@@ -469,18 +490,18 @@ export function ThreadViewsSheet(props: {
       }}
       title={
         profile
-          ? "Notification profile"
+          ? t("Notification profile")
           : collection
             ? collection === "new"
-              ? "New collection"
-              : "Edit collection"
+              ? t("New collection")
+              : t("Edit collection")
             : editing?.kind === "filter"
               ? editing.filter
-                ? "Edit project filter"
-                : "New project filter"
+                ? t("Edit project filter")
+                : t("New project filter")
               : editing
-                ? "Thread details"
-                : "Thread views"
+                ? t("Thread details")
+                : t("Thread views")
       }
       size="full"
       dismissible={!pending}

@@ -1,12 +1,13 @@
 import { MOBILE_COPY } from "../copy";
+import { spokenLocale, tSpan } from "../language/translate";
 
 /** When a message was sent or a reply finished, as short as its line has room for. */
 export function messageTime(at: string, now: Date): string {
   const time = new Date(at);
   if (Number.isNaN(time.getTime())) return "";
-  const clock = time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const clock = time.toLocaleTimeString(spokenLocale(), { hour: "2-digit", minute: "2-digit" });
   if (time.toDateString() === now.toDateString()) return clock;
-  const day = time.toLocaleDateString([], {
+  const day = time.toLocaleDateString(spokenLocale(), {
     day: "numeric",
     month: "short",
     ...(time.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
@@ -23,13 +24,13 @@ export function turnElapsed(since: string, now: Date): string {
   const started = Date.parse(since);
   if (Number.isNaN(started)) return "";
   const seconds = Math.max(0, Math.floor((now.getTime() - started) / 1_000));
-  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 60) return tSpan(`${seconds}s`);
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return tSpan(`${minutes}m`);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
+  if (hours < 24) return tSpan(minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`);
   const days = Math.floor(hours / 24);
-  return hours % 24 === 0 ? `${days}d` : `${days}d ${hours % 24}h`;
+  return tSpan(hours % 24 === 0 ? `${days}d` : `${days}d ${hours % 24}h`);
 }
 
 /** What the working pill says of a turn its provider stopped at a usage limit. */

@@ -19,6 +19,7 @@ import {
 } from "../security/BiometricGate";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { useTheme } from "../../design-system";
+import { t, tShared } from "../language/translate";
 
 export interface DeviceRevokePanelProps {
   readonly bridge: RemoteSessionBridge;
@@ -56,12 +57,12 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
         authenticator: props.authenticator,
         reason: "approve",
       });
-      assertBiometricConfirmed(biometric, "Rotate device key");
+      assertBiometricConfirmed(biometric, t("Rotate device key"));
       const result = await remoteRotateDeviceKey({ bridge: props.bridge });
       await props.onRotated?.(result);
       setMessage(
         result.warning ??
-          `Device key rotated to generation ${String(result.credentialGeneration)}. Reconnecting…`,
+          t`Device key rotated to generation ${String(result.credentialGeneration)}. Reconnecting…`,
       );
     } catch (cause) {
       setMessage(
@@ -69,7 +70,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
           ? cause.message
           : cause instanceof Error
             ? cause.message
-            : "Key rotation failed.",
+            : t("Key rotation failed."),
       );
     } finally {
       setBusy(false);
@@ -81,7 +82,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
     setMessage(undefined);
     try {
       await remoteSignOut({ bridge: props.bridge });
-      setMessage("Signed out of the current session. This device remains paired.");
+      setMessage(t("Signed out of the current session. This device remains paired."));
       await props.onSignedOut?.();
     } catch (cause) {
       setMessage(
@@ -89,7 +90,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
           ? cause.message
           : cause instanceof Error
             ? cause.message
-            : "Sign-out failed.",
+            : t("Sign-out failed."),
       );
     } finally {
       setBusy(false);
@@ -104,7 +105,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
         authenticator: props.authenticator,
         reason: "revoke",
       });
-      assertBiometricConfirmed(biometric, "Revoke");
+      assertBiometricConfirmed(biometric, t("Revoke"));
       if (props.transport !== undefined) {
         try {
           await clearMobilePushToken(props.transport);
@@ -115,8 +116,8 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
       const result = await remoteRevokeSelf({ bridge: props.bridge });
       setMessage(
         result.localCredentialRemoved
-          ? "This phone was revoked on the host. Re-pair to reconnect."
-          : (result.warning ?? "Host revoked this device. Local cleanup needs attention."),
+          ? t("This phone was revoked on the host. Re-pair to reconnect.")
+          : (result.warning ?? t("Host revoked this device. Local cleanup needs attention.")),
       );
       props.onRevoked?.();
     } catch (cause) {
@@ -125,7 +126,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
           ? cause.message
           : cause instanceof Error
             ? cause.message
-            : "Revoke failed.",
+            : t("Revoke failed."),
       );
     } finally {
       setBusy(false);
@@ -134,10 +135,14 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
 
   return (
     <View testID="mobile-device-revoke">
-      <ListSection footer="A new key replaces the one this phone signs in with. Signing out ends this session, and the phone can connect again.">
+      <ListSection
+        footer={t(
+          "A new key replaces the one this phone signs in with. Signing out ends this session, and the phone can connect again.",
+        )}
+      >
         {ownDevice === undefined ? null : (
           <ListRow
-            detail={`key gen ${String(ownDevice.credentialGeneration)} · ${String(ownDevice.deviceId).slice(0, 12)}`}
+            detail={t`key gen ${String(ownDevice.credentialGeneration)} · ${String(ownDevice.deviceId).slice(0, 12)}`}
             label={ownDevice.deviceLabel}
             testID="mobile-device-self-metadata"
           />
@@ -145,25 +150,27 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
         <ListRow
           accessory="none"
           disabled={busy}
-          label="Rotate device key"
+          label={t("Rotate device key")}
           onPress={() => void rotateKey()}
           testID="mobile-device-rotate-key"
         />
         <ListRow
           accessory="none"
           disabled={busy}
-          label="Sign out session"
+          label={t("Sign out session")}
           last={message === undefined}
           onPress={() => void signOut()}
           testID="mobile-device-sign-out"
         />
-        {message === undefined ? null : <ListNote last text={message} />}
+        {message === undefined ? null : <ListNote last text={tShared(message)} />}
       </ListSection>
-      <ListSection footer="The computer forgets this phone. To use it here again, pair it again.">
+      <ListSection
+        footer={t("The computer forgets this phone. To use it here again, pair it again.")}
+      >
         <ListRow
           accessory="none"
           disabled={busy}
-          label="Revoke with biometrics"
+          label={t("Revoke with biometrics")}
           labelTone={colors.danger}
           last
           onPress={() => void revoke()}

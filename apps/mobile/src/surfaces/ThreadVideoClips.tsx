@@ -20,6 +20,7 @@ import { usePolledResource } from "../runtime/usePolledResource";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { cacheVideoClip } from "./videoClipCache";
 import { saveVideoClip } from "./videoClipSave";
+import { t } from "../language/translate";
 
 export function ThreadVideoClips(props: {
   readonly hostId: string;
@@ -42,7 +43,7 @@ export function ThreadVideoClips(props: {
         async authenticatedFetch(request) {
           const current = activeTransport.current;
           if (current === undefined) {
-            throw new RemoteConnectionError("unavailable", "The host is reconnecting.");
+            throw new RemoteConnectionError("unavailable", t("The host is reconnecting."));
           }
           return current.authenticatedFetch(request);
         },
@@ -81,25 +82,25 @@ export function ThreadVideoClips(props: {
   return (
     <View style={styles.clips}>
       <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>
-        Video clips
+        {t("Video clips")}
       </Text>
       {clips.map(({ id, clip }, index) => {
         const open = openClip === id;
-        const label = clips.length === 1 ? "video" : `video ${index + 1}`;
+        const label = clips.length === 1 ? t("video") : t`video ${index + 1}`;
         return (
           <View key={String(clip.clipId)} style={styles.clip}>
             <Pressable
-              accessibilityLabel={`${open ? "Close" : "Open"} ${label}`}
+              accessibilityLabel={`${open ? t("Close") : t("Open")} ${label}`}
               accessibilityRole="button"
               accessibilityState={{ expanded: open }}
               onPress={() => setOpenClip(open ? undefined : id)}
               style={styles.action}
             >
               <Text style={{ color: colors.accent }}>
-                {open ? "Close" : "Watch"} {label}
+                {open ? t("Close") : t("Watch")} {label}
               </Text>
               <Text style={{ color: colors.textPrimary }}>
-                {clip.durationSeconds} s · {clip.resolution}
+                {t`${clip.durationSeconds} s · ${clip.resolution}`}
               </Text>
             </Pressable>
             {open ? <CachedClip client={client} jobId={id} size={clip.size} /> : null}
@@ -147,7 +148,7 @@ function CachedClip(props: {
   if (state === undefined)
     return (
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-        Preparing video…
+        {t("Preparing video…")}
       </Text>
     );
   if ("file" in state) return <ClipPlayer file={state.file} signal={state.signal} />;
@@ -155,7 +156,7 @@ function CachedClip(props: {
   return (
     <View style={styles.clip}>
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-        Could not open the video.
+        {t("Could not open the video.")}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -165,7 +166,7 @@ function CachedClip(props: {
         }}
         style={styles.action}
       >
-        <Text style={{ color: colors.accent }}>Try again</Text>
+        <Text style={{ color: colors.accent }}>{t("Try again")}</Text>
       </Pressable>
     </View>
   );
@@ -203,26 +204,26 @@ function ClipPlayer({ file, signal }: { readonly file: File; readonly signal: Ab
     <View style={styles.clip}>
       {status === "error" ? (
         <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-          This video could not be played.
+          {t("This video could not be played.")}
         </Text>
       ) : (
         <VideoView nativeControls player={player} style={styles.player} />
       )}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Save video"
+        accessibilityLabel={t("Save video")}
         accessibilityState={{ disabled: saveStatus === "saving", busy: saveStatus === "saving" }}
         disabled={saveStatus === "saving"}
         onPress={() => void saveVideo()}
         style={styles.action}
       >
         <Text style={{ color: colors.accent }}>
-          {saveStatus === "saving" ? "Saving video…" : "Save video"}
+          {saveStatus === "saving" ? t("Saving video…") : t("Save video")}
         </Text>
       </Pressable>
       {saveStatus === "saved" || saveStatus === "failed" ? (
         <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-          {saveStatus === "saved" ? "Video saved." : "Could not save the video."}
+          {saveStatus === "saved" ? t("Video saved.") : t("Could not save the video.")}
         </Text>
       ) : null}
     </View>

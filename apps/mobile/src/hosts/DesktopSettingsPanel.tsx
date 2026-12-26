@@ -20,6 +20,7 @@ import { useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text, TextInput } from "../ui/Text";
+import { t, tShared, tSpan } from "../language/translate";
 
 type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
 
@@ -62,9 +63,9 @@ const MINUTE_FIELDS: ReadonlyArray<{
   readonly label: string;
   readonly presets: ReadonlyArray<number>;
 }> = [
-  { key: "leaseMinutes", label: "Lasts", presets: [15, 30, 60, 120] },
-  { key: "maximumLeaseMinutes", label: "Longest", presets: [30, 60, 120, 240] },
-  { key: "idleMinutes", label: "Idle", presets: [5, 15, 30, 60] },
+  { key: "leaseMinutes", label: t("Lasts"), presets: [15, 30, 60, 120] },
+  { key: "maximumLeaseMinutes", label: t("Longest"), presets: [30, 60, 120, 240] },
+  { key: "idleMinutes", label: t("Idle"), presets: [5, 15, 30, 60] },
 ];
 
 function formatDollars(cents: number): string {
@@ -85,8 +86,8 @@ function parseHourlyCents(typed: string): number | undefined {
 }
 
 function minuteLabel(minutes: number): string {
-  if (minutes % 60 === 0) return minutes === 60 ? "1h" : `${minutes / 60}h`;
-  return `${minutes}m`;
+  if (minutes % 60 === 0) return tSpan(`${minutes / 60}h`);
+  return tSpan(`${minutes}m`);
 }
 
 function screenKey(screen: DesktopRecipe["screen"]): string {
@@ -402,13 +403,13 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
             setMachinesError(undefined);
           } else {
             setMachines(undefined);
-            setMachinesError("Couldn't list your computers for this provider.");
+            setMachinesError(t("Couldn't list your computers for this provider."));
           }
         },
         () => {
           if (!controller.signal.aborted) {
             setMachines(undefined);
-            setMachinesError("Couldn't list your computers for this provider.");
+            setMachinesError(t("Couldn't list your computers for this provider."));
           }
         },
       );
@@ -476,14 +477,14 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
   const capUnchanged = typedCapCents === summary?.monthlyCapUsdCents;
   const spendStatusText =
     spend.status === "loading"
-      ? "Checking this month's spending…"
+      ? t("Checking this month's spending…")
       : spend.status === "local-only"
-        ? "Set on the computer Octant runs on."
+        ? t("Set on the computer Octant runs on.")
         : spend.status === "failed"
-          ? "Couldn't read desktop spending from this computer."
+          ? t("Couldn't read desktop spending from this computer.")
           : summary?.monthlyCapUsdCents === undefined
-            ? `Off. ${formatDollars(summary?.spentUsdCents ?? 0)} counted this month.`
-            : `${formatDollars(summary.spentUsdCents)} of ${formatDollars(summary.monthlyCapUsdCents)} counted this month (UTC).`;
+            ? t`Off. ${formatDollars(summary?.spentUsdCents ?? 0)} counted this month.`
+            : t`${formatDollars(summary.spentUsdCents)} of ${formatDollars(summary.monthlyCapUsdCents)} counted this month (UTC).`;
 
   const saveSpendCap = async (monthlyCapUsdCents: number | undefined): Promise<void> => {
     setSpendBusy(true);
@@ -496,7 +497,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
       );
       applySpendAnswer(answer);
     } catch {
-      setSpendError("This computer didn't take the cap. Try again.");
+      setSpendError(t("This computer didn't take the cap. Try again."));
     } finally {
       setSpendBusy(false);
     }
@@ -556,18 +557,20 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
         result.kind !==
         (isWork ? "work-project-desktop-recipe-changed" : "code-project-desktop-recipe-changed")
       ) {
-        setRecipeError("This computer didn't save the recipe.");
+        setRecipeError(t("This computer didn't save the recipe."));
         return;
       }
       setKeyInput("");
       setRemoveKey(false);
-      setRecipeNotice(nextRecipe === null ? "Desktop recipe removed." : "Desktop recipe saved.");
+      setRecipeNotice(
+        nextRecipe === null ? t("Desktop recipe removed.") : t("Desktop recipe saved."),
+      );
       await loadAll();
     } catch (error) {
       setRecipeError(
         error instanceof Error && error.message !== ""
           ? error.message
-          : "This computer didn't save the recipe.",
+          : t("This computer didn't save the recipe."),
       );
     } finally {
       setRecipeBusy(false);
@@ -580,16 +583,17 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
   return (
     <View style={styles.panel} testID="mobile-desktop-settings">
       <View style={styles.card} testID="mobile-desktop-spend-cap">
-        <Text style={styles.cardTitle}>Desktops that bill you</Text>
+        <Text style={styles.cardTitle}>{t("Desktops that bill you")}</Text>
         <Text style={styles.help}>
-          No billed desktop starts until you set a monthly cap. Lowering it blocks the next billed
-          start; running desktops keep running.
+          {t(
+            "No billed desktop starts until you set a monthly cap. Lowering it blocks the next billed start; running desktops keep running.",
+          )}
         </Text>
         <Text style={styles.help} testID="mobile-desktop-spend-status">
           {spendStatusText}
         </Text>
         <TextInput
-          accessibilityLabel="Monthly cap in US dollars"
+          accessibilityLabel={t("Monthly cap in US dollars")}
           editable={!spendBusy && summary !== undefined}
           keyboardType="decimal-pad"
           onChangeText={setCapInput}
@@ -600,12 +604,12 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
           value={capInput}
         />
         {capInvalid ? (
-          <Text style={styles.error}>Enter the cap in dollars, such as 50.</Text>
+          <Text style={styles.error}>{t("Enter the cap in dollars, such as 50.")}</Text>
         ) : null}
-        {spendError === undefined ? null : <Text style={styles.error}>{spendError}</Text>}
+        {spendError === undefined ? null : <Text style={styles.error}>{tShared(spendError)}</Text>}
         <View style={styles.row}>
           <Pressable
-            accessibilityLabel="Set monthly cap"
+            accessibilityLabel={t("Set monthly cap")}
             accessibilityRole="button"
             accessibilityState={{
               disabled:
@@ -624,11 +628,11 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
             ]}
             testID="mobile-desktop-spend-cap-save"
           >
-            <Text style={styles.primaryLabel}>Set cap</Text>
+            <Text style={styles.primaryLabel}>{t("Set cap")}</Text>
           </Pressable>
           {summary?.monthlyCapUsdCents === undefined ? null : (
             <Pressable
-              accessibilityLabel="Turn off billed desktops"
+              accessibilityLabel={t("Turn off billed desktops")}
               accessibilityRole="button"
               accessibilityState={{ disabled: spendBusy }}
               disabled={spendBusy}
@@ -636,18 +640,18 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
               style={[styles.button, spendBusy ? styles.disabled : null]}
               testID="mobile-desktop-spend-cap-clear"
             >
-              <Text style={styles.buttonLabel}>Turn off</Text>
+              <Text style={styles.buttonLabel}>{t("Turn off")}</Text>
             </Pressable>
           )}
         </View>
       </View>
 
       <View style={styles.card} testID="mobile-desktop-recipes">
-        <Text style={styles.cardTitle}>Project desktop recipes</Text>
+        <Text style={styles.cardTitle}>{t("Project desktop recipes")}</Text>
         {!recipesLoaded ? (
-          <Text style={styles.help}>Loading Projects…</Text>
+          <Text style={styles.help}>{t("Loading Projects…")}</Text>
         ) : activeProject === undefined ? (
-          <Text style={styles.help}>No Code or Work Projects on this computer yet.</Text>
+          <Text style={styles.help}>{t("No Code or Work Projects on this computer yet.")}</Text>
         ) : (
           <>
             {projects.length > 1 ? (
@@ -675,10 +679,12 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
             )}
 
             {providers.length === 0 ? (
-              <Text style={styles.help}>No desktop providers are available on this computer.</Text>
+              <Text style={styles.help}>
+                {t("No desktop providers are available on this computer.")}
+              </Text>
             ) : (
               <>
-                <Text style={styles.fieldLabel}>Provider</Text>
+                <Text style={styles.fieldLabel}>{t("Provider")}</Text>
                 <View style={styles.row}>
                   {providers.map((entry) => {
                     const id = String(entry.providerId);
@@ -705,7 +711,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                         <Text style={styles.chipLabel}>
                           {entry.needsSetup === undefined
                             ? entry.displayName
-                            : `${entry.displayName} (setup needed)`}
+                            : t`${entry.displayName} (setup needed)`}
                         </Text>
                       </Pressable>
                     );
@@ -714,7 +720,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
 
                 {provider?.placements !== undefined && provider.placements.length > 0 ? (
                   <>
-                    <Text style={styles.fieldLabel}>Runs on</Text>
+                    <Text style={styles.fieldLabel}>{t("Runs on")}</Text>
                     <View style={styles.row}>
                       {provider.placements.map((entry) => {
                         const id = String(entry.placementId);
@@ -745,9 +751,9 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
 
                 {placement?.choosesMachine === true ? (
                   <>
-                    <Text style={styles.fieldLabel}>Computer</Text>
+                    <Text style={styles.fieldLabel}>{t("Computer")}</Text>
                     {machinesError === undefined ? null : (
-                      <Text style={styles.error}>{machinesError}</Text>
+                      <Text style={styles.error}>{tShared(machinesError)}</Text>
                     )}
                     <View style={styles.row}>
                       {(machines ?? []).map((machine) => {
@@ -776,7 +782,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                             <Text style={styles.chipLabel}>
                               {machine.online
                                 ? formatScreenshotSafeLabel(machine.displayName)
-                                : `${formatScreenshotSafeLabel(machine.displayName)} (offline)`}
+                                : t`${formatScreenshotSafeLabel(machine.displayName)} (offline)`}
                             </Text>
                           </Pressable>
                         );
@@ -785,7 +791,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                   </>
                 ) : null}
 
-                <Text style={styles.fieldLabel}>Screen</Text>
+                <Text style={styles.fieldLabel}>{t("Screen")}</Text>
                 <View style={styles.row}>
                   {screenOptions.map((size) => {
                     const chosen = draft.screen === size;
@@ -806,7 +812,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
 
                 {allowNetwork || draft.network === "allow" ? (
                   <>
-                    <Text style={styles.fieldLabel}>Network</Text>
+                    <Text style={styles.fieldLabel}>{t("Network")}</Text>
                     <View style={styles.row}>
                       {(["none", "allow"] as const).map((posture) => {
                         const chosen = draft.network === posture;
@@ -828,7 +834,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                             testID={`mobile-desktop-network-${posture}`}
                           >
                             <Text style={styles.chipLabel}>
-                              {posture === "none" ? "None (offline)" : "Allowed"}
+                              {posture === "none" ? t("None (offline)") : t("Allowed")}
                             </Text>
                           </Pressable>
                         );
@@ -836,8 +842,9 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                     </View>
                     {networkIncompatible ? (
                       <Text style={styles.error} testID="mobile-desktop-network-error">
-                        This provider does not allow outbound network. Choose None (offline) before
-                        saving.
+                        {t(
+                          "This provider does not allow outbound network. Choose None (offline) before saving.",
+                        )}
                       </Text>
                     ) : null}
                   </>
@@ -876,15 +883,15 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
 
                 {!limitsValid ? (
                   <Text style={styles.error}>
-                    Longest time must be at least as long as Lasts and Idle.
+                    {t("Longest time must be at least as long as Lasts and Idle.")}
                   </Text>
                 ) : null}
 
                 {billed ? (
                   <>
-                    <Text style={styles.fieldLabel}>Cost per hour (US dollars)</Text>
+                    <Text style={styles.fieldLabel}>{t("Cost per hour (US dollars)")}</Text>
                     <TextInput
-                      accessibilityLabel="Cost per hour in US dollars"
+                      accessibilityLabel={t("Cost per hour in US dollars")}
                       keyboardType="decimal-pad"
                       onChangeText={(hourlyCost) =>
                         setDraft((current) => ({ ...current, hourlyCost }))
@@ -897,7 +904,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                     />
                     {costInvalid ? (
                       <Text style={styles.error}>
-                        Enter a cost per hour in dollars, such as 0.40.
+                        {t("Enter a cost per hour in dollars, such as 0.40.")}
                       </Text>
                     ) : null}
                   </>
@@ -906,10 +913,12 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                 {providerTakesKey(provider) ? (
                   <>
                     <Text style={styles.fieldLabel}>
-                      Provider key{recipeKey?.key === "saved" ? " (saved on computer)" : ""}
+                      {recipeKey?.key === "saved"
+                        ? t`Provider key (saved on computer)`
+                        : t`Provider key`}
                     </Text>
                     <TextInput
-                      accessibilityLabel="Desktop provider API key"
+                      accessibilityLabel={t("Desktop provider API key")}
                       autoCapitalize="none"
                       autoCorrect={false}
                       onChangeText={(value) => {
@@ -918,8 +927,8 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                       }}
                       placeholder={
                         recipeKey?.key === "saved"
-                          ? "Enter a new key to replace it"
-                          : "Enter API key"
+                          ? t("Enter a new key to replace it")
+                          : t("Enter API key")
                       }
                       placeholderTextColor={colors.textSecondary}
                       secureTextEntry
@@ -939,7 +948,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                         testID="mobile-desktop-recipe-key-remove"
                       >
                         <Text style={styles.chipLabel}>
-                          {removeKey ? "Key will be removed on save" : "Remove saved key"}
+                          {removeKey ? t("Key will be removed on save") : t("Remove saved key")}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -948,19 +957,19 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
 
                 {recipeError === undefined ? null : (
                   <Text style={styles.error} testID="mobile-desktop-recipe-error">
-                    {recipeError}
+                    {tShared(recipeError)}
                   </Text>
                 )}
                 {recipeNotice === undefined ? null : (
                   <Text style={styles.help} testID="mobile-desktop-recipe-notice">
-                    {recipeNotice}
+                    {tShared(recipeNotice)}
                   </Text>
                 )}
 
                 <View style={styles.row}>
                   <Pressable
                     accessibilityLabel={
-                      activeProject.desktopRecipe === undefined ? "Set recipe" : "Save recipe"
+                      activeProject.desktopRecipe === undefined ? t("Set recipe") : t("Save recipe")
                     }
                     accessibilityRole="button"
                     accessibilityState={{ disabled: !canSaveRecipe }}
@@ -976,12 +985,14 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                     testID="mobile-desktop-recipe-save"
                   >
                     <Text style={styles.primaryLabel}>
-                      {activeProject.desktopRecipe === undefined ? "Set recipe" : "Save recipe"}
+                      {activeProject.desktopRecipe === undefined
+                        ? t("Set recipe")
+                        : t("Save recipe")}
                     </Text>
                   </Pressable>
                   {activeProject.desktopRecipe === undefined ? null : (
                     <Pressable
-                      accessibilityLabel="Remove recipe"
+                      accessibilityLabel={t("Remove recipe")}
                       accessibilityRole="button"
                       accessibilityState={{ disabled: recipeBusy }}
                       disabled={recipeBusy}
@@ -989,7 +1000,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
                       style={[styles.button, recipeBusy ? styles.disabled : null]}
                       testID="mobile-desktop-recipe-remove"
                     >
-                      <Text style={styles.buttonLabel}>Remove recipe</Text>
+                      <Text style={styles.buttonLabel}>{t("Remove recipe")}</Text>
                     </Pressable>
                   )}
                 </View>

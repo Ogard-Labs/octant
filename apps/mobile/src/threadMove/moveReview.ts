@@ -1,6 +1,7 @@
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { MOVE_COPY } from "./moveCopy";
 import type { MovePreview } from "./moveState";
+import { t } from "../language/translate";
 
 export interface MoveReviewItem {
   readonly label: string;
@@ -25,9 +26,9 @@ export interface MoveReview {
 
 /** A size in English figures whatever the locale, as every Octant size reads. */
 function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024) return t`${bytes} B`;
+  if (bytes < 1024 * 1024) return t`${(bytes / 1024).toFixed(0)} KB`;
+  return t`${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   type BoundCollection,
   type ThreadCollection,
 } from "./threadCollections";
+import { t } from "../language/translate";
 
 let file: ReturnType<typeof createSealedText> | undefined;
 function collectionFile() {
@@ -66,12 +67,12 @@ export function useThreadCollections() {
   }, [ready, saved, collections, live]);
 
   async function saveCollections(next: ReadonlyArray<ThreadCollection>) {
-    if (!ready || !saved) throw new Error("Waiting for the list of computers.");
+    if (!ready || !saved) throw new Error(t("Waiting for the list of computers."));
     const bound = next.map((c) => ({
       ...c,
       members: c.members.map(({ hostId, filterId }) => {
         const host = pairings.find((h) => h.hostId === hostId);
-        if (!host) throw new Error("Computer unavailable");
+        if (!host) throw new Error(t("Computer unavailable"));
         return { hostId, filterId, keyId: host.keyId, hostKeyFingerprint: host.hostKeyFingerprint };
       }),
     }));

@@ -5,6 +5,7 @@ import type {
 } from "@octant/contracts/access-activity";
 import { DEVICE_ACCESS_LEVEL_LABELS } from "@octant/contracts/remote-access";
 import { accessLevelName } from "@octant/domain/access-level-names";
+import { t, tShared } from "../language/translate";
 
 /**
  * The words the phone uses for access activity and change notices
@@ -16,21 +17,21 @@ const REMOVAL_WORDS: Readonly<
   Record<Extract<AccessActivityEntry, { kind: "removed" }>["reason"], string>
 > = {
   revoked: "removed",
-  "signed-out": "signed out with every other device",
-  "self-revoked": "removed itself",
-  expired: "pairing expired",
-  "host-key-recovered": "removed when this computer's key was recovered",
-  "pairing-abandoned": "removed automatically: pairing never finished",
+  "signed-out": t("signed out with every other device"),
+  "self-revoked": t("removed itself"),
+  expired: t("pairing expired"),
+  "host-key-recovered": t("removed when this computer's key was recovered"),
+  "pairing-abandoned": t("removed automatically: pairing never finished"),
 };
 
-export const ACCESS_ACTIVITY_EMPTY = "No devices added, removed or re-levelled yet";
+export const ACCESS_ACTIVITY_EMPTY = t("No devices added, removed or re-levelled yet");
 
 export function describeAccessEntry(entry: AccessActivityEntry): string {
   switch (entry.kind) {
     case "added":
-      return `${entry.deviceLabel} added at ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
+      return t`${entry.deviceLabel} added at ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
     case "relevelled":
-      return `${entry.deviceLabel} changed from ${DEVICE_ACCESS_LEVEL_LABELS[entry.previousLevel]} to ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
+      return t`${entry.deviceLabel} changed from ${DEVICE_ACCESS_LEVEL_LABELS[entry.previousLevel]} to ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
     case "removed":
       return `${entry.deviceLabel} ${REMOVAL_WORDS[entry.reason]}`;
   }
@@ -40,29 +41,30 @@ export function describeAccessEntry(entry: AccessActivityEntry): string {
 export function accessActorPhrase(actor: AccessChangeActor): string {
   switch (actor.kind) {
     case "local-person":
-      return "By you on this computer";
+      return t("By you on this computer");
     case "host":
-      return "By this computer";
+      return t("By this computer");
     case "owner-device":
-      return "By an owner device";
+      return t("By an owner device");
     case "device":
-      return `By ${actor.label}`;
+      return t`By ${actor.label}`;
     case "agent":
-      return `By the agent ${actor.name}`;
+      return t`By the agent ${actor.name}`;
   }
 }
 
 /** One line naming who changed what. */
 export function describeChangeNotice(notice: ChangeNotice): string {
-  const who = notice.actor.kind === "agent" ? `The agent ${notice.actor.name}` : notice.actor.label;
+  const who =
+    notice.actor.kind === "agent" ? t`The agent ${notice.actor.name}` : notice.actor.label;
   if (notice.kind === "thread-level-raised") {
-    const thread = notice.threadTitle === undefined ? "a thread" : `“${notice.threadTitle}”`;
-    return `${who} raised ${thread} from ${accessLevelName(notice.from)} to ${accessLevelName(notice.to)}`;
+    const thread = notice.threadTitle === undefined ? t("a thread") : `“${notice.threadTitle}”`;
+    return t`${who} raised ${thread} from ${tShared(accessLevelName(notice.from))} to ${tShared(accessLevelName(notice.to))}`;
   }
-  const provider = notice.providerName ?? "a provider";
+  const provider = notice.providerName ?? t("a provider");
   return notice.kind === "provider-key-added"
-    ? `${who} added a key for ${provider}`
-    : `${who} replaced the key for ${provider}`;
+    ? t`${who} added a key for ${provider}`
+    : t`${who} replaced the key for ${provider}`;
 }
 
 /** The actions a notice offers, which are the ones the host takes for it. */
@@ -84,19 +86,21 @@ export function changeNoticeActions(notice: ChangeNotice): ChangeNoticeActions {
   // Undo could remove the wrong one, so the web refuses it and so does the phone.
   const noUndoReason =
     notice.kind === "provider-key-replaced"
-      ? "No Undo: the earlier key is not kept."
+      ? t("No Undo: the earlier key is not kept.")
       : notice.kind === "provider-key-added" && notice.keyId === undefined
-        ? "No Undo: this provider's keys changed again since, so it could remove the wrong key. Check its keys in Settings."
+        ? t(
+            "No Undo: this provider's keys changed again since, so it could remove the wrong key. Check its keys in Settings.",
+          )
         : undefined;
   return {
     undo: noUndoReason === undefined,
     ...(noUndoReason === undefined ? {} : { noUndoReason }),
-    revokeLabel: agent ? `End ${name}'s access` : `Revoke ${name}`,
-    revokeTitle: agent ? `End ${name}'s access?` : `Revoke ${name}?`,
+    revokeLabel: agent ? t`End ${name}'s access` : t`Revoke ${name}`,
+    revokeTitle: agent ? t`End ${name}'s access?` : t`Revoke ${name}?`,
     revokeConsequence: agent
-      ? "The agent's access to this computer ends now."
-      : "The device loses access to this computer and must pair again to return.",
-    revokeConfirmLabel: agent ? "End access" : "Revoke device",
+      ? t("The agent's access to this computer ends now.")
+      : t("The device loses access to this computer and must pair again to return."),
+    revokeConfirmLabel: agent ? t("End access") : t("Revoke device"),
   };
 }
 
@@ -109,8 +113,8 @@ export function relativeTimeLabel(at: string, now: number = Date.now()): string 
   const then = Date.parse(at);
   if (Number.isNaN(then)) return at;
   const elapsed = Math.max(0, now - then);
-  if (elapsed < MINUTE_MS) return "just now";
-  if (elapsed < HOUR_MS) return `${Math.floor(elapsed / MINUTE_MS)} min ago`;
-  if (elapsed < DAY_MS) return `${Math.floor(elapsed / HOUR_MS)} h ago`;
-  return `${Math.floor(elapsed / DAY_MS)} d ago`;
+  if (elapsed < MINUTE_MS) return t("just now");
+  if (elapsed < HOUR_MS) return t`${Math.floor(elapsed / MINUTE_MS)} min ago`;
+  if (elapsed < DAY_MS) return t`${Math.floor(elapsed / HOUR_MS)} h ago`;
+  return t`${Math.floor(elapsed / DAY_MS)} d ago`;
 }

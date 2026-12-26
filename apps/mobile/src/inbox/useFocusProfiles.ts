@@ -9,6 +9,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { mobileThreadShelf } from "./threadArrangement";
 import { collectionRows, type ThreadCollection } from "./threadCollections";
+import { t } from "../language/translate";
 
 const KEY = "octant.mobile.focus.v1";
 const preferences = Schema.Struct({
@@ -60,7 +61,7 @@ export function useFocusProfiles(
         const next = text ? Schema.decodeUnknownSync(profiles)(JSON.parse(text)) : defaults;
         if (current) setSaved(next);
       } catch {
-        if (current) setError("Couldn’t read focus profiles on this phone.");
+        if (current) setError(t("Couldn’t read focus profiles on this phone."));
       }
     }
     void load();
@@ -76,7 +77,7 @@ export function useFocusProfiles(
       await storage?.setItem(KEY, JSON.stringify(next));
       setSaved(next);
     } catch {
-      setError("Couldn’t save this focus. Your previous choices still apply.");
+      setError(t("Couldn’t save this focus. Your previous choices still apply."));
     } finally {
       setSaving(false);
     }

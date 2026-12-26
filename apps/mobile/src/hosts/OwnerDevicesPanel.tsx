@@ -18,6 +18,7 @@ import {
   space as mobileSpacing,
   typography as mobileTypography,
 } from "../../design-system/tokens";
+import { t, tShared } from "../language/translate";
 
 export interface OwnerDevicesPanelProps {
   /** Every computer on the hub this phone is an owner device of, the hub's own computer included. */
@@ -44,7 +45,7 @@ export function OwnerDevicesPanel(props: OwnerDevicesPanelProps) {
 
   useEffect(() => {
     void load().catch(() =>
-      setNotice({ tone: "problem", message: "Couldn't read the owner devices. Try again." }),
+      setNotice({ tone: "problem", message: t("Couldn't read the owner devices. Try again.") }),
     );
   }, [load]);
 
@@ -63,7 +64,7 @@ export function OwnerDevicesPanel(props: OwnerDevicesPanelProps) {
       );
       await load();
     } catch {
-      setNotice({ tone: "problem", message: "Nothing changed. Try again." });
+      setNotice({ tone: "problem", message: t("Nothing changed. Try again.") });
     } finally {
       setBusy(false);
     }
@@ -103,11 +104,11 @@ export function OwnerDevicesPanel(props: OwnerDevicesPanelProps) {
 
   return (
     <View style={styles.panel} testID="mobile-owner-devices">
-      <Text style={styles.title}>Owner devices</Text>
+      <Text style={styles.title}>{t("Owner devices")}</Text>
       <Text style={styles.help}>
-        An owner device acts as you on a computer that lists it. Turn on Require an unlock to make
-        that computer ask the device for Face ID, Touch ID or a passcode before each action. Every
-        change asks for your unlock first.
+        {t(
+          "An owner device acts as you on a computer that lists it. Turn on Require an unlock to make that computer ask the device for Face ID, Touch ID or a passcode before each action. Every change asks for your unlock first.",
+        )}
       </Text>
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
       {notice === undefined ? null : (
@@ -115,41 +116,41 @@ export function OwnerDevicesPanel(props: OwnerDevicesPanelProps) {
           accessibilityLiveRegion="polite"
           style={notice.tone === "problem" ? styles.problem : styles.body}
         >
-          {notice.message}
+          {tShared(notice.message)}
         </Text>
       )}
       {reading?.unanswered.length ? (
-        <Text style={styles.help}>No answer from {reading.unanswered.join(", ")}.</Text>
+        <Text style={styles.help}>{t`No answer from ${reading.unanswered.join(", ")}.`}</Text>
       ) : null}
       {reading?.refused.map((refusal) => (
         <Text key={refusal.name} style={styles.help}>
-          {refusal.name}: {refusal.message}
+          {refusal.name}: {tShared(refusal.message)}
         </Text>
       ))}
       {reading?.computers.map((computer) => (
         <View key={computer.memberId} style={styles.box} testID="mobile-owner-devices-computer">
           <Text style={styles.boxTitle}>{computer.name}</Text>
           {computer.owners.length === 0 ? (
-            <Text style={styles.help}>No device is an owner of this computer yet.</Text>
+            <Text style={styles.help}>{t("No device is an owner of this computer yet.")}</Text>
           ) : null}
           {computer.owners.map((owner) => (
             <View key={owner.memberId} style={styles.row}>
               <View style={styles.rowText}>
                 <Text style={styles.body}>
                   {owner.memberId === props.selfMemberId
-                    ? `${owner.name} (this phone)`
+                    ? t`${owner.name} (this phone)`
                     : owner.name}
                 </Text>
                 <Text style={styles.help}>
                   {owner.requiresUnlock
-                    ? "Unlocks for each action here."
+                    ? t("Unlocks for each action here.")
                     : owner.windowActsAsPerson
-                      ? "Acts as you here, with no unlock. So does its desktop window."
-                      : "Acts as you here, with no unlock."}
+                      ? t("Acts as you here, with no unlock. So does its desktop window.")
+                      : t("Acts as you here, with no unlock.")}
                 </Text>
               </View>
               <ThemeSwitch
-                accessibilityLabel={`Require an unlock on ${owner.name} for ${computer.name}`}
+                accessibilityLabel={t`Require an unlock on ${owner.name} for ${computer.name}`}
                 disabled={busy}
                 onValueChange={(required) => void change(computer.memberId, owner, required)}
                 value={owner.requiresUnlock}

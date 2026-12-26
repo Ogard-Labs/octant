@@ -9,6 +9,7 @@ import { Text } from "../ui/Text";
 import { CustomSnoozeSheet } from "./CustomSnoozeTime";
 import type { SelectionAction } from "./threadRowActions";
 import type { ThreadSelection } from "./useThreadSelection";
+import { t } from "../language/translate";
 
 function Actions({ selection }: { readonly selection: ThreadSelection }) {
   const [askingTime, setAskingTime] = useState(false);
@@ -52,7 +53,7 @@ function Actions({ selection }: { readonly selection: ThreadSelection }) {
         <ActionMenu
           icon="time-outline"
           items={times.map(item)}
-          label="Snooze"
+          label={t("Snooze")}
           testID="mobile-selection-snooze"
         />
       )}
@@ -101,7 +102,7 @@ export function ThreadSelectionHeader(props: {
     >
       {android ? (
         <ToolbarButton
-          accessibilityLabel="Close selection"
+          accessibilityLabel={t("Close selection")}
           icon="close"
           onPress={selection.end}
           testID="mobile-selection-done"
@@ -135,7 +136,9 @@ export function ThreadSelectionHeader(props: {
           style={styles.button}
           testID="mobile-selection-done"
         >
-          <Text style={{ color: colors.accent, ...typography.body, fontWeight: "600" }}>Done</Text>
+          <Text style={{ color: colors.accent, ...typography.body, fontWeight: "600" }}>
+            {t("Done")}
+          </Text>
         </Pressable>
       )}
     </View>

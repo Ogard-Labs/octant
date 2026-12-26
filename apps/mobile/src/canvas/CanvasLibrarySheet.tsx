@@ -31,6 +31,7 @@ import { SegmentedControl } from "../ui/SegmentedControl";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { CanvasDetailView } from "./CanvasDetailView";
+import { t, tShared } from "../language/translate";
 
 export interface CanvasLibrarySheetProps {
   readonly visible: boolean;
@@ -105,7 +106,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
 
   const handleCreateCanvas = async () => {
     if (threadScope === undefined || creatableWorkspace === undefined || createBusy) return;
-    const title = createTitle.trim() || "Untitled canvas";
+    const title = createTitle.trim() || t("Untitled canvas");
     const prompt = createPrompt.trim();
     setCreateBusy(true);
     setCreateNotice(undefined);
@@ -142,7 +143,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         setCreateNotice(result.message);
       }
     } catch {
-      setCreateNotice("Could not create Canvas on this computer.");
+      setCreateNotice(t("Could not create Canvas on this computer."));
     } finally {
       setCreateBusy(false);
     }
@@ -164,7 +165,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         setCreateNotice(result.message);
       }
     } catch {
-      setCreateNotice("Could not copy Claude artifact into a Canvas.");
+      setCreateNotice(t("Could not copy Claude artifact into a Canvas."));
     } finally {
       setCopyingClaudeId(undefined);
     }
@@ -201,7 +202,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           setLibraryTags(listing.tags ?? []);
         }
       } catch {
-        if (active) setError("Could not load Canvases from this computer.");
+        if (active) setError(t("Could not load Canvases from this computer."));
       } finally {
         if (active) setLoading(false);
       }
@@ -287,10 +288,10 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                     testID="mobile-canvas-create-form"
                   >
                     <TextInput
-                      accessibilityLabel="Canvas title"
+                      accessibilityLabel={t("Canvas title")}
                       editable={!createBusy}
                       onChangeText={setCreateTitle}
-                      placeholder="Canvas title"
+                      placeholder={t("Canvas title")}
                       placeholderTextColor={colors.textTertiary}
                       style={[
                         styles.input,
@@ -300,11 +301,11 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       value={createTitle}
                     />
                     <TextInput
-                      accessibilityLabel="Optional prompt"
+                      accessibilityLabel={t("Optional prompt")}
                       editable={!createBusy}
                       multiline
                       onChangeText={setCreatePrompt}
-                      placeholder="Optional prompt (leave empty for blank Canvas)"
+                      placeholder={t("Optional prompt (leave empty for blank Canvas)")}
                       placeholderTextColor={colors.textTertiary}
                       style={[
                         styles.input,
@@ -316,14 +317,14 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                     <View style={styles.createActions}>
                       <ToolButton
                         disabled={createBusy}
-                        label={createBusy ? "Creating…" : "Create Canvas"}
+                        label={createBusy ? t("Creating…") : t("Create Canvas")}
                         onPress={() => void handleCreateCanvas()}
                         primary
                         testID="mobile-canvas-create-submit"
                       />
                       <ToolButton
                         disabled={createBusy}
-                        label="Cancel"
+                        label={t("Cancel")}
                         onPress={() => setCreatingOpen(false)}
                         testID="mobile-canvas-create-cancel"
                       />
@@ -332,7 +333,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                 ) : (
                   <View style={styles.createActions}>
                     <ToolButton
-                      label="New Canvas"
+                      label={t("New Canvas")}
                       onPress={() => {
                         setCreateNotice(undefined);
                         setCreatingOpen(true);
@@ -349,7 +350,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                   style={[styles.notice, { color: colors.textSecondary }]}
                   testID="mobile-canvas-create-notice"
                 >
-                  {createNotice}
+                  {tShared(createNotice)}
                 </Text>
               </View>
             )}
@@ -373,7 +374,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       { color: activeTag === undefined ? colors.accent : colors.textSecondary },
                     ]}
                   >
-                    All
+                    {t("All")}
                   </Text>
                 </Pressable>
                 {libraryTags.map((tag) => {
@@ -410,7 +411,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
               <ActivityIndicator color={colors.accent} style={styles.spinner} />
             ) : error !== undefined ? (
               <ListSection>
-                <ListNote last text={error} tone={colors.danger} />
+                <ListNote last text={tShared(error)} tone={colors.danger} />
               </ListSection>
             ) : tab === "thread" ? (
               <ListSection>
@@ -480,13 +481,13 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
               </ListSection>
             )}
             {tab === "library" && claudeEntries.length > 0 ? (
-              <ListSection title="Claude pages">
+              <ListSection title={t("Claude pages")}>
                 {claudeEntries.map((entry, index) => (
                   <ListRow
                     accessory="none"
                     detail={
                       copyingClaudeId === entry.toolCallId
-                        ? "Copying to Canvas…"
+                        ? t("Copying to Canvas…")
                         : `${entry.artifactType} · ${formatScreenshotSafeLabel(entry.projectName)}`
                     }
                     icon="copy-outline"
@@ -499,7 +500,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                         : undefined
                     }
                     testID={`mobile-canvas-claude-${entry.toolCallId}`}
-                    {...(canMutate ? { value: "Copy to Canvas" } : {})}
+                    {...(canMutate ? { value: t("Copy to Canvas") } : {})}
                   />
                 ))}
               </ListSection>

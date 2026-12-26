@@ -26,7 +26,13 @@ import {
 import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { accessLevelName, accessLevelReceiptName } from "./accessLevelNames";
-import { routineScheduleLabel, threadWaitPhrase } from "./routineSchedule";
+import {
+  intervalCadence,
+  routineScheduleLabel,
+  threadWaitPhrase,
+  weekdayList,
+} from "./routineSchedule";
+import { inEnglish, type LabelLanguage, type Say } from "./say";
 
 /**
  * Pure presentation and form policy for the Automation Center. Everything the
@@ -155,7 +161,7 @@ export function automationBlockedMessage(
 
 // ── Instant and trigger formatting ───────────────────────────────────────────
 
-export interface AutomationFormatOptions {
+export interface AutomationFormatOptions extends LabelLanguage {
   /** IANA timezone for display; defaults to the viewer's local timezone. */
   readonly timeZone?: string;
 }
@@ -164,7 +170,7 @@ export function formatAutomationInstant(
   instant: string,
   options: AutomationFormatOptions = {},
 ): string {
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(options.locale ?? "en-US", {
     ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
     year: "numeric",
     month: "short",
@@ -179,55 +185,43 @@ export function automationNextRunLabel(
   nextDueAt: string | null,
   options: AutomationFormatOptions = {},
 ): string {
-  return nextDueAt === null ? "Not scheduled" : formatAutomationInstant(nextDueAt, options);
+  const say = options.say ?? inEnglish;
+  return nextDueAt === null ? say`Not scheduled` : formatAutomationInstant(nextDueAt, options);
 }
 
-const weekdayShortLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
-
-function intervalPhrase(intervalMinutes: number): string {
-  if (intervalMinutes % 1_440 === 0) {
-    const days = intervalMinutes / 1_440;
-    return days === 1 ? "Every day" : `Every ${days} days`;
-  }
-  if (intervalMinutes % 60 === 0) {
-    const hours = intervalMinutes / 60;
-    return hours === 1 ? "Every hour" : `Every ${hours} hours`;
-  }
-  return intervalMinutes === 1 ? "Every minute" : `Every ${intervalMinutes} minutes`;
-}
-
-function runCount(count: number): string {
-  return `${String(count)} ${count === 1 ? "run" : "runs"}`;
+function runCount(count: number, say: Say): string {
+  return count === 1 ? say`${count} run` : say`${count} runs`;
 }
 
 export function automationTriggerSummary(
   trigger: AutomationTrigger,
   options: AutomationFormatOptions = {},
 ): string {
+  const say = options.say ?? inEnglish;
   switch (trigger.kind) {
-    case "integration-event":
-      return `Starts from ${trigger.sourceLabel ?? "integration events"}, checked every ${
-        trigger.pollMinutes === 1 ? "minute" : `${String(trigger.pollMinutes)} minutes`
-      }, ${
-        trigger.automaticStartLimit === undefined
-          ? "with no limit on runs"
-          : `and stops after ${runCount(trigger.automaticStartLimit)}`
-      }`;
+    case "integration-event": {
+      const source = trigger.sourceLabel ?? say`integration events`;
+      const checked =
+        trigger.pollMinutes === 1 ? say`every minute` : say`every ${trigger.pollMinutes} minutes`;
+      return trigger.automaticStartLimit === undefined
+        ? say`Starts from ${source}, checked ${checked}, with no limit on runs`
+        : say`Starts from ${source}, checked ${checked}, and stops after ${runCount(trigger.automaticStartLimit, say)}`;
+    }
     case "file-arrival":
-      return `Starts from new files in ${trigger.directory} and stops after ${runCount(trigger.automaticStartLimit)}`;
+      return say`Starts from new files in ${trigger.directory} and stops after ${runCount(trigger.automaticStartLimit, say)}`;
     case "once":
-      return `Once at ${formatAutomationInstant(trigger.scheduledAt, options)}`;
+      return say`Once at ${formatAutomationInstant(trigger.scheduledAt, options)}`;
     case "interval":
-      return `${intervalPhrase(trigger.intervalMinutes)} from ${formatAutomationInstant(
+      return say`${intervalCadence(trigger.intervalMinutes, say)} from ${formatAutomationInstant(
         trigger.anchorAt,
         options,
       )}`;
     case "weekly-local": {
-      const days = [...trigger.weekdays]
-        .sort((left, right) => left - right)
-        .map((weekday) => weekdayShortLabels[weekday - 1])
-        .join(", ");
-      return `Weekly on ${days} at ${trigger.localTime} (${trigger.timeZone})`;
+      const days = weekdayList(
+        [...trigger.weekdays].sort((left, right) => left - right),
+        say,
+      );
+      return say`Weekly on ${days} at ${trigger.localTime} (${trigger.timeZone})`;
     }
     case "thread-finished":
       return routineScheduleLabel(trigger, options);
@@ -239,25 +233,26 @@ export function automationFinishWaitSummary(
   wait: AutomationFinishWaitRecord,
   format: AutomationFormatOptions = {},
 ): string {
-  const computerSuffix =
+  const say = format.say ?? inEnglish;
+  const thread = String(wait.targetThreadId).slice(0, 8);
+  const watched =
     wait.targetMemberId === undefined
-      ? ""
-      : ` on ${wait.targetMemberName ?? String(wait.targetMemberId).slice(0, 8)}`;
-  const watched = `thread ${String(wait.targetThreadId).slice(0, 8)}${computerSuffix}`;
-  const condition = threadWaitPhrase(wait.condition);
+      ? say`thread ${thread}`
+      : say`thread ${thread} on ${wait.targetMemberName ?? String(wait.targetMemberId).slice(0, 8)}`;
+  const condition = threadWaitPhrase(wait.condition, say);
   switch (wait.state) {
     case "armed":
-      return `Waiting for ${watched} (${condition}). Expires ${formatAutomationInstant(wait.expiresAt, format)}.`;
+      return say`Waiting for ${watched} (${condition}). Expires ${formatAutomationInstant(wait.expiresAt, format)}.`;
     case "missed":
-      return `Missed: ${watched} finished past the lateness window. Choose Run now or Cancel wait.`;
+      return say`Missed: ${watched} finished past the lateness window. Choose Run now or Cancel wait.`;
     case "expired":
-      return `Expired: ${watched} did not finish before ${formatAutomationInstant(wait.expiresAt, format)}.`;
+      return say`Expired: ${watched} did not finish before ${formatAutomationInstant(wait.expiresAt, format)}.`;
     case "unavailable":
-      return `Cannot be checked: ${watched} is missing, archived, moved, or no longer shared.`;
+      return say`Cannot be checked: ${watched} is missing, archived, moved, or no longer shared.`;
     case "fired":
-      return `Triggered when ${watched} finished.`;
+      return say`Triggered when ${watched} finished.`;
     case "cancelled":
-      return `Wait for ${watched} was cancelled.`;
+      return say`Wait for ${watched} was cancelled.`;
   }
 }
 

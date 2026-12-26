@@ -59,6 +59,7 @@ import {
 import type { AutomationTarget } from "./automationsPresentation";
 import { useAutomationChange } from "./useAutomationChange";
 import { automationReadProblem, type AutomationReadProblem } from "./automationReads";
+import { spokenLabels, tParts, tShared } from "../language/translate";
 
 const MODES: ReadonlyArray<{ readonly id: AutomationMode; readonly label: string }> = (
   ["chat", "work", "code"] as const
@@ -262,7 +263,7 @@ function AutomationForm(props: {
     const heard =
       draft.trigger === undefined
         ? AUTOMATIONS_COPY.describeNoSchedule
-        : AUTOMATIONS_COPY.describeRead(routineScheduleLabel(draft.trigger));
+        : AUTOMATIONS_COPY.describeRead(routineScheduleLabel(draft.trigger, spokenLabels()));
     setReadAs(heard);
     AccessibilityInfo.announceForAccessibility(heard);
   };
@@ -344,9 +345,9 @@ function AutomationForm(props: {
             <ChipStrip contentContainerStyle={styles.suggestions}>
               {ROUTINE_REQUEST_SUGGESTIONS.map((suggestion) => (
                 <ToolButton
-                  accessibilityLabel={`${suggestion.label}: ${suggestion.request}`}
+                  accessibilityLabel={`${tShared(suggestion.label)}: ${suggestion.request}`}
                   key={suggestion.label}
-                  label={suggestion.label}
+                  label={tShared(suggestion.label)}
                   onPress={() => {
                     setRequest(suggestion.request);
                     describe(suggestion.request);
@@ -455,7 +456,7 @@ function AutomationForm(props: {
               ? AUTOMATIONS_COPY.noProfiles
               : offer.authority === undefined
                 ? AUTOMATIONS_COPY.noAuthority
-                : automationAuthoritySummary(offer.authority.receipt)
+                : tParts(automationAuthoritySummary(offer.authority.receipt))
           }
           testID="mobile-automation-agent"
           title={AUTOMATIONS_COPY.runsWith}

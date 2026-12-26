@@ -79,6 +79,7 @@ import type { ThreadChangeNotice } from "./threadChanges";
 import { reuseRows, visibleThreadRows } from "./threadRowReuse";
 import { createReadingPositions, type ReadingPositions } from "./thread/readingPositions";
 import { useAwayRecap, type RecapItem, type VisitBriefing } from "./useAwayRecap";
+import { t } from "../language/translate";
 
 export interface MobileProjectRecord {
   readonly hostId: string;
@@ -905,7 +906,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         setError(
           cause instanceof MobileInboxFailure
             ? cause.message
-            : "Could not load threads from your computers.",
+            : t("Could not load threads from your computers."),
         );
       } finally {
         if (requestGuard.isCurrent(request)) setLoading(false);

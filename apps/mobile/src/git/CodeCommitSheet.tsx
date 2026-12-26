@@ -42,6 +42,7 @@ import {
   TOUCH_TARGET,
   type GitNotice,
 } from "./GitSheetParts";
+import { tShared } from "../language/translate";
 
 /** Rows drawn at once; a checkout can hold thousands of changes. */
 const PAGE = 200;
@@ -393,7 +394,9 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
     >
       <View style={styles.words}>
         <Text style={styles.label}>{input.label}</Text>
-        {input.detail === undefined ? null : <Text style={styles.detail}>{input.detail}</Text>}
+        {input.detail === undefined ? null : (
+          <Text style={styles.detail}>{tShared(input.detail)}</Text>
+        )}
       </View>
       {input.checked ? <Icon color={colors.accent} name="checkmark" size={20} /> : null}
     </Pressable>
@@ -528,7 +531,7 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
               placeholderTextColor={colors.textTertiary}
               style={[styles.input, styles.message]}
               testID="mobile-commit-message"
-              value={form.message}
+              value={tShared(form.message)}
             />
             {props.canSuggest ? (
               <Pressable
@@ -806,7 +809,7 @@ function CommitFileDiff(props: {
       ) : read.status === "update-required" ? (
         <ListNote last text={COPY.diffUpdate} />
       ) : read.status !== "ready" ? (
-        <ListNote last text={read.message} tone={colors.textSecondary} />
+        <ListNote last text={tShared(read.message)} tone={colors.textSecondary} />
       ) : read.value.file.binary ? (
         <ListNote last text={COPY.binary} />
       ) : (

@@ -9,6 +9,7 @@ import type {
 import { unavailableCopy } from "../notifications/PushNotificationsPanel";
 import { useNotifiedHosts } from "../notifications/useNotifiedHosts";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { t } from "../language/translate";
 
 /** Which computers may notify this phone, and the way to each one's own choices. */
 export function NotificationSettings(props: {
@@ -52,10 +53,14 @@ export function NotificationSettings(props: {
   return (
     <>
       {status === "denied" ? (
-        <ListSection footer="This phone does not allow notifications from Octant, so no computer can reach you.">
+        <ListSection
+          footer={t(
+            "This phone does not allow notifications from Octant, so no computer can reach you.",
+          )}
+        >
           <ListRow
             accessory="none"
-            label="Allow in the phone's settings"
+            label={t("Allow in the phone's settings")}
             labelTone={colors.accent}
             last
             onPress={() => void Linking.openSettings().catch(() => undefined)}
@@ -64,8 +69,8 @@ export function NotificationSettings(props: {
         </ListSection>
       ) : null}
       <ListSection
-        title="Computers"
-        footer="Choose a computer for its alerts, live status and thread names."
+        title={t("Computers")}
+        footer={t("Choose a computer for its alerts, live status and thread names.")}
       >
         {props.hosts.map((host, index) => (
           <ListRow
@@ -74,7 +79,9 @@ export function NotificationSettings(props: {
             last={index === props.hosts.length - 1}
             onPress={() => props.onOpenComputer(host.hostId)}
             testID={`mobile-notifications-${host.hostId}`}
-            value={notified === undefined ? undefined : notified.has(host.hostId) ? "On" : "Off"}
+            value={
+              notified === undefined ? undefined : notified.has(host.hostId) ? t("On") : t("Off")
+            }
           />
         ))}
       </ListSection>

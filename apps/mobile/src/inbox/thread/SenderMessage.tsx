@@ -31,6 +31,7 @@ import { pressFeedback, transcriptTarget } from "../../ui/transcriptLayout";
 import { messageTime } from "../../ui/turnTime";
 import { useSenderThreads, type MessageThread } from "./senderThreads";
 import { TurnNote } from "./TurnNotes";
+import { t, tShared } from "../../language/translate";
 
 const KIND_ICONS: Readonly<Record<MessageSenderKind, MobileIconName>> = {
   thread: "chatbubbles-outline",
@@ -122,7 +123,7 @@ function Line(props: {
           </Text>
           {open || props.words === undefined ? null : (
             <Text numberOfLines={1} style={styles.words}>
-              {props.words}
+              {tShared(props.words)}
             </Text>
           )}
           {props.state === undefined ? null : (
@@ -172,7 +173,7 @@ function LineActions(props: {
           : [
               {
                 id: "copy",
-                label: "Copy",
+                label: t("Copy"),
                 icon: "copy-outline" as const,
                 onPress: async () => {
                   await Clipboard.setStringAsync(copy);
@@ -265,7 +266,7 @@ export function SenderRun(props: {
   return (
     <Line
       icon={KIND_ICONS[sender.kind]}
-      label={outside ? `${name}, written by an agent. Outside content.` : name}
+      label={outside ? t`${name}, written by an agent. Outside content.` : name}
       name={name}
       outside={outside}
       testID={props.testID}

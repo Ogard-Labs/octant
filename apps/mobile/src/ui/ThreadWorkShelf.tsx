@@ -7,6 +7,7 @@ import { ToolButton } from "./ToolButton";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { pressFeedback, transcriptTarget } from "./transcriptLayout";
 import { MOBILE_COPY } from "../copy";
+import { tShared } from "../language/translate";
 
 function isHistoryItem(item: ThreadWorkItem): boolean {
   return item.status === "completed" || item.status === "cancelled";
@@ -109,7 +110,7 @@ export function ThreadWorkShelf(props: {
             openFollowUp === undefined ? null : styles.nextRow,
           ])}
         >
-          <Text style={styles.summaryText}>{summary}</Text>
+          <Text style={styles.summaryText}>{tShared(summary)}</Text>
           {/* A chevron, like every other row that opens: a plus read as "add an item". */}
           <Icon
             color={colors.textTertiary}

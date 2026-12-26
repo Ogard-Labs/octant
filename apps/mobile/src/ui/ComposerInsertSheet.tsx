@@ -22,8 +22,16 @@ import { Icon } from "./Icon";
 import { IconButton, type MobileIconName } from "./IconButton";
 import { Text, TextInput } from "./Text";
 import { ToolButton } from "./ToolButton";
+import { t, tShared, withinSentence } from "../language/translate";
 
 type Page = "Insert" | "File" | "Thread" | "Pull request" | "Snippet";
+const PAGE_TITLES: Readonly<Record<Page, string>> = {
+  Insert: t("Insert"),
+  File: t("File"),
+  Thread: t("Thread"),
+  "Pull request": t("Pull request"),
+  Snippet: t("Snippet"),
+};
 interface Reference {
   readonly label: string;
   readonly text: string;
@@ -244,8 +252,10 @@ export function ComposerInsertSheet(
     <TextInput
       autoCapitalize="none"
       autoCorrect={false}
-      accessibilityLabel={editing ? "Snippet text" : `Search ${page.toLowerCase()}`}
-      placeholder={editing ? "Snippet text" : "Search"}
+      accessibilityLabel={
+        editing ? t("Snippet text") : t`Search ${withinSentence(PAGE_TITLES[page])}`
+      }
+      placeholder={editing ? t("Snippet text") : t("Search")}
       placeholderTextColor={colors.textTertiary}
       multiline={editing}
       editable={!saving}
@@ -259,11 +269,17 @@ export function ComposerInsertSheet(
       testID="mobile-insert-text"
     />
   );
-  const back = button("Back", "chevron-back", () => show("Insert"), "mobile-insert-back", saving);
+  const back = button(
+    t("Back"),
+    "chevron-back",
+    () => show("Insert"),
+    "mobile-insert-back",
+    saving,
+  );
   return (
     <BottomSheet
       visible={visible}
-      title={page}
+      title={PAGE_TITLES[page]}
       onClose={props.onClose}
       onGone={props.onGone}
       testID="mobile-insert-sheet"
@@ -287,7 +303,7 @@ export function ComposerInsertSheet(
             )}
             ListEmptyComponent={
               <Text style={hint}>
-                {references.error ?? (references.items ? "No matches" : "Loading…")}
+                {tShared(references.error) ?? (references.items ? t("No matches") : t("Loading…"))}
               </Text>
             }
           />
@@ -301,24 +317,24 @@ export function ComposerInsertSheet(
           {!untraced ? (
             <Text style={hint}>
               {!privacy
-                ? "Checking privacy…"
+                ? t("Checking privacy…")
                 : privateThread
-                  ? "Insert is unavailable in a Leave no trace thread."
-                  : "Couldn’t check Leave no trace on this computer."}
+                  ? t("Insert is unavailable in a Leave no trace thread.")
+                  : t("Couldn’t check Leave no trace on this computer.")}
             </Text>
           ) : page === "Insert" ? (
             <>
               <View style={styles.actions}>
                 {props.fileScope &&
-                  button("File", "document-outline", () => show("File"), "mobile-insert-file")}
+                  button(t("File"), "document-outline", () => show("File"), "mobile-insert-file")}
                 {button(
-                  "Thread",
+                  t("Thread"),
                   "chatbubble-outline",
                   () => show("Thread"),
                   "mobile-insert-thread",
                 )}
                 {button(
-                  "Pull request",
+                  t("Pull request"),
                   "git-pull-request-outline",
                   () => show("Pull request"),
                   "mobile-insert-pr",
@@ -326,12 +342,12 @@ export function ComposerInsertSheet(
               </View>
               <View style={styles.row}>
                 <Text accessibilityRole="header" style={[hint, styles.fill, styles.heading]}>
-                  Snippets
+                  {t("Snippets")}
                 </Text>
-                {snippets && button("Add", "add", () => show("Snippet"), "mobile-insert-add")}
+                {snippets && button(t("Add"), "add", () => show("Snippet"), "mobile-insert-add")}
               </View>
               {!snippets ? (
-                <Text style={hint}>Snippet storage is unavailable.</Text>
+                <Text style={hint}>{t("Snippet storage is unavailable.")}</Text>
               ) : (
                 snippets.map((text, index) => (
                   <View key={index} style={styles.row}>
@@ -341,7 +357,7 @@ export function ComposerInsertSheet(
                       `mobile-insert-snippet-${index}`,
                     )}
                     <IconButton
-                      accessibilityLabel={`Edit snippet ${formatScreenshotSafeLabel(text)}`}
+                      accessibilityLabel={t`Edit snippet ${formatScreenshotSafeLabel(text)}`}
                       name="create-outline"
                       size={34}
                       variant="ghost"
@@ -353,7 +369,7 @@ export function ComposerInsertSheet(
               )}
               {prompts.length > 0 && (
                 <Text accessibilityRole="header" style={[styles.heading, hint]}>
-                  Recent prompts
+                  {t("Recent prompts")}
                 </Text>
               )}
               {prompts.map((text, index) => (
@@ -371,7 +387,7 @@ export function ComposerInsertSheet(
               <View style={styles.actions}>
                 {back}
                 <ToolButton
-                  label="Save"
+                  label={t("Save")}
                   primary
                   onPress={() => void change(query.trim())}
                   testID="mobile-snippet-save"
@@ -379,7 +395,7 @@ export function ComposerInsertSheet(
                 />
                 {original &&
                   button(
-                    "Remove",
+                    t("Remove"),
                     "remove",
                     () => void change(undefined),
                     "mobile-snippet-remove",
@@ -389,10 +405,10 @@ export function ComposerInsertSheet(
               {input}
               <Text style={hint}>
                 {!valid && query.trim()
-                  ? "Remove sensitive text before saving."
+                  ? t("Remove sensitive text before saving.")
                   : demo
-                    ? "Demo snippets last only for this session."
-                    : "Saved on this phone for this computer."}
+                    ? t("Demo snippets last only for this session.")
+                    : t("Saved on this phone for this computer.")}
               </Text>
             </>
           )}

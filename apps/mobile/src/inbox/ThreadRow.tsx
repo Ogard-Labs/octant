@@ -52,6 +52,7 @@ import {
   type ThreadRowState,
 } from "./threadRowState";
 import { useTextScale } from "../ui/textSizes";
+import { t, tShared } from "../language/translate";
 
 /** One hue per Project name, the same on every launch. */
 function projectHue(name: string, colors: ThemeColors): string {
@@ -376,9 +377,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const title = formatScreenshotSafeLabel(row.title);
   const roleLabel =
     row.coordinator === true
-      ? "Coordinator"
+      ? t("Coordinator")
       : row.coordinatorThreadId !== undefined
-        ? "Worker"
+        ? t("Worker")
         : undefined;
   const computer = hidden?.includes("computer")
     ? undefined
@@ -440,7 +441,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
     row,
     transport,
     onDone: changed,
-    onFailed: (message) => Alert.alert(title, message),
+    onFailed: (message) => Alert.alert(title, tShared(message)),
   });
   const leading: SwipeAction[] = [];
   const trailing: SwipeAction[] = [];
@@ -560,16 +561,18 @@ export const ThreadRow = memo(function ThreadRow(props: {
       >
         {({ onLongPress, onOffer }) => (
           <Pressable
-            accessibilityActions={selecting ? [] : [{ name: "longpress", label: "Thread actions" }]}
+            accessibilityActions={
+              selecting ? [] : [{ name: "longpress", label: t("Thread actions") }]
+            }
             accessibilityLabel={[
               title,
-              props.checked === false ? "not selected" : "",
+              props.checked === false ? t("not selected") : "",
               row.unread === true ? MOBILE_COPY.unread : "",
               state.spoken,
               project === undefined ? "" : formatScreenshotSafeLabel(project),
               roleLabel ?? "",
               place,
-              branch === undefined ? "" : `Branch ${branch}`,
+              branch === undefined ? "" : t`Branch ${branch}`,
               pullRequests === undefined ? "" : pullRequestSpoken(pullRequests),
               provider === undefined ? "" : formatScreenshotSafeLabel(provider.displayName),
             ]
@@ -754,7 +757,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
       {expandable ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${detailed ? "Hide" : "Show"} details for ${title}`}
+          accessibilityLabel={
+            detailed ? t`Hide details for ${title}` : t`Show details for ${title}`
+          }
           aria-expanded={detailed}
           onPress={() => setExpanded((value) => !value)}
           style={({ pressed }) => [

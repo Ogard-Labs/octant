@@ -15,11 +15,12 @@ import {
   liveStatusProgress,
 } from "@octant/domain/push-notification-policy";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
+import { t } from "../language/translate";
 
 const MAX_ROWS = 5;
 const MAX_TITLE_BYTES = 80;
 const MAX_PROJECT_BYTES = 60;
-const FALLBACK_COMPUTER_NAME = "Your computer";
+const FALLBACK_COMPUTER_NAME = t("Your computer");
 const encoder = new TextEncoder();
 
 const ROW_PRIORITY: Readonly<Record<LiveStatusRowState, number>> = {

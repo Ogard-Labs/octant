@@ -6,6 +6,7 @@ import { routineScheduleLabel } from "@octant/domain";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { spokenLabels, t } from "../language/translate";
 
 /**
  * What a thread's tool call set up, as a card under the turn: the routine's
@@ -53,9 +54,9 @@ export function RoutineReceiptCard(props: {
           {routine.name}
         </Text>
         <Text numberOfLines={1} style={styles.detail}>
-          {routineScheduleLabel(routine.trigger)}
+          {routineScheduleLabel(routine.trigger, spokenLabels())}
           {routine.inThread === true ? ` · ${MOBILE_COPY.routineReceiptInThread}` : ""}
-          {routine.freshSession === true ? " · on a fresh session" : ""}
+          {routine.freshSession === true ? t(" · on a fresh session") : ""}
           {routine.paused ? ` · ${MOBILE_COPY.routineReceiptPaused}` : ""}
         </Text>
       </View>

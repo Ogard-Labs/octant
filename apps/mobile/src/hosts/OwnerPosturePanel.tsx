@@ -13,6 +13,7 @@ import {
 import { useTheme } from "../../design-system/theme";
 import { radii, space as mobileSpacing } from "../../design-system/tokens";
 import { OwnerThreadWakeControls } from "./OwnerThreadWakeControls";
+import { t, tShared } from "../language/translate";
 
 export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<OwnerSpoke> }) {
   const { colors } = useTheme();
@@ -52,8 +53,8 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
       setTargets(result.targets);
       setMessage(
         result.targets.length === 0
-          ? "No active Work or Code targets on this host."
-          : "Choose a Work or Code target.",
+          ? t("No active Work or Code targets on this host.")
+          : t("Choose a Work or Code target."),
       );
     } else setMessage(result.message);
     setBusy(false);
@@ -66,7 +67,7 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
     if (operation !== generation.current) return;
     reset();
     setMessage(
-      ownerActionNotice(result, "Level changed. Refresh to read the current level.").message,
+      ownerActionNotice(result, t("Level changed. Refresh to read the current level.")).message,
     );
     setBusy(false);
   };
@@ -97,11 +98,13 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
   if (spokes.length === 0) return null;
   return (
     <View style={{ gap: mobileSpacing.sm }} testID="mobile-owner-code-recovery">
-      <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Owner access recovery</Text>
-      <Text style={{ color: colors.textSecondary }}>
-        Full access needs a fresh unlock for this choice. Running turns keep their level.
+      <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>
+        {t("Owner access recovery")}
       </Text>
-      <Text style={{ color: colors.textPrimary }}>Computer: {host?.name}</Text>
+      <Text style={{ color: colors.textSecondary }}>
+        {t("Full access needs a fresh unlock for this choice. Running turns keep their level.")}
+      </Text>
+      <Text style={{ color: colors.textPrimary }}>{t`Computer: ${host?.name ?? ""}`}</Text>
       {spokes.map((spoke) =>
         button(
           `host:${spoke.memberId}`,
@@ -114,11 +117,11 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
           host?.memberId === spoke.memberId,
         ),
       )}
-      {button("refresh", "Refresh access levels", () => void load())}
+      {button("refresh", t("Refresh access levels"), () => void load())}
       {targets.map((target) =>
         button(
           `target:${JSON.stringify(target.posture.subject)}`,
-          `${target.posture.subject.kind === "project" ? "Project" : target.posture.subject.kind === "work-thread" ? "Work thread" : "Thread"}: ${target.title}`,
+          `${target.posture.subject.kind === "project" ? t("Project") : target.posture.subject.kind === "work-thread" ? t("Work thread") : t("Thread")}: ${target.title}`,
           () => {
             setSelected(target);
             setRequested(target.posture.posture);
@@ -130,10 +133,10 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
       {selected === undefined ? null : (
         <>
           <Text style={{ color: colors.textPrimary }}>
-            Current level: {ownerPostureLabel(selected.posture)}
+            {t`Current level: ${tShared(ownerPostureLabel(selected.posture))}`}
           </Text>
           <Text style={{ color: colors.textPrimary }}>
-            Requested level: {ownerPostureLabel(selected.posture, requested)}
+            {t`Requested level: ${tShared(ownerPostureLabel(selected.posture, requested))}`}
           </Text>
           {ownerPostureLevels(selected.posture).map((policy) =>
             button(
@@ -145,7 +148,7 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
           )}
           {button(
             "apply",
-            "Apply level",
+            t("Apply level"),
             () => void apply(),
             false,
             requested === selected.posture.posture,
@@ -160,7 +163,7 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
         </>
       )}
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>
-        {busy ? "Waiting for this host and your unlock…" : message}
+        {busy ? t("Waiting for this host and your unlock…") : tShared(message)}
       </Text>
     </View>
   );

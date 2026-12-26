@@ -2,6 +2,7 @@ import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
 import { findAgentMentions, type AgentMention } from "@octant/domain/agent-mentions";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import type { DraftSelection } from "./composerInserts";
+import { t } from "../language/translate";
 
 interface MentionNames {
   readonly model?: string;
@@ -40,12 +41,12 @@ export function agentMentionLabel(tag: AgentMention, names: MentionNames = {}): 
   const parts: string[] = [];
   if (tag.kind === "model") parts.push(names.model ?? tag.modelId);
   if (tag.kind !== "computer") {
-    parts.push(names.provider ?? shortId("Provider", tag.providerInstanceId));
+    parts.push(names.provider ?? shortId(t("Provider"), tag.providerInstanceId));
   }
   if (tag.kind === "model" && tag.reasoning) parts.push(tag.reasoning);
   if (tag.destination) {
-    const computer = names.computer ?? shortId("Computer", tag.destination.member);
-    const project = names.project ?? shortId("Project", tag.destination.projectId);
+    const computer = names.computer ?? shortId(t("Computer"), tag.destination.member);
+    const project = names.project ?? shortId(t("Project"), tag.destination.projectId);
     parts.push(computer + " / " + project);
   }
   return "@[" + parts.map((part) => agentMentionName(part, 64)).join(" · ") + "]";

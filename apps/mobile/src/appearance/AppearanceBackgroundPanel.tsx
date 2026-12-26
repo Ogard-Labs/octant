@@ -24,6 +24,7 @@ import { ThemeEditorSlot, type ThemeEditor } from "./themeEditor";
 import { TextSizeSection } from "./TextSizeSection";
 import { ThemeSection } from "./ThemeSection";
 import { persistWallpaperFile } from "./wallpaperFile";
+import { t, tShared } from "../language/translate";
 
 /** Soft cap for web data-URI wallpapers in localStorage. */
 const MAX_DATA_URI_CHARS = 900_000;
@@ -53,9 +54,9 @@ async function readAsDataUri(uri: string): Promise<string> {
     const reader = new FileReader();
     reader.onloadend = () => {
       if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("Could not read image."));
+      else reject(new Error(t("Could not read image.")));
     };
-    reader.onerror = () => reject(new Error("Could not read image."));
+    reader.onerror = () => reject(new Error(t("Could not read image.")));
     reader.readAsDataURL(blob);
   });
 }
@@ -258,7 +259,7 @@ export function AppearanceBackgroundPanel(props: { readonly sample?: boolean }) 
           style={styles.message}
           testID="mobile-appearance-message"
         >
-          {message}
+          {tShared(message)}
         </Text>
       ) : null}
 

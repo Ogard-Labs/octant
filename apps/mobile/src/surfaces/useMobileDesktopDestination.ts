@@ -9,6 +9,7 @@ import {
   type DesktopLeaseMode,
   type LeasableDesktopProvider,
 } from "@octant/contracts";
+import { t } from "../language/translate";
 
 const DEFAULT_CHOICE = "default";
 const POLL_MS = 5_000;
@@ -47,7 +48,7 @@ function readyLeaseOptions(
       lease.machine?.displayName ??
       (lease.placementId === undefined ? undefined : String(lease.placementId));
     const detail = where === undefined ? base : `${base} · ${where}`;
-    const prefix = ready.length > 1 ? `Desktop ${String(index + 1)}` : "Desktop";
+    const prefix = ready.length > 1 ? t`Desktop ${String(index + 1)}` : t("Desktop");
     return { id: String(lease.leaseId), label: `${prefix} · ${detail}` };
   });
 }
@@ -131,19 +132,19 @@ export function useMobileDesktopDestination(input: {
 
   const options: MobileDesktopDestinationOption[] = [];
   if (hostScreen) {
-    options.push({ id: DEFAULT_CHOICE, label: "This Mac" });
+    options.push({ id: DEFAULT_CHOICE, label: t("This Mac") });
   } else if (readyLeases.length === 1 && readyLeases[0] !== undefined) {
-    options.push({ id: DEFAULT_CHOICE, label: `Auto (${readyLeases[0].label})` });
+    options.push({ id: DEFAULT_CHOICE, label: t`Auto (${readyLeases[0].label})` });
   } else if (readyLeases.length >= 2) {
-    options.push({ id: DEFAULT_CHOICE, label: "Choose desktop" });
+    options.push({ id: DEFAULT_CHOICE, label: t("Choose desktop") });
   } else {
-    options.push({ id: DEFAULT_CHOICE, label: "No desktop" });
+    options.push({ id: DEFAULT_CHOICE, label: t("No desktop") });
   }
   for (const lease of readyLeases) options.push(lease);
   if (stale) {
     options.push({
       id: selected,
-      label: `${remembered.current.get(selected) ?? "Desktop"} (ended)`,
+      label: t`${remembered.current.get(selected) ?? t("Desktop")} (ended)`,
     });
   }
 

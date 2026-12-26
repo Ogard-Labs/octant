@@ -27,6 +27,7 @@ import { useAutomationChange } from "../automations/useAutomationChange";
 import { MOBILE_COPY } from "../copy";
 import { mobileId } from "../runtime/mobileId";
 import { ToolButton } from "../ui/ToolButton";
+import { spokenLabels } from "../language/translate";
 
 const REFRESH_MS = 10_000;
 
@@ -144,7 +145,7 @@ export function ThreadRoutinesPanel(props: {
             {routine.name}
           </Text>
           <Text style={{ color: colors.textSecondary }}>
-            {routineScheduleLabel(routine.trigger)}
+            {routineScheduleLabel(routine.trigger, spokenLabels())}
             {routine.paused ? ` · ${MOBILE_COPY.threadRoutinePaused}` : ""}
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: mobileSpacing.sm }}>

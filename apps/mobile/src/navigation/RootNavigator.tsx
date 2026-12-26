@@ -162,6 +162,7 @@ import {
 } from "./StageHeaderBar";
 import type { OpenThread, MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 import { locationAfterUnlock, rememberLocation, type UnlockLocation } from "./unlockLocation";
+import { t, tShared } from "../language/translate";
 
 export interface RootNavigatorProps {
   readonly unlockLocation?: RefObject<UnlockLocation | undefined> | undefined;
@@ -544,7 +545,7 @@ function SettingsRootRoute({ navigation, route }: ScreenProps<"settingsRoot">) {
       entryMode="manage"
       focusRefreshKey={focusRefreshKey}
       newDevicesRefreshKey={route.params?.linkOpened ?? 0}
-      notice={route.params?.notice}
+      notice={tShared(route.params?.notice)}
       onAddComputer={() => navigation.push("pair", { entryMode: "add" })}
       onOpenCloneRepos={() => navigation.push("cloneRepos", {})}
       onOpenPage={(page) => navigation.push("settingsTopic", { page })}
@@ -650,15 +651,15 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       decisionReview={
         review && step
           ? {
-              waiting: step.state === "Waiting",
-              label: `${review.position + 1} of ${review.items.length} · ${step.state}`,
+              waiting: step.state === t("Waiting"),
+              label: t`${review.position + 1} of ${review.items.length} · ${step.state}`,
               action: step.next
-                ? step.state === "Waiting"
-                  ? "Skip"
-                  : "Next"
-                : step.state === "Waiting"
-                  ? "Leave for later"
-                  : "Back to Activity",
+                ? step.state === t("Waiting")
+                  ? t("Skip")
+                  : t("Next")
+                : step.state === t("Waiting")
+                  ? t("Leave for later")
+                  : t("Back to Activity"),
               onPress: () => {
                 if (step.next)
                   navigation.replace("thread", { row: step.next.row, review: step.next.queue });
@@ -698,7 +699,7 @@ function SettingsRoute({
       entryMode="manage"
       focusRefreshKey={focusRefreshKey}
       newDevicesRefreshKey={route.params.linkOpened ?? 0}
-      notice={route.params.notice}
+      notice={tShared(route.params.notice)}
       onAddComputer={() => navigation.push("pair", { entryMode: "add" })}
       onOpenPage={(page) => navigation.push("settingsTopic", { page })}
       page={route.params.page}
@@ -1474,7 +1475,7 @@ function StagingNoticeBanner(props: { readonly isMock: boolean }) {
   if (stagingNotice === undefined) return null;
   return (
     <SafeAreaView edges={props.isMock ? [] : ["top"]}>
-      <LinkNotice onDismiss={dismissStagingNotice} text={stagingNotice} />
+      <LinkNotice onDismiss={dismissStagingNotice} text={tShared(stagingNotice)} />
     </SafeAreaView>
   );
 }
@@ -2045,7 +2046,7 @@ function MobileNavigator(
     <View style={styles.fill} testID="octant-mobile-shell">
       {linkNotice === undefined ? null : (
         <SafeAreaView edges={environment.kind === "mock" ? [] : ["top"]}>
-          <LinkNotice onDismiss={() => setLinkNotice(undefined)} text={linkNotice} />
+          <LinkNotice onDismiss={() => setLinkNotice(undefined)} text={tShared(linkNotice)} />
         </SafeAreaView>
       )}
       {ready &&
@@ -2066,7 +2067,9 @@ function MobileNavigator(
               computer={computer.label}
               hostKeyFingerprint={computer.hostKeyFingerprint}
               onUnavailable={() =>
-                setLinkNotice("This location is no longer available. Try again from your computer.")
+                setLinkNotice(
+                  t("This location is no longer available. Try again from your computer."),
+                )
               }
               onOpen={(params) => {
                 if (wide)
@@ -2096,8 +2099,8 @@ function MobileNavigator(
               checking={
                 <SafeAreaView edges={environment.kind === "mock" ? [] : ["top"]}>
                   <LinkNotice
-                    text="Checking thread…"
-                    dismissLabel="Cancel"
+                    text={t("Checking thread…")}
+                    dismissLabel={t("Cancel")}
                     onDismiss={() => setSnoozeTarget(undefined)}
                   />
                 </SafeAreaView>

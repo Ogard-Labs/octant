@@ -32,6 +32,7 @@ import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useRecentThread } from "./useRecentThread";
 import { useThreadAttachments } from "./useThreadAttachments";
+import { t } from "../../language/translate";
 
 export interface ChatModelChoice {
   readonly selectedId: string;
@@ -206,7 +207,7 @@ export function useChatThread(
         identity,
         quiet: options?.quiet === true,
         ui,
-        failure: "Could not load the thread.",
+        failure: t("Could not load the thread."),
         load: readTail,
         onLoaded: applyTail,
         onFailed: () => undefined,
@@ -356,7 +357,7 @@ export function useChatThread(
       identity,
       gate,
       ui,
-      failure: "Follow-up failed.",
+      failure: t("Follow-up failed."),
       run: async () => {
         try {
           return await sendThenReload({
@@ -406,7 +407,7 @@ export function useChatThread(
 
   const stop = async () => {
     if (transport === undefined || view === undefined || activeAttempt === undefined) return;
-    await mutateView("Stop failed.", () =>
+    await mutateView(t("Stop failed."), () =>
       interruptMobileChatTurn({
         transport,
         threadId: view.thread.id,
@@ -419,7 +420,7 @@ export function useChatThread(
 
   const retry = async () => {
     if (transport === undefined || view === undefined || retryableAttempt === undefined) return;
-    await mutateView("Retry failed.", () =>
+    await mutateView(t("Retry failed."), () =>
       retryMobileChatTurn({
         transport,
         threadId: view.thread.id,
@@ -432,7 +433,7 @@ export function useChatThread(
 
   const completeWorkItem = (item: ThreadWorkItem) => {
     if (transport === undefined || view === undefined) return;
-    void mutateView("Could not complete the work item.", () =>
+    void mutateView(t("Could not complete the work item."), () =>
       completeMobileChatWorkItem({
         transport,
         threadId: String(view.thread.id),
@@ -444,7 +445,7 @@ export function useChatThread(
 
   const cancelWorkItem = (item: ThreadWorkItem) => {
     if (transport === undefined || view === undefined) return;
-    void mutateView("Could not cancel the work item.", () =>
+    void mutateView(t("Could not cancel the work item."), () =>
       cancelMobileChatWorkItem({
         transport,
         threadId: String(view.thread.id),
@@ -503,7 +504,7 @@ export function useChatThread(
 
   const completeFollowUp = (followUp: ThreadFollowUp) => {
     if (transport === undefined || view === undefined) return;
-    void mutateView("Could not complete the follow-up.", () =>
+    void mutateView(t("Could not complete the follow-up."), () =>
       completeMobileChatFollowUp({
         transport,
         threadId: String(view.thread.id),

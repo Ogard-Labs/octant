@@ -32,6 +32,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
+import { t, tNumber, tShared } from "../language/translate";
 
 type MobileServiceOffer = Exclude<ServiceOffer, { readonly kind: "repo-lesson" }>;
 
@@ -207,8 +208,8 @@ function OfferCard(props: {
   };
   const rememberLabel =
     (offer.kind === "generate" || offer.kind === "video-generate") && props.inProject
-      ? "Don't ask again in this Project"
-      : "Don't ask again in this thread";
+      ? t("Don't ask again in this Project")
+      : t("Don't ask again in this thread");
   const subject =
     offer.kind === "generate" || offer.kind === "video-generate"
       ? offer.prompt
@@ -218,18 +219,18 @@ function OfferCard(props: {
       <AskCardHead kind="proposal" />
       <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
         {offer.kind === "transcribe"
-          ? "Transcribe this recording?"
+          ? t("Transcribe this recording?")
           : offer.kind === "narrate"
-            ? "Narrate this text to an audio file?"
+            ? t("Narrate this text to an audio file?")
             : offer.kind === "save"
               ? offer.fileCount === undefined
-                ? "Save this image as a new file?"
-                : `Save an icon set as ${String(offer.fileCount)} new files in this directory?`
+                ? t("Save this image as a new file?")
+                : t`Save an icon set as ${String(offer.fileCount)} new files in this directory?`
               : offer.kind === "video-generate"
-                ? "Make this video clip?"
+                ? t("Make this video clip?")
                 : offer.kind === "video-save"
-                  ? "Save this video clip as a new file?"
-                  : "Generate this image?"}
+                  ? t("Save this video clip as a new file?")
+                  : t("Generate this image?")}
       </Text>
       {subject.length > 0 ? <AskWell value={subject} /> : null}
       {offer.kind === "video-generate" ? (
@@ -237,8 +238,9 @@ function OfferCard(props: {
           <>
             {offer.images.map((image, index) => (
               <Text key={index} style={text}>
-                {VIDEO_IMAGE_ROLES[image.role]}: {image.label}
-                {image.signedIn === true ? " (signed-in page)" : ""} · sent to {offer.providerName}
+                {image.signedIn === true
+                  ? t`${VIDEO_IMAGE_ROLES[image.role]}: ${image.label} (signed-in page) · sent to ${offer.providerName}`
+                  : t`${VIDEO_IMAGE_ROLES[image.role]}: ${image.label} · sent to ${offer.providerName}`}
               </Text>
             ))}
             <Text style={text}>
@@ -277,25 +279,23 @@ function OfferCard(props: {
                 setVideoPicking(undefined);
               }}
             />
-            <Text style={text}>{video.described.price}</Text>
+            <Text style={text}>{tShared(video.described.price)}</Text>
             {video.described.stop === undefined ? null : (
-              <Text style={text}>{video.described.stop}</Text>
+              <Text style={text}>{tShared(video.described.stop)}</Text>
             )}
-            <Text style={text}>{video.described.retention}</Text>
+            <Text style={text}>{tShared(video.described.retention)}</Text>
             {video.described.refusal === undefined ? null : (
-              <Text style={text}>{video.described.refusal}</Text>
+              <Text style={text}>{tShared(video.described.refusal)}</Text>
             )}
           </>
         )
       ) : offer.kind === "video-save" ? (
         <Text style={text}>
-          {(offer.sizeBytes / 1_000_000).toFixed(1)} MB · The clip saves under the thread’s folder
-          without replacing a file.
+          {t`${(offer.sizeBytes / 1_000_000).toFixed(1)} MB · The clip saves under the thread’s folder without replacing a file.`}
         </Text>
       ) : offer.kind === "transcribe" ? (
         <Text style={text}>
-          {offer.sizeBytes.toLocaleString()} bytes · Sent to {offer.endpointName} ({offer.modelId}
-          ). Your provider may charge for transcription.
+          {t`${tNumber(offer.sizeBytes)} bytes · Sent to ${offer.endpointName} (${offer.modelId}). Your provider may charge for transcription.`}
         </Text>
       ) : offer.kind === "narrate" ? (
         <>
@@ -304,31 +304,35 @@ function OfferCard(props: {
             {offer.characters > offer.excerpt.length ? "…" : ""}
           </Text>
           <Text style={text}>
-            {offer.characters.toLocaleString()}{" "}
-            {offer.characters === 1 ? "character" : "characters"} · {offer.format} · Voice{" "}
-            {offer.voice} on {offer.endpointName} ({offer.modelId}). Saves on your computer without
-            replacing a file. Your provider may charge for synthesis.
+            {offer.characters === 1
+              ? t`${tNumber(offer.characters)} character · ${offer.format} · Voice ${offer.voice} on ${offer.endpointName} (${offer.modelId}). Saves on your computer without replacing a file. Your provider may charge for synthesis.`
+              : t`${tNumber(offer.characters)} characters · ${offer.format} · Voice ${offer.voice} on ${offer.endpointName} (${offer.modelId}). Saves on your computer without replacing a file. Your provider may charge for synthesis.`}
           </Text>
         </>
       ) : offer.kind === "save" ? (
         <Text style={text}>
           {offer.fileCount === undefined
-            ? "The image saves under the thread’s folder without replacing a file."
-            : "The icons save under the thread’s folder; if any file already exists, nothing is written."}
+            ? t("The image saves under the thread’s folder without replacing a file.")
+            : t(
+                "The icons save under the thread’s folder; if any file already exists, nothing is written.",
+              )}
         </Text>
       ) : (
         <>
           <Text style={text}>
-            {offer.variantCount} {offer.variantCount === 1 ? "image" : "images"} · Uses the selected
-            provider
+            {offer.variantCount === 1
+              ? t`${offer.variantCount} image · Uses the selected provider`
+              : t`${offer.variantCount} images · Uses the selected provider`}
           </Text>
           {references === undefined ? null : (
             <>
-              <Text style={text}>These images will be sent to the selected image provider:</Text>
+              <Text style={text}>
+                {t("These images will be sent to the selected image provider:")}
+              </Text>
               {references.map((reference, index) => (
                 <Text key={index} style={text}>
                   {reference.label}
-                  {reference.signedIn === true ? " (signed-in page)" : ""}
+                  {reference.signedIn === true ? t(" (signed-in page)") : ""}
                 </Text>
               ))}
             </>
@@ -340,7 +344,7 @@ function OfferCard(props: {
             style={styles.choice}
           >
             <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-              {choice?.label ?? "Choose an image model"}
+              {choice?.label ?? t("Choose an image model")}
             </Text>
           </Pressable>
           <ModelPickerSheet
@@ -373,24 +377,24 @@ function OfferCard(props: {
         }
         allowLabel={
           offer.kind === "transcribe"
-            ? "Transcribe"
+            ? t("Transcribe")
             : offer.kind === "narrate"
-              ? "Narrate"
+              ? t("Narrate")
               : offer.kind === "save" || offer.kind === "video-save"
-                ? "Save"
-                : "Generate"
+                ? t("Save")
+                : t("Generate")
         }
         busy={unavailable}
         denyLabel={
           offer.kind === "transcribe"
-            ? "Don't transcribe"
+            ? t("Don't transcribe")
             : offer.kind === "narrate"
-              ? "Don't narrate"
+              ? t("Don't narrate")
               : offer.kind === "save" || offer.kind === "video-save"
-                ? "Don't save"
+                ? t("Don't save")
                 : offer.kind === "video-generate"
-                  ? "Don't make it"
-                  : "Cancel"
+                  ? t("Don't make it")
+                  : t("Cancel")
         }
         onAllow={approve}
         onDeny={cancel}
@@ -398,14 +402,14 @@ function OfferCard(props: {
           offer.kind !== "generate"
             ? undefined
             : {
-                label: "Let the agent draw it",
+                label: t("Let the agent draw it"),
                 onPress: () => void decide({ offerId: offer.offerId, decision: "agent-draws" }),
               }
         }
       />
       {props.stale || note !== undefined ? (
         <Text accessibilityLiveRegion="polite" style={text}>
-          {props.stale ? MOBILE_COPY.approvalReconnecting : note}
+          {props.stale ? MOBILE_COPY.approvalReconnecting : tShared(note)}
         </Text>
       ) : null}
     </AskCard>
@@ -421,9 +425,9 @@ const VIDEO_OPTION_FIELDS: ReadonlyArray<VideoOptionField> = [
   "audio",
 ];
 const VIDEO_IMAGE_ROLES = {
-  "first-frame": "First frame",
-  "last-frame": "Last frame",
-  reference: "Reference",
+  "first-frame": t("First frame"),
+  "last-frame": t("Last frame"),
+  reference: t("Reference"),
 } as const;
 
 function videoFieldChoices(
@@ -445,13 +449,13 @@ function videoFieldChoices(
 function videoFieldLabel(field: VideoOptionField, value: string | number | boolean): string {
   switch (field) {
     case "durationSeconds":
-      return `Length ${String(value)} s`;
+      return t`Length ${String(value)} s`;
     case "resolution":
-      return `Resolution ${String(value)}`;
+      return t`Resolution ${String(value)}`;
     case "aspectRatio":
-      return `Aspect ratio ${String(value)}`;
+      return t`Aspect ratio ${String(value)}`;
     case "audio":
-      return value === true ? "With audio" : "No audio";
+      return value === true ? t("With audio") : t("No audio");
   }
 }
 

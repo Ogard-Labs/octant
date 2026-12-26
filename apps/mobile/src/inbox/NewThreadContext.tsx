@@ -76,6 +76,7 @@ import type { WaitingMessage } from "../outbox/outbox";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { heldFromWaiting, heldToWait, newThreadToWait } from "./waitingNewThread";
 import { useNewThreadAttachments, type HeldAttachment } from "./useNewThreadAttachments";
+import { t } from "../language/translate";
 
 /** Context passed when starting a Code thread from a pull request. */
 export interface PullRequestCodeThreadSource {
@@ -951,7 +952,7 @@ export function NewThreadProvider(props: {
         originalOptions.length !== Object.keys(outgoingModelOptionValues).length ||
         originalOptions.some(([id, value]) => outgoingModelOptionValues[id] !== value)
       ) {
-        setComposerError("Those model settings are unavailable. Choose a model to start again.");
+        setComposerError(t("Those model settings are unavailable. Choose a model to start again."));
         return;
       }
     }
@@ -970,11 +971,11 @@ export function NewThreadProvider(props: {
       if (usingScratch) {
         const words = outgoingPrompt.trim();
         if (!words || new TextEncoder().encode(words).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
-          setComposerError("Enter a message of up to 64 KiB before starting a thread.");
+          setComposerError(t("Enter a message of up to 64 KiB before starting a thread."));
           return;
         }
         if (outgoingSelectedModel === undefined) {
-          setComposerError("Choose a model from your computer before starting a thread.");
+          setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
         if (codeRetry?.scratch !== undefined) {
@@ -999,7 +1000,7 @@ export function NewThreadProvider(props: {
           return;
         }
         if (outgoingSelectedModel === undefined) {
-          setComposerError("Choose a model from your computer before starting a thread.");
+          setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
         const withLinkedBranch = (proposal: MobileCodeCheckoutProposal) =>
@@ -1067,7 +1068,7 @@ export function NewThreadProvider(props: {
       }
       if (mode === "work") {
         if (outgoingSelectedModel === undefined) {
-          setComposerError("Choose a model from your computer before starting a thread.");
+          setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
         if (targetWorkProject === undefined) {
@@ -1186,7 +1187,7 @@ export function NewThreadProvider(props: {
   const cloudWakeNotice =
     chosenProject?.cloudMachine?.state === "suspended" ||
     chosenProject?.cloudMachine?.state === "suspending"
-      ? "This cloud computer is suspended and will wake when you start."
+      ? t("This cloud computer is suspended and will wake when you start.")
       : undefined;
 
   const openNewThread = useCallback(() => {
@@ -1229,9 +1230,9 @@ export function NewThreadProvider(props: {
         source.url ??
         `https://${origin}/${source.repositoryOwner}/${source.repositoryName}/pull/${source.number}`;
       const lines = [
-        `Work on pull request #${source.number}: ${source.title}`,
+        t`Work on pull request #${source.number}: ${source.title}`,
         url,
-        `Branch: ${source.headBranch} → ${source.baseBranch}`,
+        t`Branch: ${source.headBranch} → ${source.baseBranch}`,
       ];
       setPlacementHostId(source.hostId);
       setSelection({ mode: "code", hostId: source.hostId, projectId: source.projectId });
@@ -1269,7 +1270,7 @@ export function NewThreadProvider(props: {
           ? undefined
           : { mode: "code", hostId: source.hostId, repo: source.repository },
       );
-      setPrompt(`Work on ${source.reference}: ${source.title}`);
+      setPrompt(t`Work on ${source.reference}: ${source.title}`);
       setComposerError(undefined);
       setCodeRetry(undefined);
       openPage();
@@ -1321,9 +1322,9 @@ export function NewThreadProvider(props: {
       const notices: string[] = [];
       if (link.removedHiddenChars > 0) {
         notices.push(
-          `Removed ${String(link.removedHiddenChars)} hidden ${
-            link.removedHiddenChars === 1 ? "character" : "characters"
-          } from the linked prompt.`,
+          link.removedHiddenChars === 1
+            ? t`Removed ${String(link.removedHiddenChars)} hidden character from the linked prompt.`
+            : t`Removed ${String(link.removedHiddenChars)} hidden characters from the linked prompt.`,
         );
       }
       if (link.mode === "code" && link.branch !== undefined) {
@@ -1332,7 +1333,9 @@ export function NewThreadProvider(props: {
         } else {
           setLinkedBranch(undefined);
           notices.push(
-            "The link named a branch Octant can't use, so the draft starts from your usual branch.",
+            t(
+              "The link named a branch Octant can't use, so the draft starts from your usual branch.",
+            ),
           );
         }
       } else {
@@ -1509,8 +1512,9 @@ export function NewThreadProvider(props: {
           if (matched !== undefined) {
             setSelection({ mode: "code", hostId, projectId: matched.projectId });
           } else if (codeProjects.length > 0) {
-            const missingRepo =
-              "This computer has no Project connected to that repository, so check the selected Project before starting.";
+            const missingRepo = t(
+              "This computer has no Project connected to that repository, so check the selected Project before starting.",
+            );
             setDraftNotice((existing) =>
               existing === undefined ? missingRepo : `${existing} ${missingRepo}`,
             );
@@ -1541,8 +1545,9 @@ export function NewThreadProvider(props: {
         setLinkedModelOptionId(matchedModel.id);
         setLinkedModelOptionValues({});
       } else if (models.options.length > 0) {
-        const unavailable =
-          "The link asked for a model this computer doesn't offer here, so the draft uses your usual model.";
+        const unavailable = t(
+          "The link asked for a model this computer doesn't offer here, so the draft uses your usual model.",
+        );
         setDraftNotice((existing) =>
           existing === undefined ? unavailable : `${existing} ${unavailable}`,
         );

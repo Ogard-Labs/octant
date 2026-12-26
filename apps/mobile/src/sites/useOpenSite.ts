@@ -9,6 +9,7 @@ import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { openSite, type OpenSite, type SiteOpening } from "./openSite";
 import { sitePorts } from "./sitePorts";
 import { SITES_COPY } from "./sitesCopy";
+import { tShared } from "../language/translate";
 
 export type SiteState =
   | { readonly kind: "none" }
@@ -69,7 +70,7 @@ export function useOpenSite(scope: {
         const message = SITES_COPY.ended(host.label)[reason];
         setState({ kind: "ended", listener, message });
         hapticFailure();
-        AccessibilityInfo.announceForAccessibility(message);
+        AccessibilityInfo.announceForAccessibility(tShared(message));
       };
       const opening: Promise<SiteOpening> =
         environment.kind === "mock"
@@ -101,7 +102,7 @@ export function useOpenSite(scope: {
             held.current = undefined;
             setState({ kind: "refused", listener, message: answer.message });
             hapticFailure();
-            AccessibilityInfo.announceForAccessibility(answer.message);
+            AccessibilityInfo.announceForAccessibility(tShared(answer.message));
             return;
           }
           holding.site = answer.site;

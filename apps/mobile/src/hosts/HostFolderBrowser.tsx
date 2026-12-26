@@ -19,6 +19,7 @@ import { Icon } from "../ui/Icon";
 import { ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
+import { tShared } from "../language/translate";
 
 /** A folder the person chose, as the receipt the computer gave for it. */
 export interface ChosenHostFolder {
@@ -276,7 +277,7 @@ export function HostFolderBrowser(props: {
 
       {error === undefined ? null : (
         <View accessibilityLiveRegion="polite" style={styles.failure}>
-          <Text style={styles.failureText}>{error}</Text>
+          <Text style={styles.failureText}>{tShared(error)}</Text>
           <ToolButton
             disabled={waiting}
             label={FOLDER_BROWSER_COPY.retry}
@@ -335,7 +336,7 @@ export function HostFolderBrowser(props: {
                 ]}
               >
                 <Pressable
-                  accessibilityHint={note}
+                  accessibilityHint={tShared(note)}
                   accessibilityLabel={FOLDER_BROWSER_COPY.open(candidate.displayName)}
                   accessibilityRole="button"
                   accessibilityState={{ disabled: waiting }}
@@ -353,7 +354,9 @@ export function HostFolderBrowser(props: {
                     <Text numberOfLines={1} style={styles.folderName}>
                       {candidate.displayName}
                     </Text>
-                    {note === undefined ? null : <Text style={styles.folderNote}>{note}</Text>}
+                    {note === undefined ? null : (
+                      <Text style={styles.folderNote}>{tShared(note)}</Text>
+                    )}
                   </View>
                 </Pressable>
                 {candidate.isSelectable ? (

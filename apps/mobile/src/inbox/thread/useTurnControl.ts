@@ -21,6 +21,7 @@ import { messageIdentity, type UnansweredMessage } from "../threadDrafts";
 import { runMutation } from "./runMutation";
 import { STEERING_COPY } from "./steeringCopy";
 import type { ThreadHookInput } from "./threadTypes";
+import { t } from "../../language/translate";
 
 // The queue empties as turns end, so it is read as often as the transcript is.
 const QUEUE_REFRESH_MS = 4_000;
@@ -257,7 +258,7 @@ export function useTurnControl(
             ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
             typedByPerson,
           }),
-        "The message could not be queued.",
+        t("The message could not be queued."),
         (status) => {
           const done = () => {
             input.noteUnanswered(undefined);
@@ -271,7 +272,7 @@ export function useTurnControl(
           if (status === "unreachable") {
             const settle = (held: boolean) => {
               if (held) done();
-              else ui.setError("No answer came. Your draft stays here; send it again.");
+              else ui.setError(t("No answer came. Your draft stays here; send it again."));
             };
             const held = input.onUnanswered({
               id: messageId,
@@ -295,7 +296,7 @@ export function useTurnControl(
       if (transport === undefined) return;
       await change(
         (snapshot) => removeMobileQueuedMessage({ transport, snapshot, messageId }),
-        "The message could not be removed.",
+        t("The message could not be removed."),
         () => undefined,
       );
     },
@@ -305,7 +306,7 @@ export function useTurnControl(
       await change(
         (snapshot) =>
           editMobileQueuedMessage({ transport, snapshot, messageId, prompt, typedByPerson }),
-        "The message could not be changed.",
+        t("The message could not be changed."),
         (status) => {
           saved = status === "queued";
         },
@@ -317,7 +318,7 @@ export function useTurnControl(
       await change(
         (snapshot) =>
           tellingWhyHeld(sendMobileQueuedMessageNow({ transport, snapshot, messageId })),
-        "The message could not be sent now.",
+        t("The message could not be sent now."),
         (status) => {
           if (status === "queued") sentNow(messageId);
         },
@@ -349,7 +350,7 @@ export function useTurnControl(
               identity,
               gate,
               ui,
-              failure: "The turn could not be stopped. Nothing changed.",
+              failure: t("The turn could not be stopped. Nothing changed."),
               run: stopTurn,
               onDone: (result) => {
                 if (result.status === "refused") {

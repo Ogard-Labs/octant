@@ -11,6 +11,7 @@ import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { THREAD_SHARE_COPY } from "./threadShareCopy";
+import { tShared } from "../language/translate";
 
 /**
  * Asks before the thread's computer makes a private Canvas copy of it, then
@@ -57,7 +58,7 @@ export function ShareAsLinkSheet(props: {
       setBusy(false);
     }
     hapticFailure();
-    AccessibilityInfo.announceForAccessibility(failure);
+    AccessibilityInfo.announceForAccessibility(tShared(failure));
     setNotice(failure);
   };
   const steps = THREAD_SHARE_COPY.linkSteps(MOBILE_COPY.canvasPublicLinkCreate);
@@ -86,7 +87,7 @@ export function ShareAsLinkSheet(props: {
             style={[styles.text, { color: colors.textPrimary }]}
             testID="mobile-share-as-link-notice"
           >
-            {notice}
+            {tShared(notice)}
           </Text>
         )}
         <View style={styles.actions}>

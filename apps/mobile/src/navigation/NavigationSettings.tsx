@@ -10,6 +10,7 @@ import {
   PHONE_LIMIT,
   type Destination,
 } from "./places";
+import { t } from "../language/translate";
 
 function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
   const { colors } = useTheme();
@@ -23,11 +24,13 @@ function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
 
   return (
     <ListSection
-      title={phone ? "Phone tabs" : "Right rail"}
+      title={phone ? t("Phone tabs") : t("Right rail")}
       footer={
         phone
-          ? "Choose up to four tabs. Hide one to make room for another. More opens hidden places when a standard tab is hidden."
-          : "The right rail appears on wide screens. Open hidden places from More."
+          ? t(
+              "Choose up to four tabs. Hide one to make room for another. More opens hidden places when a standard tab is hidden.",
+            )
+          : t("The right rail appears on wide screens. Open hidden places from More.")
       }
     >
       {visible.map((place, index) => {
@@ -52,7 +55,7 @@ function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
           >
             <View style={styles.label}>
               <ListRow
-                accessibilityLabel={`Hide ${place.label}, ${index + 1} of ${ids.length}`}
+                accessibilityLabel={t`Hide ${place.label}, ${index + 1} of ${ids.length}`}
                 accessory="none"
                 disabled={ids.length === 1}
                 icon="remove-circle-outline"
@@ -63,7 +66,7 @@ function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
               />
             </View>
             <IconButton
-              accessibilityLabel={`Move ${place.label} up`}
+              accessibilityLabel={t`Move ${place.label} up`}
               name="arrow-up"
               variant="ghost"
               size={48}
@@ -72,7 +75,7 @@ function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
               testID={`mobile-${bar}-up-${place.id}`}
             />
             <IconButton
-              accessibilityLabel={`Move ${place.label} down`}
+              accessibilityLabel={t`Move ${place.label} down`}
               name="arrow-down"
               variant="ghost"
               size={48}
@@ -89,7 +92,7 @@ function DestinationList({ bar }: { readonly bar: "phone" | "rail" }) {
           accessory="none"
           disabled={phone && ids.length >= PHONE_LIMIT}
           icon="add-circle-outline"
-          label={`Show ${place.label}`}
+          label={t`Show ${place.label}`}
           last={index === hidden.length - 1}
           onPress={() => save([...ids, place.id])}
           testID={`mobile-${bar}-show-${place.id}`}
@@ -107,13 +110,15 @@ export function NavigationSettings() {
       <DestinationList bar="phone" />
       <DestinationList bar="rail" />
       <ListSection
-        title="Sidebar"
-        footer="On a wide screen, drag the handle at the edge of the sidebar to change its width."
+        title={t("Sidebar")}
+        footer={t(
+          "On a wide screen, drag the handle at the edge of the sidebar to change its width.",
+        )}
       >
         <ListRow
-          label="Use automatic width"
+          label={t("Use automatic width")}
           accessory={sidebarWidth === undefined ? "check" : "none"}
-          detail={sidebarWidth === undefined ? undefined : `Preferred width: ${sidebarWidth} pt`}
+          detail={sidebarWidth === undefined ? undefined : t`Preferred width: ${sidebarWidth} pt`}
           last
           onPress={() => setNavigation(bars)}
           testID="mobile-sidebar-automatic"
@@ -121,7 +126,7 @@ export function NavigationSettings() {
       </ListSection>
       <ListSection>
         <ListRow
-          label="Reset tabs and rail"
+          label={t("Reset tabs and rail")}
           accessory="none"
           last
           onPress={() => setNavigation(sidebarWidth === undefined ? {} : { sidebarWidth })}

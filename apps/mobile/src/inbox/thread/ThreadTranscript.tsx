@@ -91,6 +91,7 @@ import type { useChatThread } from "./useChatThread";
 import type { MarkedRow, TurnMark } from "./readingPositions";
 import { ThreadCanvasSlot } from "../../canvas/ThreadInlineCanvases";
 import type { ConnectorAppTurn } from "./connectorApp";
+import { t, tShared } from "../../language/translate";
 
 type ChatThread = ReturnType<typeof useChatThread>;
 
@@ -214,7 +215,7 @@ function promptActions(
     : [
         {
           id: "copy-prompt-link",
-          label: "Copy prompt link",
+          label: t("Copy prompt link"),
           icon: "link-outline",
           onPress: () => void Clipboard.setStringAsync(buildMobilePromptDeepLink(input)),
         },
@@ -234,7 +235,7 @@ function messageActions(
   return [
     {
       id: "continue-on-desktop",
-      label: "Continue on desktop",
+      label: t("Continue on desktop"),
       icon: "desktop-outline",
       onPress: () => onContinueOnDesktop(turnId, message),
     },
@@ -919,7 +920,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
       )}
       {props.fallbackNote === undefined ? null : (
         <Text style={styles.metaText} testID={`mobile-chat-fallback-route-${id}`}>
-          {props.fallbackNote}
+          {tShared(props.fallbackNote)}
         </Text>
       )}
       {sentWith === undefined || sentWith.length === 0 ? null : (
@@ -1336,12 +1337,12 @@ export function useThreadTranscriptRows(
         return content?.role === role && content.digest === ref.digest ? content.body : undefined;
       };
       if (history.turns.length === 0)
-        row("chat-empty", <Text style={styles.metaText}>No messages yet</Text>);
+        row("chat-empty", <Text style={styles.metaText}>{t("No messages yet")}</Text>);
       history.turns.forEach((turn, index) => {
         const prompt = turn.userMessageRef;
         const attempt = turn.attempts.at(-1);
         const reply = attempt?.outcome === "completed" ? attempt.responseRefs[0] : undefined;
-        const answer = reply ? (textFor(reply, "assistant") ?? "Reply unavailable.") : undefined;
+        const answer = reply ? (textFor(reply, "assistant") ?? t("Reply unavailable.")) : undefined;
         const pending = attempt?.outcome === "queued" || attempt?.outcome === "streaming";
         const focusReply = reply !== undefined && reply.contentId === focusContentId;
         const focused = prompt.contentId === focusContentId || focusReply;
@@ -1353,7 +1354,7 @@ export function useThreadTranscriptRows(
           >
             <OpeningMessage
               at={turn.createdAt}
-              body={textFor(prompt, "user") ?? "Message content is unavailable."}
+              body={textFor(prompt, "user") ?? t("Message content is unavailable.")}
               sender={turn.sender}
               shared={shared}
               testID={`mobile-message-${prompt.contentId}`}
@@ -1373,10 +1374,10 @@ export function useThreadTranscriptRows(
             ) : (
               <Text accessibilityLiveRegion="polite" style={styles.metaText}>
                 {pending
-                  ? "Waiting for a reply…"
+                  ? t("Waiting for a reply…")
                   : attempt?.outcome === "cancelled"
-                    ? "The reply was cancelled."
-                    : "No reply was received."}
+                    ? t("The reply was cancelled.")
+                    : t("No reply was received.")}
               </Text>
             )}
           </View>,
@@ -1505,7 +1506,7 @@ export function useThreadTranscriptRows(
         ) {
           fallbackByContentId.set(
             String(firstResponse.contentId),
-            `Fallback route · ${String(decision.selectedCandidate.modelId)} — ${decision.reason}`,
+            t`Fallback route · ${String(decision.selectedCandidate.modelId)} — ${decision.reason}`,
           );
         }
       }

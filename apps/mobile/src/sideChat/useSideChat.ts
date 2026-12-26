@@ -16,6 +16,7 @@ import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import type { MessageActionItem } from "../ui/MessageActions";
 import { SIDE_CHAT_COPY } from "./sideChatCopy";
 import { sideChatRow } from "./sideChatRow";
+import { tShared } from "../language/translate";
 
 /**
  * The threads whose Side Chat was opened while the app ran, by computer. The
@@ -75,7 +76,7 @@ export function useSideChatEntry(input: {
             )
           : SIDE_CHAT_COPY.notOpened;
       input.setError(reason);
-      AccessibilityInfo.announceForAccessibility(reason);
+      AccessibilityInfo.announceForAccessibility(tShared(reason));
       return;
     }
     openedHere.add(openedKey(row));
@@ -131,7 +132,7 @@ export function useSideChatReturn(input: {
       if (added) hapticSuccess();
       else hapticFailure();
       setNotice(message);
-      AccessibilityInfo.announceForAccessibility(message);
+      AccessibilityInfo.announceForAccessibility(tShared(message));
     };
     const answer = await prepareMobileSideChatReply(transport, {
       sidecarThreadId: row.threadId,

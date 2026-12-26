@@ -32,6 +32,7 @@ import { UsageHistoryChart } from "./UsageHistoryChart";
 import { USAGE_HISTORY_COPY as COPY } from "./usageHistoryCopy";
 import { usageSeriesColors, usageSeriesOrder } from "./usageSeries";
 import { useUsageHistory } from "./useUsageHistory";
+import { spokenLanguage, spokenLocale, tShared } from "../language/translate";
 
 /** The rows a breakdown opens with; the rest wait behind Show all. */
 const FIRST_ROWS = 8;
@@ -42,7 +43,10 @@ const PERIODS = USAGE_HISTORY_RANGES.map(({ value }) => ({
 }));
 
 function percent(share: number): string {
-  return new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 }).format(share);
+  return new Intl.NumberFormat(spokenLanguage(), {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }).format(share);
 }
 
 /** One computer's cost or tokens over a period, from its providers' own local history. */
@@ -298,7 +302,7 @@ function Overview(props: {
   const spoken =
     day === undefined
       ? `${COPY.chartWholePeriod}: ${headline ?? COPY.noFigure}`
-      : `${formatUsageDay(day.day)}: ${headline ?? COPY.noFigure}. ${rows
+      : `${formatUsageDay(day.day, spokenLocale())}: ${headline ?? COPY.noFigure}. ${rows
           .map((row) => `${row.name} ${row.value}`)
           .join(", ")}`;
   return (
@@ -321,7 +325,7 @@ function Overview(props: {
             <Text style={[styles.detail, { color: colors.textSecondary }]}>
               {day === undefined
                 ? `${sessions} · ${measure}`
-                : `${formatUsageDay(day.day)} · ${measure}`}
+                : `${formatUsageDay(day.day, spokenLocale())} · ${measure}`}
             </Text>
           </View>
           {day === undefined ? null : (
@@ -373,8 +377,8 @@ function Overview(props: {
             >
               {COPY.daysReported(
                 reported.length,
-                formatUsageDay(first.day),
-                formatUsageDay(last.day),
+                formatUsageDay(first.day, spokenLocale()),
+                formatUsageDay(last.day, spokenLocale()),
               )}
               {known && reported.length < stacks.length ? `. ${COPY.daysMissing}` : ""}
             </Text>
@@ -386,7 +390,7 @@ function Overview(props: {
           accessible
           accessibilityLabel={
             day === undefined
-              ? `${row.name}, ${row.value}, ${row.detail}`
+              ? `${row.name}, ${row.value}, ${tShared(row.detail)}`
               : `${row.name}, ${row.value}`
           }
           key={row.key}
@@ -398,7 +402,7 @@ function Overview(props: {
             <Text style={[styles.providerName, { color: colors.textPrimary }]}>{row.name}</Text>
             {/* Kept while a day is read, or the rows would jump under the finger. */}
             <Text style={[styles.caption, { color: colors.textSecondary }]}>
-              {day === undefined ? row.detail : formatUsageDay(day.day)}
+              {day === undefined ? tShared(row.detail) : formatUsageDay(day.day, spokenLocale())}
             </Text>
           </View>
           <Text style={[styles.providerValue, { color: colors.textPrimary }]}>{row.value}</Text>
@@ -473,7 +477,7 @@ function Totals(props: { readonly data: LocalUsageHistoryResponse }) {
     <ListSection testID="mobile-usage-history-totals" title={COPY.totals}>
       {rows.map((row, index) => (
         <ListRow
-          detail={row.detail}
+          detail={tShared(row.detail)}
           detailLines={2}
           key={row.label}
           label={row.label}
@@ -526,7 +530,7 @@ function Breakdown(props: {
       : // The newest day first: on a phone the last days are what a person opens this for.
         [...data.dailyTotals].reverse().map((row) => ({
           key: row.day,
-          label: formatUsageDay(row.day),
+          label: formatUsageDay(row.day, spokenLocale()),
           ...describe(row, undefined),
         }));
   }, [basis, by, data, metric, total]);
@@ -550,7 +554,7 @@ function Breakdown(props: {
       </View>
       {shown.map((row, index) => (
         <ListRow
-          detail={row.detail}
+          detail={tShared(row.detail)}
           key={row.key}
           label={row.label}
           last={!more && index === shown.length - 1}
@@ -577,7 +581,7 @@ function Breakdown(props: {
 function Coverage(props: { readonly data: LocalUsageHistoryResponse }) {
   const { data } = props;
   const { colors } = useTheme();
-  const readAt = new Date(data.queryAt).toLocaleString(undefined, {
+  const readAt = new Date(data.queryAt).toLocaleString(spokenLocale(), {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -593,7 +597,7 @@ function Coverage(props: { readonly data: LocalUsageHistoryResponse }) {
         <Text style={[styles.providerName, { color: colors.textPrimary }]}>{name}</Text>
         <Text style={[styles.detail, { color: colors.textSecondary }]}>{status}</Text>
       </View>
-      <Text style={[styles.caption, { color: colors.textSecondary }]}>{detail}</Text>
+      <Text style={[styles.caption, { color: colors.textSecondary }]}>{tShared(detail)}</Text>
     </View>
   );
   return (

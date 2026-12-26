@@ -22,6 +22,7 @@ import { usePolledResource } from "../runtime/usePolledResource";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { GOAL_COPY } from "./goalCopy";
 import type { LoopAction } from "./goalReading";
+import { tShared } from "../language/translate";
 
 /** A model records checks and spends the budget while the thread is open. */
 const GOAL_REFRESH_MS = 10_000;
@@ -146,7 +147,7 @@ export function useThreadGoal(input: {
       if (outcome.status === "refused") {
         hapticFailure();
         setMessage(outcome.message);
-        AccessibilityInfo.announceForAccessibility(outcome.message);
+        AccessibilityInfo.announceForAccessibility(tShared(outcome.message));
         if (outcome.stale) void reload();
         return false;
       }
@@ -327,7 +328,7 @@ export function useGoalLoop(input: {
     if (outcome.status === "refused") {
       hapticFailure();
       setRefusal(outcome.message);
-      AccessibilityInfo.announceForAccessibility(outcome.message);
+      AccessibilityInfo.announceForAccessibility(tShared(outcome.message));
       if (outcome.stale) void reload();
       return;
     }

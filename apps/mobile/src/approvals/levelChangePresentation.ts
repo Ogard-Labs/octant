@@ -1,5 +1,6 @@
 import type { WorkRequest } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
+import { t } from "../language/translate";
 
 /**
  * What the phone shows for an agent's ask to plan first or to leave Plan with
@@ -25,21 +26,21 @@ export function levelChangePresentation(request: WorkRequest): LevelChangePresen
   if (change.to === "plan") {
     return {
       entering: true,
-      label: "Plan first",
+      label: t("Plan first"),
       summary,
-      detail: "This turn ends; the next one runs in Plan, read-only.",
-      approveLabel: "Switch to Plan",
-      keepLabel: "Keep working",
+      detail: t("This turn ends; the next one runs in Plan, read-only."),
+      approveLabel: t("Switch to Plan"),
+      keepLabel: t("Keep working"),
     };
   }
   const level = accessLevelName(change.to);
   return {
     entering: false,
-    label: "Approve the plan",
+    label: t("Approve the plan"),
     summary,
     ...(change.plan === undefined ? {} : { plan: change.plan }),
-    detail: `This turn ends; the next one runs at ${level}.`,
-    approveLabel: "Approve plan",
-    keepLabel: "Keep planning",
+    detail: t`This turn ends; the next one runs at ${level}.`,
+    approveLabel: t("Approve plan"),
+    keepLabel: t("Keep planning"),
   };
 }

@@ -26,7 +26,10 @@ export function phrasesIn(source: string, fileName: string): ReadonlyArray<strin
     if (ts.isCallExpression(node) && node.expression.getText(file) === "t") {
       const [phrase] = node.arguments;
       if (phrase !== undefined && ts.isStringLiteralLike(phrase)) phrases.push(phrase.text);
-    } else if (ts.isTaggedTemplateExpression(node) && node.tag.getText(file) === "t") {
+    } else if (
+      ts.isTaggedTemplateExpression(node) &&
+      ["t", "say"].includes(node.tag.getText(file))
+    ) {
       const { template } = node;
       phrases.push(
         ts.isNoSubstitutionTemplateLiteral(template)
@@ -50,10 +53,13 @@ function sources(directory: string): ReadonlyArray<string> {
 }
 
 function main(): void {
+  // A shared label that takes the client's words marks its phrases with `say`.
   const inPhone = new Set(
-    sources(join(phone, "src")).flatMap((path) => phrasesIn(readFileSync(path, "utf8"), path)),
+    [join(phone, "src"), join(repository, "packages/domain/src")]
+      .flatMap(sources)
+      .flatMap((path) => phrasesIn(readFileSync(path, "utf8"), path)),
   );
-  const shared = ["packages/client-runtime/src", "packages/domain/src"]
+  const shared = ["packages/client-runtime/src", "packages/domain/src", "packages/theme/src"]
     .flatMap((directory) => sources(join(repository, directory)))
     .map((path) => readFileSync(path, "utf8"))
     .join("\n");

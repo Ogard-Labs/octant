@@ -13,6 +13,7 @@ import {
   type PushRegistrationBook,
   type PushRegistrationRecord,
 } from "./pushRegistrationBook";
+import { t } from "../language/translate";
 
 export type EnablePhoneNotificationsRefusalReason =
   | "unavailable"
@@ -482,28 +483,28 @@ export function formatEnableRefusal(
 ): string {
   switch (reason) {
     case "update-host":
-      return `Update Octant on ${hostLabel} to use notifications.`;
+      return t`Update Octant on ${hostLabel} to use notifications.`;
     case "host-push-off":
-      return `Turn on Phone notifications in Settings › Notifications on ${hostLabel}.`;
+      return t`Turn on Phone notifications in Settings › Notifications on ${hostLabel}.`;
     case "host-no-credentials":
-      return `Add an Apple push key or Google service account in Settings › Notifications on ${hostLabel}.`;
+      return t`Add an Apple push key or Google service account in Settings › Notifications on ${hostLabel}.`;
     case "host-missing-ios-credential":
-      return `Add an Apple push key in Settings › Notifications on ${hostLabel} to notify iPhones and iPads.`;
+      return t`Add an Apple push key in Settings › Notifications on ${hostLabel} to notify iPhones and iPads.`;
     case "host-missing-android-credential":
-      return `Add a Google service account in Settings › Notifications on ${hostLabel} to notify Android devices.`;
+      return t`Add a Google service account in Settings › Notifications on ${hostLabel} to notify Android devices.`;
     case "host-hub-push-off":
-      return `Turn on the push sender on ${hostLabel}'s hub, or add push credentials in Settings › Notifications on ${hostLabel}.`;
+      return t`Turn on the push sender on ${hostLabel}'s hub, or add push credentials in Settings › Notifications on ${hostLabel}.`;
     case "host-rejected":
-      return `This phone is not allowed to register notifications with ${hostLabel}.`;
+      return t`This phone is not allowed to register notifications with ${hostLabel}.`;
     case "host-unreachable":
-      return `Could not reach ${hostLabel}. Try again when it is online.`;
+      return t`Could not reach ${hostLabel}. Try again when it is online.`;
     case "unavailable":
-      return "This phone can't receive notifications from Octant in this build.";
+      return t("This phone can't receive notifications from Octant in this build.");
     case "permission-denied":
-      return "Notifications are turned off for Octant in this phone's settings.";
+      return t("Notifications are turned off for Octant in this phone's settings.");
     case "no-platform-token":
-      return "This phone could not get a notification address from the system. Try again later.";
+      return t("This phone could not get a notification address from the system. Try again later.");
     case "no-device-identity":
-      return "This phone could not find its pairing with this computer. Pair again.";
+      return t("This phone could not find its pairing with this computer. Pair again.");
   }
 }

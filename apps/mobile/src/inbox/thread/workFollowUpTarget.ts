@@ -1,5 +1,7 @@
-export const WORK_THREAD_NOT_LOADED =
-  "This Work thread isn't loaded yet. Pull to refresh and try again.";
+import { t } from "../../language/translate";
+export const WORK_THREAD_NOT_LOADED = t(
+  "This Work thread isn't loaded yet. Pull to refresh and try again.",
+);
 
 export type WorkFollowUpTarget<T> =
   | { readonly status: "ready"; readonly thread: T }

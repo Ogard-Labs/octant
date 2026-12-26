@@ -7,6 +7,7 @@ import {
   type ReadAloudPlayback,
   type ReadAloudPlayerPort,
 } from "./readAloudPlayerPort";
+import { t } from "../language/translate";
 
 const READ_ALOUD_FILE_PREFIX = "octant-read-aloud-";
 
@@ -43,7 +44,7 @@ export async function quietReadAloud(): Promise<void> {
 
 /** What the phone's own controls show. Never a word of the reply. */
 function lockScreen(title: string) {
-  return { title, artist: "Octant" };
+  return { title, artist: t("Octant") };
 }
 
 /**

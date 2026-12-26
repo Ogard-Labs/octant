@@ -17,6 +17,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Text } from "../ui/Text";
 import { transcriptTarget } from "../ui/transcriptLayout";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 export interface NativeSessionBannerProps {
   readonly transport: MobileRemoteTransport | undefined;
@@ -161,15 +162,15 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
           <ScrollView contentContainerStyle={styles.sheetBody}>
             {imported?.omittedMessages !== undefined && imported.omittedMessages > 0 ? (
               <Text style={styles.sessionMeta}>
-                {`${String(imported.omittedMessages)} earlier ${
-                  imported.omittedMessages === 1 ? "message" : "messages"
-                } omitted`}
+                {imported.omittedMessages === 1
+                  ? t`${String(imported.omittedMessages)} earlier message omitted`
+                  : t`${String(imported.omittedMessages)} earlier messages omitted`}
               </Text>
             ) : null}
             {imported?.messages.map((entry, index) => (
               <View key={index} style={styles.message}>
                 <Text style={styles.role}>
-                  {entry.role === "person" ? "You" : "Agent"}
+                  {entry.role === "person" ? t("You") : t("Agent")}
                   {entry.tools !== undefined && entry.tools.length > 0
                     ? ` · ${entry.tools.join(", ")}`
                     : ""}
@@ -234,14 +235,14 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
                 {session.title ?? String(session.nativeSessionId).slice(0, 12)}
               </Text>
               <Text style={styles.sessionMeta}>
-                {new Date(session.lastModified).toLocaleString()}
+                {new Date(session.lastModified).toLocaleString(spokenLocale())}
                 {session.gitBranch === undefined ? "" : ` · ${session.gitBranch}`}
               </Text>
             </Pressable>
           ))}
           {note === undefined ? null : (
             <Text accessibilityLiveRegion="polite" style={styles.sessionMeta}>
-              {note}
+              {tShared(note)}
             </Text>
           )}
         </ScrollView>

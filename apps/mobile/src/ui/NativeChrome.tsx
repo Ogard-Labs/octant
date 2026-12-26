@@ -6,6 +6,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
 import { SIDEBAR_ROW } from "./sidebarRow";
 import { useTextScale } from "./textSizes";
+import { t, tShared } from "../language/translate";
 
 /*
  * The phone's native chrome: the bars, titles, and grouped lists a person
@@ -264,7 +265,7 @@ export function ListRow(props: ListRowProps) {
                 props.detailTone === undefined ? null : { color: props.detailTone },
               ]}
             >
-              {props.detail}
+              {tShared(props.detail)}
             </Text>
           )}
         </View>
@@ -315,7 +316,7 @@ export function ListRow(props: ListRowProps) {
         : {
             onLongPress: props.onLongPress,
             accessibilityActions: [
-              { name: "longpress", label: props.longPressLabel ?? "Thread actions" },
+              { name: "longpress", label: props.longPressLabel ?? t("Thread actions") },
             ],
             onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => {
               if (event.nativeEvent.actionName === "longpress") props.onLongPress?.();
@@ -364,7 +365,7 @@ export function ListNote(props: {
           { color: props.tone ?? colors.textPrimary },
         ]}
       >
-        {props.text}
+        {tShared(props.text)}
       </Text>
     </View>
   );

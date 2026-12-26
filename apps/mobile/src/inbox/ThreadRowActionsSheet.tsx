@@ -12,6 +12,7 @@ import { CustomSnoozeTime } from "./CustomSnoozeTime";
 import { SNOOZE_COPY } from "./snoozeCopy";
 import { threadRowActions } from "./threadRowActions";
 import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
+import { t, tShared } from "../language/translate";
 
 /**
  * A thread row's actions in a sheet, for a screen reader and where the system
@@ -79,10 +80,10 @@ export function ThreadRowActionsSheet(props: {
     if (offer === undefined) return null;
     if (offer.kind === "refused")
       return offer.id === "snooze" ? (
-        <ListNote last={last} text={offer.reason} tone={colors.textSecondary} />
+        <ListNote last={last} text={tShared(offer.reason)} tone={colors.textSecondary} />
       ) : (
         <ListRow
-          detail={offer.reason}
+          detail={tShared(offer.reason)}
           icon={offer.icon}
           label={offer.label}
           last={last}
@@ -122,7 +123,7 @@ export function ThreadRowActionsSheet(props: {
       >
         <CustomSnoozeTime
           busy={busy}
-          message={message}
+          message={tShared(message)}
           onLeave={
             props.customSnooze === true
               ? { label: SNOOZE_COPY.cancel, onPress: () => setVisible(false) }
@@ -153,7 +154,7 @@ export function ThreadRowActionsSheet(props: {
       visible={visible}
     >
       <View style={styles.body}>
-        {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
+        {message === undefined ? null : <Text style={styles.message}>{tShared(message)}</Text>}
         {renaming || props.snoozeOnly || props.onSelect === undefined ? null : (
           <ListSection>
             <ListRow
@@ -181,7 +182,7 @@ export function ThreadRowActionsSheet(props: {
             />
             <ToolButton
               disabled={busy || title.trim().length === 0}
-              label="Rename"
+              label={t("Rename")}
               onPress={() => {
                 setMessage(undefined);
                 run({ kind: "rename", title: title.trim() });

@@ -35,6 +35,7 @@ import {
   questionCardAnswerText,
   type QuestionCardAnswer,
 } from "./QuestionnaireCard";
+import { t, tShared } from "../language/translate";
 
 /** A stopped turn with nothing left to answer, as the thread's notices draw it. */
 export type HarnessRecoveryNotice = ThreadNotice & { readonly busy: boolean };
@@ -233,7 +234,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
       });
       return result?.kind === "question-answered"
         ? undefined
-        : (result?.message ?? "The answer was refused.");
+        : (result?.message ?? t("The answer was refused."));
     } finally {
       void resource.reload();
     }
@@ -284,7 +285,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
           <NativeHarnessLostApprovalCard
             approval={lost}
             busy={busy}
-            note={resumeNote}
+            note={tShared(resumeNote)}
             onResume={watchingOnly ? undefined : resume}
           />
         </AskSlot>
@@ -384,7 +385,7 @@ function refusalOf(
 ): string | undefined {
   return result?.kind === "approval-decided"
     ? undefined
-    : (result?.message ?? "The decision was refused.");
+    : (result?.message ?? t("The decision was refused."));
 }
 
 const styles = StyleSheet.create({

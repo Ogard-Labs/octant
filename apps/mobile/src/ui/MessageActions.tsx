@@ -7,6 +7,7 @@ import { messageTime } from "./turnTime";
 import { transcriptTarget } from "./transcriptLayout";
 import { space, typography, useTheme } from "../../design-system";
 import { useTextScale } from "./textSizes";
+import { t } from "../language/translate";
 
 export interface MessageActionItem {
   readonly id: string;
@@ -127,7 +128,9 @@ export function MessageActions(props: {
               name={active && action.id === "copy" ? "checkmark" : action.icon}
               size={iconSize}
             />
-            {active && action.id === "copy" ? <Text style={styles.label}>Copied</Text> : null}
+            {active && action.id === "copy" ? (
+              <Text style={styles.label}>{t("Copied")}</Text>
+            ) : null}
           </Pressable>
         );
       })}

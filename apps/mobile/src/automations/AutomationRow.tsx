@@ -7,6 +7,7 @@ import { Icon } from "../ui/Icon";
 import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
 import { Text } from "../ui/Text";
 import { automationRowText, type MobileAutomation } from "./automationsPresentation";
+import { tShared } from "../language/translate";
 
 /** A state's mark in its own ink; a run under way turns. */
 export function StateMark(props: { readonly state: StatusPresentation; readonly size?: number }) {
@@ -93,7 +94,7 @@ export const AutomationRow = memo(function AutomationRow(props: {
             <Text numberOfLines={2} style={styles.notes}>
               {words.state === undefined ? null : (
                 <Text style={{ color: statusInk(words.state.tone, colors) }}>
-                  {words.state.label}
+                  {tShared(words.state.label)}
                   {words.notes.length === 0 ? "" : " · "}
                 </Text>
               )}

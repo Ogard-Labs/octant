@@ -10,6 +10,7 @@ import { useWhileHere } from "../ui/useWhileHere";
 import type { WaitingFile, WaitingMessage } from "./outbox";
 import type { OutboxProgress } from "./outboxStore";
 import { WAITING_FILES_COPY } from "./waitingFilesCopy";
+import { t } from "../language/translate";
 
 /** One thread’s waiting messages, in queue order, here or in the full Outbox. */
 export function WaitingMessages(props: {
@@ -57,7 +58,7 @@ export function WaitingMessages(props: {
     const refused = message.refused !== undefined;
     const step = props.progress?.id === message.id ? props.progress.step : undefined;
     const state = refused
-      ? `Blocked · ${formatScreenshotSafeLabel(message.refused, 200)}`
+      ? t`Blocked · ${formatScreenshotSafeLabel(message.refused, 200)}`
       : step !== undefined
         ? step.kind === "start"
           ? WAITING_FILES_COPY.starting
@@ -65,7 +66,7 @@ export function WaitingMessages(props: {
         : message.attempted
           ? MOBILE_COPY.outboxMayBeSent
           : index > 0
-            ? "Waiting for an earlier message"
+            ? t("Waiting for an earlier message")
             : MOBILE_COPY.outboxWaiting;
     const action = (id: string, label: string, onPress: () => void) => (
       <Pressable
@@ -80,7 +81,7 @@ export function WaitingMessages(props: {
     const remove = () => {
       if (!message.attempted) return onDelete(message);
       Alert.alert(MOBILE_COPY.outboxDeleteTitle, MOBILE_COPY.outboxDeleteSent, [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
           text: MOBILE_COPY.outboxDelete,
           style: "destructive",

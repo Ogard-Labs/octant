@@ -4,6 +4,7 @@ import { spokenMessage } from "../ui/messageSpeech";
 import { READ_ALOUD_COPY } from "./readAloudCopy";
 import { PiecesAhead } from "./readAloudPieces";
 import type { ReadAloudPlayerPort } from "./readAloudPlayerPort";
+import { t, tShared } from "../language/translate";
 
 export type ReadAloudView =
   | { readonly kind: "hidden" }
@@ -276,6 +277,6 @@ function refusalNotice(refusal: Extract<MobileSynthesisResult, { status: "refuse
   if (refusal.category === "interrupted") return READ_ALOUD_COPY.interrupted;
   if (refusal.retryAfterMs === undefined) return refusal.message;
   const minutes = Math.ceil(refusal.retryAfterMs / 60_000);
-  const wait = minutes <= 1 ? "a minute" : `${minutes} minutes`;
-  return `${refusal.message} You can listen again in about ${wait}.`;
+  const wait = minutes <= 1 ? t("a minute") : t`${minutes} minutes`;
+  return t`${tShared(refusal.message)} You can listen again in about ${wait}.`;
 }

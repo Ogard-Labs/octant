@@ -260,12 +260,13 @@ import { nativeAppActivity, usePolledResource } from "../runtime/usePolledResour
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { ThreadWorkShelf } from "../ui/ThreadWorkShelf";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 // One function for a page whose turns offer nothing, so a keystroke does not
 // give the transcript a new one and rebuild every row.
 const NO_TURN_ACTIONS: ReturnType<typeof useThreadTurnActions>["actionsFor"] = () => [];
 const MIN_TARGET = Platform.OS === "android" ? 48 : 44;
-const OUTPUT_LIMIT_CONTINUE_DRAFT = "Continue from where you left off.";
+const OUTPUT_LIMIT_CONTINUE_DRAFT = t("Continue from where you left off.");
 
 /** Allows a surrounding split host to render the thread's inspector in its own column. */
 export interface ThreadInspectorHost {
@@ -1251,7 +1252,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       return;
     }
     Alert.alert(MOBILE_COPY.outboxMayBeSentTitle, MOBILE_COPY.outboxMayBeSentBody, [
-      { text: "Cancel", style: "cancel" },
+      { text: t("Cancel"), style: "cancel" },
       { text: MOBILE_COPY.outboxSendAnyway, onPress: whileHere(send) },
     ]);
   };
@@ -1446,7 +1447,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const resetLabel = (resetsAt: string | undefined) =>
     resetsAt === undefined
       ? undefined
-      : `Resets ${new Date(resetsAt).toLocaleString(undefined, {
+      : t`Resets ${new Date(resetsAt).toLocaleString(spokenLocale(), {
           weekday: "short",
           hour: "numeric",
           minute: "2-digit",
@@ -1581,10 +1582,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
         const detail = resetLabel(chatThread.usageResume.record.usageLimit.resetsAt);
         return {
           icon: "pause-circle-outline",
-          label: "Resume scheduled",
+          label: t("Resume scheduled"),
           detail,
           action: {
-            label: "Cancel",
+            label: t("Cancel"),
             onPress: () => void usageResume("chat", chatThread, { kind: "cancel" }),
           },
         };
@@ -1595,10 +1596,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
         const until = futureReset(limited.usageLimit.resetsAt);
         return {
           icon: "pause-circle-outline",
-          label: "Usage limit reached",
+          label: t("Usage limit reached"),
           detail,
           action: {
-            label: "Resume when it resets",
+            label: t("Resume when it resets"),
             onPress: () =>
               void usageResume("chat", chatThread, {
                 kind: "schedule",
@@ -1610,7 +1611,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ? {}
             : {
                 secondaryAction: {
-                  label: "Snooze until reset",
+                  label: t("Snooze until reset"),
                   onPress: () => void snoozeUntilReset("chat", chatThread, until),
                 },
               }),
@@ -1622,7 +1623,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       return {
         icon: interrupted ? "pause-circle-outline" : "alert-circle-outline",
         label: interrupted ? MOBILE_COPY.turnInterruptedSpoken : MOBILE_COPY.turnFailedSpoken,
-        action: { label: interrupted ? "Resume" : "Retry", onPress: () => void chat.retry() },
+        action: { label: interrupted ? t("Resume") : t("Retry"), onPress: () => void chat.retry() },
       };
     }
     const thread =
@@ -1633,10 +1634,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const detail = resetLabel(thread.usageResume.record.usageLimit.resetsAt);
       return {
         icon: "pause-circle-outline",
-        label: "Resume scheduled",
+        label: t("Resume scheduled"),
         detail,
         action: {
-          label: "Cancel",
+          label: t("Cancel"),
           onPress: () => void usageResume(targetMode, thread, { kind: "cancel" }),
         },
       };
@@ -1666,10 +1667,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     const until = futureReset(stopped.limit.resetsAt);
     return {
       icon: "pause-circle-outline",
-      label: "Usage limit reached",
+      label: t("Usage limit reached"),
       detail,
       action: {
-        label: "Resume when it resets",
+        label: t("Resume when it resets"),
         onPress: () =>
           void usageResume(targetMode, thread, { kind: "schedule", turnId: stopped.turnId }),
       },
@@ -1677,7 +1678,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         ? {}
         : {
             secondaryAction: {
-              label: "Snooze until reset",
+              label: t("Snooze until reset"),
               onPress: () => void snoozeUntilReset(targetMode, thread, until),
             },
           }),
@@ -1881,26 +1882,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ) => {
       if (!guard.isSelected(identity) || !nativeAppActivity.isActive()) return;
       if (draftText !== undefined && promptNow.current !== draftText) {
-        Alert.alert("Your draft changed", "Try again to include the current text.");
+        Alert.alert(t("Your draft changed"), t("Try again to include the current text."));
         return;
       }
       const result = await guard.guarded(identity, () =>
         requestDesktopContinuation(transport, hostId, { mode, threadId, ...location }, draftText),
       );
       if (result.status === "stale") return;
-      const computer = hostLabel ?? "your computer";
+      const computer = hostLabel ?? t("your computer");
       if (result.status === "done" && result.value === "offered") {
-        const choice = draftText === undefined ? "Open" : "Open with draft";
+        const choice = draftText === undefined ? t("Open") : t("Open with draft");
         Alert.alert(
-          "Ready on desktop",
-          `Choose ${choice} in Octant on ${computer} to continue there.`,
+          t("Ready on desktop"),
+          t`Choose ${choice} in Octant on ${computer} to continue there.`,
         );
       } else {
         Alert.alert(
-          "Couldn’t continue on desktop",
+          t("Couldn’t continue on desktop"),
           result.status === "done" && result.value === "no-window"
-            ? `Open an Octant window on ${computer} and try again.`
-            : `Check the connection to ${computer} and that this location is still available in the latest Octant.`,
+            ? t`Open an Octant window on ${computer} and try again.`
+            : t`Check the connection to ${computer} and that this location is still available in the latest Octant.`,
         );
       }
     };
@@ -1908,12 +1909,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const text = promptNow.current;
       if (!text.trim()) return void send(location);
       Alert.alert(
-        "Continue on desktop",
-        "Copy draft text too? Attachments stay here. Nothing is sent to the conversation.",
+        t("Continue on desktop"),
+        t("Copy draft text too? Attachments stay here. Nothing is sent to the conversation."),
         [
-          { text: "Cancel", style: "cancel" },
-          { text: "Location only", onPress: () => void send(location) },
-          { text: "Include draft", onPress: () => void send(location, text) },
+          { text: t("Cancel"), style: "cancel" },
+          { text: t("Location only"), onPress: () => void send(location) },
+          { text: t("Include draft"), onPress: () => void send(location, text) },
         ],
       );
     };
@@ -2119,7 +2120,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       return;
     openedDiff.current = diff.requestId;
     if (!hasGitCheckout || String(code.thread.checkoutId) !== String(diff.checkoutId)) {
-      setError("The checkout changed. This diff is no longer available.");
+      setError(t("The checkout changed. This diff is no longer available."));
       return;
     }
     setReviewFocus(diff);
@@ -2366,22 +2367,22 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   function modelUnavailable() {
     if (threadModelPicker.open) return undefined;
-    if (offlineDemo) return "Changing this thread’s model requires a live computer.";
-    if (!liveSheet || saved.shown !== undefined) return "Reconnect to change the model.";
+    if (offlineDemo) return t("Changing this thread’s model requires a live computer.");
+    if (!liveSheet || saved.shown !== undefined) return t("Reconnect to change the model.");
     if (!canActAsHostPerson || !composerAccess.editable)
-      return "Changing the model requires Full access.";
+      return t("Changing the model requires Full access.");
     if (earlierCode)
-      return "You’re reading an earlier page. Tap Jump to latest to change the model.";
+      return t("You’re reading an earlier page. Tap Jump to latest to change the model.");
     if (checkedRow?.waitingAsk || checkedRow?.live === "needs-input")
-      return "Answer the pending request before changing the model.";
+      return t("Answer the pending request before changing the model.");
     if (turnLive || checkedRow?.live)
-      return "Wait for this turn to finish before changing the model.";
-    if (modelBusy) return "Wait for the thread to finish updating.";
-    if (threadModelPicker.inactive) return "Only active threads can change models.";
-    if (models.error) return "The computer’s models couldn’t be loaded.";
-    if (!models.loaded) return "The computer’s models are still loading.";
-    if (!threadProject) return "The project’s location is unavailable.";
-    return "No other models or settings are available for this thread.";
+      return t("Wait for this turn to finish before changing the model.");
+    if (modelBusy) return t("Wait for the thread to finish updating.");
+    if (threadModelPicker.inactive) return t("Only active threads can change models.");
+    if (models.error) return t("The computer’s models couldn’t be loaded.");
+    if (!models.loaded) return t("The computer’s models are still loading.");
+    if (!threadProject) return t("The project’s location is unavailable.");
+    return t("No other models or settings are available for this thread.");
   }
   const linkedPull =
     checkedRow === undefined || saved.shown !== undefined
@@ -3019,7 +3020,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     levelSubject.thread.completedAt === undefined &&
     mobileThreadHasDoneMark(levelSubject.thread)
       ? {
-          label: "Reopen",
+          label: t("Reopen"),
           icon: "arrow-undo-outline",
           testID: "mobile-thread-reopen",
           disabled: busy || loading,
@@ -3104,7 +3105,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ? []
                 : [
                     {
-                      label: "Continue on desktop",
+                      label: t("Continue on desktop"),
                       icon: "desktop-outline" as const,
                       testID: "mobile-continue-on-desktop",
                       onPress: () => void continueOnDesktop(),
@@ -3125,7 +3126,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               ...(canActAsHostPerson
                 ? [
                     {
-                      label: "Follow a task",
+                      label: t("Follow a task"),
                       icon: "notifications-outline" as const,
                       testID: "mobile-thread-follow-open",
                       onPress: () => setFollowOpen(true),
@@ -3155,7 +3156,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               ...(selected.mode === "code" && isCoordinator
                 ? [
                     {
-                      label: playbooks.summaryLabel ?? "Playbooks",
+                      label: playbooks.summaryLabel ?? t("Playbooks"),
                       icon: "play-outline" as const,
                       onPress: () => setPlaybooksOpen(true),
                       testID: "mobile-thread-playbooks-open",
@@ -3304,7 +3305,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }
               : undefined
           }
-          detail={connection.detail}
+          detail={tShared(connection.detail)}
           icon="wifi-outline"
           label={connection.title}
           testID="mobile-thread-connection-status"
@@ -3513,11 +3514,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : standing.checking || loading || saved.checking ? (
                   <SkeletonRows plain rows={3} testID="mobile-thread-skeleton" />
                 ) : unavailable ? (
-                  <Text style={styles.help}>This conversation is unavailable.</Text>
+                  <Text style={styles.help}>{t("This conversation is unavailable.")}</Text>
                 ) : error && transcriptRows.length === 0 ? (
-                  <Text style={styles.error}>{error}</Text>
+                  <Text style={styles.error}>{tShared(error)}</Text>
                 ) : !shownChat && unreachable ? (
-                  <Text style={styles.help}>Reconnect to load this conversation.</Text>
+                  <Text style={styles.help}>{t("Reconnect to load this conversation.")}</Text>
                 ) : null}
               </View>
             }
@@ -3537,7 +3538,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             </Text>
             {shownChat ? (
               <Text style={styles.connectionStatus}>
-                {`Fixed model · ${shownChat.thread.modelId}`}
+                {t`Fixed model · ${shownChat.thread.modelId}`}
               </Text>
             ) : null}
           </View>
@@ -3569,7 +3570,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {!fullView ? null : (
           <View style={styles.viewBar} testID="mobile-thread-view-bar">
             <Pressable
-              accessibilityLabel="Back to the conversation"
+              accessibilityLabel={t("Back to the conversation")}
               accessibilityRole="button"
               hitSlop={{ top: (MIN_TARGET - 30) / 2, bottom: (MIN_TARGET - 30) / 2 }}
               onPress={() => openSurface("chat")}
@@ -3586,7 +3587,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               small to use in one. */}
             {activeSurface === "browser" ? (
               <Pressable
-                accessibilityLabel="Keep it small over the conversation"
+                accessibilityLabel={t("Keep it small over the conversation")}
                 accessibilityRole="button"
                 onPress={() => setViewFloating(true)}
                 style={({ pressed }) => [styles.viewFloat, pressed ? { opacity: 0.6 } : null]}
@@ -3943,26 +3944,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     )
                   ) : null}
                   {error !== undefined && transcriptRows.length === 0 ? (
-                    <Text style={styles.error}>{error}</Text>
+                    <Text style={styles.error}>{tShared(error)}</Text>
                   ) : null}
                   {turnActions.notice !== undefined ? (
                     <Text style={styles.connectionStatus} testID="mobile-thread-notice">
-                      {turnActions.notice}
+                      {tShared(turnActions.notice)}
                     </Text>
                   ) : null}
                   {sideChatReturn.notice === undefined ? null : (
                     <Text style={styles.connectionStatus} testID="mobile-side-chat-returned">
-                      {sideChatReturn.notice}
+                      {tShared(sideChatReturn.notice)}
                     </Text>
                   )}
                   {readAloud.notice !== undefined ? (
                     <Text style={styles.connectionStatus} testID="mobile-read-aloud-notice">
-                      {readAloud.notice}
+                      {tShared(readAloud.notice)}
                     </Text>
                   ) : null}
                   {settledNotice === undefined ? null : (
                     <Text style={styles.connectionStatus} testID="mobile-thread-settled-notice">
-                      {settledNotice}
+                      {tShared(settledNotice)}
                     </Text>
                   )}
                 </View>
@@ -4068,7 +4069,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
                   </Text>
                   <Pressable
-                    accessibilityLabel="Close the browser"
+                    accessibilityLabel={t("Close the browser")}
                     accessibilityRole="button"
                     onPress={() => openSurface("chat")}
                     style={styles.floatingClose}
@@ -4109,20 +4110,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 busy={restoringWorktree}
                 icon="git-branch-outline"
                 label={
-                  worktreeRestoreNotice ??
-                  "This thread's worktree was cleaned up. Restore it to edit or run commands."
+                  tShared(worktreeRestoreNotice) ??
+                  t("This thread's worktree was cleaned up. Restore it to edit or run commands.")
                 }
                 action={{
-                  label: restoringWorktree ? "Restoring…" : "Restore worktree",
+                  label: restoringWorktree ? t("Restoring…") : t("Restore worktree"),
                   onPress: () => {
                     if (transport === undefined || restoringWorktree) return;
                     Alert.alert(
-                      "Restore worktree?",
-                      "Octant will recreate this thread's managed worktree on the computer.",
+                      t("Restore worktree?"),
+                      t("Octant will recreate this thread's managed worktree on the computer."),
                       [
-                        { text: "Cancel", style: "cancel" },
+                        { text: t("Cancel"), style: "cancel" },
                         {
-                          text: "Restore",
+                          text: t("Restore"),
                           onPress: () => {
                             setRestoringWorktree(true);
                             setWorktreeRestoreNotice(undefined);
@@ -4141,7 +4142,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                                 setWorktreeRestoreNotice(
                                   caught instanceof Error
                                     ? caught.message
-                                    : "The worktree could not be restored.",
+                                    : t("The worktree could not be restored."),
                                 );
                               })
                               .finally(() => setRestoringWorktree(false));
@@ -4212,14 +4213,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ) : null}
             {outsideContent?.externalContentIngested === true && !atFullAccess ? (
               <ResumeBar
-                action={{ label: "Review", onPress: () => setOutsideContentOpen(true) }}
+                action={{ label: t("Review"), onPress: () => setOutsideContentOpen(true) }}
                 icon="enter-outline"
                 label={
                   outsideContent.sources.length === 0
                     ? MOBILE_COPY.outsideContentLead
-                    : `${MOBILE_COPY.outsideContentLead} · ${String(outsideContent.sources.length)} ${
-                        outsideContent.sources.length === 1 ? "source" : "sources"
-                      }`
+                    : outsideContent.sources.length === 1
+                      ? t`${MOBILE_COPY.outsideContentLead} · ${outsideContent.sources.length} source`
+                      : t`${MOBILE_COPY.outsideContentLead} · ${outsideContent.sources.length} sources`
                 }
                 testID="mobile-thread-outside-content"
               />
@@ -4227,7 +4228,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             {toolsChangedNow ? (
               <ResumeBar
                 action={{
-                  label: "Continue with updated tools",
+                  label: t("Continue with updated tools"),
                   onPress: () => {
                     if (selected.mode === "chat") {
                       void sendNow(() => chat.send({ toolCatalogHandoff: true }));
@@ -4237,9 +4238,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   },
                 }}
                 busy={busy || !sendOpen || turnControl.pending}
-                detail="Recent conversation carries over as text on a fresh session."
+                detail={t("Recent conversation carries over as text on a fresh session.")}
                 icon="construct-outline"
-                label="Tools changed since this session started."
+                label={t("Tools changed since this session started.")}
               />
             ) : null}
             {selected.mode === "chat" &&
@@ -4251,7 +4252,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 style={[styles.connectionStatus, styles.composerNotice]}
                 testID="mobile-chat-pending-handoff"
               >
-                {`Next turn hands off to ${selectedModel.label} (${selectedModel.detail}).`}
+                {t`Next turn hands off to ${selectedModel.label} (${tShared(selectedModel.detail)}).`}
               </Text>
             ) : null}
             {/* After a restart the computer takes no other way on, so this
@@ -4271,9 +4272,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
             !prompt.includes(OUTPUT_LIMIT_CONTINUE_DRAFT) ? (
               <ResumeBar
                 icon="return-down-forward-outline"
-                label="This reply was cut off at the output limit."
+                label={t("This reply was cut off at the output limit.")}
                 action={{
-                  label: "Continue",
+                  label: t("Continue"),
                   onPress: () => {
                     setPrompt((current) => {
                       const next =
@@ -4293,19 +4294,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 style={[styles.connectionStatus, styles.composerNotice]}
                 testID="mobile-cloud-machine-waking"
               >
-                Waking cloud computer…
+                {t("Waking cloud computer…")}
               </Text>
             ) : cloudWake.status.kind === "failed" ? (
               <ResumeBar
-                action={{ label: "Retry wake", onPress: cloudWake.retry }}
+                action={{ label: t("Retry wake"), onPress: cloudWake.retry }}
                 icon="alert-circle-outline"
-                label={cloudWake.status.message}
+                label={tShared(cloudWake.status.message)}
                 tone="danger"
               />
             ) : null}
             {playbooks.summaryLabel === undefined ? null : (
               <ResumeBar
-                action={{ label: "Playbooks", onPress: () => setPlaybooksOpen(true) }}
+                action={{ label: t("Playbooks"), onPress: () => setPlaybooksOpen(true) }}
                 busy={playbooks.busy}
                 icon="play-outline"
                 label={playbooks.summaryLabel}
@@ -4339,7 +4340,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   options={desktopDestination.options}
                   selected={desktopDestination.value}
                   testID="mobile-composer-desktop-destination-pill"
-                  title="Computer use"
+                  title={t("Computer use")}
                 />
               </View>
             ) : null}
@@ -4532,7 +4533,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     accessory="chevron"
                     detail={playbooks.summaryLabel}
                     icon="play-outline"
-                    label="Playbooks"
+                    label={t("Playbooks")}
                     last
                     onPress={() => {
                       setDetailsOpen(false);
@@ -4556,9 +4557,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     return (
                       <ListRow
                         accessory="none"
-                        detail={currentlyOn ? "On" : "Off"}
+                        detail={currentlyOn ? t("On") : t("Off")}
                         icon="refresh-outline"
-                        label="Continue after restart"
+                        label={t("Continue after restart")}
                         onPress={
                           restartContinuationBusy
                             ? undefined
@@ -4616,17 +4617,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
             detailsProjectSummary !== undefined &&
             (detailsProjectSummary.imageGenerationChoice !== undefined ||
               detailsProjectSummary.videoGenerationChoice !== undefined) ? (
-              <ListSection title="Media generation">
+              <ListSection title={t("Media generation")}>
                 {detailsProjectSummary.imageGenerationChoice !== undefined ? (
                   <ListRow
                     accessory="none"
                     detail={
                       generationChoiceBusy === "image"
-                        ? "Clearing…"
-                        : `Ask again (${String(detailsProjectSummary.imageGenerationChoice.modelId)})`
+                        ? t("Clearing…")
+                        : t`Ask again (${String(detailsProjectSummary.imageGenerationChoice.modelId)})`
                     }
                     icon="image-outline"
-                    label="Image generation"
+                    label={t("Image generation")}
                     last={detailsProjectSummary.videoGenerationChoice === undefined}
                     onPress={
                       generationChoiceBusy !== undefined
@@ -4654,7 +4655,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                                 }
                               })
                               .catch(() =>
-                                setError("Could not clear the saved image generation choice."),
+                                setError(t("Could not clear the saved image generation choice.")),
                               )
                               .finally(() => setGenerationChoiceBusy(undefined));
                           }
@@ -4667,11 +4668,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     accessory="none"
                     detail={
                       generationChoiceBusy === "video"
-                        ? "Clearing…"
-                        : `Ask again (${String(detailsProjectSummary.videoGenerationChoice.modelId)})`
+                        ? t("Clearing…")
+                        : t`Ask again (${String(detailsProjectSummary.videoGenerationChoice.modelId)})`
                     }
                     icon="play-outline"
-                    label="Video generation"
+                    label={t("Video generation")}
                     last
                     onPress={
                       generationChoiceBusy !== undefined
@@ -4699,7 +4700,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                                 }
                               })
                               .catch(() =>
-                                setError("Could not clear the saved video generation choice."),
+                                setError(t("Could not clear the saved video generation choice.")),
                               )
                               .finally(() => setGenerationChoiceBusy(undefined));
                           }
@@ -4710,7 +4711,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               </ListSection>
             ) : null}
             {offlineDemo || threadHint === undefined ? null : (
-              <Text style={styles.connectionStatus}>{threadHint}</Text>
+              <Text style={styles.connectionStatus}>{tShared(threadHint)}</Text>
             )}
             {offlineDemo || transport === undefined ? null : selected.mode === "code" &&
               code.thread !== undefined ? (
@@ -4923,14 +4924,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 staleGate.allowProductMutations
                   ? async (terminalId) => {
                       const activeThread = code.thread;
-                      if (activeThread === undefined) return "Thread is not ready yet.";
+                      if (activeThread === undefined) return t("Thread is not ready yet.");
                       const result = await revokeMobileTerminalBrowserGrant({
                         transport,
                         thread: activeThread,
                         terminalId,
                       });
                       return result.status === "revoked"
-                        ? "Revoked Browser access for this terminal."
+                        ? t("Revoked Browser access for this terminal.")
                         : result.message;
                     }
                   : undefined
@@ -4972,7 +4973,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   const image = citedFiles.image;
                   if (image === undefined) return;
                   void openCachedNativePreview(image, (message) =>
-                    Alert.alert(image.title, message),
+                    Alert.alert(image.title, tShared(message)),
                   );
                 }
           }

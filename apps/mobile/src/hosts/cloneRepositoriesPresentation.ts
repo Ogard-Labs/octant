@@ -5,6 +5,7 @@ import type {
   GithubProfileRef,
   GithubRepositoryRow,
 } from "@octant/contracts";
+import { t } from "../language/translate";
 
 const SUBFOLDER_NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 const RESERVED_FOLDER_NAMES = new Set([".octant-incoming", ".octant-quarantine", ".git"]);
@@ -233,24 +234,24 @@ export function parseMobileRepoReference(
 export function formatMobileCloneStatus(status: MobileCloneRunStatus): string {
   switch (status.kind) {
     case "queued":
-      return "Queued";
+      return t("Queued");
     case "running":
-      return status.progressMessage ?? "Cloning…";
+      return status.progressMessage ?? t("Cloning…");
     case "completed":
-      return status.addedProject ? "Added as Code Project" : "Cloned to disk";
+      return status.addedProject ? t("Added as Code Project") : t("Cloned to disk");
     case "cloned-without-project":
-      return "Cloned · not added as a Project";
+      return t("Cloned · not added as a Project");
     case "failed":
       return status.message;
     case "cancelled":
-      return "Cancelled";
+      return t("Cancelled");
   }
 }
 
 const PROGRESS_LABELS: Readonly<Record<GithubCloneProgress["phase"], string>> = {
-  cloning: "Cloning",
-  verifying: "Verifying",
-  attaching: "Attaching",
+  cloning: t("Cloning"),
+  verifying: t("Verifying"),
+  attaching: t("Attaching"),
 };
 
 /**
@@ -288,10 +289,10 @@ export function mobileCloneStatusOf(
     case "failed":
       return {
         kind: "failed",
-        message: operation.failure?.remediation ?? "The clone did not complete.",
+        message: operation.failure?.remediation ?? t("The clone did not complete."),
       };
     case "recovery-required":
-      return { kind: "failed", message: "This clone needs attention on the computer." };
+      return { kind: "failed", message: t("This clone needs attention on the computer.") };
   }
 }
 

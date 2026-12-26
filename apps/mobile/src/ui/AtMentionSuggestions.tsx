@@ -29,6 +29,7 @@ import type { MobileIconName } from "./IconButton";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { Text, TextInput } from "./Text";
 import { useAgentCatalog, useMentionFiles, type AgentMentionScope } from "./useAtMentionResults";
+import { t, tShared } from "../language/translate";
 
 type Computer = AgentMentionCatalog["computers"][number];
 type Project = AgentMentionCatalog["projects"][number];
@@ -61,18 +62,18 @@ export interface MentionKeyboard {
 export function CopyAgentReference(props: { readonly text: string; readonly selection: boolean }) {
   const { colors } = useTheme();
   const [status, setStatus] = useState<string>();
-  const title = props.selection ? "Copy with references" : "Copy reference";
+  const title = props.selection ? t("Copy with references") : t("Copy reference");
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
-      accessibilityHint="Keeps the exact provider or computer when pasted."
+      accessibilityHint={t("Keeps the exact provider or computer when pasted.")}
       testID="mobile-copy-agent-reference"
       style={styles.row}
       onPress={() => {
         void Clipboard.setStringAsync(props.text).then(
-          (ok) => setStatus(ok ? "Copied" : "Couldn’t copy"),
-          () => setStatus("Couldn’t copy"),
+          (ok) => setStatus(ok ? t("Copied") : t("Couldn’t copy")),
+          () => setStatus(t("Couldn’t copy")),
         );
       }}
     >
@@ -192,8 +193,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         id: "computer-" + choice.memberId,
         icon: "desktop-outline",
         title,
-        detail: "Computer",
-        spoken: `Choose a Project on ${title}`,
+        detail: t("Computer"),
+        spoken: t`Choose a Project on ${title}`,
         more: true,
         choose: () => open({ computer: choice }),
       };
@@ -205,8 +206,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         icon: "server-outline",
         driver: choice.driverKind,
         title: provider,
-        detail: "Provider",
-        spoken: `Mention provider ${provider}`,
+        detail: t("Provider"),
+        spoken: t`Mention provider ${provider}`,
         choose: () => pick(choice),
       };
     const title = safe(choice.modelName);
@@ -217,7 +218,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       driver: choice.driverKind,
       title,
       detail: provider,
-      spoken: `Mention model ${title} from ${provider}`,
+      spoken: t`Mention model ${title} from ${provider}`,
       more,
       choose: () => (more ? open({ ...step, model: choice }) : pick(choice)),
     };
@@ -226,12 +227,12 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
   const rows: Row[] = [];
   if (model) {
     for (const reasoning of [undefined, ...model.reasoningValues]) {
-      const title = reasoning ? safe(reasoning) : "Provider default";
+      const title = reasoning ? safe(reasoning) : t("Provider default");
       rows.push({
         id: reasoning ? "reasoning-" + reasoning : "default",
         icon: "options-outline",
         title,
-        spoken: `Reasoning, ${title}`,
+        spoken: t`Reasoning, ${title}`,
         choose: () => pick(model, reasoning),
       });
     }
@@ -239,14 +240,14 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
     for (const item of agentMentionProjects(catalog?.projects ?? [])) {
       const title = safe(item.name);
       if (!title.toLowerCase().includes(filter.toLowerCase())) continue;
-      const detail = item.mode === "code" ? "Code" : "Work";
+      const detail = item.mode === "code" ? t("Code") : t("Work");
       rows.push({
         id: "project-" + item.projectId,
         icon: "folder-outline",
         title,
         detail,
         spoken:
-          item.mode === "code" ? `Choose Code Project ${title}` : `Choose Work Project ${title}`,
+          item.mode === "code" ? t`Choose Code Project ${title}` : t`Choose Work Project ${title}`,
         more: true,
         choose: () => open({ computer, project: item }),
       });
@@ -256,8 +257,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       rows.push({
         id: "destination",
         icon: "desktop-outline",
-        title: "Use this computer",
-        spoken: "Mention this computer and Project",
+        title: t("Use this computer"),
+        spoken: t("Mention this computer and Project"),
         choose: () => insert({ kind: "computer", destination }),
       });
     }
@@ -272,7 +273,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         icon: folder ? "folder-outline" : "document-text-outline",
         title: label.slice(split + 1),
         ...(split > 0 ? { detail: label.slice(0, split) } : {}),
-        spoken: folder ? `Mention folder ${label}` : `Mention file ${label}`,
+        spoken: folder ? t`Mention folder ${label}` : t`Mention file ${label}`,
         choose: () => props.onChoose({ ...applyFileMention(draft, active, path), path }),
       };
     });
@@ -318,11 +319,11 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
 
   if (step.hidden || (root && !rows.length)) return null;
   const heading = model
-    ? `Reasoning · ${safe(model.modelName)}`
+    ? t`Reasoning · ${safe(model.modelName)}`
     : project && computer
       ? safe(computer.name) + " / " + safe(project.name)
       : computer
-        ? `Projects on ${safe(computer.name)}`
+        ? t`Projects on ${safe(computer.name)}`
         : undefined;
   const searchable =
     !model &&
@@ -347,7 +348,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
     >
       {heading && (
         <Pressable
-          accessibilityLabel={`Back from ${heading}`}
+          accessibilityLabel={t`Back from ${heading}`}
           accessibilityRole="button"
           style={styles.row}
           onPress={back}
@@ -360,8 +361,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       )}
       {searchable && (
         <TextInput
-          accessibilityLabel={project ? "Find models and providers" : "Find Projects"}
-          placeholder={project ? "Find models and providers" : "Find Projects"}
+          accessibilityLabel={project ? t("Find models and providers") : t("Find Projects")}
+          placeholder={project ? t("Find models and providers") : t("Find Projects")}
           autoCorrect={false}
           autoCapitalize="none"
           value={filter}
@@ -377,14 +378,14 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
           style={[styles.status, { color: colors.textSecondary }]}
         >
           {!answer
-            ? "Loading…"
+            ? t("Loading…")
             : !catalog
-              ? "This computer is unavailable."
+              ? t("This computer is unavailable.")
               : filter
-                ? "No matches"
+                ? t("No matches")
                 : project
-                  ? "No models are available for this Project."
-                  : "No available Projects"}
+                  ? t("No models are available for this Project.")
+                  : t("No available Projects")}
         </Text>
       )}
       {rows.map((row, index) => (
@@ -424,7 +425,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
                   { color: colors.textSecondary },
                 ]}
               >
-                {row.detail}
+                {tShared(row.detail)}
               </Text>
             )}
           </View>
@@ -433,7 +434,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       ))}
       {project && !model && catalog?.targets.some((target) => target.omittedModels) && (
         <Text style={[styles.status, { color: colors.textSecondary }]}>
-          This computer shared a partial model list.
+          {t("This computer shared a partial model list.")}
         </Text>
       )}
     </ScrollView>

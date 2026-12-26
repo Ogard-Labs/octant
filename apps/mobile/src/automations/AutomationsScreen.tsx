@@ -31,6 +31,7 @@ import {
   type MobileAutomation,
 } from "./automationsPresentation";
 import { useAutomationList } from "./useAutomationList";
+import { tShared } from "../language/translate";
 
 /** From this width the list and the open automation stand side by side. */
 const COLUMNS_FROM = 720;
@@ -198,7 +199,7 @@ export function AutomationsScreen(props: {
         )}
         {notices.map((notice) => (
           <Text accessibilityRole="alert" key={notice} style={styles.notice}>
-            {notice}
+            {tShared(notice)}
           </Text>
         ))}
         {list.loading ? <SkeletonRows plain rows={5} /> : null}

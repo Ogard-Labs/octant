@@ -25,6 +25,7 @@ import {
   type TerminalSnapshot,
 } from "./terminalScreen";
 import { TERMINAL_FONT_SIZE, useTextScale } from "../ui/textSizes";
+import { t } from "../language/translate";
 
 /** Measured across this many cells, so a fraction of a point per cell is not lost. */
 const SAMPLE = "MMMMMMMMMMMMMMMMMMMM";
@@ -162,9 +163,9 @@ export function TerminalView(props: TerminalViewProps) {
 
   const handleTapLink = (link: TerminalDetectedLink) => {
     if (link.kind === "url") {
-      Alert.alert("Open link?", link.url, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Open", onPress: () => void Linking.openURL(link.url) },
+      Alert.alert(t("Open link?"), link.url, [
+        { text: t("Cancel"), style: "cancel" },
+        { text: t("Open"), onPress: () => void Linking.openURL(link.url) },
       ]);
       return;
     }
@@ -182,14 +183,14 @@ export function TerminalView(props: TerminalViewProps) {
           testID="mobile-terminal-find-bar"
         >
           <TextInput
-            accessibilityLabel="Find in terminal output"
+            accessibilityLabel={t("Find in terminal output")}
             autoCapitalize="none"
             autoCorrect={false}
             onChangeText={(next) => {
               setFindQuery(next);
               setFindMatchPos(0);
             }}
-            placeholder="Find in scrollback…"
+            placeholder={t("Find in scrollback…")}
             placeholderTextColor={palette.brightBlack}
             style={[styles.findInput, { color: palette.foreground }]}
             testID="mobile-terminal-find-input"
@@ -203,7 +204,7 @@ export function TerminalView(props: TerminalViewProps) {
               : `${String(Math.min(findMatchPos, matchedRowIndices.length - 1) + 1)}/${String(matchedRowIndices.length)}`}
           </Text>
           <Pressable
-            accessibilityLabel="Previous match"
+            accessibilityLabel={t("Previous match")}
             accessibilityRole="button"
             disabled={matchedRowIndices.length === 0}
             onPress={() => stepMatch(-1)}
@@ -213,7 +214,7 @@ export function TerminalView(props: TerminalViewProps) {
             <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>↑</Text>
           </Pressable>
           <Pressable
-            accessibilityLabel="Next match"
+            accessibilityLabel={t("Next match")}
             accessibilityRole="button"
             disabled={matchedRowIndices.length === 0}
             onPress={() => stepMatch(1)}
@@ -223,7 +224,7 @@ export function TerminalView(props: TerminalViewProps) {
             <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>↓</Text>
           </Pressable>
           <Pressable
-            accessibilityLabel="Close find"
+            accessibilityLabel={t("Close find")}
             accessibilityRole="button"
             onPress={() => {
               setFindOpen(false);
@@ -425,12 +426,12 @@ const KEYS: ReadonlyArray<{
   readonly spoken: string;
   readonly key: TerminalKey;
 }> = [
-  { label: "esc", spoken: "Escape", key: "escape" },
-  { label: "tab", spoken: "Tab", key: "tab" },
-  { label: "←", spoken: "Left", key: "left" },
-  { label: "↑", spoken: "Up", key: "up" },
-  { label: "↓", spoken: "Down", key: "down" },
-  { label: "→", spoken: "Right", key: "right" },
+  { label: "esc", spoken: t("Escape"), key: "escape" },
+  { label: "tab", spoken: t("Tab"), key: "tab" },
+  { label: "←", spoken: t("Left"), key: "left" },
+  { label: "↑", spoken: t("Up"), key: "up" },
+  { label: "↓", spoken: t("Down"), key: "down" },
+  { label: "→", spoken: t("Right"), key: "right" },
 ];
 
 const CHARACTERS = ["|", "~", "/", "-", "*", "$"] as const;
@@ -465,7 +466,7 @@ function KeyRow(props: {
         testID="mobile-terminal-key-control"
       >
         <Text style={[label, props.control ? { color: colors.primaryForeground } : null]}>
-          ctrl
+          {t("ctrl")}
         </Text>
       </Pressable>
       <Pressable
@@ -487,7 +488,7 @@ function KeyRow(props: {
         <Text style={label}>{MOBILE_COPY.projectTerminalPaste}</Text>
       </Pressable>
       <Pressable
-        accessibilityLabel="Find in terminal"
+        accessibilityLabel={t("Find in terminal")}
         accessibilityRole="togglebutton"
         accessibilityState={{ checked: props.findOpen }}
         onPress={props.onToggleFind}
@@ -495,7 +496,7 @@ function KeyRow(props: {
         testID="mobile-terminal-key-find"
       >
         <Text style={[label, props.findOpen ? { color: colors.primaryForeground } : null]}>
-          find
+          {t("find")}
         </Text>
       </Pressable>
       {KEYS.map((key) => (
