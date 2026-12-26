@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
@@ -26,6 +26,10 @@ import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { threadRowInk } from "./threadRowPresentation";
 import { PageScroll } from "../navigation/pageScroll";
+import { livePlaceListState } from "../navigation/placeListState";
+import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
+import { AddProjectSheet } from "../projects/AddProjectSheet";
+import { useProjectComputers } from "../projects/useProjectComputers";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
@@ -64,6 +68,8 @@ export function HomeScreen(props: HomeScreenProps) {
       void refreshIfStale();
     }, [refreshIfStale]),
   );
+  const [addingProject, setAddingProject] = useState(false);
+  const projectComputers = useProjectComputers();
   const now = useMinute();
   const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
   // Where a thread row's state moves under its title, three tiles side by
@@ -355,6 +361,24 @@ export function HomeScreen(props: HomeScreenProps) {
                       <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
                     </Pressable>
                   ) : null}
+                  {projectComputers.length > 0 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setAddingProject(true)}
+                      style={({ pressed }) => [
+                        styles.computer,
+                        styles.computerRule,
+                        pressed ? styles.pressed : null,
+                      ]}
+                      testID="mobile-home-add-project"
+                    >
+                      <View style={styles.computerIcon}>
+                        <Icon color={colors.accent} name="folder-outline" size={18} />
+                      </View>
+                      <Text style={styles.add}>{ADD_PROJECT_COPY.addProject}</Text>
+                      <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     accessibilityRole="button"
                     onPress={props.onAddWorkspace}
@@ -372,6 +396,20 @@ export function HomeScreen(props: HomeScreenProps) {
           )}
         </View>
       </PageScroll>
+      <AddProjectSheet
+        computers={projectComputers}
+        onClose={() => setAddingProject(false)}
+        onOpen={({ hostId, projectId }) => {
+          livePlaceListState.threads.keep({
+            search: "",
+            saved: undefined,
+            collectionId: undefined,
+            project: { hostId, projectId },
+          });
+          props.onOpenThreads();
+        }}
+        visible={addingProject}
+      />
     </ScreenBody>
   );
 }

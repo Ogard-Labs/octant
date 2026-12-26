@@ -13,6 +13,9 @@ import { ComposerSurface } from "../ui/ComposerSurface";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
+import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
+import { AddProjectSheet } from "../projects/AddProjectSheet";
+import { useProjectComputers } from "../projects/useProjectComputers";
 import { NO_PROJECT_OPTION_ID, useNewThreadPage } from "./NewThreadContext";
 
 const WORKSPACES: ReadonlyArray<{ readonly id: CodeNewThreadWorkspace; readonly label: string }> = [
@@ -186,6 +189,9 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
 
   const projectLabel =
     page.projectLabel ?? (page.mode === "chat" ? "No working folder" : "Choose project");
+  const [addingProject, setAddingProject] = useState(false);
+  const projectComputers = useProjectComputers();
+  const canAddProject = projectComputers.length > 0 && !page.creating;
   const hostChosen = page.hosts.length > 1 && page.selectedHostId !== undefined;
   return (
     <ScreenBody style={styles.page} testID="mobile-new-thread-screen">
@@ -216,12 +222,21 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 One thread plans the work and hands it to workers.
               </Text>
             ) : null}
-            {page.projects.length === 0 ? (
+            {page.projects.length === 0 && !canAddProject ? (
               <Text style={styles.contextText} testID="mobile-home-composer-project-label">
                 {projectLabel}
               </Text>
             ) : (
               <ChoicePill
+                action={
+                  canAddProject
+                    ? {
+                        label: ADD_PROJECT_COPY.addProject,
+                        icon: "add",
+                        onPress: () => setAddingProject(true),
+                      }
+                    : undefined
+                }
                 look="title"
                 onSelect={page.onSelectProject}
                 options={page.projects}
@@ -551,6 +566,13 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           />
         </View>
       </KeyboardPage>
+      <AddProjectSheet
+        computers={projectComputers}
+        onClose={() => setAddingProject(false)}
+        onOpen={page.onProjectAdded}
+        startsOn={page.selectedHostId}
+        visible={addingProject}
+      />
     </ScreenBody>
   );
 }

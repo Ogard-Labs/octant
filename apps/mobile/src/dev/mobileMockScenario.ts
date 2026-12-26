@@ -50,6 +50,7 @@ import {
 } from "./mobileMockThreadPanes";
 import { createMockIssues } from "./mobileMockIssues";
 import { createMockAutomations } from "./mobileMockAutomations";
+import { createMockProjects } from "./mobileMockProjects";
 import { createMockPullRequests } from "./mobileMockPullRequests";
 import { createMockMessageQueue } from "./mobileMockSteering";
 import { createMockUsageHistory } from "./mobileMockUsageHistory";
@@ -1024,6 +1025,7 @@ function createMockTransport(input: {
   const { clock } = input;
   const chatThreads = [...input.chatThreads];
   const usageHistory = createMockUsageHistory(clock.stamp);
+  const projects = createMockProjects(clock.stamp);
   // A sample to-do list, decided by the list host's own rules, so the phone's
   // To-dos screen shows and changes something without a computer.
   const todos = new Map<string, TodoRecord>(
@@ -2020,8 +2022,10 @@ function createMockTransport(input: {
         return mockJsonResponse(providerSnapshot(clock));
       }
       if (request.method === "GET" && request.path === "/api/projects/bootstrap") {
-        return mockJsonResponse(projectBootstrap(clock));
+        return mockJsonResponse(projects.withAdded(projectBootstrap(clock)));
       }
+      const projectAnswer = projects.answer(request, () => projectBootstrap(clock));
+      if (projectAnswer !== undefined) return projectAnswer;
       if (request.method === "GET" && request.path.endsWith("/events")) {
         return waitForAbort(request.signal);
       }

@@ -5,7 +5,14 @@ import {
   decodeCodeBootstrap,
   decodeProviderRegistrySnapshot,
   decodeWorkThreadBootstrap,
+  LOCAL_HOST_ID,
 } from "@octant/contracts";
+import type { FolderCandidateId } from "@octant/contracts/folder-browse";
+import {
+  browseMobileFolders,
+  selectMobileFolder,
+} from "@octant/client-runtime/mobile-github-clone-client";
+import { addMobileProject } from "@octant/client-runtime/mobile-project-client";
 import { usageHistoryReadState } from "@octant/domain/usage-history-presentation";
 import {
   changeMobileChatProvider,
@@ -496,6 +503,47 @@ describe("the sample workspace a store reviewer browses", () => {
     expect(states[1]).toBe("reading-over-last");
     expect(states.at(-1)).toBe("incomplete");
     expect(tokens).toBeGreaterThan(0);
+  });
+
+  it("adds a Project from a sample folder and knows one that is there already", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const browse = async (parentCandidateId?: FolderCandidateId, search?: string) => {
+      const listed = await browseMobileFolders(transport, {
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        ...(parentCandidateId === undefined ? {} : { parentCandidateId }),
+        ...(search === undefined ? {} : { search }),
+      });
+      if (listed.status !== "ready") throw new Error(listed.message);
+      return listed.value;
+    };
+    const home = await browse();
+    const projects = home.candidates.find((entry) => entry.displayName === "Projects");
+    expect((await browse(projects?.candidateId, "field")).candidates).toHaveLength(1);
+    const inside = await browse(projects?.candidateId);
+    expect(inside.breadcrumbs.map((crumb) => crumb.label)).toEqual(["Home", "Projects"]);
+    const add = async (name: string) => {
+      const folder = inside.candidates.find((entry) => entry.displayName === name);
+      if (folder === undefined) throw new Error("No such sample folder.");
+      const chosen = await selectMobileFolder(transport, {
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        candidateId: folder.candidateId,
+      });
+      if (chosen.status !== "ready") throw new Error(chosen.message);
+      return addMobileProject(transport, {
+        kind: "code",
+        name,
+        receiptId: chosen.value.receiptId,
+        initializeGit: true,
+      });
+    };
+    expect(await add("octant")).toMatchObject({ status: "already-added", name: "Octant" });
+    expect(await add("field-notes")).toMatchObject({ status: "created", name: "field-notes" });
+    expect(await add("field-notes")).toMatchObject({ status: "already-added" });
+    expect((await fetchMobileCodeProjects(transport)).map((project) => project.name)).toContain(
+      "field-notes",
+    );
   });
 
   it("lists a thread waiting on the person in the Inbox, and only the sample changes when it is answered", async () => {

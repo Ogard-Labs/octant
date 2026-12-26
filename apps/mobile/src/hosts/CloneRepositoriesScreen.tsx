@@ -6,15 +6,12 @@ import { Text, TextInput } from "../ui/Text";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
-  browseMobileFolders,
   executeMobileGithubClone,
   listMobileGithubCloneOperations,
   listMobileGithubProfiles,
   readMobileGithubCatalogue,
-  selectMobileFolder,
 } from "@octant/client-runtime/mobile-github-clone-client";
 import {
-  LOCAL_HOST_ID,
   MAX_GITHUB_CLONE_BATCH_ITEMS,
   decodeBindingReceiptId,
   type GithubCloneBatchItem,
@@ -24,16 +21,10 @@ import {
   type GithubProfileRef,
   type GithubRepositoryRow,
 } from "@octant/contracts";
-import type {
-  FolderBrowseResult,
-  FolderCandidate,
-  FolderCandidateId,
-} from "@octant/contracts/folder-browse";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
-import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import {
@@ -52,6 +43,8 @@ import {
   type MobileCloneRunEntry,
   type MobileDestinationFolder,
 } from "./cloneRepositoriesPresentation";
+import { FOLDER_BROWSER_COPY } from "../projects/addProjectCopy";
+import { HostFolderBrowserSheet } from "./HostFolderBrowser";
 import { FOOT_EDGES } from "../navigation/pageEdges";
 import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -1837,254 +1830,16 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
 
       {transport === undefined ? null : (
         <HostFolderBrowserSheet
+          hint={FOLDER_BROWSER_COPY.cloneHint}
           hostLabel={hostLabel}
+          mode="code"
           onClose={() => setFolderPickerTarget(undefined)}
           onSelected={onFolderSelected}
+          testID="mobile-clone-folder-sheet"
           transport={transport}
           visible={folderPickerTarget !== undefined}
         />
       )}
     </ScreenBody>
-  );
-}
-
-function HostFolderBrowserSheet(props: {
-  readonly visible: boolean;
-  readonly hostLabel: string;
-  readonly transport: MobileRemoteTransport;
-  readonly onSelected: (choice: {
-    readonly receiptId: string;
-    readonly displayName: string;
-  }) => void;
-  readonly onClose: () => void;
-}) {
-  const { colors } = useTheme();
-  const [loading, setLoading] = useState(false);
-  const [selecting, setSelecting] = useState(false);
-  const [error, setError] = useState<string>();
-  const [result, setResult] = useState<FolderBrowseResult>();
-  const aliveRef = useRef(true);
-  const genRef = useRef(0);
-  const lastParentIdRef = useRef<FolderCandidateId | undefined>(undefined);
-
-  useEffect(() => {
-    aliveRef.current = true;
-    return () => {
-      aliveRef.current = false;
-    };
-  }, []);
-
-  const load = useCallback(
-    async (parentCandidateId?: FolderCandidateId) => {
-      const generation = ++genRef.current;
-      lastParentIdRef.current = parentCandidateId;
-      setLoading(true);
-      setError(undefined);
-      const outcome = await browseMobileFolders(props.transport, {
-        hostId: LOCAL_HOST_ID,
-        mode: "code",
-        ...(parentCandidateId === undefined ? {} : { parentCandidateId }),
-      });
-      if (!aliveRef.current || generation !== genRef.current) return;
-      setLoading(false);
-      if (outcome.status !== "ready") {
-        setError(outcome.message);
-        return;
-      }
-      setResult(outcome.value);
-    },
-    [props.transport],
-  );
-
-  useEffect(() => {
-    genRef.current += 1;
-    lastParentIdRef.current = undefined;
-    setResult(undefined);
-    setError(undefined);
-    setLoading(false);
-    setSelecting(false);
-    if (props.visible) void load();
-  }, [load, props.visible]);
-
-  const choose = async (candidate: FolderCandidate) => {
-    if (!candidate.isSelectable || selecting || loading) return;
-    const generation = genRef.current;
-    setSelecting(true);
-    setError(undefined);
-    const outcome = await selectMobileFolder(props.transport, {
-      hostId: LOCAL_HOST_ID,
-      mode: "code",
-      candidateId: candidate.candidateId,
-    });
-    if (!aliveRef.current || generation !== genRef.current) return;
-    setSelecting(false);
-    if (outcome.status !== "ready") {
-      setError(outcome.message);
-      return;
-    }
-    props.onSelected({
-      receiptId: outcome.value.receiptId,
-      displayName: outcome.value.displayName,
-    });
-  };
-
-  return (
-    <BottomSheet
-      dismissible={!selecting}
-      onClose={props.onClose}
-      size="full"
-      testID="mobile-clone-folder-sheet"
-      title={`Choose folder on ${props.hostLabel}`}
-      visible={props.visible}
-    >
-      <ScrollView contentContainerStyle={{ paddingBottom: space.xl }}>
-        {result !== undefined && result.breadcrumbs.length > 0 ? (
-          <ScrollView
-            contentContainerStyle={{
-              flexDirection: "row",
-              gap: space.xs,
-              paddingHorizontal: space.md,
-              paddingBottom: space.sm,
-            }}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-          >
-            {result.breadcrumbs.map((crumb, index) => (
-              <Pressable
-                accessibilityRole="button"
-                disabled={crumb.candidateId === undefined || loading || selecting}
-                key={`${crumb.candidateId ?? "current"}-${String(index)}`}
-                onPress={() => {
-                  if (crumb.candidateId !== undefined) void load(crumb.candidateId);
-                }}
-                style={{
-                  paddingHorizontal: space.sm,
-                  paddingVertical: 6,
-                  borderRadius: radii.sm,
-                  backgroundColor: colors.surfaceElevatedSolid,
-                }}
-              >
-                <Text
-                  style={{
-                    color: crumb.candidateId === undefined ? colors.textPrimary : colors.accent,
-                    fontSize: typography.detail.fontSize,
-                    fontWeight: crumb.candidateId === undefined ? "600" : "500",
-                  }}
-                >
-                  {crumb.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-
-        {error !== undefined ? (
-          <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm, gap: space.xs }}>
-            <Text style={{ color: colors.danger, fontSize: typography.detail.fontSize }}>
-              {error}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              disabled={loading || selecting}
-              onPress={() => void load(lastParentIdRef.current)}
-              style={{
-                alignSelf: "flex-start",
-                paddingHorizontal: space.sm,
-                paddingVertical: 6,
-                borderRadius: radii.sm,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: colors.hairline,
-              }}
-            >
-              <Text
-                style={{
-                  color: colors.accent,
-                  fontSize: typography.detail.fontSize,
-                  fontWeight: "500",
-                }}
-              >
-                Retry
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {loading ? (
-          <View style={{ alignItems: "center", padding: space.lg }}>
-            <ActivityIndicator color={colors.accent} />
-          </View>
-        ) : result !== undefined && result.candidates.length === 0 ? (
-          <View style={{ alignItems: "center", padding: space.lg }}>
-            <Text style={{ color: colors.textSecondary, fontSize: typography.detail.fontSize }}>
-              No subfolders here.
-            </Text>
-          </View>
-        ) : result !== undefined ? (
-          <ListSection footer="Tap a folder to open it, or tap Select to clone repositories into it.">
-            {result.candidates.map((candidate, index) => (
-              <View
-                key={candidate.candidateId}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  paddingHorizontal: space.md,
-                  minHeight: 48,
-                  borderBottomWidth:
-                    index === result.candidates.length - 1 ? 0 : StyleSheet.hairlineWidth,
-                  borderBottomColor: colors.hairline,
-                  gap: space.sm,
-                }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={loading || selecting}
-                  onPress={() => void load(candidate.candidateId)}
-                  style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm }}
-                >
-                  <Icon
-                    color={colors.textSecondary}
-                    name={candidate.isGitRepository ? "git-branch-outline" : "folder-outline"}
-                    size={18}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      flex: 1,
-                      color: colors.textPrimary,
-                      fontSize: typography.rowLabel.fontSize,
-                    }}
-                  >
-                    {candidate.displayName}
-                  </Text>
-                </Pressable>
-                {candidate.isSelectable ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={selecting}
-                    onPress={() => void choose(candidate)}
-                    style={{
-                      paddingHorizontal: space.sm,
-                      paddingVertical: 6,
-                      borderRadius: radii.sm,
-                      backgroundColor: colors.send,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: colors.sendLabel,
-                        fontSize: typography.detail.fontSize,
-                        fontWeight: "600",
-                      }}
-                    >
-                      Select
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ))}
-          </ListSection>
-        ) : null}
-      </ScrollView>
-    </BottomSheet>
   );
 }

@@ -21,6 +21,9 @@ import {
   type CollectionMember,
 } from "./threadCollections";
 import { ThreadViewsSheet } from "./ThreadViewsSheet";
+import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
+import { AddProjectSheet } from "../projects/AddProjectSheet";
+import { useProjectComputers } from "../projects/useProjectComputers";
 import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListRow, ListSection } from "../ui/NativeChrome";
@@ -95,6 +98,8 @@ export function ThreadsScreen(props: {
   const { loadOlderSettled, hostLabel } = useMobileThreadActions();
   useFollowThreadList();
   const [viewsOpen, setViewsOpen] = useState(false);
+  const [addingProject, setAddingProject] = useState(false);
+  const projectComputers = useProjectComputers();
   const shared = useThreadViews();
   const { rows, restricted, ready } = shared.focus;
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -564,6 +569,15 @@ export function ThreadsScreen(props: {
                   collectionId ?? (saved && saved.hostId === inboxHostFilter ? "saved" : projectId)
                 }
                 testID="mobile-threads-filter-project"
+                action={
+                  projectComputers.length === 0
+                    ? undefined
+                    : {
+                        label: ADD_PROJECT_COPY.addProject,
+                        icon: "add",
+                        onPress: () => setAddingProject(true),
+                      }
+                }
                 title={MOBILE_COPY.projects}
               />
               {showRolePill ? (
@@ -760,6 +774,22 @@ export function ThreadsScreen(props: {
           });
           setViewsOpen(false);
         }}
+      />
+      <AddProjectSheet
+        computers={projectComputers}
+        onClose={() => setAddingProject(false)}
+        onOpen={({ hostId, projectId: added }) => {
+          if (inboxHostFilter !== "all") setInboxHostFilter(hostId);
+          onSelectRole("all");
+          keep({
+            search: "",
+            saved: undefined,
+            collectionId: undefined,
+            project: { hostId, projectId: added },
+          });
+        }}
+        startsOn={inboxHostFilter}
+        visible={addingProject}
       />
       <ThreadUndo />
       {canRunSelectedProjectActions &&

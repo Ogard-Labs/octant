@@ -63,6 +63,7 @@
     "./integration-client": "./src/integrationClient.ts",
     "./github-clone-client": "./src/githubCloneClient.ts",
     "./mobile-github-clone-client": "./src/mobileGithubCloneClient.ts",
+    "./mobile-project-client": "./src/mobileProjectClient.ts",
     "./host-client": "./src/hostClient.ts",
     "./host-resource-client": "./src/hostResourceClient.ts",
     "./thread-search-client": "./src/threadSearchClient.ts",

@@ -234,6 +234,12 @@ export interface NewThreadPage {
   readonly onPressModel: () => void;
   readonly onSelectHost: (hostId: string) => void;
   readonly onSelectProject: (projectId: string) => void;
+  /** Chooses a Project added while the page was open, before the page has listed it. */
+  readonly onProjectAdded: (project: {
+    readonly hostId: string;
+    readonly projectId: string;
+    readonly mode: "code" | "work";
+  }) => void;
   readonly onRefreshHost: () => void;
   readonly onSubmit: () => void;
   /** The files the first message carries, and the way to add one where this mode takes them. */
@@ -419,6 +425,8 @@ export function NewThreadProvider(props: {
   const [checkoutProposal, setCheckoutProposal] = useState<
     MobileCodeCheckoutProposal | undefined
   >();
+  // Asks the computer for its Projects again, after one was added.
+  const [projectReads, setProjectReads] = useState(0);
   const projectRequestGuard = useRef(createRequestGuard()).current;
   const checkoutResolver = useRef<
     ((fields: MobileCodeCheckoutFields | undefined) => void) | undefined
@@ -665,7 +673,7 @@ export function NewThreadProvider(props: {
       cancelled = true;
       projectRequestGuard.invalidate();
     };
-  }, [placementTransport, projectRequestGuard]);
+  }, [placementTransport, projectReads, projectRequestGuard]);
 
   const creatingRef = useRef(creating);
   creatingRef.current = creating;
@@ -1604,6 +1612,21 @@ export function NewThreadProvider(props: {
       if (nextProjectId === NO_PROJECT_OPTION_ID) setStartAsCoordinator(false);
       setCodeRetry(undefined);
       setSelectedTerminalSession(undefined);
+    },
+    onProjectAdded: (project) => {
+      if (creatingRef.current) return;
+      setPendingPromptHints(undefined);
+      setLinkedBranch(undefined);
+      setSelection(project);
+      setComposerError(undefined);
+      setCodeWorkspace(undefined);
+      setCodeRetry(undefined);
+      setSelectedTerminalSession(undefined);
+      if (project.hostId !== hostId) {
+        setStartAsCoordinator(false);
+        setPlacementHostId(project.hostId);
+      }
+      setProjectReads((count) => count + 1);
     },
     onRefreshHost: refreshPlacement,
     onSubmit: () => void createThread(composerMode),
