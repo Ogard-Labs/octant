@@ -82,7 +82,11 @@ import {
   threadAccessOf,
   fullAccessSandboxSupported,
   guardrailLowered,
+  accessWithinProjectLimit,
+  levelWithinProjectLimit,
   permissionModeOf,
+  projectLimitRefusal,
+  type ThreadAccess,
   threadAccessRaised,
 } from "@octant/domain/guardrail-policy";
 import { selectCompletionReceiptId } from "@octant/domain/finished-receipt-policy";
@@ -193,6 +197,7 @@ import {
   type EventEnvelope,
   type EventActor,
   type PermissionPersistence,
+  type ProjectAccessLimit,
   type ProjectId,
   type TerminalSessionImportRequest,
   type ProviderExecutionPolicy,
@@ -959,6 +964,19 @@ export interface CodeRepositoryTestDiscoveryPort {
 }
 
 /** Host-only facts a caller adds to a command; the wire commands cannot carry them. */
+/**
+ * Whether a new thread above its Project's highest level starts at Ask first
+ * instead of being refused: a routine's, and a coordinator's worker, whose
+ * level was fixed before and which nobody is at hand to choose again. The
+ * thread is held to the limit as it is written.
+ */
+function heldRatherThanRefused(
+  windowId: WindowId,
+  executionContext: CodeServiceExecutionContext | undefined,
+): boolean {
+  return isRoutineHostScope(windowId) || executionContext?.coordinatorThreadId !== undefined;
+}
+
 export interface CodeServiceExecutionContext {
   /** Recheck the owner's authenticated route after any asynchronous observation. */
   readonly ownerAdmissionCurrent?: () => boolean;
@@ -3153,6 +3171,7 @@ export class CodeService {
     ) {
       throw this.#failure("unauthorized", "The Code thread or Project is unavailable.");
     }
+    this.#requireWithinProjectLimit(current.projectId, input);
     const next = this.#withGuardrailStamp(
       decodeCodeThread({
         ...current,
@@ -4039,6 +4058,19 @@ export class CodeService {
         "A thread returns from Plan only to a level below Full access.",
       );
     }
+    if (command.kind === "change-code-thread-access") {
+      // Only what the command itself asks for is refused. A reviewer the thread
+      // kept through Plan is dropped with the change instead, so leaving Plan
+      // still works.
+      this.#requireWithinProjectLimit(current.projectId, {
+        executionPolicy: command.executionPolicy,
+        autoApprove: command.autoApprove,
+      });
+      if (command.planReturnPolicy !== undefined)
+        this.#requireWithinProjectLimit(current.projectId, {
+          executionPolicy: command.planReturnPolicy,
+        });
+    }
     let checkWait: CodeCheckWaitRecorded | undefined;
     if (command.kind === "snooze-code-thread-until-checks") {
       if (
@@ -4080,7 +4112,7 @@ export class CodeService {
       )
         throw this.#failure(
           "invalid",
-          "Choose another working subfolder in a new task; this conversation keeps its original provider session.",
+          "Choose another working subfolder in a new thread; this conversation keeps its original provider session.",
         );
       if (
         command.workingFolderId !== undefined &&
@@ -4088,7 +4120,7 @@ export class CodeService {
       )
         throw this.#failure(
           "invalid",
-          "Choose a different approved working folder in a new task; this conversation keeps its original provider session.",
+          "Choose a different approved working folder in a new thread; this conversation keeps its original provider session.",
         );
       const checkout = this.#persistence.readCodeCheckout(current.checkoutId);
       if (
@@ -4156,7 +4188,10 @@ export class CodeService {
     // The choice takes effect when the next turn launches its provider; a
     // running turn keeps the launch it started with.
     if (command.kind === "change-code-thread-browser-profile" && current.lifecycle !== "active") {
-      throw this.#failure("invalid", "Only an active task can choose its default Browser profile.");
+      throw this.#failure(
+        "invalid",
+        "Only an active thread can choose its default Browser profile.",
+      );
     }
     if (
       command.kind === "change-code-thread-document-delivery" &&
@@ -4224,7 +4259,7 @@ export class CodeService {
       if (!executionContext.commitBrowserProfile(persist))
         throw this.#failure(
           "stale",
-          "The task or Browser changed before its profile could be saved.",
+          "The thread or Browser changed before its profile could be saved.",
         );
     } else persist();
     if (checkWait) executionContext?.checkWaits?.follow(checkWait);
@@ -4986,6 +5021,8 @@ export class CodeService {
       throw this.#failure("unauthorized", "Managed Code thread creation is unauthorized.");
     }
     this.#assertScratchStart(command.projectId, authenticatedWindowId);
+    if (!heldRatherThanRefused(authenticatedWindowId, executionContext))
+      this.#requireWithinProjectLimit(command.projectId, command);
     if (this.#persistence.readCodeThread(command.threadId) !== undefined) {
       throw this.#failure("conflict", "Code thread already exists.");
     }
@@ -5282,7 +5319,7 @@ export class CodeService {
         )
           throw this.#failure(
             "invalid",
-            "The selected working folder changed while the task was being created.",
+            "The selected working folder changed while the thread was being created.",
           );
 
         const bindThread = () =>
@@ -5376,6 +5413,8 @@ export class CodeService {
   ): Promise<CodeCommandResult> {
     const actor = executionContext?.actor;
     await this.#authorizeThread(authenticatedWindowId, command.thread);
+    if (!heldRatherThanRefused(authenticatedWindowId, executionContext))
+      this.#requireWithinProjectLimit(command.thread.projectId, command.thread);
     const checkScratch = this.#assertScratchStart(
       command.thread.projectId,
       authenticatedWindowId,
@@ -5388,7 +5427,7 @@ export class CodeService {
     if (command.thread.browserTaskProfile !== undefined) {
       throw this.#failure(
         "unauthorized",
-        "Choose a default Browser profile from this task after creating it.",
+        "Choose a default Browser profile from this thread after creating it.",
       );
     }
     if (command.thread.documentDelivery === "native-artifacts") {
@@ -7794,7 +7833,7 @@ export class CodeService {
     )
       throw this.#failure(
         "invalid",
-        "This task's working folder is bound to its current Project. Start a new task in the destination Project.",
+        "This thread's working folder is bound to its current Project. Start a new thread in the destination Project.",
       );
     const signals = boardRuntimeActivityFromWorks(
       this.#persistence.readCodeRuntimeWorks(current.id),
@@ -7870,26 +7909,42 @@ export class CodeService {
         { kind: "checkout-observed", checkout: landed },
       );
     }
-    const moved = decodeCodeThread({
-      ...withoutCheckSnooze(current),
-      projectId: destination.id,
-      bindingRevisionId: prepared.bindingRevisionId,
-      repositoryId: landed.repositoryId,
-      checkoutId: landed.id,
-      version: command.expectedVersion + 1,
-      updatedAt,
-    });
-    this.#append(
-      "code-thread",
-      current.id,
-      command.expectedVersion,
-      "code.thread-updated@1",
-      {
-        kind: "thread-updated",
-        thread: moved,
-      },
-      actor,
+    // The destination's highest level holds the thread from its first turn
+    // there, so a level above it is lowered with the move and recorded.
+    const moved = this.#heldToProjectLimit(
+      decodeCodeThread({
+        ...withoutCheckSnooze(current),
+        projectId: destination.id,
+        bindingRevisionId: prepared.bindingRevisionId,
+        repositoryId: landed.repositoryId,
+        checkoutId: landed.id,
+        version: command.expectedVersion + 1,
+        updatedAt,
+      }),
     );
+    this.#inUnit(() => {
+      this.#append(
+        "code-thread",
+        current.id,
+        command.expectedVersion,
+        "code.thread-updated@1",
+        {
+          kind: "thread-updated",
+          thread: moved,
+        },
+        actor,
+      );
+      this.#journalLevelChange(
+        {
+          scope: "thread",
+          from: permissionModeOf(current),
+          to: permissionModeOf(moved),
+          projectId: moved.projectId,
+          threadId: String(current.id),
+        },
+        actor,
+      );
+    });
     // A session grant of Full access was minted under the Project the thread
     // just left; authority is discarded on a move, never carried over.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
@@ -9162,6 +9217,80 @@ export class CodeService {
     return sandboxed ? decodeCodeThread({ ...thread, fullAccessSandbox: true }) : thread;
   }
 
+  #projectAccessLimit(projectId: ProjectId): ProjectAccessLimit | undefined {
+    const project = this.#persistence.readProject?.(projectId);
+    return project?.type === "code" ? project.accessLimit : undefined;
+  }
+
+  /** Refuses a level asked for above the Project's highest, before anything changes. */
+  #requireWithinProjectLimit(projectId: ProjectId, access: ThreadAccess): void {
+    const refusal = projectLimitRefusal(
+      permissionModeOf(access),
+      this.#projectAccessLimit(projectId),
+    );
+    if (refusal !== undefined) throw this.#failure("unauthorized", refusal);
+  }
+
+  /** The thread as its Project's highest level leaves it: its level, and the one Plan returns to. */
+  #heldToProjectLimit(thread: CodeThread): CodeThread {
+    const limit = this.#projectAccessLimit(thread.projectId);
+    const { planReturnPolicy } = thread;
+    const returnsAbove =
+      planReturnPolicy !== undefined &&
+      !levelWithinProjectLimit(permissionModeOf({ executionPolicy: planReturnPolicy }), limit);
+    if (levelWithinProjectLimit(permissionModeOf(thread), limit) && !returnsAbove) return thread;
+    return this.#withGuardrailStamp(
+      returnsAbove ? { ...thread, planReturnPolicy: "approval-gated" } : thread,
+    );
+  }
+
+  /**
+   * Brings the Project's threads down to a highest level the person just set,
+   * each as a recorded change of its own, as the level menu would. A thread
+   * that changed meanwhile is left: every turn is held to the limit as it
+   * starts. Lifting a limit gives no thread its earlier level back. The
+   * threads keep their place in every list: none of them moved.
+   */
+  lowerThreadsToProjectLimit(projectId: ProjectId, actor: EventActor | undefined): void {
+    for (const current of this.#persistence.readCodeThreads()) {
+      if (String(current.projectId) !== String(projectId)) continue;
+      const held = this.#heldToProjectLimit(current);
+      if (held === current) continue;
+      const updatedAt = decodeTimestamp(this.#clock());
+      const next = decodeCodeThread({
+        ...held,
+        ...quietUpdate(current, updatedAt),
+        version: current.version + 1,
+        updatedAt,
+      });
+      try {
+        this.#inUnit(() => {
+          this.#append(
+            "code-thread",
+            current.id,
+            current.version,
+            "code.thread-updated@1",
+            { kind: "thread-updated", thread: next },
+            actor,
+          );
+          this.#journalLevelChange(
+            {
+              scope: "thread",
+              from: permissionModeOf(current),
+              to: permissionModeOf(next),
+              projectId: current.projectId,
+              threadId: String(current.id),
+            },
+            actor,
+          );
+        });
+      } catch (error) {
+        if (!(error instanceof ConcurrencyConflict)) throw error;
+      }
+      this.#sessionAuthority.revokeThreadEverywhere(current.id);
+    }
+  }
+
   /** The thread with the marks it copies at creation, replacing any it carried. */
   #withOfferedAtCreation(thread: CodeThread): CodeThread {
     const { offeredExtensionIds: _carried, ...rest } = thread;
@@ -9171,7 +9300,13 @@ export class CodeService {
     );
   }
 
-  #withGuardrailStamp(thread: CodeThread): CodeThread {
+  #withGuardrailStamp(stampedThread: CodeThread): CodeThread {
+    // Read as the thread is written: a limit set while a worktree was being
+    // made holds the new thread too, though the request came before it.
+    const thread = accessWithinProjectLimit(
+      stampedThread,
+      this.#projectAccessLimit(stampedThread.projectId),
+    );
     const { autoApprove, fullAccessSandbox, fullAccessRunFlag, ...rest } = thread;
     if (rest.executionPolicy !== "full-access") {
       // The sandbox flag and the run flag only mean something at Full

@@ -8,9 +8,12 @@ import {
 } from "@octant/contracts";
 import { CodeNativeSession } from "./CodeNativeSession";
 import type { CodeSessionClient } from "./codeSessionClient";
+import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 
 const threadId = decodeCodeThreadId("22222222-2222-4222-8222-222222222224");
 const sessionId = decodeCodeNativeSessionId("6f1c1a2e-0b5d-4c1e-9a43-5d9e0c7f1b20");
+const clippedTitle = "🚀 ghp_abcdef".padStart(200, "x");
+const clippedBranch = "/ghp_abcdef".padStart(256, "x");
 
 function client(initial: CodeNativeSessions) {
   let listed = initial;
@@ -30,6 +33,110 @@ function client(initial: CodeNativeSessions) {
 }
 
 describe("Code native session", () => {
+  it("keeps private session metadata out of the choices and history while adopting the original id", async () => {
+    const user = userEvent.setup();
+    const id = decodeCodeNativeSessionId("session.internal");
+    const { value, adoptNativeSession } = client({
+      threadId,
+      sessions: [],
+      adopted: {
+        nativeSessionId: id,
+        history: {
+          status: "imported",
+          messages: [
+            { role: "person", text: "Check /Users/private-login/notes" },
+            { role: "agent", text: "Found token=private-value", tools: ["Grep", "tool.internal"] },
+            { role: "person", text: "Credentials: ghp_abcdef", clipped: true },
+          ],
+        },
+      },
+    });
+    vi.spyOn(value, "nativeSessions").mockResolvedValueOnce({
+      threadId,
+      sessions: [
+        {
+          nativeSessionId: sessionId,
+          title: clippedTitle,
+          gitBranch: clippedBranch,
+          lastModified: 0,
+        },
+        {
+          nativeSessionId: id,
+          title: "Check ops@builder",
+          gitBranch: "fix/build.internal",
+          lastModified: 1,
+        },
+      ],
+    });
+    adoptNativeSession.mockResolvedValueOnce({
+      kind: "code-native-session-adopted",
+      threadId,
+      nativeSessionId: id,
+    });
+    const view = (enabled: boolean) => (
+      <TranscriptDisplayMaskContext value={{ enabled }}>
+        <CodeNativeSession threadId={threadId} threadHasTurns={false} client={value} />
+      </TranscriptDisplayMaskContext>
+    );
+    const { container, rerender } = render(view(true));
+    await user.click(await screen.findByRole("button", { name: "Continue one" }));
+    const clipped = screen.getByRole("radio", { name: /••••\s*•••• ·/ });
+    const radio = screen.getByRole("radio", { name: /Check ••••.*fix\/••••/ });
+    await user.click(radio);
+    expect(container.innerHTML).not.toMatch(/internal|ops@builder|ghp_/);
+    rerender(view(false));
+    expect(clipped).toHaveTextContent(clippedTitle);
+    expect(clipped).toHaveTextContent(clippedBranch);
+    expect(radio).toBeChecked();
+    expect(radio).toHaveTextContent("Check ops@builder");
+    rerender(view(true));
+    await user.click(screen.getByRole("button", { name: "Continue in this thread" }));
+    expect(adoptNativeSession).toHaveBeenCalledWith(threadId, id);
+    await user.click(await screen.findByRole("button", { name: "Show" }));
+    expect(screen.getByTitle("••••")).toHaveTextContent("••••");
+    const list = screen.getByRole("list", { name: "Imported earlier conversation" });
+    expect(list).toHaveTextContent("Check /Users/••••/notes");
+    expect(list).toHaveTextContent("Used Grep, ••••");
+    expect(container.innerHTML).not.toMatch(/internal|private-login|private-value|ghp_/);
+    expect(list).toHaveTextContent("•••• … (cut short)");
+    rerender(view(false));
+    expect(screen.getByTitle(id)).toHaveTextContent(id);
+    expect(list).toHaveTextContent("Found token=private-value");
+    expect(list).toHaveTextContent("Credentials: ghp_abcdef");
+    expect(list).toHaveTextContent("Used Grep, tool.internal");
+  });
+
+  it("withholds tool names that may have been clipped at the UTF-8 byte limit", async () => {
+    const user = userEvent.setup();
+    // A four-byte character that did not fit can leave three unused bytes.
+    const atLimit = "å".repeat(122) + "/ghp_abcdef";
+    const nearLimit = "å".repeat(120) + "//ghp_abcdef";
+    const shorter = "x".repeat(251);
+    const { value } = client({
+      threadId,
+      sessions: [],
+      adopted: {
+        nativeSessionId: sessionId,
+        history: {
+          status: "imported",
+          messages: [{ role: "agent", text: "", tools: [shorter, atLimit, nearLimit] }],
+        },
+      },
+    });
+    const view = (enabled: boolean) => (
+      <TranscriptDisplayMaskContext value={{ enabled }}>
+        <CodeNativeSession threadId={threadId} threadHasTurns client={value} />
+      </TranscriptDisplayMaskContext>
+    );
+    const { container, rerender } = render(view(true));
+    await user.click(await screen.findByRole("button", { name: "Show" }));
+    const list = screen.getByRole("list", { name: "Imported earlier conversation" });
+    expect(list).toHaveTextContent(`Used ${shorter}, ••••, ••••`);
+    expect(container.innerHTML).not.toContain("ghp_");
+    rerender(view(false));
+    expect(list).toHaveTextContent(`Used ${shorter}, ${atLimit}, ${nearLimit}`);
+  });
+
   it("starts an empty thread from a session begun outside Octant and then shows its id", async () => {
     const user = userEvent.setup();
     const { value, adoptNativeSession } = client({
@@ -152,6 +259,78 @@ describe("Code native session", () => {
       };
       return { value, importNativeSession, nativeSessions };
     }
+
+    it.each([
+      {
+        kind: "complete",
+        title: "Audit ops@builder",
+        worktreeBranch: "fix/branch.internal",
+        shownTitle: "Audit ••••",
+        shownBranch: "fix/••••",
+      },
+      {
+        kind: "possibly clipped",
+        title: clippedTitle,
+        worktreeBranch: clippedBranch,
+        shownTitle: "••••",
+        shownBranch: "••••",
+      },
+    ])(
+      "masks $kind worktree labels in choices, progress and refusals without changing import requests",
+      async ({ title, worktreeBranch, shownTitle, shownBranch }) => {
+        const user = userEvent.setup();
+        const { value, importNativeSession, nativeSessions } = host(1, () => "imported");
+        const session = { ...outside(0), title, worktreeBranch };
+        const hidden = /ops@builder|branch\.internal|private-login|ghp_/;
+        nativeSessions.mockResolvedValue({ threadId, sessions: [session] });
+        const pending = Promise.withResolvers<Awaited<ReturnType<typeof importNativeSession>>>();
+        importNativeSession.mockReturnValue(pending.promise);
+        const view = (enabled: boolean) => (
+          <TranscriptDisplayMaskContext value={{ enabled }}>
+            <CodeNativeSession
+              threadId={threadId}
+              threadHasTurns={false}
+              client={value}
+              onProjectFolder
+            />
+          </TranscriptDisplayMaskContext>
+        );
+        const { container, rerender } = render(view(true));
+        await user.click(await screen.findByRole("button", { name: "Choose sessions…" }));
+        expect(
+          screen.getByRole("checkbox", { name: `${shownTitle} ${shownBranch}` }),
+        ).toBeChecked();
+        expect(screen.getByTitle(shownBranch)).toBeVisible();
+        expect(container.innerHTML).not.toMatch(hidden);
+        await user.click(screen.getByRole("button", { name: "Import 1 as a thread" }));
+        expect(importNativeSession).toHaveBeenCalledWith(
+          threadId,
+          session.nativeSessionId,
+          undefined,
+        );
+        expect(screen.getByRole("status")).toHaveTextContent(
+          `Importing session 1 (${shownBranch})`,
+        );
+        expect(container.innerHTML).not.toMatch(hidden);
+        rerender(view(false));
+        expect(screen.getByRole("status")).toHaveTextContent(
+          `Importing session 1 (${worktreeBranch})`,
+        );
+        pending.resolve({
+          kind: "code-native-session-refused",
+          message: "Cannot read /home/private-login/notes",
+        });
+        const refusals = await screen.findByRole("list", { name: "Sessions not imported" });
+        expect(refusals).toHaveTextContent(
+          `${title} (${worktreeBranch}): Cannot read /home/private-login/notes`,
+        );
+        rerender(view(true));
+        expect(refusals).toHaveTextContent(
+          `${shownTitle} (${shownBranch}): Cannot read /home/••••/notes`,
+        );
+        expect(container.innerHTML).not.toMatch(hidden);
+      },
+    );
 
     it("imports every session of the Project with Import all, across pages, and reports the skipped and refused ones", async () => {
       const user = userEvent.setup();

@@ -9,6 +9,7 @@ import type { LaunchSessionToken } from "@octant/contracts/launch-session";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ShieldServersSettings, type ShieldServersSettingsProps } from "./ShieldServersSettings";
 
 const server: ShieldServer = {
@@ -107,24 +108,29 @@ function setup(
         : answer(command),
   );
   const user = userEvent.setup();
-  const { unmount } = render(
-    <ShieldServersSettings
-      sshBrowser={
-        openSshHostSessionBrowser === undefined
-          ? undefined
-          : { openSshHostSessionBrowser, closeSshHostSessionBrowser }
-      }
-      client={{
-        read: async () => ({ servers: [otherServer, server], sshAgent: "available" }),
-        command: vi.fn(),
-        memberInstall,
-      }}
-      projectNames={new Map()}
-    />,
+  const client = {
+    read: async () => ({ servers: [otherServer, server], sshAgent: "available" as const }),
+    command: vi.fn(),
+    memberInstall,
+  };
+  const preview = (enabled?: boolean) => (
+    <SettingsDisplayMaskContext value={enabled === undefined ? undefined : { enabled }}>
+      <ShieldServersSettings
+        sshBrowser={
+          openSshHostSessionBrowser === undefined
+            ? undefined
+            : { openSshHostSessionBrowser, closeSshHostSessionBrowser }
+        }
+        client={client}
+        projectNames={new Map()}
+      />
+    </SettingsDisplayMaskContext>
   );
+  const { unmount, rerender } = render(preview());
   const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
   return {
     click,
+    mask: (enabled: boolean) => rerender(preview(enabled)),
     review: async () => {
       const row = await screen.findByRole("group", { name: "devbox setting" });
       await user.click(within(row).getByRole("button", { name: "Connect over SSH: devbox" }));
@@ -140,6 +146,167 @@ function setup(
 }
 
 describe("SSH sessions on registered computers", () => {
+  it("keeps the selected server number through review and connection without approving a hidden identity", async () => {
+    const inspected = Promise.withResolvers<MemberInstallResult>();
+    const opened = Promise.withResolvers<MemberInstallResult>();
+    const launch = vi.fn(async () => true);
+    const { mask, click, calls, closeSshHostSessionBrowser } = setup(
+      (command) => {
+        if (command.kind === "inspect-ssh-host-session") return inspected.promise;
+        if (command.kind === "open-ssh-host-session") return opened.promise;
+        if (command.kind === "launch-ssh-host-session")
+          return { kind: "ssh-host-launch", launchToken };
+        return { kind: "ssh-host-session", session: { ...launchable, ownership: "pre-existing" } };
+      },
+      false,
+      launch,
+    );
+    const expectPrivate = () => {
+      // Include the portal, background rows, accessible labels and description IDs.
+      expect(document.body.innerHTML).not.toMatch(
+        /devbox|backup|build@|builder|self-managed|computer-42|Linux x86_64|127\.0\.0\.1|40211/,
+      );
+      for (const value of [
+        server.serverId,
+        otherServer.serverId,
+        running.planId,
+        attached.sessionId,
+        attachmentId,
+        "b".repeat(64),
+      ]) {
+        expect(document.body.innerHTML).not.toContain(value);
+      }
+      expect(screen.getByRole("dialog", { name: "Connect to Server 2 over SSH" })).toBeVisible();
+    };
+    mask(true);
+    expect(await screen.findByRole("button", { name: "Connect over SSH: Server 1" })).toBeVisible();
+    await click("Connect over SSH: Server 2");
+    expect(screen.getByText("Inspecting Server 2…")).toBeVisible();
+    expectPrivate();
+    await act(async () =>
+      inspected.resolve({
+        kind: "ssh-host-session-plan",
+        plan: { ...running, canRetryInstall: true },
+      }),
+    );
+    expectPrivate();
+    expect(screen.getByLabelText("SSH inspection")).toHaveTextContent("••••@Server 2");
+    expect(screen.getByText(/Review the SSH login/)).toBeVisible();
+    expect(screen.queryByText("Reuse running Octant")).toBeNull();
+    expect(screen.queryByText("Review install retry")).toBeNull();
+    expect(calls()).toEqual([{ kind: "inspect-ssh-host-session", serverId: server.serverId }]);
+
+    mask(false);
+    expect(screen.getByText("b".repeat(64))).toBeVisible();
+    await click("Reuse running Octant");
+    expect(calls()[1]).toEqual({
+      kind: "open-ssh-host-session",
+      mode: "reuse",
+      planId: running.planId,
+      expectedHostId: "computer-42",
+      expectedFingerprint: "b".repeat(64),
+      renewableAttachment: true,
+    });
+    mask(true);
+    expect(screen.getByText("Connecting to Server 2…")).toBeVisible();
+    expectPrivate();
+    await act(async () =>
+      opened.resolve({
+        kind: "ssh-host-session",
+        session: { ...launchable, ownership: "pre-existing" },
+      }),
+    );
+    expectPrivate();
+    expect(screen.getByLabelText("SSH connection")).toHaveTextContent(
+      "Server 2 · Existing installation",
+    );
+    expect(screen.queryByText("Open Octant")).toBeNull();
+    await click("Copy address");
+    expect(await navigator.clipboard.readText()).toBe(launchable.localEndpoint);
+    await click("Refresh status");
+    expectPrivate();
+    expect(calls().slice(2)).toEqual([renew]);
+    expect(launch).not.toHaveBeenCalled();
+
+    mask(false);
+    expect(screen.getByText(/builder.*permissions/)).toBeVisible();
+    await click("Open Octant");
+    expect(launch).toHaveBeenCalledExactlyOnceWith({ port: 40211, launchToken, attachmentId });
+    mask(true);
+    expectPrivate();
+    expect(closeSshHostSessionBrowser).not.toHaveBeenCalled();
+    await click("Disconnect");
+    expect(closeSshHostSessionBrowser).toHaveBeenCalledExactlyOnceWith(attachmentId);
+    expect(calls().slice(3)).toEqual([launchCommand, { ...disconnect, attachmentId }]);
+  });
+
+  it("hides the temporary login, launch port and refresh error while keeping teardown available", async () => {
+    const { mask, review, click, calls, unmount } = setup(
+      (command) => {
+        if (command.kind === "inspect-ssh-host-session")
+          return { kind: "ssh-host-session-plan", plan: temporary };
+        if (command.kind === "read-ssh-host-session")
+          return {
+            kind: "member-install-refused",
+            reason: "unavailable",
+            message: "PrivateRelay denied renewal.",
+          };
+        return { kind: "ssh-host-session", session: attached };
+      },
+      false,
+      vi.fn(),
+    );
+    await review();
+    mask(true);
+    expect(screen.getByLabelText("SSH inspection")).toHaveTextContent("Verified build");
+    expect(screen.queryByText("Review permanent install")).toBeNull();
+    expect(screen.queryByText("Start temporary Octant")).toBeNull();
+    mask(false);
+    await click("Start temporary Octant");
+    expect(screen.getByText(/Port 13773/)).toBeVisible();
+    mask(true);
+    expect(document.body.innerHTML).not.toMatch(/13773|40211|devbox|builder/);
+    await click("Refresh status");
+    expect(screen.getByText(/could not refresh the connection status/)).toBeVisible();
+    expect(document.body.innerHTML).not.toContain("PrivateRelay");
+    mask(false);
+    expect(screen.getByText("PrivateRelay denied renewal.")).toBeVisible();
+    mask(true);
+    unmount();
+    expect(calls().slice(2)).toEqual([renew, { ...disconnect, attachmentId }]);
+  });
+
+  it.each([
+    { kind: "member-install-refused", reason: "unavailable", message: "PrivateRelay refused." },
+    {
+      kind: "ssh-host-session-plan",
+      plan: {
+        ...temporary,
+        recommendedAction: "refused",
+        existing: { kind: "other-user-owned", reason: "PrivateRelay refused." },
+      },
+    },
+    {
+      kind: "member-build-download",
+      download: {
+        downloadId: temporary.planId,
+        target: temporary.target,
+        ring: "stable",
+        state: "refused",
+        message: "PrivateRelay refused.",
+      },
+    },
+  ] as const)("withholds raw $kind errors until masking is off", async (result) => {
+    const { mask, review, calls } = setup(() => result);
+    await review();
+    mask(true);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("PrivateRelay");
+    expect(screen.queryByText("Start temporary Octant")).toBeNull();
+    mask(false);
+    expect(screen.getByText("PrivateRelay refused.")).toBeVisible();
+    expect(calls()).toHaveLength(1);
+  });
+
   it.each([
     [temporary, "Start temporary Octant", "temporary-ssh"],
     [running, "Reuse running Octant", "pre-existing"],

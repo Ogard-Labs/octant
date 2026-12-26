@@ -13,8 +13,16 @@
   justify-items: start;
 }
 
-/* A turn's menu has already given the line its share of the column. */
-.turn-action-menu .sender-line {
+/* What it stands in has already taken the line's share of the column: the
+   first column of a message's menu, a message in the queue, another line's
+   text. */
+:is(
+    .turn-sender > .turn-action-menu,
+    .turn-action-menu > .turn-sender,
+    .thread-message-queue__bubble,
+    .sender-line__body
+  )
+  > .sender-line {
   max-width: 100%;
 }
 
@@ -43,11 +51,24 @@
   flex: none;
 }
 
-/* The first words give way before the name does. */
-.sender-line__name {
+/* The room the mark, the state and the chevron leave. */
+.sender-line__said {
+  display: flex;
   min-width: 0;
   flex: 0 1 auto;
-  overflow: hidden;
+  gap: var(--oct-space-2);
+}
+
+/* A long title left no room for what was said, so the name gives way first,
+   down to two fifths of the room. The width is only that floor: the size comes
+   from the words, and an automatic minimum is the lesser of the two, so a
+   shorter name is never cut. It holds only while the name is no scroll box,
+   hence `clip`. */
+.sender-line__name {
+  width: 40%;
+  min-width: auto;
+  flex: 0 1000000 max-content;
+  overflow: clip;
   color: var(--oct-fg-strong);
   font-weight: 500;
   text-overflow: ellipsis;
@@ -56,10 +77,22 @@
 
 .sender-line__words {
   min-width: 0;
-  flex: 0 9999 auto;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Open, the line stays as wide as it was, so its chevron stays under the
+   pointer, and the name has all the room. The weight lies as far from the
+   name's as that from one: a tenth of a pixel off the name cut it. */
+.sender-line__words:empty {
+  flex-shrink: 1000000000000;
+  visibility: hidden;
+}
+
+.sender-line__words:empty::before {
+  content: attr(data-words);
 }
 
 .sender-line__state {
@@ -95,10 +128,6 @@
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-line-reading);
-}
-
-.sender-line__body > .sender-line {
-  max-width: 100%;
 }
 
 .sender-line__reply {

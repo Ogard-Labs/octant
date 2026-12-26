@@ -33,7 +33,6 @@ import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-p
 import { GoalService } from "../goal/goalService";
 import { JournalGoalStore } from "../goal/journalGoalStore";
 import { ThemeService } from "../theme/themeService";
-import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import {
   resolveConnectedGitHubRepository,
   unconnectedRemotesHost,
@@ -105,12 +104,11 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
     | "githubAdmittedHosts"
     | "githubCapabilityService"
     | "projectGithubAccounts"
-    | "githubExtensionSnapshot"
     | "githubIntegrationIsEffective"
   > &
   Pick<
     FoundationsWiring,
-    "providerRuntimeRegistry" | "workThreadProjection" | "resolveProjectStrict"
+    "providerRuntimeRegistry" | "readWindowReach" | "workThreadProjection" | "resolveProjectStrict"
   > &
   Pick<ComputerUseWiring, "desktopRecipeKeys" | "offeredDesktopProviders"> &
   Pick<HarnessStateWiring, "serverProjectStore"> & {
@@ -119,12 +117,12 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
 
 export function wireWorkspace(deps: WorkspaceDependencies) {
   const {
+    readWindowReach,
     bindingReceiptStore,
     serverProjectStore,
     desktopRecipeKeys,
     githubAdmittedHosts,
     githubCapabilityService,
-    githubExtensionSnapshot,
     githubIntegrationIsEffective,
     imageGenerationOffers,
     videoOffers,
@@ -299,9 +297,6 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       persistence,
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
-      // The extension snapshot the renderer reads its plugin themes from, so
-      // the server checks overrides against the theme the person sees.
-      contributedThemes: () => effectiveContributedThemes(githubExtensionSnapshot.read().packages),
     });
     const themeRoutes = createThemeRouteHandler({ service: themeService, windowAuthorityStore });
     const threadFolderService = new ThreadFolderService({
@@ -360,7 +355,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       readonly threadId: string;
       readonly windowId: WindowId;
     }): boolean => {
-      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+      const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
       const context = workspace.contextByMode.work;
       if (context.mode !== "work") return false;
@@ -384,7 +379,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     // workspace, never a scope the caller supplied.
     // A window in Code holds a Project its lead or one of its panes shows.
     const windowHoldsCodeProject = (windowId: WindowId, projectId: ProjectId): boolean => {
-      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+      const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
       if (workspace.contextByMode.code.mode !== "code") return false;
       return windowAdmitsProject(workspace, "code", projectId);
@@ -463,7 +458,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       }),
     );
     const windowHoldsWorkProject = (windowId: WindowId, projectId: ProjectId): boolean => {
-      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+      const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
       return windowAdmitsProject(workspace, "work", projectId);
     };

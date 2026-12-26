@@ -268,7 +268,7 @@ export const ENVIRONMENT_TOOL_HELP = [
 export const THEME_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
   name: THEME_TOOL_NAME,
   description:
-    "Read Octant's current theme, available built-in/plugin themes, and semantic color token roles (read-only in this turn). Call operation help for usage.",
+    "Read Octant's current theme, available built-in themes, and semantic color token roles (read-only in this turn). Call operation help for usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -280,12 +280,12 @@ export const THEME_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export const THEME_READ_ONLY_TOOL_HELP =
-  "read: returns active theme settings, version, built-in and plugin theme IDs, and semantic color role names (read-only).";
+  "read: returns active theme settings, version, built-in theme IDs, and semantic color role names (read-only).";
 
 export const THEME_TOOL_DEFINITION: ProviderToolDefinition = {
   name: THEME_TOOL_NAME,
   description:
-    "Read Octant's current theme, available built-in/plugin themes, and color token roles, or restyle Octant (only when the person asks) by switching themeId, appearance (light/dark/system), or validated semantic color overrides. read is Plan-safe; set is refused in Plan and asks only under Strict below Full access.",
+    "Read Octant's current theme, available built-in themes, and color token roles, or restyle Octant (only when the person asks) by switching themeId, appearance (light/dark/system), or validated semantic color overrides. read is Plan-safe; set is refused in Plan and asks only under Strict below Full access.",
   inputSchema: {
     type: "object",
     properties: {
@@ -313,7 +313,7 @@ export const THEME_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export const THEME_TOOL_HELP = [
-  "read: returns active theme settings, version, built-in and plugin theme IDs, and semantic color role names (Plan-safe). Always call read before set.",
+  "read: returns active theme settings, version, built-in theme IDs, and semantic color role names (Plan-safe). Always call read before set.",
   "set { themeId?, appearance?, semanticOverrides?, clearOverrides? }: switch Octant's theme or appearance (light/dark/system) or apply contrast-validated semantic color overrides. Use only when the person asks to restyle Octant. Refused in Plan; asks only under Strict below Full access.",
 ].join("\n");
 
@@ -701,8 +701,8 @@ function parseObjectInput(
 /**
  * Provenance-aware outside-content admission predicate for built-in platform
  * tools. Content-bearing reads and previews mark the calling thread as having
- * read outside content (Project names/settings, linked host names, plugin theme
- * metadata, and rendered HTML previews); static `help` text and pure host
+ * read outside content (Project names/settings, linked host names, theme
+ * settings, and rendered HTML previews); static `help` text and pure host
  * receipts (`octant_submit_output`, `octant_send_to_user`, `octant_html`
  * `render`, `octant_environment` `update-preferences`, `link` and `forget`) do not, while still
  * running through Octant Shield's Watcher. Unknown tools fail closed (`true`).

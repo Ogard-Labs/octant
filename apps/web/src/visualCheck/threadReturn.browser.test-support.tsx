@@ -18,6 +18,8 @@ import { ParallelRunComparisonPanel } from "../linkedThread/ParallelRunCompariso
 import { reviewedAttempts } from "../linkedThread/parallelRunComparison.test-support";
 import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
 import "../styles/canvas.css";
+import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { IconDefaults } from "../ui/IconDefaults";
 
@@ -48,11 +50,22 @@ type Step = "read" | "review" | "return" | "snooze" | "conflicts" | "plan" | "co
 declare global {
   interface Window {
     showThreadReturn: (step: Step) => void;
+    maskTranscriptReply: (enabled: boolean) => void;
   }
 }
 
 // Replace the warm-up scene in this disposable page. No host or network calls.
 document.getElementById("root")?.setAttribute("hidden", "");
+window.maskTranscriptReply = (enabled) => {
+  root.render(
+    <TranscriptDisplayMaskContext value={{ enabled }}>
+      <article className="turn-agent visual-check__pane visual-check__pane--padded">
+        <AssistantMessageBody body="**Review** [the report](https://hidden.test/report) for ops@bu**ild**er at $**12**.50/hr." />
+      </article>
+    </TranscriptDisplayMaskContext>,
+  );
+};
+
 window.showThreadReturn = (step) => {
   const key = `return-${window.innerWidth}`;
   if (step === "comparison") {

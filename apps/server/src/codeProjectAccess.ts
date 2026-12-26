@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { ProjectId, WindowId, WindowWorkspace } from "@octant/contracts";
+import type { ProjectId, WindowId } from "@octant/contracts";
+import type { WindowReach } from "@octant/domain/shell-policy";
 import type { PrincipalRouteContext } from "./principalRouteContext";
 import { isRoutineHostScope } from "./routineHostScope";
 import { windowCanAccessCodeProject } from "./windowCodeProjectAccess";
 
 export interface CodeProjectAccessOptions {
-  readonly readWorkspace: (scopeId: WindowId) => WindowWorkspace | undefined;
+  readonly readWorkspace: (scopeId: WindowId) => WindowReach | undefined;
   readonly hasActiveCodeProject: (projectId: ProjectId) => boolean;
   /**
    * Whether a local window still holds its authority. A closed window is
@@ -18,7 +19,13 @@ export interface CodeProjectAccessOptions {
 
 type Admission =
   | { readonly kind: "request"; readonly context: PrincipalRouteContext; active: boolean }
-  | { readonly kind: "queued-device"; readonly scopeId: WindowId; active: boolean };
+  | { readonly kind: "queued-device"; readonly scopeId: WindowId; active: boolean }
+  | {
+      readonly kind: "held-answer";
+      readonly scopeId: WindowId;
+      readonly canAccess: (projectId: ProjectId) => boolean;
+      active: boolean;
+    };
 
 /** Bridges authenticated requests to Code services that still accept an opaque scope ID.
  * No device workspace or persistent permission is created by a remote read or command.
@@ -64,7 +71,7 @@ export class CodeProjectAccess {
   }
 
   /**
-   * Runs `read` on the window's standing authority: its persisted binding,
+   * Runs `read` on the window's standing authority: what the window shows,
    * judged when each check runs, with no request's admission. A Code turn's
    * tool call is an async descendant of the request that started the turn
    * and runs after that request ended, so inside it every check refuses as
@@ -119,6 +126,28 @@ export class CodeProjectAccess {
     };
   }
 
+  /**
+   * Keeps the admission of the request that is running now for the reads of an
+   * answer that stays open after it, as the live frames of a Code turn do. Each
+   * read runs inside the function returned here, where every check asks again
+   * what `retain` asks, and what a read leaves running after it is refused as a
+   * request's own deferred work is. Absent when no request admitted this scope.
+   */
+  retainReads(scopeId: WindowId): (<T>(read: () => Promise<T>) => Promise<T>) | undefined {
+    const canAccess = this.retain(scopeId);
+    if (canAccess === undefined) return undefined;
+    return async (read) => {
+      const admission: Admission = { kind: "held-answer", scopeId, canAccess, active: true };
+      return this.#requests.run(admission, async () => {
+        try {
+          return await read();
+        } finally {
+          admission.active = false;
+        }
+      });
+    };
+  }
+
   /** Whether the Project is an active Code Project, as every device check here reads it. */
   hasActiveCodeProject(projectId: ProjectId): boolean {
     return this.#options.hasActiveCodeProject(projectId);
@@ -137,6 +166,13 @@ export class CodeProjectAccess {
         String(request.scopeId) === String(scopeId) &&
         this.#options.isPairedDevice?.(scopeId) === true &&
         this.#options.hasActiveCodeProject(projectId)
+      );
+    }
+    if (request?.kind === "held-answer") {
+      return (
+        request.active &&
+        String(request.scopeId) === String(scopeId) &&
+        request.canAccess(projectId)
       );
     }
     if (request !== undefined) {

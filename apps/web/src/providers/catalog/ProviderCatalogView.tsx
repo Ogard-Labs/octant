@@ -1,10 +1,6 @@
 import type {
   DiscoveryCandidate,
   DiscoverySnapshot,
-  OutsideHarnessEndpointProviderConfiguration,
-  OutsideImageProviderConfiguration,
-  OutsideVideoProviderConfiguration,
-  OutsideProviderDriverListing,
   ProviderCliInstallDriverKind,
   ProviderDriverKind,
   ProviderInstance,
@@ -36,9 +32,7 @@ import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
 import { ProviderGlyph } from "../ProviderGlyph";
 import { PROVIDER_LOGOS } from "../providerLogoPaths";
 import type { ProviderCliInstallOutcome } from "../providerCliInstallRequests";
-import type { TransientProviderCredential } from "../useProviderController";
 import { installableDriverKind, providerCliInstallSentence } from "../providerCliInstallCopy";
-import { OutsideDriverAddForm } from "./OutsideDriverAddForm";
 import {
   agentLoopLabel,
   modeSupportLabel,
@@ -84,8 +78,6 @@ export interface ProviderCatalogViewProps {
   readonly onDetailChange?: (entryName: string | undefined) => void;
   /** The listings to show; the bundled drivers unless a test supplies others. */
   readonly listings?: ReadonlyArray<ProviderDriverCatalogListing>;
-  /** The outside drivers the host admits, which a provider may be added from. */
-  readonly outsideDrivers?: ReadonlyArray<OutsideProviderDriverListing>;
   /**
    * Installs a missing provider CLI on the host. Absent where this
    * window may not, so the step keeps only Look again.
@@ -94,17 +86,6 @@ export interface ProviderCatalogViewProps {
     driverKind: ProviderCliInstallDriverKind,
   ) => Promise<ProviderCliInstallOutcome>;
   readonly onStopCliInstall?: (driverKind: ProviderCliInstallDriverKind) => Promise<void>;
-  /** Whether this window can put a key in the host's keychain. */
-  readonly credentialManagementAvailable?: boolean;
-  /** Adds a provider from an outside driver; the host creates it off. */
-  readonly onAddOutsideProvider?: (
-    displayName: string,
-    configuration:
-      | OutsideHarnessEndpointProviderConfiguration
-      | OutsideImageProviderConfiguration
-      | OutsideVideoProviderConfiguration,
-    credential: TransientProviderCredential,
-  ) => Promise<boolean>;
 }
 
 // The added ACP agents' driver is no provider to set up on its own: each agent
@@ -114,43 +95,11 @@ const BUNDLED_LISTINGS = bundledProviderDriverCatalog().filter(
   (listing) => listing.entry.driverKind !== "acp-agent",
 );
 
-/**
- * One catalog row. A bundled driver is keyed by its kind; an outside driver by
- * its package and component, since every outside driver shares one family
- * kind.
- */
 interface CatalogEntry {
-  readonly key: string;
   readonly driverKind: ProviderDriverKind;
-  readonly source:
-    | { readonly kind: "bundled"; readonly listing: ProviderDriverCatalogListing }
-    | { readonly kind: "outside"; readonly listing: OutsideProviderDriverListing };
+  readonly listing: ProviderDriverCatalogListing;
   readonly name: string;
   readonly state: ProviderCatalogState;
-}
-
-function outsideEntryKey(listing: OutsideProviderDriverListing): string {
-  return `outside-${String(listing.driver.extensionId)}-${String(listing.driver.componentId)}`;
-}
-
-/** Whether an instance runs this outside driver, at the exact digest it lists. */
-function bindsOutsideDriver(
-  instance: ProviderInstance,
-  listing: OutsideProviderDriverListing,
-): boolean {
-  if (
-    instance.driverKind !== "outside-harness-endpoint" &&
-    instance.driverKind !== "outside-image" &&
-    instance.driverKind !== "outside-video"
-  ) {
-    return false;
-  }
-  const driver = instance.configuration.driver;
-  return (
-    String(driver.extensionId) === String(listing.driver.extensionId) &&
-    String(driver.componentId) === String(listing.driver.componentId) &&
-    String(driver.digest) === String(listing.driver.digest)
-  );
 }
 
 /**
@@ -165,7 +114,6 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
   const [returnFocusTo, setReturnFocusTo] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
   const snapshot = props.discovery?.snapshot;
-  const outsideDrivers = props.outsideDrivers;
   const entries = useMemo<ReadonlyArray<CatalogEntry>>(() => {
     const host = {
       instances: props.instances,
@@ -173,11 +121,10 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
       probingIds: props.probingIds,
       discovery: snapshot,
     };
-    const bundled = listings.map(
+    return listings.map(
       (listing): CatalogEntry => ({
-        key: listing.entry.driverKind,
         driverKind: listing.entry.driverKind,
-        source: { kind: "bundled", listing },
+        listing,
         name: listing.entry.manifest.displayName,
         state: resolveProviderCatalogState(
           {
@@ -190,44 +137,8 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
         ),
       }),
     );
-    // The host lists only the outside drivers it admits; each continues the
-    // providers bound to its own package and digest.
-    const outside = (outsideDrivers ?? []).map((listing): CatalogEntry => {
-      const driverKind =
-        listing.imageGeneration !== undefined
-          ? "outside-image"
-          : listing.videoGeneration !== undefined
-            ? "outside-video"
-            : "outside-harness-endpoint";
-      return {
-        key: outsideEntryKey(listing),
-        driverKind,
-        source: { kind: "outside", listing },
-        name: listing.displayName,
-        state: resolveProviderCatalogState(
-          {
-            driverKind,
-            installed: listing.installed,
-            trusted: listing.trusted,
-            available: true,
-          },
-          {
-            ...host,
-            instances: props.instances.filter((instance) => bindsOutsideDriver(instance, listing)),
-          },
-        ),
-      };
-    });
-    return [...bundled, ...outside];
-  }, [
-    listings,
-    outsideDrivers,
-    props.instances,
-    props.observedByInstance,
-    props.probingIds,
-    snapshot,
-  ]);
-  const open = entries.find((entry) => entry.key === openKey);
+  }, [listings, props.instances, props.observedByInstance, props.probingIds, snapshot]);
+  const open = entries.find((entry) => entry.driverKind === openKey);
 
   const { onDetailChange } = props;
   const openName = open?.name;
@@ -249,7 +160,7 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
         {...props}
         entry={open}
         onBack={() => {
-          setReturnFocusTo(open.key);
+          setReturnFocusTo(open.driverKind);
           setOpenKey(undefined);
         }}
         // The catalog shares a page with Providers & Models, so sending a
@@ -262,17 +173,15 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
     );
   }
 
-  const bundledEntries = entries.filter((entry) => entry.source.kind === "bundled");
-  const runtimes = bundledEntries.filter((entry) => entry.state.setup === "runtime");
-  const endpoints = bundledEntries.filter((entry) => entry.state.setup === "endpoint");
-  const outsideEntries = entries.filter((entry) => entry.source.kind === "outside");
+  const runtimes = entries.filter((entry) => entry.state.setup === "runtime");
+  const endpoints = entries.filter((entry) => entry.state.setup === "endpoint");
   const ready = entries.filter((entry) => entry.state.next.kind === "done").length;
   const needsYou = entries.filter((entry) => {
     const tone = providerCatalogStatus(entry.state).tone;
     return tone === "needs-you" || tone === "failed";
   }).length;
   const renderRow = (entry: CatalogEntry) => (
-    <CatalogRow entry={entry} key={entry.key} onOpen={() => setOpenKey(entry.key)} />
+    <CatalogRow entry={entry} key={entry.driverKind} onOpen={() => setOpenKey(entry.driverKind)} />
   );
 
   return (
@@ -283,9 +192,7 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
       {/* The row that opens the catalog already names it, so its lists follow
           one line about what the drivers are, without a second heading. */}
       <p className="provider-catalog__intro">
-        {outsideEntries.length === 0
-          ? "Every provider driver here ships with Octant, so each is already installed and trusted."
-          : "Bundled drivers ship with Octant, so each is already installed and trusted. Outside drivers are listed once you have trusted and switched them on under Plugins."}{" "}
+        Every provider driver here ships with Octant, so each is already installed and trusted.
         Opening one reads what this computer already knows; nothing runs until you choose a step.
         <span
           aria-label="Provider catalog summary"
@@ -311,16 +218,6 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
           {endpoints.map(renderRow)}
         </ul>
       </SettingsSection>
-      {outsideEntries.length === 0 ? null : (
-        <SettingsSection
-          description="Provider add-ons you installed and trusted. Each runs on its own with no network access, and Octant makes every request for it."
-          title="Outside drivers"
-        >
-          <ul aria-label="Outside drivers" className="endpoint-list">
-            {outsideEntries.map(renderRow)}
-          </ul>
-        </SettingsSection>
-      )}
     </div>
   );
 }
@@ -344,22 +241,8 @@ function CatalogState(props: { readonly status: ProviderCatalogStatus }) {
   );
 }
 
-function kindLabel(state: ProviderCatalogState, driverKind: ProviderDriverKind): string {
-  if (driverKind === "outside-image") return "Image generation";
-  if (driverKind === "outside-video") return "Video generation";
+function kindLabel(state: ProviderCatalogState): string {
   return state.setup === "endpoint" ? "Model endpoint" : "Agent runtime";
-}
-
-/**
- * An outside driver never borrows the bundled label: it says where it came
- * from, and on a host with no confinement for its process, that it runs
- * without one.
- */
-function originLabel(entry: CatalogEntry): string {
-  if (entry.source.kind !== "outside") return "Bundled";
-  return entry.source.listing.hostConfinement === "unconfined"
-    ? "Outside driver · Runs without confinement"
-    : "Outside driver";
 }
 
 function CatalogRow(props: { readonly entry: CatalogEntry; readonly onOpen: () => void }) {
@@ -373,8 +256,8 @@ function CatalogRow(props: { readonly entry: CatalogEntry; readonly onOpen: () =
       <a
         aria-label={`${entry.name}, ${status.label.toLowerCase()}. Open setup`}
         className="endpoint-row__link window-no-drag"
-        data-catalog-key={entry.key}
-        href={`#provider-catalog-${entry.key}`}
+        data-catalog-key={entry.driverKind}
+        href={`#provider-catalog-${entry.driverKind}`}
         onClick={(event) => {
           event.preventDefault();
           props.onOpen();
@@ -384,7 +267,7 @@ function CatalogRow(props: { readonly entry: CatalogEntry; readonly onOpen: () =
         <span className="endpoint-row__text">
           <span className="endpoint-row__name">{entry.name}</span>
           <span className="endpoint-row__sub">
-            {kindLabel(entry.state, entry.driverKind)} · {originLabel(entry)}
+            {kindLabel(entry.state)} · Bundled
             {configured}
           </span>
         </span>
@@ -418,10 +301,8 @@ function ProviderCatalogDetail(
   };
   const status = providerCatalogStatus(state);
   const { modes, agentLoop, sandbox } = state.capabilities;
-  // An outside driver's provider has no Model endpoints page: its card on
-  // Providers & Models holds its key, its models, and Verify tools.
   const runtimeCard =
-    (state.setup === "runtime" || entry.source.kind === "outside") && state.instance !== undefined
+    state.setup === "runtime" && state.instance !== undefined
       ? props.renderRuntimeCard?.(state.instance)
       : undefined;
 
@@ -450,7 +331,7 @@ function ProviderCatalogDetail(
           </h1>
           <p className="settings-view__description endpoint-detail__state">
             <CatalogState status={status} />
-            <span>· {kindLabel(state, entry.driverKind)}</span>
+            <span>· {kindLabel(state)}</span>
           </p>
         </div>
       </header>
@@ -460,9 +341,7 @@ function ProviderCatalogDetail(
       </SettingsSection>
 
       {runtimeCard}
-      {state.setup === "endpoint" &&
-      entry.source.kind === "bundled" &&
-      state.instance !== undefined ? (
+      {state.setup === "endpoint" && state.instance !== undefined ? (
         <SettingsSection title="Its endpoint">
           <p className="settings-section-line">
             {state.instance.displayName} is configured under Providers & Models › Model endpoints,
@@ -518,11 +397,7 @@ function ProviderCatalogDetail(
         </dl>
       </SettingsSection>
 
-      {entry.source.kind === "bundled" ? (
-        <BundledPackageFacts listing={entry.source.listing} state={state} />
-      ) : (
-        <OutsidePackageFacts listing={entry.source.listing} state={state} />
-      )}
+      <BundledPackageFacts listing={entry.listing} state={state} />
     </div>
   );
 }
@@ -561,86 +436,6 @@ function BundledPackageFacts(props: {
         <div className="provider-catalog__fact">
           <dt>Driver version</dt>
           <dd className="oct-meta--mono">{manifest.version}</dd>
-        </div>
-      </dl>
-    </SettingsSection>
-  );
-}
-
-/**
- * An outside driver's package as the person admitted it. A local folder is
- * developer input: nobody but the person reviewed it, and trust holds for
- * this digest only. A signed folder also names the publisher key Octant
- * verified and pinned.
- */
-function OutsidePackageFacts(props: {
-  readonly listing: OutsideProviderDriverListing;
-  readonly state: ProviderCatalogState;
-}) {
-  const { listing, state } = props;
-  const signed = listing.publisherKey !== undefined;
-  return (
-    <SettingsSection title="Package">
-      <p className="settings-section-line">
-        {listing.npm !== undefined
-          ? "Installed from an npm registry and signed by its publisher: Octant checked the download against the registry's integrity, verified the signature, and checked its files against the digest you trusted. Nobody else reviewed it. Trust, switches, and removal are under Plugins."
-          : signed
-            ? "Installed from a folder on this computer and signed by its publisher: Octant verified the signature and checked its files against the digest you trusted. Nobody else reviewed it. Trust, switches, and removal are under Plugins."
-            : "Installed from a folder on this computer. It is unsigned developer input: Octant checked its files against the digest you trusted, and nobody else reviewed it. Trust, switches, and removal are under Plugins."}
-      </p>
-      {listing.hostConfinement === "unconfined" ? (
-        <p className="settings-section-line">
-          This computer has no sandbox for provider drivers, so this one runs without one: it can
-          read and change what your account can, and reach the network. Octant still starts it with
-          a fixed environment and no provider keys.
-        </p>
-      ) : null}
-      <dl className="provider-catalog__facts">
-        <div className="provider-catalog__fact">
-          <dt>Source</dt>
-          <dd>
-            {listing.npm !== undefined
-              ? `npm, ${listing.npm.packageName}@${listing.npm.version}`
-              : signed
-                ? "Local folder, signed"
-                : "Local folder, unsigned"}
-          </dd>
-        </div>
-        {listing.npm === undefined ? null : (
-          <div className="provider-catalog__fact">
-            <dt>Integrity</dt>
-            <dd className="oct-meta--mono">{listing.npm.integrity}</dd>
-          </div>
-        )}
-        {listing.publisherKey === undefined ? null : (
-          <div className="provider-catalog__fact">
-            <dt>Publisher key</dt>
-            <dd className="oct-meta--mono">{listing.publisherKey}</dd>
-          </div>
-        )}
-        <div className="provider-catalog__fact">
-          <dt>Installed</dt>
-          <dd>{state.installed ? "Yes" : "No"}</dd>
-        </div>
-        <div className="provider-catalog__fact">
-          <dt>Trusted</dt>
-          <dd>{state.trusted ? "Yes, by you, at this digest" : "No"}</dd>
-        </div>
-        <div className="provider-catalog__fact">
-          <dt>Sandbox</dt>
-          <dd>
-            {listing.hostConfinement === "unconfined"
-              ? "None on this computer"
-              : "Confined: no network, no other programs"}
-          </dd>
-        </div>
-        <div className="provider-catalog__fact">
-          <dt>Driver version</dt>
-          <dd className="oct-meta--mono">{String(listing.driver.version)}</dd>
-        </div>
-        <div className="provider-catalog__fact">
-          <dt>Digest</dt>
-          <dd className="oct-meta--mono">{String(listing.driver.digest)}</dd>
         </div>
       </dl>
     </SettingsSection>
@@ -829,32 +624,6 @@ function CurrentStep(
         action = openEndpoints;
         break;
       }
-      if (entry.source.kind === "outside") {
-        const listing = entry.source.listing;
-        const onAdd = props.onAddOutsideProvider;
-        sentence =
-          listing.imageGeneration !== undefined
-            ? `Add an image provider from ${name}: give the address of the service it speaks to and choose its models. It is added off; once on, its process starts at the first image, which asks you first and is held to your spend limits like any other.`
-            : listing.videoGeneration !== undefined
-              ? `Add a video provider from ${name}: give the address of the service it speaks to and choose its models. It is added off; once on, its process starts at the first clip, which asks you first and is held to your spend limits like any other.`
-              : `Add a provider from ${name}: give the address of the service it speaks to and the models to offer. It is added off; its process starts only when you check the connection.`;
-        action =
-          onAdd === undefined ? null : (
-            <OutsideDriverAddForm
-              credentialManagementAvailable={props.credentialManagementAvailable === true}
-              disabled={disabled}
-              listing={listing}
-              onAdd={(displayName, configuration, credential) =>
-                void run(
-                  () => onAdd(displayName, configuration, credential),
-                  `Octant could not add a provider from ${name}.`,
-                )
-              }
-              pending={pending}
-            />
-          );
-        break;
-      }
       sentence = `Add it under Providers & Models › Model endpoints: choose ${name} in Add endpoint and give its address. A key you enter is stored in ${keyStore}.`;
       action = openEndpoints;
       break;
@@ -887,13 +656,11 @@ function CurrentStep(
         break;
       }
       sentence =
-        entry.source.kind === "outside"
-          ? `Its last check says the service refused the key or has none. Add or replace it on its card below, then check again. The key is stored in ${keyStore} and never reaches the driver.`
-          : state.setup === "endpoint"
-            ? `Its last check says it needs a sign-in or a key. Add it on its Model endpoints page; a key is stored in ${keyStore}, never in the catalog.`
-            : `Its last check says it needs a sign-in. Sign in from its card below, then check again. A key you enter there is stored in ${keyStore}, never in the catalog.`;
+        state.setup === "endpoint"
+          ? `Its last check says it needs a sign-in or a key. Add it on its Model endpoints page; a key is stored in ${keyStore}, never in the catalog.`
+          : `Its last check says it needs a sign-in. Sign in from its card below, then check again. A key you enter there is stored in ${keyStore}, never in the catalog.`;
       action =
-        state.setup === "endpoint" && entry.source.kind === "bundled" ? (
+        state.setup === "endpoint" ? (
           openEndpoints
         ) : (
           <CheckButton {...props} instanceId={next.instanceId} label="Check again" run={run} />
@@ -920,11 +687,9 @@ function CurrentStep(
           ? "This version is not one Octant can drive. Update it from its maker, then check again."
           : next.readiness === "degraded"
             ? "It answered but reported a problem. Its card has what it said; check again once it is fixed."
-            : entry.source.kind === "outside"
-              ? "Octant could not start the driver or reach the service. Its card below has what this computer answered."
-              : state.setup === "endpoint"
-                ? "Octant could not reach it. Its Model endpoints page has what this computer answered."
-                : "Octant could not start it at its configured path. If it moved, use Locate binary… on its card below, then check again.";
+            : state.setup === "endpoint"
+              ? "Octant could not reach it. Its Model endpoints page has what this computer answered."
+              : "Octant could not start it at its configured path. If it moved, use Locate binary… on its card below, then check again.";
       action = (
         <CheckButton
           {...props}
@@ -934,8 +699,7 @@ function CurrentStep(
           pending={pending}
         />
       );
-      secondary =
-        state.setup === "endpoint" && entry.source.kind === "bundled" ? openEndpoints : null;
+      secondary = state.setup === "endpoint" ? openEndpoints : null;
       break;
     case "done":
     case "unavailable":

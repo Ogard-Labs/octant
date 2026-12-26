@@ -632,7 +632,9 @@ stand in the side column instead of under the box.
   at: that Project's own, else the default from Settings for Work or Code, and
   never that of the Project the window has open. A level the person picks stays
   with the draft when they choose another Project; an untouched one follows the
-  Project. The pick goes where its draft goes: to Saved drafts and back, with a
+  Project. Where the pick is above the Project's
+  [highest level](approvals.md#a-projects-highest-level) the composer shows Ask
+  first, and the pick is back in a Project that allows it. The pick goes where its draft goes: to Saved drafts and back, with a
   thread that starts in the background, and back to the composer with a message
   that never started. The next draft starts without it. The thread starts at the
   level the composer shows. Until the settings
@@ -966,7 +968,7 @@ Today's turns come from the host's turn diagnostics, read once when the page
 opens and once per Refresh. The host keys each bucket by its UTC hour. In a zone
 a whole number of hours from UTC each bucket is one local hour. With a half-hour
 offset a bucket straddles two and counts in the hour it starts in. A widget that
-asks for the read as a chart (a plugin's or a personal one) draws the day's
+asks for the read as a chart draws the day's
 total over its bars by hour, with the current hour marked. Hover or focus gives
 the time and count, including zero. Tab enters the chart once. Left, Right,
 Home and End move between hours.
@@ -1249,16 +1251,8 @@ widget id and its column (`main` or `side`), at most 32. Absent means the person
 has arranged nothing since Home had sections; `null` is Octant's own order
 written on purpose, which is what Reset writes; `[]` is every section hidden. A
 replacement without the field keeps the stored sections, so a client built before
-them keeps them when it saves. Widget ids are an open vocabulary: Octant's are
-bare (`needs-you`) and a plugin's are `plugin:<packageId>:<componentId>`. A stored
-section this window does not know or cannot fill keeps its place, draws nothing
-on Home, and says why in Customize. One whose plugin is installed but off keeps
-its name and its plugin's ("This widget is off. Settings → Skills & Extensions
-says why.") and has **Hide** like any other. One that nothing here can name is headed "A
-widget that is no longer installed", never by its id, with the reason under it
-and **Remove**, since the gallery has nothing to bring back: "Install its plugin
-again to bring it back.", "This widget is no longer part of Octant." or "This
-personal widget was removed."
+them keeps them when it saves. A section whose widget is no longer
+available cannot grant a new read. It stays out of the live page.
 
 **Boards from before.** A board of tiles becomes sections the first time it is
 read, and is rewritten only when the person next changes it. Every widget on it
@@ -1284,38 +1278,25 @@ sliver). Its edge is the strong hairline, which holds in
 a dark theme where the plain one faded into the page, and its buttons are
 28px, as the header's are. Escape closes it and focus returns to Add.
 
-Its parts are **Yours**, the person's own widgets and pinned Canvas blocks with
-**Make a widget**, **Octant**, and **From plugins**, the widgets enabled plugins
-offer. In each, the widgets not yet on Home come first, since those are what a
-person opens the gallery for. Each row shows the glyph in one mark of the same
-width for every widget, the name with a plugin's own name after it, one line that
-says what the widget shows ("Dev servers running in your Code Projects"), and
-**Add** or "On Home" when placed. **Delete** in Yours removes a personal widget
-from Yours and from Home.
-Search matches a widget's name, read label, source or plugin's
-name; with no match it says "No widgets match." with **Clear search**, which
-empties the field and keeps focus in it. Until the host has
-said which plugins are on, From plugins says "Looking for plugins' widgets…";
-with none, "No plugin you have on offers a widget." An empty part is the
+**Yours** lists personal widgets and pinned Canvas blocks and offers
+**Make a widget**. **Octant** lists built-in widgets. Each group puts the
+widgets still available to add first. A row shows the glyph, name, a short
+description and **Add** or "On Home". **Delete** in Yours removes a
+personal widget from both Yours and Home.
+Search matches a widget's name, read label or source. With no match the
+gallery says "No widgets match." **Clear search** empties the field and
+keeps focus in it. An empty part is the
 shared quiet line where its rows would be (`OctantEmpty`, `layout="line"`,
 `tone="lane"`): Yours with none says "No personal widgets yet" over "Make one
 or pin a Canvas block." **Add** places the widget at the end of the column it
 belongs in. Home holds each widget once and at most 32; when full, the gallery
 says "Home holds 32 widgets. Hide one to add another." and Add is off.
 
-### Widgets from plugins
+### Built-in and personal widgets
 
-A plugin offers widgets as data only, through the `home-widget` component kind:
-a glyph from the host's icons, one read from the list above, and the host-drawn
-piece that read fills (rows, meters and counts, or a chart). It still declares
-the sizes a tile could take, which Home no longer reads and a client from before
-sections does. A plugin's heading adds " · {plugin}" after its name, so it never
-passes as Octant's.
-Octant's own widgets are one bundled package of the same components, decoded
-by the same schema. Installation, trust and enablement stay separate steps,
-each plugin widget's declared read is stated before the person trusts the
-plugin, and a widget gains no authority and no read of its own; the contract is
-in [Plugin boundaries: Home widgets as plugin contributions](plugin-boundaries.md).
+Octant's built-in widgets come from `octantHomeWidgets`. The host supplies
+each read and every action keeps its own permission checks.
+
 Personal widgets are data only in `homeCards.customWidgets`:
 either a read widget created via **Make a widget** in the gallery's **Yours**
 part from a title, one of Octant's reads and an icon, or a read-only pinned
@@ -1815,8 +1796,7 @@ Models.
 - The composer on Home and its one draft: the "composer on Home" cases in
   `apps/web/src/shell/WorkspaceView.test.tsx`.
 - The sections' order, columns and what a board from before becomes:
-  `packages/domain/src/homeSectionsPolicy.test.ts`; widget declarations:
-  `packages/plugin-host/src/homeWidgetContributions.test.ts`.
+  `packages/domain/src/homeSectionsPolicy.test.ts`.
 - Visual scenes of the real components: `new-thread`, `home-page`,
   `home-board-outline`, `home-empty`, `home-customize`, `home-widget-gallery`,
   `home-cards`, `home-more-widgets` and `ground-characters-quiet-home`, in light

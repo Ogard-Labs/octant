@@ -21,7 +21,11 @@ import type {
 } from "@octant/contracts/projects";
 import type { CanvasDesignBrand } from "@octant/contracts/canvas";
 import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/desktop-lease";
-import type { ProjectColor, ProjectProviderPolicy } from "@octant/contracts/projects";
+import type {
+  ProjectAccessLimit,
+  ProjectColor,
+  ProjectProviderPolicy,
+} from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
 import { Ellipsis, SquarePen } from "../ui/icons";
 import {
@@ -81,6 +85,7 @@ import {
   type ProjectModelRolesSectionProps,
 } from "./ProjectModelRolesSection";
 import { ProjectReviewFlowsChoice } from "./ProjectReviewFlowsChoice";
+import { ProjectAccessLimitSection } from "./ProjectAccessLimitSection";
 import { ProjectPermissionModeSection } from "./ProjectPermissionModeSection";
 import { ProjectProviderPolicySection } from "./ProjectProviderPolicySection";
 import { ProjectNativeProvidersSection } from "./ProjectNativeProvidersSection";
@@ -159,6 +164,11 @@ export interface ProjectOverviewProps {
     permissionMode: PermissionMode | undefined,
     /** "keep" (the default) leaves the Project's sandbox choice as it is. */
     strict?: boolean | "inherit" | "keep",
+  ) => Promise<boolean>;
+  /** Sets the highest level this Project's threads may run at; undefined lifts it. */
+  readonly onAccessLimitChange?: (
+    projectId: ProjectId,
+    accessLimit: ProjectAccessLimit | undefined,
   ) => Promise<boolean>;
   /** Sets who answers this Code Project's prompts at Auto; absent follows Settings. */
   readonly onAutoReviewerChange?: (
@@ -1037,6 +1047,21 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                         mode,
                         strict ?? "keep",
                       )) ?? false
+                    }
+                    project={props.project}
+                  />
+                </ProjectOverviewInspector>
+              ) : null}
+              {props.project.type !== "chat" && props.onAccessLimitChange !== undefined ? (
+                <ProjectOverviewInspector
+                  key={`${String(props.project.id)}-access-limit`}
+                  label="Highest access"
+                  summary="The most any thread in this Project may do"
+                >
+                  <ProjectAccessLimitSection
+                    disabled={archived || connectionStale}
+                    onChange={async (limit) =>
+                      (await props.onAccessLimitChange?.(props.project.id, limit)) ?? false
                     }
                     project={props.project}
                   />

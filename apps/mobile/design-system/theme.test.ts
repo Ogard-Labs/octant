@@ -1,13 +1,35 @@
 import { DEFAULT_THEME_SETTINGS, decodeThemeSettings } from "@octant/contracts/theme";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
 import { describe, expect, it } from "vitest";
-import { labelSurfaces, workspaceSurfaces } from "@octant/theme/contrast";
 import { contrastRatio } from "@octant/theme/color";
 import { getDefaultToken } from "@octant/theme/tokens";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { canvasLookThemeSettings } from "./lookTheme";
 import { resolveThemeScheme } from "./resolveThemeScheme";
-import { colorsForScheme, darkColors, lightColors } from "./tokens";
+import {
+  colorsForScheme,
+  CUSTOM_ACCENT_OPTIONS,
+  CUSTOM_SURFACE_TONES,
+  darkColors,
+  hasActiveGroundPicture,
+  lightColors,
+  MOBILE_THEME_PRESETS,
+  type ThemeColors,
+} from "./tokens";
+import type { MobileCustomTheme, MobileThemePresetId } from "./themeTypes";
+
+function mobileSurfaces(colors: ThemeColors): ReadonlyArray<string> {
+  return [
+    colors.canvas,
+    colors.sidebar,
+    colors.surfaceSolid,
+    colors.surfaceElevatedSolid,
+    colors.decision,
+    colors.composer,
+    colors.control,
+    colors.selection,
+  ];
+}
 
 describe("mobile theme resolution", () => {
   it("uses the paired preset and readable custom accent for the phone's own scheme", () => {
@@ -19,14 +41,19 @@ describe("mobile theme resolution", () => {
     });
     const expected = resolveEffectiveTokens({ ...settings, mode: "dark" }, true);
     const colors = colorsForScheme("dark", "colour", settings);
-    expect(colors.canvas).toBe(expected.surfaces.base);
-    expect(colors.composer).toBe(expected.surfaces.composer);
+    expect(colors.canvas).toBe(expected.tokens.workspace);
+    expect(colors.sidebar).toBe(expected.tokens.sidebar);
     expect(colors.primary).toBe("#fac781");
     expect(colors.accent).toBe(colors.link);
     expect(colors.proceedFill).toBe(colors.textStrong);
-    for (const surface of labelSurfaces(expected.surfaces)) {
-      for (const ink of [colors.textPrimary, colors.textTertiary, colors.accent]) {
-        expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(4.5);
+    for (const surface of mobileSurfaces(colors)) {
+      for (const ink of [
+        colors.textPrimary,
+        colors.textSecondary,
+        colors.textTertiary,
+        colors.accent,
+      ]) {
+        expect(contrastRatio(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
       }
     }
     expect(colorsForScheme("light", "colour", settings).primary).toBe(lightColors.primary);
@@ -56,42 +83,200 @@ describe("mobile theme resolution", () => {
     expect(resolveThemeScheme("dark", "light")).toBe("dark");
   });
 
-  it("keeps the desktop-aligned neutral palette across schemes", () => {
+  it("uses deep obsidian dark and crisp paper light surfaces with distinct sidebar separation", () => {
     expect(lightColors.primary).toBe(getDefaultToken("accent", "light"));
     expect(darkColors.primary).toBe(getDefaultToken("accent", "dark"));
+    expect(darkColors.canvas).toBe(getDefaultToken("workspace", "dark"));
+    expect(darkColors.sidebar).toBe(getDefaultToken("sidebar", "dark"));
+    expect(darkColors.sidebar).not.toBe(darkColors.canvas);
+    expect(lightColors.canvas).toBe(getDefaultToken("app-background", "light"));
+    expect(lightColors.surfaceElevatedSolid).toBe(getDefaultToken("workspace", "light"));
+    expect(lightColors.sidebar).not.toBe(lightColors.canvas);
     expect(colorsForScheme("dark").canvas).toBe(darkColors.canvas);
     expect(colorsForScheme("light").canvas).toBe(lightColors.canvas);
     for (const scheme of ["light", "dark"] as const) {
-      const paint = workspaceSurfaces({}, scheme);
       for (const style of ["colour", "mono"] as const) {
         const colors = colorsForScheme(scheme, style);
-        expect(colors.canvas).toBe(paint.base);
-        expect(colors.sidebar).toBe(paint.base);
-        expect(colors.selection).toBe(paint.selected);
-        expect(colors.surfaceSolid).toBe(paint.card);
-        expect(colors.surfaceElevatedSolid).toBe(paint.popup);
-        expect(colors.decision).toBe(paint.decision);
-        expect(colors.composer).toBe(paint.composer);
         expect(colors.send).toBe(colors.textStrong);
-        expect(colors.accent).toBe(colors.textStrong);
-        for (const ground of labelSurfaces(paint)) {
-          for (const ink of [colors.link, colors.textTertiary, colors.textSecondary]) {
-            expect(contrastRatio(ink, ground), ink + " on " + ground).toBeGreaterThanOrEqual(4.5);
+        expect(colors.proceedFill).toBe(colors.textStrong);
+        if (style === "colour") {
+          expect(colors.accent).toBe(colors.link);
+          expect(colors.accent).not.toBe(colors.textStrong);
+        } else {
+          expect(colors.accent).toBe(colors.textStrong);
+        }
+        for (const ground of mobileSurfaces(colors)) {
+          for (const ink of [
+            colors.textStrong,
+            colors.textPrimary,
+            colors.textSecondary,
+            colors.textTertiary,
+            colors.link,
+            colors.accent,
+          ]) {
+            expect(contrastRatio(ink, ground), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5);
           }
         }
       }
     }
-    // The phone's text steps are the desktop's: strong titles, then the reading
-    // and secondary inks.
     expect(darkColors.textStrong).toBe(getDefaultToken("text-strong", "dark"));
     expect(darkColors.textPrimary).toBe(getDefaultToken("text-primary", "dark"));
     expect(lightColors.textSecondary).toBe(getDefaultToken("text-secondary", "light"));
   });
 
-  it("keeps tertiary text at 4.5:1 on the page, a card and a control, a step below secondary text", () => {
+  it("supports every local dual-mode theme preset in both schemes while clearing WCAG AA", () => {
+    expect(MOBILE_THEME_PRESETS.length).toBeGreaterThanOrEqual(44);
+    const inkDark = colorsForScheme("dark", "colour", undefined, { presetId: "ink" });
+    expect(inkDark.sidebar).toBe("#000000");
+    expect(inkDark.canvas).not.toBe(darkColors.canvas);
+    const auroraDark = colorsForScheme("dark", "colour", undefined, { presetId: "aurora" });
+    expect(auroraDark.canvas).not.toBe(darkColors.canvas);
+    expect(auroraDark.accent).not.toBe(darkColors.accent);
+    const carbonDark = colorsForScheme("dark", "colour", undefined, { presetId: "carbon" });
+    const graphiteDark = colorsForScheme("dark", "colour", undefined, { presetId: "graphite" });
+    const horizonDark = colorsForScheme("dark", "colour", undefined, { presetId: "horizon" });
+    const monolithDark = colorsForScheme("dark", "colour", undefined, { presetId: "monolith" });
+    expect(carbonDark.canvas).not.toBe(graphiteDark.canvas);
+    expect(horizonDark.canvas).not.toBe(carbonDark.canvas);
+    expect(monolithDark.sidebar).toBe("#000000");
+
+    for (const preset of MOBILE_THEME_PRESETS) {
+      const presetId = preset.id as MobileThemePresetId;
+      for (const scheme of ["light", "dark"] as const) {
+        for (const style of ["colour", "mono"] as const) {
+          const resolved = colorsForScheme(scheme, style, undefined, { presetId });
+          expect(resolved.sidebar).not.toBe(resolved.canvas);
+          for (const surface of mobileSurfaces(resolved)) {
+            for (const ink of [
+              resolved.textStrong,
+              resolved.textPrimary,
+              resolved.textSecondary,
+              resolved.textTertiary,
+              resolved.accent,
+            ]) {
+              expect(
+                contrastRatio(ink, surface),
+                `${presetId}/${scheme}/${style}: ${ink} on ${surface}`,
+              ).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+          expect(contrastRatio(resolved.accentForeground, resolved.accent)).toBeGreaterThanOrEqual(
+            4.5,
+          );
+          expect(contrastRatio(resolved.switchThumbOn, resolved.primary)).toBeGreaterThanOrEqual(
+            4.5,
+          );
+          expect(
+            contrastRatio(resolved.switchThumbOff, resolved.switchTrackOff),
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(resolved.sendLabel, resolved.send)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("guarantees WCAG AA contrast across every Theme Studio surface, accent, and tint combination", () => {
+    for (const tone of CUSTOM_SURFACE_TONES) {
+      for (const accent of CUSTOM_ACCENT_OPTIONS) {
+        for (const tintStrength of ["subtle", "balanced", "rich"] as const) {
+          const customTheme: MobileCustomTheme = {
+            id: `test-${tone.id}-${accent.id}-${tintStrength}`,
+            name: `${tone.label} ${accent.label}`,
+            surfaceTone: tone.id,
+            accent: accent.id,
+            tintStrength,
+            surfaceStyle: "glass",
+            picture: "pattern-mesh",
+            effect: { kind: "none", cell: 4, levels: 4 },
+          };
+          for (const scheme of ["light", "dark"] as const) {
+            const resolved = colorsForScheme(scheme, accent.mono ? "mono" : "colour", undefined, {
+              customTheme,
+            });
+            for (const surface of mobileSurfaces(resolved)) {
+              for (const ink of [
+                resolved.textStrong,
+                resolved.textPrimary,
+                resolved.textSecondary,
+                resolved.textTertiary,
+                resolved.accent,
+              ]) {
+                expect(
+                  contrastRatio(ink, surface),
+                  `${tone.id}/${accent.id}/${tintStrength}/${scheme}: ${ink} on ${surface}`,
+                ).toBeGreaterThanOrEqual(4.5);
+              }
+            }
+            expect(
+              contrastRatio(resolved.accentForeground, resolved.accent),
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    }
+    expect(hasActiveGroundPicture({ picture: "pattern-mesh", increasedContrast: false })).toBe(
+      true,
+    );
+    expect(hasActiveGroundPicture({ picture: "pattern-mesh", increasedContrast: true })).toBe(
+      false,
+    );
+  });
+
+  it("resolves solid opaque surface tokens in flat mode and under Increased Contrast", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const glass = colorsForScheme(scheme, "colour", undefined, { surfaceStyle: "glass" });
+      expect(glass.surface).toContain("rgba(");
+      expect(glass.surfaceElevated).toContain("rgba(");
+      expect(glass.assistantBubble).toContain("rgba(");
+
+      const flat = colorsForScheme(scheme, "colour", undefined, { surfaceStyle: "flat" });
+      expect(flat.surface).toBe(flat.surfaceElevatedSolid);
+      expect(flat.surfaceElevated).toBe(flat.composer);
+      expect(flat.assistantBubble).toBe(flat.surfaceSolid);
+      expect(flat.surface).not.toContain("rgba(");
+
+      const hc = colorsForScheme(scheme, "colour", undefined, {
+        surfaceStyle: "glass",
+        increasedContrast: true,
+      });
+      expect(hc.surface).toBe(hc.surfaceElevatedSolid);
+      expect(hc.surfaceElevated).toBe(hc.composer);
+      expect(hc.assistantBubble).toBe(hc.surfaceSolid);
+      expect(contrastRatio(hc.switchThumbOn, hc.primary)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("enforces high-contrast Mono inks, strong borders, and suppresses ground pictures under Increased Contrast", () => {
+    expect(hasActiveGroundPicture({ picture: "soft-glow", increasedContrast: false })).toBe(true);
+    expect(hasActiveGroundPicture({ picture: "soft-glow", increasedContrast: true })).toBe(false);
+    expect(
+      hasActiveGroundPicture({
+        picture: "custom",
+        customImageUri: "file:///a.jpg",
+        increasedContrast: true,
+      }),
+    ).toBe(false);
+    expect(hasActiveGroundPicture({ picture: "plain", increasedContrast: false })).toBe(false);
+
+    for (const scheme of ["light", "dark"] as const) {
+      const normal = colorsForScheme(scheme, "colour");
+      const hc = colorsForScheme(scheme, "colour", undefined, { increasedContrast: true });
+      expect(hc.accent).toBe(hc.textStrong);
+      expect(hc.hairline).toBe(normal.hairlineStrong);
+      expect(hc.glassStroke).toBe(hc.hairlineStrong);
+      for (const surface of mobileSurfaces(hc)) {
+        expect(contrastRatio(hc.textStrong, surface)).toBeGreaterThanOrEqual(7);
+        expect(contrastRatio(hc.textPrimary, surface)).toBeGreaterThanOrEqual(7);
+        expect(contrastRatio(hc.textTertiary, surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("keeps tertiary text at 4.5:1 on the page, sidebar, cards and controls, a step below secondary text", () => {
     for (const colors of [lightColors, darkColors]) {
       for (const fill of [
         colors.canvas,
+        colors.sidebar,
         colors.surfaceSolid,
         colors.surfaceElevatedSolid,
         colors.control,
@@ -117,6 +302,7 @@ describe("mobile theme resolution", () => {
     for (const colors of [lightColors, darkColors]) {
       for (const fill of [
         colors.canvas,
+        colors.sidebar,
         colors.background,
         colors.surfaceSolid,
         colors.surfaceElevatedSolid,
@@ -169,9 +355,11 @@ describe("mobile theme resolution", () => {
       const colour = colorsForScheme(scheme, "colour");
       expect(mono.primary).not.toBe(colour.primary);
       expect(mono.link).not.toBe(colour.link);
+      expect(mono.accent).not.toBe(colour.accent);
       expect(mono.paletteBlue).toBe(mono.textSecondary);
       for (const fill of [
         mono.canvas,
+        mono.sidebar,
         mono.background,
         mono.surfaceSolid,
         mono.surfaceElevatedSolid,

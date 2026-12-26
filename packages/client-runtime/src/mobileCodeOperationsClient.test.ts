@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  HELD_STREAM_MEDIA_TYPE,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
 } from "@octant/contracts";
@@ -1712,25 +1713,79 @@ describe("following a running Code turn", () => {
     };
     return { transport, requests };
   };
+  /** One read after `afterCursor`: how it ended, and the reply text of each batch handed over. */
+  const follow = (
+    transport: MobileRemoteTransport,
+    afterCursor: number,
+    options: { readonly signal?: AbortSignal; readonly onHeard?: () => void } = {},
+  ) => {
+    const batches: Array<ReadonlyArray<string | undefined>> = [];
+    const ended = followMobileCodeOperation({
+      transport,
+      threadId,
+      operationId: followedOperation,
+      afterCursor,
+      onFrames: (frames) => batches.push(frames.map((frame) => frame.displayText)),
+      ...options,
+    });
+    return { ended, batches };
+  };
+  const encoder = new TextEncoder();
 
-  it("reads the frames after a cursor with the reply text inline", async () => {
+  it("asks for the live answer, and takes one whole batch from a host that has none", async () => {
     const { transport, requests } = answering(
       () => new Response(`${frameLine(4, "Hel")}\n${frameLine(5, "lo")}\n`),
     );
 
-    const followed = await followMobileCodeOperation(transport, threadId, followedOperation, 3);
+    const { ended, batches } = follow(transport, 3);
 
+    await expect(ended).resolves.toEqual({ status: "closed" });
     expect(requests).toEqual([
       {
         method: "GET",
         path: `/api/code/threads/${threadId}/operations/${followedOperation}/events`,
         query: "?afterCursor=3",
+        headers: { accept: `application/x-ndjson, ${HELD_STREAM_MEDIA_TYPE}` },
       },
     ]);
-    expect(followed).toMatchObject({ status: "frames", cursor: 5 });
-    expect(
-      followed.status === "frames" && followed.frames.map((frame) => frame.displayText),
-    ).toEqual(["Hel", "lo"]);
+    // What arrived together is handed over together.
+    expect(batches).toEqual([["Hel", "lo"]]);
+  });
+
+  it("hands frames over while the answer is still open, whole ones only, and skips blank lines", async () => {
+    let host: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const { transport } = answering(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start: (controller) => {
+              host = controller;
+            },
+          }),
+        ),
+    );
+    const onHeard = vi.fn();
+    const { ended, batches } = follow(transport, 0, { onHeard });
+    await vi.waitFor(() => expect(host).toBeDefined());
+
+    host?.enqueue(encoder.encode(`${frameLine(1, "Hel")}\n`));
+    await vi.waitFor(() => expect(batches).toEqual([["Hel"]]));
+
+    const next = encoder.encode(`${frameLine(2, "lo")}\n`);
+    host?.enqueue(next.slice(0, 40));
+    await vi.waitFor(() => expect(onHeard).toHaveBeenCalledTimes(3));
+    expect(batches).toHaveLength(1);
+    host?.enqueue(encoder.encode(""));
+    host?.enqueue(next.slice(40));
+    await vi.waitFor(() => expect(batches).toEqual([["Hel"], ["lo"]]));
+
+    // A quiet host's blank line says only that it is there.
+    host?.enqueue(encoder.encode("\n"));
+    await vi.waitFor(() => expect(onHeard).toHaveBeenCalledTimes(5));
+    expect(batches).toHaveLength(2);
+
+    host?.close();
+    await expect(ended).resolves.toEqual({ status: "closed" });
   });
 
   it("keeps following a newer host whose frames carry a field this phone does not know", async () => {
@@ -1740,16 +1795,23 @@ describe("following a running Code turn", () => {
       () => new Response(`${JSON.stringify(newer)}\n${frameLine(5, "lo")}\n`),
     );
 
-    const followed = await followMobileCodeOperation(transport, threadId, followedOperation, 3);
+    const frames: Array<{ readonly cursor: number; readonly event: unknown }> = [];
 
-    expect(followed).toMatchObject({ status: "frames", cursor: 5 });
-    expect(followed.status === "frames" && followed.frames[0]?.event).not.toHaveProperty(
-      "fromALaterVersion",
-    );
+    const followed = await followMobileCodeOperation({
+      transport,
+      threadId,
+      operationId: followedOperation,
+      afterCursor: 3,
+      onFrames: (arrived) => frames.push(...arrived),
+    });
+
+    expect(followed).toEqual({ status: "closed" });
+    expect(frames.map(({ cursor }) => cursor)).toEqual([4, 5]);
+    expect(frames[0]?.event).not.toHaveProperty("fromALaterVersion");
   });
 
   it("tells of every piece of a long answer, also in the middle of a frame", async () => {
-    const whole = new TextEncoder().encode(`${frameLine(4, "Hel")}\n${frameLine(5, "lo")}\n`);
+    const whole = encoder.encode(`${frameLine(4, "Hel")}\n${frameLine(5, "lo")}\n`);
     const pieces = [whole.slice(0, 10), whole.slice(10, 30), whole.slice(30)];
     const { transport } = answering(
       () =>
@@ -1765,35 +1827,57 @@ describe("following a running Code turn", () => {
     );
     const onHeard = vi.fn();
 
-    await expect(
-      followMobileCodeOperation(transport, threadId, followedOperation, 3, undefined, onHeard),
-    ).resolves.toMatchObject({ status: "frames", cursor: 5 });
+    const { ended, batches } = follow(transport, 3, { onHeard });
+    await expect(ended).resolves.toEqual({ status: "closed" });
 
+    expect(batches).toEqual([["Hel", "lo"]]);
     // Once for the answer itself and once for each piece of it.
     expect(onHeard).toHaveBeenCalledTimes(4);
   });
 
+  it("keeps the frames a broken answer brought, and says the read failed", async () => {
+    let sent = false;
+    const { transport } = answering(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull: (controller) => {
+              if (sent) controller.error(new Error("connection lost"));
+              else controller.enqueue(encoder.encode(`${frameLine(1, "Hel")}\n`));
+              sent = true;
+            },
+          }),
+        ),
+    );
+    const { ended, batches } = follow(transport, 0);
+    await expect(ended).rejects.toThrow("connection lost");
+    expect(batches).toEqual([["Hel"]]);
+
+    const garbled = follow(
+      answering(() => new Response(`${frameLine(1, "a")}\nnot a frame\n`)).transport,
+      0,
+    );
+    await expect(garbled.ended).rejects.toMatchObject({ category: "unavailable" });
+    expect(garbled.batches).toEqual([["a"]]);
+  });
+
   it("asks for the conversation again when the host cannot continue the replay", async () => {
     const { transport } = answering(() => new Response("stale", { status: 409 }));
-    await expect(
-      followMobileCodeOperation(transport, threadId, followedOperation, 3),
-    ).resolves.toEqual({ status: "snapshot-required" });
+    await expect(follow(transport, 3).ended).resolves.toEqual({ status: "snapshot-required" });
   });
 
   it("asks for the conversation again when a frame skips a cursor", async () => {
     const { transport } = answering(
       () => new Response(`${frameLine(4, "a")}\n${frameLine(6, "b")}\n`),
     );
-    await expect(
-      followMobileCodeOperation(transport, threadId, followedOperation, 3),
-    ).resolves.toEqual({ status: "snapshot-required" });
+    const { ended, batches } = follow(transport, 3);
+    await expect(ended).resolves.toEqual({ status: "snapshot-required" });
+    expect(batches).toEqual([["a"]]);
   });
 
   it("says a host without the route cannot be followed", async () => {
     const { transport } = answering(() => new Response("missing", { status: 404 }));
-    await expect(
-      followMobileCodeOperation(transport, threadId, followedOperation, 0),
-    ).resolves.toEqual({ status: "unsupported" });
+    await expect(follow(transport, 0).ended).resolves.toEqual({ status: "unsupported" });
   });
 
   it("reads the page of turns before the oldest one shown", async () => {

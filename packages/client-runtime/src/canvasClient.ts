@@ -107,7 +107,7 @@ import {
   type CanvasPublicShareRevokeRequest,
   CanvasPublicShareRevokeResult,
 } from "@octant/contracts/canvas-public-share";
-import { CanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
+import { CanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-document-recipe";
 import type { FolderBrowseRequest, FolderBrowseResult } from "@octant/contracts/folder-browse";
 import { createFolderBrowseClient } from "./folderBrowseClient";
 

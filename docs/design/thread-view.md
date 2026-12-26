@@ -551,7 +551,10 @@ binding):
 - **Answers only**: "Only the message and the final reply; a finished turn's
   steps wait behind one line." A turn shows the person's message and the reply.
   Thinking, tool calls, tasks and subagents are left out, except a subagent
-  or a task that failed or waits on the person; a finished turn shows one "N
+  or a task that failed or waits on the person, and in Chat a subagent still at
+  work: Chat has no waiting row above its composer
+  ([Background work](#background-work)), so its row is what says the thread
+  still waits on it. A finished turn shows one "N
   steps hidden" line that opens them in place, with **Hide steps** to put them
   away again. A turn's task list, drawn apart from its steps, has its own "N
   tasks hidden" line and **Hide tasks** the same way, and while the turn runs
@@ -1224,9 +1227,12 @@ are drawn as this line.
 
 - **The closed line** holds the sender's mark (the sending thread's Project
   mark, else a glyph for the kind), its name, how the message begins, the
-  outside-content glyph when an agent wrote it, and a chevron. The first words
-  give way first, then the name. The mark, the glyph and the chevron never do,
-  at any width and at any Reply detail. More actions stands after the line.
+  outside-content glyph when an agent wrote it, and a chevron. The name gives
+  way first, down to two fifths of the room the two have, and then the first
+  words (maintainer decision, 2026-12-25; on the phone the words still go
+  first). A name cut there is whole in the tooltip and the button's name. The
+  mark, what the host answered, the glyph and the chevron never give way, at any
+  width and at any Reply detail. More actions stands after the line.
 - **The name** is the sending thread's title as the window's own thread list
   has it now, so a renamed thread reads by its new title. It carries the
   thread's Project where that differs from the reader's. A thread that is gone
@@ -1324,8 +1330,10 @@ Raw identifiers and workspace paths belong in details.
 
 Each subagent also shows in the transcript, under the activity of the turn
 that started it, as one quiet row like a tool row: its provider's logo, the
-task's first line, its latest line (an observed child's own progress, a
-managed run's result once it has one, else its state), the model and effort as
+task's first line, its latest line (an observed child's own progress; for a
+managed run the step it is on while it works, "Bash · bun run test", then its
+result, or the host's recorded reason when it failed or was interrupted; its
+state where the host has none of these), the model and effort as
 the picker names them ("Sonnet 5.5 High"; nothing when the run reported no
 model), how long it has run (from its request or first sight to its last
 update, ticking while it works), and its state mark at the trailing edge, in a
@@ -1339,6 +1347,13 @@ to the next turn's. The transcript rows and Environment's Running part read one
 shared summary for the pane (maintainer request, 2026-11-17). In both places
 an active task can wrap to two lines. Elapsed time stays at the trailing
 edge and switches to days and whole hours at 24 hours.
+
+A managed run's step is the newest one still under way, else the one it took
+last: the tool's name and the one bounded line its own tab shows
+([A subagent as a thread](#a-subagent-as-a-thread)). It travels with the
+summary the pane already reads, to the same readers, and only while the run
+works. A provider-native run sends none, since its live transcript is never
+disclosed.
 
 A result the host delivers into the parent thread is a turn the person did
 not write, so it never renders as their right-aligned bubble. It is a
@@ -2312,7 +2327,8 @@ wider than the composer. The menu reads, from the top
   through, you approve commands"), **Plan** ("Reads only: no commands or
   edits") and **Full access** ("Nothing is asked. No sandbox, still recorded").
   A level the thread cannot use stays listed and disabled, with its reason in
-  place of its line (Auto where no reviewer can run, a level the host's
+  place of its line (Auto where no reviewer can run, one above the Project's
+  [highest level](approvals.md#a-projects-highest-level), a level the host's
   platform refuses). Where Auto is the one that cannot run, the row **Choose a
   reviewer for Auto…** under the cards opens the Access panel, the one place
   that changes it. On
@@ -2737,7 +2753,8 @@ The rules are in
 
 An idle Work or Code thread says everything it still runs or waits on in one
 quiet line above the message queue, on the page above the composer's box
-(maintainer decision, 2026-11-26; out of the box, 2026-11-30): a terminal mark, what the thread is doing ("Waiting", "Waiting on
+(maintainer decision, 2026-11-26; out of the box, 2026-11-30): a terminal mark,
+or the Agents mark when it waits on agents alone, what the thread is doing ("Waiting", "Waiting on
 1 wake-up, 1 agent", "Running 2 tasks"), then its entries as one muted,
 comma-separated list that ends in an ellipsis when it runs out of room (each
 entry's full text on hover), and **Details** plus a single inline action when
@@ -2796,6 +2813,14 @@ aligned columns:
   "Started by provider", or "Side task" for a thread a side task started),
   with **Open** for every kind and **Stop** for managed runs only. An agent
   started from a side task is a managed agent named by the offer's title.
+  With two or more managed runs to stop, **Stop all agents** stands under the
+  list and asks once, naming how many. It stops every managed run of the
+  thread, those waiting to start or for an answer included, which the list
+  leaves out and the question counts: a run held for room would otherwise
+  start as the others stop. The runs that wait are stopped first. A run that
+  ended by itself meanwhile is no failure; one the host still lists as live is,
+  and the dialog says so. It stays out of the row, where one press would stop
+  every agent at once.
 
 When the last entry ends while the dialog is open it says so and stays until
 closed. Showing the row or the dialog vouches for nothing: a watch a restart
@@ -3021,7 +3046,10 @@ pill](../../DESIGN.md#the-composers-pill). For the person that means:
   **Remove**, never Send, so the same key pressed again cannot send the message.
 - When Send is held, the pill says why, whatever else has gone wrong.
 - A send refused before a turn began is said here, with the draft kept. A turn
-  that failed is said in the transcript, where it happened.
+  that failed is said in the transcript, where it happened. A refused send whose
+  turn stands failed there is said there alone, once on screen and once aloud,
+  and its draft still comes back (maintainer decision, 2026-12-25). In Work the
+  pill can say it for a moment, until that turn arrives.
 - An answer that lets something past a limit (a sandbox exception, this
   Project's code) is only in the popover, under the whole reason.
 - A message the person puts away stays away until something new happens, and
@@ -3227,8 +3255,8 @@ replaced nothing, so it reports nothing. The list stays on the harness
 session too, as the Task list below describes.
 
 Settings reports task progress supported for a Harness endpoint instance
-(OpenAI-compatible, Anthropic-compatible, Azure AI Foundry, Bedrock, Ollama,
-or an outside Harness endpoint) once one of its models has passed Verify
+(OpenAI-compatible, Anthropic-compatible, Azure AI Foundry, Bedrock or
+Ollama) once one of its models has passed Verify
 tools, because only such a model is offered `todo-write`; before that it
 reports the driver's own answer. The host adds this when it reports the
 instance (`hostedProviderCapabilities`, applied to the registry snapshot and

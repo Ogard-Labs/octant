@@ -1,4 +1,5 @@
 import { Platform, StyleSheet, type ViewStyle } from "react-native";
+import { withAlpha } from "./tone";
 import {
   darkColors,
   lightColors,
@@ -22,7 +23,7 @@ export function buildGlassMaterials(
 ): Record<GlassMaterial, GlassMaterialRecipe> {
   return {
     ultraThin: {
-      fill: blurTint === "light" ? "rgba(255, 255, 255, 0.22)" : "rgba(35, 35, 35, 0.22)",
+      fill: withAlpha(c.surfaceSolid, blurTint === "light" ? 0.38 : 0.34),
       blurIntensity: 22,
       blurTint,
       borderColor: c.glassStroke,

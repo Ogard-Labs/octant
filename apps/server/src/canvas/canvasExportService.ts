@@ -106,19 +106,18 @@ import type {
   CanvasPreviewDesignPage,
 } from "./canvasPreviewRenderer";
 import { FOLDER_EXPORT_TARGET_ID, FolderCopyDestination } from "./folderExportTarget";
+import { PUBLIC_LINK_EXPORT_TARGET_ID, PublicLinkDestination } from "./publicLinkExportTarget";
 
 /**
  * Server-owned Canvas export.
  *
- * A destination plugin is reached only through the published export port, and
+ * A destination is reached only through the export port, and
  * only after the person approves the rendered payload and that destination.
  * Preparing an approval may describe the destination offline, but never
  * invokes exportDocument or journals an export. Denying one does neither. The journal records the completed export
  * so a restart can replay it.
  */
 export interface CanvasExportTargetBinding {
-  /** Host-owned package/component/version identity, retained by an approval. */
-  readonly identity?: string;
   readonly facts: CanvasExportActivationFacts;
   readonly target: CanvasExportTarget;
 }
@@ -209,7 +208,6 @@ type PendingExport =
       readonly confirmedDestination?: CanvasExportDestination;
       /** Instant past which answering this approval is an `expired` refusal. */
       readonly expiresAtMs: number;
-      readonly targetIdentity?: string;
     }
   | {
       readonly released: true;
@@ -523,8 +521,7 @@ export class CanvasExportService {
       if (
         request.format !== "pptx" ||
         request.targetId !== FOLDER_EXPORT_TARGET_ID ||
-        request.frames !== undefined ||
-        binding?.identity !== undefined
+        request.frames !== undefined
       ) {
         return refused("malformed", "Only a folder PowerPoint copy can select an editable deck.");
       }
@@ -595,7 +592,6 @@ export class CanvasExportService {
     // approves a place and its terms rather than a destination's promise.
     if (
       binding === undefined ||
-      this.#soleTargetBinding(offer.targetId, document.canvasId)?.identity !== binding.identity ||
       this.#offerFor(offer.targetId, document.canvasId)?.status !== "ready"
     ) {
       return decodeCanvasExportPrepareResult(
@@ -627,7 +623,6 @@ export class CanvasExportService {
     const currentOffer = this.#offerFor(offer.targetId, document.canvasId);
     if (
       currentBinding === undefined ||
-      currentBinding.identity !== binding.identity ||
       currentOffer?.status !== "ready" ||
       !currentOffer.formats.includes(request.format)
     ) {
@@ -643,13 +638,23 @@ export class CanvasExportService {
         refused("unavailable", "Choose a writable folder with room for a new copy."),
       );
     }
-    // A link opens for anyone who holds it, so only the person at a local
-    // window may publish one; a paired device can read links, not mint them.
-    if (destination?.linkTerms !== undefined && requester !== "local-window") {
+    // The route admits the person's own paired device as a local window.
+    if (
+      requester !== "local-window" &&
+      (destination?.linkTerms !== undefined || offer.targetId === PUBLIC_LINK_EXPORT_TARGET_ID)
+    ) {
       return decodeCanvasExportPrepareResult(
         refused(
           "unauthorized",
           "A public link can be published only from a window on this computer.",
+        ),
+      );
+    }
+    if (offer.targetId === PUBLIC_LINK_EXPORT_TARGET_ID && destination?.linkTerms === undefined) {
+      return decodeCanvasExportPrepareResult(
+        refused(
+          "unavailable",
+          "This link uses another service. Select its service in Settings to update it.",
         ),
       );
     }
@@ -729,7 +734,6 @@ export class CanvasExportService {
         card: result,
         output,
         expiresAtMs,
-        ...(binding.identity === undefined ? {} : { targetIdentity: binding.identity }),
         ...(destination === undefined ? {} : { confirmedDestination: destination }),
       });
     }
@@ -738,7 +742,7 @@ export class CanvasExportService {
 
   /**
    * Release a held approval. A denial, an expired or missing approval, and a
-   * destination that is no longer ready never call the plugin. The completed
+   * destination that is no longer ready never call the target. The completed
    * export is journaled under `actor` — the authenticated transport principal
    * of the request that was approved — so a remote approval never replays as
    * a local one.
@@ -837,7 +841,7 @@ export class CanvasExportService {
     // sharing one id is ambiguous: the offer omits it, and a stale approval
     // for it is refused rather than resolved by binding order.
     const binding = this.#soleTargetBinding(pending.card.card.targetId, pending.card.card.canvasId);
-    if (binding === undefined || binding.identity !== pending.targetIdentity) {
+    if (binding === undefined) {
       this.#pending.delete(key);
       return decodeCanvasExportDecideResult(
         refused("not-offered", "That destination is not offered."),
@@ -2215,10 +2219,11 @@ function confirmedDestination(
   // default the card showed them. A destination that offered no terms hears
   // no choice, as with the audience.
   if (destination.linkTerms === undefined) return withVisibility;
-  return {
-    ...withVisibility,
-    link: link ?? {
-      expiry: { kind: "days", days: destination.linkTerms.defaultExpiryDays },
-    },
+  const choice: CanvasExportLinkChoice = link ?? {
+    expiry: { kind: "days", days: destination.linkTerms.defaultExpiryDays },
   };
+  if (destination instanceof PublicLinkDestination) {
+    return new PublicLinkDestination(destination.review, choice);
+  }
+  return { ...withVisibility, link: choice };
 }

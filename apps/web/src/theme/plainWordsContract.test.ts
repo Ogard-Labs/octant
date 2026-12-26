@@ -188,12 +188,7 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
       /^(code\/codeLanguageEditor\.ts|extensions\/ExtensionsSettingsView\.tsx|projects\/projectAuthorityCopy\.ts):/,
     text: /\breach(?:es only)? the hosts\b/i,
   },
-  // HTTP header name "host" and loopback hosts for model API endpoints.
-  {
-    where:
-      /^providers\/(catalog\/OutsideDriverAddForm|configuration\/OutsideDriverConfigurationForm)\.tsx:/,
-    text: /cookie, or host\.$/,
-  },
+  // Loopback hosts for model API endpoints.
   {
     where: /^providers\/configuration\/(HttpConfigurationForms|ProviderCreateForm)\.tsx:/,
     text: /\bloopback hosts\b/i,
@@ -253,6 +248,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       text: /\bservers?\b/i,
     },
     { where: /^settings\/(fleetUpdateEngine|octantSettingsRegistry)\.ts:/, text: /\bservers?\b/i },
+    { where: /^settings\/useServerPicker\.ts:/, text: /^(?:Server|Unlisted server) …$/ },
     // User's local and development servers (Local servers panel, Running services, dev server preview).
     {
       where: /^App\.tsx:/,

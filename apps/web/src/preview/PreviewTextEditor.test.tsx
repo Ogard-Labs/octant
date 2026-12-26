@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decodePreviewTarget, type PreviewChunksReply } from "@octant/contracts/previews";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { PreviewTextEditor } from "./PreviewTextEditor";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { PreviewWorkspaceTab } from "./PreviewWorkspaceTab";
 import { buildChunk, buildManifest } from "./previewViewTestModel";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
@@ -49,6 +50,28 @@ function client(): PreviewClient & Required<Pick<PreviewClient, "text">> {
   };
 }
 describe("Work source editing", () => {
+  it("withholds the source model and restores its private draft without saving or reading again", async () => {
+    const api = client();
+    const view = (enabled: boolean) => (
+      <FileDisplayMaskContext value={{ enabled }}>
+        <PreviewTextEditor target={target} client={api}>
+          <p>Preview body</p>
+        </PreviewTextEditor>
+      </FileDisplayMaskContext>
+    );
+    const mounted = render(view(false));
+    fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    const editor = await screen.findByLabelText("Source text");
+    fireEvent.change(editor, { target: { value: "private edit" } });
+    mounted.rerender(view(true));
+    expect(screen.getByText("Preview body")).toBeVisible();
+    expect(screen.queryByLabelText("Source text")).toBeNull();
+    expect(mounted.container.innerHTML).not.toContain("private edit");
+    mounted.rerender(view(false));
+    expect(await screen.findByLabelText("Source text")).toHaveValue("private edit");
+    expect(api.text).toHaveBeenCalledOnce();
+  });
+
   it("keeps memory-only edits through reauthorization for the same physical file only", async () => {
     localStorage.clear();
     const api = client();

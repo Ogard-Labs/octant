@@ -19,6 +19,7 @@ import {
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
+import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { modelPickerGroups } from "../visualCheck/fixtures";
 import { DraftThreadWorkspace, type DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
@@ -2353,7 +2354,7 @@ describe("DraftThreadWorkspace", () => {
           {
             provider: "codex",
             sessionId: "019f6f43-f063-7df2-8216-515b7f7bfe9a",
-            title: "Changelog for the release",
+            title: "Changelog for ops@builder",
             updatedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
           },
         ],
@@ -2361,7 +2362,7 @@ describe("DraftThreadWorkspace", () => {
     );
     vi.stubGlobal("fetch", fetch);
     try {
-      render(
+      const draft = (
         <DraftThreadWorkspace
           {...baseProps}
           mode="work"
@@ -2370,14 +2371,30 @@ describe("DraftThreadWorkspace", () => {
           projects={projects}
           serverUrl="http://127.0.0.1:4000"
           windowCapability="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-        />,
+        />
+      );
+      const { rerender } = render(
+        <TranscriptDisplayMaskContext value={{ enabled: false }}>
+          {draft}
+        </TranscriptDisplayMaskContext>,
       );
       await chooseFromPlus(user, "Create from…");
       await user.click(await screen.findByRole("tab", { name: "Terminal" }));
       await user.click(
-        await screen.findByRole("button", { name: /Changelog for the release.*Codex · 2h ago/ }),
+        await screen.findByRole("button", { name: /Changelog for ops@builder.*Codex · 2h ago/ }),
       );
-      expect(screen.getByText("Codex: Changelog for the release")).toBeVisible();
+      expect(screen.getByText("Codex: Changelog for ops@builder")).toBeVisible();
+      rerender(
+        <TranscriptDisplayMaskContext value={{ enabled: true }}>
+          {draft}
+        </TranscriptDisplayMaskContext>,
+      );
+      const selected = screen.getByRole("button", {
+        name: "Starts from Codex: Changelog for ••••, change",
+      });
+      expect(selected).toHaveTextContent("Codex: Changelog for ••••");
+      expect(selected).toHaveAttribute("title", "Starts from Codex: Changelog for ••••, change");
+      expect(document.body.innerHTML).not.toContain("ops@builder");
       await user.click(screen.getByRole("button", { name: "Create thread" }));
 
       expect(fetch).toHaveBeenCalledWith(

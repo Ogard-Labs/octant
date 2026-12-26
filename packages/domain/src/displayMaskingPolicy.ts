@@ -128,14 +128,17 @@ export function displayText(text: string, options?: DisplayMaskOptions): string 
 
 /** Labels can collapse whitespace. Match both forms before hiding any part of
  * a longer match, and keep the caller's original whitespace for presentation. */
-export function displayLabelText(text: string, options?: DisplayMaskOptions): string {
-  if (!options?.enabled) return text;
+export function displayLabelMaskSpans(
+  text: string,
+  options?: DisplayMaskOptions,
+): ReadonlyArray<DisplayMaskSpan> {
+  if (!options?.enabled) return [];
   const original = displayMaskSpans(text, options);
-  if (original[0]?.[0] === 0 && original[0][1] === text.length) return replaceSpans(text, original);
+  if (original[0]?.[0] === 0 && original[0][1] === text.length) return original;
   const line = text.replace(/\s+/g, " ");
-  if (line === text) return replaceSpans(text, original);
+  if (line === text) return original;
   const folded = displayMaskSpans(line, options);
-  if (folded.length === 0) return replaceSpans(text, original);
+  if (folded.length === 0) return original;
 
   // Each run of whitespace occupies one UTF-16 unit in the folded label.
   const offsets = [0];
@@ -144,7 +147,11 @@ export function displayLabelText(text: string, options?: DisplayMaskOptions): st
   for (const [start, end] of folded) {
     spans.push([offsets[start] ?? 0, offsets[end] ?? text.length]);
   }
-  return replaceSpans(text, mergeSpans(spans));
+  return mergeSpans(spans);
+}
+
+export function displayLabelText(text: string, options?: DisplayMaskOptions): string {
+  return replaceSpans(text, displayLabelMaskSpans(text, options));
 }
 
 /** Host only. A display copy made with known forms must never default to passing them through. */

@@ -687,10 +687,9 @@ describe("octant hub offer", () => {
       action: "offer",
       offer: { kind: "update-channel", channel: "stable", mirrorFeedFile: "feed.json" },
     });
-    expect(resolveHubCliCommand(["offer", "plugin", "octant", "review", "sha256:x"], {})).toEqual({
-      action: "offer",
-      offer: { kind: "plugin", catalogId: "octant", entryId: "review", digest: "sha256:x" },
-    });
+    const plugin = ["plugin", "octant", "review", `sha256:${"a".repeat(64)}`];
+    expect(resolveHubCliCommand(["offer", ...plugin], {})).toBeUndefined();
+    expect(resolveSetupCliCommand(["offer", SPOKE_ID, ...plugin], {})).toBeUndefined();
     expect(resolveHubCliCommand(["offer", "routine", "routine.json"], {})).toEqual({
       action: "offer",
       offer: { kind: "routine", file: "routine.json" },
@@ -700,9 +699,10 @@ describe("octant hub offer", () => {
       offerId: OFFER_ID,
       projectId: "p",
     });
-    expect(resolveHubCliCommand(["auto-apply", "plugin", "on"], {})).toEqual({
+    expect(resolveHubCliCommand(["auto-apply", "plugin", "on"], {})).toBeUndefined();
+    expect(resolveHubCliCommand(["auto-apply", "agent-profile", "on"], {})).toEqual({
       action: "auto-apply",
-      kind: "plugin",
+      kind: "agent-profile",
       enabled: true,
     });
     // A routine and an endpoint row cannot be set to apply on arrival.
@@ -710,7 +710,6 @@ describe("octant hub offer", () => {
     expect(resolveHubCliCommand(["auto-apply", "model-endpoint", "on"], {})).toBeUndefined();
     expect(resolveHubCliCommand(["offer", "update-channel", "nightly"], {})).toBeUndefined();
     expect(resolveHubCliCommand(["offer", "secret", "x"], {})).toBeUndefined();
-    expect(resolveHubCliCommand(["offer", "plugin", "a", "b"], {})).toBeUndefined();
   });
 
   it("only offers setup to a named computer and lists direct choices without a group", async () => {
@@ -865,7 +864,7 @@ describe("octant hub offer", () => {
           hub: { enabled: false, offers: [] },
           spoke: {
             offering: true,
-            autoApply: ["plugin"],
+            autoApply: ["plugin", "update-channel"],
             proposals: [
               {
                 offerId: OFFER_ID,
@@ -880,7 +879,8 @@ describe("octant hub offer", () => {
 
     await spoke.run({ action: "status" });
 
-    expect(spoke.text()).toContain("applying on arrival plugin");
+    expect(spoke.text()).toContain("applying on arrival update-channel");
+    expect(spoke.text()).not.toContain("plugin");
     expect(spoke.text()).toContain(`${OFFER_ID}  routine  until 2026-11-05T00:00:00.000Z`);
   });
 });

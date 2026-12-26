@@ -1,15 +1,18 @@
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
+import { toolDisplayName } from "@octant/domain/tool-kinds";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 import { readableModelId } from "../providers/providerModelLabel";
+import { agentRunRecoveryLabel } from "./agentsCenterModel";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import {
   buildSubagentRows,
   subagentRunTime,
   subagentStartedAt,
+  type OctantStartedSubagentRow,
   type SubagentRow,
 } from "./subagentRows";
 import { SubagentStatusIcon, subagentStatusWord } from "./subagentStatus";
@@ -108,20 +111,35 @@ export function subagentModelLabel(row: SubagentRow): string {
 const MODEL_UNKNOWN = "Model unknown";
 
 /**
- * The one line under the name: what the subagent is doing or what it found.
- * An observed child reports its own progress; a run Octant started reports
- * its result once it has one, and its state until then.
+ * The one line under the name: what the subagent is doing, what it found, or
+ * why it stopped. An observed child reports its own progress. A run Octant
+ * started names the step it is on while it works, then its result, or the
+ * host's recorded reason when it failed or was interrupted; its state stands
+ * in where the host has none of these.
  */
 export function subagentLatestLine(row: SubagentRow): string {
   const text =
     row.kind === "provider-started"
       ? (row.child.finalSummary ?? row.child.latestSummary)
-      : row.entry.result?.text;
+      : managedRunLine(row.entry);
   const line = text
     ?.split("\n")
     .map((part) => part.trim())
     .find((part) => part !== "");
   return line ?? subagentStatusWord(row.lifecycleStatus);
+}
+
+function managedRunLine(entry: OctantStartedSubagentRow["entry"]): string | undefined {
+  const { latestStep, lifecycleStatus } = entry;
+  if (lifecycleStatus === "running" && latestStep !== undefined) {
+    const name = toolDisplayName(latestStep.toolName);
+    return latestStep.summary === undefined ? name : `${name} · ${latestStep.summary}`;
+  }
+  const reason =
+    lifecycleStatus === "failed" || lifecycleStatus === "interrupted"
+      ? agentRunRecoveryLabel(entry.recoveryReason)
+      : undefined;
+  return reason ?? entry.result?.text;
 }
 
 /** The task's first line, the row's name, as the agent that started it put it. */

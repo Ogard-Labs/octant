@@ -3544,6 +3544,152 @@ describe("a Work thread in a Project on a server", () => {
   });
 });
 
+describe("a Work Project's highest level", () => {
+  const limited = (accessLimit: "no-full-access" | "ask-first") =>
+    ({ ...workProject(), accessLimit }) as Project;
+  const create = {
+    kind: "create-work-thread",
+    threadId: ids.thread,
+    projectId: ids.project,
+    title: "Draft brief",
+    providerInstanceId: ids.provider,
+    modelId: "model-a",
+    hostId: "local",
+    bindingRevisionId: ids.binding,
+  } as const;
+  const aboveLimit = {
+    failure: { category: "unauthorized", message: expect.stringContaining("highest level") },
+  };
+
+  it("refuses a new thread above it, holds a routine's, and starts the rest at the level it allows", async () => {
+    const fixture = serviceFixture({ threads: [], project: limited("no-full-access") });
+    await expect(
+      fixture.service.execute(ids.window, { ...create, access: "full-access" }),
+    ).rejects.toMatchObject({
+      failure: {
+        message:
+          "Full access is above this Project's highest level, Auto or Accept edits. Change it on the Project's page.",
+      },
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, { ...create, access: "full-access" }),
+    ).resolves.toMatchObject({ kind: "thread-created", thread: { access: "ask-first" } });
+
+    // A coordinator's worker, at the level fixed for its workers.
+    const worker = serviceFixture({ threads: [], project: limited("no-full-access") });
+    await expect(
+      worker.service.execute(
+        ids.window,
+        { ...create, access: "full-access" },
+        { coordinatorThreadId: decodeWorkThreadId("72000000-0000-4000-8000-0000000000c1") },
+      ),
+    ).resolves.toMatchObject({ kind: "thread-created", thread: { access: "ask-first" } });
+
+    const auto = serviceFixture({ threads: [], project: limited("no-full-access") });
+    await expect(
+      auto.service.execute(ids.window, { ...create, access: "auto" }),
+    ).resolves.toMatchObject({ thread: { access: "auto" } });
+  });
+
+  it("holds a new thread to a limit set while its creation waited", async () => {
+    const fixture = serviceFixture({ threads: [] });
+    fixture.workingDirectories.resolve.mockImplementationOnce(async () => {
+      fixture.persistence.readProject.mockReturnValue(limited("ask-first"));
+      return "/private/tmp/knowledge";
+    });
+    await expect(
+      fixture.service.execute(ids.window, { ...create, access: "auto" }),
+    ).resolves.toMatchObject({ kind: "thread-created", thread: { access: "ask-first" } });
+    expect(fixture.projection.read(ids.thread)?.access).toBe("ask-first");
+  });
+
+  it("holds the level a new thread starts at when none was asked for", async () => {
+    const fixture = serviceFixture({
+      threads: [],
+      project: { ...limited("ask-first"), defaultPermissionMode: "full-access" } as Project,
+    });
+    await expect(fixture.service.execute(ids.window, create)).resolves.toMatchObject({
+      thread: { access: "ask-first" },
+    });
+  });
+
+  it("refuses raising a thread, or what Plan returns to, above it, an owner's fresh unlock included", async () => {
+    const fixture = serviceFixture({ project: limited("ask-first") });
+    const change = {
+      kind: "change-work-thread-access",
+      threadId: ids.thread,
+      expectedVersion: 1,
+    } as const;
+    for (const raised of [
+      { access: "full-access" },
+      { access: "auto" },
+      { access: "plan", planReturnAccess: "auto-accept-edits" },
+    ] as const) {
+      await expect(
+        fixture.service.execute(ids.window, { ...change, ...raised }),
+      ).rejects.toMatchObject(aboveLimit);
+    }
+    expect(() =>
+      fixture.service.changeOwnerAccess({
+        threadId: ids.thread,
+        expectedVersion: 1,
+        access: "full-access",
+        ownerMemberId: "72000000-0000-4000-8000-000000000099",
+        freshFull: true,
+      }),
+    ).toThrow(/highest level/);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.execute(ids.window, { ...change, access: "plan" }),
+    ).resolves.toMatchObject({ kind: "thread-updated", thread: { access: "plan" } });
+  });
+
+  it("lowers the Project's own threads above it as recorded changes and keeps their place in lists", () => {
+    const planning = decodeWorkThreadId("72000000-0000-4000-8000-0000000000b1");
+    const within = decodeWorkThreadId("72000000-0000-4000-8000-0000000000b2");
+    const elsewhere = decodeWorkThreadId("72000000-0000-4000-8000-0000000000b3");
+    const later = "2026-07-21T08:00:00.000Z";
+    const fixture = serviceFixture({
+      threads: [
+        thread({ access: "full-access", fullAccessSandbox: true }),
+        thread({ id: planning, access: "plan", planReturnAccess: "auto" }),
+        thread({ id: within, access: "ask-first" }),
+        thread({ id: elsewhere, projectId: ids.chatProject, access: "full-access" }),
+      ],
+      project: limited("ask-first"),
+      clock: () => later,
+    });
+    const actor = { kind: "local-user", actorId: ids.window } as never;
+
+    fixture.service.lowerThreadsToProjectLimit(ids.project, actor);
+
+    expect(fixture.projection.read(ids.thread)).toMatchObject({
+      access: "ask-first",
+      version: 2,
+      quietUpdate: { at: later, activityAt: now },
+    });
+    expect(fixture.projection.read(ids.thread)).not.toHaveProperty("fullAccessSandbox");
+    expect(fixture.projection.read(planning)).toMatchObject({
+      access: "plan",
+      planReturnAccess: "ask-first",
+    });
+    expect(fixture.projection.read(within)?.version).toBe(1);
+    expect(fixture.projection.read(elsewhere)).toMatchObject({ access: "full-access", version: 1 });
+    expect(
+      fixture.persistence.journal.append.mock.calls.map((call) => call[0]?.events[0]),
+    ).toMatchObject([
+      { eventName: "work.thread-updated@1", actor },
+      {
+        eventName: "guardrail.level-changed@1",
+        actor,
+        payload: { threadId: String(ids.thread), from: "full-access", to: "ask-first" },
+      },
+      { eventName: "work.thread-updated@1" },
+    ]);
+  });
+});
+
 describe("moving a Work thread to another Project", () => {
   const otherProject = decodeProjectId("72000000-0000-4000-8000-000000000011");
   const otherBinding = "72000000-0000-4000-8000-000000000012";
@@ -3616,6 +3762,29 @@ describe("moving a Work thread to another Project", () => {
       actor: { kind: "local-user" },
       occurredAt: now,
     });
+  });
+
+  it("lowers a thread above its new Project's highest level with the move, as a recorded change", async () => {
+    const fixture = moveFixture(
+      "/private/tmp/knowledge",
+      { threads: [thread({ access: "full-access", fullAccessSandbox: true })] },
+      { accessLimit: "no-full-access" } as never,
+    );
+    const result = await fixture.service.execute(ids.window, move());
+    expect(result).toMatchObject({
+      kind: "thread-updated",
+      thread: { projectId: otherProject, access: "ask-first", version: 2 },
+    });
+    expect(result).not.toHaveProperty("thread.fullAccessSandbox");
+    expect(
+      fixture.persistence.journal.append.mock.calls.map((call) => call[0]?.events[0]),
+    ).toMatchObject([
+      { eventName: "work.thread-updated@1" },
+      {
+        eventName: "guardrail.level-changed@1",
+        payload: { projectId: otherProject, from: "full-access", to: "ask-first" },
+      },
+    ]);
   });
 
   it("keeps the thread in the same place when the Project's folder contains it", async () => {

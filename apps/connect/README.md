@@ -107,11 +107,11 @@ that is a number has none. To try one on your own computer, use
 
 ## Who may sign in
 
-Only addresses on the list. Changes apply at once.
+Only addresses on the list, which is yours to change. Changes apply at once.
 
 ```sh
 alias connect='docker compose -f apps/connect/compose.yaml exec connect octant-connect'
-connect people
+connect people                        # connect alone lists every command
 connect add someone@example.com
 connect code you@example.com          # a one-use code, without mail
 connect remove someone@example.com    # sign their apps and computers out, and forget their passkeys
@@ -128,6 +128,107 @@ code to nobody.
 Someone you add can publish pages under your domain, and Connect carries their
 connections. They see nothing of yours. You are the one answering for their
 data here: see [What the service keeps](../../docs/design/octant-connect.md#what-the-service-keeps).
+
+### Let people sign up
+
+Out of the box nobody new gets in unless you add them. You can change that with
+a command, or on [the panel](#the-panel), and change it back at any time:
+
+```sh
+connect sign-up waiting        # new addresses wait until you add them
+connect waiting                # who waits
+connect sign-up open           # anyone who can read a mail to their address
+connect sign-up closed         # nobody new; everyone who is in stays in
+connect sign-up-per-day 50     # new people in 24 hours
+connect most-people 1000       # addresses in all
+connect block someone@example.com
+```
+
+Adding an address that waits mails it that it may sign in. The app answers every
+address the same, so nobody learns from it who is on your list. While sign-up is
+open, one mail domain gets at most half of a day's places, and whoever comes when
+they are taken goes on the waiting list. Only an email code signs somebody up. An
+address you only `remove` can sign up again, so `block` one you want out. A
+restore closes sign-up until you open it. All the rules, and what they do not
+stop, are in
+[Letting people sign up](../../docs/design/octant-connect.md#letting-people-sign-up).
+
+You answer for the data of everyone you let in. Tell them what you keep before
+you open it.
+
+## The panel
+
+A page for you alone: who may sign in, who waits, how much is used, which limits
+were met, what went wrong, and how the server is. It shows nothing of what goes
+through Connect, which the service cannot read. It is off unless you turn it on.
+
+It never answers at the address your apps use. It listens on the server itself,
+and you bring it to your own devices with something private. With Tailscale on
+the server:
+
+```sh
+sudo tailscale serve --bg 4120          # answers https://<server>.<tailnet>.ts.net
+echo 'PANEL_ADDRESS=https://<server>.<tailnet>.ts.net' >> apps/connect/.env
+alias compose='docker compose -f apps/connect/compose.yaml -f apps/connect/compose.panel.yaml'
+compose up -d
+connect panel-code                      # a one-use code, for ten minutes
+```
+
+Open that address, choose **Add a passkey** and type the code. From then on the
+passkey opens it. It closes after 15 minutes when nobody uses it, and after eight
+hours in any case. Whoever has the code or a passkey runs your service, so keep a
+second passkey on another device rather than a code in a note. If one is lost,
+take them all off with `connect panel-reset`. What is done on the panel is
+written down there for a year.
+
+Never publish port 4120 to the internet, and use both Compose files each time you
+start or update the service.
+
+## What one person can take
+
+Everyone you add shares one server, so each has a share of it. One account may
+have 128 connections and carry 200 megabits a second. What it sends faster waits
+a little, and nobody else notices. When every place is taken, the account that
+has most gives one up. The rules are in [Reaching a computer when
+away](../../docs/design/octant-connect.md#reaching-a-computer-when-away).
+
+You can change these in `.env`, and run `up -d` again:
+
+```sh
+ACCOUNT_MEGABITS=200    # for each account; 0 for no limit
+MAX_SOCKETS=6000        # a computer that is on takes one, each open connection two
+PROXY_MEMORY=1536m      # the most each service may use
+CONNECT_MEMORY=1g
+SHARE_MEMORY=512m
+```
+
+These fit a server with 4 GB, and should leave it at least half a gigabyte. The
+proxy needs about 160 KB for each of `MAX_SOCKETS` and for 2,000 more, so change
+the two together. A server with 2 GB has room for `MAX_SOCKETS=1000`,
+`PROXY_MEMORY=640m`, `CONNECT_MEMORY=512m` and `SHARE_MEMORY=256m`.
+
+The services run with no rights on the server, on files they cannot change, and
+with a bound on processes and logs. Leave the names without an IPv6 (`AAAA`)
+record unless you turn on IPv6 for the Docker network too. Without that every
+IPv6 caller looks like the same one, and they share one caller's limits.
+
+### One address with too many connections
+
+The proxy keeps memory for each connection and has no limit for one address. On
+Linux, the firewall can hold each address to its share before the proxy sees it:
+
+```sh
+cd apps/connect/firewall
+sudo install -m 755 octant-connect-gate /usr/local/sbin/
+sudo install -m 644 octant-connect-gate.service /etc/systemd/system/
+sudo systemctl enable --now octant-connect-gate.service
+sudo octant-connect-gate show          # how many were turned away
+```
+
+One IPv4 address, or one IPv6 network, then has at most 512 connections at once
+and 100 new ones a second. People behind one office or mobile network share an
+address, so do not set it much lower. To change it, run `sudo systemctl edit
+octant-connect-gate.service` and add `Environment=MOST=1000` under `[Service]`.
 
 ## Thread settings
 
@@ -156,6 +257,37 @@ and starting sync again from the computer whose choices you want to share.
 ```sh
 connect backup /data/backup.sqlite
 docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
+```
+
+To take one every night, install the timer in [`backup/`](backup) on a server
+with systemd. It copies Connect's data and the published pages while both run,
+reads the copy back, and deletes those older than 14 days:
+
+```sh
+cd apps/connect/backup
+sudo install -m 755 octant-connect-backup /usr/local/sbin/
+sudo install -m 644 octant-connect-backup.service octant-connect-backup.timer /etc/systemd/system/
+sudo systemctl enable --now octant-connect-backup.timer
+sudo systemctl start octant-connect-backup.service   # one now, in /var/backups/octant-connect
+```
+
+It looks for `compose.yaml` under `/opt/octant-connect/current/apps/connect`.
+For another place, run `sudo systemctl edit octant-connect-backup.service` and
+add `Environment=COMPOSE_FILE=<path>` under `[Service]`. `KEEP_DAYS` and
+`BACKUP_DIR` are set the same way, and a `BACKUP_DIR` outside `/var/backups`
+needs `ReadWritePaths=<path>` beside it. The backups are on the same server, so
+copy them to another place too. They leave out `.env`, which holds your mail
+password, so keep that where you keep passwords.
+
+To put one back, hand its `connect.sqlite` to the `connect` service and restore
+it. Published pages are put back only on an empty share service, because one that
+was withdrawn since the backup would be public again:
+
+```sh
+docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > /data/restore.sqlite' < connect.sqlite
+connect restore /data/restore.sqlite
+docker compose -f apps/connect/compose.yaml exec connect rm /data/restore.sqlite
+docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < share.tar.gz
 ```
 
 A backup holds email addresses, computer names, profiles and shared thread
@@ -204,6 +336,10 @@ work.
 | `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                   | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key. |
 | `OCTANT_CONNECT_SERVER_CODES`           | unset                   | `1` starts it with neither mail nor a provider.                                             |
 | `OCTANT_CONNECT_TRUST_PROXY`            | unset                   | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.        |
+| `OCTANT_CONNECT_ACCOUNT_MEGABITS`       | `200`                   | What one account's connections may carry in a second. `0` for no limit.                     |
+| `OCTANT_CONNECT_MAX_SOCKETS`            | `6000`                  | How many sockets of signed-in apps and computers may be open.                               |
+| `OCTANT_CONNECT_PANEL_ADDRESS`          | unset                   | Turns the panel on. The private address you open it at, which its passkeys belong to.       |
+| `OCTANT_CONNECT_PANEL_PORT`             | `4120`                  | Where the panel listens, on the same host as the service.                                   |
 
 It writes no access log, network address or user agent.
 

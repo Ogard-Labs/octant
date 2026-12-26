@@ -20,12 +20,17 @@ import {
   createInMemoryDeviceKeyStore,
   createRemoteConnection,
   createRemoteSessionBridge,
+  KEPT_SURE_MS,
+  KeptListenerConnections,
+  type ListenerConnection,
+  ListenerUnreachable,
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime";
 import { buildRemoteKeyRotationProofPayload } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubTestNetwork, startHubTestHost } from "../hub/hubHost.test-support";
 import { recordingFront } from "../hub/recordingFront.test-support";
+import { RELAYED_ROOM_AFTER_MS } from "../relayedConnection";
 import { ConnectHostService } from "./connectHostService";
 import {
   pairingKey,
@@ -184,12 +189,14 @@ async function pairedComputer(
       readonly pin?: string;
       readonly hostId?: string;
       readonly key?: ReturnType<typeof pairingKey>;
+      readonly kept?: KeptListenerConnections<ListenerConnection>;
     } = {},
   ) => {
     const held = change.key ?? device;
     return createRelayedListenerFetch({
       origin: host.origin,
       trust: { current: { kind: "pinned", pin: change.pin ?? pin } },
+      ...(change.kept === undefined ? {} : { kept: change.kept }),
       relay: {
         hostId: change.hostId ?? host.hostId,
         open: () =>
@@ -435,6 +442,117 @@ describe("a real host through Octant Connect", () => {
     host.administration.revokeDevice({ deviceId });
     connect.devicesChanged();
     await expect(connectFetch()(hello(host.origin))).rejects.toThrow();
+  }, 30_000);
+
+  it("carries request after request on the connections it keeps, and counts them once", async () => {
+    const { connectFetch, connection, deviceId, marker, phone, write } = await setUp();
+    const opened = vi.spyOn(phone, "open");
+    const kept = new KeptListenerConnections<ListenerConnection>();
+    const made = connection(connectFetch({ kept }));
+    await made.connect();
+    const signedIn = opened.mock.calls.length;
+    const ask = async (method: "GET" | "POST") => {
+      const answer = await made.authenticatedFetch({
+        method,
+        path: "/api/projects",
+        ...(method === "POST" ? { body: "{}" } : {}),
+      });
+      expect(await answer.json()).toEqual({ marker, deviceId });
+    };
+    for (const method of ["GET", "POST", "GET", "POST"] as const) await ask(method);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(opened).toHaveBeenCalledTimes(signedIn);
+    // Together, each needs its own; afterwards they are all there.
+    await Promise.all([ask("GET"), ask("GET"), ask("GET")]);
+    const together = opened.mock.calls.length;
+    expect(together).toBeLessThanOrEqual(signedIn + 2);
+    await Promise.all([ask("GET"), ask("GET"), ask("GET")]);
+    expect(opened).toHaveBeenCalledTimes(together);
+  }, 30_000);
+
+  it.each([
+    [
+      "remote access is paused",
+      async ({ host, connect }: Awaited<ReturnType<typeof setUp>>) => {
+        host.administration.setRemoteAccessPaused({
+          paused: true,
+          actor: { kind: "local-user", actorId: "77777777-7777-4777-8777-777777777777" } as never,
+        });
+        connect.devicesChanged();
+      },
+    ],
+    [
+      "the device is removed on the computer",
+      async ({ host, connect, deviceId }: Awaited<ReturnType<typeof setUp>>) => {
+        host.administration.revokeDevice({ deviceId });
+        connect.devicesChanged();
+      },
+    ],
+    [
+      "the computer's listener stops",
+      async ({ host }: Awaited<ReturnType<typeof setUp>>) => {
+        await host.gateway.listener()?.stop();
+      },
+    ],
+    [
+      "the device signs out of Connect",
+      async ({ phone }: Awaited<ReturnType<typeof setUp>>) => {
+        await phone.signOut();
+      },
+    ],
+  ])(
+    "ends a waiting connection within a second when %s",
+    async (_when, change) => {
+      const scene = await setUp();
+      const kept = new KeptListenerConnections<ListenerConnection>();
+      const fetch = scene.connectFetch({ kept });
+      expect((await (await fetch(hello(scene.host.origin))).text()).length).toBeGreaterThan(0);
+      // Its own, and those opened beside it for what follows.
+      await vi.waitFor(() => expect(kept.waiting).toBe(3));
+      await change(scene);
+      await vi.waitFor(() => expect(kept.waiting).toBe(0), 1_000);
+      await expect(fetch(new URL("/health", scene.host.origin))).rejects.toThrow();
+    },
+    30_000,
+  );
+
+  it("does not take a request given up on while its connection opens for a way that fails", async () => {
+    const { connectFetch, device, host } = await setUp();
+    const kept = new KeptListenerConnections<ListenerConnection>();
+    const giveUp = new AbortController();
+    // The person leaves while the computer waits for this device to prove its key.
+    const key = {
+      ...device,
+      sign: (payload: string) => {
+        giveUp.abort();
+        return device.sign(payload);
+      },
+    };
+    const error: unknown = await connectFetch({ kept, key })(hello(host.origin), {
+      signal: giveUp.signal,
+    }).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error).not.toBeInstanceOf(ListenerUnreachable);
+    expect(kept.waiting).toBe(0);
+  }, 30_000);
+
+  it("makes room for another device before Connect lets no more in", async () => {
+    const { connectFetch, host } = await setUp();
+    const kept = new KeptListenerConnections<ListenerConnection>({ most: 40 });
+    const fetch = connectFetch({ kept });
+    // Each hello opens a connection of its own and leaves it waiting, also once
+    // the computer answers that these are too many hellos.
+    // Beside them two more open for what follows, however many hellos there are.
+    await Promise.all(Array.from({ length: 30 }, async () => await fetch(hello(host.origin))));
+    await vi.waitFor(() => expect(kept.waiting).toBe(32), { interval: 5 });
+    await expect(connectFetch()(hello(host.origin))).rejects.toThrow();
+    // The computer lets go only once the app would ask first, so no request
+    // crosses the closing.
+    expect(RELAYED_ROOM_AFTER_MS).toBeGreaterThan(KEPT_SURE_MS + 1_000);
+    await vi.waitFor(() => expect(kept.waiting).toBeLessThanOrEqual(16), 15_000);
+    expect(kept.waiting).toBeGreaterThan(0);
+    expect((await connectFetch()(hello(host.origin))).status).toBeLessThan(500);
+    kept.stop();
   }, 30_000);
 
   it("keeps a connection joined until the answer that changes its key is out", async () => {

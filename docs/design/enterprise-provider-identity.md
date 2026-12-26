@@ -84,9 +84,9 @@ These follow from current specifications and are not reopened here:
   stores, or injects those tokens. This design adds host-driven kinds only.
 - Providers report readiness honestly and fail closed; an unrepresentable kind
   is `incompatible`; an API-key path stays available beside every sign-in.
-- New kinds are provider-neutral vocabulary in `@octant/provider-sdk`; a driver
-  reaches the broker through the same port a third-party driver could; no
-  vendor identity SDK is imported into `apps/server`.
+- New kinds use the provider-neutral vocabulary in `@octant/provider-sdk`.
+  Drivers reach the broker through the shared port. No vendor identity SDK
+  enters `apps/server`.
 - Project provider policy (`eu-zdr` data tags) applies to these instances
   exactly as to any other.
 

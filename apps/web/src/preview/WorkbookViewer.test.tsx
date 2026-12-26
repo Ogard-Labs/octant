@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { WorkbookFrozenPane, WorkbookMergedCells } from "@octant/contracts/previews";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WorkbookViewer } from "./WorkbookViewer";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
+import { SheetRangeGrid, WorkbookViewer } from "./WorkbookViewer";
 import { buildChunk, buildManifest } from "./previewViewTestModel";
 
 const manifest = buildManifest({ kind: "workbook", displayName: "Costs.xlsx" });
@@ -63,6 +64,51 @@ function size(width: number, height = 32) {
     },
   );
 }
+
+it("aligns numbers and cached amounts across windows without reclassifying equal text", () => {
+  const chunks = [0, 1].map((sequence) =>
+    buildChunk({
+      kind: "workbook",
+      sequence,
+      isFinal: sequence === 1,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: sequence + 1,
+        endRow: sequence + 1,
+        startColumn: 1,
+        endColumn: 3,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName: "Costs",
+        ...(sequence === 0
+          ? { rows: [[1234, "1,234.51", "1,234.51"]] }
+          : {
+              rows: [["1,234.51", "1,234.51", "1,234.51"]],
+              numericColumns: [[2, [1, 3]]] as const,
+              cellDetails: [{ row: 2, column: 3, formula: "A2", result: "cached" as const }],
+            }),
+      },
+    }),
+  );
+  const { rerender } = render(<WorkbookViewer manifest={manifest} chunks={chunks} />);
+  const cells = screen.getAllByRole("gridcell");
+  expect(cells.map((cell) => cell.classList.contains("num"))).toEqual([
+    true,
+    false,
+    false,
+    true,
+    false,
+    true,
+  ]);
+  expect(cells[5]).toHaveAccessibleDescription(/out of date/);
+  // A misplaced window must never give its alignment to another row's text.
+  rerender(<WorkbookViewer manifest={manifest} chunks={chunks.toReversed()} />);
+  for (const cell of screen.getAllByRole("gridcell", { name: "1,234.51" })) {
+    expect(cell).not.toHaveClass("num");
+  }
+});
 
 describe("Workbook merged cells", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -214,6 +260,35 @@ describe("Workbook frozen panes", () => {
     expect(cell).toHaveFocus();
     expect(cell.getBoundingClientRect().left).toBe(208);
   });
+
+  it.each([0, 40])(
+    "preserves the reading position when unmasking after scrolling %i px from the right edge",
+    async (distance) => {
+      size(390);
+      const rows = [["Item", "", "", "", "", "owner@example.test"]];
+      const range = (enabled: boolean) => (
+        <FileDisplayMaskContext value={{ enabled }}>
+          <SheetRangeGrid name="Budget" firstRow={27} firstColumn={26} rows={rows} />
+        </FileDisplayMaskContext>
+      );
+      const { rerender } = render(range(false));
+      const panel = screen.getByRole("grid").parentElement;
+      if (!panel) throw new Error("Missing sheet scroller");
+      const cell = screen.getByRole("gridcell", { name: "AE27 owner@example.test" });
+      cell.getBoundingClientRect = () =>
+        new DOMRect(470.375 - panel.scrollLeft, 32, cell.textContent === "••••" ? 80 : 160, 32);
+      panel.scrollLeft = 240;
+      await userEvent.setup().click(cell);
+      rerender(range(true));
+      expect(cell).toHaveTextContent("••••");
+      // The narrower table clamps scrollLeft. A reader may also scroll away.
+      fireEvent.scroll(panel, { target: { scrollLeft: 160 - distance } });
+      rerender(range(false));
+      expect(cell).toHaveFocus();
+      if (distance === 0) expect(cell.getBoundingClientRect().right).toBe(panel.clientWidth);
+      else expect(panel.scrollLeft).toBe(160 - distance);
+    },
+  );
 
   it.each([40, 80])(
     "respects a manual scroll of %i px behind a widening column",

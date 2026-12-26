@@ -15,15 +15,6 @@ import {
   type SharehtmlExportTargetDependencies,
 } from "./sharehtmlExportTarget";
 
-/**
- * In-tree export destinations.
- *
- * Every destination here reaches the system through the same published port a
- * plugin's contribution does — it is offered through `offerCanvasExportTargets`
- * and called only after approval — so shipping one in-tree grants it nothing a
- * third party could not have. A second in-tree destination is a second entry in
- * this list and nothing else.
- */
 export interface CanvasExportTargetRegistration {
   readonly folderAvailability: (canvasId: CanvasId) => FolderExportAvailability;
   readonly files: CanvasExportFilePort;
@@ -44,8 +35,6 @@ export interface CanvasExportTargetRegistration {
    * uploads are allowed — so it is offered on every host.
    */
   readonly sharehtml?: SharehtmlExportTargetDependencies;
-  /** Already scoped and admitted by the host activation service. */
-  readonly pluginsFor?: (canvasId: CanvasId) => ReadonlyArray<CanvasExportTargetBinding>;
 }
 
 export function canvasExportTargetBindings(
@@ -66,7 +55,6 @@ export function canvasExportTargetBindings(
   const sharehtml = registration.sharehtml;
   return [
     folder,
-    ...(registration.pluginsFor?.(canvasId) ?? []),
     ...(gist === undefined || gist.isEffective?.() === false
       ? []
       : [

@@ -59,7 +59,9 @@ Stop and move now, which interrupts only the turn the window itself started
 and refuses — rather than stopping whichever turn happens to run — when that
 identity is not this window's. The server's `move-work-thread` and
 `move-code-thread` commands keep the thread's kind, history, and guardrail
-level, and add no filesystem reach: the pure `decideThreadMove` policy admits
+level, lowered with the move where the destination's
+[highest level](approvals.md#a-projects-highest-level) is below it, and add no
+filesystem reach: the pure `decideThreadMove` policy admits
 only an active Project of the same mode whose bound folder is the thread's
 folder or contains it, and refuses an archived thread, a running turn, a thread
 waiting on the person, the thread's own Project, and any other folder, each with
@@ -471,13 +473,10 @@ or leaving out a folder.
 
 Work is not cut off from a person's integrations. Work is for files,
 browsers, and documents, and what separates it from Code is which developer
-surfaces it shows, not the tools a person plugs in. An MCP
-server the person installed and enabled as an Octant plugin is selectable in
-Work and Code exactly as in Chat (see
-[Extensions and skills](../architecture.md#extensions-and-skills)). It runs in Octant's own
-supervised session rather than inside the provider, so today's Work-mode launch
-confinement does not stop it, and every call it answers waits for a person
-unless a remembered approval of that tool in that Project covers it.
+surfaces it shows. A server the person adds, trusts and enables in Octant
+can be selected in Work and Code as in Chat. Octant runs the server in
+its own supervised session and applies the
+[MCP session and approval rules](connectors.md#mcp-session-policy).
 
 ## Work-to-Code promotion
 

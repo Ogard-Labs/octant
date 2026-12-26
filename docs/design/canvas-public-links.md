@@ -40,8 +40,9 @@ moved into this repository for one-command deploys (see
   first publish.
 - Turning the switch off does not delete links that exist. They live at the
   service until they expire or are revoked, so the Canvas still lists them and
-  **Revoke** still works: withdrawing a link only narrows access. **Update**
-  and a new publish are refused while the switch is off.
+  **Revoke** still works because withdrawing a link only narrows access.
+  The panel hides **Update** while the switch is off. The host refuses both
+  updates and new publications.
 
 ## Thread snapshots
 
@@ -328,6 +329,14 @@ that image's bytes ([Stored shares](#stored-shares)). The service serves each ca
 - **Update.** A Canvas has at most one active link. Publishing while one is
   active is an update: the card says which link, the service replaces the
   payload and expiry under the same id, and the URL does not change.
+  Approval covers only the reviewed link revision at the configured service.
+  A change to the link or the service settings requires a fresh review.
+  If the link expires, is being revoked or has been replaced, the host
+  refuses the update. It never creates a link from an update approval.
+  When the configured service differs from the one that holds the link,
+  the panel explains why **Update** is unavailable. The person can still
+  copy or revoke the link. Record an update only when the service confirms
+  the reviewed link ID and URL.
 - **Revoke.** Revoking deletes the payload at the service and leaves a
   content-free tombstone with id, time and, for owned-create, the owner hash, so the viewer answers 410. A tombstone is
   removed after 90 days, after which the link answers 404.
@@ -394,17 +403,34 @@ known id. Restart and listing retries recover it even if no published record
 exists. Withdrawal is reported as complete only for a matching confirmed
 receipt or a response establishing that the intended link is gone. Until then
 the host reports that it keeps trying. Publishes, updates, revokes and expiry
-for one Canvas run one at a time; settings are rechecked after awaited vault
-persistence and before the document is sent, and a changed setting after a
-create triggers withdrawal instead of a successful publication.
+for one Canvas run one at a time. The host holds the settings version and the
+reviewed link's id, URL and journal version in memory with the approval. It
+checks the destination when the operation reaches the front of the queue and
+again after storing or reading the owner secret, before sending the document.
+First publications approved concurrently still share one link. If a link is
+already active by the time the person approves a first publication, they must
+review the update. A settings change during a create triggers withdrawal.
 
 ## The host's record
 
 Each link is journaled (`canvas.public-share-published@1`, `-updated@1`,
 `-revoked@1`, `-expired@1`, in the `canvas-public-share` aggregate) and projected per Canvas as its id, URL, service origin, the
 Canvas version it carries, publish and update times, expiry, whether it has a
-password, and status (`active`, `expired`, `revoking`, `revoked`). The Canvas
-share panel lists them with **Copy link**, **Update**, and **Revoke**.
+password, and status (`active`, `expired`, `revoking`, `revoked`).
+
+In the desktop and paired browser **Share** panel, each address shows the
+Canvas version number last published there. When a newer version exists,
+show its number beside the published version, even while the person reads
+an older version in history. Opening **Share** reads the links again.
+Only the latest read for this Canvas can supply the rows and their actions.
+
+**Copy link** stays available until revocation completes. Owners can
+**Revoke** an active or expired link from any version. Creating a snapshot
+and **Update** require the current Canvas version. **Update** opens the
+export review for the selected active link. Pause approval while the window
+checks for a newer version. If the approval card omits that
+address or names a different one, withhold approval and direct the person
+back to **Share**.
 
 Purging a Canvas, or a thread with the Canvases it owns, revokes each of their
 active links. A revoke the service cannot answer is kept as `revoking`, with
@@ -702,9 +728,11 @@ keeps Update unambiguous; a second link for the same Canvas is a revoke away.
   share document without ids, sources, images, or action blocks, and frames
   leave only with the acknowledgement.
 - `apps/server` `canvasPublicShareService.test.ts`: nothing is offered or sent
-  while off, publish needs the approval and a local window, update reuses the
-  link, revoke and purge revoke at the service, and the owner secret stays out
-  of the journal. `canvasAgentTools.test.ts`: no agent operation shares,
+  while off, publication needs the person's approval, and an update reuses
+  only the reviewed link. Tests change the link or service during review,
+  in the queue and during secret lookup. Revoke and purge revoke at the
+  service, and the owner secret stays out of the journal.
+  `canvasAgentTools.test.ts`: no agent operation shares,
   exports, or publishes.
 - `packages/host-runtime` `credentialBroker.test.ts`: the owner secrets'
   namespace is out of reach of the provider and sync key routes.

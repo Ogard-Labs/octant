@@ -5,7 +5,7 @@ import {
   decodeCanvasBlock,
   type CanvasBlock,
 } from "@octant/contracts/canvas";
-import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
 
 /**
  * The document a Canvas opens with when a person starts it from a recipe.
@@ -123,8 +123,7 @@ export function canvasRecipeStarterBlocks(
   });
 }
 
-// A recipe's words are text. A contributed recipe is a skill's data, and a
-// frame is markup, so nothing in a title or a role may be read as an element.
+// A frame is markup. Render titles and roles as text.
 function text(value: string): string {
   return value
     .replaceAll("&", "&amp;")

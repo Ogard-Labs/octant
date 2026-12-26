@@ -10,7 +10,7 @@
 .turn-action-menu:is(.turn-sender > *, :has(> .turn-sender)) {
   display: grid;
   width: 100%;
-  grid-template-columns: fit-content(calc(50% + 240px)) minmax(auto, 1fr);
+  grid-template-columns: fit-content(var(--oct-foot-width)) minmax(auto, 1fr);
   gap: 0 var(--oct-space-1);
 }
 .turn-action-menu:is(.turn-sender > *, :has(> .turn-sender)) > * {

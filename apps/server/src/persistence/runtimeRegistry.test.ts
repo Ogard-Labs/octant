@@ -1704,6 +1704,10 @@ function projectEvents(): ReadonlyArray<readonly [string, unknown]> {
     ],
     ["project.scratch-promoted@1", { project: boundProject(project) }],
     [
+      "project.access-limit-changed@1",
+      { project: { ...boundProject(project), accessLimit: "ask-first" } },
+    ],
+    [
       "guardrail.level-lowered@1",
       { scope: "global", surface: "work", from: "ask-first", to: "full-access" },
     ],

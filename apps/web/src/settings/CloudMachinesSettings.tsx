@@ -23,7 +23,7 @@ export type CloudMachinesClient = Required<
 >;
 
 export const CLOUD_MACHINES_INTRO =
-  "Machines Octant creates in your own cloud account through a cloud machine plugin you enabled, each bound as a server Project. Octant shows only the state and cost your provider reports.";
+  "Octant can create machines in your Boat.dev account and bind each one to a server Project. The state and cost shown here come from your provider.";
 
 /** What a suspended machine's Project says where its calls are refused. */
 export const CLOUD_MACHINE_SUSPENDED_NOTICE =
@@ -160,8 +160,6 @@ export function CloudMachinesSettings(props: {
   if (targets.length === 0 && !view.machines.some(isLive)) return null;
 
   const chosenTarget = targets.find((target) => target.targetId === targetId) ?? targets[0];
-  const targetName = (id: string) =>
-    view.targets.find((target) => target.targetId === id)?.displayName ?? id;
   const ready =
     chosenTarget !== undefined &&
     name.trim() !== "" &&
@@ -259,17 +257,21 @@ export function CloudMachinesSettings(props: {
             const name = machineName(machine.id, machine.name);
             const machineId = machine.id;
             const created = machine.lifecycle === "created";
+            // Turning off provisioning still lets people manage existing machines.
+            const target = view.targets.find((entry) => entry.targetId === machine.targetId);
+            const manageable = created && target !== undefined;
             return (
               <li className="shield-servers__server" key={String(machineId)}>
                 <span className="shield-servers__name">{name}</span>
                 <span className="shield-servers__login">
-                  {stateLabel(machine)} · {display.text(targetName(machine.targetId), "account")}
+                  {stateLabel(machine)} ·{" "}
+                  {display.text(target?.displayName ?? machine.targetId, "account")}
                   {machine.stateObservedAt === undefined
                     ? ""
                     : ` · last seen ${seen(machine.stateObservedAt)}`}
                 </span>
                 <span className="shield-servers__row-actions">
-                  {created ? (
+                  {manageable ? (
                     <OctantButton
                       aria-label={`Refresh ${name}`}
                       disabled={busy}
@@ -281,7 +283,7 @@ export function CloudMachinesSettings(props: {
                       Refresh
                     </OctantButton>
                   ) : null}
-                  {created && machine.state === "running" ? (
+                  {manageable && machine.state === "running" ? (
                     <OctantButton
                       aria-label={`Suspend ${name}`}
                       disabled={busy}
@@ -293,7 +295,7 @@ export function CloudMachinesSettings(props: {
                       Suspend
                     </OctantButton>
                   ) : null}
-                  {created && machine.state === "suspended" ? (
+                  {manageable && machine.state === "suspended" ? (
                     <OctantButton
                       aria-label={`Resume ${name}`}
                       disabled={busy}
@@ -317,7 +319,7 @@ export function CloudMachinesSettings(props: {
                       Bind Project
                     </OctantButton>
                   ) : null}
-                  {created ? (
+                  {manageable ? (
                     <OctantButton
                       aria-label={`Destroy ${name}`}
                       disabled={busy}
@@ -333,6 +335,12 @@ export function CloudMachinesSettings(props: {
                   ) : null}
                 </span>
                 <div className="basis-full min-w-0">
+                  {target === undefined && isLive(machine) ? (
+                    <p className="shield-servers__login">
+                      This provider is unavailable in Octant. Check the machine directly in your
+                      cloud account. Charges may continue.
+                    </p>
+                  ) : null}
                   {machine.costPerHour === undefined ? null : (
                     <p className="shield-servers__login">
                       {display.text(

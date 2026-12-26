@@ -1975,6 +1975,13 @@ fill in a preview. Let Tab reach the text and Shift+Tab return to the
 controls. Wrap long lines and scroll within the reading area. With the
 plain-text preview focused, Home and End move to its first and last lines.
 
+After an Office copy conflict, show the **Earlier version** and **Current
+version** with the same read-only preview limits if the source changed.
+**Use current version** selects the freshly opened bytes and revision
+without sending them. **Save a copy** still requires an explicit name and
+destination. If the source version is unchanged, suggest a different name
+or destination. Never silently attach earlier bytes to a newer revision.
+
 Show an opened Google Sheets range as a read-only table. Use only the
 returned anchor and text. Typing another address or moving between cells
 does not open a selection. Keep the original column letters and row numbers,
@@ -2034,12 +2041,29 @@ A full preview tab has no destination of its own.
 
 For Word, keep one block per body paragraph in reading order, including
 empty paragraphs and each paragraph in a table cell. Recognize heading styles
-and outline levels, built-in list styles and explicit list numbering. Resolve
-numbering references only through an internal numbering part. Use bullets when
-the numbering format is unknown. Numbering, restarts and page layout are
-approximate. Keep simple tables together and preserve only explicit header
-rows. Nested or merged tables fall back to paragraphs. Render link labels
-as text. Omit images, field instructions and comments.
+and outline levels, built-in list styles and explicit list numbering. Keep
+simple tables together and preserve only explicit header rows. Nested or
+merged tables fall back to paragraphs. Render link labels as text. Omit
+images, field instructions and comments.
+
+Resolve explicit lists through a single internal numbering part. Count each
+list instance and level in body order, including numbered headings and cells
+that keep their own roles. Honor level starts, instance overrides and restart
+levels. A child normally restarts when its parent appears. A zero restart
+level keeps the count. Resume the same list after other paragraphs and across
+chunk boundaries. Send the resolved value with each local item so reopening
+a later chunk never starts a new count. Keep markers out of paragraph text,
+quotes and edits. Prefer the original text when structure exceeds a budget.
+
+Show simple decimal and zero-padded decimal markers, single letters and
+Roman numerals through 3,999. Keep the case and simple punctuation around
+the current level's number. Use bullets for unresolved or ambiguous lists,
+composite labels, picture markers and unsupported values. An unsupported
+zero in a letter or Roman list still advances the counter. With file display
+masking enabled, replace explicit counters with bullets because the document
+can supply a private number. Keep the selection and quote intact. Built-in styles
+alone give an approximate list without a restart or continuation guarantee.
+Numbering and page layout may still differ from Word.
 
 In a workbook the first row is data. The reader can choose a sheet and select
 one cell by clicking or using the arrow keys. Home and End move across the row,
@@ -2085,20 +2109,44 @@ Arrows leave the range at its edge. Home, End and page moves that land
 inside a range select it. Page Down clears the bottom edge when ten rows
 would leave the selection unchanged.
 
-For local Document previews, use the workbook's 1900 or 1904 date system
-(1900 when omitted). Read the cell's number format only from the workbook's
-internal styles part. Show recognizable calendar dates as `YYYY-MM-DD`,
+For local Document previews in Work and Code, read the cell's number format
+only from the workbook's internal styles part. Apply it to numeric inputs
+and cached numeric formula results. **Quote** uses the displayed value and keeps
+the formula and stale result warning when present. **Edit** reads the
+stored input. Only local chunks identify formatted amounts and percentages
+by row and column for alignment. Count those coordinates against the chunk
+and render limits. Other readers keep the stored values, including after a local
+cache hit.
+
+Show built-in formats 1 (`0`) and 2 (`0.00`) with zero or two decimal
+places. Formats 3 (`#,##0`) and 4 (`#,##0.00`) also separate thousands
+with commas. Use a period for the decimal point. For example, `1234.505`
+reads as `1235`, `1234.51`, `1,235` or `1,234.51`, respectively.
+Keep General and custom decimal patterns as stored.
+
+Show built-in formats 9 (`0%`) and 10 (`0.00%`) as percentages with zero
+or two decimal places. Scale the stored decimal by 100 before rounding.
+For example, `0.125` reads as `13%` or `12.50%`.
+
+For all six formats, round once from the stored digits, with ties away
+from zero. Omit the minus sign when the result rounds to zero. Keep the
+original value and explain the fallback for unsafe numbers, inputs longer
+than 128 characters, custom percentage patterns and ambiguous styles,
+including custom overrides of these built-in IDs. Never infer a format
+from a heading, text or the size of a number.
+
+Use the workbook's 1900 or 1904 date system (1900 when omitted).
+Show recognizable calendar dates as `YYYY-MM-DD`,
 including a 24-hour clock for date-time formats or fractional days. Keep the
-workbook's wall time, independent of the computer's time zone. This applies
-to cached numeric results too. Keep ordinary numbers, clock-only and elapsed
-time values as stored. Do not infer dates from text, magnitude or headings.
+workbook's wall time, independent of the computer's time zone. Keep
+clock-only and elapsed time values as stored. Do not infer dates
+from text, magnitude or headings.
 Show the original serial and an explanation for an unknown system, unresolved
 format, out-of-range date or Excel's fictitious leap day (day 60 in 1900).
 Count the actual format records. If a cell or style format list exceeds
 65,430 entries or the number format list exceeds 206 entries, discard the
 partial lookup and show stored values with an unknown format. Reject the
 preview if a cell has duplicate values or formulas.
-Other readers keep the stored values, including after a local cache hit.
 
 For a presentation, follow slide IDs in presentation order. Use numbered
 slide parts in order only for a minimal package without a presentation part.
@@ -2111,10 +2159,11 @@ internal notes part linked by the current slide.
 
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-In previews, Word structure, formula details, frozen panes, merged cells,
+In previews, Word structure, worksheet edit identities, formula details, frozen panes, merged cells,
 slide table ranges and speaker notes travel only in authorized local file
-chunks, including on a cache hit. The [local Work editor](#powerpoint-speaker-notes)
-can also read speaker notes with the complete slide text. The chunks use the
+chunks, including on a cache hit. The [local Work and Code editor](#editing-local-office-files)
+can also read [table cells](#powerpoint-table-cells) and [speaker notes](#powerpoint-speaker-notes)
+with the complete slide text. The chunks use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the
 ranges would displace slide text or notes.
@@ -2535,9 +2584,11 @@ file. Save remains the explicit disk write.
 ### Editing local Office files
 
 In **Document** beside the active local Work or Code thread, choose **Edit** for the
-selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
-current PowerPoint slide. For a slide, choose a title, a body line or
-**Speaker notes**. A slide without editable text still offers notes. Review
+selected Word paragraph, a nonempty unmerged input on any supported visible Excel worksheet or the
+current PowerPoint slide. For a slide, choose a title, a body line, a
+[text box line](#powerpoint-text-boxes), a [table cell](#powerpoint-table-cells)
+or **Speaker notes**.
+A slide without editable text still offers notes. Review
 the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
 the change. **Cancel** discards it. Escape keeps a changed proposal open.
 The proposal lives only in that dialog. A preview refresh keeps it and
@@ -2561,13 +2612,30 @@ Refuse any mismatch or truncation. The preview allows 256 KiB of UTF-8 text
 per paragraph and 4 MiB across all paragraphs. The total excludes the line
 separators added by the editor and optional structure metadata.
 
-In Excel, compare the rows Document can show on each sheet before and after
+In Excel, choose the worksheet tab and cell. **Edit** names the address
+and the review dialog also identifies the sheet by number. The first local
+row window can supply the worksheet's numeric `sheetId`. Leave hidden and
+very hidden sheets and sheets with tables read-only. If any sheet is
+protected, keep the entire workbook read-only because a save clears
+cached formula results across sheets.
+An absent or ambiguous identity never falls back to the first sheet.
+
+Read the selected worksheet's complete CSV using its workbook relationship.
+Bind the revision to the sheet's position, exact name, `sheetId`, row and
+column. Match all five on open, save and conflict comparison. Require a
+visible input and allow a change only to that cell. A stale revision from
+another tab or cell cannot save, even if both grids look identical. If the
+sheet moved, disappeared or changed identity, keep the proposal without
+showing a value from a different sheet. The legacy unscoped CSV view
+remains limited to the first listed sheet as described below.
+
+Compare the rows Document can show on each sheet before and after
 the proposed change, with formula caches cleared in the proposed file.
 Each row must fit in a 256 KiB chunk to be shown. All sheets share the
 4 MiB render limit. Use the same accounting as Document, including formatted
-dates, formula details and frozen panes. A partial preview can still be
-edited. Refuse a save that would hide a previously visible row, even on
-another sheet. A change in chunk boundaries alone is safe.
+numbers and dates, formula details and frozen panes. A partial preview
+can still be edited. Refuse a save that would hide a previously visible
+row, even on another sheet. A change in chunk boundaries alone is safe.
 
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
@@ -2611,6 +2679,55 @@ sibling file, recheck the source and authority at publication, then refresh
 the preview on success. This manual save adds no journaled artifact, backup
 or recovery store. A structural check cannot guarantee native layout.
 
+#### PowerPoint text boxes
+
+In the local editor, keep the title first, then list subtitle, body and
+text box paragraphs and eligible table cells in shape order. Label each nonempty box paragraph
+**Text box N, line M**. Count standalone text boxes on that slide, including
+read-only boxes, and count paragraphs within the box, including empty ones.
+Keep these numbers separate from the placeholder line numbers. On a conflict,
+show the current line only when its position, slide ID and shape ID still match.
+
+Require a visible, standalone shape explicitly marked as a text box
+(`p:cNvSpPr` with `txBox="1"` or `txBox="true"`) without a placeholder.
+Keep groups, locked or hidden boxes, fields, links, line breaks, character
+animations and complex shapes read-only. A rectangle or a shape name alone
+does not identify a text box. Keep the legacy Work text view and Markdown
+export limited to placeholders.
+
+Build the choices and the patch from the same validated slide parts.
+Accept one changed line or one slide’s notes per save. Require the exact
+original field order and identities, even for repeated words. Keep a box
+line nonempty and apply the [same run formatting rules](#legacy-work-office-revisions)
+as for placeholders. Only the affected text runs may change. Preserve
+geometry, other shapes, masters, notes and unrelated parts. Reopen the
+result and compare the complete editor text before writing.
+
+#### PowerPoint table cells
+
+In **Edit slide N**, choose **Table N, row R, column C** under **Slide text**.
+Number grids as they appear in the preview, including read-only grids. Count
+rows and columns from one, including headers and blanks. Keep flattened
+tables out of the numbering. Match each grid to the same table element in
+the slide part and check the cell text against its preview range. Bind the
+choice to presentation position, slide ID, frame ID, grid number, row and
+column. On a conflict only show a current value if all still match.
+
+Allow one nonblank, single-line value per save in a visible, top-level
+native table with a rectangular grid and no merged cells. Require one
+paragraph and one ordinary text run in the selected cell. Keep other cells
+independent. Leave grouped, hidden, locked, linked or character-animated
+frames read-only. Skip cells with fields, links, breaks, multiple runs or
+unsupported formatting. Never infer an edit from repeated text or from
+a grid that did not fit in the preview.
+
+Change only that run's text. Keep run and cell formatting, table style,
+geometry, other slides, notes and all unrelated parts intact. Reopen the
+package and require the complete proposed text and the edited grid to
+remain available before writing. Other slide or notes edits may change
+which optional grids fit. Compare those changes against the original field
+selection. Keep table choices out of the legacy Markdown view.
+
 #### PowerPoint speaker notes
 
 Edit one slide’s notes at a time. The local editor marks each notes paragraph
@@ -2620,7 +2737,8 @@ Markdown exports. Compare the complete notes to the current slide in the
 preview. Refuse clipped input or output. Slide text and notes together must
 fit the 256 KiB slide limit and the host’s cumulative render limit. Optional
 table ranges can be dropped to keep the text. When the slide has more than
-128 projected title and body lines, offer only **Speaker notes** in the editor.
+128 projected title, body, text box and table cell lines, allow only **Speaker notes**
+in the editor.
 
 Follow presentation order and the selected slide’s internal notes relationship.
 Edit only the standalone body placeholder. Keep slide images, numbers, dates,
@@ -2991,9 +3109,8 @@ specifies each widget's rows, wording and reads.
   the `homeCards` shell setting's `sections`; Reset brings back Octant's order. A
   board saved in the older tile shape is read as an order of sections that keeps
   every widget it held.
-- **Widgets from plugins** are data-only `home-widget` components through
-  install, trust and enable, drawn by the host from the same reads
-  ([Plugin boundaries](plugin-boundaries.md)).
+- **Widgets** come from Octant's built-in catalog, **Make a widget** and
+  **Pin to Home**. See [Home widgets](start-screen.md#built-in-and-personal-widgets).
 - **Needs you elsewhere.** Board cards, the command palette, the Inbox, and the
   Review page read the same host list as Home's Needs you and answer in place
   through the same commands. Every one of them answers an approval only when

@@ -1476,17 +1476,36 @@ export function activePaneContext(
   return (pane === undefined ? undefined : paneOwnContext(pane)) ?? lead;
 }
 
+/** A thread standing on a window's Zen desk, with the Project it belongs to now. */
+export interface DeskThread {
+  readonly mode: OctantMode;
+  readonly threadId: string;
+  /** `null` for a Chat thread outside every Project. */
+  readonly projectId: ProjectId | null;
+}
+
 /**
- * Whether one mode of a window reaches a Project: its lead or a visible pane's.
+ * What a window's reach is judged by: its lead and panes and, while its Zen
+ * desk is in front, the threads standing on that desk. A workspace alone is a
+ * reach with no desk. This is not a workspace: the host derives the desk half
+ * on every read, and nothing stores it.
+ */
+export interface WindowReach extends Pick<WindowWorkspace, "contextByMode" | "layouts"> {
+  readonly deskThreads?: () => ReadonlyArray<DeskThread>;
+}
+
+/**
+ * Whether one mode of a window reaches a Project: its lead's, a visible
+ * pane's, or that of a thread on the Zen desk in front of it.
  * `null` asks about Chat threads outside every Project, which a window reaches
- * when its lead or one of its panes names no Project.
+ * when its lead, one of its panes or a thread on that desk names no Project.
  */
 export function windowAdmitsProject(
-  workspace: WindowWorkspace,
+  reach: WindowReach,
   mode: OctantMode,
   projectId: ProjectId | null,
 ): boolean {
-  const lead = workspace.contextByMode[mode].projectId;
+  const lead = reach.contextByMode[mode].projectId;
   if (sameProject(lead, projectId)) return true;
   const visit = (layout: WorkspaceLayoutNode): boolean =>
     layout.kind === "split"
@@ -1495,7 +1514,13 @@ export function windowAdmitsProject(
           const own = paneOwnContext(layout);
           return own !== undefined && sameProject(own.projectId, projectId);
         })();
-  return visit(workspace.layouts[mode]);
+  // The desk is asked last: only a Project no pane shows costs its read.
+  return (
+    visit(reach.layouts[mode]) ||
+    (reach.deskThreads?.() ?? []).some(
+      (thread) => thread.mode === mode && sameProject(thread.projectId, projectId),
+    )
+  );
 }
 
 /**

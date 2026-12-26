@@ -14,6 +14,7 @@ import type {
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
+import type { ArtifactLibrarySurfaceProps } from "../artifacts/ArtifactLibrarySurface";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
 import type { ImageGenerationProfileView } from "@octant/contracts";
 import { lazy, Suspense, type ReactNode } from "react";
@@ -151,6 +152,7 @@ export interface WorkspaceRailLayersProps {
   readonly onOpenArchivedThread?: (entry: ArchivedThreadEntry) => void;
   readonly onRestoreArchivedThread?: ArchiveViewProps["onRestoreThread"];
   readonly artifactLibraryOpen: boolean;
+  readonly canvasRevisionsById?: ArtifactLibrarySurfaceProps["canvasRevisionsById"];
   readonly imageLibraryOpen: boolean;
   readonly onCloseImageLibrary: () => void;
   readonly imageGenerationClient?: ImageGenerationClient;
@@ -426,6 +428,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
         <div className="artifact-library-layer">
           <LazyRailSurface label="Artifacts">
             <ArtifactLibrarySurface
+              canvasRevisionsById={props.canvasRevisionsById}
               onCreate={props.onCreateArtifact}
               {...(props.onStartArtifact === undefined ? {} : { onStart: props.onStartArtifact })}
               {...(props.onOpenImageLibrary === undefined ||

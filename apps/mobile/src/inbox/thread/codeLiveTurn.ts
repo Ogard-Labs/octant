@@ -1,5 +1,6 @@
 import type { MobileCodeConversation, MobileCodeConversationTurn } from "@octant/client-runtime";
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
+import { codeOperationEventEndsOperation } from "@octant/domain/code-operation-end-policy";
 
 /** What a run of operation frames made of the turn: its reply so far, and what else it needs. */
 export interface FoldedOperationFrames {
@@ -48,8 +49,10 @@ export function foldOperationFrames(
       } else grown += frame.displayText;
       continue;
     }
-    if (event.kind === "operation-result") {
-      ended = true;
+    if (event.kind === "operation-result" || event.kind === "operation-state") {
+      // A turn's start answers with a `running` result, which says nothing the
+      // transcript does not already show.
+      if (codeOperationEventEndsOperation(event)) ended = true;
       continue;
     }
     if (!FRAMES_THAT_NEED_NO_READ.has(event.kind)) needsRead = true;

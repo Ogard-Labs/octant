@@ -1,7 +1,9 @@
 import { mobileId } from "../runtime/mobileId";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Text, TextInput } from "../ui/Text";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   browseMobileFolders,
@@ -50,6 +52,8 @@ import {
   type MobileCloneRunEntry,
   type MobileDestinationFolder,
 } from "./cloneRepositoriesPresentation";
+import { FOOT_EDGES } from "../navigation/pageEdges";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 
 export interface CloneRepositoriesScreenProps {
@@ -1186,7 +1190,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         title={MOBILE_SCREEN_TITLES.cloneRepos}
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <PageScroll contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {notice === undefined ? null : (
           <View style={styles.noticeBox} testID="mobile-clone-notice">
             {noticeLine(notice)}
@@ -1485,7 +1489,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                     Turn off to clone to disk only without creating Code Projects.
                   </Text>
                 </View>
-                <Switch
+                <ThemeSwitch
                   onValueChange={setAddAsCodeProjects}
                   testID="mobile-clone-add-projects-switch"
                   value={addAsCodeProjects}
@@ -1715,10 +1719,10 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             ))}
           </>
         ) : null}
-      </ScrollView>
+      </PageScroll>
 
       {step.kind === "pick" && queue.length > 0 ? (
-        <View style={styles.primaryBar}>
+        <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
           <Pressable
             accessibilityRole="button"
             onPress={() => setStep({ kind: "configure" })}
@@ -1729,11 +1733,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               Configure destinations ({String(queue.length)})
             </Text>
           </Pressable>
-        </View>
+        </SafeAreaView>
       ) : null}
 
       {step.kind === "configure" ? (
-        <View style={styles.primaryBar}>
+        <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
           <Pressable
             accessibilityRole="button"
             disabled={!canReview}
@@ -1752,11 +1756,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           >
             <Text style={styles.secondaryButtonLabel}>Back to repositories</Text>
           </Pressable>
-        </View>
+        </SafeAreaView>
       ) : null}
 
       {step.kind === "confirm" ? (
-        <View style={styles.primaryBar}>
+        <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
           <Pressable
             accessibilityRole="button"
             disabled={!step.entries.some((entry) => entry.kind === "ready")}
@@ -1784,11 +1788,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           >
             <Text style={styles.secondaryButtonLabel}>Back</Text>
           </Pressable>
-        </View>
+        </SafeAreaView>
       ) : null}
 
       {step.kind === "running" ? (
-        <View style={styles.primaryBar}>
+        <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
           {step.entries.some(
             (entry) => entry.status.kind === "queued" || entry.status.kind === "running",
           ) ? (
@@ -1828,7 +1832,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               </Pressable>
             </>
           )}
-        </View>
+        </SafeAreaView>
       ) : null}
 
       {transport === undefined ? null : (

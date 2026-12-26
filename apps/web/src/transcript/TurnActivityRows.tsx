@@ -5,6 +5,7 @@ import {
   TurnSubagentRows,
   type TurnSubagentWindow,
 } from "../agents/threadSubagents";
+import { isActiveAgentHierarchyStatus } from "../agents/buildAgentHierarchyModel";
 import { buildSubagentRows } from "../agents/subagentRows";
 import { useSubagentProviders } from "../agents/subagentProviders";
 import type { ToolOutsideContentMark } from "@octant/contracts/shield";
@@ -110,6 +111,12 @@ export interface TurnActivityRowsProps {
    * listed under its activity. Absent lists none.
    */
   readonly subagents?: TurnSubagentWindow;
+  /**
+   * Answers only lists the subagents still at work too. For a surface with no
+   * line above its composer for what an idle thread waits on, as Chat has none:
+   * there these rows are the only sign that work goes on after the reply.
+   */
+  readonly keepWorkingSubagents?: boolean;
   /**
    * Draws the Canvas version a preview call drew, inside its opened row.
    * Absent where the surface has no Canvas client; the row then shows its
@@ -409,6 +416,8 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const stepsOpened = disclosures.isOpen(HIDDEN_STEPS_DISCLOSURE, false);
   const setStepsOpened = (open: boolean) => disclosures.choose(HIDDEN_STEPS_DISCLOSURE, open);
   const subagentRows = useTurnSubagentRows(props.subagents);
+  const keepsSubagent =
+    props.keepWorkingSubagents === true ? subagentFailedOrActive : subagentFailedOrWaiting;
   const [revealedSummaryIds, setRevealedSummaryIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -466,6 +475,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   // The full read replaces the page's first steps once it arrives.
   const source = allSteps?.status === "read" ? allSteps.activity : props.activity;
   const mask = useTranscriptDisplayMask();
+  const markdown = useTranscriptDisplayMask("markdown");
   const activity = mask
     ? { ...source, rows: source.rows.map((row) => displayRow(row, mask)) }
     : source;
@@ -498,20 +508,20 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     if (hides === "nothing") return undefined;
     const closedRows = quietActivityRows(activity.rows, hides, settled && !running);
     const thinkingHides = hides === "steps" && (hasReasoning || hasReasoningTiming);
-    const attentionSubagents = subagentRows.filter(subagentFailedOrWaiting).length;
+    const keptSubagents = subagentRows.filter(keepsSubagent).length;
     const hiddenWhenClosed =
       activity.rows.length -
       closedRows.length +
       (thinkingHides ? 1 : 0) +
-      (hides === "steps" ? subagentRows.length - attentionSubagents : 0);
+      (hides === "steps" ? subagentRows.length - keptSubagents : 0);
     const open = findOpen || stepsOpened || hiddenWhenClosed === 0;
     return {
       open,
       rows: open ? activity.rows : closedRows,
       showThinking: open || !thinkingHides,
-      subagents: !open && hides === "steps" ? ("attention" as const) : ("all" as const),
+      subagents: !open && hides === "steps" ? ("kept" as const) : ("all" as const),
       hiddenWhenClosed,
-      attentionSubagents,
+      keptSubagents,
     };
   })();
 
@@ -615,9 +625,15 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
 
   const thinkingOpen = disclosures.isOpen(THINKING_ID, opening.thinking);
   const thinkingLabel = thinkingDurationLabel(activity.reasoningMs);
-  const reasoning = mask?.(activity.reasoning) ?? activity.reasoning;
+  const withholdReasoning = markdown !== undefined && running;
+  const reasoning =
+    !hasReasoning || withholdReasoning || thinkingOpen
+      ? ""
+      : (markdown?.(activity.reasoning) ?? activity.reasoning);
   const thinkingPreview =
-    opening.thinkingPreview && !thinkingOpen ? thinkingPreviewLine(reasoning) : "";
+    opening.thinkingPreview && !thinkingOpen
+      ? thinkingPreviewLine(reasoning, markdown ? "plain" : "markdown")
+      : "";
   const thinkingDisclosure = hasReasoning ? (
     <details
       className="turn-activity__disclosure turn-activity__disclosure--thinking"
@@ -642,11 +658,13 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           </span>
         )}
       </summary>
-      {/* A closed disclosure shows no body, so it does not parse one: long
-          reasoning was re-parsed as Markdown on every streamed delta. The raw
-          text stays in place so find-in-page and the opened state still have it. */}
+      {/* While masked, no streamed prefix is safe even for Find. */}
       <div className="turn-activity__thinking-body">
-        {thinkingOpen ? <ChatRichText body={activity.reasoning} /> : reasoning}
+        {thinkingOpen && !withholdReasoning ? (
+          <ChatRichText body={activity.reasoning} />
+        ) : (
+          reasoning
+        )}
       </div>
     </details>
   ) : hasReasoningTiming ? (
@@ -700,7 +718,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const offerHide = quiet.open && stepsOpened && !findOpen && quiet.hiddenWhenClosed > 0;
     const showSubagents =
       props.subagents !== undefined &&
-      (quiet.subagents === "all" ? subagentRows.length > 0 : quiet.attentionSubagents > 0);
+      (quiet.subagents === "all" ? subagentRows.length > 0 : quiet.keptSubagents > 0);
     const thinking = quiet.showThinking ? thinkingDisclosure : null;
     if (
       !offerHidden &&
@@ -749,7 +767,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         {quiet.rows.map((row) => renderDisclosure(row, true))}
         {showSubagents && props.subagents !== undefined ? (
           <TurnSubagentRows
-            {...(quiet.subagents === "attention" ? { only: subagentFailedOrWaiting } : {})}
+            {...(quiet.subagents === "kept" ? { only: keepsSubagent } : {})}
             rows={subagentRows}
             window={props.subagents}
           />
@@ -1227,6 +1245,11 @@ function quietActivityRows(
 /** A subagent that failed or waits on the person: Answers only still lists it. */
 function subagentFailedOrWaiting(row: { readonly lifecycleStatus: string }): boolean {
   return row.lifecycleStatus === "failed" || row.lifecycleStatus === "waiting";
+}
+
+/** The same, and one still at work, where nothing else says the thread waits on it. */
+function subagentFailedOrActive(row: { readonly lifecycleStatus: string }): boolean {
+  return row.lifecycleStatus === "failed" || isActiveAgentHierarchyStatus(row.lifecycleStatus);
 }
 
 /** The disclosure id of a quiet level's "N steps hidden" line. */

@@ -36,6 +36,7 @@ export function ProjectPageScene(
           showQuickStart={false}
         />
       }
+      onAccessLimitChange={accepted}
       onActionsChange={accepted}
       onAgentMemoryWritesChange={accepted}
       onArchive={noop}

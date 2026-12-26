@@ -11,13 +11,10 @@ export async function withJournal(
     Effect.scoped(
       Effect.gen(function* () {
         const { journal, connection } = yield* Persistence;
+        // Include every aggregate so an unexpected artifact or replica write is visible.
         const records = () =>
           JSON.stringify(
-            connection
-              .prepare(
-                "SELECT * FROM event_journal WHERE aggregate_type = 'cloud-document-operation'",
-              )
-              .all(),
+            connection.prepare("SELECT * FROM event_journal ORDER BY global_sequence").all(),
           );
         yield* Effect.promise(async () => run(createCloudDocumentJournal(journal), records));
       }).pipe(

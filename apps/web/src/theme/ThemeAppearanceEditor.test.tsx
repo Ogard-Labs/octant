@@ -7,10 +7,7 @@ import {
   decodeThemePresetId,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
-import { contributedThemePresetId } from "@octant/plugin-host/themes";
 import { threadRestUndoStore } from "../app/threadRestUndoStore";
-import { PluginThemesContext } from "./pluginThemes";
 import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
 import { glassCoat, glassGround } from "./ThemeSettingsProvider";
 import type { ThemeController } from "./useThemeController";
@@ -579,50 +576,18 @@ describe("ThemeAppearanceEditor", () => {
   });
 });
 
-describe("themes plugins contribute", () => {
-  const harborNight: ThemePreset = {
-    id: contributedThemePresetId("20000000-0000-4000-8000-00000000c0de", "harbor-night"),
-    displayName: "Harbor night",
-    description: "Harbor themes",
-    supportedModes: ["dark"],
-    tokens: { dark: DEFAULT_DARK_TOKENS },
+it("shows System for a stored theme that is no longer available", () => {
+  const chosen = {
+    ...DEFAULT_THEME_SETTINGS,
+    darkPresetId: decodeThemePresetId("plugin:20000000-0000-4000-8000-00000000c0de:harbor-night"),
   };
-
-  it("offers an enabled plugin's theme in the picker for the modes it supports", async () => {
-    const user = userEvent.setup();
-    render(
-      <PluginThemesContext.Provider value={[harborNight]}>
-        <ThemeAppearanceEditor part="look" controller={controller()} />
-      </PluginThemesContext.Provider>,
-    );
-    await user.click(screen.getByLabelText("Dark preset"));
-    expect(await screen.findByRole("option", { name: "Harbor night" })).toBeVisible();
-    await user.keyboard("{Escape}");
-    await user.click(screen.getByLabelText("Light preset"));
-    expect(screen.queryByRole("option", { name: "Harbor night" })).not.toBeInTheDocument();
-  });
-
-  it("shows the default once the plugin whose theme was chosen is switched off", () => {
-    const chosen = { ...DEFAULT_THEME_SETTINGS, darkPresetId: harborNight.id };
-    const { rerender } = render(
-      <PluginThemesContext.Provider value={[harborNight]}>
-        <ThemeAppearanceEditor
-          part="look"
-          controller={{ ...controller(), settings: chosen, draft: chosen }}
-        />
-      </PluginThemesContext.Provider>,
-    );
-    expect(screen.getByLabelText("Dark preset")).toHaveTextContent("Harbor night");
-    rerender(
-      <PluginThemesContext.Provider value={[]}>
-        <ThemeAppearanceEditor
-          part="look"
-          controller={{ ...controller(), settings: chosen, draft: chosen }}
-        />
-      </PluginThemesContext.Provider>,
-    );
-    expect(screen.getByLabelText("Dark preset")).toHaveTextContent("System");
-  });
+  render(
+    <ThemeAppearanceEditor
+      part="look"
+      controller={{ ...controller(), settings: chosen, draft: chosen }}
+    />,
+  );
+  expect(screen.getByLabelText("Dark preset")).toHaveTextContent("System");
 });
 
 describe("importing a theme file whose photo is not on this computer", () => {
@@ -774,7 +739,7 @@ describe("handing the theme to a project outside Octant", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Export design tokens (CSS)" }));
 
-    expect(exportTokens).toHaveBeenCalledWith("css", []);
+    expect(exportTokens).toHaveBeenCalledWith("css");
     expect(screen.getByRole("textbox", { name: "Theme JSON" })).toHaveValue(
       ":root { --octant-workspace: #1e1e1e; }",
     );

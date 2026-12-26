@@ -18,7 +18,7 @@ import {
 } from "./previewWorkbookChunker";
 import { writeWorkZip } from "../work/workZipPort";
 import {
-  buildDateWorkbookFixture,
+  buildStyledWorkbookFixture,
   buildReviewWorkbookFixture,
   buildXlsxFixture,
 } from "./previewTestFixtures";
@@ -140,18 +140,20 @@ describe("local worksheet panes", () => {
     expect(local[0]).toEqual({
       kind: "workbook",
       worksheetName: "Sheet1",
+      sheetId: 1,
       rows: [["A", "B"]],
       frozenPane,
     });
     expect(local).toHaveLength(3);
     for (const payload of [...local.slice(1), ...chunks(view(xml), 4096, false)]) {
       expect(payload).not.toHaveProperty("frozenPane");
+      expect(payload).not.toHaveProperty("sheetId");
     }
   });
 
   it("keeps cells when optional pane data cannot fit and counts it toward the total when it can", () => {
     expect(chunks(view(frozen), 4)).toEqual([
-      { kind: "workbook", worksheetName: "Sheet1", rows: [["A", "B"]] },
+      { kind: "workbook", worksheetName: "Sheet1", sheetId: 1, rows: [["A", "B"]] },
     ]);
     const size = Buffer.byteLength(JSON.stringify({ frozenPane: { rows: 1, columns: 0 } }));
     const limited = chunks(view(frozen), size + 4);
@@ -264,14 +266,16 @@ describe("local workbook merges", () => {
     expect(windows[0]?.payload).toHaveProperty("mergedCells", "unsupported");
   });
 
-  it("reserves later sheets' pane counts, formulas and rows before any merge hints", () => {
+  it("reserves later sheets' pane counts, formulas and formatted rows before any merge hints", () => {
     writeFileSync(filePath, buildXlsxFixture(grid, { merges: valid }));
     const sourceVersion = versionOfFile();
     const frozenPane = { rows: 1, columns: 0 };
     const formula = [{ row: 2, column: 1, formula: "1-1", result: "cached" as const }];
-    const cellBytes = 20 + 7 + 8; // First grid, Total plus its blank, and cached zero.
+    const numericColumns = [2, [1]] as const;
+    const cellBytes = 20 + 7 + 5; // First grid, Total plus its blank, and cached 0.00.
     const dataBytes =
       cellBytes +
+      Buffer.byteLength(JSON.stringify([numericColumns])) +
       Buffer.byteLength(JSON.stringify(formula)) +
       Buffer.byteLength(JSON.stringify({ frozenPane }));
     const warningBytes = Buffer.byteLength(JSON.stringify({ mergedCells: "unsupported" }));
@@ -289,7 +293,8 @@ describe("local workbook merges", () => {
               { name: "Budget", rows: grid, mergedCells: [range], details: new Map() },
               {
                 name: "Sales",
-                rows: [["Total", ""], [0]],
+                rows: [["Total", ""], ["0.00"]],
+                numericColumns: new Map([[2, numericColumns]]),
                 frozenPane,
                 mergedCells: [{ ...range, endRow: 1 }],
                 details: new Map([[2, formula]]),
@@ -301,7 +306,8 @@ describe("local workbook merges", () => {
       ];
       expect(windows[1]?.payload).toMatchObject({
         frozenPane,
-        rows: [["Total", ""], [0]],
+        rows: [["Total", ""], ["0.00"]],
+        numericColumns: [numericColumns],
         cellDetails: formula,
       });
       for (const [index, { payload }] of windows.entries()) {
@@ -399,10 +405,16 @@ describe("local workbook merges", () => {
   });
 });
 
-describe("local workbook dates", () => {
+describe("local workbook number formats", () => {
   const styles = '<cellXfs><xf/><xf numFmtId="14"/><xf numFmtId="22"/></cellXfs>';
-  function chunks(options: Parameters<typeof buildDateWorkbookFixture>[0], maxRenderBytes = 4096) {
-    writeFileSync(filePath, buildDateWorkbookFixture(options));
+  const decimals = `<cellXfs><xf/><xf numFmtId="1"/><xf numFmtId="2"/>
+    <xf numFmtId="3"/><xf numFmtId="4"/></cellXfs>`;
+  const percentages = '<cellXfs><xf/><xf numFmtId="9"/><xf numFmtId="10"/></cellXfs>';
+  function chunks(
+    options: Parameters<typeof buildStyledWorkbookFixture>[0],
+    maxRenderBytes = 4096,
+  ) {
+    writeFileSync(filePath, buildStyledWorkbookFixture(options));
     return [
       ...produceWorkbookChunks({
         filePath,
@@ -414,6 +426,174 @@ describe("local workbook dates", () => {
       }),
     ].map((chunk) => chunk.payload);
   }
+
+  it.each([
+    ["-0.0", "0", "0.00", "0", "0.00"],
+    ["-4.999e-3", "0", "0.00", "0", "0.00"],
+    ["-.005", "0", "-0.01", "0", "-0.01"],
+    ["1.005", "1", "1.01", "1", "1.01"],
+    ["+999.5", "1000", "999.50", "1,000", "999.50"],
+    ["-1234.5", "-1235", "-1234.50", "-1,235", "-1,234.50"],
+    ["999.499999999999999", "999", "999.50", "999", "999.50"],
+    ["999.994999999999999", "1000", "999.99", "1,000", "999.99"],
+    ["-999.995", "-1000", "-1000.00", "-1,000", "-1,000.00"],
+    ["1.234567895E+6", "1234568", "1234567.90", "1,234,568", "1,234,567.90"],
+  ])("rounds %s once at each built-in precision with and without grouping", (raw, ...expected) => {
+    const cells = [1, 2, 3, 4].map((style) => `<c s="${style}"><v>${raw}</v></c>`).join("");
+    const rows = `<row>${cells}</row>`;
+    expect(
+      chunks({ styles: decimals, rows, properties: '<workbookPr date1904="?"/>' })[0],
+    ).toMatchObject({ rows: [expected], numericColumns: [[1, [1, 2, 3, 4]]] });
+  });
+
+  it("identifies formatted inputs and cached numbers apart from identical text across windows", () => {
+    const rows = `<row><c s="4" t="str"><v>1,234.51</v></c></row>
+      <row><c s="4"><v>1234.505</v></c><c s="4" t="inlineStr"><is><t>1,234.51</t></is></c>
+      <c s="4"><f>A2</f><v>1234.505</v></c><c s="4"><f>A2</f></c>
+      <c s="4"><v>1e600</v></c><c s="4" t="str"><f>A2</f><v>1,234.51</v></c></row>`;
+    const local = chunks({ styles: decimals, rows });
+    expect(local[0]).not.toHaveProperty("numericColumns");
+    expect(local[1]).toMatchObject({
+      rows: [
+        ["1,234.51", "1,234.51", "1,234.51", "", "1e600 (number format unavailable)", "1,234.51"],
+      ],
+      numericColumns: [[2, [1, 3]]],
+    });
+  });
+
+  it("keeps custom decimal patterns unformatted and flags ambiguous built-in overrides", () => {
+    const custom = `<numFmts>
+      <numFmt numFmtId="1" formatCode="0.00"/>
+      <numFmt numFmtId="2" formatCode="0.00"/>
+      <numFmt numFmtId="3" formatCode="yyyy"/>
+      <numFmt numFmtId="164" formatCode="#,##0.00"/>
+      </numFmts><cellXfs><xf/><xf numFmtId="1"/><xf numFmtId="2"/><xf numFmtId="3"/>
+      <xf numFmtId="4" applyNumberFormat="false"/><xf numFmtId="164"/>
+      <xf numFmtId="4" applyNumberFormat="?"/><xf numFmtId="+4"/></cellXfs>`;
+    const cells = Array.from({ length: 9 }, (_, i) => `<c s="${i}"><v>1234.500</v></c>`);
+    const unknown = "1234.500 (unknown format)";
+    expect(chunks({ styles: custom, rows: `<row>${cells.join("")}</row>` })[0]).toMatchObject({
+      rows: [[1234.5, unknown, unknown, unknown, "1,234.50", 1234.5, unknown, unknown, unknown]],
+    });
+  });
+
+  it.each([
+    ["0", "0%", "0.00%"],
+    ["-0.0", "0%", "0.00%"],
+    ["0E+9999999999999999999999999", "0%", "0.00%"],
+    ["1", "100%", "100.00%"],
+    ["+.125", "13%", "12.50%"],
+    ["-.125", "-13%", "-12.50%"],
+    ["0.145", "15%", "14.50%"],
+    ["1.2345E-1", "12%", "12.35%"],
+    ["-0.12345", "-12%", "-12.35%"],
+    ["0.124999999999999999", "12%", "12.50%"],
+    ["0.123449999999999999", "12%", "12.34%"],
+    ["-4.99e-5", "0%", "0.00%"],
+    ["-5e-5", "0%", "-0.01%"],
+    ["9.9995e-1", "100%", "100.00%"],
+    ["1.25E+1", "1250%", "1250.00%"],
+  ])(
+    "rounds the stored decimal %s once at each built-in percentage precision",
+    (raw, whole, fixed) => {
+      const rows = `<row><c s="1"><v>${raw}</v></c><c s="2" t="n"><v>${raw}</v></c></row>`;
+      expect(
+        chunks({ styles: percentages, rows, properties: '<workbookPr date1904="?"/>' })[0],
+      ).toMatchObject({ rows: [[whole, fixed]] });
+    },
+  );
+
+  it("formats only numeric inputs and cached numbers without calculating or changing other reads", () => {
+    const rows = `<row><c><v>0.25</v></c><c s="1" t="str"><v>0.25</v></c>
+      <c s="2" t="inlineStr"><is><t>0.25</t></is></c><c s="1" t="b"><v>1</v></c></row>
+      <row><c s="2" r="B2"><f>1/2</f><v>0.25</v></c><c s="1"><f/><v>0</v></c>
+      <c s="2"><f>A1</f></c><c s="1" t="e"><f>1/0</f><v>#DIV/0!</v></c></row>`;
+    const options = { styles: percentages, rows };
+    expect(chunks(options)).toMatchObject([
+      { rows: [[0.25, "0.25", "0.25", true]] },
+      {
+        rows: [["", "25.00%", "0%", "", "#DIV/0!"]],
+        cellDetails: [
+          { column: 2, row: 2, formula: "1/2", result: "cached" },
+          { column: 3, row: 2, formula: null, result: "cached" },
+          { column: 4, row: 2, formula: "A1", result: "missing" },
+          { column: 5, row: 2, formula: "1/0", result: "error" },
+        ],
+      },
+    ]);
+    expect(
+      parseWorkbook(buildStyledWorkbookFixture(options), DEFAULT_WORKBOOK_BUDGET)?.worksheets[0]
+        ?.rows[1],
+    ).toEqual(["", 0.25, 0, "", "#DIV/0!"]);
+  });
+
+  it("keeps unsafe values visible and charges the full display against the budget", () => {
+    for (const raw of [
+      "NaN",
+      "1,25",
+      "1e500",
+      "-1e-500",
+      "3e-310",
+      "9007199254740993",
+      "1".padStart(129, "0"),
+    ]) {
+      const rows = `<row><c s="1"><v>${raw}</v></c></row>`;
+      expect(chunks({ styles: percentages, rows })[0]).toMatchObject({
+        rows: [[raw + " (percentage unavailable)"]],
+      });
+      expect(chunks({ styles: decimals, rows })[0]).toMatchObject({
+        rows: [[raw + " (number format unavailable)"]],
+      });
+    }
+    const rows = '<row><c s="2"><v>100</v></c></row>';
+    const alignment = Buffer.byteLength(JSON.stringify([[1, [1]]]));
+    expect(chunks({ styles: percentages, rows }, alignment + 9)).toEqual([]);
+    expect(chunks({ styles: percentages, rows }, alignment + 10)[0]).toMatchObject({
+      rows: [["10000.00%"]],
+      numericColumns: [[1, [1]]],
+    });
+    const grouped = { styles: decimals, rows: '<row><c s="4"><v>9999.995</v></c></row>' };
+    expect(chunks(grouped, alignment + 9)).toEqual([]);
+    expect(chunks(grouped, alignment + 10)[0]).toMatchObject({
+      rows: [["10,000.00"]],
+      numericColumns: [[1, [1]]],
+    });
+  });
+
+  it("does not infer percentage styles from custom codes, literals, overrides or invalid references", () => {
+    const custom = `<numFmts>
+      <numFmt numFmtId="9" formatCode="0.00"/>
+      <numFmt numFmtId="164" formatCode="0%"/>
+      <numFmt numFmtId="165" formatCode="[Red]0.0%;0"/>
+      <numFmt numFmtId="166" formatCode="0\\%"/>
+      <numFmt numFmtId="167" formatCode="0&quot;%&quot;"/>
+      </numFmts><cellXfs><xf/><xf numFmtId="9"/><xf numFmtId="164"/><xf numFmtId="165"/>
+      <xf numFmtId="166"/><xf numFmtId="167"/><xf numFmtId="10" applyNumberFormat="?"/>
+      <xf numFmtId="10" applyNumberFormat="0"/></cellXfs>`;
+    const rows =
+      "<row>" +
+      Array.from({ length: 9 }, (_, i) => `<c s="${i}"><v>.50</v></c>`).join("") +
+      "</row>";
+    const unknown = ".50 (unknown format)";
+    expect(chunks({ styles: custom, rows })[0]).toMatchObject({
+      rows: [[0.5, unknown, unknown, unknown, 0.5, 0.5, unknown, "50.00%", unknown]],
+    });
+  });
+
+  it("keeps the original decimal when an ambiguous style list could change the format or its index", () => {
+    const rows = '<row><c s="1"><v>0.250</v></c></row>';
+    for (const ambiguous of [
+      "<numFmts/><numFmts/>" + percentages,
+      '<numFmts><numFmt numFmtId=" 9 " formatCode="0.00"/></numFmts>' + percentages,
+      '<numFmts><numFmt numFmtId="+9" formatCode="0.00"/></numFmts>' + percentages,
+      percentages + percentages,
+      '<cellXfs><xf/><other:xf xmlns:other="urn:other"/><xf numFmtId="9"/></cellXfs>',
+    ]) {
+      expect(chunks({ styles: ambiguous, rows })[0]).toMatchObject({
+        rows: [["0.250 (unknown format)"]],
+      });
+    }
+  });
 
   it.each([
     ["", "40729", "2011-07-05"],
@@ -621,6 +801,7 @@ describe("produceWorkbookChunks", () => {
     expect(chunks[1]?.payload).toEqual({
       kind: "workbook",
       worksheetName: "Checks & totals",
+      sheetId: 2,
       rows: [
         ["Review results", 42],
         ["Cached", 0],

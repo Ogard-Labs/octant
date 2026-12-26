@@ -109,8 +109,8 @@ change:
   administration, and whole-host export stay host-local.
 - **AppContainer-boxing arbitrary Windows shells and non-Codex CLIs below Full
   access** — Windows ships Full access + Job Object tree reaping + packaged
-  installer updates + AppContainer confinement for Octant's confined MCP/Canvas
-  export workers and Codex Strict phase 1.
+  installer updates + AppContainer confinement for stdio MCP servers and
+  Strict Codex catalog reads.
 - **Bespoke per-CLI parity for generic and ACP agents** — OpenCode, Pi, Mistral
   Vibe, and other ACP agents run on their honest generic capabilities; upstream
   SDK/protocol ceilings are documented as upstream limits rather than emulated.
@@ -119,6 +119,6 @@ change:
   capabilities depending on optional extensions, Apple physical devices and App
   Store Connect release, file/event routines in Chat, `readOnlyHint`
   pre-suggestion, multi-repo submodule commits/rewinds, deferred board
-  stack/host badges, a separate Chat background-task origin marker, non-driver
-  package admission through the provider-driver flow, and Octant-managed
+  stack/host badges, a separate Chat background-task origin marker, outside provider
+  drivers, third-party plugin imports, plugin and skill marketplaces, and Octant-managed
   provider subscription sign-in flows.**

@@ -22,6 +22,7 @@ import { liveThreadDrafts } from "../inbox/threadDrafts";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { livePlaceListState } from "./placeListState";
 import { RootNavigator, type RootNavigatorProps } from "./RootNavigator";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 
 const context = vi.hoisted(() => {
   Object.assign(globalThis, {
@@ -363,12 +364,13 @@ async function render(
             insets: { top: 47, right: 0, bottom: 34, left: 0 },
           },
           // The browser provider measures zero in jsdom, even with initial metrics.
-          children: rightInset
-            ? createElement(SafeAreaInsetsContext.Provider, {
-                value: { top: 0, right: rightInset, bottom: 20, left: leftInset },
-                children: navigator,
-              })
-            : navigator,
+          children:
+            rightInset || leftInset
+              ? createElement(SafeAreaInsetsContext.Provider, {
+                  value: { top: 0, right: rightInset, bottom: 20, left: leftInset },
+                  children: navigator,
+                })
+              : navigator,
         }),
       }),
     ),
@@ -389,6 +391,13 @@ function seen(testId: string): HTMLElement | undefined {
       return true;
     },
   );
+}
+/** The room left empty under a page, from its own view out to the window. */
+function roomUnder(testId: string): number {
+  let room = 0;
+  for (let node = seen(testId)?.parentElement; node; node = node.parentElement)
+    room += parseFloat(getComputedStyle(node).paddingBottom) || 0;
+  return room;
 }
 async function press(testId: string): Promise<void> {
   const element = seen(testId);
@@ -797,6 +806,29 @@ describe("the phone's navigation", () => {
       expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("312");
       await resize(951);
       expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("420");
+    } finally {
+      await resize(original);
+    }
+  });
+
+  it("reserves the left cutout outside usable sidebar width on unfolded iPhone Duo", async () => {
+    const original = document.documentElement.clientWidth;
+    await resize(951);
+    try {
+      await render({}, 0, 84);
+      const grip = seen("mobile-sidebar-resize");
+      expect(grip?.getAttribute("aria-valuenow")).toBe("304");
+      const sidebar = seen("mobile-pad-sidebar");
+      expect(sidebar).toBeDefined();
+      expect(getComputedStyle(sidebar!).paddingLeft).toBe("84px");
+      expect(getComputedStyle(sidebar!.parentElement!).width).toBe("388px");
+      // The search field stands on the list's own edges, past the cutout.
+      let dock = seen("mobile-sidebar-search")?.parentElement ?? null;
+      while (dock !== null && getComputedStyle(dock).position !== "absolute") {
+        dock = dock.parentElement;
+      }
+      expect(getComputedStyle(dock!).left).toBe(`${String(84 + SIDEBAR_ROW.edge)}px`);
+      expect(getComputedStyle(dock!).right).toBe(`${String(SIDEBAR_ROW.edge)}px`);
     } finally {
       await resize(original);
     }
@@ -1291,6 +1323,39 @@ describe("the phone's navigation", () => {
       }
     },
   );
+
+  it("runs an opened list to the bottom of a phone, and keeps a reply field clear of its edge", async () => {
+    await render({}, 62, 62);
+    await press("mobile-threads-open-archived");
+    expect(seen("mobile-archived-threads")).toBeDefined();
+    expect(roomUnder("mobile-archived-threads")).toBe(0);
+    await back();
+    await press("mobile-home-thread-row-code-code");
+    expect(seen("thread")).toBeDefined();
+    expect(roomUnder("thread")).toBe(20);
+    await back();
+    await press("mobile-new-thread");
+    expect(seen("new-thread-page")).toBeDefined();
+    expect(roomUnder("new-thread-page")).toBe(20);
+  });
+
+  it("runs the wide layout's lists to the bottom, and keeps a reply field clear of its edge", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      await render({}, 62, 62);
+      expect(seen("mobile-stage-overview")).toBeDefined();
+      expect(roomUnder("mobile-stage-overview")).toBe(0);
+      await press("mobile-threads-open-archived");
+      expect(seen("mobile-archived-threads")).toBeDefined();
+      expect(roomUnder("mobile-archived-threads")).toBe(0);
+      await press("mobile-home-thread-row-code-code");
+      expect(seen("thread")).toBeDefined();
+      expect(roomUnder("thread")).toBe(20);
+    } finally {
+      await resize(width);
+    }
+  });
 
   it("opens New thread as a page from every place, and Back returns to the place", async () => {
     await render();

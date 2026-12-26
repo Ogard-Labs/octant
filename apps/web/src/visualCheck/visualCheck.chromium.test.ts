@@ -9,8 +9,11 @@ import { CHOSEN_PICTURES } from "./chosenPictures.test-support";
 import { findLayoutFaults } from "./layoutFaults.test-support";
 import { failureOf, pictureFile, reportMarkdown, reportPage } from "./pictureReport.test-support";
 import type { PictureChange, PictureReport } from "./pictureReport.test-support";
+import { verifyDisplayMasking } from "./displayMasking.test-support";
 import { verifyThreadReturn } from "./threadReturn.test-support";
 import { verifyPdfReading } from "./pdfReading.test-support";
+import { verifySlideReading } from "./slideReading.test-support";
+import { verifyWordReading } from "./wordReading.test-support";
 import { verifyWorkbookReading } from "./workbookReading.test-support";
 import { verifyCloudDocumentReading } from "./cloudDocumentReading.test-support";
 import { verifyPairedDraftPurge } from "./pairedDraftPurge.test-support";
@@ -162,9 +165,12 @@ interface Base {
 /** The checks of reading and returning; each part of a run takes its share of them. */
 const READING_CHECKS = [
   verifyThreadReturn,
+  verifyDisplayMasking,
   verifyPdfReading,
   verifyWorkbookReading,
   verifyCloudDocumentReading,
+  verifyWordReading,
+  verifySlideReading,
 ];
 
 it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(

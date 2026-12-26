@@ -42,7 +42,7 @@ describe("LocalPluginImportReceiptStore", () => {
     ).toBeUndefined();
   });
 
-  it("does not exchange a worktree-location purpose receipt for plugin import or skill folders", () => {
+  it("does not exchange a worktree-location purpose receipt for package import or skill folders", () => {
     const store = new LocalPluginImportReceiptStore();
     const issued = store.issue({
       windowId: windowA,

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { isConnectAddress } from "@octant/contracts/octant-connect";
-import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
-import { connectEmailKey } from "@octant/domain/octant-connect-policy";
+import { readAddress } from "./address.ts";
+import { DEFAULT_ACCOUNT_MEGABITS } from "./carrier.ts";
+import { passkeyHost } from "./passkeys.ts";
+import { DEFAULT_MAX_SOCKETS } from "./relay.ts";
 
 export interface SmtpConfig {
   readonly host: string;
@@ -26,6 +28,13 @@ export interface ShareServiceConfig {
   readonly passKey: string;
 }
 
+/** The page for whoever runs the service, on a port and a name of its own. */
+export interface PanelConfig {
+  readonly port: number;
+  /** Where the browser finds it, which its passkeys belong to. Never the service's own address. */
+  readonly address: string;
+}
+
 export interface ConnectConfig {
   readonly host: string;
   /** 0 asks the system for a free port; tests use it. */
@@ -39,6 +48,12 @@ export interface ConnectConfig {
   readonly share: ShareServiceConfig | undefined;
   /** Whether `X-Forwarded-For` names the client; only behind the deployment's own proxy. */
   readonly trustProxy: boolean;
+  /** What one account's connections may carry in a second, in megabits; 0 for no limit. */
+  readonly accountMegabits: number;
+  /** How many sockets of signed-in apps and computers may be open. */
+  readonly maxSockets: number;
+  /** Absent unless it is set up: then nothing listens for it. */
+  readonly panel: PanelConfig | undefined;
 }
 
 export type ConnectConfigResult =
@@ -87,14 +102,34 @@ function port(env: Environment, name: string, fallback: number, minimum: number)
   return parsed;
 }
 
+function megabits(env: Environment, name: string): number {
+  const raw = value(env, name);
+  if (raw === undefined) return DEFAULT_ACCOUNT_MEGABITS;
+  if (!/^\d{1,6}$/.test(raw)) {
+    throw new Refused(`${name} is a whole number of megabits a second, or 0 for no limit.`);
+  }
+  return Number(raw);
+}
+
+/** A proxy has about 28,000 ports to reach this service from, and needs some for all else. */
+const MOST_SOCKETS = 24_000;
+
+function sockets(env: Environment, name: string): number {
+  const raw = value(env, name);
+  if (raw === undefined) return DEFAULT_MAX_SOCKETS;
+  const parsed = /^\d{1,5}$/.test(raw) ? Number(raw) : 0;
+  if (parsed < 1 || parsed > MOST_SOCKETS) {
+    throw new Refused(`${name} is a whole number from 1 to ${String(MOST_SOCKETS)}.`);
+  }
+  return parsed;
+}
+
 function email(env: Environment, name: string): string | undefined {
   const raw = value(env, name);
   if (raw === undefined) return undefined;
-  try {
-    return connectEmailKey(decodeUserEmailAddress(raw));
-  } catch {
-    throw new Refused(`${name} is not an email address.`);
-  }
+  const address = readAddress(raw);
+  if (address === undefined) throw new Refused(`${name} is not an email address.`);
+  return address;
 }
 
 function smtp(env: Environment, readFile: (path: string) => string): SmtpConfig | undefined {
@@ -207,6 +242,26 @@ function share(
   return { origin, passKey };
 }
 
+function panel(env: Environment, serviceAddress: string | undefined): PanelConfig | undefined {
+  const address = value(env, "OCTANT_CONNECT_PANEL_ADDRESS");
+  if (address === undefined) return undefined;
+  if (!isConnectAddress(address) || passkeyHost(address) === undefined) {
+    throw new Refused(
+      "OCTANT_CONNECT_PANEL_ADDRESS must be an https origin with a name, such as https://connect.example.ts.net, or http://localhost with a port.",
+    );
+  }
+  if (
+    serviceAddress !== undefined &&
+    new URL(address).hostname === new URL(serviceAddress).hostname &&
+    !LOOPBACK.has(new URL(address).hostname)
+  ) {
+    throw new Refused(
+      "OCTANT_CONNECT_PANEL_ADDRESS needs a name of its own, which the internet cannot reach.",
+    );
+  }
+  return { address, port: port(env, "OCTANT_CONNECT_PANEL_PORT", 4120, 1) };
+}
+
 /**
  * Reads the service's configuration. Anything unusable is a refusal with its
  * reason, never a quiet default: a service that starts with a wrong address
@@ -251,6 +306,9 @@ export function readConnectConfig(
         provider: oidc,
         share: share(env, readFile),
         trustProxy: env["OCTANT_CONNECT_TRUST_PROXY"] === "1",
+        accountMegabits: megabits(env, "OCTANT_CONNECT_ACCOUNT_MEGABITS"),
+        maxSockets: sockets(env, "OCTANT_CONNECT_MAX_SOCKETS"),
+        panel: panel(env, address),
       },
     };
   } catch (error) {

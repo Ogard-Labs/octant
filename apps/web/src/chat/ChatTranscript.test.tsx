@@ -1,3 +1,4 @@
+import { ThreadSubagentsContext } from "../agents/threadSubagents";
 import { QuestionnaireDraftsProvider } from "../transcript/questionnaireDrafts";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -204,6 +205,7 @@ describe("ChatTranscript", () => {
     const prompt = `🚀 Ask Demo Person at ada@example.test about ${key}`;
     const reply = [
       "See [the report](https://private.example.test/log) for `192.0.2.5`.",
+      "Contact ops@bu**ild**er.",
       "",
       "```diff",
       "--- a/.env",
@@ -252,6 +254,7 @@ describe("ChatTranscript", () => {
     const code = () => container.querySelector("pre code")?.textContent;
     const unmaskedCode = code();
     expect(unmaskedCode).toContain(`+APP_TOKEN=${key}`);
+    expect(container.textContent).toContain("Contact ops@builder.");
     expect(screen.getByText(prompt)).toBeVisible();
     expect(screen.getByRole("link", { name: "the report" })).toHaveAttribute(
       "href",
@@ -261,6 +264,7 @@ describe("ChatTranscript", () => {
     rerender(transcript(true));
     expect(screen.getByText("🚀 Ask •••• at •••• about ••••")).toBeVisible();
     expect(screen.getByText("the report", { exact: false })).toBeVisible();
+    expect(container.textContent).toContain("Contact ••••.");
     expect(screen.queryByRole("link", { name: "the report" })).toBeNull();
     expect(code()).toBe("--- a/.env\n+++ b/.env\n-APP_••••\n+APP_••••\n VERSION=1.2.3");
     for (const raw of [
@@ -280,6 +284,7 @@ describe("ChatTranscript", () => {
     expect(onRewindTurn).toHaveBeenCalledWith({ turnId: ids.turn, prompt, removedTurns: 1 });
 
     rerender(transcript(false));
+    expect(container.textContent).toContain("Contact ops@builder.");
     expect(screen.getByText(prompt)).toBeVisible();
     expect(code()).toBe(unmaskedCode);
     expect(screen.getByRole("link", { name: "the report" })).toHaveAttribute(
@@ -602,6 +607,34 @@ describe("ChatTranscript", () => {
     expect(limitRecord).toHaveTextContent("The provider reached a temporary rate limit.");
     expect(screen.getByRole("button", { name: "Fetch page, failed" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Web search/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1 step hidden" })).toBeVisible();
+  });
+
+  it("at Answers only lists an agent still at work after the reply, which Chat says nowhere else", () => {
+    const attempt = viewFixture().turns[0]!.attempts[1]!;
+    const entries = (["running", "completed"] as const).map((lifecycleStatus) => ({
+      runId: `run-${lifecycleStatus}`,
+      role: "research",
+      task: `Agent ${lifecycleStatus}`,
+      lifecycleStatus,
+      executionKind: "octant-managed",
+      usageQuality: "provider-reported",
+      resultAcknowledgement: { required: false, acknowledged: false },
+      version: 1,
+      createdAt: attempt.createdAt,
+      updatedAt: attempt.createdAt,
+    }));
+    render(
+      <ThreadSubagentsContext value={{ status: "ready", entries, observations: [] } as never}>
+        <ReplyDetailContext.Provider value="answers">
+          <ChatTranscript
+            view={viewFixture({ turns: [{ ...viewFixture().turns[0]!, attempts: [attempt] }] })}
+          />
+        </ReplyDetailContext.Provider>
+      </ThreadSubagentsContext>,
+    );
+    expect(screen.getByRole("list", { name: "Agents" })).toHaveTextContent("Agent running");
+    expect(screen.queryByText("Agent completed")).toBeNull();
     expect(screen.getByRole("button", { name: "1 step hidden" })).toBeVisible();
   });
 

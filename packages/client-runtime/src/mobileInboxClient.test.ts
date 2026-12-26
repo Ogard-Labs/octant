@@ -957,9 +957,11 @@ describe("mobileInboxClient", () => {
       },
     };
     const encoder = new TextEncoder();
+    const line = (sequence: number) => `${JSON.stringify({ ...frame, sequence })}\n`;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
+        controller.enqueue(encoder.encode(line(1) + line(2) + line(5).slice(0, 40)));
+        controller.enqueue(encoder.encode(line(5).slice(40)));
         controller.close();
       },
     });
@@ -969,16 +971,17 @@ describe("mobileInboxClient", () => {
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
     const controller = new AbortController();
-    const frames = [];
-    for await (const next of subscribeMobileChatEvents({
+    const arrived: Array<ReadonlyArray<number>> = [];
+    for await (const frames of subscribeMobileChatEvents({
       transport,
       threadId,
       afterSequence: 0,
       signal: controller.signal,
     })) {
-      frames.push(next);
+      arrived.push(frames.map((next) => next.sequence));
     }
-    expect(frames).toHaveLength(1);
+    // What came in one chunk is handed over together, to be drawn once.
+    expect(arrived).toEqual([[1, 2], [5]]);
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "GET",

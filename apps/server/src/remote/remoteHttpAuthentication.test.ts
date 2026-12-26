@@ -1856,6 +1856,35 @@ describe("remote HTTP authentication boundary", () => {
     connection.close();
   });
 
+  it("requires the cookie even when a signed read supplies the proposed hosted browser session header", async () => {
+    const { auth, privateKey, dispatched, connection } = setup({ withDispatch: true });
+    try {
+      const { session } = await issueSessionOverHttp(auth, privateKey);
+      const policy = createRemoteRoutePolicy({ origin });
+      const read = productRequest(session, privateKey, {
+        method: "GET",
+        cookie: null,
+        extraHeaders: { "x-octant-hosted-session": session.sessionId },
+      });
+      expect(policy.inspect(read)).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect((await auth.handleAuthenticated(read, transport)).status).toBe(401);
+      expect(dispatched).toHaveLength(0);
+
+      // Change only how the same session id travels. The refused read never spent the proof.
+      read.headers.delete("x-octant-hosted-session");
+      read.headers.set("cookie", `${REMOTE_SESSION_COOKIE}=${session.sessionId}`);
+      expect((await auth.handleAuthenticated(read, transport)).status).toBe(200);
+      expect(dispatched).toHaveLength(1);
+      expect((await auth.handleAuthenticated(read, transport)).status).toBe(401);
+      expect(dispatched).toHaveLength(1);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("composes with the remote route policy for the full challenge-to-product flow", async () => {
     const { auth, privateKey, dispatched, connection } = setup({ withDispatch: true });
     const policy = createRemoteRoutePolicy({ origin });

@@ -439,7 +439,16 @@
 
 .preview-document :is(ol, ul) {
   list-style-type: revert;
-  padding-inline-start: var(--oct-space-6);
+  /* Long decimal and Roman markers must stay inside the narrow dock. */
+  list-style-position: inside;
+}
+
+.preview-document li[data-punctuation]::marker {
+  content: counter(list-item, var(--word-list-format)) attr(data-punctuation) " ";
+}
+
+.preview-document li[data-punctuation="()"]::marker {
+  content: "(" counter(list-item, var(--word-list-format)) ") ";
 }
 
 .preview-document li > :is(ol, ul),

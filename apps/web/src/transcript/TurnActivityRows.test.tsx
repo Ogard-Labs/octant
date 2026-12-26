@@ -1545,6 +1545,57 @@ describe("the quiet Reply detail levels", () => {
     expect(screen.getByText("Inspect parser")).toBeVisible();
   });
 
+  it.each([
+    { keepWorkingSubagents: true, shown: ["Pick a fixture", "Trace the parser"], hidden: "1 step" },
+    { keepWorkingSubagents: false, shown: ["Pick a fixture"], hidden: "2 steps" },
+  ])(
+    "Answers only lists a working subagent only where nothing else says the thread waits on it ($keepWorkingSubagents)",
+    ({ keepWorkingSubagents, shown, hidden }) => {
+      const child = (
+        id: string,
+        task: string,
+        lifecycleStatus: "completed" | "running" | "waiting",
+      ) => observedChildFixture({ observationId: id, childAgentId: id, task, lifecycleStatus });
+      const controller: ChildRunStatusController = {
+        observations: [
+          child("done", "Inspect parser", "completed"),
+          child("asks", "Pick a fixture", "waiting"),
+          child("works", "Trace the parser", "running"),
+        ],
+        observationsTruncated: false,
+        entries: [],
+        summary: buildChildRunStatusSummary([]),
+        status: "ready",
+        reconnecting: false,
+        busy: false,
+        errorMessage: undefined,
+        stopAll: async () => true,
+        cancelRun: async () => true,
+        acknowledge: async () => {},
+        refresh: () => {},
+      };
+      render(
+        <ThreadSubagentsContext.Provider value={controller}>
+          {atLevel(
+            "answers",
+            <TurnActivityRows
+              activity={NO_TURN_ACTIVITY}
+              keepWorkingSubagents={keepWorkingSubagents}
+              running={false}
+              settled
+              subagents={{ from: "2026-09-26T09:00:00.000Z" }}
+            />,
+          )}
+        </ThreadSubagentsContext.Provider>,
+      );
+      const list = screen.getByRole("list", { name: "Agents" });
+      expect(
+        [...list.querySelectorAll(".turn-subagents__name")].map((name) => name.textContent),
+      ).toEqual(shown);
+      expect(screen.getByRole("button", { name: `${hidden} hidden` })).toBeVisible();
+    },
+  );
+
   it("Find reveals hidden steps", () => {
     render(atLevel("answers", <TurnActivityRows activity={turn} running={false} settled />, true));
     expect(screen.getByRole("button", { name: "Thinking" })).toBeInTheDocument();

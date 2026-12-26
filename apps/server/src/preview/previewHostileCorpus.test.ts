@@ -20,7 +20,7 @@ import { parseSlides } from "./previewSlidesChunker";
 import { inferTableDelimiter, parseTable } from "./previewTableChunker";
 import { parseWorkbook } from "./previewWorkbookChunker";
 import {
-  buildDateWorkbookFixture,
+  buildStyledWorkbookFixture,
   buildDocxFixture,
   buildPdfFixture,
   buildPptxFixture,
@@ -146,10 +146,12 @@ describe("preview hostile corpus and resource budgets", () => {
     const budget = { maxRows: 1, maxColumns: 1, maxWorksheets: 1 };
     for (const styles of [
       `<cellXfs count="2"><xf/><xf numFmtId="14"/>${"<xf/>".repeat(65_429)}</cellXfs>`,
+      `<cellStyleXfs count="1">${"<xf/>".repeat(65_431)}</cellStyleXfs>
+        <cellXfs><xf/><xf numFmtId="10"/></cellXfs>`,
       `<numFmts count="1">${'<numFmt numFmtId="164" formatCode="0"/>'.repeat(207)}</numFmts>
         <cellXfs><xf/><xf numFmtId="14"/></cellXfs>`,
     ]) {
-      const bytes = buildDateWorkbookFixture({ styles, rows });
+      const bytes = buildStyledWorkbookFixture({ styles, rows });
       expect(parseWorkbook(bytes, budget, "document")?.worksheets[0]?.rows).toEqual([
         ["61 (unknown format)"],
       ]);
@@ -157,7 +159,7 @@ describe("preview hostile corpus and resource budgets", () => {
   });
 
   it("refuses active style declarations without altering the original workbook", () => {
-    const bytes = buildDateWorkbookFixture({
+    const bytes = buildStyledWorkbookFixture({
       rows: '<row><c s="1"><v>61</v></c></row>',
       styles:
         '<!DOCTYPE styleSheet [<!ENTITY value SYSTEM "file:///outside">]><cellXfs><xf/><xf numFmtId="14"/></cellXfs>',

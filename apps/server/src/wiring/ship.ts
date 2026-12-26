@@ -33,7 +33,7 @@ import type { WorkspaceWiring } from "./workspace";
 
 export type ShipDependenciesWiring = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "isPairedDeviceScope" | "onWindowRevoked" | "windowAuthorityStore"> &
-  Pick<FoundationsWiring, "resolveThreadStrict"> &
+  Pick<FoundationsWiring, "readWindowReach" | "resolveThreadStrict"> &
   Pick<WorkspaceWiring, "gitObservationPort"> &
   Pick<ProvidersWiring, "extensionApiService"> &
   Pick<CodeWiring, "roots"> &
@@ -47,6 +47,7 @@ export type ShipDependenciesWiring = Pick<ServerStart, "options" | "persistence"
  */
 export function wireShip(deps: ShipDependenciesWiring) {
   const {
+    readWindowReach,
     codeOperationRuntime,
     extensionApiService,
     gitObservationPort,
@@ -216,7 +217,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
       readonly projectId: string;
       readonly windowId: WindowId;
     }): boolean => {
-      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+      const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
       try {
         return windowAdmitsProject(workspace, "code", decodeProjectId(projectId));

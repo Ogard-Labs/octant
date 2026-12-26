@@ -199,6 +199,7 @@ export interface ThreadPaneContainerProps {
       | "setProjectCrossProjectThreadReads"
       | "setProjectNativeProviders"
       | "setProjectPermissionMode"
+      | "setProjectAccessLimit"
       | "setProjectAutoReviewer"
       | "setProjectAgentMemoryWrites"
       | "askAgainForProjectGeneration"
@@ -506,6 +507,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setProjectCrossProjectThreadReads,
     setProjectNativeProviders,
     setProjectPermissionMode,
+    setProjectAccessLimit,
     setProjectAutoReviewer,
     setProjectAgentMemoryWrites,
     askAgainForProjectGeneration,
@@ -1307,6 +1309,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onCrossProjectThreadReadsChange={setProjectCrossProjectThreadReads}
                       onNativeProvidersChange={setProjectNativeProviders}
                       onProjectPermissionModeChange={setProjectPermissionMode}
+                      onProjectAccessLimitChange={setProjectAccessLimit}
                       onProjectAutoReviewerChange={setProjectAutoReviewer}
                       onAgentMemoryWritesChange={setProjectAgentMemoryWrites}
                       onGenerationAskAgain={askAgainForProjectGeneration}

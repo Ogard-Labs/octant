@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_UNSUPPORTED_REASON,
   approvalAnswerUnderPosture,
+  accessWithinProjectLimit,
   approvalPostureOf,
+  clampToProjectLimit,
   defaultFullAccessSandboxFor,
   defaultPermissionModeFor,
   defaultWorkPermissionModeFor,
@@ -14,6 +16,10 @@ import {
   hostReadsProviderCatalogUnconfined,
   hostSandboxRefusal,
   hostStartsThreadsAtOpenFullAccess,
+  levelWithinProjectLimit,
+  projectAccessLimitName,
+  projectLimitRefusal,
+  workAccessWithinProjectLimit,
   isWindowsStrictConfinedTurn,
   windowsProviderLaunch,
   windowsStrictRuntimeRefusal,
@@ -600,6 +606,87 @@ describe("the mode a new thread starts in", () => {
     expect(
       defaultPermissionModeFor({ project: { codeAccessPersistence: "project-default" }, settings }),
     ).toBe("full-access");
+  });
+});
+
+describe("a Project's highest level", () => {
+  const modes = ["plan", "ask-first", "accept-edits", "auto", "full-access"] as const;
+
+  it("allows everything without a limit, all but Full access, or Ask first and Plan", () => {
+    const allowed = (limit?: "no-full-access" | "ask-first") =>
+      modes.filter((mode) => levelWithinProjectLimit(mode, limit));
+    expect(allowed()).toEqual(modes);
+    expect(allowed("no-full-access")).toEqual(["plan", "ask-first", "accept-edits", "auto"]);
+    expect(allowed("ask-first")).toEqual(["plan", "ask-first"]);
+  });
+
+  it("holds a level above it at Ask first and never raises one below it", () => {
+    for (const limit of [undefined, "no-full-access", "ask-first"] as const) {
+      for (const mode of modes) {
+        const held = clampToProjectLimit(mode, limit);
+        expect(held).toBe(levelWithinProjectLimit(mode, limit) ? mode : "ask-first");
+        expect(threadAccessRaised(mode, held)).toBe(false);
+      }
+    }
+    expect(clampToProjectLimit("full-access", "no-full-access")).toBe("ask-first");
+  });
+
+  it("takes the reviewer away with the level, and leaves an allowed thread untouched", () => {
+    const full = { executionPolicy: "full-access", autoApprove: true } as const;
+    expect(accessWithinProjectLimit(full, "no-full-access")).toEqual({
+      executionPolicy: "approval-gated",
+      autoApprove: false,
+    });
+    const auto = { executionPolicy: "approval-gated", autoApprove: true } as const;
+    expect(accessWithinProjectLimit(auto, "no-full-access")).toBe(auto);
+    expect(permissionModeOf(accessWithinProjectLimit(auto, "ask-first"))).toBe("ask-first");
+    expect(accessWithinProjectLimit(full, undefined)).toBe(full);
+  });
+
+  it("holds a Work level the same way", () => {
+    expect(workAccessWithinProjectLimit("full-access", "no-full-access")).toBe("ask-first");
+    expect(workAccessWithinProjectLimit("auto", "no-full-access")).toBe("auto");
+    expect(workAccessWithinProjectLimit("auto", "ask-first")).toBe("ask-first");
+    expect(workAccessWithinProjectLimit("plan", "ask-first")).toBe("plan");
+    expect(workAccessWithinProjectLimit("full-access", undefined)).toBe("full-access");
+  });
+
+  it("holds the level new threads start at, wherever that level comes from", () => {
+    const settings = { defaultExecutionPolicy: "full-access" } as const;
+    expect(defaultPermissionModeFor({ project: { accessLimit: "no-full-access" }, settings })).toBe(
+      "ask-first",
+    );
+    expect(
+      defaultPermissionModeFor({
+        project: { accessLimit: "ask-first", codeAccessPersistence: "project-default" },
+        settings,
+      }),
+    ).toBe("ask-first");
+    expect(
+      defaultPermissionModeFor({
+        project: { accessLimit: "no-full-access", defaultPermissionMode: "auto" },
+        settings,
+      }),
+    ).toBe("auto");
+    expect(
+      defaultWorkPermissionModeFor({
+        project: { accessLimit: "ask-first" },
+        settings: { defaultAccess: "auto" },
+      }),
+    ).toBe("ask-first");
+    expect(workProjectNewThreadAccess({ accessLimit: "no-full-access" }, "full-access")).toBe(
+      "ask-first",
+    );
+  });
+
+  it("names the limit in the refusal, and refuses nothing it allows", () => {
+    expect(projectLimitRefusal("full-access", "no-full-access")).toBe(
+      "Full access is above this Project's highest level, Auto or Accept edits. Change it on the Project's page.",
+    );
+    expect(projectLimitRefusal("auto", "ask-first")).toContain("highest level, Ask first.");
+    expect(projectLimitRefusal("auto", "no-full-access")).toBeUndefined();
+    expect(projectLimitRefusal("full-access", undefined)).toBeUndefined();
+    expect(projectAccessLimitName(undefined)).toBe("Any level");
   });
 });
 

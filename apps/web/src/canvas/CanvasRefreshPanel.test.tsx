@@ -4,8 +4,8 @@ import type {
   CanvasRefreshRequest,
   CanvasRefreshRequestId,
   CanvasRefreshResult,
+  CanvasRefreshSkill,
 } from "@octant/contracts/canvas-refresh";
-import type { CanvasSkillContribution } from "@octant/contracts/canvas-skill";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -47,20 +47,8 @@ const recipe = deriveCanvasRefreshRecipe(canvasFixture, requestBase, () => recip
 
 const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-const contribution: CanvasSkillContribution = {
-  schemaVersion: 1,
-  kind: "canvas-skill-contribution",
-  qualifiedId:
-    `agents-skills-directory:project:review:${digest}` as CanvasSkillContribution["qualifiedId"],
-  version: "1.4.0" as CanvasSkillContribution["version"],
-  digest: digest as CanvasSkillContribution["digest"],
-  sourceKind: "agents-skills-directory",
-  supportedSources: ["attachment"],
-  layouts: [
-    { layoutId: "audit" as never, title: "Audit summary", slots: [{ blockKind: "heading" }] },
-  ],
-  presentationRules: [],
-};
+const qualifiedId =
+  `agents-skills-directory:project:review:${digest}` as CanvasRefreshSkill["qualifiedId"];
 
 function receipt(outcome: CanvasRefreshReceipt["outcome"]): CanvasRefreshReceipt {
   return {
@@ -105,12 +93,11 @@ describe("deriveCanvasRefreshRecipe", () => {
 });
 
 describe("CanvasRefreshPanel", () => {
-  it("sends the recipe and renders skill provenance for an accepted refresh", async () => {
+  it("sends the recipe and reports an accepted refresh", async () => {
     const onRefresh = vi.fn(
       async (): Promise<CanvasRefreshResult> => ({
         kind: "accepted",
         receipt: receipt("ready"),
-        contribution,
       }),
     );
     renderPanel({ onRefresh });
@@ -123,22 +110,6 @@ describe("CanvasRefreshPanel", () => {
     expect(onRefresh).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "canvas-refresh", requestId, recipe }),
     );
-    expect(screen.getByTestId("canvas-skill-provenance")).toBeInTheDocument();
-    expect(screen.getByTestId("canvas-skill-provenance-version")).toHaveTextContent("1.4.0");
-  });
-
-  it("renders no provenance when an accepted refresh carried no skill", async () => {
-    const onRefresh = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({ kind: "accepted", receipt: receipt("ready") }),
-    );
-    renderPanel({ onRefresh });
-
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Canvas refreshed.");
-    });
-    expect(screen.queryByTestId("canvas-skill-provenance")).toBeNull();
   });
 
   it("shows safe mapped copy for a denial and never the server message", async () => {
@@ -156,7 +127,6 @@ describe("CanvasRefreshPanel", () => {
     const status = await screen.findByRole("alert");
     expect(status).toHaveTextContent("Refreshing this canvas is not authorized here.");
     expect(screen.queryByText(/not authorized in this workspace/i)).toBeNull();
-    expect(screen.queryByTestId("canvas-skill-provenance")).toBeNull();
   });
 
   it("reports a partial refresh in words, not colour alone", async () => {
@@ -206,10 +176,9 @@ describe("CanvasRefreshPanel", () => {
 
     // A late resolution of the superseded refresh must not clobber the
     // cancelled state the user was already shown.
-    settle?.({ kind: "accepted", receipt: receipt("ready"), contribution });
+    settle?.({ kind: "accepted", receipt: receipt("ready") });
     await Promise.resolve();
     expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Refresh cancelled.");
-    expect(screen.queryByTestId("canvas-skill-provenance")).toBeNull();
   });
 
   it("shows the refreshed state when the cancel loses the race to a ready receipt", async () => {
@@ -220,7 +189,6 @@ describe("CanvasRefreshPanel", () => {
       async (): Promise<CanvasRefreshResult> => ({
         kind: "accepted",
         receipt: receipt("ready"),
-        contribution,
       }),
     );
     renderPanel({ onRefresh, onCancel });
@@ -231,7 +199,6 @@ describe("CanvasRefreshPanel", () => {
     await waitFor(() => {
       expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Canvas refreshed.");
     });
-    expect(screen.getByTestId("canvas-skill-provenance")).toBeInTheDocument();
   });
 
   it("reports a denied cancel honestly instead of claiming a cancellation", async () => {
@@ -282,7 +249,6 @@ describe("CanvasRefreshPanel", () => {
       async (): Promise<CanvasRefreshResult> => ({
         kind: "accepted",
         receipt: receipt("ready"),
-        contribution,
       }),
     );
     render(
@@ -291,12 +257,11 @@ describe("CanvasRefreshPanel", () => {
         requestBase={requestBase}
         newRequestId={() => requestId}
         onRefresh={onRefresh as never}
-        skillOptions={[{ skill: { qualifiedId: contribution.qualifiedId }, displayName: "Review" }]}
+        skillOptions={[{ skill: { qualifiedId }, displayName: "Review" }]}
       />,
     );
 
-    // Default is no skill: a refresh must not silently acquire a contribution
-    // the user never selected.
+    // Default is no skill: a refresh only uses a skill the person chooses.
     const skill = screen.getByTestId("canvas-refresh-skill");
     expect(skill).toHaveTextContent("No skill");
 
@@ -307,7 +272,7 @@ describe("CanvasRefreshPanel", () => {
       expect(onRefresh).toHaveBeenCalled();
     });
     const [request] = onRefresh.mock.calls[0] as unknown as [CanvasRefreshRequest];
-    expect(request.recipe.skill).toEqual({ qualifiedId: contribution.qualifiedId });
+    expect(request.recipe.skill).toEqual({ qualifiedId });
     // The recipe keeps its identity, so an in-flight cancellation still matches.
     expect(request.recipe.recipeId).toBe(recipeId);
   });

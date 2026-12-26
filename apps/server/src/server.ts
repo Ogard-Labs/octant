@@ -20,7 +20,6 @@ import {
   platformToolResultTaintsThread,
 } from "@octant/plugin-host/platform-tools";
 import { taintAppManagedToolResults } from "./providers/appManagedToolTaint";
-import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import { commandCredentialPostureAllowed } from "@octant/domain/command-credential-policy";
 import { CommandCredentialBindings } from "./secretStores/commandCredentialBindings";
 import { commandCredentialContext } from "./secretStores/commandCredentialContext";
@@ -60,18 +59,12 @@ import {
   transcriptionPreferencesOf,
 } from "./speech/speechAdapter";
 import { createAppleSpeechEngine } from "./speech/appleSpeechEngine";
-import type { NarrationForTurn, NarrationPortForTurn } from "./speech/narrationTool";
-import type { TranscriptionForTurn, TranscriptionPortForTurn } from "./speech/transcriptionTool";
-import { ExtensionActivationScope } from "@octant/contracts/extensions";
-import {
-  contributedMediaToolsForTurn,
-  type ContributedMediaToolsResolver,
-} from "./mediaTools/mediaToolPlugins";
+import type { NarrationForTurn } from "./speech/narrationTool";
+import type { TranscriptionForTurn } from "./speech/transcriptionTool";
 import { CredentialRequests } from "./credentials/credentialRequests";
 import { createCredentialRequestRoutes } from "./credentials/credentialRequestRoutes";
 import { registeredCredentialOperations } from "./credentials/credentialRequestTools";
 import { createCredentialTool } from "./credentials/credentialTool";
-import { createCodeToolHostPort } from "./credentials/codeToolHost";
 import { wireChildTools } from "./wiring/childTools";
 import { CHILD_AUTHORITY_AGGREGATES } from "./agentRun/agentRunChildTools";
 import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
@@ -80,7 +73,7 @@ import {
   UNCLASSIFIED_STARTUP_FAILURE,
   withStartupFailureReason,
 } from "./startupFailureReason";
-import { Effect, Schema, Scope } from "effect";
+import { Effect, Scope } from "effect";
 import { WorkFileListingService } from "./work/workFileListingService";
 import { WorkThreadService } from "./work/workThreadService";
 import type { ThreadFolderStatusReader } from "./threadFolders/threadFolderService";
@@ -398,6 +391,8 @@ export function startOctantServer(
     const {
       conversationInputTransfer,
       browserAuthority,
+      readWindowReach,
+      zenDeskSlot,
       codeBoardEventStore,
       codeRepository,
       codeSessionConversation,
@@ -593,6 +588,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      readWindowReach,
       projectGithubAccounts: () => projectGithubAccounts,
       workCoordinatorProjection,
       threadRuntimeScratch,
@@ -813,6 +809,7 @@ export function startOctantServer(
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
+      readWindowReach,
       threadReadPositionService,
       agentRunPersistence,
       structuredOutputs,
@@ -829,7 +826,6 @@ export function startOctantServer(
       projectGithubAccounts,
       githubCapabilityService,
       githubAdmittedHosts,
-      githubExtensionSnapshot,
       githubIntegrationIsEffective,
       desktopRecipeKeys,
       offeredDesktopProviders,
@@ -865,7 +861,6 @@ export function startOctantServer(
       agentPluginMcpSessionManager,
       connectorHistory,
       connectorAppNoteOff,
-      bindCodeToolHost,
       githubRoutineEventSources,
       chatAttachmentStore,
       chatDataDirectory,
@@ -875,9 +870,6 @@ export function startOctantServer(
       credentialBroker,
       credentialResolver,
       discoveryRoutes,
-      canvasExportWorkerOptions,
-      cloudMachineWorkerOptions,
-      mediaToolWorkerOptions,
       extensionActivationService,
       extensionApiService,
       extensionLifecycleService,
@@ -922,6 +914,7 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      readWindowReach,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       runtimeScratch: threadRuntimeScratch,
       connectorAppReads,
@@ -961,23 +954,6 @@ export function startOctantServer(
       windowAuthorityStore,
       workThreadProjection,
     });
-    const narrationPortForTurn: NarrationPortForTurn = (turn) =>
-      threadNarration.portForTurn({
-        ...turn,
-        strict: () => resolveThreadStrict(String(turn.scopeId)),
-        offers: serviceOffers,
-        gates: speechGates,
-        endpoint: () =>
-          resolveSpeechEndpoint(
-            persistence.readShellSettings()?.settings.voice.synthesis,
-            persistence.readProviderInstances(),
-          ),
-        adapter: ({ instance }) =>
-          makeOpenAiCompatibleSpeechAdapter({
-            instance,
-            ...(credentialResolver === undefined ? {} : { credentialResolver }),
-          }),
-      });
     const narrationForTurn: NarrationForTurn = (turn) =>
       threadNarration.forTurn({
         ...turn,
@@ -992,26 +968,6 @@ export function startOctantServer(
         adapter: ({ instance }) =>
           makeOpenAiCompatibleSpeechAdapter({
             instance,
-            ...(credentialResolver === undefined ? {} : { credentialResolver }),
-          }),
-      });
-    const transcriptionPortForTurn: TranscriptionPortForTurn = (turn) =>
-      threadTranscription.portForTurn({
-        ...turn,
-        strict: () => resolveThreadStrict(String(turn.scopeId)),
-        offers: serviceOffers,
-        gates: speechGates,
-        endpoint: () =>
-          resolveTranscriptionEndpoint(
-            persistence.readShellSettings()?.settings.voice ?? {},
-            persistence.readProviderInstances(),
-          ),
-        preferences: () =>
-          transcriptionPreferencesOf(persistence.readShellSettings()?.settings.voice ?? {}),
-        adapter: ({ instance }, preferences) =>
-          makeOpenAiCompatibleSpeechAdapter({
-            instance,
-            transcriptionPreferences: preferences,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
           }),
       });
@@ -1036,26 +992,6 @@ export function startOctantServer(
             transcriptionPreferences: preferences,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
           }),
-      });
-    const decodeMediaToolsScope = Schema.decodeUnknownSync(ExtensionActivationScope);
-    const contributedMediaTools: ContributedMediaToolsResolver = (input) =>
-      contributedMediaToolsForTurn({
-        worker: mediaToolWorkerOptions,
-        snapshot: () =>
-          extensionActivationService.resolve(extensionApiService.snapshot(), {
-            scope: decodeMediaToolsScope({
-              hostId: LOCAL_HOST_ID,
-              mode: input.port.turn.mode,
-              projectId: input.projectId,
-              threadId: input.threadId,
-              providerFamily: "media-tools",
-            }),
-          }),
-        port: input.port,
-        threadId: input.threadId,
-        ...(input.toolConstraints === undefined ? {} : { toolConstraints: input.toolConstraints }),
-        recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
-        uuid: randomUUID,
       });
     const commandBroker =
       options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
@@ -1134,6 +1070,7 @@ export function startOctantServer(
       observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      readWindowReach,
       projectGithubAccounts,
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       managedWorktreeReceipts,
@@ -1153,7 +1090,6 @@ export function startOctantServer(
       serverAttachmentCleanup,
       serverConnection,
       cloudMachineServers,
-      cloudMachineWorkerOptions,
       personMemory,
       conversationOwnershipSlot,
       liveTurns,
@@ -1250,6 +1186,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      readWindowReach,
       nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadFollowUpSuggestions,
@@ -1418,8 +1355,6 @@ export function startOctantServer(
       chatDataDirectory,
       contributeChildTools,
       extensionApiService,
-      extensionActivationService,
-      canvasExportWorkerOptions,
       folderBrowseService,
       gistConnection,
       githubIntegrationIsEffective,
@@ -1467,6 +1402,7 @@ export function startOctantServer(
       resolveFeedbackThread,
       windowHoldsProject,
     } = yield* wireBrowser({
+      readWindowReach,
       personDevices,
       browserAuthority,
       providerRuntimeRegistry,
@@ -1591,10 +1527,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       isPairedDeviceSessionCurrent,
       narrationForTurn,
-      narrationPortForTurn,
       transcriptionForTurn,
-      transcriptionPortForTurn,
-      contributedMediaTools,
       hostSiblingThreadsSlot,
       imageDescriber,
       resolveHostStrict,
@@ -1773,6 +1706,7 @@ export function startOctantServer(
     });
     workShieldHolder.port = hostShield;
     const { shipRoutes } = yield* wireShip({
+      readWindowReach,
       codeOperationRuntime,
       extensionApiService,
       gitObservationPort,
@@ -1801,6 +1735,7 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      readWindowReach,
       forgeAccounts,
       threadReadPositionService,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
@@ -1967,9 +1902,6 @@ export function startOctantServer(
       threadOutsideContentMarks,
       threadWork,
       windowAuthorityStore,
-      isPairedDeviceScope,
-      isRestrictedDeviceScope,
-      contributedMediaTools,
       workFileListingService: (): WorkFileListingService => workFileListingService,
       workThreadService: (): WorkThreadService => workThreadService,
       workTurnService: (): WorkTurnService => workTurnService,
@@ -2216,13 +2148,10 @@ export function startOctantServer(
       providerRuntimeNetwork,
       threadSecretFacts,
       narrationForTurn,
-      narrationPortForTurn,
       hubActScopeSlot,
       hostSiblingThreadsSlot,
       codeThreadReads,
       transcriptionForTurn,
-      transcriptionPortForTurn,
-      contributedMediaTools,
       imageDescriber,
       resolveThreadStrict,
       machineChangeFeed,
@@ -2713,6 +2642,7 @@ export function startOctantServer(
     }
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
+        zenDeskSlot,
         connectorHistory,
         hubActScopeSlot,
         hostSiblingThreadsSlot,
@@ -2751,6 +2681,7 @@ export function startOctantServer(
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
+      readWindowReach,
       threadWakeups,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       hubActScopeSlot,
@@ -2826,7 +2757,6 @@ export function startOctantServer(
       localSpeechEngine,
       speechGates,
       credentialResolver,
-      imageGenerationOffers,
       serviceOffers,
       keptImageChoices,
       keptVideoChoices,
@@ -2980,6 +2910,7 @@ export function startOctantServer(
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
+      readWindowReach,
       decisionAttention,
       scriptedWorkflowQuestions: (reader) =>
         scriptedWorkflowEngine?.service.questions(reader) ?? [],
@@ -3411,8 +3342,6 @@ export function startOctantServer(
         theme: createThemeHostPort({
           bootstrap: () => themeService.bootstrap(),
           execute: (command) => themeService.execute(command),
-          contributedThemes: () =>
-            effectiveContributedThemes(extensionApiService.snapshot().packages),
         }),
         html: createHtmlVisualHostPort(
           buildInlineHtmlToolDeps({
@@ -3604,33 +3533,6 @@ export function startOctantServer(
       windowAuthorityStore,
       { sessionCurrent: isPairedDeviceSessionCurrent },
     );
-    bindCodeToolHost(({ windowId, thread, contribution, toolName, current }) => {
-      const providerVersion = persistence.readProviderInstance(thread.providerInstanceId)?.version;
-      return createCodeToolHostPort({
-        windowId: String(windowId),
-        thread,
-        contribution,
-        toolName,
-        credentialRequests,
-        commands,
-        operations: credentialOperations,
-        readThread: () => {
-          const stored = persistence.readCodeThread(thread.id);
-          if (stored === undefined) return undefined;
-          const effective = codeSessionAuthority.effectiveThread(windowId, stored);
-          return codeOperationRuntime?.threadWithActiveTurnPosture?.(effective) ?? effective;
-        },
-        current: () =>
-          current() &&
-          providerVersion !== undefined &&
-          persistence.readProviderInstance(thread.providerInstanceId)?.enabled === true &&
-          persistence.readProviderInstance(thread.providerInstanceId)?.version ===
-            providerVersion &&
-          isCodeProviderModelAllowed(thread) &&
-          canAccessCodeProject(windowId, thread.projectId) &&
-          credentialScopeCurrent(windowId),
-      });
-    });
     // One credential tool, composed from two sides that each keep their own
     // authority check: registered integration operations and saved commands.
     contributeCodeTools(
@@ -4198,6 +4100,7 @@ export function startOctantServer(
       remoteHost,
       stopBackgroundTimers: stopRemoteBackgroundTimers,
     } = wireRemote({
+      readWindowReach,
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),
       personalMoveActivity: (threadId) => {
@@ -4315,7 +4218,6 @@ export function startOctantServer(
       credentialBroker,
       credentialResolver,
       externalContentIngestionStore,
-      extensionApiService,
       generatedImageStore,
       videoJobService,
       debugConfigurationApprovals,

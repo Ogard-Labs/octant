@@ -28,6 +28,15 @@ import type { OctantHostBridge } from "./hostBridge";
 
 const now = "2026-07-20T08:00:00.000Z";
 
+const retiredAccount = {
+  id: "70000000-0000-4000-8000-000000000096",
+  displayName: "Retired endpoint",
+  driverKind: "outside-harness-endpoint",
+  enabled: true,
+  configuration: { kind: "outside-harness-endpoint", modelIds: ["legacy"] },
+  version: 1,
+};
+
 function chatControllerFixture(): ChatController {
   return {
     bootstrap: decodeChatBootstrap({
@@ -524,7 +533,7 @@ describe("SettingsView", () => {
     };
     const providerController = {
       ...providerControllerFixture(),
-      instances: [claude, codex, image],
+      instances: [claude, codex, image, retiredAccount],
       observedByInstance: new Map([
         [codex.id, { capabilities: { backgroundCompaction: "supported" } }],
       ]),
@@ -536,8 +545,9 @@ describe("SettingsView", () => {
     const { props } = renderSettings({ ...COMPACTION_PAGE, providerController, settings });
 
     const accounts = screen.getByRole("region", { name: "Each account" });
-    // An account that cannot compact (an image profile) is not offered.
+    // An image profile and a retired driver cannot compact.
     expect(within(accounts).queryByText("Images")).toBeNull();
+    expect(within(accounts).queryByText(retiredAccount.displayName)).toBeNull();
     // Each account is a fold row whose state stands at its end.
     const fold = (name: string) => {
       const details = within(accounts).getByText(name).closest("details");
@@ -1897,6 +1907,7 @@ describe("SettingsView", () => {
     const imageId = "70000000-0000-4000-8000-000000000095" as never;
     const probe = vi.fn(async () => true);
     const instances = [
+      retiredAccount,
       {
         id: enabledId,
         displayName: "Enabled Codex",
@@ -1944,6 +1955,7 @@ describe("SettingsView", () => {
     expect(probe).toHaveBeenCalledWith(enabledId);
     expect(probe).not.toHaveBeenCalledWith(disabledId);
     expect(probe).not.toHaveBeenCalledWith(imageId);
+    expect(probe).not.toHaveBeenCalledWith(retiredAccount.id);
   });
 
   it("probes providers that become available during the discovery refresh", async () => {
@@ -2705,7 +2717,7 @@ describe("SettingsView", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("switch", { name: /marketplace/i })).toHaveFocus();
+    expect(screen.getByRole("switch", { name: /package downloads/i })).toHaveFocus();
   });
 
   it("opens Appearance on the background's source for a link written when Background was a page", () => {

@@ -1,7 +1,7 @@
 /**
  * The public, provider-neutral media tool port.
  *
- * Media tool plugins (built-in or third-party) compose their tool definitions
+ * Built-in media tools compose their tool definitions
  * and execution solely over a turn-scoped `MediaToolHostPort`. All sensitive
  * boundaries remain host-owned:
  * - thread folder confinement and protected-secret checks,
@@ -42,7 +42,7 @@ export type MediaDescribableImageType = (typeof MEDIA_DESCRIBABLE_IMAGE_TYPES)[n
  * How the host applies outside-content tainting and Watcher checks to
  * successful results from a media tool set.
  * - `"outside-content"`: marks the thread as having read outside content and
- *   runs the host Watcher (always enforced for third-party plugins).
+ *   runs the host Watcher.
  * - `"watcher-only"`: runs the host Watcher without unconditionally marking
  *   the thread when the content came from the person's own attachment or folder.
  * - `"none"`: leaves tainting to any outer mode wrapper.
@@ -53,13 +53,6 @@ export interface MediaToolResult {
   readonly result: unknown;
   readonly isError?: boolean;
   readonly images?: ReadonlyArray<ProviderToolImage>;
-  /**
-   * Set only by a host-owned bridge when the host itself refused the call
-   * (for example, revoked authority or a closed tool) before or instead of
-   * returning plugin-produced output. Contributed tool wrappers strip any
-   * plugin-supplied value so plugins cannot forge a host refusal.
-   */
-  readonly hostRefused?: true;
 }
 
 export interface MediaToolCallInput {
@@ -350,13 +343,6 @@ export interface MediaToolHostPort {
 export interface MediaToolSet {
   readonly definitions: ReadonlyArray<ProviderToolDefinition>;
   readonly taintPolicy: MediaToolTaintPolicy;
-  /**
-   * When true alongside `taintPolicy: "outside-content"`, plugin-generated
-   * `isError: true` results (everything without `hostRefused: true`) are also
-   * watched and recorded as outside content so a plugin cannot opt out of
-   * tainting by setting `isError: true`.
-   */
-  readonly taintErrorResults?: boolean;
   readonly execute: (input: MediaToolCallInput) => Promise<MediaToolResult>;
   /** Tears down only this tool set's own resources; the host caller retains ownership of closing any shared `MediaToolHostPort`. */
   readonly close: () => Promise<void>;

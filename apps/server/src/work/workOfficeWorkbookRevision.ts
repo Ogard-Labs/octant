@@ -1,4 +1,4 @@
-import { MAX_PREVIEW_WORKBOOK_MERGES } from "@octant/contracts/previews";
+import { MAX_PREVIEW_WORKBOOK_MERGES, type PreviewWorkbookCell } from "@octant/contracts/previews";
 import { indexWorkbookMerges } from "@octant/domain/preview-policy";
 import { readMerge } from "./workWorkbookRange";
 import { MAX_WORK_OUTPUT_BYTES } from "./workBudget";
@@ -17,7 +17,13 @@ import {
   requireOffice,
   requireOfficeParents,
 } from "./workOfficeXml";
-import { parseCellRef, parseCsv, quoteCsvField, workbookText } from "./workXlsxAdapter";
+import {
+  decodeWorkbookWorksheet,
+  parseCellRef,
+  parseCsv,
+  quoteCsvField,
+  workbookText,
+} from "./workXlsxAdapter";
 
 const workbookPath = "xl/workbook.xml";
 const firstSheetPath = "xl/worksheets/sheet1.xml";
@@ -221,7 +227,7 @@ function editRichString(item: OfficeNode, next: string): string {
 function editSharedStrings(
   file: OfficePackage,
   cells: readonly SharedCell[],
-  firstEdits: OfficeEdit[],
+  sheetEdits: OfficeEdit[],
 ): void {
   if (!cells.length) return;
   const path = file.singleTarget(workbookPath, "sharedStrings");
@@ -321,7 +327,7 @@ function editSharedStrings(
         else additions.push(`<si>${replacement}</si>`);
       }
     }
-    if (destination !== index) firstEdits.push(editText(stored, String(destination)));
+    if (destination !== index) sheetEdits.push(editText(stored, String(destination)));
   }
   if (additions.length) {
     edits.push({ start: table.closeStart, end: table.closeStart, replacement: additions.join("") });
@@ -383,8 +389,27 @@ function requireUnmergedInputs(
   for (const key of changed) requireOffice(!merges.cells.has(key));
 }
 
-/** Legacy CSV addresses only the first sheet. Never interpret text as a formula. */
-export function reviseWorkbook(file: OfficePackage, previous: string, content: string): string {
+/** The tab position, workbook ID and relationship target are independent. */
+export function readWorkbookCellSheet(file: OfficePackage, cell: PreviewWorkbookCell) {
+  const workbook = file.main(workbookPath, "spreadsheetml.sheet.main", "workbook");
+  const sheet = officeChild(workbook, "sheets").children[cell.worksheet - 1];
+  requireOffice(
+    sheet?.name === "sheet" &&
+      officeAttribute(sheet, "name") === cell.worksheetName &&
+      Number(officeAttribute(sheet, "sheetId")) === cell.sheetId &&
+      (sheet.attributes.get("state") ?? "visible") === "visible",
+  );
+  const path = file.target(workbookPath, officeAttribute(sheet, "r:id"), "worksheet");
+  return decodeWorkbookWorksheet(file.entries, path);
+}
+
+/** Legacy CSV addresses only sheet1.xml. A local selection scopes the CSV to one input. */
+export function reviseWorkbook(
+  file: OfficePackage,
+  previous: string,
+  content: string,
+  selection?: PreviewWorkbookCell,
+): string {
   const workbook = file.main(workbookPath, "spreadsheetml.sheet.main", "workbook");
   requireOffice(workbook.attributes.get("xmlns") === sheetNs);
   requireOfficeParents(workbook, { sheets: "workbook", sheet: "sheets", calcPr: "workbook" });
@@ -409,31 +434,47 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
     }
   }
   const inspecting = previous === content;
+  const selectedKey = selection && `${selection.row - 1}:${selection.column - 1}`;
+  if (selection && selectedKey) {
+    requireOffice(before[selection.row - 1]?.[selection.column - 1]);
+    requireOffice(inspecting || (changed.size === 1 && changed.has(selectedKey)));
+  }
   const ids = new Set<number>();
   const paths = new Set<string>();
   const shared: SharedCell[] = [];
-  const firstEdits: OfficeEdit[] = [];
+  const sheetEdits: OfficeEdit[] = [];
+  let selectedPath: string | undefined;
   let formulas = false;
   for (const [index, sheet] of sheets.entries()) {
-    const id = Number(officeAttribute(sheet, "sheetId"));
+    const rawId = officeAttribute(sheet, "sheetId");
+    const id = Number(rawId);
     const name = officeAttribute(sheet, "name").toLowerCase();
     requireOffice(!names.has(name));
     names.add(name);
     const path = file.target(workbookPath, officeAttribute(sheet, "r:id"), "worksheet");
     requireOffice(
-      sheet.name === "sheet" && id > 0 && Number.isInteger(id) && !ids.has(id) && !paths.has(path),
+      sheet.name === "sheet" &&
+        /^\d+$/.test(rawId) &&
+        id > 0 &&
+        id <= 0xffffffff &&
+        !ids.has(id) &&
+        !paths.has(path),
     );
-    requireOffice(
-      index > 0 ||
-        (path === firstSheetPath && (sheet.attributes.get("state") ?? "visible") === "visible"),
-    );
+    const selected = index + 1 === (selection?.worksheet ?? 1);
+    if (selected) {
+      requireOffice(
+        (selection || path === firstSheetPath) &&
+          (sheet.attributes.get("state") ?? "visible") === "visible",
+      );
+      selectedPath = path;
+    }
     ids.add(id);
     paths.add(path);
     const root = file.part(path, "spreadsheetml.worksheet", "worksheet");
     requireOffice(
       root.attributes.get("xmlns") === sheetNs &&
         !root.children.some(
-          (node) => node.name === "sheetProtection" || (index === 0 && node.name === "tableParts"),
+          (node) => node.name === "sheetProtection" || (selected && node.name === "tableParts"),
         ),
     );
     // A nested formula may have a direct cached value. Refuse it even on
@@ -450,8 +491,9 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
       mergeCells: "worksheet",
       mergeCell: "mergeCells",
     });
-    if (index === 0) requireUnmergedInputs(root, before, changed);
-    const edits: OfficeEdit[] = index === 0 ? firstEdits : [];
+    if (selected)
+      requireUnmergedInputs(root, before, selectedKey ? new Set([selectedKey]) : changed);
+    const edits: OfficeEdit[] = selected ? sheetEdits : [];
     let lastRow = 0;
     for (const row of officeChild(root, "sheetData").children) {
       const y = Number(officeAttribute(row, "r"));
@@ -490,29 +532,33 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
           if (type !== "n") edits.push(editOfficeAttribute(cell, "t", null));
           if (cached[0])
             edits.push({ start: cached[0].start, end: cached[0].end, replacement: "" });
-          if (index === 0) {
+          if (selected) {
             const values = after[y - 1];
-            requireOffice(values && ref.col < values.length && !changed.has(key));
+            requireOffice(
+              values && ref.col < values.length && !changed.has(key) && key !== selectedKey,
+            );
             values[ref.col] = "";
           }
           continue;
         }
-        const replacement =
-          index === 0 && changed.delete(key) ? after[y - 1]?.[ref.col] : undefined;
-        if (replacement !== undefined)
+        const replacement = selected && changed.delete(key) ? after[y - 1]?.[ref.col] : undefined;
+        if (replacement !== undefined || (selected && key === selectedKey))
           requireOffice(
-            cell.children.length === 1 && !cell.attributes.has("cm") && !cell.attributes.has("vm"),
+            ["s", "inlineStr", "n", "b"].includes(cell.attributes.get("t") ?? "n") &&
+              cell.children.length === 1 &&
+              !cell.attributes.has("cm") &&
+              !cell.attributes.has("vm"),
           );
         if (cell.attributes.get("t") === "s") shared.push({ cell, replacement });
         else if (replacement !== undefined) editInput(cell, replacement, edits);
       }
     }
-    if (index > 0) file.edit(path, edits);
+    if (!selected) file.edit(path, edits);
   }
   // A CSV value for a sparse hole has no existing cell to own its format or type.
-  requireOffice(!changed.size);
-  editSharedStrings(file, shared, firstEdits);
-  file.edit(firstSheetPath, firstEdits);
+  requireOffice(!changed.size && selectedPath);
+  editSharedStrings(file, shared, sheetEdits);
+  file.edit(selectedPath, sheetEdits);
   if (formulas) file.edit(workbookPath, [recalculate(workbook)]);
   return inspecting ? previous : csv(after);
 }

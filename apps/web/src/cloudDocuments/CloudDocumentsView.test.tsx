@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { CloudDocumentEntry } from "@octant/contracts/cloud-documents";
 import { describe, expect, it, vi } from "vitest";
 import { writeHideAccountIdentities } from "../privacy/hideAccountIdentities";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 import DocumentModule from "../dockModules/DocumentModule";
 import type { CloudDocuments } from "./cloudDocuments";
 
@@ -91,10 +92,134 @@ function setup(items: ReadonlyArray<CloudDocumentEntry> = [file]) {
     await screen.findByDisplayValue("Draft");
     return view;
   }
-  return { user, client, documents, dock, open };
+  async function copy(name: string) {
+    await user.click(await screen.findByRole("button", { name: /^Save a copy/ }));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), name);
+    await user.click(button("Create copy"));
+  }
+  return { user, client, documents, dock, open, copy };
 }
 
 describe("cloud documents in the Document tool", () => {
+  it.each(["SharePoint · b!selected-drive", "b!" + "a".repeat(241)])(
+    "hides the SharePoint library identifier while browsing a masked account (%#)",
+    async (label) => {
+      const { user, client, dock, documents } = setup();
+      const roots = documents.roots.map((root) =>
+        root.opaqueRef === "work" ? { ...root, label } : root,
+      );
+      const view = (enabled: boolean) => (
+        <FileDisplayMaskContext value={{ enabled }}>
+          {dock({ ...documents, roots })}
+        </FileDisplayMaskContext>
+      );
+      const mounted = render(view(true));
+      expect(mounted.container.innerHTML).not.toContain("b!");
+      await user.click(button(/^SharePoint · Account 2/));
+      const item = await screen.findByRole("button", { name: file.title });
+      expect(screen.getByRole("heading", { name: "SharePoint" })).toBeVisible();
+      expect(mounted.container.innerHTML).not.toMatch(/b!|Lea/);
+      await user.click(item);
+      await screen.findByDisplayValue("Draft");
+      expect(mounted.container.innerHTML).not.toMatch(/b!|Lea/);
+      mounted.rerender(view(false));
+      expect(mounted.container).toHaveTextContent(label);
+      expect(client.browse.mock.calls[0]?.[0].opaqueRef).toBe("work");
+      expect(client.open).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("projects range metadata, accessible cells, the formula bar and draft without changing the opened selection", async () => {
+    const title = "Forecast for owner@example.test";
+    const { user, client, dock, documents } = setup([{ ...file, title }]);
+    const content = {
+      kind: "formula",
+      anchor: "'Budget Ada   Smith'!C8:D8",
+      text: "Rent\tUSD 409",
+    };
+    client.open.mockResolvedValue({ ...opened, content, copyFormat: "sheets" });
+    const view = (enabled: boolean) => (
+      <FileDisplayMaskContext value={{ enabled, identities: ["Ada Smith"] }}>
+        {dock(documents)}
+      </FileDisplayMaskContext>
+    );
+    const mounted = render(view(true));
+    expect(mounted.container.innerHTML).not.toContain("Lea");
+    await user.click(button(/Drive · Account 1/));
+    await user.click(await screen.findByRole("button", { name: "Forecast for ••••" }));
+    const cell = await screen.findByRole("gridcell", { name: "D8 ••••" });
+    await user.click(cell);
+    expect(screen.getByRole("grid", { name: "'Budget ••••'!C8:D8" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Cell D8 contents" })).toHaveTextContent("••••");
+    expect(screen.getByRole("textbox", { name: "Cell or range" })).toHaveValue(
+      "'Budget ••••'!C8:D8",
+    );
+    expect(mounted.container.innerHTML).not.toMatch(/owner@|Lea|Ada|USD 409/);
+    mounted.rerender(view(false));
+    expect(cell).toHaveFocus();
+    expect(cell).toHaveAccessibleName("D8 USD 409");
+    await user.click(screen.getByText("Edit as text"));
+    const draft = screen.getByRole("textbox", { name: /Formula/ });
+    const text = "Rent\tUSD 410";
+    fireEvent.change(draft, { target: { value: text } });
+    mounted.rerender(view(true));
+    expect(draft).toHaveAttribute("readonly");
+    expect(draft).toHaveValue("Rent\t••••");
+    expect(button("Save")).toBeDisabled();
+    expect(mounted.container.innerHTML).not.toMatch(/owner@|Lea|Ada|USD 4/);
+    expect(client.save).not.toHaveBeenCalled();
+    mounted.rerender(view(false));
+    expect(draft).toHaveValue(text);
+    expect(client.open).toHaveBeenCalledExactlyOnceWith(
+      { opaqueRef: file.opaqueRef },
+      expect.any(AbortSignal),
+    );
+    await user.click(button("Save"));
+    expect(client.save.mock.calls[0]?.[0]).toMatchObject({ revision, edit: { ...content, text } });
+  });
+
+  it("keeps a conflicting proposal distinct from an incomplete range and restores the copy form", async () => {
+    const { user, client, dock, documents } = setup();
+    const content = {
+      kind: "formula",
+      anchor: "'disk.internal'!A1:B2",
+      text: "Current\t192.0.2.1",
+    };
+    const edit = { ...content, text: "Proposed\t192.0.2.2" };
+    client.open.mockResolvedValue({
+      ...opened,
+      content,
+      copyFormat: "sheets",
+      draft: { outcome: "conflict", operationId: "proposal", edit, revision },
+    });
+    const view = (enabled: boolean) => (
+      <FileDisplayMaskContext value={{ enabled }}>{dock(documents, "code")}</FileDisplayMaskContext>
+    );
+    const mounted = render(view(false));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: file.title }));
+    await user.click(await screen.findByRole("button", { name: /^Save a copy/ }));
+    const name = { name: "Name" };
+    fireEvent.change(screen.getByRole("textbox", name), { target: { value: "My copy" } });
+    mounted.rerender(view(true));
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(screen.getByRole("region", { name: "Available range text" }).textContent).toBe(
+      "Current\t••••",
+    );
+    expect(screen.getByRole("textbox", { name: /Formula/ })).toHaveValue("Proposed\t••••");
+    expect(mounted.container.innerHTML).not.toMatch(/disk\.internal|192\.0\.2|Lea|My copy/);
+    mounted.rerender(view(false));
+    expect(screen.getByRole("textbox", name)).toHaveValue("My copy");
+    expect(screen.getByRole("textbox", { name: /Formula/ })).toHaveValue(edit.text);
+    expect(screen.getByRole("region", { name: "Available range text" }).textContent).toBe(
+      content.text,
+    );
+    expect(client.open).toHaveBeenCalledOnce();
+    expect(client.saveCopy).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["paragraph", "Paragraph number", "1", "72", "Page layout and formatting aren't shown."],
     ["shape", "Shape ID", "title", "overview", "Slide layout and formatting aren't shown."],
@@ -566,6 +691,400 @@ describe("cloud documents in the Document tool", () => {
       opaqueRef: file.opaqueRef,
       operationId: client.save.mock.calls[0]?.[0].operationId,
     });
+  });
+
+  it.each([
+    ["work", true],
+    ["code", false],
+  ] as const)(
+    "recovers a OneDrive copy in %s without resending it (source changed: %s)",
+    async (mode, sourceChanged) => {
+      const { user, client, documents, dock, copy } = setup();
+      const original = { kind: "bytes", base64: btoa("Original") };
+      const current = sourceChanged ? { kind: "bytes", base64: btoa("Updated") } : original;
+      const officeFile = { ...opened, canSave: false, content: original, copyFormat: "docx" };
+      client.open.mockResolvedValueOnce(officeFile).mockImplementation(async () => ({
+        ...officeFile,
+        revision: next,
+        content: current,
+        draft: {
+          operationId: client.saveCopy.mock.calls[0]?.[0].operationId,
+          edit: original,
+          revision,
+          outcome: "conflict",
+          sourceChanged,
+        },
+      }));
+      client.saveCopy.mockResolvedValueOnce({
+        outcome: sourceChanged ? "conflict" : "unconfirmed",
+      });
+      client.reconcile.mockResolvedValueOnce({ outcome: "conflict" });
+      const view = (enabled: boolean) => (
+        <FileDisplayMaskContext value={{ enabled, identities: ["Original", "Updated"] }}>
+          {dock(documents, mode)}
+        </FileDisplayMaskContext>
+      );
+      const mounted = render(view(false));
+      await user.click(button(/OneDrive/));
+      await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+      await copy("Forecast.docx");
+      if (sourceChanged) {
+        expect(await screen.findByText(/The original changed/)).toBeVisible();
+        expect(screen.getByText("Original")).toBeVisible();
+        expect(screen.getByText("Updated")).toBeVisible();
+        expect(screen.queryByRole("button", { name: /^Save a copy/ })).toBeNull();
+        mounted.rerender(view(true));
+        expect(mounted.container.innerHTML).not.toMatch(/Original|Updated/);
+        expect(button("Use current version")).toBeDisabled();
+        mounted.rerender(view(false));
+        await user.click(button("Use current version"));
+        expect(screen.queryByText("Original")).toBeNull();
+      } else {
+        await user.click(await screen.findByRole("button", { name: "Check result" }));
+        expect(await screen.findByText(/different name or destination/)).toBeVisible();
+        expect(screen.queryByText(/original changed/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Use current version" })).toBeNull();
+      }
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      expect(client.saveCopy).toHaveBeenCalledTimes(1);
+      await copy("New.docx");
+      expect(await screen.findByText("Copy saved")).toBeVisible();
+      expect(client.saveCopy).toHaveBeenCalledTimes(2);
+      const second = client.saveCopy.mock.calls[1]?.[0];
+      expect(second.operationId).not.toBe(client.saveCopy.mock.calls[0]?.[0].operationId);
+      expect(second).toMatchObject({
+        revision: sourceChanged ? next : revision,
+        edit: current,
+        destinationRef: "folder-1",
+        name: "New.docx",
+      });
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["work", "new"],
+    ["code", "reopened"],
+  ] as const)(
+    "drops a %s reader's %s OneDrive proposal when the host hides it",
+    async (mode, state) => {
+      const { user, client, documents, dock, copy } = setup();
+      const edit = { kind: "bytes", base64: btoa("Earlier private bytes") };
+      const current = {
+        outcome: "opened",
+        revision: next,
+        canSave: false,
+        canCopy: false,
+        content: { kind: "bytes", base64: btoa("Current source") },
+      };
+      client.open
+        .mockResolvedValueOnce(
+          state === "new"
+            ? { ...current, revision, canCopy: true, copyFormat: "docx", content: edit }
+            : {
+                ...current,
+                pendingOperationId: next,
+                draft: { operationId: next, outcome: "unconfirmed", edit, revision },
+              },
+        )
+        .mockResolvedValueOnce(current);
+      client.saveCopy.mockResolvedValueOnce({ outcome: "unconfirmed" });
+      client.reconcile.mockResolvedValueOnce({ outcome: "refused" });
+      render(dock(documents, mode));
+      await user.click(button(/^OneDrive/));
+      await user.click(await screen.findByRole("button", { name: file.title }));
+      if (state === "new") await copy("Report.docx");
+      expect(await screen.findByText("Earlier private bytes")).toBeVisible();
+      await user.click(await screen.findByRole("button", { name: "Check result" }));
+      expect(await screen.findByText("Current source")).toBeVisible();
+      expect(screen.queryByText("Earlier private bytes")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+      expect(screen.queryByText(/unconfirmed|copy saved|couldn't save/i)).toBeNull();
+      expect(client.reconcile).toHaveBeenCalledOnce();
+      expect(client.saveCopy).toHaveBeenCalledTimes(state === "new" ? 1 : 0);
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it("retries a failed open with the current Office destinations", async () => {
+    const { user, client, documents, dock } = setup();
+    const other = {
+      opaqueRef: "other",
+      label: "Reports",
+      account: "Sam",
+      formats: ["docx"] as const,
+    };
+    client.open.mockResolvedValueOnce({ outcome: "refused" }).mockResolvedValueOnce({
+      outcome: "opened",
+      revision,
+      content: { kind: "bytes", base64: btoa("Current source") },
+      canSave: false,
+      canCopy: false,
+      pendingOperationId: next,
+    });
+    const view = render(dock({ ...documents, destinations: [...documents.destinations, other] }));
+    await user.click(button(/^OneDrive/));
+    await user.click(await screen.findByRole("button", { name: file.title }));
+    expect(await screen.findByText("Couldn't open this item")).toBeVisible();
+    view.rerender(dock(documents));
+    expect(client.open).toHaveBeenCalledOnce();
+    await user.click(button("Try again"));
+    expect(await screen.findByRole("button", { name: "Check result" })).toBeEnabled();
+    expect(client.open).toHaveBeenCalledTimes(2);
+    expect(client.saveCopy).not.toHaveBeenCalled();
+  });
+
+  it.each(["shown", "opening", "saving"] as const)(
+    "withdraws a pending OneDrive copy when a destination retires while %s",
+    async (phase) => {
+      const { user, client, documents, dock, copy } = setup();
+      const edit = { kind: "bytes", base64: btoa("Private proposal") };
+      const current = {
+        outcome: "opened",
+        revision,
+        content: { kind: "bytes", base64: btoa("Current source") },
+        canSave: false,
+        canCopy: false,
+      };
+      const pending = {
+        ...current,
+        pendingOperationId: next,
+        draft: { operationId: next, outcome: "unconfirmed", edit, revision },
+      };
+      const opening = Promise.withResolvers<typeof pending>();
+      const saving = Promise.withResolvers<{ outcome: "unconfirmed" }>();
+      client.open.mockResolvedValue(current);
+      if (phase === "opening") client.open.mockReturnValueOnce(opening.promise);
+      else if (phase === "saving")
+        client.open.mockResolvedValueOnce({
+          ...current,
+          canCopy: true,
+          copyFormat: "docx",
+          content: edit,
+        });
+      else client.open.mockResolvedValueOnce(pending);
+      client.saveCopy.mockReturnValueOnce(saving.promise);
+      const view = render(dock(documents));
+      await user.click(button(/^OneDrive/));
+      await user.click(await screen.findByRole("button", { name: file.title }));
+      if (phase === "saving") await copy("Report.docx");
+      if (phase === "shown") {
+        expect(await screen.findByText("Private proposal")).toBeVisible();
+        expect(button("Check result")).toBeEnabled();
+      }
+      // The source and pane survive a refresh from another window. Display
+      // labels can be identical even though the destination grant changed.
+      const destinations = documents.destinations.map((d) => ({ ...d, opaqueRef: "replacement" }));
+      view.rerender(dock({ ...documents, destinations }));
+      if (phase === "saving") expect(client.saveCopy.mock.calls[0]?.[1].aborted).toBe(true);
+      await act(async () => {
+        opening.resolve(pending);
+        saving.resolve({ outcome: "unconfirmed" });
+      });
+      expect(screen.queryByText("Private proposal")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+      expect(client.open).toHaveBeenCalledOnce();
+      await user.click(button("Try again"));
+      expect(await screen.findByText("Current source")).toBeVisible();
+      expect(client.open).toHaveBeenCalledTimes(2);
+      expect(client.reconcile).not.toHaveBeenCalled();
+      expect(client.saveCopy).toHaveBeenCalledTimes(phase === "saving" ? 1 : 0);
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["new", "reopened", "journal", "changed format"] as const)(
+    "checks a %s OneDrive copy again without showing old bytes or allowing a duplicate",
+    async (state) => {
+      const { user, client, documents, dock, copy } = setup();
+      const earlier = { kind: "bytes", base64: btoa("Earlier private bytes") };
+      const current = {
+        outcome: "opened",
+        revision,
+        canSave: false,
+        canCopy: true,
+        copyFormat: "docx",
+        content: { kind: "bytes", base64: btoa("Current source") },
+      };
+      client.open
+        .mockResolvedValueOnce(
+          state === "new"
+            ? { ...current, content: earlier }
+            : {
+                ...current,
+                canCopy: false,
+                pendingOperationId: next,
+                ...(state === "reopened" && {
+                  draft: { operationId: next, outcome: "unconfirmed", edit: earlier, revision },
+                }),
+              },
+        )
+        .mockResolvedValueOnce(
+          state === "changed format"
+            ? {
+                outcome: "opened",
+                revision,
+                canCopy: false,
+                canSave: false,
+                content: current.content,
+                pendingOperationId: next,
+              }
+            : current,
+        )
+        .mockResolvedValue(current);
+      client.saveCopy.mockResolvedValueOnce({ outcome: "unconfirmed" });
+      client.reconcile
+        .mockResolvedValueOnce({ outcome: "refused" })
+        .mockResolvedValueOnce({ outcome: "confirmed", operation: "copy" });
+      render(dock(documents, "code"));
+      await user.click(button(/^OneDrive/));
+      await user.click(await screen.findByRole("button", { name: file.title }));
+      if (state === "new") await copy("Report.docx");
+      await user.click(await screen.findByRole("button", { name: "Check result" }));
+      expect(await screen.findByText("Current source")).toBeVisible();
+      expect(screen.queryByText("Earlier private bytes")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
+      await user.click(button("Check result"));
+      // The notice also appears while the reader reloads. Verify it on
+      // the reopened file, after the pending action has gone away.
+      await waitFor(() => {
+        expect(screen.getByText("Current source")).toBeVisible();
+        expect(screen.getByText("Copy saved")).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+      });
+      const id = state === "new" ? client.saveCopy.mock.calls[0]?.[0].operationId : next;
+      expect(client.open.mock.calls[1]?.[0]).toEqual({
+        opaqueRef: file.opaqueRef,
+        checkCopyId: id,
+      });
+      expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual([id, id]);
+      expect(client.saveCopy).toHaveBeenCalledTimes(state === "new" ? 1 : 0);
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["new", "confirmed"],
+    ["new", "write-refused"],
+    ["reopened", "confirmed"],
+    ["reopened", "write-refused"],
+  ] as const)(
+    "keeps a %s Sheet copy and its edit pending across a refused check until %s",
+    async (state, outcome) => {
+      const { user, client, documents, dock, copy } = setup();
+      const sheet = {
+        ...opened,
+        content: { kind: "formula", anchor: "Budget!A1", text: "Draft" },
+        canSave: false,
+        copyFormat: "sheets",
+        copyDestinationRef: "folder-1",
+      };
+      const operationId = "50000000-0000-4000-8000-000000000005";
+      const pending = {
+        ...sheet,
+        canCopy: false,
+        pendingOperationId: operationId,
+        draft: {
+          operationId,
+          revision,
+          edit: { ...sheet.content, text: "=B1+B2" },
+          outcome: "unconfirmed",
+        },
+      };
+      client.open.mockResolvedValueOnce(state === "new" ? sheet : pending).mockResolvedValue({
+        ...sheet,
+        revision: next,
+        content: { ...sheet.content, text: "Changed elsewhere" },
+      });
+      if (state === "new") client.saveCopy.mockRejectedValueOnce(new Error("Request lost"));
+      client.saveCopy.mockResolvedValueOnce({ outcome: "conflict" });
+      client.reconcile
+        .mockResolvedValueOnce({ outcome: "refused" })
+        .mockResolvedValueOnce({ outcome, operation: "copy" });
+      const other = {
+        opaqueRef: "other",
+        label: "OneDrive",
+        account: "Other",
+        formats: ["docx"],
+      } as const;
+      const view = render(
+        dock({ ...documents, destinations: [...documents.destinations, other] }, "code"),
+      );
+      await user.click(button(/^Drive/));
+      await user.click(await screen.findByRole("button", { name: file.title }));
+      if (state === "new")
+        fireEvent.change(await screen.findByDisplayValue("Draft"), { target: { value: "=B1+B2" } });
+      expect(await screen.findByDisplayValue("=B1+B2")).toBeVisible();
+      view.rerender(dock(documents, "code"));
+      expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
+      expect(client.open).toHaveBeenCalledOnce();
+      if (state === "new") await copy("Budget");
+      const writes = state === "new" ? 1 : 0;
+      const original =
+        state === "new" ? client.saveCopy.mock.calls[0]?.[0].operationId : operationId;
+      await user.click(await screen.findByRole("button", { name: "Check result" }));
+      expect(await screen.findByDisplayValue("=B1+B2")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      expect(client.open).toHaveBeenCalledTimes(2);
+      expect(client.reconcile).toHaveBeenCalledOnce();
+      expect(client.saveCopy).toHaveBeenCalledTimes(writes);
+      expect(client.save).not.toHaveBeenCalled();
+
+      await user.click(button("Check result"));
+      expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual([
+        original,
+        original,
+      ]);
+      if (outcome === "confirmed") {
+        expect(await screen.findByDisplayValue("Changed elsewhere")).toBeVisible();
+        expect(screen.getByText("Copy saved")).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+        expect(client.saveCopy).toHaveBeenCalledTimes(writes);
+        expect(client.save).not.toHaveBeenCalled();
+        return;
+      }
+
+      // Even a proven refusal cannot accept a newer source on the person's behalf.
+      expect(await screen.findByText("Unsaved changes")).toBeVisible();
+      expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      await copy("Budget retry");
+      expect(await screen.findByText("Changed elsewhere")).toBeVisible();
+      expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
+      expect(client.saveCopy).toHaveBeenCalledTimes(writes + 1);
+      const retry = client.saveCopy.mock.calls[writes]?.[0];
+      expect(retry).toMatchObject({
+        revision,
+        edit: { ...sheet.content, text: "=B1+B2" },
+      });
+      expect(retry.operationId).not.toBe(original);
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports a recovered file copy conflict without guessing the cause after a restart", async () => {
+    const { user, client, documents, dock } = setup();
+    const read = {
+      ...opened,
+      canSave: false,
+      copyFormat: "docx",
+      content: { kind: "bytes", base64: btoa("Current file") },
+    };
+    client.open
+      .mockResolvedValueOnce({ ...read, canCopy: false, pendingOperationId: next })
+      .mockResolvedValueOnce(read);
+    client.reconcile.mockResolvedValueOnce({ outcome: "conflict" });
+    render(dock(documents));
+    await user.click(button(/^OneDrive/));
+    await user.click(await screen.findByRole("button", { name: file.title }));
+    await user.click(await screen.findByRole("button", { name: "Check result" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The earlier copy wasn't created. Check the original file and the destination name.",
+    );
+    expect(screen.queryByText(/original changed/)).toBeNull();
+    expect(button("Save a copy…")).toBeEnabled();
+    expect(client.saveCopy).not.toHaveBeenCalled();
   });
 
   it("renders mail as inert text, never follows references and only offers copies of attachments", async () => {

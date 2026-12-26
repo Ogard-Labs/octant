@@ -51,7 +51,7 @@ Unknown `@` text stays ordinary text. The same picker offers
 [models, provider profiles and linked computers](thread-view.md#choosing-a-subagent-model-in-a-prompt)
 for helpers alongside the available files. On desktop and web it also lists
 the effective snapshot's available skills,
-effective plugin MCP servers, and connectors the person added (a disabled or
+effective MCP servers and connectors the person added (a disabled or
 untrusted item is absent), then the thread's provider's own skills and plugins
 its runtime listed on the observation (`mentions`; Codex's account skills and
 installed plugins) and, for a local Work or Code thread whose launch loads
@@ -471,8 +471,7 @@ worker thread under the rules in
     provider of that id is set up on this host, or the provider's listed
     models leave the model out. A provider that is only not ready keeps its
     pair and fails at start with its own message, and so does one set up but
-    not probed yet, which lists no models: an outside endpoint is probed only
-    on a check or a turn (maintainer decision, 2026-12-08). An
+    not probed yet, which lists no models. An
     `outputSchema` needs a first `message`, which is what asks the thread for
     its result; without one the launch is refused.
   - **Bound.** One `launch` takes 1 to 20 threads. The bound keeps one call's

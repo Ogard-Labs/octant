@@ -159,8 +159,8 @@ describe("WorkTurnLiveStore", () => {
   });
 
   it("requires a snapshot instead of overfilling a subscriber with retained replay", async () => {
-    const store = new WorkTurnLiveStore();
-    for (let index = 0; index < 33; index += 1) {
+    const store = new WorkTurnLiveStore({ maxFramesPerThread: 300 });
+    for (let index = 0; index < 257; index += 1) {
       store.appendResponse(threadId, requestId, String(index));
     }
 
@@ -171,9 +171,31 @@ describe("WorkTurnLiveStore", () => {
     });
 
     await expect(stream.next()).resolves.toMatchObject({
-      value: { kind: "snapshot-required", sequence: 33, threadId },
+      value: { kind: "snapshot-required", sequence: 257, threadId },
     });
     await expect(stream.next()).resolves.toMatchObject({ done: true });
+  });
+
+  it("goes on for a reader a slow round trip behind a reply written quickly", async () => {
+    const store = new WorkTurnLiveStore();
+    store.appendResponse(threadId, requestId, "read with the transcript");
+    const cursor = store.head(threadId);
+    for (let index = 0; index < 200; index += 1) {
+      store.appendResponse(threadId, requestId, String(index));
+    }
+
+    const stream = store.subscribe({
+      threadId,
+      afterSequence: cursor,
+      signal: new AbortController().signal,
+    });
+
+    for (let index = 0; index < 200; index += 1) {
+      await expect(stream.next()).resolves.toMatchObject({
+        value: { kind: "response-delta", sequence: cursor + index + 1, text: String(index) },
+      });
+    }
+    await stream.return(undefined);
   });
 
   it("requires a fresh snapshot when a cursor belongs to an older host process", async () => {

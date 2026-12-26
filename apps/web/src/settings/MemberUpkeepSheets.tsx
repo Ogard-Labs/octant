@@ -18,12 +18,14 @@ import {
   type ShieldServer,
 } from "@octant/contracts/shield-servers";
 import { useEffect, useId, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { MemberBuildDownloadStatus } from "./MemberBuildDownloadStatus";
+import { MaskedMemberPlan } from "./MemberInstallSheet";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 
@@ -74,6 +76,7 @@ type Sheet<Plan, Progress> =
 
 interface MemberSheetProps {
   readonly server: ShieldServer;
+  readonly maskedServerLabel?: string | undefined;
   readonly client: Pick<ShieldServersClient, "memberInstall">;
   readonly onClose: () => void;
 }
@@ -115,7 +118,7 @@ function useMemberSheet<Plan, Progress extends { readonly state: string }>(input
       request.abort();
     };
     // The prepare command is read by its contents; a new object each render is the same read.
-  }, [attempt, client, prepareKey]);
+  }, [attempt, client.memberInstall, prepareKey]);
 
   const running = state.kind === "progress" && state.progress.state === "running";
   useEffect(() => {
@@ -154,7 +157,7 @@ function useMemberSheet<Plan, Progress extends { readonly state: string }>(input
     };
     // `read` and `pick` are rebuilt each render and say the same thing; the
     // operation's id, read once when it starts running, drives the poll.
-  }, [client, running]);
+  }, [client.memberInstall, running]);
 
   const readAgain = () => setAttempt((count) => count + 1);
   return [state, setState, readAgain] as const;
@@ -168,6 +171,7 @@ function StepList<Step extends string>(props: {
     readonly message?: string | undefined;
   }>;
 }) {
+  const display = useSettingsDisplay();
   return (
     <ol aria-label="Steps" className="member-install__steps">
       {props.steps.map((step) => (
@@ -176,7 +180,7 @@ function StepList<Step extends string>(props: {
           {step.state === undefined ? null : (
             <span className="member-install__step-state">{STATE_LABELS[step.state]}</span>
           )}
-          {step.message === undefined ? null : (
+          {step.message === undefined || display.enabled ? null : (
             <span className="member-install__step-message">{step.message}</span>
           )}
         </li>
@@ -186,9 +190,12 @@ function StepList<Step extends string>(props: {
 }
 
 function Refusal(props: { readonly message: string; readonly onClose: () => void }) {
+  const display = useSettingsDisplay();
   return (
     <>
-      <OctantAlert tone="danger">{props.message}</OctantAlert>
+      <OctantAlert tone="danger">
+        {display.enabled ? "Octant could not complete the server request." : props.message}
+      </OctantAlert>
       <OctantDialogFooter>
         <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
@@ -222,6 +229,9 @@ function minutesText(minutes: number): string {
  */
 export function MemberUpdateSheet(props: MemberSheetProps) {
   const { server, client } = props;
+  const display = useSettingsDisplay();
+  const serverName = display.enabled ? (props.maskedServerLabel ?? "Server") : server.alias;
+  const title = `Update Octant on ${serverName}`;
   const titleId = useId();
   const [confirming, setConfirming] = useState(false);
   const [drainKind, setDrainKind] = useState<MemberUpdateDrainKind>("wait");
@@ -247,7 +257,10 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
   const labels =
     state.kind === "plan"
       ? updateStepLabels(state.plan.fromVersion, state.plan.toVersion)
-      : updateStepLabels(versions?.from ?? "the previous version", versions?.to ?? "it");
+      : updateStepLabels(
+          display.text(versions?.from ?? "the previous version"),
+          display.text(versions?.to ?? "it"),
+        );
 
   async function confirm(plan: MemberUpdatePlan) {
     setConfirming(true);
@@ -281,15 +294,15 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
   return (
     <OctantDialog
       className="member-install__dialog"
-      label={`Update Octant on ${server.alias}`}
+      label={title}
       labelledBy={titleId}
       onClose={props.onClose}
       open
     >
-      <OctantDialogHeader title={`Update Octant on ${server.alias}`} titleId={titleId} />
+      <OctantDialogHeader title={title} titleId={titleId} />
       {state.kind === "reading" ? (
         <p className="member-install__note" role="status">
-          Reading {server.alias} over SSH…
+          Reading {serverName} over SSH…
         </p>
       ) : null}
       {state.kind === "download" ? (
@@ -310,7 +323,10 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
       {state.kind === "refused" ? (
         <Refusal message={state.message} onClose={props.onClose} />
       ) : null}
-      {state.kind === "plan" ? (
+      {state.kind === "plan" && display.enabled ? (
+        <MaskedMemberPlan onClose={props.onClose} />
+      ) : null}
+      {state.kind === "plan" && !display.enabled ? (
         <>
           <dl aria-label="What the update will do" className="member-install__facts">
             <dt>Server</dt>
@@ -405,11 +421,11 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
           <div aria-live="polite">
             {state.progress.state === "updated" ? (
               <p className="member-install__note">
-                {server.alias} runs Octant {versions?.to}.
+                {serverName} runs Octant {display.text(versions?.to ?? "")}.
               </p>
             ) : state.progress.state === "rolled-back" ? (
               <p className="member-install__note">
-                {server.alias} was rolled back to {versions?.from}, because{" "}
+                {serverName} was rolled back to {display.text(versions?.from ?? "")}, because{" "}
                 {state.progress.rollbackReason === undefined
                   ? "the update did not apply"
                   : ROLLBACK_REASONS[state.progress.rollbackReason]}
@@ -445,6 +461,9 @@ function removalStepLabels(deleteData: boolean): Readonly<Record<MemberRemovalSt
  */
 export function MemberRemovalSheet(props: MemberSheetProps) {
   const { server, client } = props;
+  const display = useSettingsDisplay();
+  const serverName = display.enabled ? (props.maskedServerLabel ?? "Server") : server.alias;
+  const title = `Remove Octant from ${serverName}`;
   const titleId = useId();
   const deleteDataId = useId();
   const [confirming, setConfirming] = useState(false);
@@ -491,21 +510,24 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
   return (
     <OctantDialog
       className="member-install__dialog"
-      label={`Remove Octant from ${server.alias}`}
+      label={title}
       labelledBy={titleId}
       onClose={props.onClose}
       open
     >
-      <OctantDialogHeader title={`Remove Octant from ${server.alias}`} titleId={titleId} />
+      <OctantDialogHeader title={title} titleId={titleId} />
       {state.kind === "reading" ? (
         <p className="member-install__note" role="status">
-          Reading {server.alias} over SSH…
+          Reading {serverName} over SSH…
         </p>
       ) : null}
       {state.kind === "refused" ? (
         <Refusal message={state.message} onClose={props.onClose} />
       ) : null}
-      {state.kind === "plan" ? (
+      {state.kind === "plan" && display.enabled ? (
+        <MaskedMemberPlan onClose={props.onClose} />
+      ) : null}
+      {state.kind === "plan" && !display.enabled ? (
         <>
           <dl aria-label="What removing Octant will do" className="member-install__facts">
             <dt>Server</dt>
@@ -598,7 +620,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
           <div aria-live="polite">
             {state.progress.state === "removed" ? (
               <p className="member-install__note">
-                Octant is removed from {server.alias}
+                Octant is removed from {serverName}
                 {state.progress.deleteData ? ", with its data folder." : "; its data folder stays."}
               </p>
             ) : state.progress.state === "failed" ? (

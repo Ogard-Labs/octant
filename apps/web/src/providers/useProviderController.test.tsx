@@ -3382,6 +3382,40 @@ describe("useProviderController", () => {
     expect(calls).toEqual(["provider.remove", "credential.clear"]);
   });
 
+  it.each(["outside-harness-endpoint", "outside-image", "outside-video"] as const)(
+    "clears a retired %s key only after removing the provider",
+    async (kind) => {
+      const calls: string[] = [];
+      const api = client(snapshot([retiredProvider(kind)]));
+      vi.mocked(api.execute).mockImplementation(async () => {
+        calls.push("provider.remove");
+        return { kind: "provider-removed", instanceId: id, version: 2 as never };
+      });
+      const host = credentialHost(calls);
+      const { result } = renderHook(() => useProviderController({ client: api, hostBridge: host }));
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+
+      await act(async () => {
+        await expect(result.current.remove(id)).resolves.toBe(true);
+      });
+      expect(calls).toEqual(["provider.remove", "credential.clear"]);
+      expect(host.clearProviderCredential).toHaveBeenCalledWith(id);
+    },
+  );
+
+  it("keeps a retired provider when its key cannot be cleared from this window", async () => {
+    const api = client(snapshot([retiredProvider("outside-video")]));
+    const { result } = renderHook(() => useProviderController({ client: api, hostBridge: null }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    await act(async () => {
+      await expect(result.current.remove(id)).resolves.toBe(false);
+    });
+    expect(api.execute).not.toHaveBeenCalled();
+    expect(result.current.instances).toHaveLength(1);
+    expect(result.current.message).toMatch(/desktop app/i);
+  });
+
   it("defers cleanup when credential deletion fails after removal", async () => {
     const api = client(snapshot([httpProvider()]));
     vi.mocked(api.execute).mockResolvedValue({
@@ -3618,6 +3652,28 @@ function provider(patch: Partial<ProviderInstance> = {}): ProviderInstance {
     createdAt: "2026-07-14T10:00:00.000Z" as ProviderInstance["createdAt"],
     updatedAt: "2026-07-14T10:00:00.000Z" as ProviderInstance["updatedAt"],
     ...patch,
+  });
+}
+
+function retiredProvider(kind: "outside-harness-endpoint" | "outside-image" | "outside-video") {
+  return decodeProviderInstance({
+    ...provider(),
+    driverKind: kind,
+    configuration: {
+      kind,
+      driver: {
+        extensionId: "00000000-0000-4000-8000-000000000911",
+        packageId: "00000000-0000-4000-8000-000000000912",
+        componentId: "provider-driver",
+        version: "1.2.0",
+        digest: `sha256:${"a".repeat(64)}`,
+      },
+      baseUrl: "https://example.test/",
+      key: { header: "authorization", scheme: "Bearer" },
+      ...(kind === "outside-harness-endpoint"
+        ? { modelIds: ["local-model"] }
+        : { modelAllowlist: ["local-model"], defaultModel: "local-model" }),
+    },
   });
 }
 

@@ -30,21 +30,6 @@ import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ExtensionAddressingCatalog } from "@octant/plugin-host";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
-import type {
-  CodeToolContribution,
-  CodeToolHostPort,
-  CodeToolSet,
-} from "@octant/plugin-api/code-tools";
-import { contributedCodeToolName, createContributedCodeTool } from "@octant/plugin-host/code-tools";
-
-/** Host-created adapter input; this is never supplied by installed package code. */
-export type CodeToolHostFactory = (input: {
-  readonly windowId: WindowId;
-  readonly thread: CodeThread;
-  readonly contribution: CodeToolContribution;
-  readonly toolName: string;
-  readonly current: () => boolean;
-}) => CodeToolHostPort | undefined;
 
 /**
  * Why a thread in a Project on a server refuses a skill, a command connector,
@@ -126,7 +111,6 @@ export function createSelectedExtensionResolver(options: {
    * could never call them.
    */
   readonly carriesAppManagedTools?: (thread: WorkThread | CodeThread) => boolean;
-  readonly codeToolHost?: CodeToolHostFactory;
   readonly currentEffectiveState?: (
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
@@ -158,8 +142,7 @@ export function createSelectedExtensionResolver(options: {
   // A server thread's turn reaches only MCP servers the host calls over an
   // address: the call runs from this computer with its sign-in and approvals,
   // and only the tool's answer goes to the runtime on the server. A command
-  // server, a skill, or a Code tool would act on this computer's programs or
-  // files on behalf of work that happens on the server.
+  // server or a skill would act on local programs or files for a remote task.
   const reachedOverAddress = async (
     snapshot: ExtensionSnapshot,
     selection: ExtensionSelection,
@@ -198,8 +181,6 @@ export function createSelectedExtensionResolver(options: {
   };
   return async ({ mode, thread, selections, pinnedExtensionIds, onServer, windowId }) => {
     const unavailable = (message: string) => ({ kind: "unavailable" as const, message });
-    const codeSets: CodeToolSet[] = [];
-    let delivered = false;
     try {
       const providerFamily = options.providerFamily(thread);
       if (providerFamily === undefined)
@@ -323,48 +304,6 @@ export function createSelectedExtensionResolver(options: {
           : { currentSnapshot: options.currentSnapshot }),
       });
       const withCheck = stillEffective === undefined ? {} : { stillEffective };
-      const codeBindings = new Map<string, CodeToolSet>();
-      for (const selection of scopedSelections) {
-        if (selection.kind !== "plugin") continue;
-        const pkg = effectiveSnapshot.packages.find(
-          (candidate) => candidate.packageId === selection.packageId,
-        );
-        const component = pkg?.components.find(
-          (candidate) => candidate.component.id === selection.componentId,
-        );
-        const contribution = component?.component.codeTool;
-        if (pkg === undefined || component === undefined || contribution === undefined) continue;
-        if (mode !== "code" || !("executionPolicy" in thread))
-          return unavailable("Code tool contributions are unavailable outside Code.");
-        const scope = effectiveSnapshot.scope;
-        const epoch = effectiveSnapshot.catalogEpoch;
-        const current = () => {
-          const latest = options.currentEffectiveState?.({ scope });
-          const candidate = latest?.packages.find((value) => value.packageId === pkg.packageId);
-          const state = candidate?.components.find(
-            (value) => value.component.id === component.component.id,
-          );
-          return (
-            latest?.catalogEpoch === epoch &&
-            candidate?.digest === pkg.digest &&
-            candidate.version === pkg.version &&
-            candidate.extensionId === pkg.extensionId &&
-            state?.effectiveState.kind === "effective"
-          );
-        };
-        const name = contributedCodeToolName(String(pkg.packageId), contribution.id);
-        const port = options.codeToolHost?.({
-          windowId,
-          thread,
-          contribution,
-          toolName: name,
-          current,
-        });
-        if (port === undefined) return unavailable("The selected Code capability is unavailable.");
-        const set = createContributedCodeTool({ name, contribution, port });
-        codeSets.push(set);
-        codeBindings.set(`${pkg.packageId}/${component.component.id}`, set);
-      }
       const composed = await composeSelectedExtensionCapabilities({
         phase: "provider-handoff",
         selections: scopedSelections,
@@ -372,21 +311,8 @@ export function createSelectedExtensionResolver(options: {
         authoritativeCatalogEpoch: effectiveSnapshot.catalogEpoch,
         capabilityCatalog: catalogs.capabilities,
         capabilityRequest: catalogs.request,
-        loadMaterial: (entry) => {
-          const key =
-            entry.source.kind === "plugin-package"
-              ? `${entry.source.packageId}/${entry.source.componentId}`
-              : undefined;
-          const code = key === undefined ? undefined : codeBindings.get(key);
-          if (code !== undefined) {
-            if (code.definitions.length === 0)
-              return Promise.reject(
-                new Error("The selected Code capability has no admitted operation."),
-              );
-            return Promise.resolve({ tools: code.definitions });
-          }
-          return options.materialLoader.load({ entry, effectiveSnapshot, snapshot });
-        },
+        loadMaterial: (entry) =>
+          options.materialLoader.load({ entry, effectiveSnapshot, snapshot }),
       });
       if (composed.status === "blocked")
         return unavailable(`Selected extension is unavailable (${composed.reasons.join(", ")}).`);
@@ -401,10 +327,6 @@ export function createSelectedExtensionResolver(options: {
           "This provider cannot carry the selected extension's tools. Choose a model that supports Octant's tools, or remove the selection.",
         );
       }
-      const codeNames = new Set(
-        codeSets.flatMap((set) => set.definitions.map((definition) => definition.name)),
-      );
-      const mcpDefinitions = composed.tools.filter((definition) => !codeNames.has(definition.name));
       // Each thread carries the level this turn actually runs under.
       const level = "executionPolicy" in thread ? thread.executionPolicy : thread.access;
       const toolThread = {
@@ -416,30 +338,27 @@ export function createSelectedExtensionResolver(options: {
         planTurn: level === "plan",
         fullAccessTurn: level === "full-access",
       };
-      const mcp =
-        mcpDefinitions.length === 0
-          ? undefined
-          : selectedToolSet({
-              execution: options.toolExecution,
-              thread: toolThread,
-              definitions: mcpDefinitions,
-              windowId,
-              stillEffective,
-            });
-      if (mcpDefinitions.length > 0 && mcp === undefined) {
+      const mcp = selectedToolSet({
+        execution: options.toolExecution,
+        thread: toolThread,
+        definitions: composed.tools,
+        windowId,
+        stillEffective,
+      });
+      if (mcp === undefined) {
         return unavailable("Selected extension tools are not available for execution.");
       }
       const references =
-        mcp && stillEffective && composed.tools.length < MAX_PROVIDER_TOOLS
+        stillEffective && composed.tools.length < MAX_PROVIDER_TOOLS
           ? options.toolExecution?.references?.({
               mode,
               thread: toolThread,
               windowId,
-              definitions: mcpDefinitions,
+              definitions: composed.tools,
               stillEffective,
             })
           : undefined;
-      const combined = combineAppManagedToolSets(mcp, references, ...codeSets);
+      const combined = combineAppManagedToolSets(mcp, references);
       const selectedNames = new Set(combined.definitions.map((definition) => definition.name));
       const tools: AppManagedToolSet = {
         ...combined,
@@ -448,12 +367,9 @@ export function createSelectedExtensionResolver(options: {
             ? combined.execute(call)
             : Promise.resolve({ result: { error: "extension-tool-not-selected" }, isError: true }),
       };
-      delivered = true;
       return { kind: "resolved", context: composed.providerContext, tools, ...withCheck };
     } catch {
       return unavailable("Selected extension could not be verified.");
-    } finally {
-      if (!delivered) await Promise.allSettled(codeSets.map((set) => set.close()));
     }
   };
 }

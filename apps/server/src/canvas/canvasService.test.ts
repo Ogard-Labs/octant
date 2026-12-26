@@ -219,7 +219,6 @@ function createService(
   resolveWorkspace?: import("./canvasService").CanvasServiceDependencies["resolveWorkspace"],
   skillAuthorized?: import("./canvasService").CanvasServiceDependencies["skillAuthorized"],
   parameterAuthorized?: import("./canvasService").CanvasServiceDependencies["parameterAuthorized"],
-  resolveSkillContribution?: import("./canvasService").CanvasServiceDependencies["resolveSkillContribution"],
   threadMayOwnCanvas?: import("./canvasService").CanvasServiceDependencies["threadMayOwnCanvas"],
   libraryTemplate?: import("./canvasService").CanvasServiceDependencies["libraryTemplate"],
 ) {
@@ -259,7 +258,6 @@ function createService(
       ...(resolveWorkspace === undefined ? {} : { resolveWorkspace }),
       ...(skillAuthorized === undefined ? {} : { skillAuthorized }),
       ...(parameterAuthorized === undefined ? {} : { parameterAuthorized }),
-      ...(resolveSkillContribution === undefined ? {} : { resolveSkillContribution }),
       ...(threadMayOwnCanvas === undefined ? {} : { threadMayOwnCanvas }),
       ...(libraryTemplate === undefined ? {} : { libraryTemplate }),
     },
@@ -635,7 +633,6 @@ describe("CanvasService", () => {
         undefined,
         undefined,
         undefined,
-        undefined,
         (threadId) => threadId === ids.thread,
       );
     const { service, projection, journal } = threadOwnedService();
@@ -706,7 +703,6 @@ describe("CanvasService", () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       (threadId) => threadId === ids.thread,
     );
     const request = { ...createRequest(), workspace: { kind: "chat-virtual", projectId: null } };
@@ -729,7 +725,6 @@ describe("CanvasService", () => {
     ).toMatchObject({ kind: "denied", denialCode: "scope-mismatch" });
     // A host that places the thread in a Project, or cannot find it, refuses.
     const inProject = createService(
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -790,7 +785,6 @@ describe("CanvasService", () => {
       omitted: [],
     };
     const { service, projection, journal } = createService(
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -1203,7 +1197,7 @@ describe("CanvasService", () => {
     expect(resolved).toBe(false);
   });
 
-  describe("trusted skill contributions", () => {
+  describe("authorized refresh skills", () => {
     const skillDigest = `sha256:${"a".repeat(64)}`;
     const skillQualifiedId = `agents-skills-directory:project:review:${skillDigest}`;
     const skillSource = {
@@ -1214,17 +1208,6 @@ describe("CanvasService", () => {
       opaqueRef: "artifact:skill",
       displayName: "Skill source",
     };
-    const skillContribution = {
-      schemaVersion: 1 as const,
-      kind: "canvas-skill-contribution" as const,
-      qualifiedId: skillQualifiedId as never,
-      version: "1.0.0" as never,
-      digest: skillDigest as never,
-      sourceKind: "agents-skills-directory" as const,
-      supportedSources: ["artifact"] as const,
-      layouts: [],
-      presentationRules: [],
-    };
     const skillRefreshRequest = () => ({
       ...refreshRequest(),
       recipe: {
@@ -1234,7 +1217,7 @@ describe("CanvasService", () => {
       },
     });
 
-    it("completes a refresh when the selected skill contributes a trusted presentation", async () => {
+    it("completes a refresh when the selected skill is authorized", async () => {
       const current = version({ definition: { ...definition, sourceManifest: [skillSource] } });
       const { service } = createService(
         openConnection(),
@@ -1246,8 +1229,6 @@ describe("CanvasService", () => {
         current,
         undefined,
         () => true,
-        undefined,
-        () => ({ kind: "admitted", contribution: skillContribution as never }),
       );
       const result = await service.refresh(
         skillRefreshRequest(),
@@ -1257,7 +1238,7 @@ describe("CanvasService", () => {
       expect(result).toMatchObject({ kind: "accepted" });
     });
 
-    it("denies the refresh when the skill contribution is untrusted", async () => {
+    it("denies the refresh before source resolution when the selected skill loses authority", async () => {
       const current = version({ definition: { ...definition, sourceManifest: [skillSource] } });
       let resolved = false;
       const { service } = createService(
@@ -1272,9 +1253,7 @@ describe("CanvasService", () => {
         },
         current,
         undefined,
-        () => true,
-        undefined,
-        () => ({ kind: "denied", denialCode: "untrusted", message: "Skill is not trusted." }),
+        () => false,
       );
       const result = await service.refresh(
         skillRefreshRequest(),
@@ -1284,33 +1263,6 @@ describe("CanvasService", () => {
       expect(result).toMatchObject({ kind: "denied", denialCode: "unauthorized" });
       // The prior complete version is preserved: no source was reauthorized.
       expect(resolved).toBe(false);
-    });
-
-    it("denies the refresh as incompatible when the skill does not support the source", async () => {
-      const current = version({ definition: { ...definition, sourceManifest: [skillSource] } });
-      const { service } = createService(
-        openConnection(),
-        (resolvedSource) => ({
-          sourceId: resolvedSource.sourceId,
-          status: "ready",
-          refreshedDefinition: current.definition,
-        }),
-        current,
-        undefined,
-        () => true,
-        undefined,
-        () => ({
-          kind: "denied",
-          denialCode: "unsupported-source",
-          message: "Skill does not support the 'artifact' source kind used by this Canvas.",
-        }),
-      );
-      const result = await service.refresh(
-        skillRefreshRequest(),
-        { mode: "chat", projectId: ids.project },
-        { id: ids.project, type: "chat", lifecycle: "active" },
-      );
-      expect(result).toMatchObject({ kind: "denied", denialCode: "incompatible" });
     });
   });
 

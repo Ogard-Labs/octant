@@ -41,6 +41,20 @@ describe("Project default mode", () => {
     expect(onChange).toHaveBeenCalledWith("plan");
   });
 
+  it("leaves out the levels above the Project's highest", async () => {
+    render(
+      <ProjectPermissionModeSection
+        onChange={async () => true}
+        project={project("code", { accessLimit: "ask-first" })}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Default access for this Project" }),
+    );
+    const offered = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(offered.toSorted()).toEqual(["Ask first", "Plan", "Same as Settings"]);
+  });
+
   it("shows the mode a Work Project already overrides", () => {
     render(
       <ProjectPermissionModeSection

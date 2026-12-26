@@ -833,6 +833,15 @@ export const decodeHubRelayDeviceRequest = Schema.decodeUnknownSync(
 export const RELAYED_ADMIN_REFUSED = "relayed-admin-refused";
 
 /**
+ * With the value `gzip` on a request through a relay: the device can unpack an
+ * answer. On the answer: it is packed. It says nothing about the content's own
+ * encoding, which passes unchanged.
+ */
+export const RELAYED_PACKING_HEADER = "octant-relay-packing";
+/** The largest answer that is packed, counted before packing. */
+export const RELAYED_PACKING_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
  * The relay route a device opens: `wss://<the hub's public address>/relay/v1`.
  * Devices and spokes refuse any other address, an unencrypted one included.
  */

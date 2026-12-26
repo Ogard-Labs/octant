@@ -1,6 +1,6 @@
 import type { ForgeAccount } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { useFocusEffect } from "@react-navigation/native";
 import {
@@ -51,7 +51,9 @@ import {
   type PullRequestViewFilter,
   type SavedPullRequestView,
 } from "./savedPullRequestViews";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
 const GROUP_OPTIONS: ReadonlyArray<{ readonly id: PullRequestGroupBy; readonly label: string }> = [
@@ -424,13 +426,15 @@ export function PullRequestsScreen(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
+        // A card stands on the page's margin, which is narrower than the sidebar's.
+        notices: { marginHorizontal: embedded ? SIDEBAR_ROW.edge - space.md : 0 },
         content: {
           paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
         pills: {
           gap: space.sm,
-          paddingHorizontal: embedded ? space.sm + 4 : space.md,
+          paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
           paddingTop: space.xs,
           paddingBottom: space.sm,
         },
@@ -522,7 +526,7 @@ export function PullRequestsScreen(props: {
           title={MOBILE_SCREEN_TITLES.pullRequests}
         />
       )}
-      <ScrollView
+      <PageScroll
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
@@ -654,56 +658,58 @@ export function PullRequestsScreen(props: {
         </ChipStrip>
 
         {notices.length === 0 && outOfReach.length === 0 ? null : (
-          <ListSection testID="mobile-pr-notices">
-            {outOfReach.length === 0 ? null : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: outOfReachOpen }}
-                onPress={() => setOutOfReachOpen((open) => !open)}
-                style={({ pressed }) => [
-                  styles.disclosure,
-                  outOfReachOpen || notices.length > 0 ? styles.disclosureRule : null,
-                  pressed ? styles.disclosurePressed : null,
-                ]}
-                testID="mobile-pr-out-of-reach"
-              >
-                <Icon color={colors.danger} name="warning-outline" size={17} />
-                <Text style={styles.disclosureLabel}>
-                  {MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
-                </Text>
-                <Icon
-                  color={colors.textTertiary}
-                  name={outOfReachOpen ? "chevron-up" : "chevron-down"}
-                  size={15}
-                />
-              </Pressable>
-            )}
-            {outOfReachOpen
-              ? outOfReach.map((notice, index) => (
-                  <ListNote
-                    key={notice.key}
-                    last={notices.length === 0 && index === outOfReach.length - 1}
-                    text={notice.text}
-                    tone={colors.textSecondary}
+          <View style={styles.notices}>
+            <ListSection testID="mobile-pr-notices">
+              {outOfReach.length === 0 ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: outOfReachOpen }}
+                  onPress={() => setOutOfReachOpen((open) => !open)}
+                  style={({ pressed }) => [
+                    styles.disclosure,
+                    outOfReachOpen || notices.length > 0 ? styles.disclosureRule : null,
+                    pressed ? styles.disclosurePressed : null,
+                  ]}
+                  testID="mobile-pr-out-of-reach"
+                >
+                  <Icon color={colors.danger} name="warning-outline" size={17} />
+                  <Text style={styles.disclosureLabel}>
+                    {MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
+                  </Text>
+                  <Icon
+                    color={colors.textTertiary}
+                    name={outOfReachOpen ? "chevron-up" : "chevron-down"}
+                    size={15}
                   />
-                ))
-              : null}
-            {notices.map((notice, index) => (
-              <ListNote
-                key={notice.key}
-                last={index === notices.length - 1}
-                text={notice.text}
-                {...(notice.tone === "caution" ? { icon: "warning-outline" as const } : {})}
-                tone={
-                  notice.tone === "failed"
-                    ? colors.danger
-                    : notice.tone === "caution"
-                      ? colors.textPrimary
-                      : colors.textSecondary
-                }
-              />
-            ))}
-          </ListSection>
+                </Pressable>
+              )}
+              {outOfReachOpen
+                ? outOfReach.map((notice, index) => (
+                    <ListNote
+                      key={notice.key}
+                      last={notices.length === 0 && index === outOfReach.length - 1}
+                      text={notice.text}
+                      tone={colors.textSecondary}
+                    />
+                  ))
+                : null}
+              {notices.map((notice, index) => (
+                <ListNote
+                  key={notice.key}
+                  last={index === notices.length - 1}
+                  text={notice.text}
+                  {...(notice.tone === "caution" ? { icon: "warning-outline" as const } : {})}
+                  tone={
+                    notice.tone === "failed"
+                      ? colors.danger
+                      : notice.tone === "caution"
+                        ? colors.textPrimary
+                        : colors.textSecondary
+                  }
+                />
+              ))}
+            </ListSection>
+          </View>
         )}
         {firstRead ? <SkeletonRows plain /> : null}
         {groups.map((group) => (
@@ -747,7 +753,7 @@ export function PullRequestsScreen(props: {
             }
           />
         )}
-      </ScrollView>
+      </PageScroll>
 
       <BottomSheet
         contentStyle={styles.sheetContent}

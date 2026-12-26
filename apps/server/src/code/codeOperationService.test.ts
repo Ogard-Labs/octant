@@ -5123,6 +5123,70 @@ describe("CodeOperationService", () => {
     }
   });
 
+  it("holds every turn to its Project's highest level, a routine's own level included, and records the level it ran at", async () => {
+    const routineRun = Schema.decodeUnknownSync(AutomationRunReference)({
+      automationId: "00000000-0000-4000-8000-000000000a01",
+      runId: "00000000-0000-4000-8000-000000000a02",
+    });
+    const started = async (
+      threadLevel: { readonly executionPolicy: string; readonly autoApprove?: boolean },
+      executionPolicy: CodeThread["executionPolicy"],
+      limit: "no-full-access" | "ask-first",
+      options: Parameters<CodeOperationService["execute"]>[2] = {},
+    ) => {
+      const fixture = providerTurnFixture({
+        thread: decodeCodeThread({ ...thread(), ...threadLevel }),
+        projectAccessLimit: () => limit,
+      });
+      await expect(
+        fixture.service.execute(ids.window, { ...startProviderTurn, executionPolicy }, options),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      const ran = fixture.turns.start.mock.calls[0]?.[0].thread;
+      const recorded = fixture.events.append.mock.calls
+        .map(([input]) => input.event)
+        .find((event) => event.kind === "conversation-turn-started");
+      if (recorded?.kind !== "conversation-turn-started") throw new Error("no turn was recorded");
+      expect(recorded.executionPolicy).toBe(ran?.executionPolicy);
+      return [ran?.executionPolicy, ran?.autoApprove === true];
+    };
+    // A routine given Full access.
+    expect(
+      await started({ executionPolicy: "approval-gated" }, "full-access", "no-full-access", {
+        routineRun,
+      }),
+    ).toEqual(["approval-gated", false]);
+    // A thread that still stands above a limit set a moment ago.
+    expect(
+      await started(
+        { executionPolicy: "full-access", autoApprove: true },
+        "full-access",
+        "no-full-access",
+      ),
+    ).toEqual(["approval-gated", false]);
+    expect(
+      await started({ executionPolicy: "auto-accept-edits" }, "auto-accept-edits", "ask-first"),
+    ).toEqual(["approval-gated", false]);
+    expect(
+      await started(
+        { executionPolicy: "approval-gated", autoApprove: true },
+        "approval-gated",
+        "ask-first",
+      ),
+    ).toEqual(["approval-gated", false]);
+    // A level the Project allows is left as it was.
+    expect(
+      await started(
+        { executionPolicy: "approval-gated", autoApprove: true },
+        "approval-gated",
+        "no-full-access",
+      ),
+    ).toEqual(["approval-gated", true]);
+    expect(await started({ executionPolicy: "plan" }, "plan", "ask-first")).toEqual([
+      "plan",
+      false,
+    ]);
+  });
+
   it("records the Auto a turn ran with only when the turn was held apart from its thread", async () => {
     const routineRun = Schema.decodeUnknownSync(AutomationRunReference)({
       automationId: "00000000-0000-4000-8000-000000000a01",
@@ -5593,6 +5657,7 @@ function providerTurnFixture(
       | "describeImages"
       | "git"
       | "isProviderModelAllowed"
+      | "projectAccessLimit"
       | "agentRuns"
       | "onSideTaskReportAdmitted"
       | "sideTaskReports"

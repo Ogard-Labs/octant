@@ -34,8 +34,11 @@ import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import {
   wordParts,
   presentationParts,
+  slideTableParts,
   speakerNotesParts,
+  textBoxParts,
   workbookParts,
+  sharedWorkbookParts,
   packageBytes,
   substitute,
 } from "../work/workOfficeRevisionFixtures";
@@ -98,10 +101,14 @@ function file(
     },
     projectRootResolver: { resolve: async () => ({ ok: true, canonicalRoot: root }) },
   });
-  function send(change?: PreviewTextRequest["change"], as = authority) {
+  function send(
+    change?: PreviewTextRequest["change"],
+    as = authority,
+    workbookCell?: PreviewTextRequest["workbookCell"],
+  ) {
     return service.text({
       authority: as,
-      request: { target, ...(change && { change }) },
+      request: { target, ...(change && { change }), ...(workbookCell && { workbookCell }) },
       current: async () => true,
       currentWindow: current,
     });
@@ -145,8 +152,8 @@ it.each([
   {
     format: "pptx",
     fixture: presentationParts,
-    before: "# First\n- Revenue\n---\n# Last\n- Fixed",
-    after: "# First\n- Revenue\n---\n# Last\n- Final",
+    before: "# First\n- Revenue\n|1.1.1/257.6 Revenue\n---\n# Last\n- Fixed",
+    after: "# First\n- Revenue\n|1.1.1/257.6 Revenue\n---\n# Last\n- Final",
     edited: ["ppt/slides/slide1.xml"],
   },
 ] as const)(
@@ -161,7 +168,8 @@ it.each([
     const result = await send({ revision: source.revision, text: after });
     const saved = readFileSync(path);
     const expected = format === "xlsx" ? "Label,25,TRUE,45000," : after;
-    expect(getWorkFormatAdapter(format)?.decode(saved)).toBe(expected);
+    const legacy = format === "pptx" ? expected.replace("\n|1.1.1/257.6 Revenue", "") : expected;
+    expect(getWorkFormatAdapter(format)?.decode(saved)).toBe(legacy);
     expect(result).toEqual({ ...(await open()), kind: "saved" });
     expect(result).toMatchObject({
       text: expected,
@@ -312,6 +320,162 @@ it("round-trips styled Word text beside a table and running headers from Canvas"
       { markdown: "Annual **R&D**" },
       { kind: "table", header: ["Team"], rows: [["North"]] },
     ],
+  });
+});
+
+const totalsCell = { worksheet: 2, sheetId: 2, worksheetName: "Totals", row: 2, column: 2 };
+const totalsPath = "xl/worksheets/totals.xml";
+
+it("edits a shared string on a later sheet by relationship and invalidates both sheets' formulas", async () => {
+  const parts = sharedWorkbookParts();
+  const first = "xl/worksheets/sheet1.xml";
+  substitute(parts, first, "<f>B1*2</f><v>38</v>", "<f>LEN(Totals!B2)</f><v>5</v>");
+  substitute(parts, "xl/workbook.xml", 'sheetId="2"', 'sheetId="42"');
+  const cell = { ...totalsCell, sheetId: 42 };
+  const { send, path, preview, open } = file("xlsx", parts);
+  const source = await send(undefined, undefined, cell);
+  if (source.kind !== "ready") throw new Error(source.kind);
+  expect(source.text).toBe("5\nYear,Sales\n2025,19");
+  expect((await preview()).content[1]).toMatchObject({ sheetId: 42, worksheetName: "Totals" });
+  const change = { revision: source.revision, text: source.text.replace("Sales", "Income") };
+  const result = await send(change, undefined, cell);
+  expect(result).toMatchObject({ kind: "saved", text: "\nYear,Income\n2025,19" });
+  expect(result).toEqual({ ...(await send(undefined, undefined, cell)), kind: "saved" });
+  expect((await open()).text).toBe("Sales,19,TRUE,45000,,Sales");
+  substitute(parts, first, "<v>5</v>", "");
+  substitute(parts, totalsPath, "<v>5</v>", "");
+  substitute(parts, totalsPath, '<c r="B2" t="s"><v>1', '<c r="B2" t="s"><v>2');
+  substitute(parts, "xl/sharedStrings.xml", 'uniqueCount="2"', 'uniqueCount="3"');
+  substitute(
+    parts,
+    "xl/sharedStrings.xml",
+    "</sst>",
+    '<si><t xml:space="preserve">Income</t></si></sst>',
+  );
+  substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+  const saved = readFileSync(path);
+  const reopened = readWorkZip(saved);
+  expect([...reopened.keys()]).toEqual([...parts.keys()]);
+  for (const [name, bytes] of parts)
+    expect(Buffer.from(bytes).equals(reopened.get(name)!), name).toBe(true);
+  expect(await send(change, undefined, cell)).toEqual({ kind: "conflict" });
+  expect(readFileSync(path)).toEqual(saved);
+});
+
+it("binds a workbook revision to one reviewed sheet and input, including on an identical grid", async () => {
+  const parts = workbookParts();
+  const first = "xl/worksheets/sheet1.xml";
+  parts.set(totalsPath, parts.get(first)!);
+  substitute(parts, totalsPath, '<drawing r:id="rId2"/>', "");
+  const { send, open, bytes, path, authority } = file("xlsx", parts);
+  const cell = { ...totalsCell, row: 1 };
+  const source = await send(undefined, undefined, cell);
+  if (source.kind !== "ready") throw new Error(source.kind);
+  const change = { revision: source.revision, text: source.text.replace("19", "20") };
+  expect((await open()).revision).not.toBe(source.revision);
+  expect(await send(change)).toEqual({ kind: "conflict" });
+  expect(
+    await send(change, undefined, { ...cell, worksheet: 1, worksheetName: "Sheet1", sheetId: 1 }),
+  ).toEqual({ kind: "conflict" });
+  expect(await send(change, undefined, { ...cell, column: 1 })).toEqual({ kind: "conflict" });
+  expect(await send(change, { ...authority, posture: "plan" }, cell)).toEqual({
+    kind: "unauthorized",
+  });
+  for (const text of [source.text, change.text].map((value) => value.replace("Label", "Other"))) {
+    expect(await send({ ...change, text }, undefined, cell)).toEqual({ kind: "unsupported" });
+  }
+  for (const invalid of [
+    { worksheet: 1 },
+    { worksheet: 3 },
+    { worksheetName: "Sheet1" },
+    { sheetId: 1 },
+    { column: 5 },
+    { column: 6 },
+  ]) {
+    expect(await send(undefined, undefined, { ...cell, ...invalid })).toEqual({
+      kind: "unsupported",
+    });
+  }
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+});
+
+it("does not follow a sheet to a new tab on conflict or redirect a legacy edit", async () => {
+  const parts = workbookParts();
+  const { send, path } = file("xlsx", parts);
+  const source = await send(undefined, undefined, totalsCell);
+  if (source.kind !== "ready") throw new Error(source.kind);
+  const first = '<sheet name="Sheet1" sheetId="1" r:id="rId1"/>';
+  const second = '<sheet name="Totals" sheetId="2" r:id="rId2"/>';
+  substitute(parts, "xl/workbook.xml", first + second, second + first);
+  const reordered = packageBytes(parts);
+  writeFileSync(path, reordered);
+  const change = { revision: source.revision, text: source.text.replace("Sales", "Income") };
+  expect(await send(change, undefined, totalsCell)).toEqual({ kind: "conflict" });
+  expect(await send(undefined, undefined, totalsCell)).toEqual({ kind: "unsupported" });
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path).equals(reordered)).toBe(true);
+  const moved = { ...totalsCell, worksheet: 1 };
+  const current = await send(undefined, undefined, moved);
+  if (current.kind !== "ready") throw new Error(current.kind);
+  expect(current.text).toBe(source.text);
+  const saved = await send({ ...change, revision: current.revision }, undefined, moved);
+  expect(saved).toMatchObject({ kind: "saved", text: "\nYear,Income\n2025,19" });
+});
+
+it.each(["hidden", "veryHidden"])(
+  "refuses a %s worksheet and still allows a visible sheet after it",
+  async (state) => {
+    const parts = workbookParts();
+    substitute(parts, "xl/workbook.xml", 'name="Sheet1"', 'name="Sheet1" state="' + state + '"');
+    const { send, preview, path, bytes } = file("xlsx", parts);
+    expect((await preview()).content[0]).not.toHaveProperty("sheetId");
+    expect((await send()).kind).toBe("unsupported");
+    const hidden = { worksheet: 1, sheetId: 1, worksheetName: "Sheet1", row: 1, column: 1 };
+    expect(await send(undefined, undefined, hidden)).toEqual({ kind: "unsupported" });
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+    const source = await send(undefined, undefined, totalsCell);
+    if (source.kind !== "ready") throw new Error(source.kind);
+    const change = { revision: source.revision, text: source.text.replace("Sales", "Income") };
+    expect((await send(change, undefined, totalsCell)).kind).toBe("saved");
+  },
+);
+
+it("withholds all Excel edit actions if a later sheet is protected", async () => {
+  const parts = workbookParts();
+  substitute(parts, totalsPath, "</sheetData>", "</sheetData><sheetProtection/>");
+  const { send, preview, path, bytes } = file("xlsx", parts);
+  const sheets = (await preview()).content;
+  expect(sheets).toHaveLength(2);
+  for (const sheet of sheets) expect(sheet).not.toHaveProperty("sheetId");
+  expect(
+    await send(undefined, undefined, {
+      worksheet: 1,
+      sheetId: 1,
+      worksheetName: "Sheet1",
+      row: 1,
+      column: 1,
+    }),
+  ).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+});
+
+it.each([
+  ["protection", "<sheetProtection/>"],
+  ["a table", '<tableParts count="1"/>'],
+  ["a merged input", '<mergeCells><mergeCell ref="B2:C2"/></mergeCells>'],
+])("refuses %s on a later worksheet before editing", async (_, xml) => {
+  const parts = workbookParts();
+  substitute(parts, totalsPath, "</sheetData>", "</sheetData>" + xml);
+  const { send, bytes, path } = file("xlsx", parts);
+  expect(await send(undefined, undefined, totalsCell)).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+});
+
+it("refuses to read a cell beyond the visible rows and rejects worksheet selection on Word", async () => {
+  const { send } = file("xlsx", workbookParts(), 100);
+  expect(await send(undefined, undefined, totalsCell)).toEqual({ kind: "unsupported" });
+  expect(await file("docx", wordParts()).send(undefined, undefined, totalsCell)).toEqual({
+    kind: "unsupported",
   });
 });
 
@@ -469,7 +633,7 @@ it("round-trips a Canvas Excel input and clears the dependent cache on another s
   });
 });
 
-it("round-trips a Canvas PowerPoint bullet and preserves the second slide's table", async () => {
+it("round-trips a Canvas PowerPoint bullet then a single cell on the second slide", async () => {
   const list = decodeCanvasBlock({
     schemaVersion,
     kind: "rich-text",
@@ -488,18 +652,28 @@ it("round-trips a Canvas PowerPoint bullet and preserves the second slide's tabl
   });
   const choice = canvasEditableDeck([list, teams, deck], deck.blockId);
   if (choice.kind !== "ready") throw new Error(choice.message);
-  const saved = await roundTripCanvasFile(
+  const before =
+    "# Regions\n- North\n- South\n@1.1/256.8 1 / 2\n---\n# Teams\n|1.1.1/257.4 Team\n|1.2.1/257.4 North\n@1.1/257.8 2 / 2";
+  const revised = before.replace("- South", "- East & West");
+  const withBullet = await roundTripCanvasFile(
     "pptx",
     buildCanvasEditablePptx(choice, new Date("2026-01-01T00:00:00Z"), {}),
-    "# Regions\n- North\n- South\n---\n# Teams",
-    "# Regions\n- North\n- East & West\n---\n# Teams",
+    before,
+    revised,
     [["ppt/slides/slide1.xml", ">South<", ">East &amp; West<"]],
+  );
+  const saved = await roundTripCanvasFile(
+    "pptx",
+    withBullet,
+    revised,
+    revised.replace("|1.2.1/257.4 North", "|1.2.1/257.4 R&D"),
+    [["ppt/slides/slide2.xml", ">North<", ">R&amp;D<"]],
   );
   expect(readCanvasPowerPointImport(saved, undefined)).toMatchObject({
     ok: true,
     parts: expect.arrayContaining([
       expect.objectContaining({ markdown: expect.stringContaining("- East & West") }),
-      { kind: "table", header: ["Team"], rows: [["North"]] },
+      { kind: "table", header: ["Team"], rows: [["R&D"]] },
     ]),
   });
 });
@@ -747,7 +921,7 @@ it("keeps blank slide positions read-only and lets another slide change", async 
   substitute(parts, slide, ">Fixed<", "><");
   const { send, open, path, bytes } = file("pptx", parts);
   const source = await open();
-  expect(source.text).toBe("# First\n- Revenue\n---\n");
+  expect(source.text).toBe("# First\n- Revenue\n|1.1.1/257.6 Revenue\n---\n");
   expect(await send({ revision: source.revision, text: source.text + "# Inserted" })).toEqual({
     kind: "unsupported",
   });
@@ -836,7 +1010,7 @@ it("omits a synthetic title for a table-only slide but keeps a real Untitled tit
   substitute(parts, "ppt/slides/slide1.xml", ">Last<", ">Untitled<");
   const { open, send, path } = file("pptx", parts);
   const source = await open();
-  expect(source.text).toBe("\n---\n# Untitled\n- Fixed");
+  expect(source.text).toBe("|1.1.1/257.6 Revenue\n---\n# Untitled\n- Fixed");
   const text = source.text.replace("Untitled", "Last heading");
   expect((await send({ revision: source.revision, text })).kind).toBe("saved");
   const saved = readFileSync(path);
@@ -849,7 +1023,8 @@ it("omits a synthetic title for a table-only slide but keeps a real Untitled tit
 
 const notesPath = "ppt/notesSlides/notesSlide1.xml";
 const notesLink = "ppt/slides/_rels/slide2.xml.rels";
-const deckText = "# First\n- Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+const deckText =
+  "# First\n- Revenue\n|1.1.1/257.6 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
 
 it("edits only the linked notes body in presentation order and reopens its exact reviewed text", async () => {
   const parts = speakerNotesParts();
@@ -1092,15 +1267,15 @@ it.each(["slide", "deck"])(
     const { open, send, path, preview } = file("pptx", parts, limit === "slide" ? 4_194_304 : cap);
     const source = await open();
     const note = "x".repeat(cap - slideBytes - (limit === "slide" ? 0 : other) - 4) + "😃";
-    const text = deckText.replace("Discuss\n> Revenue", note);
+    const text = source.text.replace("Discuss\n> Revenue", note);
     expect((await send({ revision: source.revision, text })).kind).toBe("saved");
     const saved = readFileSync(path);
     const current = await open();
-    expect(current.text).toBe(text);
+    expect(current.text).toBe(text.replace("\n|1.1.1/257.6 Revenue", ""));
     expect((await preview()).content[0]).toMatchObject({ speakerNotes: note });
-    expect((await send({ revision: current.revision, text: text.replace("😃", "😃x") })).kind).toBe(
-      "unsupported",
-    );
+    expect(
+      (await send({ revision: current.revision, text: current.text.replace("😃", "😃x") })).kind,
+    ).toBe("unsupported");
     expect(readFileSync(path)).toEqual(saved);
     expect((await open()).revision).toBe(current.revision);
   },
@@ -1350,4 +1525,373 @@ it("fills adjacent identically styled self-closing note runs without collapsing 
   expect(
     Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
   ).toBe(0);
+});
+
+const boxSlide = "ppt/slides/slide2.xml";
+const lastBox = "@2.3/257.7 Revenue";
+const boxText =
+  "# First\n@1.1/257.9 Revenue\n- Revenue\n|1.1.1/257.6 Revenue\n@2.1/257.7 Revenue\n" +
+  lastBox +
+  "\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+
+it("keeps box fields local to the reviewed slide, with the same Work authority and file binding", async () => {
+  const { open, send, preview, bytes, path, authority, scope } = file("pptx", textBoxParts());
+  const { revision, text } = await open();
+  expect(text).toBe(boxText);
+  const change = { revision, text: text.replace(lastBox, "@2.3/257.7 Goal") };
+  for (const proposed of [
+    change.text.replace("# Last", "# New"),
+    change.text.replace("- Revenue", "- New"),
+    change.text.replace("> Discuss", "> Secret"),
+    change.text.replace("@2.3/257.7", "@2.3/257.9"),
+    change.text.replace("@2.3/257.7", "@2.1/257.7"),
+    change.text.replace("@2.3/257.7", "-"),
+    change.text.replace("Goal", "Goal\n@3.1/257.5 Hidden"),
+    change.text.replace("Goal", ""),
+  ])
+    expect(await send({ revision, text: proposed })).toEqual({ kind: "unsupported" });
+  expect(await send(change, { ...authority, posture: "plan" })).toEqual({ kind: "unauthorized" });
+  scope.mockReturnValueOnce(undefined);
+  expect(await send(change)).toEqual({ kind: "unauthorized" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect((await send(change)).kind).toBe("saved");
+  expect((await preview()).content[0]).toMatchObject({
+    slideText: "First\nRevenue\nRevenue\nRevenue\nRevenue\nRevenue\nGoal",
+    speakerNotes: "Discuss\nRevenue",
+  });
+  expect(getWorkFormatAdapter("pptx")?.decode(readFileSync(path))).toBe(
+    "# First\n- Revenue\n---\n# Last\n- Fixed",
+  );
+  expect(await send(change)).toEqual({ kind: "conflict" });
+});
+
+it.each([
+  ["an ordinary shape", 'txBox="true"', 'txBox="0"'],
+  ["a hidden box", 'id="7"', 'id="7" hidden="1"'],
+  [
+    "a text lock",
+    '<p:cNvSpPr txBox="true"/>',
+    '<p:cNvSpPr txBox="true"><a:spLocks noTextEdit="1"/></p:cNvSpPr>',
+  ],
+  [
+    "a selection lock",
+    '<p:cNvSpPr txBox="true"/>',
+    '<p:cNvSpPr txBox="true"><a:spLocks noSelect="true"/></p:cNvSpPr>',
+  ],
+  [
+    "a link",
+    '<a:latin typeface="Georgia"/>',
+    '<a:hlinkClick action="ppaction://hlinkshowjump?jump=nextslide"/>',
+  ],
+  ["a field", "<a:t>Reve</a:t>", "<a:fld><a:t>Reve</a:t></a:fld>"],
+  ["a line break", '<a:pPr algn="ctr"/>', "<a:br/>"],
+  ["an encoded break", ">Reve<", ">Rev&#10;e<"],
+  ["WordArt", "<a:spAutoFit/>", '<a:prstTxWarp prst="textArchUp"><a:avLst/></a:prstTxWarp>'],
+  ["imported WordArt", 'wrap="none"', 'wrap="none" fromWordArt="1"'],
+  ["flat 3D text", "<a:spAutoFit/>", '<a:flatTx z="0"/>'],
+  ["an extension", '<a:latin typeface="Georgia"/>', "<a:extLst/>"],
+  [
+    "an animation range",
+    "</p:sld>",
+    '<p:timing><p:spTgt spid="7"><p:txEl><p:charRg st="1" end="3"/></p:txEl></p:spTgt></p:timing></p:sld>',
+  ],
+  [
+    "a footer",
+    '<p:cNvSpPr txBox="true"/><p:nvPr/>',
+    '<p:cNvSpPr txBox="true"/><p:nvPr><p:ph type="ftr"/></p:nvPr>',
+  ],
+  [
+    "an unspecified placeholder",
+    '<p:cNvSpPr txBox="true"/><p:nvPr/>',
+    '<p:cNvSpPr txBox="true"/><p:nvPr><p:ph/></p:nvPr>',
+  ],
+])("keeps %s and grouped text read-only beside a supported text box", async (_kind, from, to) => {
+  const parts = textBoxParts();
+  substitute(parts, boxSlide, from, to);
+  substitute(parts, boxSlide, 'name="Logo"/><p:cNvSpPr/>', 'name="Logo"/><p:cNvSpPr txBox="1"/>');
+  const { open, send, bytes, path } = file("pptx", parts);
+  const { revision, text } = await open();
+  expect(text).toBe(deckText.replace("- Revenue", "@1.1/257.9 Revenue\n- Revenue"));
+  expect(await send({ revision, text: boxText.replace(lastBox, "@2.3/257.7 New") })).toEqual({
+    kind: "unsupported",
+  });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect(
+    (await send({ revision, text: text.replace("@1.1/257.9 Revenue", "@1.1/257.9 Sales") })).kind,
+  ).toBe("saved");
+  substitute(parts, boxSlide, "<a:t>Revenue</a:t>", "<a:t>Sales</a:t>");
+  expect(readWorkZip(readFileSync(path))).toEqual(readWorkZip(packageBytes(parts)));
+});
+
+it.each([
+  [boxSlide, 'id="7"', 'id="0x7"'],
+  [boxSlide, 'id="7"', 'id="7e0"'],
+  ["ppt/presentation.xml", 'id="257"', 'id="257.0"'],
+  [
+    boxSlide,
+    "</p:sld>",
+    '<p:timing><p:spTgt spid="7e0"><p:txEl><p:charRg st="1" end="3"/></p:txEl></p:spTgt></p:timing></p:sld>',
+  ],
+])("refuses ambiguous PowerPoint IDs in %s (%s to %s)", async (part, from, to) => {
+  const parts = textBoxParts();
+  substitute(parts, part, from, to);
+  const { send, bytes, path } = file("pptx", parts);
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("keeps text box edits within a single unambiguous run style", async () => {
+  const parts = textBoxParts();
+  substitute(parts, boxSlide, 'typeface="Georgia"', 'typeface="Arial"');
+  const { open, send, bytes, path } = file("pptx", parts);
+  const { revision, text } = await open();
+  expect(text).toBe(boxText);
+  expect(await send({ revision, text: text.replace(lastBox, "@2.3/257.7 Sales") })).toEqual({
+    kind: "unsupported",
+  });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect((await send({ revision, text: text.replace(lastBox, "@2.3/257.7 Revenues") })).kind).toBe(
+    "saved",
+  );
+});
+
+it("refuses a box field omitted by the review limit while still allowing notes", async () => {
+  const parts = textBoxParts();
+  substitute(
+    parts,
+    boxSlide,
+    '<a:pPr algn="ctr"/>',
+    "<a:r><a:t>More</a:t></a:r></a:p><a:p>".repeat(124),
+  );
+  const long = file("pptx", parts);
+  const current = await long.open();
+  expect(
+    await long.send({
+      revision: current.revision,
+      text: current.text.replace("@1.1/257.9 Revenue", "@1.1/257.9 Sales"),
+    }),
+  ).toEqual({ kind: "unsupported" });
+  expect(readFileSync(long.path)).toEqual(Buffer.from(long.bytes));
+  expect(
+    (
+      await long.send({
+        revision: current.revision,
+        text: current.text.replace("> Discuss", "> Plan"),
+      })
+    ).kind,
+  ).toBe("saved");
+});
+
+it("keeps the second box in place when the first is locked and there are no placeholders", async () => {
+  const parts = textBoxParts();
+  substitute(parts, boxSlide, 'type="title"', 'type="pic"');
+  substitute(parts, boxSlide, 'type="body"', 'type="pic"');
+  substitute(
+    parts,
+    boxSlide,
+    '<p:cNvSpPr txBox="1"/>',
+    '<p:cNvSpPr txBox="1"><a:spLocks noTextEdit="true"/></p:cNvSpPr>',
+  );
+  substitute(
+    parts,
+    boxSlide,
+    '<p:cNvSpPr txBox="true"/>',
+    '<p:cNvSpPr txBox="true"><a:spLocks noTextEdit="false"/></p:cNvSpPr>',
+  );
+  const { open, send } = file("pptx", parts);
+  const source = await open();
+  expect(source.text).toBe(
+    "|1.1.1/257.6 Revenue\n@2.1/257.7 Revenue\n@2.3/257.7 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed",
+  );
+  const text = source.text.replace(lastBox, "@2.3/257.7 Approved");
+  expect(await send({ revision: source.revision, text })).toMatchObject({ kind: "saved", text });
+  expect((await open()).text).toBe(text);
+});
+
+it("refuses duplicate text box IDs even when their text matches", async () => {
+  const parts = textBoxParts();
+  substitute(parts, boxSlide, 'id="7"', 'id="9"');
+  const { send, path, bytes } = file("pptx", parts);
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+const lastCell = "|2.2.2/257.7 Revenue";
+
+it("binds one visible PowerPoint cell to its slide, frame and coordinates in Work", async () => {
+  const { open, send, preview, path, bytes, authority, scope } = file("pptx", slideTableParts());
+  const { revision, text } = await open();
+  expect(text).toContain(lastCell);
+  expect(text).not.toContain("|2.1.2/");
+  const change = { revision, text: text.replace(lastCell, "|2.2.2/257.7 Actual") };
+  for (const proposed of [
+    change.text.replace("|2.2.2/257.7", "|2.2.2/256.7"),
+    change.text.replace("|2.2.2/257.7", "|2.2.2/257.6"),
+    change.text.replace("|2.2.2/257.7", "|1.2.2/257.7"),
+    change.text.replace("|2.2.2/257.7", "|2.1.2/257.7"),
+    change.text.replace("|2.2.2/257.7", "|2.2.1/257.7"),
+    change.text.replace("|2.1.1/257.7 Revenue", "|2.1.1/257.7 Sales"),
+    change.text.replace("- Revenue", "- Sales"),
+    change.text.replace("> Discuss", "> Explain"),
+    change.text.replace("# Last", "# Another"),
+    ...["", "  ", "A\nB", "A\rB", "A\u2028B", "A\u0000B"].map((value) =>
+      change.text.replace("Actual", value),
+    ),
+  ]) {
+    expect(await send({ revision, text: proposed }, { ...authority, posture: "full" })).toEqual({
+      kind: "unsupported",
+    });
+  }
+  expect(await send(change, { ...authority, posture: "plan" })).toEqual({ kind: "unauthorized" });
+  scope.mockReturnValueOnce(undefined);
+  expect(await send(change)).toEqual({ kind: "unauthorized" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect(await send(change)).toEqual({ ...(await open()), kind: "saved" });
+  const refreshed = await preview();
+  const slide = refreshed.content[0];
+  if (slide?.kind !== "slides") throw new Error("Expected a slide");
+  expect(
+    slide.tables?.[1]?.rows.map((row) =>
+      row.map(({ startOffset, endOffset }) => slide.slideText.slice(startOffset, endOffset)),
+    ),
+  ).toEqual([
+    ["Revenue", ""],
+    ["Revenue", "Actual"],
+  ]);
+  expect(slide.speakerNotes).toBe("Discuss\nRevenue");
+  expect(getWorkFormatAdapter("pptx")?.decode(readFileSync(path))).toBe(
+    "# First\n- Revenue\n---\n# Last\n- Fixed",
+  );
+  expect(await send(change)).toEqual({ kind: "conflict" });
+});
+
+it.each([
+  ["a grouped table", "<p:graphicFrame>", "<p:grpSp><p:graphicFrame>", 2],
+  [
+    "a locked frame",
+    "<p:cNvGraphicFramePr/>",
+    '<p:cNvGraphicFramePr><a:graphicFrameLocks noSelect="1"/></p:cNvGraphicFramePr>',
+    2,
+  ],
+  ["a hidden frame", 'id="6"', 'id="6" hidden="true"', 2],
+  ["a frame action", 'name="Table"/>', 'name="Table"><a:hlinkClick action="next"/></p:cNvPr>', 2],
+  ["an unrelated graphic", "2006/table", "2006/chart", 2],
+  ["a merged row", "<a:tc>", '<a:tc rowSpan="2">', 1],
+  ["a merged column", "<a:tc>", '<a:tc gridSpan="2">', 1],
+  ["a continuation cell", "<a:tc>", '<a:tc hMerge="true">', 1],
+  ["an irregular grid", "<a:tblGrid>", '<a:tblGrid><a:gridCol w="1"/>', 1],
+  ["a missing grid", '<a:tblGrid><a:gridCol w="800000"/></a:tblGrid>', "", 2],
+  ["a nested table", "<a:tc>", "<a:tc><a:tbl><a:tr><a:tc/></a:tr></a:tbl>", 1],
+  ["two tables in a frame", "</a:tbl>", "</a:tbl><a:tbl/>", 2],
+  [
+    "an animated frame",
+    "</p:sld>",
+    '<p:timing><p:spTgt spid="6"><p:txEl><p:charRg st="0" end="3"/></p:txEl></p:spTgt></p:timing></p:sld>',
+    2,
+  ],
+] as const)(
+  "skips %s without retargeting an identical value in a later grid",
+  async (_kind, from, to, number) => {
+    const parts = slideTableParts();
+    substitute(parts, boxSlide, from, to);
+    if (to.includes("<p:grpSp>"))
+      substitute(parts, boxSlide, "</p:graphicFrame>", "</p:graphicFrame></p:grpSp>");
+    const { open, send, path, bytes } = file("pptx", parts);
+    const { text, revision } = await open();
+    expect(text).not.toContain("/257.6 ");
+    const label = `|${number}.2.2/257.7 `;
+    expect(text).toContain(label + "Revenue");
+    const forged = text.replace(label + "Revenue", "|1.1.1/257.6 Sales");
+    expect(await send({ revision, text: forged })).toEqual({ kind: "unsupported" });
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+    const next = text.replace(label + "Revenue", label + "Sales");
+    expect((await send({ revision, text: next })).kind).toBe("saved");
+    substitute(parts, boxSlide, "<a:t>Reve&#110;ue</a:t>", "<a:t>Sales</a:t>");
+    const installed = readWorkZip(readFileSync(path));
+    for (const [part, bytes] of parts)
+      expect(installed.get(part), part).toEqual(Buffer.from(bytes));
+  },
+);
+
+it.each([
+  ["blank", "<a:t> </a:t>"],
+  ["multiline", "<a:t>Revenue&#10;Growth</a:t>"],
+  ["broken", "<a:t>Rev</a:t></a:r><a:br/><a:r><a:t>enue</a:t>"],
+  ["multiple paragraphs", "<a:t>Rev</a:t></a:r></a:p><a:p><a:r><a:t>enue</a:t>"],
+  ["styled runs", '<a:t>Rev</a:t></a:r><a:r><a:rPr b="1"/><a:t>enue</a:t>'],
+  ["field", '</a:r><a:fld type="datetime"><a:t>Revenue</a:t></a:fld><a:r>'],
+  ["link", '<a:hlinkClick action="next"/>', '<a:latin typeface="Georgia"/>'],
+  [
+    "default link",
+    '<a:pPr><a:defRPr><a:hlinkMouseOver action="next"/></a:defRPr></a:pPr>',
+    '<a:pPr algn="r"/>',
+  ],
+  ["extension", "<a:extLst/>", '<a:latin typeface="Georgia"/>'],
+  ["unknown formatting", "<a:unrecognized/>", '<a:latin typeface="Georgia"/>'],
+] as const)(
+  "keeps a cell with %s content read-only beside a plain neighbour",
+  async (_kind, xml, from?: string) => {
+    const parts = slideTableParts();
+    substitute(parts, boxSlide, from ?? "<a:t>Reve&#110;ue</a:t>", xml);
+    const { open, send, path, bytes } = file("pptx", parts);
+    const { text, revision } = await open();
+    expect(text).not.toContain("|2.2.2/");
+    expect(
+      await send({ revision, text: text.replace("|2.2.1/257.7 Revenue", "|2.2.2/257.7 Sales") }),
+    ).toEqual({ kind: "unsupported" });
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+    const next = text.replace("|2.2.1/257.7 Revenue", "|2.2.1/257.7 Sales");
+    expect((await send({ revision, text: next })).kind).toBe("saved");
+  },
+);
+
+it("refuses a stale cell save even when only the identity of the frame changed", async () => {
+  const parts = slideTableParts();
+  const { open, send, path } = file("pptx", parts);
+  const { text, revision } = await open();
+  substitute(parts, boxSlide, 'id="7"', 'id="10"');
+  const changed = packageBytes(parts);
+  writeFileSync(path, changed);
+  expect(await send({ revision, text: text.replace(lastCell, "|2.2.2/257.7 Sales") })).toEqual({
+    kind: "conflict",
+  });
+  expect(readFileSync(path)).toEqual(Buffer.from(changed));
+  expect((await open()).text).toContain("|2.2.2/257.10 Revenue");
+});
+
+it("rejects duplicate frame identities even when every value matches", async () => {
+  const parts = slideTableParts();
+  substitute(parts, boxSlide, 'id="7"', 'id="06"');
+  const { send, path, bytes } = file("pptx", parts);
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("does not save a cell if its range would no longer fit in the preview", async () => {
+  const { open, send, bytes, path } = file("pptx", slideTableParts(), 512);
+  const { text, revision } = await open();
+  expect(text).toContain(lastCell);
+  expect(
+    await send({ revision, text: text.replace(lastCell, "|2.2.2/257.7 " + "A".repeat(350)) }),
+  ).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("keeps every cell read-only if a neighbouring cell is merged or the grid is omitted", async () => {
+  for (const merged of [true, false]) {
+    const parts = slideTableParts();
+    if (merged)
+      substitute(
+        parts,
+        boxSlide,
+        "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>",
+        '<a:tc rowSpan="2"><a:txBody><a:bodyPr/><a:lstStyle/>',
+      );
+    const { open, send, path, bytes } = file("pptx", parts, merged ? 4096 : 110);
+    const { text, revision } = await open();
+    expect(text).not.toContain("/257.7 ");
+    const forged = text.replace("\n> Discuss", "\n|2.2.2/257.7 Sales\n> Discuss");
+    expect(await send({ revision, text: forged })).toEqual({ kind: "unsupported" });
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  }
 });

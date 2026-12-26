@@ -14,8 +14,7 @@ import { isNativeHarnessDriverKind } from "./providerPolicy";
 /**
  * How a catalog entry is set up: an agent runtime is found on the host and
  * added from the scan, an endpoint is added with its address under Octant
- * Harness. A later outside driver picks one of these rather than adding a
- * third path the setup does not know.
+ * Harness.
  */
 export type ProviderCatalogSetupKind = "runtime" | "endpoint";
 
@@ -154,15 +153,7 @@ function runtimeSandbox(driverKind: ProviderDriverKind): ProviderCatalogSandbox 
 }
 
 export function providerCatalogSetupKind(driverKind: ProviderDriverKind): ProviderCatalogSetupKind {
-  // An outside driver, of any family, is added with its address, never a
-  // runtime found on the host.
-  return requiresManualEndpoint(driverKind) ||
-    driverKind === "ollama" ||
-    driverKind === "outside-harness-endpoint" ||
-    driverKind === "outside-image" ||
-    driverKind === "outside-video"
-    ? "endpoint"
-    : "runtime";
+  return requiresManualEndpoint(driverKind) || driverKind === "ollama" ? "endpoint" : "runtime";
 }
 
 function scanCompleted(snapshot: DiscoverySnapshot | undefined): snapshot is DiscoverySnapshot {
@@ -214,13 +205,6 @@ function chooseInstance(
 
 function takesNoCredential(instance: ProviderInstance): boolean {
   if (instance.driverKind === "ollama") return true;
-  if (
-    instance.driverKind === "outside-harness-endpoint" ||
-    instance.driverKind === "outside-image" ||
-    instance.driverKind === "outside-video"
-  ) {
-    return instance.configuration.key === undefined;
-  }
   return (
     instance.driverKind === "openai-compatible" && instance.configuration.authentication === "none"
   );
@@ -316,12 +300,6 @@ function nextStep(
   const instanceId = instance.id;
   if (!available) return { kind: "unavailable" };
   if (!instance.enabled) return { kind: "turn-on", instanceId };
-  // An outside media profile has nothing to probe: its driver starts at the
-  // first image or clip, which the host admits and asks about then, so once it
-  // is on there is no connection step to offer.
-  if (instance.driverKind === "outside-image" || instance.driverKind === "outside-video") {
-    return { kind: "done", instanceId };
-  }
   if (state.ready === "yes") return { kind: "done", instanceId };
   if (state.authenticated === "no") return { kind: "sign-in", instanceId };
   const readiness = observed?.readiness;

@@ -92,3 +92,18 @@ export function inboxPriorityRows(
     .slice(0, limit)
     .map((entry) => entry.row);
 }
+
+/**
+ * The threads the Overview lists under its counts. On a phone it is a page of
+ * its own, so it goes on past what needs the person. Beside the sidebar, which
+ * lists every thread already, it shows only the ones that need the person.
+ */
+export function overviewThreads(
+  rows: ReadonlyArray<MobileInboxRow>,
+  input: { readonly besideSidebar: boolean; readonly limit: number; readonly now: Date },
+): { readonly rows: ReadonlyArray<MobileInboxRow>; readonly more: boolean } {
+  const { besideSidebar, limit, now } = input;
+  if (!besideSidebar) return { rows: inboxPriorityRows(rows, limit, now), more: true };
+  const waiting = inboxCountedRows(rows, "attention", now);
+  return { rows: waiting.slice(0, limit), more: waiting.length > limit };
+}

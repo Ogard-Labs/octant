@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useViewMenuCommands } from "../shell/useViewMenuCommands";
 import { TerminalShellContext, TerminalSlot } from "../shell/terminalSlot";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
+import { TerminalDisplayMaskContext } from "./terminalDisplayMask";
 import {
   XtermTerminalAdapter,
   type TerminalOutputSink,
@@ -344,6 +345,48 @@ describe("XtermTerminalAdapter", () => {
       expect.any(HTMLElement),
       expect.objectContaining({ interactive: true, output: "latest" }),
     );
+  });
+
+  it("applies the latest display scope before replay and switches it without remounting", async () => {
+    const runtime = deferred<XtermAdapterRuntime>();
+    const setDisplayMask = vi.fn();
+    const mount = vi.fn<XtermAdapterRuntime["mount"]>(() => ({ ...session(), setDisplayMask }));
+    const output = "user@machine\r\n";
+    const terminal = (
+      <XtermTerminalAdapter
+        ariaLabel="Demo Person terminal"
+        interactive
+        loadRuntime={() => runtime.promise}
+        onData={vi.fn()}
+        onResize={vi.fn()}
+        output={output}
+        startingDirectory="/Users/owner/repo"
+      />
+    );
+    const view = (enabled: boolean) => (
+      <TerminalDisplayMaskContext value={{ enabled, identities: ["Demo Person"] }}>
+        {terminal}
+      </TerminalDisplayMaskContext>
+    );
+    const { rerender, container } = render(view(false));
+    rerender(view(true));
+    await act(async () => runtime.resolve({ mount }));
+
+    expect(mount.mock.calls[0]?.[1]).toMatchObject({
+      displayMask: { enabled: true, identities: ["Demo Person"] },
+      output,
+    });
+    expect(screen.getByRole("region", { name: "•••• terminal" })).toBeInTheDocument();
+    expect(screen.getByTitle("Started in /Users/••••/repo")).toHaveTextContent("/Users/••••/repo");
+    expect(container.innerHTML).not.toMatch(/owner|Demo Person/);
+    rerender(view(false));
+    expect(setDisplayMask).toHaveBeenLastCalledWith({
+      enabled: false,
+      identities: ["Demo Person"],
+    });
+    expect(screen.getByTitle("Started in /Users/owner/repo")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Demo Person terminal" })).toBeInTheDocument();
+    expect(mount).toHaveBeenCalledOnce();
   });
 
   it("treats output queued before mount as history even if the host saw it live", async () => {

@@ -16,6 +16,7 @@ import {
   TERMINAL_SESSION_TOOL_NAMES,
   terminalSessionsKey,
 } from "./terminalSessionsReadAhead";
+import { useSessionLabel } from "./useSessionLabel";
 
 export { loadTerminalSessions, TERMINAL_SESSION_TOOL_NAMES } from "./terminalSessionsReadAhead";
 
@@ -39,6 +40,7 @@ export function CreateFromTerminalSessionPicker(props: {
   readonly onSelect: (session: TerminalSessionSummary) => void;
 }) {
   const listboxId = useId();
+  const label = useSessionLabel();
   const [listing, setListing] = useState<Listing>(() => {
     const cached = peekList<ReadonlyArray<TerminalSessionSummary>>(
       props.client,
@@ -80,7 +82,7 @@ export function CreateFromTerminalSessionPicker(props: {
       </p>
       {listing.kind === "loading" ? <PopupSkeletonRows label="Looking for sessions…" /> : null}
       {listing.kind === "error" ? (
-        <OctantAlert tone="warning">{listing.message}</OctantAlert>
+        <OctantAlert tone="warning">{label(listing.message)}</OctantAlert>
       ) : null}
       {listing.kind === "ready" ? (
         listing.sessions.length === 0 ? (
@@ -90,6 +92,7 @@ export function CreateFromTerminalSessionPicker(props: {
         ) : (
           <ul aria-label="Terminal sessions" className="create-from__list" id={listboxId}>
             {listing.sessions.map((session) => {
+              const title = label(session.title);
               const selected =
                 props.selected !== undefined &&
                 props.selected.provider === session.provider &&
@@ -101,13 +104,13 @@ export function CreateFromTerminalSessionPicker(props: {
                     className="octant-popover-option create-from__row"
                     disabled={props.disabled}
                     onClick={() => props.onSelect(session)}
-                    title={session.title}
+                    title={title}
                     type="button"
                     variant="bare"
                   >
                     <Terminal aria-hidden="true" className="create-from__state" size={16} />
                     <span className="create-from__copy">
-                      <span className="create-from__title">{session.title}</span>
+                      <span className="create-from__title">{title}</span>
                       <span className="oct-menu-detail create-from__meta">
                         {TERMINAL_SESSION_TOOL_NAMES[session.provider]} ·{" "}
                         <time dateTime={session.updatedAt}>
@@ -115,7 +118,7 @@ export function CreateFromTerminalSessionPicker(props: {
                         </time>
                         {session.workingDirectory === undefined
                           ? ""
-                          : ` · ${session.workingDirectory}`}
+                          : ` · ${label(session.workingDirectory)}`}
                       </span>
                     </span>
                     {selected ? (

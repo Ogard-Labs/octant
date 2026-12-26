@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import {
   createExchangeListenerFetch,
@@ -467,5 +468,55 @@ describe("a listener fetch over the phone's pinned exchange", () => {
       ),
     ).rejects.toBeDefined();
     expect(host.port.open).not.toHaveBeenCalled();
+  });
+});
+
+describe("an answer a computer packed for the way through a relay", () => {
+  const text = JSON.stringify({ lines: new Array(500).fill("one line and another") });
+  const packedReply = (body: Buffer, packing = "gzip") =>
+    new Uint8Array(
+      Buffer.concat([
+        Buffer.from(
+          `HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nOctant-Relay-Packing: ${packing}\r\nContent-Length: ${body.byteLength}\r\n\r\n`,
+        ),
+        body,
+      ]),
+    );
+  const through = (response: Uint8Array) => {
+    const host = listener({ served: PIN, response });
+    const fetch = createExchangeListenerFetch({
+      origin: ORIGIN,
+      trust: PINNED,
+      port: host.port,
+      throughRelay: true,
+    });
+    return { ...host, get: () => fetch(`${ORIGIN}/api/thread-list`) };
+  };
+
+  it("is asked for and read as any other, without a word of it left in its headers", async () => {
+    const { get, sent } = through(packedReply(gzipSync(text)));
+    const response = await get();
+    expect(await response.text()).toBe(text);
+    expect(response.headers.get("octant-relay-packing")).toBeNull();
+    expect(response.headers.get("content-length")).toBeNull();
+    expect(Buffer.from(sent[0]?.request ?? []).toString()).toContain(
+      "\r\noctant-relay-packing: gzip\r\n",
+    );
+  });
+
+  it("is not asked for at home", async () => {
+    const host = listener({ served: PIN });
+    const fetch = createExchangeListenerFetch({ origin: ORIGIN, trust: PINNED, port: host.port });
+    await (await fetch(`${ORIGIN}/api/thread-list`)).text();
+    expect(Buffer.from(host.sent[0]?.request ?? []).toString()).not.toContain("relay-packing");
+  });
+
+  it("fails when it is damaged, too large, or packed in a way this app does not know", async () => {
+    const damaged = gzipSync(text);
+    damaged[damaged.length - 1] = 7;
+    await expect((await through(packedReply(damaged)).get()).text()).rejects.toThrow(TypeError);
+    const large = gzipSync(Buffer.alloc(4 * 1024 * 1024 + 1));
+    await expect((await through(packedReply(large)).get()).text()).rejects.toThrow(TypeError);
+    await expect(through(packedReply(gzipSync(text), "br")).get()).rejects.toThrow(TypeError);
   });
 });

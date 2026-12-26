@@ -18,6 +18,14 @@ import { connect as connectTls, type TLSSocket } from "node:tls";
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { openRelayTunnel, type RelayRoute, type RelayTunnel } from "./relayTunnel";
 import { LISTENER_KEY_TRANSITION_HEADER } from "@octant/domain";
+import type { KeptListenerConnections } from "./keptListenerConnections";
+import {
+  createExchangeListenerFetch,
+  type ListenerConnection as ExchangeConnection,
+  type ListenerFetch,
+  type PinnedListenerExchangeOpening,
+  type PinnedListenerExchangePort,
+} from "./pinnedListenerExchange";
 import { listenerTrustAfterResponse } from "./listenerKeyTransition";
 import {
   judgeListenerAddresses,
@@ -164,14 +172,6 @@ export const testOnlyListenerTls = {
  * listener throws a `TypeError`, as the platform `fetch` does. It never
  * follows a redirect and refuses a URL on any other origin.
  */
-/**
- * The `fetch` shape a listener connection answers. It is spelled out rather
- * than `typeof globalThis.fetch` because Bun's `fetch` type adds members
- * (`preconnect`) that no listener connection has, and the CLI compiles this
- * module under Bun's types.
- */
-export type ListenerFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-
 export function createListenerFetch(options: ListenerConnectionOptions): ListenerFetch {
   return createListenerFetchOver(
     options,
@@ -226,8 +226,6 @@ class VerifiedListenerAgent extends HttpAgent {
 function createListenerFetchOver(
   options: ListenerConnectionOptions,
   network: ListenerNetwork,
-  connect: (options: ListenerConnectionOptions) => Promise<ListenerConnection> = (each) =>
-    connectListenerOver(each, network),
 ): ListenerFetch {
   let trust = options.trust;
   const directErrors = new WeakSet<object>();
@@ -249,7 +247,7 @@ function createListenerFetchOver(
 
   const openVerifiedSocket = async (): Promise<TLSSocket> => {
     const previous = trust;
-    const connection = await connect({ ...options, trust: previous });
+    const connection = await connectListenerOver({ ...options, trust: previous }, network);
     if (connection.status === "refused") throw new ListenerTrustRefused(connection.reason);
     if (connection.status === "failed") {
       throw new ListenerUnreachable(
@@ -295,7 +293,7 @@ function createListenerFetchOver(
     let oneShotTrust = trust;
     if (!useKeepAlive) {
       const previous = trust;
-      const connection = await connect({ ...options, trust: previous });
+      const connection = await connectListenerOver({ ...options, trust: previous }, network);
       if (connection.status === "refused") throw new ListenerTrustRefused(connection.reason);
       if (connection.status === "failed") {
         throw new ListenerUnreachable(
@@ -646,6 +644,7 @@ function dialTcp(address: string, port: number, timeoutMs: number): Promise<Sock
   });
 }
 
+export type { ListenerFetch } from "./pinnedListenerExchange";
 export type { ListenerRelayRoute, RelayRoute } from "./relayTunnel";
 
 /** The most a relay's unread answer may hold in this client before the tunnel ends. */
@@ -694,29 +693,114 @@ async function openRelayStream(route: RelayRoute): Promise<Duplex | undefined> {
   return stream;
 }
 
+/** Runs the TLS of one relayed connection here, held to the pins it is given, over the relay's bytes. */
+function relayedExchangePort(route: RelayRoute, hostname: string): PinnedListenerExchangePort {
+  return {
+    resolve: async () => {
+      throw new TypeError("A relayed exchange resolves nothing.");
+    },
+    open: async ({ pins, request, signal }) => {
+      // Given up on, it is not unreachable: nobody waits for another way in.
+      const givenUp = { status: "failed", reason: "connection-failed" } as const;
+      const stream = await openRelayStream(route);
+      if (signal?.aborted === true) {
+        stream?.destroy();
+        return givenUp;
+      }
+      if (stream === undefined) return { status: "failed", reason: "unreachable" };
+      let aborted = false;
+      const abort = (): void => {
+        aborted = true;
+        stream.destroy();
+      };
+      signal?.addEventListener("abort", abort, { once: true });
+      const opening = await handshakeListener<PinnedListenerExchangeOpening>(
+        {
+          socket: stream,
+          hostname,
+          handshakeTimeoutMs: SYSTEM_NETWORK.handshakeTimeoutMs,
+        },
+        (tlsSocket) => {
+          const pin = servedPin(tlsSocket.getPeerX509Certificate());
+          if (pin === undefined || !pins.includes(pin)) {
+            tlsSocket.destroy();
+            return { status: "refused", servedPin: pin };
+          }
+          return openedOver(tlsSocket, pin, request);
+        },
+      );
+      signal?.removeEventListener("abort", abort);
+      return aborted ? givenUp : opening;
+    },
+  };
+}
+
+function openedOver(
+  socket: TLSSocket,
+  pin: string,
+  request: Uint8Array,
+): PinnedListenerExchangeOpening {
+  // A read reports how the connection ended; between reads nobody listens.
+  socket.on("error", () => undefined);
+  const chunks = socket[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+  const write = (bytes: Uint8Array): void => {
+    if (bytes.byteLength > 0 && socket.writable) socket.write(bytes);
+  };
+  write(request);
+  return {
+    status: "opened",
+    servedPin: pin,
+    read: async () => {
+      try {
+        const next = await chunks.next();
+        return next.done === true ? { status: "end" } : { status: "data", chunk: next.value };
+      } catch {
+        return { status: "failed" };
+      }
+    },
+    write,
+    close: () => void socket.destroy(),
+  };
+}
+
 /**
- * A `fetch` to a paired host's listener origin that travels through the hub's
- * device relay instead of the private network. Each request opens its own
- * relay and runs the same TLS judgement against the origin's stored trust as a
- * direct connection; a host whose key differs is refused before any request
- * byte is sent. The host serves no WebSocket through the relay.
+ * A `fetch` to a paired host's listener origin that travels through a relay
+ * instead of the private network, by the phone's own rules: the TLS inside is
+ * held to the origin's stored pin before any request byte is sent, and with
+ * `kept` a connection carries one request after another. The host serves no
+ * WebSocket through the relay.
+ *
+ * A signal ends the request until its answer starts, as `createListenerFetch`
+ * has it on the private network: a caller's time limit is on the answer, and
+ * a live picture goes on past it. Cancelling the body ends what follows.
  */
 export function createRelayedListenerFetch(
-  options: ListenerConnectionOptions & { readonly relay: RelayRoute },
+  options: Pick<
+    ListenerConnectionOptions,
+    "origin" | "trust" | "now" | "hostId" | "onTrust" | "pairedOrigin"
+  > & {
+    readonly relay: RelayRoute;
+    readonly kept?: KeptListenerConnections<ExchangeConnection>;
+  },
 ): ListenerFetch {
-  return createListenerFetchOver(options, SYSTEM_NETWORK, async (each) => {
-    const url = new URL(each.origin);
-    if (url.protocol !== "https:" || url.origin !== each.origin) {
-      throw new Error("A listener origin must be exactly an HTTPS origin.");
-    }
-    const stream = await openRelayStream(options.relay);
-    if (stream === undefined) return { status: "failed", reason: "unreachable", stage: "relay" };
-    return secureListenerSocket({
-      socket: stream,
-      hostname: url.hostname.replace(/^\[(.*)\]$/, "$1"),
-      trust: each.trust,
-      now: each.now ?? Date.now,
-      handshakeTimeoutMs: SYSTEM_NETWORK.handshakeTimeoutMs,
-    });
+  const { relay, ...rest } = options;
+  const hostname = new URL(options.origin).hostname.replace(/^\[(.*)\]$/, "$1");
+  const exchange = createExchangeListenerFetch({
+    ...rest,
+    throughRelay: true,
+    port: relayedExchangePort(relay, hostname),
   });
+  return async (input, init) => {
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    if (signal === undefined || signal === null) return exchange(input, init);
+    signal.throwIfAborted();
+    const answering = new AbortController();
+    const abort = (): void => answering.abort(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      return await exchange(input, { ...init, signal: answering.signal });
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  };
 }

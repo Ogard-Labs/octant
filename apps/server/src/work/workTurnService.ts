@@ -181,6 +181,7 @@ import {
   workProjectKeepsStatusFile,
   changedThreadToolStep,
   clampWorkAccess,
+  workAccessWithinProjectLimit,
   harnessAutoReviewEffective,
   hostProviderTurnRefusal,
   threadToolStepLimit,
@@ -2118,14 +2119,22 @@ export class WorkTurnService {
     // The level this turn runs at, fixed at admission: a routine run's own
     // level, otherwise the thread's, clamped to the caller's ceiling. A
     // routine's level never overrides a Plan thread: its run is a Plan turn,
-    // as a message the person queued there would be. It is journaled with the
-    // turn and is what the provider session starts with.
-    const baseAccess =
+    // as a message the person queued there would be. The Project's highest
+    // level holds all of them, a routine's own included. It is journaled with
+    // the turn and is what the provider session starts with.
+    const limiting = this.#persistence.readProject(
+      thread?.projectId ?? command.authority.projectId,
+    );
+    const askedAccess =
       options?.runLevel !== undefined && thread?.access !== "plan"
         ? options.runLevel
         : options?.accessCeiling === undefined
           ? (thread?.access ?? DEFAULT_WORK_ACCESS)
           : clampWorkAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
+    const baseAccess = workAccessWithinProjectLimit(
+      askedAccess,
+      limiting?.type === "work" ? limiting.accessLimit : undefined,
+    );
     const turnStrict = this.#resolveStrict?.(String(command.threadId)) ?? true;
     const turnAccess =
       this.#isCoordinatorThread?.(String(command.threadId)) === true

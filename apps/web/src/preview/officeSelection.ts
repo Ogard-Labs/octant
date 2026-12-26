@@ -1,19 +1,26 @@
+import type { PreviewWorkbookCell, SlideTable } from "@octant/contracts/previews";
+
 export type OfficeSelection =
   | { readonly kind: "document"; readonly index: number; readonly text: string }
   | {
       readonly kind: "workbook";
-      readonly row: number;
-      readonly column: number;
+      readonly workbookCell: PreviewWorkbookCell;
       readonly address: string;
     }
-  | { readonly kind: "slides"; readonly slide: number; readonly notes: string };
+  | {
+      readonly kind: "slides";
+      readonly slide: number;
+      readonly notes: string;
+      readonly slideText: string;
+      readonly tables: readonly SlideTable[];
+    };
 
 export function selectionLabel(selection: OfficeSelection): string {
   switch (selection.kind) {
     case "document":
       return "paragraph " + (selection.index + 1);
     case "workbook":
-      return selection.address;
+      return selection.address + " on sheet " + selection.workbookCell.worksheet;
     case "slides":
       return "slide " + selection.slide;
   }
@@ -21,6 +28,8 @@ export function selectionLabel(selection: OfficeSelection): string {
 
 interface Field {
   readonly label: string;
+  readonly identity?: string;
+  readonly tableCell?: { readonly table: number; readonly row: number; readonly column: number };
   readonly speakerNotes?: true;
   readonly start: number;
   readonly end: number;
@@ -38,13 +47,13 @@ function cell(source: string, selection: Extract<OfficeSelection, { kind: "workb
     const ch = source[i];
     if (ch === '"') quoted = !quoted;
     if (quoted || (ch !== "," && ch !== "\n" && ch !== undefined)) continue;
-    if (row === selection.row && column === selection.column) {
+    if (row === selection.workbookCell.row && column === selection.workbookCell.column) {
       const raw = source.slice(start, i);
       const value = raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw;
       return [{ label: selection.address, start, end: i, value }];
     }
     if (ch === "\n") {
-      if (row === selection.row) break;
+      if (row === selection.workbookCell.row) break;
       row++;
       column = 1;
     } else column++;
@@ -75,9 +84,30 @@ function slideFields(source: string, slide: number): Field[] {
   const lines = body.split("\n", maxSlideLines + 1);
   if (body && lines.length <= maxSlideLines) {
     for (const line of lines) {
-      if (!/^[#-] /.test(line)) return [];
-      const label = line.startsWith("# ") ? "Title" : "Line " + ++bullet;
-      fields.push({ label, start: offset + 2, end: offset + line.length, value: line.slice(2) });
+      // The label describes the position. Keep the host's slide and shape
+      // identities too so a conflict cannot show a different box or table.
+      const box = /^@([1-9]\d*)\.([1-9]\d*)\/\d+\.\d+ /.exec(line);
+      const cell = /^\|([1-9]\d*)\.([1-9]\d*)\.([1-9]\d*)\/\d+\.\d+ /.exec(line);
+      const identity = box?.[0] ?? cell?.[0];
+      if (!identity && !/^[#-] /.test(line)) return [];
+      const length = identity?.length ?? 2;
+      const label = cell
+        ? `Table ${cell[1]}, row ${cell[2]}, column ${cell[3]}`
+        : box
+          ? `Text box ${box[1]}, line ${box[2]}`
+          : line.startsWith("# ")
+            ? "Title"
+            : "Line " + ++bullet;
+      fields.push({
+        label,
+        ...(identity && { identity }),
+        ...(cell && {
+          tableCell: { table: Number(cell[1]), row: Number(cell[2]), column: Number(cell[3]) },
+        }),
+        start: offset + length,
+        end: offset + line.length,
+        value: line.slice(length),
+      });
       offset += line.length + 1;
     }
   }
@@ -89,6 +119,13 @@ function slideFields(source: string, slide: number): Field[] {
     value: notes < 0 ? "" : content.slice(notes + notePrefix.length).replaceAll(notePrefix, "\n"),
   });
   return fields;
+}
+
+export function matchesSlideCell(selection: OfficeSelection, field: Field): boolean {
+  if (!field.tableCell || selection.kind !== "slides") return true;
+  const { table, row, column } = field.tableCell;
+  const range = selection.tables[table - 1]?.rows[row - 1]?.[column - 1];
+  return !!range && selection.slideText.slice(range.startOffset, range.endOffset) === field.value;
 }
 
 /** Only complete source returned for this exact preview can supply edit offsets. */

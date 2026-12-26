@@ -5,10 +5,12 @@ import type {
 } from "@octant/contracts";
 import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type { ThreadLiveTaskWait, ThreadWorkingSubagentWait } from "@octant/contracts/thread-waits";
-import { useId, type RefObject } from "react";
+import { useId, useRef, useState, type RefObject } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { observedChildSelectionId } from "../agents/ObservedChildActivity";
 import {
   firstLineText,
@@ -35,6 +37,11 @@ export function ThreadBackgroundWorkDetails(props: {
   readonly onCancelWakeup: (wakeup: ThreadWakeup) => void;
   readonly onRunMissedWakeup: (wakeup: ThreadWakeup) => void;
   readonly onStopSubagent: (subagent: ThreadWorkingSubagentWait) => void;
+  /** How many of the thread's agents a stop would end, those that wait included. */
+  readonly stoppableAgents: number;
+  /** How many of the thread's agents wait, to start or for an answer; the list leaves them out. */
+  readonly waitingAgents: number;
+  readonly onStopAllAgents: () => void;
   readonly onOpenPullRequest?: ((identity: CodeProjectPullRequestForgeTarget) => void) | undefined;
   readonly onOpenSubagent?: ((id: string) => void) | undefined;
   readonly onOpenThread?:
@@ -54,6 +61,13 @@ export function ThreadBackgroundWorkDetails(props: {
   // tasks the driver can stop alone carry their own Stop.
   const nonStoppableTasks = tasks.filter((task) => task.stoppable !== true);
   const lastNonStoppableTaskId = nonStoppableTasks.at(-1)?.taskId;
+  const [confirmingStopAll, setConfirmingStopAll] = useState(false);
+  const stopAllButton = useRef<HTMLButtonElement>(null);
+  // One agent has its own Stop. Agents that only wait are not listed, so the
+  // dialog offers nothing that would stop them alone.
+  const offerStopAll =
+    props.stoppableAgents > 1 &&
+    subagents.some((agent) => agent.kind === "managed" && agent.stoppable);
 
   return (
     <OctantDialog
@@ -267,6 +281,39 @@ export function ThreadBackgroundWorkDetails(props: {
           })}
         </ul>
       )}
+      {offerStopAll ? (
+        <div className="thread-background-work__all">
+          <OctantButton
+            ref={stopAllButton}
+            type="button"
+            size="sm"
+            variant="bare"
+            className="thread-background-work__action"
+            aria-haspopup="dialog"
+            disabled={busy}
+            onClick={() => setConfirmingStopAll(true)}
+          >
+            Stop all agents
+          </OctantButton>
+        </div>
+      ) : null}
+      <OctantDialogPresence>
+        {confirmingStopAll && offerStopAll ? (
+          <OctantConfirmDialog
+            title={`Stop ${String(props.stoppableAgents)} agents?`}
+            confirmLabel="Stop all agents"
+            destructive
+            restoreFocus={stopAllButton}
+            onCancel={() => setConfirmingStopAll(false)}
+            onConfirm={() => {
+              setConfirmingStopAll(false);
+              props.onStopAllAgents();
+            }}
+          >
+            {stopAllConsequence(props.waitingAgents)}
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
       {props.message === undefined ? null : (
         <p className="thread-background-work__message" role="status">
           {props.message}
@@ -274,4 +321,15 @@ export function ThreadBackgroundWorkDetails(props: {
       )}
     </OctantDialog>
   );
+}
+
+/** What stopping every agent does, naming the waiting ones the dialog does not list. */
+function stopAllConsequence(waiting: number): string {
+  const unlisted =
+    waiting === 0
+      ? ""
+      : waiting === 1
+        ? " That includes 1 that is waiting and not listed here."
+        : ` That includes ${String(waiting)} that are waiting and not listed here.`;
+  return `They stop where they are.${unlisted} Work they have not reported yet is lost, and a stopped agent cannot be resumed.`;
 }

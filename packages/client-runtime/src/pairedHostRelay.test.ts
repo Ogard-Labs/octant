@@ -162,6 +162,95 @@ describe("reaching a paired host through the hub", () => {
       expect(await (await fetch(`${ORIGIN}/api/work`)).text()).toBe("direct");
     });
 
+    describe("a hello after coming home, while the relay says nothing", () => {
+      /** A relay that never answers, and says when it was given up. */
+      function silentRelay() {
+        const given = { up: 0 };
+        const relayed = vi.fn(
+          (_input: RequestInfo | URL, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () => {
+                given.up += 1;
+                reject(new TypeError("The listener connection failed."));
+              });
+            }),
+        );
+        return { given, relayed };
+      }
+      /** Away, with a look at the private network that was made only just now. */
+      function lookedJustNow() {
+        const away = createRelayAwayMemory();
+        away.away = true;
+        away.lookedAt = Date.now();
+        return away;
+      }
+
+      it("goes home at once, and gives the relay up", async () => {
+        const { state, direct } = network();
+        state.home = true;
+        const { given, relayed } = silentRelay();
+        const away = lookedJustNow();
+        const fetch = reaching({ direct, relays: () => [relayed], away });
+        const started = Date.now();
+        expect(await (await fetch(`${ORIGIN}/api/remote/hello`)).text()).toBe("direct");
+        expect(Date.now() - started).toBe(0);
+        expect(sent(direct)).toEqual(["/health", "/api/remote/hello"]);
+        expect(given.up).toBe(1);
+        expect(away.away).toBe(false);
+      });
+
+      it("waits for the relay while the private network is silent too", async () => {
+        const { direct } = network();
+        const { relayed } = silentRelay();
+        let answer = (_response: Response): void => undefined;
+        relayed.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            }),
+        );
+        const fetch = reaching({ direct, relays: () => [relayed], away: lookedJustNow() });
+        const answered = fetch(`${ORIGIN}/api/remote/hello`);
+        await vi.advanceTimersByTimeAsync(60_000);
+        answer(new Response("relayed"));
+        expect(await (await answered).text()).toBe("relayed");
+        expect(sent(direct)).toEqual(["/health"]);
+      });
+
+      it("ends both with the caller, and sends nothing home afterwards", async () => {
+        const { state, direct } = network();
+        const { given, relayed } = silentRelay();
+        const fetch = reaching({ direct, relays: () => [relayed], away: lookedJustNow() });
+        const caller = new AbortController();
+        const answered = expect(
+          fetch(`${ORIGIN}/api/remote/hello`, { signal: caller.signal }),
+        ).rejects.toThrow("The listener connection failed.");
+        await vi.advanceTimersByTimeAsync(0);
+        caller.abort();
+        await answered;
+        state.home = true;
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(given.up).toBe(1);
+        expect(sent(direct)).toEqual(["/health"]);
+      });
+
+      it("never does so with a request that may do something", async () => {
+        const { state, direct } = network();
+        state.home = true;
+        const { given, relayed } = silentRelay();
+        const fetch = reaching({ direct, relays: () => [relayed], away: lookedJustNow() });
+        const caller = new AbortController();
+        const answered = expect(
+          fetch(`${ORIGIN}/api/work/turns`, { method: "POST", signal: caller.signal }),
+        ).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(given.up).toBe(0);
+        expect(sent(direct)).toEqual([]);
+        caller.abort();
+        await answered;
+      });
+    });
+
     it("goes back at once when the relay is out of reach", async () => {
       const { state, direct } = network();
       state.home = true;

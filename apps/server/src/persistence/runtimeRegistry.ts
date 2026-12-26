@@ -145,6 +145,7 @@ import {
   CodeProjectPullRequestWatchRecordedV2,
   WorkProjectStatusFileChanged,
   ProjectAgentMemoryWritesChanged,
+  ProjectAccessLimitChanged,
   ProjectCrossProjectThreadReadsChanged,
   ProjectImageGenerationChoiceChanged,
   ProjectBrandKitChanged,
@@ -850,6 +851,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       1,
       ProjectCrossProjectThreadReadsChanged,
     )
+    .register("project.access-limit-changed@1", 1, ProjectAccessLimitChanged)
     .register("project.image-generation-choice-changed@1", 1, ProjectImageGenerationChoiceChanged)
     .register("project.brand-kit-changed@1", 1, ProjectBrandKitChanged)
     .register("project.design-system-changed@1", 1, ProjectDesignSystemChanged)

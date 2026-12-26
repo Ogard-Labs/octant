@@ -13,7 +13,12 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { useWorkCoordinatorState } from "./useWorkCoordinatorState";
-import { allowedApprovalLevels, approveWorkCoordinatorProposal } from "./workCoordinatorApproval";
+import { useProjectAccessLimit } from "../code/GuardrailLevelIndicator";
+import {
+  allowedApprovalLevels,
+  approveWorkCoordinatorProposal,
+  chosenApprovalLevel,
+} from "./workCoordinatorApproval";
 import {
   readWorkCoordinatorAttempt,
   type WorkCoordinatorProposalEntry,
@@ -46,6 +51,7 @@ export function WorkCoordinatorProposalCards(props: WorkCoordinatorProposalCards
     ...(props.changeRevision === undefined ? {} : { changeRevision: props.changeRevision }),
     ...(props.onRefreshThreads === undefined ? {} : { onRefreshThreads: props.onRefreshThreads }),
   });
+  const accessLimit = useProjectAccessLimit(String(props.projectId));
   const [selectedLevels, setSelectedLevels] = useState<
     Readonly<Record<string, WorkCoordinatorWorkerLevel>>
   >({});
@@ -68,17 +74,8 @@ export function WorkCoordinatorProposalCards(props: WorkCoordinatorProposalCards
 
   const disabled = !state.current || state.busy;
 
-  function chosenLevel(entry: WorkCoordinatorProposalEntry): WorkCoordinatorWorkerLevel {
-    const proposed = entry.proposal.workerOptions?.access ?? "ask-first";
-    const picked = selectedLevels[String(entry.proposal.id)];
-    const allowed = allowedApprovalLevels(proposed);
-    return picked !== undefined && allowed.some((option) => option.id === picked)
-      ? picked
-      : proposed;
-  }
-
   function proposalDetail(entry: WorkCoordinatorProposalEntry): string {
-    const parts = [accessLevelName(entry.proposal.workerOptions?.access ?? "ask-first")];
+    const parts = [accessLevelName(chosenApprovalLevel(entry, undefined, accessLimit))];
     const folder = entry.proposal.workerOptions?.workingDirectory;
     if (folder !== undefined && String(folder) !== ".") {
       parts.push(`Folder: ${String(folder)}`);
@@ -114,8 +111,12 @@ export function WorkCoordinatorProposalCards(props: WorkCoordinatorProposalCards
       {proposals.map((entry) => {
         const attempt = readWorkCoordinatorAttempt(entry);
         const proposed = entry.proposal.workerOptions?.access ?? "ask-first";
-        const levelOptions = allowedApprovalLevels(proposed);
-        const level = chosenLevel(entry);
+        const levelOptions = allowedApprovalLevels(proposed, accessLimit);
+        const level = chosenApprovalLevel(
+          entry,
+          selectedLevels[String(entry.proposal.id)],
+          accessLimit,
+        );
         return (
           <OctantApprovalCard
             actions={

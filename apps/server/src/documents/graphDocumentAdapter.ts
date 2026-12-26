@@ -75,19 +75,21 @@ interface GraphDocumentAdapter extends Required<
   readonly roots: (
     access: CloudDocumentAccess,
     signal: AbortSignal,
+    authorized?: () => boolean,
   ) => Promise<ReadonlyArray<CloudDocumentAccess>>;
 }
 
 /** Direct Graph operations only. The caller owns live scope, operation claims and authorized receipt read-back. */
 export function createGraphDocumentAdapter(options: GraphDocumentOptions): GraphDocumentAdapter {
   return {
-    async roots(access, signal) {
+    async roots(access, signal, authorized) {
       try {
         const graph = graphOperation(
           options,
           access,
           AbortSignal.any([signal, AbortSignal.timeout(30000)]),
           true,
+          authorized,
         );
         if (access.source.service === "outlook") {
           const page = await graph.json("/me/mailFolders?$select=id&$top=1");
@@ -121,10 +123,10 @@ export function createGraphDocumentAdapter(options: GraphDocumentOptions): Graph
         return undefined;
       }
     },
-    async read(access, anchor, signal) {
+    async read(access, anchor, signal, authorized) {
       if (anchor !== undefined) return undefined;
       try {
-        const graph = graphOperation(options, access, signal);
+        const graph = graphOperation(options, access, signal, false, authorized);
         return access.source.service === "outlook"
           ? await readMail(graph)
           : await readDriveFile(graph);
@@ -133,15 +135,17 @@ export function createGraphDocumentAdapter(options: GraphDocumentOptions): Graph
       }
     },
     async write(request, signal) {
+      let graph: GraphOperation | undefined;
       try {
-        const graph = graphOperation(options, request.target, signal, false, request.authorized);
+        graph = graphOperation(options, request.target, signal, false, request.authorized);
+        request.observeDispatch?.(graph.hasDispatched);
         const original =
           request.kind === "copy"
             ? graphOperation(options, request.original, signal, false, request.authorized)
             : undefined;
         return await writeDriveFile(graph, request, original);
       } catch {
-        return refused;
+        return graph?.hasDispatched() ? { outcome: "unconfirmed" } : refused;
       }
     },
   };

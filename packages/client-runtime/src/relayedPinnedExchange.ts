@@ -27,6 +27,11 @@ export interface PinnedTlsStreamPort {
     id: string,
     input: { readonly pins: ReadonlyArray<string>; readonly request: Uint8Array },
   ) => void;
+  /**
+   * Writes another request on an open stream, whose key already passed. Absent
+   * where the module takes one request a stream.
+   */
+  readonly write?: (id: string, request: Uint8Array) => void;
   readonly push: (id: string, chunk: Uint8Array) => void;
   readonly pushEnd: (id: string) => void;
   /** The stream's next event, in order. */
@@ -51,6 +56,7 @@ export function createRelayedExchangePort(input: {
   readonly route: RelayRoute;
   readonly WebSocket?: RelayWebSocketConstructor;
 }): PinnedListenerExchangePort {
+  const { write } = input.stream;
   return {
     resolve: async () => {
       throw new TypeError("A relayed exchange resolves nothing.");
@@ -104,6 +110,9 @@ export function createRelayedExchangePort(input: {
                   return next.status === "end" ? { status: "end" } : { status: "failed" };
                 }
               },
+              ...(write === undefined
+                ? {}
+                : { write: (bytes: Uint8Array): void => write(id, bytes) }),
               close,
             };
           }

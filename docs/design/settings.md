@@ -364,7 +364,9 @@ for coordinator threads ([Octant instructions](octant-instructions.md#settings))
 open Instructions. **Hide account emails and usernames** remains
 independent of the [Broadcast display policy](secret-guard.md#broadcast-display-masking).
 Broadcast is off by default. Its [transcript](secret-guard.md#transcript-rendering),
-[diff preview](secret-guard.md#diff-previews), [file preview and Settings](secret-guard.md#file-previews-and-settings)
+[terminal](secret-guard.md#terminal-rendering),
+[diff preview](secret-guard.md#diff-previews) and
+[file preview, Usage and Settings](secret-guard.md#file-previews-and-settings)
 rendering scopes have no Settings control, saved preference or effect on
 the existing reveal action. Threads has a **Settled threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
@@ -750,7 +752,7 @@ whose closed row names the picture in use, and
 the dials that tune it stand in its Adjust fold. A picture's tile
 takes the room its still and its name need; hover, focus and the picture in
 use are drawn on the still and the name, never as a ground behind the tile.
-The ASCII field's pattern, characters, density and speed sit in that fold. The starter set menu gains a "From plugins" group, each entry named with its plugin, while installed, trusted and enabled plugins offer grounds; a pick is copied and saved once. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
+The ASCII field's pattern, characters, density and speed sit in that fold. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
 Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. Both
 draw the same hairline. A row has a sentence only when its label and control do
 not already say it, and never one that restates them. **More** (`more`) is for a
@@ -1778,12 +1780,18 @@ and the Settings header is the only title.
 
 ## Extension, skill, and Usage cards
 
+**Package downloads** in Settings › Skills & Extensions controls this host's
+provider downloads, provider version checks and pinned Connector packages.
+The [outbound disclosure](host-protocol.md#local-first-traffic-inventory)
+uses the same label. Keep the stored `marketplaceFetchesEnabled` value and
+`marketplace-fetches` setting ID so existing preferences and links still work.
+Library search and skill discovery stay local with the switch in either state.
+
 Usage totals stand on the page's ground inside Settings, in the kit's flat
 section. Provider create forms and artifact cards use the flat card recipe; in
 Settings the extension and skill collections are plain rows between hairlines,
-and the view switch (Library, Installed, Marketplace) rides the first section's label
-line as the segmented control Usage's tabs use, because it changes the view; drawn
-as outline chips it read as the page's **On this page** links. A Library row names
+and the Library and Installed views share a segmented control on the first
+section's label line, like the Usage tabs. A Library row names
 its item at the row label's 14px medium weight (15px semibold was the heaviest text
 in Settings), names its category only where it differs from the fold it sits in
 (under Featured it names its source, as the category folds do, since the picks
@@ -1816,7 +1824,9 @@ Project, each with Revoke, under **What you have allowed**, beside Remembered
 websites. Taking a remembered answer back narrows what an agent may do, so
 **Forget** and **Revoke** there run at once and are not red. Settings › Threads shows the
 global guardrail level with one-click change, which governs Work and Code alike; a Work or Code Project overrides it from
-its overview (Default access), and each thread's header shows the level in force
+its overview (Default access, and
+[Highest access](approvals.md#a-projects-highest-level) for the most its threads
+may do), and each thread's header shows the level in force
 and the scope it came from, in one quiet line ("Auto · set by this Project").
 The levels, top to bottom, are Ask first,
 Accept edits, Auto, and Full access; Full access is the lowest, and there is

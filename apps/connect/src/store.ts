@@ -21,8 +21,10 @@ import {
   connectStoredMembers,
 } from "@octant/domain/octant-connect-circle";
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
+import { Admissions, ADMISSION_TABLES } from "./admissions.ts";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import type { Clock } from "./limits.ts";
+import { Operators, OPERATOR_TABLES } from "./operators.ts";
 import type { NewPasskey, PasskeyAlgorithm } from "./webauthn.ts";
 
 const SCHEMA_VERSION = 1;
@@ -88,16 +90,25 @@ const TABLES = `
     added_on TEXT NOT NULL, added_by TEXT NOT NULL, added_at INTEGER NOT NULL, last_used_at INTEGER
   ) STRICT;
   CREATE INDEX IF NOT EXISTS passkeys_by_account ON passkeys(account_id);
+  ${ADMISSION_TABLES}
+  ${OPERATOR_TABLES}
 `;
 
 /** What a restore brings back. Keys, passkeys and codes are left out on purpose. */
 const RESTORED_TABLES = ["listed_addresses", "accounts", "provider_links", "profiles"] as const;
 /** A backup from before one of these has no such table. Without a list, its computers put theirs back. */
-const RESTORED_IF_THERE = ["circles", "past_circles", "thread_settings"] as const;
+const RESTORED_IF_THERE = [
+  "circles",
+  "past_circles",
+  "thread_settings",
+  "signed_up",
+  "waiting_addresses",
+] as const;
 const ALL_DATA_TABLES = [
   "passkeys",
   "entries",
   "server_codes",
+  "let_in",
   ...RESTORED_IF_THERE,
   ...[...RESTORED_TABLES].reverse(),
 ] as const;
@@ -276,6 +287,18 @@ function passkeyOf(row: PasskeyRow): StoredPasskey {
   };
 }
 
+export interface ListedPerson {
+  readonly email: string;
+  readonly addedAt: number;
+  /** Whether it put itself on the list. */
+  readonly signedUp: boolean;
+  /** Absent until it signed in once. */
+  readonly accountId: string | undefined;
+  /** Its apps and computers that are signed in. */
+  readonly apps: number;
+  readonly lastUsedAt: number | undefined;
+}
+
 export type RestoreOutcome =
   | { readonly status: "restored"; readonly accounts: number }
   | { readonly status: "refused"; readonly reason: string };
@@ -288,6 +311,8 @@ export type RestoreOutcome =
 export class ConnectStore {
   readonly #db: Database;
   readonly #clock: Clock;
+  readonly admissions: Admissions;
+  readonly operators: Operators;
 
   constructor(dataDir: string, clock: Clock = Date.now) {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -307,6 +332,8 @@ export class ConnectStore {
     }
     this.#db.exec(TABLES);
     this.#db.exec(`PRAGMA user_version = ${String(SCHEMA_VERSION)}`);
+    this.admissions = new Admissions(this.#db, clock);
+    this.operators = new Operators(this.#db, clock);
   }
 
   close(): void {
@@ -340,12 +367,70 @@ export class ConnectStore {
       .map((row) => row.email);
   }
 
+  /** Whoever adds an address by hand has answered it, and lifts a block. */
   addAddress(email: string): boolean {
-    return (
-      this.#db
-        .query("INSERT OR IGNORE INTO listed_addresses (email, added_at) VALUES (?, ?)")
-        .run(email, this.#clock()).changes > 0
+    return this.#db.transaction(() => {
+      if (this.admissions.stopWaiting(email)) this.admissions.letIn(email);
+      this.admissions.unblock(email);
+      return (
+        this.#db
+          .query("INSERT OR IGNORE INTO listed_addresses (email, added_at) VALUES (?, ?)")
+          .run(email, this.#clock()).changes > 0
+      );
+    })();
+  }
+
+  /** Takes an address off the list and keeps it off, however open sign-up is. */
+  blockAddress(email: string): boolean {
+    return this.#db.transaction(() => {
+      this.removeAddress(email);
+      return this.admissions.block(email);
+    })();
+  }
+
+  /** The addresses with what whoever runs this needs to answer for them, the last used first. */
+  people(find: string, most: number): ReadonlyArray<ListedPerson> {
+    return this.#db
+      .query<
+        {
+          email: string;
+          added_at: number;
+          signed_up: number;
+          account_id: string | null;
+          apps: number;
+          last_used_at: number | null;
+        },
+        [string, number]
+      >(
+        `SELECT listed_addresses.email, listed_addresses.added_at,
+           signed_up.email IS NOT NULL AS signed_up, accounts.account_id,
+           count(entries.entry_id) AS apps, max(entries.last_used_at) AS last_used_at
+         FROM listed_addresses
+         LEFT JOIN signed_up ON signed_up.email = listed_addresses.email
+         LEFT JOIN accounts ON accounts.email = listed_addresses.email
+         LEFT JOIN entries ON entries.account_id = accounts.account_id
+         WHERE instr(listed_addresses.email, ?) > 0
+         GROUP BY listed_addresses.email
+         ORDER BY last_used_at IS NULL, last_used_at DESC, listed_addresses.email
+         LIMIT ?`,
+      )
+      .all(find, most)
+      .map((row) => ({
+        email: row.email,
+        addedAt: row.added_at,
+        signedUp: row.signed_up === 1,
+        accountId: row.account_id ?? undefined,
+        apps: row.apps,
+        lastUsedAt: row.last_used_at ?? undefined,
+      }));
+  }
+
+  /** Whose accounts these are, for a page that names them. */
+  emailsOf(accountIds: ReadonlyArray<string>): ReadonlyMap<string, string> {
+    const one = this.#db.query<{ email: string }, [string]>(
+      "SELECT email FROM accounts WHERE account_id = ?",
     );
+    return new Map(accountIds.map((id) => [id, one.get(id)?.email ?? ""]));
   }
 
   /**
@@ -361,6 +446,8 @@ export class ConnectStore {
         )
         .run(email);
       this.#db.query("DELETE FROM server_codes WHERE email = ?").run(email);
+      this.#db.query("DELETE FROM signed_up WHERE email = ?").run(email);
+      this.#db.query("DELETE FROM let_in WHERE email = ?").run(email);
       return this.#db.query("DELETE FROM listed_addresses WHERE email = ?").run(email).changes > 0;
     })();
   }
@@ -919,13 +1006,24 @@ export class ConnectStore {
     } finally {
       process.umask(before);
     }
+    this.#db
+      .query("INSERT OR REPLACE INTO meta (key, value) VALUES ('backed-up-at', ?)")
+      .run(String(this.#clock()));
+  }
+
+  /** When a backup was last written, wherever it was taken afterwards. */
+  backedUpAt(): number | undefined {
+    const row = this.#db
+      .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'backed-up-at'")
+      .get();
+    return row === null ? undefined : Number(row.value);
   }
 
   /**
    * Puts a backup's accounts, links, profiles, circles and address list in place of
    * what is here, and brings no key or passkey back: everyone signs in again,
    * so a device signed out since the backup stays out. What this service has
-   * of the circles since then is kept.
+   * of the circles since then is kept, and sign-up is closed.
    */
   restore(path: string): RestoreOutcome {
     if (!existsSync(path)) return { status: "refused", reason: "There is no such file." };
@@ -958,7 +1056,19 @@ export class ConnectStore {
         for (const table of [...RESTORED_TABLES, ...optional]) {
           this.#db.exec(`INSERT INTO main.${table} SELECT * FROM backup.${table}`);
         }
+        // A block here stands, and one from the backup joins it. Neither is let back in.
+        if (tables.has("blocked_addresses")) {
+          this.#db.exec(
+            "INSERT OR IGNORE INTO main.blocked_addresses SELECT * FROM backup.blocked_addresses",
+          );
+        }
+        for (const { email } of this.admissions.blocked()) {
+          this.removeAddress(email);
+          this.admissions.stopWaiting(email);
+        }
         for (const circle of known) this.#keepAfterRestore(circle);
+        // Whoever puts a backup back looks at it first, and then lets new people in.
+        this.admissions.setRules({ mode: "closed" });
         this.#db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')");
       })();
     } finally {

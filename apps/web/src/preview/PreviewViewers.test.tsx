@@ -8,7 +8,7 @@ import { DocumentViewer } from "./DocumentViewer";
 import { SlidesViewer } from "./SlidesViewer";
 import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { renderPreviewViewer } from "./PreviewRegistry";
-import { buildChunk, buildManifest } from "./previewViewTestModel";
+import { buildChunk, buildManifest, wordListPreview } from "./previewViewTestModel";
 
 describe("PdfViewer", () => {
   it("renders extracted page text with page navigation", async () => {
@@ -515,6 +515,29 @@ describe("WorkbookViewer", () => {
 });
 
 describe("DocumentViewer", () => {
+  it("keeps Word values, marker styles and sparse levels through a partial or reordered read", () => {
+    const { manifest, chunks } = wordListPreview();
+    const { rerender } = render(<DocumentViewer manifest={manifest} chunks={chunks.slice(4)} />);
+    const continuation = () => screen.getByText("Agree on owners");
+    expect(continuation().closest("ol")).toHaveAttribute("start", "6");
+    rerender(<DocumentViewer manifest={manifest} chunks={chunks.reverse()} />);
+    expect(continuation()).toHaveAttribute("data-paragraph", "4");
+    expect(continuation().closest("ol")).toHaveAttribute("start", "6");
+    expect(screen.getByText("Check totals").closest("li")).toHaveAttribute("value", "5");
+    const child = screen.getByText("Confirm availability").closest("li");
+    expect(child).toHaveStyle({ listStyleType: "lower-alpha" });
+    expect(child).toHaveAttribute("data-punctuation", ")");
+    expect(child).toHaveAttribute("aria-level", "2");
+    const restart = screen.getByText("Review the checklist").closest("li");
+    expect(restart).toHaveStyle({ listStyleType: "upper-roman" });
+    expect(restart).toHaveAttribute("value", "1");
+    const sparse = screen.getByText("Note the revised date").closest("li");
+    expect(sparse).toHaveAttribute("aria-level", "3");
+    expect(sparse?.parentElement?.parentElement).toBe(screen.getByRole("article"));
+    expect(screen.getByText("Follow up").closest("ul")).not.toHaveAttribute("start");
+    expect(screen.getAllByRole("listitem")).toHaveLength(8);
+  });
+
   it("renders Word headings, nested lists and table headers in reading order with keyboard access", async () => {
     const user = userEvent.setup();
     const manifest = buildManifest({ kind: "document", displayName: "report.docx" });

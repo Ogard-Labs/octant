@@ -34,9 +34,10 @@ import {
   type ComposerContextUsageFallback,
 } from "./composerContextMeterScope";
 import { resetCountdownLabel } from "../lib/relativeTime";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
 import { useComposerPopupOffset } from "../composer/composerPopupOffset";
-import { readableModelId } from "../providers/providerModelLabel";
+import { displayModelName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -65,6 +66,7 @@ const CONTEXT_AND_USAGE = "Context and usage";
 
 export function ComposerContextMeter() {
   const scope = useComposerContextMeterScope();
+  const display = useSettingsDisplay();
   const snapshot = scope.snapshot;
   const fallback = snapshot === undefined ? scope.fallback : undefined;
   const [open, setOpen] = useState(false);
@@ -132,7 +134,26 @@ export function ComposerContextMeter() {
       : fallback === undefined
         ? undefined
         : limitAlertState(fallback);
-  const compaction = scope.compaction;
+  const rawCompaction = scope.compaction;
+  // Project only the names used for status, announcements and confirmation.
+  // The actual executor and controller must keep their original identities.
+  const compaction: ComposerCompaction | undefined =
+    !display.enabled || rawCompaction === undefined
+      ? rawCompaction
+      : {
+          ...rawCompaction,
+          names: {
+            provider: (id) => {
+              const name = rawCompaction.names.provider(id);
+              return name === undefined ? undefined : display.label(name);
+            },
+            model: (id, model) =>
+              displayModelName(
+                rawCompaction.names.model(id, model) ?? String(model),
+                display.label,
+              ),
+          },
+        };
   const offer = compactionOffer(compaction?.controller.state);
   // A ring with nothing in it read as a control waiting to be chosen, so it
   // stands in the row only once there is something to read or do in it, or
@@ -158,7 +179,7 @@ export function ComposerContextMeter() {
     ...(snapshot === undefined ? {} : { snapshotLabel: snapshot.displayLabel }),
     ...(health === undefined ? {} : { healthLabel: `Next turn: ${contextHealthLabel(health)}` }),
   });
-  const triggerLabel = label + limitAlertText;
+  const triggerLabel = display.label(label) + limitAlertText;
   const openUsage = scope.openUsage;
   const requestCompaction = () => {
     if (offer.kind !== "available") return;
@@ -250,15 +271,17 @@ export function ComposerContextMeter() {
         <ThreadStatsMenu onOpenDetail={() => setOpen(false)} />
       </OctantPopover>
       <span aria-live="polite" className="sr-only">
-        {liveLabel({
-          status: scope.status,
-          windowModel,
-          ...(fallback === undefined ? {} : { fallback }),
-          ...(snapshot === undefined ? {} : { snapshotLabel: snapshot.displayLabel }),
-          ...(health === undefined
-            ? {}
-            : { healthLabel: `Next turn: ${contextHealthLabel(health)}` }),
-        })}
+        {display.label(
+          liveLabel({
+            status: scope.status,
+            windowModel,
+            ...(fallback === undefined ? {} : { fallback }),
+            ...(snapshot === undefined ? {} : { snapshotLabel: snapshot.displayLabel }),
+            ...(health === undefined
+              ? {}
+              : { healthLabel: `Next turn: ${contextHealthLabel(health)}` }),
+          }),
+        )}
         {limitAlertText}
         {compactionAnnouncement(compaction)}
       </span>
@@ -634,6 +657,7 @@ function ThreadTotals(props: {
   readonly subjectKey?: string;
 }) {
   const { fallback } = props;
+  const display = useSettingsDisplay();
   const separator = props.subjectKey?.indexOf(":") ?? -1;
   const used = useThreadUsed({
     subjectType: separator <= 0 ? undefined : props.subjectKey?.slice(0, separator),
@@ -658,11 +682,14 @@ function ThreadTotals(props: {
       {fallback.costUsd === undefined ? null : (
         <Fact
           label="Cost"
-          value={new Intl.NumberFormat("en", {
-            style: "currency",
-            currency: "USD",
-            maximumFractionDigits: 4,
-          }).format(fallback.costUsd)}
+          value={display.text(
+            new Intl.NumberFormat("en", {
+              style: "currency",
+              currency: "USD",
+              maximumFractionDigits: 4,
+            }).format(fallback.costUsd),
+            "billing",
+          )}
         />
       )}
     </dl>
@@ -677,6 +704,7 @@ function ContextUsagePopover(props: {
   readonly windowModel: ReturnType<typeof contextWindowModel>;
 }) {
   const { windowModel, snapshot } = props;
+  const display = useSettingsDisplay();
   const timestampFormat = useTimestampFormat();
   const [expanded, setExpanded] = useState(false);
   const breakdownId = useId();
@@ -742,7 +770,8 @@ function ContextUsagePopover(props: {
         <div className="context-window-popover__details" id={breakdownId}>
           <SegmentLegend segments={windowModel.segments} />
           <p className="context-window-popover__source">
-            {windowModel.sourceLabel} · {readableModelId(snapshot.modelLimits.modelId)} ·{" "}
+            {windowModel.sourceLabel} ·{" "}
+            {displayModelName(snapshot.modelLimits.modelId, display.label)} ·{" "}
             {contextWindowUsedSourceLabel(windowModel.usedSource)}
           </p>
           <div className="context-window-popover__capabilities">
@@ -1021,6 +1050,7 @@ function WindowLimitRow(props: {
   readonly showScope: boolean;
 }) {
   const { limit } = props;
+  const display = useSettingsDisplay();
   const name = providerLimitWindowName(limit.window);
   const used = limit.utilization === undefined ? undefined : Math.round(limit.utilization * 100);
   const level: LimitLevel =
@@ -1032,9 +1062,11 @@ function WindowLimitRow(props: {
   return (
     <LimitRow
       level={level}
-      name={name.label}
+      name={display.label(name.label)}
       {...(used === undefined ? {} : { percent: 100 - used })}
-      {...(props.showScope && name.scope !== undefined ? { qualifier: name.scope } : {})}
+      {...(props.showScope && name.scope !== undefined
+        ? { qualifier: display.label(name.scope) }
+        : {})}
       {...resetFact(limit.resetsAt, Date.now())}
       value={
         limit.status === "exhausted" ? "Spent" : limit.status === "warning" ? "Low" : "Available"

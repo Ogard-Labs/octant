@@ -30,7 +30,14 @@ interface Subscriber {
 
 const DEFAULT_MAX_FRAMES_PER_THREAD = 256;
 const MAX_SUBSCRIBERS_PER_THREAD = 8;
-const MAX_PENDING_SUBSCRIBER_FRAMES = 32;
+/**
+ * How many frames wait for one reader. As many as the feed itself keeps: a
+ * phone reads the transcript and then asks for what followed it, so it starts
+ * a whole round trip behind. At 32, a reply written quickly had already left
+ * it that far behind, and every answer sent it back to read the transcript
+ * again.
+ */
+const MAX_PENDING_SUBSCRIBER_FRAMES = DEFAULT_MAX_FRAMES_PER_THREAD;
 /**
  * How long a settled turn's frames stay for a view that reconnects after the
  * turn ended. Settled threads kept up to 256 frames each for the life of the

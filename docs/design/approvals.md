@@ -31,7 +31,7 @@ mechanisms are:
   from the window capability and renderer identity, that Stable's main hands
   only to the registered Nightly main and to the host. With that window's
   capability and token, the Nightly main may call a closed list of brokered
-  routes in place of the secret, for that window alone: Project, plugin, skill
+  routes in place of the secret, for that window alone: Project, Code package, skill
   and runtime-binary picker receipts, the Code external editor and checkout
   open targets, preview handoff, support bundle save, Code operation approval
   prepare, confirm and cancel, provider key status, set and clear, and the
@@ -65,11 +65,15 @@ mechanisms are:
   ([Workspace: Panes and content navigation](workspace.md#panes-and-content-navigation)).
   **A window reaches the Projects it shows.** A window's reach in a mode is
   its lead Project plus the Project of every visible pane that holds another
-  one, and every host check that judges a named Project asks that set
-  (`windowAdmitsProject`). A pane's Project is resolved by the host from the
-  surface it shows, never taken from the renderer; a pane showing the
-  welcome, and every stowed layout, reaches nothing; closing a pane ends its
-  reach. Mode and host still never mix in one layout. A closed window's turn keeps running but its tool calls reach no
+  one and, while the window's Zen desk is in front, the Project of every
+  thread standing on that desk. Every host check that judges a named Project
+  asks that set (`windowAdmitsProject`). A pane's Project is resolved by the
+  host from the surface it shows, and a desk thread's from the thread's own
+  record, never taken from the renderer; a pane showing the welcome, and every
+  stowed layout, reaches nothing; closing a pane, removing a card and leaving
+  the desk each end that reach. The rule for the desk is in
+  [Workspace presentation: Zen](workspace-presentation.md#zen). Mode and host
+  still never mix in one layout. A closed window's turn keeps running but its tool calls reach no
   Project until the same window registers again, as a reopened primary
   window does; a renderer reload keeps the window live. A paired device's
   scope holds no binding, so its wider in-request reach never carries into
@@ -132,7 +136,9 @@ mechanisms are:
   and per thread; the narrowest scope that sets one wins (a thread over its
   Project, a Project over the global default), unless the person overrides it
   on the spot for one action, because a narrower setting is the person's
-  exception to the wider one. Full access shows a one-time warning the first
+  exception to the wider one. A Project's
+  [highest level](#a-projects-highest-level) is the one exception: it holds
+  every narrower choice under it. Full access shows a one-time warning the first
   time a machine or a Project picks it.
 
   | Level                                    | Who approves tool calls                                                                                                           | Prompt-injection gate                                       | Sandbox                                                                                                                                         | Git and pull requests                                                                                                                                                     | Default for                                                               |
@@ -639,6 +645,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     host's own person did not pair cannot pick Full access for it. A routine in
     a Project whose start mode is Plan asks first. A Work thread moves to Plan
     from its own access picker, as a Code thread does.
+  - **A Project can hold its threads to a highest level,** which wins over
+    every narrower choice: [A Project's highest level](#a-projects-highest-level).
   - **How the picker shows them.** The composer's Access menu lists the levels
     under an **Access** caption, one row each with what happens next under its
     name: Auto by who reviews it, Ask first "You approve each command and
@@ -755,7 +763,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     separate switch, replays as Full access; nothing recorded is dropped.
   - **Subagents start at their parent's level** and go lower only when the
     person says so; a child run never exceeds its parent. A routine runs at
-    the level it was given, Full access included, in a thread or in new
+    the level it was given, Full access included and held to its Project's
+    [highest level](#a-projects-highest-level), in a thread or in new
     threads: the level the person picked, or for a Work or Code routine an
     agent created, the level of the turn that created it; a person's routine
     in a thread with none follows the thread's level. An agent's repeating
@@ -843,6 +852,58 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     review; a provider without one reports it `unsupported`. Shield is
     Octant's reviewer under its own name, journaled as Shield, never
     presented as the provider's.
+
+## A Project's highest level
+
+The person may set the most any thread in a Work or Code Project may do
+(maintainer decision, 2026-12-26). It is off until they set it, so a Project
+without one behaves as every Project did before, and it is theirs to lift, with
+Strict on or off. Built.
+
+It has three steps, named by the levels themselves: **Any level**, **Auto or
+Accept edits** (everything but Full access) and **Ask first**. Auto and Accept
+edits share a step because neither holds the other. Plan is always allowed. What
+is above the limit runs at Ask first, never at the next level down, so nothing
+is granted in place of what was taken away.
+
+- **Held where turns start.** The host reads the limit as each turn starts and
+  holds the turn's level to it, whatever gave the level: the thread, a routine's
+  own level, a coordinator's fixed worker level, a continuation, or a start
+  recovered after a restart. The turn's record names the level it ran at, except
+  that a recovered start keeps the record made before the restart, which can name
+  a higher level than the turn then ran at.
+- **Setting it lowers what is above it.** The threads above it, the level a
+  thread returns to from Plan, and the Project's own start level move to Ask
+  first at once. Each thread's move is journaled as a level change by the person
+  who set the limit, and no thread moves in a list for it. A Code turn already
+  running answers its next ask at the thread's new level. A running Work turn,
+  and a turn that runs at a level of its own, keeps the level it started with.
+  Raising or lifting the limit gives no thread its earlier level back.
+- **Refused or held.** A person or an agent that asks for a level above it (a
+  new thread, a level change, the Project's start level, an owner's unlock) is
+  refused with a sentence that names the limit and where to change it. A start
+  nobody is at hand to choose again (a routine, a coordinator's worker) goes on
+  at Ask first instead. A thread moved into the Project is lowered with the
+  move. The limit is read again as a new or moved thread is written, so one set
+  while the request waited holds that thread too.
+- **Workflows are refused, never held.** A run keeps the one level its person
+  reviewed, and its commands need Auto or Full access, so it has no lower level
+  to go on at. Enable and Reauthorize refuse a level above the limit, and
+  setting a limit stops the Project's runs at their next step, as any change to
+  the Project does, until they are reauthorized.
+- **Who sets it.** Only the host's own person: at a local window, or on a device
+  they paired. A restricted or hub-introduced device and an agent's session are
+  refused, and no agent tool sets it. `change-project-access-limit` is a command
+  of its own, so an older window that changes the start level cannot drop the
+  limit; it is journaled as `project.access-limit-changed@1`.
+- **What it does not reach.** A terminal the person types in, a Project on a
+  server, whose own host decides, and Chat, which has no levels.
+- **Where it shows.** The Project's page has a **Highest access** row under
+  Default access. Every thread's Access menu in the Project keeps the levels above it
+  listed and disabled, reading "Above this Project's highest level", and the
+  Project's own Default access leaves them out. A thread it holds at Ask first
+  reads as set by the Project. The phone offers no start level above it and
+  quotes the host's refusal, but does not set it.
 
 ## Approval policies
 
@@ -1100,8 +1161,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     for a Work merge or other change there, and `runtime-ask` with the call
     id below Full access. A refusal or crossed line names no grant. Other
     records remain `@1`.
-  - **Provider channels.** Marketplace installs follow the person's own
-    provider settings. Wherever a provider has a per-launch switch Octant can
+  - **Provider channels.** Each provider's own settings govern installs
+    from its marketplaces. Wherever a provider has a per-launch switch Octant can
     set, telemetry, error reports, `/bug` and `/feedback` stay off unless the
     person turns provider telemetry on, and self-update stays off unless the
     person lets providers update themselves, because Octant installs and
@@ -1500,11 +1561,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     as on macOS (built: the launch reaches the tool bridge on the shared host
     network, or through the egress forwarder's loopback relay for the
     bridge's port alone when Network limits proxy it;
-    [Provider runtimes](provider-runtimes.md)), and an outside
-    provider driver is admitted on Linux under the same trust steps as on
-    macOS (built: it runs without confinement and its provider row says so;
-    under the host's Strict it stays `host-prohibited` there, built;
-    [Outside provider drivers](outside-provider-drivers.md)).
+    [Provider runtimes](provider-runtimes.md)).
 
   **Plan and Chat tool parity** (maintainer decision, 2026-11-16; partly
   built). Plan and Chat keep their rules (Plan writes nothing, Chat has no
@@ -1962,8 +2019,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
   when its line and detail are everything the ask's card shows; no kind
   meets that today, so the host sets `inPlace` on none and every row opens
   its thread, whose card decides it. An MCP tool card names the installed
-  plugin that owns the tool, which only the client's package list resolves,
-  and two plugins may expose the same server and tool names while running
+  package that owns the tool, which only the client's package list resolves,
+  and two packages may expose the same server and tool names while running
   different code; a memory card names the kind of entry and that every
   later thread in the Project starts with it; a Browser card words what the
   answer authorizes (the account a profile page acts as, that uploaded

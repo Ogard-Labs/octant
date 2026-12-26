@@ -1,4 +1,4 @@
-import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   ServerProjectPreviewTunnel,
   type ServerProjectRelayedPreviewOpener,
@@ -47,6 +47,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { SettingsEmptyRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
 import { ShieldServers, type ShieldServersParts } from "./ShieldServersSettings";
+import { ServerNumbersContext, useServerPicker } from "./useServerPicker";
 
 export interface ServerProjectsSettingsProps {
   /** Absent off this computer: the catalog is host authority. */
@@ -224,10 +225,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
     }
   }
 
-  const serverName = useHostNames(
-    servers.map((server) => server.serverId),
-    "Server",
-  );
+  const picker = useServerPicker(servers);
   if (client === undefined) return null;
   if (view === undefined) {
     return (
@@ -277,10 +275,10 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               <ul aria-label="Server Projects" className="shield-servers__list">
                 {view.projects.map((project) => (
                   <li className="shield-servers__server" key={String(project.id)}>
-                    <span className="shield-servers__name">{display.text(project.name)}</span>
+                    <span className="shield-servers__name">{display.label(project.name)}</span>
                     <span className="shield-servers__login">
                       {THREAD_TYPE_LABELS[project.mode ?? "code"]} ·{" "}
-                      {serverName(project.serverId, aliasOf(String(project.serverId)))}:
+                      {picker.serverName(project.serverId, aliasOf(String(project.serverId)))}:
                       {display.text(project.folder)}
                     </span>
                     {project.cloudMachine?.state === "suspended" ? (
@@ -288,7 +286,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         <OctantAlert tone="warning">{CLOUD_MACHINE_SUSPENDED_NOTICE}</OctantAlert>
                         {cloudClient === undefined ? null : (
                           <OctantButton
-                            aria-label={`Resume the machine for ${display.text(project.name)}`}
+                            aria-label={`Resume the machine for ${display.label(project.name)}`}
                             disabled={busy}
                             onClick={() => {
                               const machine = project.cloudMachine;
@@ -327,7 +325,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         </OctantButton>
                       )}
                       <OctantButton
-                        aria-label={`Remove ${display.text(project.name)}`}
+                        aria-label={`Remove ${display.label(project.name)}`}
                         disabled={busy}
                         onClick={() =>
                           void send({ kind: "remove-server-project", projectId: project.id })
@@ -350,7 +348,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                             </p>
                           </div>
                           <OctantSwitch
-                            label={`Show developer tools for ${display.text(project.name)}`}
+                            label={`Show developer tools for ${display.label(project.name)}`}
                             describedBy={`${fieldId}-${project.id}-actions`}
                             checked={project.developerTools?.enabled === true}
                             disabled={busy}
@@ -392,7 +390,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                                 variant="ghost"
                                 onClick={() => props.onOpenServerProject?.(project)}
                               >
-                                Open {display.text(project.name)}
+                                Open {display.label(project.name)}
                               </OctantButton>
                             )}
                           </>
@@ -526,12 +524,12 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   <OctantSelectField
                     aria-label="Server"
                     id={`${fieldId}-server`}
-                    onValueChange={(next) => setServerId(next)}
-                    options={servers.map((server) => ({
-                      id: String(server.serverId),
-                      label: serverName(server.serverId, `${server.user}@${server.alias}`),
-                    }))}
-                    value={String(chosenServer.serverId)}
+                    onValueChange={(next) => {
+                      const choice = picker.serverForOption(next);
+                      if (choice) setServerId(choice.serverId);
+                    }}
+                    options={picker.options}
+                    value={picker.optionId(chosenServer.serverId)}
                   />
                 </div>
                 <div className="host-settings__field">
@@ -658,7 +656,11 @@ export function ServerAccess(props: {
       onOpenPrivateNetworkGuide={props.onOpenPrivateNetworkGuide}
       projectNames={props.projectNames}
     >
-      {(parts) => props.children({ ...parts, projects })}
+      {(parts) => (
+        <ServerNumbersContext value={parts.serverNumbers}>
+          {props.children({ ...parts, projects })}
+        </ServerNumbersContext>
+      )}
     </ShieldServers>
   );
 }

@@ -1,9 +1,10 @@
 /**
  * How long a computer may say nothing on a thread read before the phone gives
- * the read up. The computer ends a Chat stream itself after eight quiet seconds
- * and answers a held Code read within five, so a longer silence is a connection
- * that died without a word (Wi-Fi left behind, the app put away), which would
- * leave its read open for good.
+ * the read up. The computer ends a Chat stream itself after eight quiet seconds,
+ * and a stream of a Work or a Code turn brings at least a blank line every five
+ * (an older computer answers a held Code read within five), so a longer silence
+ * is a connection that died without a word (Wi-Fi left behind, the app put
+ * away), which would leave its read open for good.
  */
 export const SILENT_THREAD_READ_MS = 15_000;
 /** A read of a whole window may be long on its way over a slow network. */

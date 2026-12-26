@@ -1,12 +1,12 @@
-import type { ProjectId, WindowWorkspace } from "@octant/contracts";
-import { windowAdmitsProject } from "@octant/domain/shell-policy";
+import type { ProjectId } from "@octant/contracts";
+import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 
 /**
  * Decide whether an authenticated window may reach a Code Project.
  *
  * Binding is taken from the window's own persisted workspace, never from a
- * caller-supplied scope: the window's lead Project and the Projects of the
- * panes it shows. A window showing only Project A must not drive Project B's
+ * caller-supplied scope: the window's lead Project, the Projects of the panes
+ * it shows, and those of the threads on the Zen desk in front of it. A window showing only Project A must not drive Project B's
  * terminals or turns even when B is an active Code Project on this host. An unbound window — the default workspace, and any window that has not
  * persisted a Code Project — cannot list or drive those terminals and turns
  * either. First-run still binds a Project through the Project catalog and
@@ -14,7 +14,7 @@ import { windowAdmitsProject } from "@octant/domain/shell-policy";
  * bootstrap listing every active Project.
  */
 export function windowCanAccessCodeProject(input: {
-  readonly workspace: WindowWorkspace | undefined;
+  readonly workspace: WindowReach | undefined;
   readonly projectId: ProjectId;
   readonly hasActiveCodeProject: (projectId: ProjectId) => boolean;
 }): boolean {
@@ -32,7 +32,7 @@ export function windowCanAccessCodeProject(input: {
  * names, exactly as {@link windowCanAccessCodeProject} decides for Code.
  */
 export function windowCanAccessWorkProject(input: {
-  readonly workspace: WindowWorkspace | undefined;
+  readonly workspace: WindowReach | undefined;
   readonly projectId: ProjectId;
 }): boolean {
   return (

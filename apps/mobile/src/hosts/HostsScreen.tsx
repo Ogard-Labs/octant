@@ -62,7 +62,7 @@ const SETTINGS_WORDS = {
     "connection health pairing reconnect updates diagnostics synchronization delivery notifications sign in connectors access activity devices relay remove revoke desktops spend cap recipes",
   usage: "limits plan provider account",
   cloneRepos: "github repository clone",
-  appearance: "theme light dark background picture surfaces glass",
+  appearance: "theme preset palette colour light dark background picture surfaces glass contrast",
   navigation: "tabs right rail sidebar width activity to-dos inbox pull requests threads",
   connect: "sign in away relay remote devices email code",
   privacy:

@@ -525,8 +525,7 @@ export function classifyProductAction(request: Request): string | undefined {
     // `import-local`, which is never forwarded and stays local-window.
     if (
       method === "POST" &&
-      (path === "/api/extensions/catalog" ||
-        path === "/api/extensions/inspect" ||
+      (path === "/api/extensions/inspect" ||
         path === "/api/extensions/preview" ||
         path === "/api/extensions/snapshot" ||
         path === "/api/extensions/state")

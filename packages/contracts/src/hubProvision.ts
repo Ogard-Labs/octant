@@ -73,22 +73,23 @@ export const HubOfferId = Schema.String.pipe(
 );
 export type HubOfferId = typeof HubOfferId.Type;
 
+/** Kinds a host can offer. The wire and journal also know historical plugin offers. */
 export const HUB_OFFER_KINDS = [
   "update-channel",
-  "plugin",
   "agent-profile",
   "model-endpoint",
   "routine",
 ] as const;
-export const HubOfferKind = Schema.Literals(HUB_OFFER_KINDS);
+export const HubOfferKind = Schema.Literals([...HUB_OFFER_KINDS, "plugin"]);
 export type HubOfferKind = typeof HubOfferKind.Type;
 
 /**
  * The kinds a spoke's person may let apply without asking (decision H5). A
  * routine and an endpoint row always ask.
  */
-export const HUB_AUTO_APPLY_KINDS = ["update-channel", "plugin", "agent-profile"] as const;
-export const HubAutoApplyKind = Schema.Literals(HUB_AUTO_APPLY_KINDS);
+export const HUB_AUTO_APPLY_KINDS = ["update-channel", "agent-profile"] as const;
+// Older links, saved preferences and RPC requests may still name the retired kind.
+export const HubAutoApplyKind = Schema.Literals([...HUB_AUTO_APPLY_KINDS, "plugin"]);
 export type HubAutoApplyKind = typeof HubAutoApplyKind.Type;
 
 /**
@@ -103,7 +104,7 @@ export const UpdateChannelOffer = Schema.Struct({
 });
 export type UpdateChannelOffer = typeof UpdateChannelOffer.Type;
 
-/** A package from the catalog the spoke already lists, by reference; its bytes come the ordinary way. */
+/** Kept for saved proposals and messages from older hosts. No host installs these. */
 export const PluginOffer = Schema.Struct({
   kind: Schema.Literal("plugin"),
   catalogId: ExtensionCatalogId,

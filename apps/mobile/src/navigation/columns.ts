@@ -62,6 +62,33 @@ export function sidebarLayout(width: number, taken: number, preferred?: number) 
 /** Narrowest stage that holds two threads side by side. */
 export const BESIDE_MIN_WIDTH = 760;
 
+/**
+ * Minimum height for full workbench top alignment. Below this (a phone held
+ * sideways) the vertical space is too tight for an extra corner inset.
+ */
+const WORKBENCH_FULL_HEIGHT = 480;
+
+/**
+ * Top visual inset shared by the sidebar header, stage bar, and trailing
+ * controls on wide screens. On unfolded iPhone Duo in landscape the status bar
+ * moves to the side so `insets.top` drops to 0 while UIKit's native stack bar
+ * still positions its back button and title around a 48pt centerline (24pt
+ * from the top edge). Using a 16pt floor aligns the sidebar wordmark, stage
+ * header, native pushed bar, and trailing controls onto one baseline.
+ */
+export function workbenchTopInset(input: {
+  readonly insetsTop: number;
+  readonly height: number;
+  readonly isMock: boolean;
+  readonly isIos: boolean;
+}): number {
+  if (input.isMock) return 0;
+  if (input.isIos && input.height >= WORKBENCH_FULL_HEIGHT) {
+    return Math.max(input.insetsTop, 16);
+  }
+  return input.insetsTop;
+}
+
 /** Keep about a third for the list, with room for both filters even on a narrow screen. */
 export function listColumnWidth(width: number): number {
   return Math.round(Math.min(380, Math.max(SIDEBAR_MIN, width * 0.32)));

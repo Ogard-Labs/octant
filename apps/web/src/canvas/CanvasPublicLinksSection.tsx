@@ -5,7 +5,7 @@ import type {
   CanvasPublicShareRevokeRequest,
   CanvasPublicShareRevokeResult,
 } from "@octant/contracts/canvas-public-share";
-import { useCallback, useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -13,12 +13,14 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 
 export interface CanvasPublicLinksSectionProps {
   readonly canvasId: CanvasId;
+  /** Latest known Canvas version, even when the reader selected an older one. */
+  readonly headSequence: number;
   readonly onList: (canvasId: CanvasId) => Promise<CanvasPublicShareList>;
   readonly onRevoke?: (
     request: CanvasPublicShareRevokeRequest,
   ) => Promise<CanvasPublicShareRevokeResult>;
   /** Opens the export dialog on the Public link destination to replace a link's content. */
-  readonly onUpdate?: () => void;
+  readonly onUpdate?: (url: string) => void;
   /** Changes when the list should be read again, such as after an export. */
   readonly revision?: number;
   /** Writes text to the clipboard; defaults to the browser's. */
@@ -38,37 +40,60 @@ const STATUS_LABEL: Record<CanvasPublicShareRecord["status"], string> = {
  * the status, and can ask the host to revoke.
  */
 export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
-  const { canvasId, onList } = props;
-  const [list, setList] = useState<CanvasPublicShareList | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
+  const { canvasId, onList, onUpdate } = props;
+  const [list, setList] = useState<CanvasPublicShareList | "failed">();
+  const scope = useRef(0);
+  const [refresh, setRefresh] = useState(0);
   const [revoking, setRevoking] = useState<CanvasPublicShareRecord | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
 
-  const load = useCallback(async () => {
-    try {
-      setList(await onList(canvasId));
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
+  // A pending revoke still owns the next refresh if history advances.
+  // It must never refresh or leave a notice on a different Canvas or client.
+  useLayoutEffect(() => {
+    setBusy(false);
+    setNotice(undefined);
+    return () => {
+      scope.current++;
+    };
   }, [canvasId, onList]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    let current = true;
+    setList(undefined);
+    setRevoking(undefined);
+    async function load() {
+      try {
+        const next = await onList(canvasId);
+        if (!current) return;
+        setList(
+          next.canvasId === canvasId && next.shares.every((share) => share.canvasId === canvasId)
+            ? next
+            : "failed",
+        );
+      } catch {
+        if (current) setList("failed");
+      }
+    }
     void load();
-  }, [load, props.revision]);
+    return () => {
+      current = false;
+    };
+  }, [canvasId, onList, props.revision, refresh]);
 
   async function copy(url: string) {
+    const current = scope.current;
     try {
       await (props.copyText ?? ((text) => navigator.clipboard.writeText(text)))(url);
-      setNotice("Link copied.");
+      if (current === scope.current) setNotice("Link copied.");
     } catch {
-      setNotice("The link could not be copied.");
+      if (current === scope.current) setNotice("The link could not be copied.");
     }
   }
 
   async function revoke(share: CanvasPublicShareRecord) {
     if (props.onRevoke === undefined) return;
+    const current = scope.current;
     setBusy(true);
     try {
       const result = await props.onRevoke({
@@ -77,6 +102,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
         canvasId,
         publicShareId: share.publicShareId,
       });
+      if (current !== scope.current) return;
       setNotice(
         result.kind === "revoked"
           ? "Link revoked. It no longer opens."
@@ -84,27 +110,23 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
             // reachable until the service answers.
             result.message,
       );
-      setRevoking(undefined);
-      await load();
     } catch {
-      setNotice("The link could not be revoked.");
-      setRevoking(undefined);
+      if (current === scope.current) setNotice("The link could not be revoked.");
     } finally {
-      setBusy(false);
+      if (current === scope.current) {
+        setBusy(false);
+        setRefresh((value) => value + 1);
+      }
     }
   }
 
-  if (failed && list === undefined) {
+  if (list === "failed" || list === undefined) {
     return (
       <p className="canvas-share__note" role="status">
-        Public links could not be read from this computer.
-      </p>
-    );
-  }
-  if (list === undefined) {
-    return (
-      <p className="canvas-share__note" role="status">
-        Reading public links…
+        {notice === undefined ? null : `${notice} `}
+        {list === "failed"
+          ? "Public links could not be read from this computer."
+          : "Reading public links…"}
       </p>
     );
   }
@@ -124,6 +146,9 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
       data-testid="canvas-public-links"
     >
       <h4 className="canvas-share__log-title">Public links</h4>
+      {list.enabled ? null : (
+        <p className="canvas-share__note">Public links are off on this computer.</p>
+      )}
       {list.shares.length === 0 ? (
         <p className="canvas-share__note">No public link is published from this canvas.</p>
       ) : (
@@ -136,6 +161,12 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
               key={share.publicShareId}
             >
               <span className="canvas-public-links__url">{share.url}</span>
+              <span>
+                Published version {share.sequence}
+                {props.headSequence > share.sequence
+                  ? ` · Version ${props.headSequence} is newer.`
+                  : null}
+              </span>
               <span className="canvas-share__row-status">
                 <span>{STATUS_LABEL[share.status]}</span>
                 <span>·</span>
@@ -148,6 +179,14 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
                   <OctantBadge variant="outline">Password</OctantBadge>
                 ) : null}
               </span>
+              {list.enabled &&
+              share.status === "active" &&
+              onUpdate !== undefined &&
+              list.serviceUrl !== share.serviceUrl ? (
+                <span className="canvas-share__note">
+                  To update this link, select its original service in Public links settings.
+                </span>
+              ) : null}
               {share.status === "revoked" ? null : (
                 <span className="canvas-share__row-actions">
                   <OctantButton
@@ -158,8 +197,17 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
                   >
                     Copy link
                   </OctantButton>
-                  {share.status === "active" && props.onUpdate !== undefined ? (
-                    <OctantButton onClick={props.onUpdate} size="sm" type="button" variant="ghost">
+                  {list.enabled &&
+                  list.serviceUrl === share.serviceUrl &&
+                  share.status === "active" &&
+                  onUpdate !== undefined ? (
+                    <OctantButton
+                      disabled={busy}
+                      onClick={() => onUpdate(share.url)}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
                       Update
                     </OctantButton>
                   ) : null}

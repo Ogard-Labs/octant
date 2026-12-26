@@ -18,6 +18,36 @@ const save = {
 };
 
 describe("cloud document requests", () => {
+  it("accepts only an operation ID to continue a copy check on reopen", () => {
+    const command = { kind: "open", opaqueRef: selection.opaqueRef, checkCopyId: save.operationId };
+    expect(decodeCloudDocumentRequest({ context, command }).command).toEqual(command);
+    expect(() =>
+      decodeCloudDocumentRequest({ context, command: { ...command, checkCopyId: "other" } }),
+    ).toThrow();
+  });
+
+  it("reports an Office copy comparison without exposing provider versions", () => {
+    const content = { kind: "bytes", base64: "AQID" };
+    const answer = {
+      outcome: "opened",
+      revision: selection.revision,
+      content,
+      canSave: false,
+      canCopy: true,
+      draft: {
+        operationId: save.operationId,
+        revision: selection.revision,
+        edit: content,
+        outcome: "conflict",
+        sourceChanged: true,
+      },
+    };
+    const decode = decodeHostAnswer(CloudDocumentOpenResult);
+    expect(decode({ ...answer, draft: { ...answer.draft, eTag: "private" } })).toEqual(answer);
+    expect(() =>
+      decode({ ...answer, draft: { ...answer.draft, sourceChanged: "private" } }),
+    ).toThrow();
+  });
   it("decodes only the creation operation ID for destination recovery", () => {
     const location = { opaqueRef: "place", label: "Drive", account: "A", formats: ["docs"] };
     const answer = (pendingCreationId: string) => ({

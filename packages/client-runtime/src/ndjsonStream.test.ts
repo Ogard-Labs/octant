@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { iterateNdjsonLines } from "./ndjsonStream";
+import { iterateNdjsonLineBatches, iterateNdjsonLines } from "./ndjsonStream";
 
 function streamOf(chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
@@ -72,5 +72,39 @@ describe("iterateNdjsonLines", () => {
 
     expect(lines).toEqual(["first"]);
     expect(canceled).toBe(true);
+  });
+});
+
+describe("iterateNdjsonLineBatches", () => {
+  const encoder = new TextEncoder();
+  const batches = async (
+    chunks: ReadonlyArray<string>,
+    options?: Parameters<typeof iterateNdjsonLineBatches>[1],
+  ) => {
+    const read: Array<ReadonlyArray<string>> = [];
+    const body = streamOf(chunks.map((chunk) => encoder.encode(chunk)));
+    for await (const lines of iterateNdjsonLineBatches(body, options)) read.push(lines);
+    return read;
+  };
+
+  it("hands over together what one chunk completed", async () => {
+    await expect(batches(["a\nb\nc", "c\n", "\n", "d\ne"])).resolves.toEqual([
+      ["a", "b"],
+      ["cc"],
+      [""],
+      ["d"],
+      ["e"],
+    ]);
+  });
+
+  it("hands over the whole lines before one that is too large", async () => {
+    const read: Array<ReadonlyArray<string>> = [];
+    const body = streamOf([encoder.encode("one\ntwo\nfar too long\nthree\n")]);
+    await expect(async () => {
+      for await (const lines of iterateNdjsonLineBatches(body, { maxLineBytes: 5 })) {
+        read.push(lines);
+      }
+    }).rejects.toThrow("maximum size");
+    expect(read).toEqual([["one", "two"]]);
   });
 });

@@ -46,7 +46,7 @@ export const AssistantMessageBody = memo(function AssistantMessageBody(props: {
 
 function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
   const part = props.part;
-  const mask = useTranscriptDisplayMask();
+  const mask = useTranscriptDisplayMask(part.kind === "reasoning" ? "markdown" : "literal");
   // Hooks run for prose parts too, so a part keeps its hook order if a
   // streaming parse turns it from one kind into another.
   const disclosures = useReplyDisclosures();
@@ -71,8 +71,11 @@ function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
     );
   }
   if (part.kind === "reasoning") {
-    const text = mask?.(part.text) ?? part.text;
-    const preview = disclosures.opening.thinkingPreview && !open ? thinkingPreviewLine(text) : "";
+    const text = open ? "" : (mask?.(part.text) ?? part.text);
+    const preview =
+      disclosures.opening.thinkingPreview && !open
+        ? thinkingPreviewLine(text, mask ? "plain" : "markdown")
+        : "";
     return (
       <details className="thinking" onToggle={onToggle} open={open}>
         <summary aria-label="Thinking">
@@ -87,8 +90,8 @@ function AssistantResponsePart(props: { readonly part: ChatMessagePart }) {
             </span>
           )}
         </summary>
-        {/* A closed disclosure shows no body, so it does not parse one; the
-            raw text stays for find-in-page. */}
+        {/* Keep plain words for Find when closed. Only the masked scope
+            needs to parse them before the disclosure opens. */}
         <div className="thinking-body">{open ? <ChatRichText body={part.text} /> : text}</div>
       </details>
     );

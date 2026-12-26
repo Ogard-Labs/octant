@@ -6,9 +6,11 @@ import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { DocumentQuote } from "./DocumentQuote";
 import { buildSlidesViewModel } from "./previewChunkModel";
+import { displaySlices } from "./structuredDisplay";
 
 function renderBody(
-  text: string,
+  slice: (start: number, end: number) => string,
+  textLength: number,
   titleLength: number,
   tables: readonly SlideTable[],
   slide: number,
@@ -16,7 +18,7 @@ function renderBody(
   const blocks: ReactNode[] = [];
   let cursor = titleLength;
   function addText(end: number) {
-    const body = text.slice(cursor, end).trim();
+    const body = slice(cursor, end).trim();
     if (body)
       blocks.push(
         <p key={cursor} className="preview-slides__slide-body">
@@ -53,7 +55,7 @@ function renderBody(
                   const Cell = scope ? "th" : "td";
                   return (
                     <Cell key={c} scope={scope}>
-                      {text.slice(startOffset, endOffset)}
+                      {slice(startOffset, endOffset)}
                     </Cell>
                   );
                 })}
@@ -64,7 +66,7 @@ function renderBody(
       </div>,
     );
   }
-  addText(text.length);
+  addText(textLength);
   return blocks.length ? (
     blocks
   ) : (
@@ -79,7 +81,8 @@ export function SlidesViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
-  const fileTitle = useFileDisplay().text(props.manifest.target.displayName);
+  const display = useFileDisplay();
+  const fileTitle = display.text(props.manifest.target.displayName);
   const model = useMemo(() => buildSlidesViewModel(props.chunks), [props.chunks]);
   const slideCount = model.slides.length;
   const [slide, setSlide] = useState(1);
@@ -110,6 +113,7 @@ export function SlidesViewer(props: {
   const current = Math.min(slide, slideCount);
   const { slideText = "", tables = [], speakerNotes } = model.slides[current - 1] ?? {};
   const [title = ""] = slideText.split("\n", 1);
+  const slice = displaySlices(slideText, display);
   const moveSlide = (delta: number) => {
     const nextSlide = Math.min(slideCount, Math.max(1, current + delta));
     if (nextSlide === current) return;
@@ -134,7 +138,13 @@ export function SlidesViewer(props: {
         ) && (
           <OfficeEditButton
             manifest={props.manifest}
-            selection={{ kind: "slides", slide: current, notes: speakerNotes ?? "" }}
+            selection={{
+              kind: "slides",
+              slide: current,
+              notes: speakerNotes ?? "",
+              slideText,
+              tables,
+            }}
           />
         )}
         <DocumentQuote
@@ -191,17 +201,17 @@ export function SlidesViewer(props: {
           >
             <h3 className="preview-slides__slide-title">
               {title && title.length > 0 ? (
-                title
+                slice(0, title.length)
               ) : (
                 <span className="preview-pdf__page--empty">Untitled slide</span>
               )}
             </h3>
-            {renderBody(slideText, title.length, tables, current)}
+            {renderBody(slice, slideText.length, title.length, tables, current)}
           </div>
           {speakerNotes ? (
             <section className="preview-slides__notes" aria-label="Speaker notes">
               <h4>Speaker notes</h4>
-              <p className="preview-slides__slide-body">{speakerNotes}</p>
+              <p className="preview-slides__slide-body">{display.lines(speakerNotes)}</p>
             </section>
           ) : null}
         </div>

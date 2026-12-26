@@ -17,6 +17,7 @@ import {
   decodePreviewSelection,
   decodePreviewSourceVersion,
   decodePreviewTarget,
+  decodePreviewTextRequest,
   decodePreviewViewerState,
 } from "./previews";
 
@@ -72,6 +73,28 @@ describe("PreviewTarget", () => {
   it("rejects a target with an unknown kind", () => {
     expect(() => decodePreviewTarget({ ...fileTarget, kind: "remote-url" })).toThrow();
   });
+});
+
+it("accepts a bounded workbook cell identity without accepting paths or partial selectors", () => {
+  const target = { ...fileTarget, displayName: "Review.xlsx" };
+  const workbookCell = { worksheet: 2, sheetId: 37, worksheetName: "Costs", row: 3, column: 1 };
+  const request = { target, workbookCell, change: { revision: sha256, text: "1\n2\n3" } };
+  expect(decodePreviewTextRequest(request)).toEqual(request);
+  for (const invalid of [
+    { worksheet: 0 },
+    { worksheet: 257 },
+    { sheetId: 0 },
+    { sheetId: 2.1 },
+    { worksheetName: "" },
+    { row: 100_001 },
+    { column: 1_001 },
+    { path: "xl/worksheets/sheet2.xml" },
+  ]) {
+    expect(() =>
+      decodePreviewTextRequest({ target, workbookCell: { ...workbookCell, ...invalid } }),
+    ).toThrow();
+  }
+  expect(() => decodePreviewTextRequest({ target, workbookCell: { worksheet: 2 } })).toThrow();
 });
 
 describe("PreviewSourceVersion", () => {
@@ -212,6 +235,24 @@ describe("PreviewChunk", () => {
     expect(decodePreviewChunk(paragraph())).toEqual(paragraph());
     const heading = paragraph({ kind: "heading", level: 2 });
     expect(decodePreviewChunk(heading)).toEqual(heading);
+    const list = { kind: "list", level: 0, id: 7, ordered: true };
+    const marker = { value: 4, format: "upper-roman", punctuation: "." };
+    for (const item of [list, { ...list, marker }]) {
+      expect(decodePreviewChunk(paragraph(item))).toEqual(paragraph(item));
+    }
+    for (const invalid of [
+      { ordered: false, marker },
+      { id: 0, marker },
+      { marker: { ...marker, value: -1 } },
+      { marker: { ...marker, value: 1.5 } },
+      { marker: { ...marker, value: 2 ** 31 } },
+      { marker: { ...marker, value: 4000 } },
+      { marker: { ...marker, value: 27, format: "upper-alpha" } },
+      { marker: { ...marker, format: "url(https://example.test)" } },
+      { marker: { ...marker, punctuation: "%1.%2." } },
+    ]) {
+      expect(() => decodePreviewChunk(paragraph({ ...list, ...invalid }))).toThrow();
+    }
     expect(() => decodePreviewChunk(paragraph({ kind: "heading", level: 10 }))).toThrow();
     expect(() =>
       decodePreviewChunk(paragraph({ kind: "list", id: 2, level: 9, ordered: false })),
@@ -255,6 +296,56 @@ describe("PreviewChunk", () => {
     expect(decodePreviewChunk(withDetail({}))).toEqual(withDetail({}));
     expect(() => decodePreviewChunk(withDetail({ result: "current" }))).toThrow();
     expect(() => decodePreviewChunk(withDetail({ column: 0 }))).toThrow();
+  });
+
+  it("keeps numeric alignment coordinates ordered and inside the displayed row window", () => {
+    const sheet = (numericColumns: unknown) => ({
+      ...chunk,
+      kind: "workbook",
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: 501,
+        endRow: 502,
+        startColumn: 1,
+        endColumn: 3,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName: "Plan",
+        rows: [
+          ["1,234.00", 2, "3"],
+          ["", "10%"],
+        ],
+        numericColumns,
+      },
+    });
+    const valid = sheet([
+      [501, [1, 3]],
+      [502, [2]],
+    ]);
+    expect(decodePreviewChunk(valid)).toEqual(valid);
+    for (const invalid of [
+      [[500, [1]]],
+      [[503, [1]]],
+      [[501, [0]]],
+      [[501, [4]]],
+      [[501, []]],
+      [[501, [1, 1]]],
+      [[501, [3, 1]]],
+      [[501, [2]]],
+      [[502, [1]]],
+      [
+        [502, [2]],
+        [501, [1]],
+      ],
+      [
+        [501, [1]],
+        [501, [3]],
+      ],
+    ]) {
+      expect(() => decodePreviewChunk(sheet(invalid))).toThrow();
+    }
   });
 
   it("accepts bounded merged ranges on the first window even when they span later windows", () => {

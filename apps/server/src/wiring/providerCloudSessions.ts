@@ -63,12 +63,6 @@ export function wireProviderCloudSessions(
       return true;
     });
   const cloudDriver = (instance: ReturnType<typeof persistence.readProviderInstances>[number]) => {
-    if (
-      instance.driverKind === "outside-harness-endpoint" &&
-      input.configuredDriverOptions.runtimeRegistry?.observedState(instance.id)?.capabilities
-        .cloudSessions !== "supported"
-    )
-      return undefined;
     try {
       const driver = makeConfiguredProviderDriver(
         instance,
@@ -88,8 +82,6 @@ export function wireProviderCloudSessions(
     supports: (instance) => cloudDriver(instance) !== undefined,
     models: (instance) => {
       if (instance.driverKind === "openai-compatible") return instance.configuration.manualModelIds;
-      if (instance.driverKind === "outside-harness-endpoint")
-        return instance.configuration.modelIds;
       return [];
     },
     canManageProvider: (windowId, principal) => {

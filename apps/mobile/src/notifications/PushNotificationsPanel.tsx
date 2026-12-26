@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import {
   clearMobileLiveStatusToken,
   MobileInboxFailure,
@@ -560,7 +561,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                     : " It starts while Octant is open."}
               </Text>
             </View>
-            <Switch
+            <ThemeSwitch
               accessibilityLabel="Live status"
               disabled={busy}
               onValueChange={(value) => void toggleLiveStatus(value)}
@@ -575,7 +576,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                 Checked against secrets on this computer before sending.
               </Text>
             </View>
-            <Switch
+            <ThemeSwitch
               accessibilityLabel="Show thread names"
               disabled={busy}
               onValueChange={(value) => void updateThreadTitles(value)}
@@ -593,7 +594,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                 Alert when an agent asks permission for a tool, browser, or terminal action.
               </Text>
             </View>
-            <Switch
+            <ThemeSwitch
               accessibilityLabel="Approval needed"
               disabled={busy}
               onValueChange={(value) =>
@@ -614,7 +615,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                 Alert when a thread asks a question or needs a secret to continue.
               </Text>
             </View>
-            <Switch
+            <ThemeSwitch
               accessibilityLabel="Waiting for you"
               disabled={busy}
               onValueChange={(value) =>
@@ -638,7 +639,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               <Text style={styles.rowLabel}>Thread failed</Text>
               <Text style={styles.help}>Alert when a running turn fails or is interrupted.</Text>
             </View>
-            <Switch
+            <ThemeSwitch
               accessibilityLabel="Thread failed"
               disabled={busy}
               onValueChange={(value) =>
@@ -659,7 +660,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
               <Text style={styles.rowLabel}>Thread completed</Text>
               <Text style={styles.help}>Alert when a background turn finishes.</Text>
             </View>
-            <Switch
+            <ThemeSwitch
               accessibilityLabel="Thread completed"
               disabled={busy}
               onValueChange={(value) =>
@@ -682,7 +683,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                 Hear when a device joins this computer's hub or pairs with it, with its name.
               </Text>
             </View>
-            <Switch
+            <ThemeSwitch
               accessibilityLabel="New devices"
               disabled={busy}
               onValueChange={(value) =>

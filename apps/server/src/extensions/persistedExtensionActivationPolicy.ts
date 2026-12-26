@@ -26,47 +26,41 @@ export interface ExtensionActivationRecords {
 
 export function createPersistedExtensionActivationPolicy(
   records: ExtensionActivationRecords,
-  platform: string = process.platform,
-  options?: { readonly windowsConfinementAvailable?: boolean },
 ): ExtensionActivationPolicyPort {
-  return createLocalExtensionActivationPolicy(
-    {
-      project: (scope) => {
-        if (scope.projectId === null) return { allowed: true, revision: 0 };
-        const project = records.readProject(scope.projectId);
+  return createLocalExtensionActivationPolicy({
+    project: (scope) => {
+      if (scope.projectId === null) return { allowed: true, revision: 0 };
+      const project = records.readProject(scope.projectId);
+      return {
+        allowed:
+          project !== undefined && project.lifecycle === "active" && project.type === scope.mode,
+        revision: Number(project?.version ?? 0),
+      };
+    },
+    thread: (scope) => {
+      if (scope.threadId === null) return { allowed: true, revision: 0 };
+      if (scope.mode === "chat") {
+        const thread = records.readChatThread(decodeChatThreadId(scope.threadId));
         return {
           allowed:
-            project !== undefined && project.lifecycle === "active" && project.type === scope.mode,
-          revision: Number(project?.version ?? 0),
+            thread?.lifecycle === "active" &&
+            thread.toolsOff !== true &&
+            (thread.projectId ?? null) === scope.projectId,
+          revision: Number(thread?.version ?? 0),
         };
-      },
-      thread: (scope) => {
-        if (scope.threadId === null) return { allowed: true, revision: 0 };
-        if (scope.mode === "chat") {
-          const thread = records.readChatThread(decodeChatThreadId(scope.threadId));
-          return {
-            allowed:
-              thread?.lifecycle === "active" &&
-              thread.toolsOff !== true &&
-              (thread.projectId ?? null) === scope.projectId,
-            revision: Number(thread?.version ?? 0),
-          };
-        }
-        if (scope.mode === "work") {
-          const thread = records.readWorkThread(decodeWorkThreadId(scope.threadId));
-          return {
-            allowed: thread?.lifecycle === "active" && thread.projectId === scope.projectId,
-            revision: Number(thread?.version ?? 0),
-          };
-        }
-        const thread = records.readCodeThread(decodeCodeThreadId(scope.threadId));
+      }
+      if (scope.mode === "work") {
+        const thread = records.readWorkThread(decodeWorkThreadId(scope.threadId));
         return {
           allowed: thread?.lifecycle === "active" && thread.projectId === scope.projectId,
           revision: Number(thread?.version ?? 0),
         };
-      },
+      }
+      const thread = records.readCodeThread(decodeCodeThreadId(scope.threadId));
+      return {
+        allowed: thread?.lifecycle === "active" && thread.projectId === scope.projectId,
+        revision: Number(thread?.version ?? 0),
+      };
     },
-    platform,
-    options,
-  );
+  });
 }

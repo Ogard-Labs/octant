@@ -4,7 +4,7 @@ import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
-import { transcriptTarget } from "./transcriptLayout";
+import { pressFeedback, transcriptTarget } from "./transcriptLayout";
 
 export interface ReasoningPartProps {
   /** The thinking itself, drawn once the panel opens. */
@@ -97,8 +97,8 @@ export function ReasoningPart(props: ReasoningPartProps) {
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((value) => !value)}
-        style={[styles.header, styles.toggle]}
         testID="mobile-reasoning-toggle"
+        {...pressFeedback(colors.textPrimary, [styles.header, styles.toggle])}
       >
         <View style={styles.markColumn}>
           <Icon color={colors.textTertiary} name="bulb-outline" size={15} />

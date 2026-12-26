@@ -3,12 +3,12 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:
 import { spawn as nodeSpawn, spawnSync, type SpawnOptions } from "node:child_process";
 import { createServer as createTcpServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readProcessGroupWitnesses } from "../process/nodeOwnedProcessReceipt";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
 import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
-import { ExtensionSupervisor } from "./extensionSupervisor";
+import { ExtensionSupervisor, SCRIPTED_WORKFLOW_WORKER_ARGS } from "./extensionSupervisor";
 import { startHostAllowListProxy } from "./hostAllowListProxy";
 import { createNodeExtensionProcessPort } from "./nodeExtensionProcessPort";
 
@@ -294,130 +294,16 @@ describe("node extension process port", () => {
     }
   });
 
-  it("launches an outside driver with no network, exec, or fork, a read-only package, and only its fixed environment", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-driver-profile-"));
+  it("runs the workflow worker on Electron's Node with only that runtime's switch added, reading the app bundle that holds it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-workflow-electron-"));
     receiptDirectories.push(root);
     const home = join(root, "home");
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
     const packageRoot = join(root, "package");
-    const temporaryDirectory = join(root, "driver-tmp");
+    const temporaryDirectory = join(root, "worker-tmp");
     await Promise.all([home, packageRoot].map((path) => mkdir(path)));
-    // As the driver process owner makes it: fresh, empty, and private.
-    await mkdir(temporaryDirectory, { mode: 0o700 });
-    let observed:
-      | { command: string; args: ReadonlyArray<string>; env: NodeJS.ProcessEnv | undefined }
-      | undefined;
-    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
-      const [command, args, options] = input;
-      observed = { command, args, env: options.env };
-      return nodeSpawn(...input);
-    }) as typeof nodeSpawn;
-    const port = createNodeExtensionProcessPort({
-      spawn,
-      shutdownTimeoutMs: 100,
-      platform: "darwin",
-      sandboxPath: process.execPath,
-      homeDirectory: home,
-    });
-    const child = await port.start({
-      ...startInput,
-      command: process.execPath,
-      args: [join(packageRoot, "main.mjs")],
-      cwd: packageRoot,
-      env: { OCTANT_EXTENSION_ID: startInput.extensionId, ANTHROPIC_API_KEY: "sk-host-secret" },
-      readiness: "spawn",
-      sandbox: {
-        kind: "outside-driver",
-        runtime: "bun",
-        instanceId: "instance-a",
-        packageRoot,
-        temporaryDirectory,
-      },
-    });
-    await child.stop().catch(() => undefined);
-
-    const profile = observed?.args[1] ?? "";
-    expect(observed?.args.slice(2)).toEqual([
-      "--",
-      process.execPath,
-      join(packageRoot, "main.mjs"),
-    ]);
-    expect(profile).toContain("(deny default)");
-    expect(profile).not.toContain("(allow network");
-    expect(profile).not.toContain("(allow process-fork)");
-    expect(profile).not.toContain("(allow process-exec)");
-    // The runtime itself is the only program it may exec, by its own path and
-    // the path that resolves to; `sandbox-exec` judges the launch exec too.
-    const runtimePaths = [...new Set([process.execPath, realpathSync(process.execPath)])].sort();
-    expect(
-      profile
-        .split("\n")
-        .filter((rule) => rule.startsWith("(allow process-exec"))
-        .sort(),
-    ).toEqual(runtimePaths.map((path) => `(allow process-exec (literal "${path}"))`));
-    expect(profile).not.toContain('(allow file-read* (subpath "/dev"))');
-    expect(profile).toContain('(allow file-read* (literal "/dev/urandom"))');
-    // Of the host's configuration, only the link naming its time zone.
-    expect(profile).toContain('(allow file-read* (literal "/private/etc/localtime"))');
-    // The root link `/etc` itself, which the runtime opens that link through,
-    // and nothing beneath it.
-    expect(profile).toContain('(allow file-read* (literal "/etc"))');
-    expect(profile).not.toContain('(subpath "/etc")');
-    // The builder gives every launch the public TLS files; a driver has no
-    // network, so its profile takes them away again, after that grant.
-    const rules = profile.split("\n");
-    const tlsDenied = rules.indexOf('(deny file-read* (subpath "/private/etc/ssl"))');
-    expect(tlsDenied).toBeGreaterThan(
-      rules.indexOf('(allow file-read* (subpath "/private/etc/ssl/certs"))'),
-    );
-    expect(readsReopeningAfterDeny(profile, "/private/etc/ssl")).toEqual([]);
-    // The data volume spells the person's files a second way
-    // (`/System/Volumes/Data/Users/...`), so it is denied after every grant.
-    expect(readsReopeningAfterDeny(profile, "/System/Volumes/Data")).toEqual([]);
-    expect(profile).not.toContain('(subpath "/System")');
-    // Every folder the driver may read, and nothing more: its package, its
-    // runtime's own folder, the system roots a runtime reads to start, and
-    // its temporary folder. The macOS escape tests measure that a driver
-    // still starts on each runtime with no more than this.
-    const runtimeFolder = dirname(realpathSync(process.execPath));
-    expect(subpathReads(profile)).toEqual(
-      [
-        ...new Set([
-          ...[packageRoot, temporaryDirectory].flatMap((path) => [path, realpathSync(path)]),
-          runtimeFolder,
-          "/usr/lib",
-          "/usr/share",
-          "/private/var/db/timezone",
-          // Granted by the builder to every launch, and denied again above.
-          "/private/etc/ssl/certs",
-        ]),
-      ].sort(),
-    );
-    expect(profile).toContain(`(allow file-read* (subpath "${packageRoot}"))`);
-    expect(profile).toContain(`(deny file-write* (subpath "${packageRoot}"))`);
-    expect(profile).toContain(`(allow file-write* (subpath "${temporaryDirectory}"))`);
-    expect(
-      profile.split("\n").filter((rule) => rule.startsWith("(allow file-write* (subpath")),
-    ).toEqual(
-      [...new Set([temporaryDirectory, realpathSync(temporaryDirectory)])].map(
-        (path) => `(allow file-write* (subpath "${path}"))`,
-      ),
-    );
-    expect(observed?.env).toEqual({
-      PATH: "/usr/bin:/bin",
-      LANG: "en_US.UTF-8",
-      HOME: temporaryDirectory,
-      TMPDIR: temporaryDirectory,
-    });
-  });
-
-  it("runs an outside driver on Electron's Node with only that runtime's switch added, reading the app bundle that holds it", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-driver-electron-"));
-    receiptDirectories.push(root);
-    const home = join(root, "home");
-    const packageRoot = join(root, "package");
-    const temporaryDirectory = join(root, "driver-tmp");
-    await Promise.all([home, packageRoot].map((path) => mkdir(path)));
-    // As the driver process owner makes it: fresh, empty, and private.
+    // As the workflow launcher makes it: fresh, empty, and private.
     await mkdir(temporaryDirectory, { mode: 0o700 });
     const electron = "/Applications/Octant.app/Contents/MacOS/Octant";
     let observed: { args: ReadonlyArray<string>; env: NodeJS.ProcessEnv | undefined } | undefined;
@@ -436,12 +322,13 @@ describe("node extension process port", () => {
     const child = await port.start({
       ...startInput,
       command: electron,
-      args: [join(packageRoot, "main.mjs")],
+      args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
       cwd: packageRoot,
       env: { NODE_OPTIONS: "--inspect=0.0.0.0:9229", ELECTRON_RUN_AS_NODE: "0" },
       readiness: "spawn",
       sandbox: {
-        kind: "outside-driver",
+        kind: "scripted-workflow-worker",
+        workerEntryPoint: worker,
         runtime: "electron-node",
         instanceId: "instance-a",
         packageRoot,
@@ -451,8 +338,14 @@ describe("node extension process port", () => {
     await child.stop().catch(() => undefined);
 
     const profile = observed?.args[1] ?? "";
-    // No flag reaches the runtime: the entry is its one argument.
-    expect(observed?.args.slice(2)).toEqual(["--", electron, join(packageRoot, "main.mjs")]);
+    const staged = join(temporaryDirectory, "scripted-workflow-bootstrap.mjs");
+    expect(observed?.args.slice(2)).toEqual([
+      "--",
+      electron,
+      ...SCRIPTED_WORKFLOW_WORKER_ARGS,
+      staged,
+    ]);
+    expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
     // The bundle holds the executable, Electron's Frameworks, and its Resources.
     expect(profile).toContain('(allow file-read* (subpath "/Applications/Octant.app"))');
     expect(profile).not.toContain('(allow file-read* (subpath "/Applications"))');
@@ -469,6 +362,7 @@ describe("node extension process port", () => {
       ].sort(),
     );
     expect(readsReopeningAfterDeny(profile, "/private/etc/ssl")).toEqual([]);
+    expect(readsReopeningAfterDeny(profile, "/private/etc/hosts")).toEqual([]);
     expect(readsReopeningAfterDeny(profile, "/System/Volumes/Data")).toEqual([]);
     expect(profile).not.toContain("(allow network");
     expect(profile).not.toContain("(allow process-fork)");
@@ -491,50 +385,15 @@ describe("node extension process port", () => {
     });
   });
 
-  it("lets a driver on a Homebrew Bun read that Bun's own folder and none of the prefix's other formulae", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-driver-homebrew-"));
+  it("refuses an Electron runtime that is not inside an app bundle, since only the bundle was measured", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-workflow-runtime-"));
     receiptDirectories.push(root);
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
     const packageRoot = join(root, "package");
-    const temporaryDirectory = join(root, "driver-tmp");
+    const temporaryDirectory = join(root, "worker-tmp");
     await mkdir(packageRoot);
     await mkdir(temporaryDirectory, { mode: 0o700 });
-    const bun = "/opt/homebrew/Cellar/bun/1.3.0/bin/bun";
-    let profile = "";
-    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
-      const [, args, options] = input;
-      profile = String(args?.[1]);
-      return nodeSpawn(process.execPath, ["-e", ""], options);
-    }) as typeof nodeSpawn;
-    const port = createNodeExtensionProcessPort({
-      spawn,
-      shutdownTimeoutMs: 100,
-      platform: "darwin",
-      sandboxPath: process.execPath,
-    });
-    const child = await port.start({
-      ...startInput,
-      command: bun,
-      args: [join(packageRoot, "main.mjs")],
-      cwd: packageRoot,
-      readiness: "spawn",
-      sandbox: {
-        kind: "outside-driver",
-        runtime: "bun",
-        instanceId: "instance-a",
-        packageRoot,
-        temporaryDirectory,
-      },
-    });
-    await child.stop().catch(() => undefined);
-
-    // Bun links only the system's libraries, so the formulae and OpenSSL
-    // config a Homebrew Node needs are not the driver's to read.
-    expect(subpathReads(profile).filter((path) => path.startsWith("/opt/homebrew"))).toEqual([
-      "/opt/homebrew/Cellar/bun/1.3.0/bin",
-    ]);
-  });
-
-  it("refuses an Electron runtime that is not inside an app bundle, since only the bundle was measured", async () => {
     let spawned = false;
     const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
       spawned = true;
@@ -550,25 +409,28 @@ describe("node extension process port", () => {
       port.start({
         ...startInput,
         command: "/opt/electron/electron",
-        args: [join(tmpdir(), "main.mjs")],
-        cwd: tmpdir(),
+        args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
+        cwd: packageRoot,
         readiness: "spawn",
         sandbox: {
-          kind: "outside-driver",
+          kind: "scripted-workflow-worker",
+          workerEntryPoint: worker,
           runtime: "electron-node",
           instanceId: "instance-a",
-          packageRoot: tmpdir(),
-          temporaryDirectory: tmpdir(),
+          packageRoot,
+          temporaryDirectory,
         },
       }),
     ).rejects.toThrow("could not be started");
     expect(spawned).toBe(false);
   });
 
-  it("refuses an outside driver whose temporary folder is not a fresh, private, empty folder of its own", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-driver-temporary-"));
+  it("refuses a workflow worker whose temporary folder is not a fresh, private, empty folder of its own", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-workflow-temporary-"));
     receiptDirectories.push(root);
     const home = join(root, "home");
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
     const packageRoot = join(root, "package");
     await Promise.all([home, packageRoot].map((path) => mkdir(path)));
     const shared = join(root, "shared");
@@ -594,7 +456,7 @@ describe("node extension process port", () => {
       sandboxPath: process.execPath,
       homeDirectory: home,
     });
-    // Each would widen the one folder the driver may write: one others can
+    // Each would widen the one folder the workflow worker may write: one others can
     // read, one holding someone's files, one that leads elsewhere, the
     // package it may only read, a missing one, and one holding the home folder.
     for (const temporaryDirectory of [
@@ -608,13 +470,14 @@ describe("node extension process port", () => {
       await expect(
         port.start({
           ...startInput,
-          command: process.execPath,
-          args: [join(packageRoot, "main.mjs")],
+          command: "/Applications/Octant.app/Contents/MacOS/Octant",
+          args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
           cwd: packageRoot,
           readiness: "spawn",
           sandbox: {
-            kind: "outside-driver",
-            runtime: "bun",
+            kind: "scripted-workflow-worker",
+            workerEntryPoint: worker,
+            runtime: "electron-node",
             instanceId: "instance-a",
             packageRoot,
             temporaryDirectory,
@@ -625,14 +488,16 @@ describe("node extension process port", () => {
     expect(spawned).toBe(false);
   });
 
-  it("confines an outside driver, Canvas export worker, and cloud machine worker on Linux with Bubblewrap + Landlock + process-deny seccomp", async () => {
-    const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-driver-linux-"));
+  it("confines the workflow worker on Linux with Bubblewrap + Landlock + process-deny seccomp", async () => {
+    const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-workflow-linux-"));
     receiptDirectories.push(root);
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
     const packageRoot = join(root, "package");
     const home = join(root, "home");
     await Promise.all([packageRoot, home].map((path) => mkdir(path)));
-    const driverTemporary = join(root, "driver-tmp");
-    await mkdir(driverTemporary, { mode: 0o700 });
+    const workerTemporary = join(root, "worker-tmp");
+    await mkdir(workerTemporary, { mode: 0o700 });
     const launches: Array<{
       readonly command: string;
       readonly args: ReadonlyArray<string>;
@@ -653,15 +518,16 @@ describe("node extension process port", () => {
     });
     const child = await port.start({
       ...startInput,
-      args: [join(packageRoot, "main.mjs")],
+      args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
       cwd: packageRoot,
       readiness: "spawn",
       sandbox: {
-        kind: "outside-driver",
-        runtime: "bun",
+        kind: "scripted-workflow-worker",
+        workerEntryPoint: worker,
+        runtime: "electron-node",
         instanceId: "instance-a",
         packageRoot,
-        temporaryDirectory: driverTemporary,
+        temporaryDirectory: workerTemporary,
       },
     });
     await child.stop();
@@ -678,8 +544,8 @@ describe("node extension process port", () => {
     expect(unsetIdx).toBeGreaterThan(-1);
     expect(launches[0]?.args[unsetIdx + 1]).toBe("PWD");
     expect(launches[0]?.args).toContain(packageRoot);
-    expect(launches[0]?.args).toContain(driverTemporary);
-    // Shared `/tmp` is remounted read-only so writes stay strictly inside `driverTemporary`.
+    expect(launches[0]?.args).toContain(workerTemporary);
+    // Shared `/tmp` is remounted read-only so writes stay strictly inside `workerTemporary`.
     expect(
       launches[0]?.args.some(
         (arg, index) => arg === "--remount-ro" && launches[0]?.args[index + 1] === "/tmp",
@@ -689,44 +555,15 @@ describe("node extension process port", () => {
     expect(launches[0]?.env).toEqual({
       PATH: "/usr/bin:/bin",
       LANG: "en_US.UTF-8",
-      HOME: driverTemporary,
-      TMPDIR: driverTemporary,
+      HOME: workerTemporary,
+      TMPDIR: workerTemporary,
+      ELECTRON_RUN_AS_NODE: "1",
     });
 
-    const worker = join(root, "host-worker.mjs");
-    await writeFile(worker, "// trusted bootstrap\n");
-    for (const [kind, stagedName] of [
-      ["canvas-export", "canvas-export-bootstrap.mjs"],
-      ["cloud-machine", "cloud-machine-bootstrap.mjs"],
-    ] as const) {
-      const workerTemporary = join(root, `${kind}-tmp`);
-      await mkdir(workerTemporary, { mode: 0o700 });
-      const workerChild = await port.start({
-        ...startInput,
-        args: [worker, join(packageRoot, "target.mjs")],
-        cwd: packageRoot,
-        readiness: "spawn",
-        sandbox: {
-          kind,
-          runtime: "bun",
-          instanceId: `${kind}-1`,
-          packageRoot,
-          temporaryDirectory: workerTemporary,
-          workerEntryPoint: worker,
-        },
-      });
-      await workerChild.stop();
-      const observed = launches.at(-1);
-      const staged = join(workerTemporary, stagedName);
-      expect(observed?.command).toBe("/bin/sh");
-      expect(observed?.args[1]).toContain("--seccomp 3");
-      expect(observed?.args).toContain("--unshare-all");
-      expect(observed?.args).toContain("/octant-exec-only");
-      expect(observed?.args).toContain("--exec-only");
-      expect(observed?.args).toContain(staged);
-      expect(observed?.args).not.toContain(worker);
-      expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
-    }
+    const staged = join(workerTemporary, "scripted-workflow-bootstrap.mjs");
+    expect(launches[0]?.args).toContain(staged);
+    expect(launches[0]?.args).not.toContain(worker);
+    expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
 
     // Missing Bubblewrap runtime or missing exec-only helper fails closed before spawn.
     for (const badPort of [
@@ -752,12 +589,13 @@ describe("node extension process port", () => {
       await expect(
         badPort.start({
           ...startInput,
-          args: [join(packageRoot, "main.mjs")],
+          args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
           cwd: packageRoot,
           readiness: "spawn",
           sandbox: {
-            kind: "outside-driver",
-            runtime: "bun",
+            kind: "scripted-workflow-worker",
+            workerEntryPoint: worker,
+            runtime: "electron-node",
             instanceId: "instance-b",
             packageRoot,
             temporaryDirectory: missingTemporary,
@@ -765,7 +603,7 @@ describe("node extension process port", () => {
         }),
       ).rejects.toThrow("could not be started");
     }
-    expect(launches).toHaveLength(3);
+    expect(launches).toHaveLength(1);
   });
 
   it("constructs offline and Unix-socket-proxied Bubblewrap launches for Linux MCP servers, and rejects mismatched platforms", async () => {
@@ -1407,59 +1245,6 @@ process.stdout.write(JSON.stringify({ directLoopback, allowed, blocked }) + "\\n
   });
 });
 
-it("stages only the trusted Canvas bootstrap without exposing its host directory", async () => {
-  const root = await mkdtemp(join(tmpdir(), "octant-export-profile-"));
-  receiptDirectories.push(root);
-  const packageRoot = join(root, "package");
-  const temporaryDirectory = join(root, "worker-tmp");
-  const home = join(root, "home");
-  await Promise.all([packageRoot, home].map((path) => mkdir(path)));
-  await mkdir(temporaryDirectory, { mode: 0o700 });
-  let observed: ReadonlyArray<string> = [];
-  const spawn: typeof nodeSpawn = (
-    _command: string,
-    args?: ReadonlyArray<string> | SpawnOptions,
-  ) => {
-    if (Array.isArray(args)) observed = args;
-    throw new Error("Profile inspection only.");
-  };
-  const worker = join(root, "host-worker.mjs");
-  await writeFile(worker, "// trusted bootstrap\n");
-  const port = createNodeExtensionProcessPort({
-    platform: "darwin",
-    sandboxPath: process.execPath,
-    homeDirectory: home,
-    spawn,
-  });
-  await expect(
-    port.start({
-      ...startInput,
-      args: [worker, join(packageRoot, "export.mjs")],
-      cwd: packageRoot,
-      readiness: "spawn",
-      env: { SECRET_TEST_VALUE: "host-only" },
-      sandbox: {
-        kind: "canvas-export",
-        runtime: "bun",
-        instanceId: "review",
-        packageRoot,
-        temporaryDirectory,
-        workerEntryPoint: worker,
-      },
-    }),
-  ).rejects.toThrow();
-  const profile = observed[1] ?? "";
-  expect(profile).toContain("(deny default)");
-  expect(profile).not.toContain(`(allow file-read* (literal "${worker}"))`);
-  const staged = join(temporaryDirectory, "canvas-export-bootstrap.mjs");
-  expect(observed).toContain(staged);
-  expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
-  expect(profile).not.toContain(`(allow file-read* (subpath "${root}"))`);
-  expect(profile).not.toContain("(allow network");
-  expect(profile).not.toContain("(allow process-fork)");
-  expect(profile).not.toContain("(allow process-exec)");
-});
-
 describe("Windows extension confinement in nodeExtensionProcessPort", () => {
   function windowsScope(threadId: string) {
     return {
@@ -1482,18 +1267,9 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
         homeDirectory: "C:\\Users\\alice",
         launcherPath: "C:\\Program Files\\Octant\\resources\\native\\octant-windows-confine.exe",
         nodeExe: "C:\\Program Files\\nodejs\\node.exe",
-        electronExe: "C:\\Program Files\\Octant\\Octant.exe",
         pluginRoot: "C:\\Plugins\\demo-mcp",
         pluginData: "C:\\OctantData\\plugin-data\\demo-mcp",
         temporaryDirectory: "C:\\OctantTemp\\mcp-scratch",
-        exportPackageRoot: "C:\\Plugins\\export-target",
-        exportTemporaryDirectory: "C:\\OctantTemp\\export-scratch",
-        exportWorkerEntry: "C:\\Program Files\\Octant\\resources\\canvasExportWorker.mjs",
-        driverPackageRoot: "C:\\Plugins\\outside-driver",
-        driverTemporaryDirectory: "C:\\OctantTemp\\driver-scratch",
-        cloudPackageRoot: "C:\\Plugins\\cloud-target",
-        cloudTemporaryDirectory: "C:\\OctantTemp\\cloud-scratch",
-        cloudWorkerEntry: "C:\\Program Files\\Octant\\resources\\cloudMachineWorker.mjs",
       };
     }
     const nativeRoot = realpathSync.native(scratch);
@@ -1503,32 +1279,12 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
     const pluginRoot = join(nativeRoot, "plugins", "demo-mcp");
     const pluginData = join(nativeRoot, "data", "demo-mcp");
     const temporaryDirectory = join(nativeRoot, "mcp-scratch");
-    const exportPackageRoot = join(nativeRoot, "plugins", "export-target");
-    const exportTemporaryDirectory = join(nativeRoot, "export-scratch");
-    const exportWorkerEntry = join(nativeRoot, "canvasExportWorker.mjs");
-    const driverPackageRoot = join(nativeRoot, "plugins", "outside-driver");
-    const driverTemporaryDirectory = join(nativeRoot, "driver-scratch");
-    const cloudPackageRoot = join(nativeRoot, "plugins", "cloud-target");
-    const cloudTemporaryDirectory = join(nativeRoot, "cloud-scratch");
-    const cloudWorkerEntry = join(nativeRoot, "cloudMachineWorker.mjs");
     await Promise.all(
-      [
-        homeDirectory,
-        nativeDir,
-        pluginRoot,
-        pluginData,
-        temporaryDirectory,
-        exportPackageRoot,
-        exportTemporaryDirectory,
-        driverPackageRoot,
-        driverTemporaryDirectory,
-        cloudPackageRoot,
-        cloudTemporaryDirectory,
-      ].map((directory) => mkdir(directory, { recursive: true })),
+      [homeDirectory, nativeDir, leaseDirectory, pluginRoot, pluginData, temporaryDirectory].map(
+        (directory) => mkdir(directory, { recursive: true }),
+      ),
     );
     await writeFile(launcherPath, "");
-    await writeFile(exportWorkerEntry, "// trusted bootstrap\n");
-    await writeFile(cloudWorkerEntry, "// trusted cloud bootstrap\n");
     const nodeExe = realpathSync.native(process.execPath);
     return {
       scratch,
@@ -1536,18 +1292,9 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       homeDirectory,
       launcherPath,
       nodeExe,
-      electronExe: nodeExe,
       pluginRoot,
       pluginData,
       temporaryDirectory,
-      exportPackageRoot,
-      exportTemporaryDirectory,
-      exportWorkerEntry,
-      driverPackageRoot,
-      driverTemporaryDirectory,
-      cloudPackageRoot,
-      cloudTemporaryDirectory,
-      cloudWorkerEntry,
     };
   }
 
@@ -1714,295 +1461,6 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
     expect(observedArgs).toContain("privateNetworkClientServer");
   });
 
-  it("confines a Windows Canvas export worker with active-process-limit 1, zero network, staged bootstrap, and stripped env", async () => {
-    const fixture = await createWindowsFixture("octant-win-export-port-");
-    const runRecovery = vi.fn(async () => true);
-    const leaseStore = new WindowsConfinementLeaseStore({
-      leaseDirectory: fixture.leaseDirectory,
-      runRecovery,
-      isProcessAlive: () => false,
-      readProcessIdentity: async () => undefined,
-    });
-    let observed:
-      | {
-          readonly command: string;
-          readonly args: ReadonlyArray<string>;
-          readonly options: SpawnOptions;
-        }
-      | undefined;
-    const port = createNodeExtensionProcessPort({
-      platform: "win32",
-      homeDirectory: fixture.homeDirectory,
-      shutdownTimeoutMs: 500,
-      windowsConfinement: {
-        launcherPath: fixture.launcherPath,
-        launchId: "11111111222222223333333344444444",
-        readDirectory: () => [],
-        leaseStore,
-      },
-      environment: {
-        SystemRoot: "C:\\Windows",
-        OPENAI_API_KEY: "sk-must-not-leak",
-      },
-      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
-        observed = { command, args, options };
-      }),
-    });
-
-    const child = await port.start({
-      ...startInput,
-      command: fixture.electronExe,
-      args: [fixture.exportWorkerEntry, `${fixture.exportPackageRoot}\\export.mjs`],
-      cwd: fixture.exportPackageRoot,
-      env: {
-        SECRET_FROM_CALLER: "must-be-dropped",
-        NODE_OPTIONS: "--inspect=0.0.0.0:9229",
-      },
-      readiness: "spawn",
-      sandbox: {
-        kind: "canvas-export",
-        runtime: "electron-node",
-        instanceId: "export-win-1",
-        packageRoot: fixture.exportPackageRoot,
-        temporaryDirectory: fixture.exportTemporaryDirectory,
-        workerEntryPoint: fixture.exportWorkerEntry,
-      },
-    });
-    await child.stop();
-
-    const stagedBootstrap = `${fixture.exportTemporaryDirectory}\\canvas-export-bootstrap.mjs`;
-    expect(observed?.command).toBe(fixture.launcherPath);
-    expect(observed?.options.windowsHide).toBe(true);
-    expect(observed?.args).toEqual([
-      "--container",
-      "Octant.Confined.11111111222222223333333344444444",
-      "--grant-read",
-      fixture.exportPackageRoot,
-      "--grant-modify",
-      fixture.exportTemporaryDirectory,
-      "--grant-read",
-      fixture.electronExe.slice(0, fixture.electronExe.lastIndexOf("\\")),
-      "--active-process-limit",
-      "1",
-      "--cwd",
-      fixture.exportPackageRoot,
-      "--",
-      fixture.electronExe,
-      "--preserve-symlinks",
-      "--preserve-symlinks-main",
-      stagedBootstrap,
-      `${fixture.exportPackageRoot}\\export.mjs`,
-    ]);
-    expect(observed?.args).not.toContain("--capability");
-    expect(observed?.args).not.toContain(fixture.exportWorkerEntry);
-    expect(observed?.options.env).toEqual({
-      SYSTEMROOT: "C:\\Windows",
-      WINDIR: "C:\\Windows",
-      PATH: "C:\\Windows\\System32;C:\\Windows",
-      TEMP: fixture.exportTemporaryDirectory,
-      TMP: fixture.exportTemporaryDirectory,
-      HOME: fixture.exportTemporaryDirectory,
-      USERPROFILE: fixture.exportTemporaryDirectory,
-      ELECTRON_RUN_AS_NODE: "1",
-    });
-    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
-    expect(runRecovery).toHaveBeenCalledTimes(1);
-  });
-
-  it("confines a Windows outside provider driver with active-process-limit 1, zero network, read-only package, stripped env, and durable lease cleanup", async () => {
-    const fixture = await createWindowsFixture("octant-win-driver-port-");
-    const runRecovery = vi.fn(async () => true);
-    const leaseStore = new WindowsConfinementLeaseStore({
-      leaseDirectory: fixture.leaseDirectory,
-      runRecovery,
-      isProcessAlive: () => false,
-      readProcessIdentity: async () => undefined,
-    });
-    let observed:
-      | {
-          readonly command: string;
-          readonly args: ReadonlyArray<string>;
-          readonly options: SpawnOptions;
-        }
-      | undefined;
-    const port = createNodeExtensionProcessPort({
-      platform: "win32",
-      homeDirectory: fixture.homeDirectory,
-      shutdownTimeoutMs: 500,
-      windowsConfinement: {
-        launcherPath: fixture.launcherPath,
-        launchId: "22222222333333334444444455555555",
-        readDirectory: () => [],
-        leaseStore,
-      },
-      environment: {
-        SystemRoot: "C:\\Windows",
-        OPENAI_API_KEY: "sk-must-not-leak",
-        OCTANT_BRIDGE_SECRET: "bridge-must-not-leak",
-      },
-      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
-        observed = { command, args, options };
-      }),
-    });
-
-    const child = await port.start({
-      ...startInput,
-      command: fixture.electronExe,
-      args: [`${fixture.driverPackageRoot}\\driver.mjs`],
-      cwd: fixture.driverPackageRoot,
-      env: {
-        SECRET_FROM_CALLER: "must-be-dropped",
-        NODE_OPTIONS: "--inspect=0.0.0.0:9229",
-      },
-      readiness: "spawn",
-      sandbox: {
-        kind: "outside-driver",
-        runtime: "electron-node",
-        instanceId: "driver-win-1",
-        packageRoot: fixture.driverPackageRoot,
-        temporaryDirectory: fixture.driverTemporaryDirectory,
-      },
-    });
-    expect(await readdir(fixture.leaseDirectory)).toEqual([
-      "22222222333333334444444455555555.json",
-    ]);
-    await child.stop();
-
-    expect(observed?.command).toBe(fixture.launcherPath);
-    expect(observed?.options.windowsHide).toBe(true);
-    expect(observed?.args).toEqual([
-      "--container",
-      "Octant.Confined.22222222333333334444444455555555",
-      "--grant-read",
-      fixture.driverPackageRoot,
-      "--grant-modify",
-      fixture.driverTemporaryDirectory,
-      "--grant-read",
-      fixture.electronExe.slice(0, fixture.electronExe.lastIndexOf("\\")),
-      "--active-process-limit",
-      "1",
-      "--cwd",
-      fixture.driverPackageRoot,
-      "--",
-      fixture.electronExe,
-      "--preserve-symlinks",
-      "--preserve-symlinks-main",
-      `${fixture.driverPackageRoot}\\driver.mjs`,
-    ]);
-    expect(observed?.args).not.toContain("--capability");
-    expect(observed?.options.env).toEqual({
-      SYSTEMROOT: "C:\\Windows",
-      WINDIR: "C:\\Windows",
-      PATH: "C:\\Windows\\System32;C:\\Windows",
-      TEMP: fixture.driverTemporaryDirectory,
-      TMP: fixture.driverTemporaryDirectory,
-      HOME: fixture.driverTemporaryDirectory,
-      USERPROFILE: fixture.driverTemporaryDirectory,
-      ELECTRON_RUN_AS_NODE: "1",
-    });
-    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
-    expect(runRecovery).toHaveBeenCalledTimes(1);
-  });
-
-  it("confines a Windows third-party cloud-machine worker with active-process-limit 1, zero network, staged bootstrap, stripped env, and durable lease cleanup", async () => {
-    const fixture = await createWindowsFixture("octant-win-cloud-port-");
-    const runRecovery = vi.fn(async () => true);
-    const leaseStore = new WindowsConfinementLeaseStore({
-      leaseDirectory: fixture.leaseDirectory,
-      runRecovery,
-      isProcessAlive: () => false,
-      readProcessIdentity: async () => undefined,
-    });
-    let observed:
-      | {
-          readonly command: string;
-          readonly args: ReadonlyArray<string>;
-          readonly options: SpawnOptions;
-        }
-      | undefined;
-    const port = createNodeExtensionProcessPort({
-      platform: "win32",
-      homeDirectory: fixture.homeDirectory,
-      shutdownTimeoutMs: 500,
-      windowsConfinement: {
-        launcherPath: fixture.launcherPath,
-        launchId: "33333333444444445555555566666666",
-        readDirectory: () => [],
-        leaseStore,
-      },
-      environment: {
-        SystemRoot: "C:\\Windows",
-        CLOUD_API_KEY: "cloud-must-not-leak",
-        OCTANT_BRIDGE_SECRET: "bridge-must-not-leak",
-      },
-      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
-        observed = { command, args, options };
-      }),
-    });
-
-    const child = await port.start({
-      ...startInput,
-      command: fixture.electronExe,
-      args: [fixture.cloudWorkerEntry, `${fixture.cloudPackageRoot}\\target.mjs`],
-      cwd: fixture.cloudPackageRoot,
-      env: {
-        SECRET_FROM_CALLER: "must-be-dropped",
-        BUN_OPTIONS: "--preload=evil.js",
-      },
-      readiness: "spawn",
-      sandbox: {
-        kind: "cloud-machine",
-        runtime: "electron-node",
-        instanceId: "cloud-win-1",
-        packageRoot: fixture.cloudPackageRoot,
-        temporaryDirectory: fixture.cloudTemporaryDirectory,
-        workerEntryPoint: fixture.cloudWorkerEntry,
-      },
-    });
-    expect(await readdir(fixture.leaseDirectory)).toEqual([
-      "33333333444444445555555566666666.json",
-    ]);
-    await child.stop();
-
-    const stagedBootstrap = `${fixture.cloudTemporaryDirectory}\\cloud-machine-bootstrap.mjs`;
-    expect(observed?.command).toBe(fixture.launcherPath);
-    expect(observed?.options.windowsHide).toBe(true);
-    expect(observed?.args).toEqual([
-      "--container",
-      "Octant.Confined.33333333444444445555555566666666",
-      "--grant-read",
-      fixture.cloudPackageRoot,
-      "--grant-modify",
-      fixture.cloudTemporaryDirectory,
-      "--grant-read",
-      fixture.electronExe.slice(0, fixture.electronExe.lastIndexOf("\\")),
-      "--active-process-limit",
-      "1",
-      "--cwd",
-      fixture.cloudPackageRoot,
-      "--",
-      fixture.electronExe,
-      "--preserve-symlinks",
-      "--preserve-symlinks-main",
-      stagedBootstrap,
-      `${fixture.cloudPackageRoot}\\target.mjs`,
-    ]);
-    expect(observed?.args).not.toContain("--capability");
-    expect(observed?.args).not.toContain(fixture.cloudWorkerEntry);
-    expect(observed?.options.env).toEqual({
-      SYSTEMROOT: "C:\\Windows",
-      WINDIR: "C:\\Windows",
-      PATH: "C:\\Windows\\System32;C:\\Windows",
-      TEMP: fixture.cloudTemporaryDirectory,
-      TMP: fixture.cloudTemporaryDirectory,
-      HOME: fixture.cloudTemporaryDirectory,
-      USERPROFILE: fixture.cloudTemporaryDirectory,
-      ELECTRON_RUN_AS_NODE: "1",
-    });
-    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
-    expect(runRecovery).toHaveBeenCalledTimes(1);
-  });
-
   it("fails closed on Windows without calling spawn when confinement is missing, sandbox is omitted or unsupported, or grants violate boundaries", async () => {
     const fixture = await createWindowsFixture("octant-win-refusal-");
     let spawnCalls = 0;
@@ -2030,43 +1488,6 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
           allowWrite: [fixture.pluginData],
           temporaryDirectory: fixture.temporaryDirectory,
           allowNetwork: false,
-        },
-      }),
-    ).rejects.toThrow("could not be started");
-
-    // Outside provider drivers and cloud-machine workers also fail closed when
-    // octant-windows-confine.exe is unavailable.
-    await expect(
-      noConfinementPort.start({
-        ...startInput,
-        command: fixture.electronExe,
-        args: [`${fixture.driverPackageRoot}\\driver.mjs`],
-        cwd: fixture.driverPackageRoot,
-        readiness: "spawn",
-        sandbox: {
-          kind: "outside-driver",
-          runtime: "electron-node",
-          instanceId: "driver-no-confine",
-          packageRoot: fixture.driverPackageRoot,
-          temporaryDirectory: fixture.driverTemporaryDirectory,
-        },
-      }),
-    ).rejects.toThrow("could not be started");
-
-    await expect(
-      noConfinementPort.start({
-        ...startInput,
-        command: fixture.electronExe,
-        args: [fixture.cloudWorkerEntry, `${fixture.cloudPackageRoot}\\target.mjs`],
-        cwd: fixture.cloudPackageRoot,
-        readiness: "spawn",
-        sandbox: {
-          kind: "cloud-machine",
-          runtime: "electron-node",
-          instanceId: "cloud-no-confine",
-          packageRoot: fixture.cloudPackageRoot,
-          temporaryDirectory: fixture.cloudTemporaryDirectory,
-          workerEntryPoint: fixture.cloudWorkerEntry,
         },
       }),
     ).rejects.toThrow("could not be started");
@@ -2123,42 +1544,6 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
           allowRead: [fixture.pluginRoot],
           allowWrite: [fixture.pluginData],
           allowNetwork: false,
-        },
-      }),
-    ).rejects.toThrow("could not be started");
-
-    // Mismatched cloud-machine worker bootstrap and empty outside-driver args refuse.
-    await expect(
-      confinedPort.start({
-        ...startInput,
-        command: fixture.electronExe,
-        args: [`${fixture.cloudPackageRoot}\\evil.mjs`, `${fixture.cloudPackageRoot}\\target.mjs`],
-        cwd: fixture.cloudPackageRoot,
-        readiness: "spawn",
-        sandbox: {
-          kind: "cloud-machine",
-          runtime: "electron-node",
-          instanceId: "cloud-bad-bootstrap",
-          packageRoot: fixture.cloudPackageRoot,
-          temporaryDirectory: fixture.cloudTemporaryDirectory,
-          workerEntryPoint: fixture.cloudWorkerEntry,
-        },
-      }),
-    ).rejects.toThrow("could not be started");
-
-    await expect(
-      confinedPort.start({
-        ...startInput,
-        command: fixture.electronExe,
-        args: [],
-        cwd: fixture.driverPackageRoot,
-        readiness: "spawn",
-        sandbox: {
-          kind: "outside-driver",
-          runtime: "electron-node",
-          instanceId: "driver-no-entry",
-          packageRoot: fixture.driverPackageRoot,
-          temporaryDirectory: fixture.driverTemporaryDirectory,
         },
       }),
     ).rejects.toThrow("could not be started");

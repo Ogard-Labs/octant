@@ -40,7 +40,7 @@ import type { ExtensionCommandResult, ExtensionSnapshot } from "@octant/contract
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { PrincipalKind } from "@octant/domain";
 import { DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH } from "@octant/plugin-api/debug-adapter-package";
-import { CodexPluginPackageResolver } from "../extensions/codexPluginResolver";
+import { ExtensionPackageResolver } from "../extensions/extensionPackageResolver";
 import { ExtensionApiService } from "../extensions/extensionApiService";
 import {
   ExtensionLifecycleService,
@@ -283,7 +283,7 @@ async function host(
   const folders = new LocalPluginFolderRegistry();
   const extensions = new ExtensionApiService({
     lifecycle,
-    resolver: new CodexPluginPackageResolver({ localFolderRegistry: folders }),
+    resolver: new ExtensionPackageResolver({ localFolderRegistry: folders }),
   });
 
   const checkout = join(root, "checkout");

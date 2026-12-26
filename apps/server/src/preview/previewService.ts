@@ -266,6 +266,7 @@ export class PreviewService {
     const path = resolveConfinedPath(sourceRoot, resolution.relativePath);
     if (!path.ok) return { kind: "unavailable" };
     const format = extname(resolution.relativePath).slice(1).toLowerCase();
+    if (request.workbookCell && format !== "xlsx") return { kind: "unsupported" };
     if (format === "docx" || format === "xlsx" || format === "pptx") {
       const window = authority.localWindowId;
       if (!window) return { kind: "unauthorized" };
@@ -887,7 +888,7 @@ export class PreviewService {
       });
     }
     if (input.kind === "workbook") {
-      // Local Document can display calendar dates. Other readers keep the
+      // Local Document applies cell formats. Other readers keep the
       // original numeric values, even after a local read of the same bytes.
       const view = input.localDocument ? "document" : "stored";
       const workbookKey = cacheKey + ":" + view;

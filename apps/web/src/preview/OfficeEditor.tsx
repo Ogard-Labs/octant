@@ -18,6 +18,7 @@ import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/bas
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
+  matchesSlideCell,
   officeFields,
   replaceOfficeField,
   selectionLabel,
@@ -39,6 +40,13 @@ const unconfirmed = warning(
 const EditContext = createContext<((edit: Edit) => void) | undefined>(undefined);
 const extensions = { document: /\.docx$/i, workbook: /\.xlsx$/i, slides: /\.pptx$/i };
 
+function sourceRequest(target: PreviewManifest["target"], selection: OfficeSelection) {
+  return {
+    target,
+    ...(selection.kind === "workbook" && { workbookCell: selection.workbookCell }),
+  };
+}
+
 export function OfficeEditButton({ manifest, selection }: Edit) {
   const open = useContext(EditContext);
   if (!open || !extensions[selection.kind].test(manifest.target.displayName)) return null;
@@ -49,7 +57,7 @@ export function OfficeEditButton({ manifest, selection }: Edit) {
       size="sm"
       onClick={() => open({ manifest, selection })}
     >
-      Edit {selectionLabel(selection)}
+      Edit {selection.kind === "workbook" ? selection.address : selectionLabel(selection)}
     </OctantButton>
   );
 }
@@ -95,7 +103,7 @@ export function OfficeEditorScope(props: {
     setEdit(entry);
     setNotice(undefined);
     try {
-      const reply = await text({ target: entry.manifest.target });
+      const reply = await text(sourceRequest(entry.manifest.target, entry.selection));
       if (request !== operation.current) return;
       if (reply.kind !== "ready") {
         setNotice(
@@ -119,11 +127,16 @@ export function OfficeEditorScope(props: {
   };
   return (
     <EditContext
-      value={text && !reconnecting && manifest?.capabilities.canSelect ? open : undefined}
+      value={
+        !display.enabled && text && !reconnecting && manifest?.capabilities.canSelect
+          ? open
+          : undefined
+      }
     >
       {props.children}
       {edit &&
         text &&
+        (source || !display.enabled) &&
         (source ? (
           <ReviewOfficeEdit
             {...edit}
@@ -217,7 +230,9 @@ function ReviewOfficeEdit({
   const partId = useId();
   const display = useFileDisplay();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const [fields] = useState(() => officeFields(source.text, selection));
+  const [fields] = useState(() =>
+    officeFields(source.text, selection).filter((entry) => matchesSlideCell(selection, entry)),
+  );
   const [index, setIndex] = useState(0);
   const field = fields[index];
   const [draft, setDraft] = useState(field?.value ?? "");
@@ -232,15 +247,29 @@ function ReviewOfficeEdit({
       live.current = false;
     };
   }, []);
+  // Keep the proposal in memory, with no editable or hidden source in the DOM.
+  if (display.enabled) return null;
   const dirty = field !== undefined && draft !== field.value;
   const matches =
     field &&
     (selection.kind !== "document" || field.value === selection.text) &&
     (selection.kind !== "slides" || !field.speakerNotes || field.value === selection.notes);
-  const multiline = selection.kind !== "workbook" && !field?.speakerNotes && /[\r\n]/.test(draft);
+  const multiline =
+    selection.kind !== "workbook" &&
+    !field?.speakerNotes &&
+    (/[\r\n]/.test(draft) || (!!field?.tableCell && /[\u2028\u2029]/.test(draft)));
   const blankLine = field?.speakerNotes === true && /(^\n|\n\n|\n$)/.test(draft);
+  const emptyLine = field?.identity !== undefined && (field.tableCell ? !draft.trim() : !draft);
   const blocked =
-    !matches || !dirty || saving || conflict || changed || reconnecting || multiline || blankLine;
+    !matches ||
+    !dirty ||
+    saving ||
+    conflict ||
+    changed ||
+    reconnecting ||
+    multiline ||
+    blankLine ||
+    emptyLine;
   const title = "Edit " + selectionLabel(selection);
   const dismiss = () => {
     if (saving) return;
@@ -253,11 +282,12 @@ function ReviewOfficeEdit({
     setNotice(undefined);
     const target = manifest.target;
     try {
+      const request = sourceRequest(target, selection);
       const change = {
         revision: source.revision,
         text: replaceOfficeField(source.text, selection, field, draft),
       };
-      const answer = await text({ target, change });
+      const answer = await text({ ...request, change });
       if (!live.current) return;
       if (answer.kind === "saved") {
         saved();
@@ -265,10 +295,12 @@ function ReviewOfficeEdit({
       }
       if (answer.kind === "conflict") {
         setConflict(true);
-        const current = await text({ target }).catch(() => undefined);
+        const current = await text(request).catch(() => undefined);
         if (live.current && current?.kind === "ready")
           setLatest(
-            officeFields(current.text, selection).find((item) => item.label === field.label)?.value,
+            officeFields(current.text, selection).find(
+              (item) => item.label === field.label && item.identity === field.identity,
+            )?.value,
           );
       } else if (answer.kind === "unsupported") {
         setNotice({
@@ -304,9 +336,15 @@ function ReviewOfficeEdit({
           ? warning("The file changed. Copy your proposal, then cancel and refresh the preview.")
           : blankLine
             ? warning("Remove blank lines from speaker notes.")
-            : multiline
-              ? warning("Keep the text on one line.")
-              : undefined);
+            : emptyLine
+              ? warning(
+                  field?.tableCell
+                    ? "Keep some text in this cell."
+                    : "Keep some text on this line.",
+                )
+              : multiline
+                ? warning("Keep the text on one line.")
+                : undefined);
   return (
     <OctantDialog
       className="octant-form-dialog"

@@ -6,6 +6,7 @@ import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import {
+  HELD_STREAM_MEDIA_TYPE,
   CodeNavigation,
   CodeNavigationRuntime,
   decodeHostAnswer,
@@ -184,6 +185,222 @@ describe("owner-device Code posture", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     expect(() => fixture.service.changeOwnerPosture({ ...request, freshFull: false })).toThrow();
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+});
+
+describe("a Code Project's highest level", () => {
+  const limited = (accessLimit: "no-full-access" | "ask-first") =>
+    ({ ...(approvalGatedProject as object), accessLimit }) as unknown as Project;
+  const appended = (fixture: ReturnType<typeof serviceFixture>) =>
+    fixture.persistence.journal.append.mock.calls.flatMap(
+      (call) =>
+        (call[0] as { events: ReadonlyArray<{ eventName: string; payload: unknown }> }).events,
+    );
+  const aboveLimit = {
+    failure: { category: "unauthorized", message: expect.stringContaining("highest level") },
+  };
+
+  it("refuses a new thread above it, saying why, and writes nothing", async () => {
+    const fixture = serviceFixture({ threads: [], project: limited("no-full-access") });
+    await expect(
+      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: thread() }),
+    ).rejects.toMatchObject({
+      failure: {
+        message:
+          "Full access is above this Project's highest level, Auto or Accept edits. Change it on the Project's page.",
+      },
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: "create-code-thread",
+        thread: thread({ executionPolicy: "approval-gated", autoApprove: true }),
+      }),
+    ).resolves.toMatchObject({ kind: "thread-created", thread: { autoApprove: true } });
+  });
+
+  it("holds a routine's new thread at Ask first instead of refusing the run", async () => {
+    const fixture = serviceFixture({ threads: [], project: limited("no-full-access") });
+    fixture.access.canAccessProject.mockReturnValue(true);
+    fixture.persistence.readCodeSettings.mockReturnValue({
+      settings: {
+        ...(await fixture.service.bootstrap(ids.window)).settings,
+        defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+      },
+    } as never);
+    await expect(
+      fixture.service.startProjectThread(ROUTINE_HOST_SCOPE_ID, {
+        projectId: ids.project,
+        title: "From a routine",
+        permissionMode: "full-access",
+        launchDecidedByHost: true,
+      }),
+    ).resolves.toMatchObject({ executionPolicy: "approval-gated" });
+  });
+
+  it("holds a coordinator's worker at Ask first, whose level was fixed before the limit", async () => {
+    const fixture = serviceFixture({ threads: [], project: limited("no-full-access") });
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { kind: "create-code-thread", thread: thread() },
+        undefined,
+        { coordinatorThreadId: decodeCodeThreadId(testUuid(9003)) },
+      ),
+    ).resolves.toMatchObject({
+      kind: "thread-created",
+      thread: { executionPolicy: "approval-gated" },
+    });
+  });
+
+  it("refuses raising a thread, or what Plan returns to, above it, and still lets a thread be lowered", async () => {
+    const change = {
+      kind: "change-code-thread-access",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      permissionPersistence: "current-session",
+    } as const;
+    const fixture = serviceFixture({
+      threads: [thread({ executionPolicy: "approval-gated" })],
+      project: limited("ask-first"),
+    });
+    for (const raised of [
+      { executionPolicy: "full-access" },
+      { executionPolicy: "auto-accept-edits" },
+      { executionPolicy: "approval-gated", autoApprove: true },
+      { executionPolicy: "plan", planReturnPolicy: "auto-accept-edits" },
+    ]) {
+      await expect(
+        fixture.service.execute(ids.window, { ...change, ...raised }),
+      ).rejects.toMatchObject(aboveLimit);
+    }
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.execute(ids.window, { ...change, executionPolicy: "plan" }),
+    ).resolves.toMatchObject({ kind: "thread-updated", thread: { executionPolicy: "plan" } });
+  });
+
+  it("lets a thread leave Plan at Ask first when it kept Auto from before the limit", async () => {
+    const fixture = serviceFixture({
+      threads: [
+        thread({
+          executionPolicy: "plan",
+          autoApprove: true,
+          planReturnPolicy: "approval-gated",
+        }),
+      ],
+      project: limited("ask-first"),
+    });
+    const left = await fixture.service.execute(ids.window, {
+      kind: "change-code-thread-access",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+    });
+    expect(left).toMatchObject({
+      kind: "thread-updated",
+      thread: { executionPolicy: "approval-gated" },
+    });
+    expect(left.kind === "thread-updated" && left.thread.autoApprove).toBeFalsy();
+  });
+
+  it("refuses an owner's unlock above it, however fresh", () => {
+    const fixture = serviceFixture({
+      threads: [thread({ executionPolicy: "approval-gated" })],
+      project: limited("no-full-access"),
+    });
+    expect(() =>
+      fixture.service.changeOwnerPosture({
+        threadId: ids.thread,
+        expectedVersion: 1,
+        executionPolicy: "full-access",
+        permissionPersistence: "project-default",
+        ownerMemberId: "00000000-0000-4000-8000-000000001099",
+        freshFull: true,
+      }),
+    ).toThrow(/highest level/);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("lowers the Project's own threads above it as recorded changes, keeps their place in lists and drops session grants", async () => {
+    const above = thread({ executionPolicy: "full-access" });
+    const planning = thread({
+      id: decodeCodeThreadId(testUuid(9001)),
+      executionPolicy: "plan",
+      planReturnPolicy: "auto-accept-edits",
+    });
+    const within = thread({
+      id: decodeCodeThreadId(testUuid(9002)),
+      executionPolicy: "approval-gated",
+    });
+    const elsewhere = thread({
+      id: ids.unauthorizedThread,
+      projectId: ids.unauthorizedProject,
+      executionPolicy: "full-access",
+    });
+    const sessionAuthority = new CodeSessionAuthorityStore();
+    sessionAuthority.grantFullAccess(ids.window, above.id);
+    const later = "2026-07-21T08:00:00.000Z";
+    const fixture = serviceFixture({
+      threads: [above, planning, within, elsewhere],
+      project: limited("ask-first"),
+      sessionAuthority,
+      clock: () => later,
+    });
+    const actor = { kind: "local-user", actorId: ids.window } as never;
+
+    fixture.service.lowerThreadsToProjectLimit(ids.project, actor);
+
+    expect(appended(fixture)).toMatchObject([
+      {
+        eventName: "code.thread-updated@1",
+        actor,
+        payload: {
+          thread: {
+            id: above.id,
+            executionPolicy: "approval-gated",
+            version: 2,
+            updatedAt: later,
+            quietUpdate: { at: later, activityAt: now },
+          },
+        },
+      },
+      {
+        eventName: "guardrail.level-changed@1",
+        actor,
+        payload: { threadId: String(above.id), from: "full-access", to: "ask-first" },
+      },
+      {
+        eventName: "code.thread-updated@1",
+        payload: {
+          thread: { id: planning.id, executionPolicy: "plan", planReturnPolicy: "approval-gated" },
+        },
+      },
+    ]);
+    const lowered = thread({ executionPolicy: "approval-gated" });
+    expect(sessionAuthority.effectiveThread(ids.window, lowered)).toBe(lowered);
+  });
+
+  it("lowers nothing when there is no limit, and leaves a thread that changed meanwhile to its next turn", () => {
+    const open = serviceFixture({ project: approvalGatedProject });
+    open.service.lowerThreadsToProjectLimit(ids.project, undefined);
+    expect(open.persistence.journal.append).not.toHaveBeenCalled();
+
+    const fixture = serviceFixture({
+      threads: [thread(), thread({ id: decodeCodeThreadId(testUuid(9001)) })],
+      project: limited("ask-first"),
+    });
+    fixture.persistence.journal.append.mockImplementationOnce(() => {
+      throw new ConcurrencyConflict({
+        aggregateType: "code-thread",
+        aggregateId: ids.thread,
+        expectedVersion: 1,
+        actualVersion: 2,
+      });
+    });
+    fixture.service.lowerThreadsToProjectLimit(ids.project, undefined);
+    expect(appended(fixture).at(-1)).toMatchObject({ payload: { threadId: testUuid(9001) } });
   });
 });
 const testUuid = (sequence: number) =>
@@ -1528,6 +1745,53 @@ describe("CodeService reads", () => {
     };
     expect(await read("?reads=worktree-cleanup")).toMatchObject({ worktreeCleanup: "cleaned-up" });
     expect(await read("")).not.toHaveProperty("worktreeCleanup");
+  });
+
+  it("follows an operation live through the composed production route", async () => {
+    const operationId = decodeCodeOperationId("40000000-0000-4000-8000-0000000000e1");
+    const event = (cursor: number, state: string) => ({
+      threadId: ids.thread,
+      operationId,
+      cursor,
+      occurredAt: "2026-12-01T08:00:00.000Z",
+      event: { kind: "operation-state", state },
+    });
+    const holdsRead = vi.fn(() => true);
+    const composed = withCodeBoard(
+      withCodeOperationRuntime(serviceFixture().service, {
+        holdsRead,
+        subscribe: async (
+          _windowId: unknown,
+          _threadId: unknown,
+          _operationId: unknown,
+          afterCursor: number,
+        ) => (afterCursor === 0 ? [event(1, "running")] : [event(2, "completed")]),
+      } as never),
+      vi.fn() as never,
+    );
+    const store = new WindowAuthorityStore();
+    const capability = "A".repeat(43);
+    store.register({ windowId: ids.window, capability, now: 0 });
+    const route = createCodeRouteHandler({
+      service: composed,
+      windowAuthorityStore: store,
+      now: () => 1,
+    });
+    const read = async (accept: string) => {
+      const response = await route(
+        new Request(
+          `http://127.0.0.1/api/code/threads/${ids.thread}/operations/${operationId}/events?afterCursor=0`,
+          { headers: { "x-octant-window-capability": capability, accept } },
+        ),
+      );
+      const lines = ((await response?.text()) ?? "").trim().split("\n");
+      return lines.map((line) => (JSON.parse(line) as { cursor: number }).cursor);
+    };
+
+    // The answer stays open past the first read, until the frame that ends the operation.
+    expect(await read(HELD_STREAM_MEDIA_TYPE)).toEqual([1, 2]);
+    expect(holdsRead).toHaveBeenCalledWith(operationId);
+    expect(await read("application/x-ndjson")).toEqual([1]);
   });
 
   it("fails closed when a thread is missing or outside the authenticated window", async () => {
@@ -8538,6 +8802,30 @@ describe("moving a Code thread to another Project", () => {
       "code.thread-updated@1",
     ]);
     expect(events.every((event) => event.actor.kind === "local-user")).toBe(true);
+  });
+
+  it("lowers a thread above its new Project's highest level with the move, as a recorded change", async () => {
+    const fixture = moveFixture("/repo", {
+      fixture: { threads: [thread({ executionPolicy: "full-access" })] },
+      destination: { accessLimit: "no-full-access" },
+    });
+    await expect(fixture.service.execute(ids.window, move())).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { projectId: otherProject, executionPolicy: "approval-gated", version: 2 },
+    });
+    expect(
+      fixture.persistence.journal.append.mock.calls.map(
+        (call) =>
+          (call[0] as { events: ReadonlyArray<{ eventName: string; payload: unknown }> }).events[0],
+      ),
+    ).toMatchObject([
+      { eventName: "code.checkout-observed@1" },
+      { eventName: "code.thread-updated@1" },
+      {
+        eventName: "guardrail.level-changed@1",
+        payload: { projectId: otherProject, from: "full-access", to: "ask-first" },
+      },
+    ]);
   });
 
   it("ends the thread's shells in the checkout of the Project it is filed out of", async () => {

@@ -255,7 +255,7 @@ function composeOutbound(
     kind: "known",
     category: "marketplace-fetches",
     leavesMachine: true,
-    purpose: "Skill search talks to skills.sh and npm when you search the marketplace.",
+    purpose: "Provider version checks and package downloads contact registries or publishers.",
   };
   const headlessAutoUpdatesActive =
     autoUpdateMode !== undefined && autoUpdateMode !== "manual" && autoUpdateMode !== "pinned";

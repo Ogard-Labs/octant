@@ -30,6 +30,7 @@ import {
   decodeProjectRenamed,
   decodeWorkProjectStatusFileChanged,
   decodeProjectAgentMemoryWritesChanged,
+  decodeProjectAccessLimitChanged,
   decodeProjectCrossProjectThreadReadsChanged,
   decodeProjectImageGenerationChoiceChanged,
   decodeProjectBrandKitChanged,
@@ -236,6 +237,8 @@ const projectDecoders = {
     decodeProjectAgentMemoryWritesChanged(payload).project,
   "project.cross-project-thread-reads-changed@1": (payload: unknown) =>
     decodeProjectCrossProjectThreadReadsChanged(payload).project,
+  "project.access-limit-changed@1": (payload: unknown) =>
+    decodeProjectAccessLimitChanged(payload).project,
   "project.image-generation-choice-changed@1": (payload: unknown) =>
     decodeProjectImageGenerationChoiceChanged(payload).project,
   "project.brand-kit-changed@1": (payload: unknown) =>

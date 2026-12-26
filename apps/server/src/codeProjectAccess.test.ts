@@ -278,6 +278,77 @@ describe("retained Code admission for a held stream", () => {
   });
 });
 
+describe("the reads of an answer that stays open", () => {
+  const openAnswer = async (options: { readonly hasActiveCodeProject: () => boolean }) => {
+    const access = new CodeProjectAccess({
+      readWorkspace: () => undefined,
+      hasActiveCodeProject: options.hasActiveCodeProject,
+      isWindowLive: () => true,
+    });
+    const connection = new AbortController();
+    const context = resolvePrincipalRouteContext({
+      request: new Request("https://octant.example/api/code/operations/events"),
+      principal,
+      abortSignal: connection.signal,
+    });
+    const read = await access.run(context, async () => access.retainReads(scopeId));
+    if (read === undefined) throw new Error("The request admitted this device.");
+    return { access, connection, read };
+  };
+
+  it("are admitted after the request returned, until the connection ends or the Project goes", async () => {
+    let active = true;
+    const { access, connection, read } = await openAnswer({ hasActiveCodeProject: () => active });
+    const other = decodeWindowId("00000000-0000-4000-8000-00000000c004");
+    const reaches = (scope = scopeId) =>
+      read(async () => {
+        // A service checks again after it has waited for something.
+        await Promise.resolve();
+        return access.canAccessProject(scope, projectId);
+      });
+
+    expect(access.canAccessProject(scopeId, projectId)).toBe(false);
+    expect(await reaches()).toBe(true);
+    expect(await reaches(other)).toBe(false);
+    active = false;
+    expect(await reaches()).toBe(false);
+    active = true;
+    connection.abort();
+    expect(await reaches()).toBe(false);
+  });
+
+  it("admit nothing a read leaves running, and no other answer", async () => {
+    const { access, read } = await openAnswer({ hasActiveCodeProject: () => true });
+    let deferred = () => true;
+    let finish = () => {};
+    const leftBehind = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let later: Promise<boolean> | undefined;
+    await read(async () => {
+      deferred = () => access.canAccessProject(scopeId, projectId);
+      later = leftBehind.then(() => access.canAccessProject(scopeId, projectId));
+      // A read is no request, so nothing more can be kept from it.
+      expect(access.retain(scopeId)).toBeUndefined();
+      expect(access.retainReads(scopeId)).toBeUndefined();
+    });
+    finish();
+    expect(await later).toBe(false);
+    expect(deferred()).toBe(false);
+    await expect(read(() => Promise.reject(new Error("gone")))).rejects.toThrow("gone");
+    expect(access.canAccessProject(scopeId, projectId)).toBe(false);
+  });
+
+  it("are kept for no scope that no request admitted", () => {
+    const access = new CodeProjectAccess({
+      readWorkspace: () => undefined,
+      hasActiveCodeProject: () => true,
+      isWindowLive: () => true,
+    });
+    expect(access.retainReads(scopeId)).toBeUndefined();
+  });
+});
+
 describe("a paired device's queued message", () => {
   it("is admitted while the device stays paired and the Project active, and holds nothing once its dispatch returns", async () => {
     let paired = true;

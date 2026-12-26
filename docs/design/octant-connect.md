@@ -60,8 +60,9 @@ and a proxy that holds the certificates. The person sets one domain, such as
 - It starts only when at least one email address may sign in and at least one
   sign-in method is set: mail, a provider, or codes printed on the server alone.
   The first person to arrive is never made the owner. Setup adds the first
-  address. After that a command on the server adds and removes them, and a
-  change applies within a second, without a restart.
+  address. After that a command on the server or [the panel](#the-panel) adds
+  and removes them, and a change applies within a second, without a restart.
+  Whoever runs it may also [let people sign up](#letting-people-sign-up).
 - Network addresses for its limits come from the proxy in the same deployment
   and no other forwarded header is believed. Without that rule every client
   would share one limit.
@@ -83,9 +84,11 @@ stranger-facing page does not sit beside the relay's keys.
 
 ## Signing in
 
-Only an address on the service's list can sign in. An unlisted address gets the
-same answers, limits and timing as a listed one: the answer goes out before any
-mail is sent, and both are counted the same way, in memory of a fixed size.
+Only an address on the service's list can sign in, and gets on it by whoever
+runs the service, or by [signing up](#letting-people-sign-up) where they allow
+it. An unlisted address gets the same answers, limits and timing as a listed
+one: the answer goes out before any mail is sent, and both are counted the same
+way, in memory of a fixed size.
 
 - **Email code.** Eight digits, valid for ten minutes and one use. A code
   belongs to the request that asked for it, so it works only in that app, and
@@ -167,6 +170,62 @@ On iPhone the app offers the email code and a passkey. App Review requires a
 privacy-preserving alternative beside a third-party sign-in, so Google there
 waits for an answer on what satisfies it.
 
+### Letting people sign up
+
+Nobody new gets in unless whoever runs the service adds them. They can change
+that, and back, at any time. It is off on a new server and after a restore.
+
+- **Closed**, as it starts: an address that is not listed gets nothing.
+- **Waiting list**: the address is written down and mailed once that it waits.
+  Whoever runs the service lets it in, which mails it again, or declines it,
+  which mails nothing. An address nobody answered is forgotten after 90 days,
+  and at most 1,000 wait.
+- **Open**: the address gets a code, and is listed when that code is typed. It is
+  the ordinary code, in the app that asked, and every other rule for it holds.
+
+Whatever it is set to, every address gets the same answer at the same time, as
+[above](#signing-in). What becomes of one that is not listed is settled after
+the answer has left, and only whoever reads its mail learns it. Only an email
+code signs somebody up: a provider's word and a passkey need an address that is
+listed.
+
+| While it is open or has a waiting list                   | At most                                                            | Past it                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| New people in 24 hours                                   | 50, which can be changed                                           | The address goes on the waiting list                         |
+| Of those, from one mail domain and those under it        | Half                                                               | The address goes on the waiting list                         |
+| Addresses listed in all                                  | 1,000, which can be changed                                        | The address goes on the waiting list                         |
+| Mails with a code or about the waiting list, in 24 hours | Four for each of the day's places, and one for each address listed | An address not listed is mailed nothing and not written down |
+| Of those, asked for from one network, and to one mailbox | 10, and 3                                                          | The same                                                     |
+
+- **Every address counts.** One that is listed or blocked takes from these limits
+  and holds a place as a new one does, and a listed one gets its code whatever is
+  left. A stranger could otherwise ask for somebody's address, and then see by
+  what their own addresses still get whether it was listed.
+- **One mailbox, many spellings.** For the limit a tag after a plus sign is left
+  out, and so are the dots where the provider does not count them. No address is
+  refused for it, and each is an account of its own.
+- **A place is held** for whoever has a code until it is typed or ends, so what
+  was offered is there, also when somebody is added by hand or a number is
+  lowered meanwhile.
+- **An address shows as it is.** One with characters that show as nothing, or
+  that change how the text around them shows, is refused, since it ends up in
+  front of whoever runs the service.
+- **Blocking** an address takes it off the list, signs it out and keeps it from
+  signing up. The block outlives a restore, and adding the address by hand lifts
+  it. One that was only removed can sign up again while sign-up is open.
+- **Closing** sign-up signs nobody out, and ends the codes of those who were
+  signing up.
+
+_Rationale, limits that slow a flood and do not stop it:_ an address costs
+nothing to make, so somebody with many networks and mail domains can take a
+day's places. They get accounts that see nothing of anyone else's and share what
+[one account may take](#reaching-a-computer-when-away), and the others go on the
+waiting list in the meantime. They can also use up the day's mails, so that
+nobody new gets one until the next day. Whoever owns a whole mail domain can be
+sent more than three mails a day, one to each of its made-up addresses, within
+what the day has. Somebody who fills the waiting list to its last place could
+tell whether one more address took it. That takes days, and shows on the panel.
+
 ### Passkeys
 
 A passkey belongs to the account and lives on the Connect address itself: its RP
@@ -218,6 +277,41 @@ _Rationale, a passkey does not replace accepting (maintainer decision,
 it signed in. A passkey can be synced to an account someone else gets into, and
 a person can be talked into using it on a page they were sent. Neither may be
 enough for a terminal on their computer.
+
+### The panel
+
+A page for whoever runs the service. It is off unless its address is set, and
+then it has a port and a name of its own. The service's own address never answers
+for it, and Compose publishes it on the server alone. Whoever runs the service
+brings it to their own devices over a private network.
+
+- **What it shows:** how many people, computers and connections there are, how
+  much is carried and by which accounts, which limits were met in the last day,
+  mails that failed, memory, processor and disk, when the last backup was written
+  and when the certificate ends. It shows an account's address, how many apps it
+  has and when it was last used. It shows no names of computers, no network
+  address and nothing the relay carries.
+- **What it does:** adds, lets in, declines, removes and blocks addresses, signs
+  an account out, deletes one, and sets the sign-up rules. The commands on the
+  server do the same. It reads no profile, prints no code that signs in, and
+  cannot restore a backup.
+- **Who opens it:** an operator's passkey, and nothing else. An operator is no
+  account, and an account opens nothing here. A one-use code printed on the
+  server, valid for ten minutes, adds a passkey. There are at most ten. The last
+  one can be taken off on the server alone.
+- **How long:** fifteen minutes without anybody doing something, eight hours at
+  most, or until its passkey is taken off or the service restarts. The page asking
+  for news by itself does not count as somebody.
+- **What is refused:** a request under another host name than its own, a change
+  that did not come from its own page, and more than 30 tries at a passkey or code
+  in a minute.
+- **What is written down:** each change, when, and with which passkey, for a year
+  and at most the last 1,000.
+
+_Rationale, a private name and a passkey both:_ whoever opens it can sign anyone
+out and let anyone in. That still opens no computer, but it is enough to ruin the
+service for everyone on it. An address the internet cannot reach leaves nobody to
+try, and the passkey holds when somebody is on the private network already.
 
 ## Accept once
 
@@ -488,7 +582,9 @@ out.
   refusal in place. The person can try again. If the phone cannot reach the
   computer during that attempt, automatic retries stay off for that pairing
   until the computer accepts it. Locking the phone closes live connections.
-  During the same app run, unlocking keeps the refusal for the same pairing.
+  During the same app run, unlocking keeps the refusal for the same pairing,
+  and which way last reached each computer, so the first request does not wait
+  again for an address that was silent.
   The phone forgets the refusal on removal or replacement of that pairing.
   Reconnecting never repeats a write whose answer was lost.
 - **A computer away from its own address stays reachable.** A laptop that starts
@@ -516,13 +612,92 @@ out.
   must be the session of the device whose key opened the connection. Pairing,
   listener administration and changes to the device list are refused. At most 32
   connections are open for one computer.
-- **Counted for the sign-in.** Every request an app sends this way is a
-  connection of its own. One signed-in device or computer may ask for 1,200 a
-  minute, whoever else is on its network. What shows no sign-in, or one past its
-  own limit, counts for the network address, which may have 240 a minute.
+- **Connections are used again.** Opening one costs a device several round trips
+  before it carries anything, about half a second on a mobile network, so the
+  phone and the desktop app send the next request on one that has finished its
+  answer. They keep up to eight for each computer, for two minutes. A connection
+  carries one request at a time. Each request still shows its own session and
+  proof, and the computer checks the session, its device, the access level and
+  the pause for each, as on a new connection. A computer's hello always opens a
+  connection of its own, since it asks who answers there now. So does every
+  request while the computer is changing its certificate, and every request
+  through a [public entrance](hub-and-spokes.md#public-entrance).
+  - _A silent one is asked first._ A phone that left Wi-Fi may not hear that its
+    connections are gone. When the computer has said nothing on a kept connection
+    for three seconds, the app asks it there whether it is still in reach. An
+    answer on another connection does not count, since that one may be new.
+    Without an answer within a second and a half, the app closes them all and
+    opens a new one. The question changes nothing, so no request is lost or sent
+    twice. A request that was written and got no answer is never sent again by the
+    connection.
+  - _Two more open beside a hello._ What an app asks for once it has a session it
+    asks for together, and each request would wait for a connection of its own.
+    So a hello through Connect opens two that nothing is written on yet, counting
+    those that wait or are on their way. They close after twenty seconds when
+    nothing uses them, and give up their places like any that waits.
+  - _They end with what opened them._ The app closes them when it is locked or put
+    away, when its sign-in to Connect changes, and when the computer is forgotten
+    or paired again.
+  - _They leave room._ While a computer carries more than 16, it ends those that
+    have waited five seconds or more, the longest waiting first. That leaves half
+    of its 32 places free, so what one device keeps never keeps another out for
+    longer than that. The app asks first on one that has been quiet for three
+    seconds, so a request does not cross the closing. A connection waits only once
+    its answer is out, however long the device takes over it.
+- **Packed for the way.** Through Connect or a [public
+  entrance](hub-and-spokes.md#public-entrance) the computer packs an answer when
+  the app says it can unpack one. A thread comes to about a third of its size,
+  which a phone on a slow network waits half as long for. At home nothing is
+  packed. An older app or computer goes on as before.
+  - _Only what is whole and read._ JSON that a device asked to read, from 1 KB to
+    4 MB. An event stream is never packed, since each word would show its length,
+    and neither is an answer that sets a cookie or any route under `/api/remote`,
+    which hand out what a device signs in with.
+  - _Its length says little._ Connect sees how long an answer is. The length of a
+    packed one also depends on how well one text in it repeats another, so
+    somebody who can put text in a thread and see the traffic could try guesses
+    at the rest. Up to 128 characters of a random number go along with each, so
+    one guess takes hundreds of readings of the same thread. It makes this slow,
+    not impossible.
+- **Counted for the sign-in.** One signed-in device or computer may ask for 1,200
+  connections a minute, whoever else is on its network. What shows no sign-in, or
+  one past its own limit, counts for the network address, which may have 240 a
+  minute.
+- **Nobody takes the place of others.** Connect may carry connections for people
+  who do not know each other, so each account and each network has a share, and
+  the one that takes more is the one that notices.
+
+  | What                                       | Limit                                                                                                                                 | Past it                                                                                                                                              |
+  | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Connections to the server from one address | 512 at once and 100 new a second, where [its firewall holds them](../../apps/connect/README.md#one-address-with-too-many-connections) | The next is refused before the proxy sees it                                                                                                         |
+  | Sockets that have not said who they are    | 64 from one network, 2,000 in all                                                                                                     | The network waits. In all, the one silent longest ends                                                                                               |
+  | Sockets that have                          | 6,000                                                                                                                                 | The account that has most gives up its oldest connection, and a waiting computer only when it has none. If it is the one asking, that one is refused |
+  | Connections of one account                 | 128, and 32 to one computer                                                                                                           | The next is refused                                                                                                                                  |
+  | What one account's connections carry       | 200 megabits or 12,000 messages a second                                                                                              | It is held back and let through in turns, and nothing is lost                                                                                        |
+  | What waits in memory for one connection    | 4 MB                                                                                                                                  | It ends                                                                                                                                              |
+  | What waits in memory for one account       | 64 MB                                                                                                                                 | The connection most of it waits for ends                                                                                                             |
+  | What waits in memory for all               | A quarter of what the service may use                                                                                                 | The same, for the account that most waits for                                                                                                        |
+  | What a computer in contact may send        | 600 messages a minute                                                                                                                 | Its contact ends, and it comes back                                                                                                                  |
+  - _An honest end seldom meets the ones on memory._ Each keeps to a window of
+    1 MiB, so all that one computer can have on its way fits. Several computers
+    whose devices all stopped reading at once can come past it, and the app
+    connects again.
+  - _What a sender leaves behind still arrives._ When one end closes, what was
+    held back from it goes on at the account's own speed, and the other end
+    closes after it.
+  - _The server decides how many fit._ The proxy keeps about 160 KB for each
+    socket, so the number goes with the memory it has. Whoever runs the service
+    sets that and the speed.
+  - _What this leaves open._ An account with many sign-ins on many networks still
+    counts as one. Many accounts do not, which is why [signing up has limits of
+    its own](#letting-people-sign-up). A flood of new sockets from thousands of networks at
+    once can end one that is just about to say who it is, and the app tries
+    again.
+
 - **What ends it.** Turning the switch off, revoking or signing out the device,
-  pausing remote access, signing either end out or removing the address from the
-  service's list closes open connections within a second.
+  pausing remote access or turning it off, signing either end out or removing the
+  address from the service's list closes open connections within a second, those
+  that wait for a request included.
   A device that changes its own pairing key still gets the answer that says so.
   The old key opens nothing from that moment, and the connection closes behind
   the answer.
@@ -830,6 +1005,13 @@ decide.
 | A code sent by mail, as a keyed digest in memory                                                                                                     | Used, ended or ten minutes                                                                        |
 | A code the browser takes back to an app, as a keyed digest in memory                                                                                 | Used, or one minute                                                                               |
 | A code printed on the server, as a digest                                                                                                            | Used, replaced or ten minutes                                                                     |
+| That an address signed itself up, and when                                                                                                           | The address is removed                                                                            |
+| An address on the waiting list, and when it asked                                                                                                    | It is let in, declined or blocked, or 90 days                                                     |
+| That an address was let in from the waiting list                                                                                                     | It is mailed about it, normally within a second                                                   |
+| A blocked address, and when it was blocked                                                                                                           | It is unblocked or added                                                                          |
+| Each operator's passkey, what it is called, and when it was added and last used                                                                      | It is taken off                                                                                   |
+| What was done on the panel, when and with which passkey, with the address it was about                                                               | A year, or 1,000 later ones                                                                       |
+| How often each limit was met, and by which accounts, in memory                                                                                       | A day, or a restart                                                                               |
 | Published links, in the share service                                                                                                                | Expiry or revocation                                                                              |
 
 It keeps no relayed content and writes no access log, network address or user
@@ -845,10 +1027,12 @@ told and answers for their data.
 | Someone who gets the person to use their passkey on a page they sent, and who has a program on that same computer or phone | Get a sign-in that waits and counts as the person for thirty minutes: read the account, sign others out, start the list over and then change its profile and ways to sign in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Get anything without that program, unless the person also sends them the link on the page within the minute. Open a computer, or be followed by any computer or phone of the person's unasked                                                                                                                                                                                                                                                                      |
 | A program or agent that runs as the person, outside a sandbox, on a computer that is in                                    | Do there what the person can: accept a device whose code it knows, one it signed in itself included, take others off the list and add a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Do it unseen on the person's other computers and phones, since each computer that adds the device says so. Keep that device or passkey once the person signs the device and this computer out on another one                                                                                                                                                                                                                                                       |
 | Someone who controls the Connect server                                                                                    | Read the names, online status and profile of every account and change the profile; sign anyone out of Connect; see who connects when and from where; refuse or cut connections; hold back the newest entries of a list, a computer's own removal included, show a computer another list so that it lets nobody new in until the person answers, or leave a computer out of what an app is shown; put a key of its own in place of a new device's, with about one chance in 11,000 from each computer that is in for each half hour the device waits; read published links; offer a false share address; show a phone that was never accepted before a list of their own | Reach a computer's listener without a paired device's key, read or change a relayed connection, add or remove anyone on a list a computer or phone holds in any other way, have a computer or phone drop its list unasked, or read what a computer tells a device it adds                                                                                                                                                                                          |
-| Anyone on the internet                                                                                                     | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end browser sign-ins that are under way; learn which ways to sign in the service offers, and whether anybody there has a passkey                                                                                                                                                                                                                                                                                                                                                                                                                       | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                                                                                                                                                                                                                                                                           |
+| Anyone on the internet                                                                                                     | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end browser sign-ins that are under way and slow down new connections; learn which ways to sign in the service offers, and whether anybody there has a passkey                                                                                                                                                                                                                                                                                                                                                                                         | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                                                                                                                                                                                                                                                                           |
 | Someone with a stolen, unlocked phone                                                                                      | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later; read the names on the account and sign other devices out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Accept anyone else, sign out a computer that is in, add a way to sign in, or outlast being signed out on one of the computers. With the person's mail too it can start the list over only once no computer on it has a sign-in left                                                                                                                                                                                                                                |
 | Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey, link a provider account of their own and take the others off the list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over. Bring back a list everyone was signed out of. A passkey they added stays when the person started over, until they remove it, and can start over in turn. A provider they linked stays until the person unlinks it, and gives a sign-in that waits |
-| Another account on the same service                                                                                        | Use bandwidth                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Another account on the same service                                                                                        | Use its share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Someone who signs up under many addresses                                                                                  | Take a day's places, so that others go on the waiting list; get accounts that each have a share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Learn who is on the service, have it mail one mailbox more than three times a day about signing up, as far as the spellings of one can be told and until a restart, add more people than the day or the service has room for, or see or reach anything of anyone else's                                                                                                                                                                                            |
+| Someone who gets into the panel                                                                                            | See every address on the service, how many apps each has and when they were used, and who waits; let anyone in, sign anyone out, block or delete their account, and open sign-up; add a passkey of their own once they also have the server                                                                                                                                                                                                                                                                                                                                                                                                                             | Sign in as anyone, read a name of a computer, a profile or a relayed connection, reach a computer, or do it without the panel's log saying so. Get to its page from the internet when it is published as described                                                                                                                                                                                                                                                 |
 
 The service can read shared thread settings, withhold edits or remove the
 copy. It cannot sign a new choice as one of the person's accepted computers.
@@ -922,6 +1106,22 @@ forgets its key at once and says that the service may still list it.
 
 - The service refuses to start without an address or a sign-in method. An
   unlisted address gets the same answers, limits and timing as a listed one.
+- A listed, an unlisted, a waiting and a blocked address get the same answer in
+  the same time, whatever sign-up is set to. A day with one place left lets one
+  person in and puts the next on the waiting list, also when both had asked
+  before either typed a code. One mail domain cannot take the day. What a
+  stranger's own addresses get after they asked for a listed, a blocked or a new
+  address is the same.
+- Sign-up is closed on a new server and after a restore, and a blocked address
+  stays blocked after one. Closing it ends a code that would have signed
+  somebody up.
+- The panel answers nothing at the service's address, under another host name or
+  to a change from another page. An account's sign-in and passkey do not open it.
+  A panel code works once, within ten minutes, and what the page asks for by
+  itself does not keep it open.
+- One address past its share of connections is refused, over IPv4 and IPv6, on a
+  host that publishes a container's port, while another address still gets in,
+  and a container's own connections to others are left alone.
 - A code fails when it is late, used, tried from another app or past five tries,
   and survives another person's request. A provider sign-in fails on a wrong
   issuer, audience, nonce or state, on an unverified email, and when it matches
@@ -932,6 +1132,14 @@ forgets its key at once and says that the service may still list it.
   that asked comes back for it.
 - What the browser brings back works once, within a minute, with the key of the
   app that asked. An answer for another sign-in is refused and ends nothing.
+- With every silent place taken, a signed-in device still gets in. With every
+  other place taken, the account that has most gives one up. An account that
+  sends too fast, in large messages or tiny ones, or whose devices stop reading,
+  slows or loses its own connections, and what was held back arrives in order,
+  also when its sender has left.
+- An answer a computer packed reads the same on the device, on a host with and
+  without a window. A damaged one, one too large and one packed another way fail
+  as a cut answer does. What signs a device in is never packed.
 - A replayed, late or altered signed request is refused, as is one signed for
   another Connect address.
 - With a sign-in that was not accepted, no byte reaches a real computer's
@@ -985,8 +1193,12 @@ forgets its key at once and says that the service may still list it.
   computer, replays bytes, invents a device or presents another device's key is
   refused by the device or the computer. Its recorded traffic holds no
   plaintext.
-- Each thing that ends a connection closes one that is open and refuses the
-  next.
+- Each thing that ends a connection closes one that is open, or that waits for
+  its next request, and refuses the next.
+- A paired device sends one request after another on one connection, over the
+  phone's own TLS on both platforms and the desktop's. When the relay goes away
+  without a word, the connection is not used again. A write goes out once, also
+  when its connection is lost before the answer.
 - With the switch off, an accepted device adds the computer, and no byte is
   carried to it. A device that knew an old address learns the new one.
 - A device asks for 1,200 connections in a minute from one network and gets each

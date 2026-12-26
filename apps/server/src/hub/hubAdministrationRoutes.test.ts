@@ -350,7 +350,8 @@ describe("hub administration over the loopback channel", () => {
 
   it("makes offers only in a window on a hub whose offer switch is on, and refuses an offer that could carry a secret", async () => {
     const { host, handle } = await setup();
-    const offer = {
+    const offer = { kind: "update-channel", channel: "preview" };
+    const legacy = {
       kind: "plugin",
       catalogId: "octant",
       entryId: "review-helper",
@@ -375,6 +376,9 @@ describe("hub administration over the loopback channel", () => {
     expect(unauthenticated?.status).toBe(401);
 
     await handle(post(HUB_ADMINISTRATION_ROUTES.provision, { enabled: true }));
+    const retired = await handle(post(HUB_ADMINISTRATION_ROUTES.provisionOffer, { offer: legacy }));
+    expect(await retired?.json()).toEqual({ status: "refused", kind: "kind-unsupported" });
+    expect(host.provision.status().offers).toEqual([]);
     const secretField = await handle(
       post(HUB_ADMINISTRATION_ROUTES.provisionOffer, {
         offer: {
@@ -411,7 +415,7 @@ describe("hub administration over the loopback channel", () => {
     expect(host.provision.status().offers).toEqual([]);
   });
 
-  it("applies, dismisses, and sets applying on arrival only for a window, and only for the three kinds", async () => {
+  it("applies, dismisses, and sets applying on arrival only for a window, and only for supported kinds", async () => {
     const { handle } = await setup();
 
     const notJoined = await handle(

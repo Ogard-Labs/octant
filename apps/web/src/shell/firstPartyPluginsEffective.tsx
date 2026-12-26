@@ -53,7 +53,7 @@ const inFlightExtensionSnapshots = new WeakMap<ExtensionClient, InFlightExtensio
 
 /**
  * Coalesces simultaneous `client.snapshot()` reads from sibling shell hooks
- * (first-party plugins, contributed themes, grounds/widgets, command skills)
+ * (first-party plugins and command skills)
  * within the same change revision without returning a pre-change read after
  * `changeRevision` advances.
  */

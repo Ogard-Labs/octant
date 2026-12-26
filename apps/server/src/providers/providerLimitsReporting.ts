@@ -64,7 +64,6 @@ export function providerLimitsReporting(kind: ProviderDriverKind): ProviderLimit
     case "fal-video":
     // Bedrock's Converse answers carry no quota headers.
     case "amazon-bedrock":
-    // Octant reads no quota headers on an outside driver's brokered calls.
     case "outside-harness-endpoint":
     case "outside-image":
     case "outside-video":

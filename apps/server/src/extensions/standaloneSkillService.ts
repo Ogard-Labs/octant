@@ -1,26 +1,18 @@
-import {
-  MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH,
-  type ExtensionCommand,
-  type ExtensionCommandResult,
-  type ExtensionSnapshot,
-  type SkillMarketplaceEntry,
+import type {
+  ExtensionCommand,
+  ExtensionCommandResult,
+  ExtensionSnapshot,
 } from "@octant/contracts/extension-rpc";
 import type {
   ExtensionEffectiveState,
-  ExtensionPackageManifest,
   ExtensionSkillCollision,
   StandaloneSkillRecord,
 } from "@octant/contracts/extensions";
 import type { StandaloneSkillActivationState } from "@octant/contracts/shell";
 import { decodeUtcTimestamp, type UtcTimestamp } from "@octant/contracts";
-import { sourceQualifiedSkillId, bundledSkillRecords } from "@octant/plugin-host";
+import { bundledSkillRecords } from "@octant/plugin-host";
 import { skillReachesAudience, type SkillAudience } from "@octant/plugin-host/skills";
 import type { ExtensionLifecycleService } from "./extensionLifecycleService";
-import {
-  inspectExtensionPackage,
-  type InspectedExtensionPackage,
-  type ResolvedExtensionPackage,
-} from "./packageInspector";
 import type { SkillDiscoveryService } from "./skillDiscoveryService";
 
 export interface StandaloneSkillActivationStore {
@@ -37,30 +29,10 @@ const IN_MEMORY_EMPTY_STORE: StandaloneSkillActivationStore = {
   },
 };
 
-export interface SkillMarketplacePort {
-  search(
-    query: string,
-    cursor?: string,
-    signal?: AbortSignal,
-  ): Promise<{
-    readonly entries: ReadonlyArray<SkillMarketplaceEntry>;
-    readonly nextCursor?: string;
-  }>;
-  resolve(
-    source: Extract<ExtensionCommand, { readonly kind: "preview-skill" }>["source"],
-    signal?: AbortSignal,
-  ): Promise<ResolvedExtensionPackage>;
-}
-
 type SkillCommand = Extract<
   ExtensionCommand,
   {
     readonly kind:
-      | "search-skills"
-      | "preview-skill"
-      | "install-skill"
-      | "update-skill"
-      | "remove-skill"
       | "reconcile-skills"
       | "review-skill"
       | "trust-skill-source"
@@ -72,29 +44,19 @@ type SkillCommand = Extract<
 export class StandaloneSkillService {
   readonly #discovery: Pick<SkillDiscoveryService, "snapshot" | "reconcile"> &
     Partial<Pick<SkillDiscoveryService, "startWatching" | "rootStatuses">>;
-  readonly #marketplace: SkillMarketplacePort | undefined;
-  readonly #lifecycle: Pick<
-    ExtensionLifecycleService,
-    "snapshot" | "install" | "update" | "uninstall"
-  >;
+  readonly #lifecycle: Pick<ExtensionLifecycleService, "snapshot">;
   readonly #activationStore: StandaloneSkillActivationStore;
-  readonly #inspections = new Map<string, InspectedExtensionPackage>();
   readonly #clock: () => string;
   #activations: Readonly<Record<string, StandaloneSkillActivationState>> = {};
 
   constructor(options: {
     readonly discovery: Pick<SkillDiscoveryService, "snapshot" | "reconcile"> &
       Partial<Pick<SkillDiscoveryService, "startWatching" | "rootStatuses">>;
-    readonly marketplace?: SkillMarketplacePort;
-    readonly lifecycle: Pick<
-      ExtensionLifecycleService,
-      "snapshot" | "install" | "update" | "uninstall"
-    >;
+    readonly lifecycle: Pick<ExtensionLifecycleService, "snapshot">;
     readonly activationStore?: StandaloneSkillActivationStore;
     readonly clock?: () => string;
   }) {
     this.#discovery = options.discovery;
-    this.#marketplace = options.marketplace;
     this.#lifecycle = options.lifecycle;
     this.#activationStore = options.activationStore ?? IN_MEMORY_EMPTY_STORE;
     this.#clock = options.clock ?? (() => new Date().toISOString());
@@ -145,25 +107,7 @@ export class StandaloneSkillService {
   }
 
   snapshot(base: ExtensionSnapshot): ExtensionSnapshot {
-    const installed = base.packages.flatMap((pkg) =>
-      pkg.components
-        .filter(({ component }) => component.kind === "skill-instructions")
-        .map(({ component, activation, effectiveState }) =>
-          installedSkill(pkg, component, activation, effectiveState),
-        ),
-    );
-    const discovered = this.#discovery
-      .snapshot()
-      .skills.filter(
-        (skill) =>
-          !installed.some((candidate) => candidate.skill.qualifiedId === skill.skill.qualifiedId),
-      );
-    const bundled = bundledSkillRecords().filter(
-      (skill) =>
-        !installed.some((candidate) => candidate.skill.qualifiedId === skill.skill.qualifiedId) &&
-        !discovered.some((candidate) => candidate.skill.qualifiedId === skill.skill.qualifiedId),
-    );
-    const activated = [...discovered, ...bundled].map((skill) => this.#applyActivation(skill));
+    const activated = this.#candidates().map((skill) => this.#applyActivation(skill));
     const catalog = resolveStandaloneSkillCatalog(activated);
     const projectSkillsInUse = this.#projectSkillsInUse(activated);
     return {
@@ -172,7 +116,7 @@ export class StandaloneSkillService {
       ...(this.#discovery.rootStatuses === undefined
         ? {}
         : { skillRoots: this.#discovery.rootStatuses() }),
-      skills: [...catalog.skills, ...installed],
+      skills: catalog.skills,
       collisions: [...base.collisions, ...catalog.collisions],
     };
   }
@@ -222,40 +166,8 @@ export class StandaloneSkillService {
     });
   }
 
-  async execute(command: SkillCommand, signal?: AbortSignal): Promise<ExtensionCommandResult> {
+  async execute(command: SkillCommand): Promise<ExtensionCommandResult> {
     switch (command.kind) {
-      case "search-skills": {
-        if (this.#marketplace === undefined) throw new Error("Skill marketplace is unavailable.");
-        const result = await this.#marketplace.search(command.query, command.cursor, signal);
-        return {
-          kind: "skill-search-results",
-          entries: [...result.entries],
-          ...(result.nextCursor === undefined ? {} : { nextCursor: result.nextCursor }),
-        };
-      }
-      case "preview-skill": {
-        const inspection = await this.#inspect(command.source, signal);
-        return {
-          kind: "skill-package-preview",
-          preview: {
-            entry: skillMarketplaceEntry(inspection.manifest),
-            extensionId: inspection.manifest.extensionId,
-            packageId: inspection.manifest.packageId,
-            license: inspection.manifest.license,
-            ...previewSkillInstructions(inspection),
-            diagnostics: [],
-          },
-        };
-      }
-      case "install-skill":
-        return this.#change(command, "install");
-      case "update-skill":
-        return this.#change(command, "update");
-      case "remove-skill":
-        return {
-          kind: "extension-state-updated",
-          snapshot: this.snapshot(await this.#lifecycle.uninstall(command.extensionId)),
-        };
       case "reconcile-skills":
         return { kind: "extension-state-updated", snapshot: await this.reconcile() };
       case "review-skill":
@@ -279,18 +191,6 @@ export class StandaloneSkillService {
     const target = this.#candidates().find(
       (candidate) => String(candidate.skill.qualifiedId) === key,
     );
-    if (target === undefined && this.#isInstalledSkill(key)) {
-      // An installed skill's switches belong to its package; an entry here
-      // would never be read, so the switch would silently do nothing.
-      return {
-        kind: "extension-command-failed",
-        failure: {
-          category: "blocked",
-          message:
-            "An installed skill is switched on and off with its package in Extension packages.",
-        },
-      };
-    }
     if (
       target === undefined ||
       (command.kind === "select-skill-collision"
@@ -365,18 +265,6 @@ export class StandaloneSkillService {
     ];
   }
 
-  #isInstalledSkill(qualifiedId: string): boolean {
-    return this.#lifecycle
-      .snapshot()
-      .packages.some((pkg) =>
-        pkg.components.some(
-          ({ component }) =>
-            component.kind === "skill-instructions" &&
-            String(sourceQualifiedSkillId(pkg.source, component.id, pkg.digest)) === qualifiedId,
-        ),
-      );
-  }
-
   /** The stored decision for a skill, or the one it was found with. */
   #activationOf(record: StandaloneSkillRecord): StandaloneSkillActivationState {
     return (
@@ -423,124 +311,6 @@ export class StandaloneSkillService {
       provenance: { reviewed: activation.trusted },
     };
   }
-
-  async #inspect(
-    source: Extract<ExtensionCommand, { readonly kind: "preview-skill" }>["source"],
-    signal?: AbortSignal,
-  ) {
-    if (this.#marketplace === undefined) throw new Error("Skill marketplace is unavailable.");
-    const resolved = await this.#marketplace.resolve(source, signal);
-    const inspection = inspectExtensionPackage(resolved);
-    if (
-      !inspection.manifest.components.some((component) => component.kind === "skill-instructions")
-    ) {
-      throw new Error("Skill package is invalid.");
-    }
-    this.#inspections.set(targetKey(inspection.manifest), inspection);
-    while (this.#inspections.size > 64) {
-      const oldest = this.#inspections.keys().next().value;
-      if (oldest === undefined) break;
-      this.#inspections.delete(oldest);
-    }
-    return inspection;
-  }
-
-  async #change(
-    command: Extract<ExtensionCommand, { readonly kind: "install-skill" | "update-skill" }>,
-    operation: "install" | "update",
-  ): Promise<ExtensionCommandResult> {
-    const inspection = this.#inspections.get(targetKey(command));
-    if (inspection === undefined) {
-      return {
-        kind: "extension-command-failed",
-        failure: { category: "stale", message: "Skill preview is required." },
-      };
-    }
-    const snapshot =
-      operation === "install"
-        ? await this.#lifecycle.install(inspection, {
-            trust: command.kind === "install-skill" && command.trust === true,
-            enable: command.kind === "install-skill" && command.enable === true,
-          })
-        : await this.#lifecycle.update(inspection);
-    return { kind: "extension-state-updated", snapshot: this.snapshot(snapshot) };
-  }
-}
-
-function installedSkill(
-  pkg: ExtensionSnapshot["packages"][number],
-  component: ExtensionPackageManifest["components"][number],
-  activation: ExtensionSnapshot["packages"][number]["activation"],
-  effectiveState: ExtensionSnapshot["packages"][number]["components"][number]["effectiveState"],
-): StandaloneSkillRecord {
-  const skillId = sourceQualifiedSkillId(pkg.source, component.id, pkg.digest);
-  return {
-    skill: {
-      qualifiedId: skillId,
-      name: component.skillName ?? component.id,
-      sourceKind: pkg.source.kind,
-      digest: pkg.digest,
-      available: true,
-    },
-    source: pkg.source,
-    version: pkg.version,
-    displayName: component.displayName,
-    ...(component.description === undefined ? {} : { description: component.description }),
-    provenance: { reviewed: activation.trusted },
-    contentBytes: 0,
-    reviewed: activation.trusted,
-    desiredEnabled: activation.componentDesired,
-    effectiveState,
-  };
-}
-
-function skillMarketplaceEntry(manifest: ExtensionPackageManifest): SkillMarketplaceEntry {
-  const component = manifest.components.find(
-    (candidate) => candidate.kind === "skill-instructions",
-  );
-  if (component === undefined) throw new Error("Skill package is invalid.");
-  return {
-    skill: {
-      qualifiedId: sourceQualifiedSkillId(manifest.source, component.id, manifest.digest),
-      name: component.skillName ?? component.id,
-      sourceKind: manifest.source.kind,
-      digest: manifest.digest,
-      available: true,
-    },
-    source: manifest.source,
-    version: manifest.version,
-    displayName: component.displayName,
-    ...(component.description === undefined ? {} : { description: component.description }),
-    provenance: manifest.provenance,
-  };
-}
-
-function previewSkillInstructions(inspection: InspectedExtensionPackage): {
-  readonly instructions?: string;
-} {
-  const component = inspection.manifest.components.find(
-    (candidate) => candidate.kind === "skill-instructions",
-  );
-  if (component === undefined) throw new Error("Skill package is invalid.");
-  const referencedPath = inspection.contentReferences[component.id];
-  const file =
-    referencedPath === undefined
-      ? inspection.files.find(
-          (candidate) => candidate.path === "SKILL.md" || candidate.path.endsWith("/SKILL.md"),
-        )
-      : inspection.files.find((candidate) => candidate.path === referencedPath);
-  if (file === undefined) throw new Error("Skill instructions are unavailable for review.");
-  let instructions: string;
-  try {
-    instructions = new TextDecoder("utf-8", { fatal: true }).decode(file.content).trim();
-  } catch {
-    throw new Error("Skill instructions are unavailable for review.");
-  }
-  if (instructions === "") return {};
-  if (instructions.length > MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH) {
-    throw new Error("Skill instructions exceed the preview limit.");
-  }
-  return { instructions };
 }
 
 function standaloneEffectiveState(
@@ -677,13 +447,4 @@ function resolveStandaloneSkillCatalog(records: ReadonlyArray<StandaloneSkillRec
   }
 
   return { skills, collisions };
-}
-
-function targetKey(value: {
-  readonly extensionId: string;
-  readonly packageId: string;
-  readonly version: string;
-  readonly digest: string;
-}): string {
-  return `${value.extensionId}:${value.packageId}:${value.version}:${value.digest}`;
 }

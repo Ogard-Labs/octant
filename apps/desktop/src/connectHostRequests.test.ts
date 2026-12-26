@@ -100,11 +100,19 @@ describe("whether this app may go through Octant Connect", () => {
   };
 
   it("is so only for an app that is signed in, not one signed in without a window", async () => {
-    expect(await look(status(signedIn()))).toBe(true);
-    expect(await look(status(signedIn({ contact: "connecting" })))).toBe(true);
-    expect(await look(status(signedIn({ contact: "ended" })))).toBe(false);
-    expect(await look(status(signedIn({ role: "computer" })))).toBe(false);
-    expect(await look(status(undefined))).toBe(false);
+    const own = await look(status(signedIn()));
+    expect(own).toEqual(expect.any(String));
+    expect(await look(status(signedIn({ contact: "connecting" })))).toBe(own);
+    expect(await look(status(signedIn({ contact: "ended" })))).toBeUndefined();
+    expect(await look(status(signedIn({ role: "computer" })))).toBeUndefined();
+    expect(await look(status(undefined))).toBeUndefined();
+  });
+
+  it("tells one sign-in from another", async () => {
+    const again = signedIn({ entryId: "33333333-3333-4333-8333-333333333333" });
+    const elsewhere = signedIn({ address: "https://other.example.com" });
+    const names = [signedIn(), again, elsewhere].map((each) => look(status(each)));
+    expect(new Set(await Promise.all(names)).size).toBe(3);
   });
 
   it("asks once for many requests, and again a little later", async () => {
@@ -122,6 +130,6 @@ describe("whether this app may go through Octant Connect", () => {
     const noHost = () => {
       throw new Error("no host");
     };
-    expect(await createConnectSignInLook()(noHost)).toBe(false);
+    expect(await createConnectSignInLook()(noHost)).toBeUndefined();
   });
 });

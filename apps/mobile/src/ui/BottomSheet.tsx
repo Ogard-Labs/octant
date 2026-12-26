@@ -42,6 +42,14 @@ export interface BottomSheetProps {
   /** False while closing would drop work under way: no close button and no swipe away. */
   readonly dismissible?: boolean;
   /**
+   * Asked before the sheet closes, while closing it would lose something:
+   * `close` goes on with it and `stay` does not. The system gives no chance to
+   * ask about a swipe, so on iOS the sheet cannot be swiped away while this is
+   * set. Android closes the sheet on Back, so there it is asked afterwards, and
+   * the sheet comes back when the person stays.
+   */
+  readonly onCloseRequest?: (close: () => void, stay: () => void) => void;
+  /**
    * Once the sheet has left the screen, however it was closed. The system
    * shows nothing else, such as the camera, while a sheet is still leaving.
    */
@@ -81,7 +89,7 @@ export function BottomSheet(props: BottomSheetProps) {
   );
   // What the system has been asked for. A sheet on screen stays there while
   // one over it leaves; a sheet leaving is not asked back until it has gone.
-  const [phase, setPhase] = useState<"off" | "on" | "leaving">("off");
+  const [phase, setPhase] = useState<"off" | "on" | "leaving" | "asking">("off");
   // An exit the parent asked for is not reported back to it: by the time the
   // system says the sheet has gone, the parent may have asked for it again.
   const parentClosed = useRef(false);
@@ -151,10 +159,12 @@ export function BottomSheet(props: BottomSheetProps) {
   if (!props.visible && phase === "off") return null;
   const size = props.size ?? "half";
   const dismissible = props.dismissible !== false;
-  const close = () => {
+  const leave = () => {
     setPhase("leaving");
     sheetsClosing.leaves(sheet);
   };
+  const { onCloseRequest } = props;
+  const close = onCloseRequest === undefined ? leave : () => onCloseRequest(leave, () => undefined);
   const header =
     props.headerVisible === false ? null : (
       <View style={styles.header}>
@@ -197,10 +207,15 @@ export function BottomSheet(props: BottomSheetProps) {
   return (
     <SystemSheet
       {...HEIGHTS[size]}
-      // iOS draws its own sheet material, glass where the system uses it.
+      // iOS draws its own sheet material, glass where the system uses it, over
+      // the page a fitted or half sheet leaves in sight. A full sheet hides the
+      // page, so it is a page itself and takes the theme's paint: the system's
+      // material turned an olive grey there under every dark theme.
       // Android Material 3 bottom sheets sit on the elevated surface container.
       {...(Platform.OS === "ios"
-        ? {}
+        ? size === "full" || surfaceStyle === "flat"
+          ? { backgroundStyle: { backgroundColor: colors.canvas } }
+          : {}
         : Platform.OS === "android"
           ? { backgroundStyle: { backgroundColor: colors.surfaceElevatedSolid } }
           : {
@@ -213,9 +228,23 @@ export function BottomSheet(props: BottomSheetProps) {
                 marginHorizontal: "auto",
               },
             })}
-      enablePanDownToClose={dismissible}
+      enablePanDownToClose={
+        dismissible && (onCloseRequest === undefined || Platform.OS === "android")
+      }
       index={phase === "on" && props.visible ? 0 : -1}
       onClose={() => {
+        if (Platform.OS === "android" && onCloseRequest !== undefined && phase === "on") {
+          setPhase("asking");
+          onCloseRequest(
+            () => {
+              setPhase("off");
+              props.onClose();
+              props.onGone?.();
+            },
+            () => setPhase("off"),
+          );
+          return;
+        }
         setPhase("off");
         sheetsClosing.gone(sheet);
         const closedByParent = parentClosed.current;

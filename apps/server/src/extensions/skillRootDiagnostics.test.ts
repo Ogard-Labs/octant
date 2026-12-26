@@ -60,9 +60,6 @@ it.each([
         discovery,
         lifecycle: {
           snapshot: () => base,
-          install: async () => base,
-          update: async () => base,
-          uninstall: async () => base,
         },
       });
       await skills.reconcile();

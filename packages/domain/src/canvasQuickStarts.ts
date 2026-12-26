@@ -10,7 +10,7 @@ import {
  * at once and edits by hand. The window asks for one by a template id the
  * host keeps for itself, so a quick start needs no field of its own on the
  * create request, and the host builds its blocks; the window never sends
- * them. A recipe a skill adds under one of these ids is never reached.
+ * them.
  */
 
 export const CANVAS_QUICK_STARTS = [
@@ -49,7 +49,7 @@ export interface CanvasStart {
   readonly title: string;
   /** Names the Canvas until the person titles it. */
   readonly untitled: string;
-  /** The template is one the person or a skill keeps, not one of the host's recipes. */
+  /** The person's own template, read by id from their library. */
   readonly kept?: true;
 }
 export type CanvasQuickStartKind = CanvasQuickStart["kind"];

@@ -294,8 +294,7 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
             origin,
           );
         }
-        // Adding a provider from an outside driver, changing where it sends a key,
-        // and Verify tools are steps of admitting one, which only a person at a local window takes.
+        // Verifying tools is a decision for the host's own person.
         // Turning on Claude artifacts sends this host's documents to a
         // claude.ai account, so it is the same person's decision, and so is
         // letting a key provider run as itself, which loads code and tool
@@ -316,12 +315,6 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
             command.kind === "install-provider-cli" ||
             command.kind === "stop-provider-cli-install" ||
             command.kind === "set-acp-agent-trust" ||
-            command.kind === "create-outside-harness-endpoint-provider" ||
-            command.kind === "change-outside-harness-endpoint-configuration" ||
-            command.kind === "create-outside-image-provider" ||
-            command.kind === "change-outside-image-configuration" ||
-            command.kind === "create-outside-video-provider" ||
-            command.kind === "change-outside-video-configuration" ||
             command.kind === "verify-model-tools" ||
             command.kind === "set-claude-artifact-delivery" ||
             command.kind === "set-claude-code-mode" ||

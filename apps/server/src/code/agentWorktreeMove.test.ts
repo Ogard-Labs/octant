@@ -48,7 +48,7 @@ describe("an agent's scheduled move into a worktree", () => {
     await runAllowedWorktreeMove({ windowId, threadId, turnCompleted: true }, fixture.deps);
     expect(fixture.notify).toHaveBeenCalledWith(
       threadId,
-      expect.stringContaining("Another task is working in this checkout"),
+      expect.stringContaining("Another thread is working in this checkout"),
     );
     const submodule = deps([
       refused("nested-changes", { paths: ["vendor/lib"], submodulePaths: ["vendor/lib"] }),

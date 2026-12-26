@@ -49,6 +49,8 @@ import { buildThreadSnapshot } from "../threadShareSnapshot";
 
 const directories: string[] = [];
 const now = "2026-10-20T10:00:00.000Z";
+const beforeExpiry = "2026-11-19T09:59:59.000Z";
+const expiresAt = "2026-11-19T10:00:00.000Z";
 const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
 const versionId = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
 const projectId = "33333333-3333-4333-8333-333333333333";
@@ -105,11 +107,13 @@ function fakeService() {
     | undefined;
   let createdId = shareId;
   let createdSecret = ownerSecret;
+  let passwordProtected = false;
   const port: CanvasPublicShareServicePort = {
     create: async (input) => {
       calls.push({ kind: "create", input: { ...input } });
       createdId = input.shareId;
       createdSecret = input.ownerSecret;
+      passwordProtected = input.password !== undefined;
       return {
         kind: "ok",
         value: decodeCanvasPublicShareCreated({
@@ -118,12 +122,13 @@ function fakeService() {
           shareId: input.shareId,
           url: `https://canvas.octant.sh/s/${input.shareId}`,
           ownerSecret: input.ownerSecret,
-          expiresAt: "2026-11-19T10:00:00.000Z",
+          expiresAt,
         }),
       };
     },
     update: async (input) => {
       calls.push({ kind: "update", input: { ...input } });
+      passwordProtected ||= input.password !== undefined;
       return {
         kind: "ok",
         value: {
@@ -133,7 +138,7 @@ function fakeService() {
           url: decodeCanvasPublicShareServiceUrl(`https://canvas.octant.sh/s/${input.shareId}`),
           expiresAt: null,
           updatedAt: decodeUtcTimestamp(now),
-          passwordProtected: false,
+          passwordProtected,
         },
       };
     },
@@ -228,17 +233,17 @@ function harness(options?: {
       ),
     eventStore: new CanvasExportEventStore({ journal, uuid: () => crypto.randomUUID() }),
     uuid: () => crypto.randomUUID(),
-    clock: () => decodeUtcTimestamp(now),
+    clock: () => decodeUtcTimestamp(clock()),
     ...(options?.resolveShareImages === undefined
       ? {}
       : { resolveShareImages: options.resolveShareImages }),
   });
-  const turnOn = () =>
+  const turnOn = (address = serviceUrl) =>
     links.changeSettings({
       schemaVersion: 1,
       kind: "set-canvas-public-link-settings",
       enabled: true,
-      serviceUrl,
+      serviceUrl: address,
       expectedVersion: links.settings().version,
     });
   const journalText = () =>
@@ -258,6 +263,7 @@ async function approvedInput(h: ReturnType<typeof harness>) {
     sequence: 1,
     document: decodeCanvasPublicShareDocument(JSON.parse(prepared.card.payload ?? "")),
     choice: { expiry: { kind: "days" as const, days: 30 } },
+    review: h.links.reviewFor(canvasId),
   };
 }
 
@@ -272,24 +278,67 @@ const prepare = (format: "share-document" | "markdown" = "share-document") =>
     format,
   });
 
+async function review(h: ReturnType<typeof harness>) {
+  const prepared = await h.exports.prepare(prepare(), true, "local-window");
+  if (prepared.kind !== "approval") throw new Error(`Expected a card, got ${prepared.message}`);
+  return {
+    card: prepared.card,
+    approve: (link?: Parameters<CanvasExportService["decide"]>[0]["link"]) =>
+      h.exports.decide({
+        canvasId,
+        approvalId: prepared.card.approvalId,
+        decision: "approved",
+        permitted: true,
+        actor: localActor,
+        ...(link === undefined ? {} : { link }),
+      }),
+  };
+}
+
 async function publish(
   h: ReturnType<typeof harness>,
   link?: Parameters<CanvasExportService["decide"]>[0]["link"],
 ) {
-  const prepared = await h.exports.prepare(prepare(), true, "local-window");
-  if (prepared.kind !== "approval") throw new Error(`Expected a card, got ${prepared.message}`);
-  const decided = await h.exports.decide({
-    canvasId,
-    approvalId: prepared.card.approvalId,
-    decision: "approved",
-    permitted: true,
-    actor: localActor,
-    ...(link === undefined ? {} : { link }),
-  });
-  return { card: prepared.card, decided };
+  const { card, approve } = await review(h);
+  return { card, decided: await approve(link) };
 }
 
+const staleReview = {
+  kind: "exported",
+  record: { outcome: { kind: "refused", message: expect.stringMatching(/review/i) } },
+};
+
 describe("public links", () => {
+  it("offers the built-in destinations without consulting legacy package registrations", () => {
+    const h = harness();
+    const pluginsFor = vi.fn(() => []);
+    const registration = {
+      folderAvailability: () => ({ kind: "not-chosen" as const }),
+      files: createCanvasExportFilePort(),
+      newTempId: () => crypto.randomUUID(),
+      gist: {
+        availability: () => ({ kind: "not-connected" as const }),
+        gists: { create: vi.fn() },
+      },
+      sharehtml: { pages: { createPage: vi.fn() } },
+      publicLinks: h.links,
+      pluginsFor,
+    };
+    const targets = () =>
+      canvasExportTargetBindings(registration, canvasId).map(
+        ({ target }) => target.contribution.targetId,
+      );
+    try {
+      expect(targets()).toEqual(["folder-on-this-mac", "github-gist", "sharehtml"]);
+      h.turnOn();
+      expect(targets()).toEqual(["folder-on-this-mac", "github-gist", "sharehtml", "public-link"]);
+      expect(pluginsFor).not.toHaveBeenCalled();
+      expect(h.service.calls).toEqual([]);
+    } finally {
+      h.connection.close();
+    }
+  });
+
   it("publishes only the frozen thread text approved by the owner", async () => {
     const entries = [{ role: "user" as const, text: "Which release?" }];
     const definition = buildThreadSnapshot({
@@ -537,19 +586,202 @@ describe("public links", () => {
     });
   });
 
-  it("updates the same link when the Canvas already has one, and the card names it", async () => {
+  it("updates the reviewed link with the chosen expiry and keeps its existing password", async () => {
     const h = harness();
     h.turnOn();
-    await publish(h);
-    const { card, decided } = await publish(h);
+    await publish(h, { expiry: { kind: "days", days: 30 }, password: "original password" });
+    const { card, decided } = await publish(h, { expiry: { kind: "never" } });
     expect(card.destinationLinkTerms?.updatesLink).toBe(
       `https://canvas.octant.sh/s/${h.service.shareId}`,
     );
-    expect(decided.kind).toBe("exported");
+    expect(card.destinationLinkTerms?.hasPassword).toBe(true);
+    expect(decided).toMatchObject({
+      kind: "exported",
+      record: {
+        outcome: { kind: "receipt", receipt: { href: card.destinationLinkTerms?.updatesLink } },
+      },
+    });
     expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "update"]);
-    expect(h.service.calls[1]?.input.ownerSecret).toBe(h.service.ownerSecret);
-    expect(h.links.list(canvasId).shares).toHaveLength(1);
+    expect(h.service.calls[1]?.input).toMatchObject({
+      ownerSecret: h.service.ownerSecret,
+      serviceUrl,
+      shareId: h.service.shareId,
+      expiry: { kind: "never" },
+    });
+    expect(h.service.calls[1]?.input).not.toHaveProperty("password");
+    const restarted = harness({ connection: h.connection, service: h.service, secrets: h.secrets });
+    expect(restarted.links.list(canvasId).shares).toMatchObject([
+      { status: "active", passwordProtected: true, expiresAt: null },
+    ]);
+    expect(h.journalText()).not.toContain("original password");
   });
+
+  it.each(["shareId", "url"] as const)(
+    "keeps the last confirmed version if the update receipt has a different %s",
+    async (field) => {
+      const h = harness();
+      h.turnOn();
+      await publish(h);
+      const before = h.links.list(canvasId);
+      const update = h.service.port.update;
+      vi.spyOn(h.service.port, "update").mockImplementationOnce(async (input) => {
+        const result = await update(input);
+        if (result.kind !== "ok") throw new Error("Expected the update receipt.");
+        const mismatch =
+          field === "shareId"
+            ? { shareId }
+            : { url: decodeCanvasPublicShareServiceUrl(`${serviceUrl}/s/${shareId}`) };
+        return { ...result, value: { ...result.value, ...mismatch } };
+      });
+      const { decided } = await publish(h);
+      expect(decided).toMatchObject({
+        kind: "exported",
+        record: { outcome: { kind: "refused", message: expect.stringMatching(/confirm/i) } },
+      });
+      expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "update"]);
+      expect(h.links.list(canvasId)).toEqual(before);
+      expect(h.journalText()).not.toContain("canvas.public-share-updated");
+    },
+  );
+
+  it.each(["revoking", "revoked", "replaced", "expired", "updated"] as const)(
+    "requires a new review when the link on the card was %s before approval",
+    async (change) => {
+      let clock = now;
+      const h = harness({ clock: () => clock });
+      h.turnOn();
+      await publish(h, { expiry: { kind: "days", days: 30 }, password: "original password" });
+      if (change === "expired") clock = beforeExpiry;
+      const pending = await review(h);
+      expect(pending.card.destinationLinkTerms).toMatchObject({
+        updatesLink: `${serviceUrl}/s/${h.service.shareId}`,
+        hasPassword: true,
+      });
+      if (change === "expired") {
+        clock = expiresAt;
+      } else if (change === "updated") {
+        await publish(h);
+      } else {
+        if (change === "revoking") h.service.answerRevokeWith({ kind: "unreachable" });
+        await h.links.revoke(canvasId, h.service.shareId);
+        if (change === "replaced") await publish(h);
+      }
+      const calls = h.service.calls.length;
+      const before = h.links.list(canvasId);
+      const readSecret = vi.spyOn(h.secrets, "resolve");
+      const storeSecret = vi.spyOn(h.secrets, "set");
+      expect(await pending.approve()).toMatchObject(staleReview);
+      expect(h.service.calls).toHaveLength(calls);
+      expect(readSecret).not.toHaveBeenCalled();
+      expect(storeSecret).not.toHaveBeenCalled();
+      expect(h.links.list(canvasId)).toEqual(before);
+      expect(await pending.approve()).toMatchObject({ kind: "refused", code: "approval-required" });
+    },
+  );
+
+  it("requires a fresh review if a first publication changed while its card was open", async () => {
+    const h = harness();
+    h.turnOn();
+    const first = await review(h);
+    h.turnOn(decodeCanvasPublicShareServiceUrl("https://other.example"));
+    expect(await first.approve()).toMatchObject(staleReview);
+    expect(h.service.calls).toEqual([]);
+    h.turnOn();
+    const delayed = await review(h);
+    await publish(h);
+    expect(await delayed.approve()).toMatchObject(staleReview);
+    expect(h.service.calls.map((call) => call.kind)).toEqual(["create"]);
+  });
+
+  it("does not send to a different service or offer an update under the wrong account", async () => {
+    const h = harness();
+    h.turnOn();
+    await publish(h);
+    const update = await review(h);
+    h.turnOn(decodeCanvasPublicShareServiceUrl("https://other.example"));
+    expect(await update.approve()).toMatchObject(staleReview);
+    expect(await h.exports.prepare(prepare(), true)).toMatchObject({
+      kind: "refused",
+      message: expect.stringMatching(/service/i),
+    });
+    expect(h.service.calls.map((call) => call.kind)).toEqual(["create"]);
+    h.turnOn();
+    expect((await publish(h)).decided).toMatchObject({
+      kind: "exported",
+      record: { outcome: { kind: "receipt" } },
+    });
+    expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "update"]);
+  });
+
+  it("does not create a new link when a revoke finishes ahead of the approved update", async () => {
+    const h = harness();
+    h.turnOn();
+    await publish(h);
+    const pending = await review(h);
+    // Queue both before the revoke starts, while the approved link is still active.
+    const [revoked, updated] = await Promise.all([
+      h.links.revoke(canvasId, h.service.shareId),
+      pending.approve(),
+    ]);
+    expect(revoked.kind).toBe("revoked");
+    expect(updated).toMatchObject(staleReview);
+    expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "revoke"]);
+    expect(h.secrets.held.size).toBe(0);
+  });
+
+  it.each(["expired", "disabled", "re-enabled", "redirected", "purged", "in Plan"] as const)(
+    "rechecks publication when %s during owner secret lookup",
+    async (change) => {
+      let clock = now;
+      let inPlan = false;
+      const h = harness({ clock: () => clock, planMode: () => inPlan });
+      h.turnOn();
+      await publish(h);
+      if (change === "expired") clock = beforeExpiry;
+      const pending = await review(h);
+      const started = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      const resolve = h.secrets.resolve;
+      vi.spyOn(h.secrets, "resolve").mockImplementationOnce(async (ref) => {
+        const secret = await resolve(ref);
+        started.resolve();
+        await gate.promise;
+        return secret;
+      });
+      const updating = pending.approve();
+      await started.promise;
+      if (change === "expired") {
+        clock = expiresAt;
+      } else if (change === "in Plan") {
+        inPlan = true;
+      } else if (change === "purged") {
+        h.links.revokeForPurge([String(canvasId)]);
+        h.links.forget([String(canvasId)]);
+        await h.links.retryPendingRevocations();
+      } else if (change === "redirected") {
+        h.turnOn(decodeCanvasPublicShareServiceUrl("https://other.example"));
+      } else {
+        h.links.changeSettings({
+          schemaVersion: 1,
+          kind: "set-canvas-public-link-settings",
+          enabled: false,
+          serviceUrl,
+          expectedVersion: h.links.settings().version,
+        });
+        if (change === "re-enabled") h.turnOn();
+      }
+      gate.resolve();
+      expect(await updating).toMatchObject(
+        inPlan
+          ? { record: { outcome: { kind: "refused", message: expect.stringContaining("Plan") } } }
+          : staleReview,
+      );
+      expect(h.service.calls.map((call) => call.kind)).toEqual(
+        change === "purged" ? ["create", "revoke"] : ["create"],
+      );
+      expect(h.journalText()).not.toContain("canvas.public-share-updated@1");
+    },
+  );
 
   it("revokes at the service with the owner secret, then forgets the secret", async () => {
     const h = harness();
@@ -793,9 +1025,16 @@ describe("public links", () => {
   it("keeps one active link when two approved publishes of a Canvas arrive together", async () => {
     const h = harness();
     h.turnOn();
-    const inputs = [await approvedInput(h), await approvedInput(h)];
-    const outcomes = await Promise.all(inputs.map((input) => h.links.publish(input)));
-    expect(outcomes.map((outcome) => outcome.kind)).toEqual(["published", "published"]);
+    const cards = [await review(h), await review(h)];
+    const outcomes = await Promise.all(cards.map((card) => card.approve()));
+    for (const outcome of outcomes) {
+      expect(outcome).toMatchObject({
+        kind: "exported",
+        record: {
+          outcome: { kind: "receipt", receipt: { href: `${serviceUrl}/s/${h.service.shareId}` } },
+        },
+      });
+    }
     expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "update"]);
     expect(h.links.list(canvasId).shares).toHaveLength(1);
     expect(h.secrets.held.size).toBe(1);

@@ -759,7 +759,7 @@ it.each([
                           afterSequence: cursor,
                           signal,
                         });
-                  for await (const frame of replay) frames.push(frame);
+                  for await (const next of replay) frames.push(...[next].flat());
                   expect(frames.map((frame) => frame.sequence)).toEqual(committedSequences);
                   cursor = frames.at(-1)?.sequence ?? cursor;
                   record(`Chat reconnect, gap ${gap}`, frames.length, gap === 0 ? 0 : 1_800);

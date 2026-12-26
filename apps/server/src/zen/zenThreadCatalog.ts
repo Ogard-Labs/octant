@@ -88,7 +88,9 @@ export class ZenThreadCatalog {
         project.type !== "code" ||
         !availableBoundProjects.has(String(project.id)) ||
         checkout === undefined ||
-        checkout.availability !== "available" ||
+        // A folder nobody has checked since the host started still belongs on
+        // the list: opening the thread is what checks it.
+        checkout.availability === "unavailable" ||
         String(checkout.repositoryId) !== String(thread.repositoryId)
       ) {
         continue;

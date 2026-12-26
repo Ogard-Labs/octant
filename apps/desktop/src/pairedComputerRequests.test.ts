@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { KeptListenerConnections } from "@octant/client-runtime/kept-listener-connections";
 import {
   ListenerTrustRefused,
   ListenerUnreachable,
@@ -1124,6 +1125,9 @@ describe("reaching a paired computer when away", () => {
     const admitted: string[] = [];
     return {
       direct,
+      /** The hellos sent to the computer itself, without the looks that run beside a relay. */
+      hellosHome: () =>
+        direct.mock.calls.filter(([url]) => String(url).includes("/api/remote/hello")).length,
       relayed,
       routes,
       connects,
@@ -1171,7 +1175,7 @@ describe("reaching a paired computer when away", () => {
     const answer = await requestPairedComputer({
       request: hello,
       ...scene.options(pinsWithHost()),
-      signedInToConnect: async () => false,
+      connectSignIn: async () => undefined,
       openConnect,
     });
     // It names only the way that was tried.
@@ -1267,7 +1271,7 @@ describe("reaching a paired computer when away", () => {
     await requestPairedComputer({ request: hello, ...scene.options(pins) });
     const answer = await requestPairedComputer({ request: hello, ...scene.options(pins) });
     expect(answer.status).toBe("answered");
-    expect(scene.direct).toHaveBeenCalledTimes(1);
+    expect(scene.hellosHome()).toBe(1);
     expect(scene.relayed).toHaveBeenCalledTimes(2);
   });
 
@@ -1307,13 +1311,13 @@ describe("reaching a paired computer when away", () => {
     const send = () => requestPairedComputer({ request: hello, ...scene.options(pins) });
     await send();
     await send();
-    expect(scene.direct).toHaveBeenCalledTimes(1);
+    expect(scene.hellosHome()).toBe(1);
     pins.rememberRelayAddress(
       ORIGIN,
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: "wss://other.example.com/relay/v1" }),
     );
     await send();
-    expect(scene.direct).toHaveBeenCalledTimes(2);
+    expect(scene.hellosHome()).toBe(2);
     pins.forget(ORIGIN);
     pins.record({ origin: ORIGIN, displayName: "Studio Mac", pin: PIN, hostId: HOST });
     pins.rememberRelayAddress(
@@ -1321,7 +1325,7 @@ describe("reaching a paired computer when away", () => {
       decodeRelayAddress({ hubMemberId: HUB, relayUrl: "wss://other.example.com/relay/v1" }),
     );
     await send();
-    expect(scene.direct).toHaveBeenCalledTimes(3);
+    expect(scene.hellosHome()).toBe(3);
   });
 
   it("learns the address from home's answer after a relay that was preferred failed", async () => {
@@ -1363,7 +1367,7 @@ describe("reaching a paired computer when away", () => {
     const scene = away();
     const opening = { address: "https://octant.example.com", hello: "signed" };
     const signedIn = {
-      signedInToConnect: vi.fn(async () => true),
+      connectSignIn: vi.fn(async () => "own"),
       openConnect: vi.fn(async () => opening),
     };
     const answer = await requestPairedComputer({
@@ -1392,17 +1396,66 @@ describe("reaching a paired computer when away", () => {
     expect(scene.relayed).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps connections through Connect while the pairing, its key and the sign-in are the same", async () => {
+    const pins = relayingPins();
+    const scene = away();
+    let signIn: string | undefined = "own";
+    const ask = async (path = "/api/remote/hello") => {
+      const kept: Partial<Record<"connect" | "entrance", KeptListenerConnections>> = {};
+      await requestPairedComputer({
+        request: { ...hello, method: path === "/api/remote/hello" ? "GET" : "POST", path },
+        ...scene.options(pins),
+        relayedFetchFor: (_origin, _trust, route, held) => {
+          if (held !== undefined) kept["open" in route ? "connect" : "entrance"] = held;
+          return scene.relayed;
+        },
+        connectSignIn: async () => signIn,
+        openConnect: async () => undefined,
+      });
+      return kept;
+    };
+    const first = await ask();
+    // At a public entrance each request opens its own.
+    expect(Object.keys(first)).toEqual(["connect"]);
+    expect((await ask()).connect).toBe(first.connect);
+
+    const rest = () => {
+      const close = vi.fn();
+      return { servedPin: PIN, heardAt: 0, rest: () => undefined, wake: () => true, close };
+    };
+    const waitsIn = ({ connect }: Awaited<ReturnType<typeof ask>>) => {
+      const waiting = rest();
+      connect?.keep(waiting, 60_000, connect.generation);
+      expect(waiting.close).not.toHaveBeenCalled();
+      return waiting;
+    };
+    const own = waitsIn(first);
+    signIn = "another";
+    const second = await ask();
+    expect(own.close).toHaveBeenCalledOnce();
+    expect(second.connect).not.toBe(first.connect);
+
+    // This app's key for the computer became another.
+    const underOldKey = waitsIn(second);
+    await ask("/api/remote/auth/rotate-key");
+    expect(underOldKey.close).toHaveBeenCalledOnce();
+
+    const later = waitsIn(await ask());
+    pins.forget(ORIGIN);
+    expect(later.close).toHaveBeenCalledOnce();
+  });
+
   it("asks nothing about Connect while the computer answers directly", async () => {
-    const signedInToConnect = vi.fn(async () => true);
+    const connectSignIn = vi.fn(async () => "own");
     const scene = away();
     scene.direct.mockImplementation(async () => Response.json({}));
     await requestPairedComputer({
       request: hello,
       ...scene.options(pinsWithHost()),
-      signedInToConnect,
+      connectSignIn,
       openConnect: async () => undefined,
     });
-    expect(signedInToConnect).not.toHaveBeenCalled();
+    expect(connectSignIn).not.toHaveBeenCalled();
   });
 
   it("allows POST /api/providers/commands with room for slow provider CLI updates", async () => {

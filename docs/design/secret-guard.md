@@ -335,8 +335,8 @@ cards; general Azure CLI credentials remain unavailable by design.
 Broadcast is off by default. No window enables it or offers a switch.
 [Account hiding](settings.md#groups-and-pages) continues to work independently.
 The [domain policy](../../packages/domain/src/displayMaskingPolicy.ts) and
-the opt-in transcript, diff, file preview and Settings renderers use local,
-deterministic detection.
+the opt-in transcript, terminal, diff, file preview, Usage and Settings
+renderers use local, deterministic detection.
 Detection requires no network, model, telemetry, credential lookup or
 persistent state. It may miss sensitive details.
 
@@ -361,8 +361,8 @@ guard and its existing redaction rules apply independently.
   131,072 UTF-16 code units per value, 256 consecutive whitespace characters
   and a bounded number and size of literal searches. Scanning a prefix would
   expose the tail. Off returns immediately even for oversized inputs.
-  A span in a complete string gives no guarantee for separate chunks, wrapped
-  terminal cells, or text split by markup or control codes.
+  The policy alone cannot join separate chunks, wrapped terminal cells or
+  text split by markup or control codes. Each renderer owns that step.
 
 ### Transcript rendering
 
@@ -373,11 +373,28 @@ the existing renderers receive the original text.
 
 - Project the sent message before highlighting prompt tokens. Join the
   reply's stored fragments before parsing its parts. Withhold a streaming
-  assistant body until it settles because a prefix may look harmless.
-  Project complete prose before Markdown parsing and syntax highlighting,
-  including inline and fenced code. In this scope, render static Markdown
-  without link targets or tracker lookups. Resolving references could fetch
-  or introduce an unmasked title.
+  assistant body and live reasoning until they settle because a prefix may
+  look harmless.
+- The [Markdown projection](../../apps/web/src/transcript/maskedMarkdown.ts)
+  checks both the original source and the words of a complete parsed part
+  before replacing anything. Match across emphasis, strikethrough, link and
+  image labels and inline code. Include decoded escapes and entities, folded
+  whitespace, fenced code and its language. A short match in the source must
+  never expose the rest of a longer one in the displayed text. Combine both
+  sets of offsets and hide an uncertain range together.
+- Draw the projected tree directly, before syntax highlighting. Parsing
+  placeholders as Markdown again could expose a link destination as prose.
+  Keep links inert, omit targets and tracker lookups, and use neutral footnote
+  identifiers. Reset a sensitive list start to the default number. Use the
+  projected words in reasoning and agent previews. Copy on a received agent
+  message keeps the masked Markdown source. Literal prompts and tool text
+  keep their surrounding syntax.
+- Withhold the whole value on a parse failure or over budget. In addition
+  to the text policy, cap potential markup characters and line breaks at
+  2,048, tree depth at 64 and nodes plus table cell slots at 8,192. These
+  limits can hide ordinary text. This covers inline formatting within a
+  part. It gives no guarantee across separate messages, disclosures, table
+  cells or blocks, or for arbitrary obfuscation or literal markup in code.
 - Mask reasoning and tool summaries before deriving previews, including
   closed disclosure bodies kept for Find, titles, accessible names and
   attributes used by CSS. Project kept input and output when displayed.
@@ -385,15 +402,55 @@ the existing renderers receive the original text.
 - Recompute from the original on each change. Never replace the thread
   view, draft or tool data with the display copy. Rewind, retry, history
   and export keep their existing sources and redaction rules.
+- In the [terminal session picker](../../apps/web/src/terminalSessions/CreateFromTerminalSessionPicker.tsx)
+  and [imported conversation](../../apps/web/src/terminalSessions/ImportedTerminalHistory.tsx),
+  project titles, working folders and message text, including hover text,
+  the selected session and folded history. Check both folded whitespace
+  and Markdown in titles derived from prompts. Withhold titles and entries
+  marked as clipped by the reader. The [native session view](../../apps/web/src/code/CodeNativeSession.tsx)
+  also projects import progress, session IDs and branches. Withhold native
+  titles and branches at their length limits and tool names close enough
+  to the byte limit that another character might have been clipped. An
+  earlier cut without a marker can still escape detection. Keep the original
+  session, copy action and the selection passed to the handoff intact.
 
 The [transcript test](../../apps/web/src/chat/ChatTranscript.test.tsx)
 uses a key split across stored fragments in a fenced diff. The
 [rendering tests](../../apps/web/src/transcript/displayMask.test.tsx)
-exercise local detection, unfinished text and tool records. The
+exercise local detection, split markup, unfinished text and tool records.
+The [Chromium check](../../apps/web/src/visualCheck/threadReturn.test-support.ts)
+compares the original, masked and restored reply at wide and narrow widths. The
 [host retry test](../../apps/server/src/chat/chatService.test.ts) checks
 stored content and the prompt the provider receives. These checks cover
 specific text paths. A diff in a reply does not establish coverage of a
 file editor or a review pane.
+
+### Terminal rendering
+
+The [terminal scope](../../apps/web/src/code/terminalDisplayMask.ts) opts in
+separately. Project the launch folder and the text the terminal draws. Leave
+the PTY stream, parsed buffer, input, selection and scrollback intact.
+
+- Read the cells after the terminal has applied control sequences and cursor
+  edits. Join soft wraps before scanning and map UTF-16 matches back to
+  whole cells, including wide glyphs and combining marks. Recompute when
+  rows change, reflow or return from scrollback. Withhold the line under the
+  cursor because an incomplete value can look harmless. Withhold logical
+  lines with concealed characters and wraps missing their beginning.
+- Keep track of open private-key blocks on the normal and alternate screens
+  across line feeds and scope changes. A single write can scroll a header
+  out of retention before the next paint. Keep only the delimiter state
+  and withhold the screen while the block is open. If the beginning of
+  a line has already scrolled away when it ends, this can withhold output
+  until a complete closing delimiter or a reset. History that arrived
+  without a header may have lost this context. Also withhold the screen
+  beyond 131,072 UTF-16 units or two million physical cells.
+- The WebGL renderer draws directly from the original buffer. While masking
+  is enabled, switch to the DOM renderer and project its rows before paint.
+  Withhold output if the renderer cannot apply the projection. Switching
+  back restores the original display from the same terminal session. This
+  scope covers output. It does not project the Find input or text composed
+  by an input method, or change clipboard behavior.
 
 ### Diff previews
 
@@ -427,8 +484,8 @@ drafts require their own integration.
 
 The [file and Settings scopes](../../apps/web/src/privacy/displayMask.ts)
 opt in independently. Both use only the local policy and identities already
-available in the renderer. Neither scope changes the existing account
-preference, reveals, clipboard actions, host commands or saved data.
+available in the renderer. Both leave the account preference, clipboard
+policy, host authorization and saved data intact.
 
 - Project filenames in lists, tabs, titles, fallback states and accessible
   names while keeping the original file references for navigation and
@@ -438,9 +495,32 @@ preference, reveals, clipboard actions, host commands or saved data.
   files. Suppress Markdown link targets and project HTML source before the
   existing sandbox. Markup can split sensitive text. With file masking on,
   omit the PDF source request and discard any existing drawing and selectable
-  layer. Scan extracted PDF text per page, which can miss matches across pages. Structured Office
-  and table viewers project filenames only. Editable source, image pixels
-  and embedded browser content are outside these scopes.
+  layer. Scan extracted PDF text per page, which can miss matches across pages.
+  Image pixels, embedded browser content and separate code editors remain
+  outside this scope.
+- In [structured previews](../../apps/web/src/preview/structuredDisplay.test.tsx),
+  wait for the complete authorized read. Scan Word paragraphs in reading
+  order and each worksheet or delimited table before virtualizing rows.
+  Map matches back to the original paragraphs and cells, including headers,
+  lists and nested line breaks. Scan each slide before separating the title,
+  body and tables at the original offsets. Scan notes and stored formulas
+  separately. Truncation and boundaries between sheets, slides or separate
+  fields can hide the context needed for a match.
+- Project filenames, origins, notices, worksheet tabs, grid names, cell
+  labels and the formula bar, including cached results and errors. Prefix
+  masked sheet names with their sheet number. Keep the original selection,
+  file identity and version for actions. Quote still rechecks access and
+  copies the original selection and attribution to the draft. A display
+  change cannot reopen a refused preview. Withhold the preview's source
+  editor and Office edit dialog without discarding a pending proposal.
+- In the [cloud document reader](../../apps/web/src/cloudDocuments/CloudDocumentReader.tsx),
+  show numbered accounts without a reveal control and hide SharePoint
+  library IDs. Mask titles, selections,
+  text, range coordinates, comparisons and incomplete range fallbacks.
+  Keep projected drafts read-only. Hide copy and creation forms and block saves while
+  the person cannot review the original values. Restore the drafts only
+  within the same authorized binding. Use the original coordinates for
+  navigation and the original content for all writes.
 - Project profile fields, connected account details, server logins and
   paths, computer names and addresses, cloud rates and MCP variable and
   header values on supported Settings rows. Give computers distinct labels
@@ -448,6 +528,40 @@ preference, reveals, clipboard actions, host commands or saved data.
   still identify the same computer. Actions use the original IDs.
   Display projected drafts as read-only and retain the underlying draft
   so blurring a field cannot save its placeholder.
+- In the [SSH session sheet](../../apps/web/src/settings/SshHostSessionSheet.tsx),
+  use the server number from the registry, including when opening an
+  installation or upkeep review. Keep those numbers in the folder binding
+  picker. Number Projects separately in the registry and keep their original
+  IDs for changes. Hide logins, addresses, computer IDs,
+  fingerprints and host messages that can repeat them. Do not allow an
+  approval when the person cannot check its target. Keep existing sessions
+  bound to their original server and allow disconnection.
+- In [Usage history](../../apps/web/src/usage/ProviderUsageHistoryWorkspace.tsx),
+  hide costs and savings, including provider shares, chart geometry,
+  tooltips, accessible names and table cells that disclose amounts. Sort
+  models by tokens instead of spend. Keep the original readings, token
+  chart and token shares. Restore the chosen cost source when masking ends.
+- Hide costs in [thread usage](../../apps/web/src/usage/UsageThreadMetrics.tsx),
+  Thread info, Turn details, the [agent session summary](../../apps/web/src/harness/NativeHarnessSessionCard.tsx),
+  expanded turns, [turn diagnostics](../../apps/web/src/usage/TurnDiagnosticsWorkspace.tsx)
+  and the [composer context meter](../../apps/web/src/context/ComposerContextMeter.tsx).
+  Apply the same rule to open popovers, accessible names and tooltips.
+  Keep token counts, timings and cache readings available.
+- For [thread](../../apps/web/src/usage/ThreadUsagePanel.tsx) and
+  [Project](../../apps/web/src/usage/ProjectSpendCeilingSection.tsx) spend
+  ceilings, hide money amounts in summaries, controls and messages. Keep
+  a pending dollar amount in memory while masked. Never submit a hidden
+  amount or its placeholder. Restore the draft when masking ends.
+- In [Usage limits](../../apps/web/src/usage/ProviderUsageLimitsPanel.tsx),
+  number accounts and computers consistently across refreshes. Hide names,
+  plan details and billing information in the rows, pooled meters, accessible
+  labels and notices. Keep quota percentages, reset times and stale status
+  visible. Refresh the original account even after its row moves.
+- In [remote setup checks](../../apps/web/src/settings/RemoteSetupChecks.tsx),
+  show the server number in place of its SSH login and alias. Keep raw IDs
+  out of the rendered options. Hide both the entered directory and the one
+  returned by the check. Preserve the selection and the original draft when
+  switching the display scope. A check must never send the masked text.
 - In [Computers & devices](../../apps/web/src/host/ComputersSettings.tsx),
   number paired devices, paired computers, Octant Connect entries, pairing
   requests and found computers apart from each other and from the computers
@@ -528,7 +642,10 @@ preference, reveals, clipboard actions, host commands or saved data.
 The [scope tests](../../apps/web/src/privacy/displayMask.test.tsx) check
 source bytes, split matches and profile drafts. The
 [server tests](../../apps/web/src/settings/ServerProjectsSettings.test.tsx)
-check machine identity through refresh and confirmation. This is partial
+check machine identity through refresh and confirmation. The
+[Chromium check](../../apps/web/src/visualCheck/displayMasking.test-support.ts)
+switches masking on and off in mounted terminal, import, Usage history,
+Limits, SSH and remote setup views at narrow and wide widths. This is partial
 coverage. Other pages, dialogs and surfaces still need review before any
 window offers Broadcast.
 

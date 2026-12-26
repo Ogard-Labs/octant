@@ -357,6 +357,45 @@ describe("model picker policy", () => {
       expect(groups.map((g) => g.instance.displayName)).toEqual(["Alpha gateway", "Zulu gateway"]);
     });
 
+    it("keeps a historical selection visible without offering a retired driver's cached models", () => {
+      const instance = decodeProviderInstance({
+        ...openAiInstance({ id: "00000000-0000-4000-8000-000000000201", displayName: "Legacy" }),
+        driverKind: "outside-harness-endpoint",
+        configuration: {
+          kind: "outside-harness-endpoint",
+          driver: {
+            extensionId: "00000000-0000-4000-8000-000000000911",
+            packageId: "00000000-0000-4000-8000-000000000912",
+            componentId: "provider-driver",
+            version: "1.2.0",
+            digest: `sha256:${"a".repeat(64)}`,
+          },
+          baseUrl: "http://127.0.0.1:8080/",
+          modelIds: ["m"],
+        },
+      });
+      const stale = input({
+        instances: [instance],
+        observedByInstance: new Map([
+          [instance.id, observed(instance.id, [model({ id: "m", displayName: "M" })])],
+        ]),
+      });
+      expect(buildModelPickerGroups(stale)).toEqual([]);
+      const modelId = decodeProviderModelId("m");
+      expect(
+        buildModelPickerGroups({
+          ...stale,
+          currentSelection: { providerInstanceId: instance.id, modelId },
+        }),
+      ).toMatchObject([
+        {
+          readiness: "unavailable",
+          sections: [],
+          unavailableCurrent: { model: { id: modelId }, toolCapable: false },
+        },
+      ]);
+    });
+
     it("omits image profiles from every Chat, Work, and Code picker", () => {
       const chat = openAiInstance({
         id: "00000000-0000-4000-8000-000000000201",

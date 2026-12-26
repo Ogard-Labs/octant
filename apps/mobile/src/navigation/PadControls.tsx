@@ -10,6 +10,7 @@ import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { orderedPlaces, type Destination, type MobilePlaceId } from "./places";
+import { StageTopTone } from "./stageTop";
 
 /** Width of the trailing column the workbench keeps for its controls. */
 export const PAD_CONTROLS_WIDTH = 72;
@@ -40,6 +41,8 @@ export interface PadControlsProps {
    * a dot on Settings, where the computers are, in place of a sidebar row.
    */
   readonly settingsNotice?: { readonly label: string; readonly tone: string } | undefined;
+  /** Lets the workbench's full-bleed ground extend cleanly behind the trailing controls. */
+  readonly backgroundVisible?: boolean | undefined;
 }
 
 /**
@@ -52,20 +55,26 @@ export interface PadControlsProps {
  * iPad. Home is the stage itself while no thread is open, so it has no button.
  */
 export function PadControls(props: PadControlsProps) {
-  const { colors, scheme } = useTheme();
+  const { accentStyle, colors, increasedContrast, reduceTransparency, scheme } = useTheme();
   const short = useWindowDimensions().height < SHORT_WINDOW_HEIGHT;
   // A press still reaches 44 points through each button's slop.
   const roundSize = short ? 40 : 48;
   const placeSize = short ? 40 : 44;
   const gap = short ? 4 : 6;
   const rightInset = props.rightInset ?? 0;
+  const transparentGround = props.backgroundVisible === true;
+  const columnBackground = transparentGround
+    ? reduceTransparency
+      ? colors.stageVeilDense
+      : colors.stageVeil
+    : colors.canvas;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         column: {
           width: PAD_CONTROLS_WIDTH + rightInset,
           paddingRight: rightInset,
-          backgroundColor: colors.canvas,
+          backgroundColor: columnBackground,
         },
         columnScroll: { flex: 1 },
         columnContent: {
@@ -102,7 +111,11 @@ export function PadControls(props: PadControlsProps) {
         },
         placeChosen: {
           backgroundColor:
-            scheme === "dark" ? withAlpha(colors.textPrimary, 0.14) : withAlpha(colors.ink, 0.08),
+            accentStyle === "mono" || increasedContrast
+              ? scheme === "dark"
+                ? withAlpha(colors.textPrimary, 0.14)
+                : withAlpha(colors.ink, 0.08)
+              : withAlpha(colors.accent, scheme === "dark" ? 0.18 : 0.12),
         },
         badge: {
           position: "absolute",
@@ -112,12 +125,12 @@ export function PadControls(props: PadControlsProps) {
           height: 17,
           borderRadius: radii.pill,
           paddingHorizontal: 4,
-          backgroundColor: colors.send,
+          backgroundColor: colors.primary,
           alignItems: "center",
           justifyContent: "center",
         },
         badgeText: {
-          color: colors.sendLabel,
+          color: colors.switchThumbOn,
           fontSize: typography.micro.fontSize,
           fontWeight: "700",
           fontVariant: ["tabular-nums"],
@@ -130,12 +143,15 @@ export function PadControls(props: PadControlsProps) {
           height: 10,
           borderRadius: radii.pill,
           borderWidth: 2,
-          borderColor: colors.canvas,
+          borderColor: transparentGround ? colors.surfaceElevatedSolid : colors.canvas,
         },
       }),
     [
+      accentStyle,
       colors,
+      columnBackground,
       gap,
+      increasedContrast,
       placeSize,
       props.bottomInset,
       props.topInset,
@@ -143,6 +159,7 @@ export function PadControls(props: PadControlsProps) {
       roundSize,
       scheme,
       short,
+      transparentGround,
     ],
   );
 
@@ -205,6 +222,7 @@ export function PadControls(props: PadControlsProps) {
 
   return (
     <View style={styles.column} testID="mobile-pad-controls">
+      <StageTopTone />
       <ScrollView
         bounces={false}
         contentContainerStyle={styles.columnContent}

@@ -113,7 +113,6 @@ async function jsonBody(response: Response): Promise<unknown> {
 interface Upload {
   readonly bytes: Uint8Array;
   readonly ifMatch?: string;
-  readonly dispatch: () => void;
 }
 
 export function graphOperation(
@@ -129,6 +128,7 @@ export function graphOperation(
   const initial = bindingKey(access);
   const live = () => valid && !signal.aborted && authorized() && bindingKey(access) === initial;
   let prior: string | undefined;
+  let dispatched = false;
   async function token() {
     if (!live()) return undefined;
     const bearer = await options.access(access, signal);
@@ -156,8 +156,8 @@ export function graphOperation(
     if (upload) {
       headers.set("Content-Type", "application/octet-stream");
       if (upload.ifMatch) headers.set("If-Match", upload.ifMatch);
+      dispatched = true;
     }
-    upload?.dispatch();
     const response = await send(graphBase + path, {
       headers,
       signal,
@@ -165,8 +165,12 @@ export function graphOperation(
       redirect: manual ? "manual" : "error",
       ...(upload ? { method: "PUT", body: new Uint8Array(upload.bytes) } : { method: "GET" }),
     });
-    if (!response.redirected && response.status === 401) options.unauthorized?.(access);
-    if (response.redirected || !live() || response.status === 401) {
+    if (response.redirected || !live()) {
+      await discard(response);
+      return undefined;
+    }
+    if (response.status === 401) {
+      options.unauthorized?.(access);
       await discard(response);
       return undefined;
     }
@@ -207,15 +211,9 @@ export function graphOperation(
     return data.length && (await active()) ? data : undefined;
   }
 
-  async function put(path: string, upload: Omit<Upload, "dispatch">) {
-    let dispatched = false;
+  async function put(path: string, upload: Upload) {
     try {
-      const response = await request(path, false, {
-        ...upload,
-        dispatch: () => {
-          dispatched = true;
-        },
-      });
+      const response = await request(path, false, upload);
       if (response) {
         if (response.status === 412 || (response.status === 409 && !upload.ifMatch)) {
           await discard(response);
@@ -231,7 +229,7 @@ export function graphOperation(
     }
     return { outcome: dispatched ? "unconfirmed" : "refused" } as const;
   }
-  return { access, json, bytes, put, active };
+  return { access, json, bytes, put, active, hasDispatched: () => dispatched };
 }
 
 export type GraphOperation = ReturnType<typeof graphOperation>;

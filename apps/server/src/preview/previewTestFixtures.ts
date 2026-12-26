@@ -307,6 +307,24 @@ function editPart(
 
 /** Alternate namespace prefix, two numbering levels and a multi-paragraph cell. */
 export function buildReviewDocumentFixture(): Uint8Array {
+  return buildNumberedDocumentFixture(
+    `<d:p><d:pPr><d:pStyle d:val="Heading2"/></d:pPr><d:r><d:t>Annual </d:t></d:r><d:r><d:t>review</d:t></d:r></d:p>
+    <d:p><d:pPr><d:numPr><d:numId d:val="7"/></d:numPr></d:pPr><d:r><d:t>Check dates</d:t></d:r></d:p>
+    <d:p><d:pPr><d:numPr><d:ilvl d:val="1"/><d:numId d:val="7"/></d:numPr></d:pPr><d:r><d:t>June</d:t></d:r></d:p>
+    <d:tbl>
+      <d:tr><d:trPr><d:tblHeader/></d:trPr><d:tc><d:p><d:r><d:t>Month</d:t></d:r></d:p></d:tc><d:tc><d:p><d:r><d:t>Total</d:t></d:r></d:p></d:tc></d:tr>
+      <d:tr><d:tc><d:p><d:r><d:t>June</d:t></d:r></d:p><d:p/></d:tc><d:tc><d:p><d:r><d:t>42</d:t></d:r></d:p></d:tc></d:tr>
+    </d:tbl>
+    <d:p><d:r><d:t>End</d:t></d:r></d:p>`,
+    `<d:abstractNum d:abstractNumId="0">
+      <d:lvl d:ilvl="0"><d:numFmt d:val="decimal"/></d:lvl>
+      <d:lvl d:ilvl="1"><d:numFmt d:val="bullet"/></d:lvl>
+    </d:abstractNum>
+    <d:num d:numId="7"><d:abstractNumId d:val="0"/></d:num>`,
+  );
+}
+
+export function buildNumberedDocumentFixture(body: string, numbering: string): Uint8Array {
   const entries = readWorkZip(buildDocxFixture([]));
   const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   editPart(
@@ -323,31 +341,16 @@ export function buildReviewDocumentFixture(): Uint8Array {
   );
   entries.set(
     "word/lists.xml",
-    textEncoder.encode(`<d:numbering xmlns:d="${word}">
-    <d:abstractNum d:abstractNumId="0">
-      <d:lvl d:ilvl="0"><d:numFmt d:val="decimal"/></d:lvl>
-      <d:lvl d:ilvl="1"><d:numFmt d:val="bullet"/></d:lvl>
-    </d:abstractNum>
-    <d:num d:numId="7"><d:abstractNumId d:val="0"/></d:num>
-  </d:numbering>`),
+    textEncoder.encode(`<d:numbering xmlns:d="${word}">${numbering}</d:numbering>`),
   );
   entries.set(
     "word/document.xml",
-    textEncoder.encode(`<d:document xmlns:d="${word}"><d:body>
-    <d:p><d:pPr><d:pStyle d:val="Heading2"/></d:pPr><d:r><d:t>Annual </d:t></d:r><d:r><d:t>review</d:t></d:r></d:p>
-    <d:p><d:pPr><d:numPr><d:numId d:val="7"/></d:numPr></d:pPr><d:r><d:t>Check dates</d:t></d:r></d:p>
-    <d:p><d:pPr><d:numPr><d:ilvl d:val="1"/><d:numId d:val="7"/></d:numPr></d:pPr><d:r><d:t>June</d:t></d:r></d:p>
-    <d:tbl>
-      <d:tr><d:trPr><d:tblHeader/></d:trPr><d:tc><d:p><d:r><d:t>Month</d:t></d:r></d:p></d:tc><d:tc><d:p><d:r><d:t>Total</d:t></d:r></d:p></d:tc></d:tr>
-      <d:tr><d:tc><d:p><d:r><d:t>June</d:t></d:r></d:p><d:p/></d:tc><d:tc><d:p><d:r><d:t>42</d:t></d:r></d:p></d:tc></d:tr>
-    </d:tbl>
-    <d:p><d:r><d:t>End</d:t></d:r></d:p>
-  </d:body></d:document>`),
+    textEncoder.encode(`<d:document xmlns:d="${word}"><d:body>${body}</d:body></d:document>`),
   );
   return writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
 }
 
-export function buildDateWorkbookFixture(options: {
+export function buildStyledWorkbookFixture(options: {
   readonly properties?: string;
   readonly styles: string;
   readonly rows: string;

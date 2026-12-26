@@ -6,14 +6,12 @@ import {
   type ImageGenerationSaveResult,
   type ImageGenerationScopeId,
   type ImageJob,
-  type OutsideImageProviderInstance,
   type ProviderInstance,
   type ProviderInstanceId,
   type ProviderModelId,
   type ProviderToolImage,
   type WindowId,
 } from "@octant/contracts";
-import { OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES } from "@octant/contracts/outside-driver-protocol";
 import {
   hasEligibleImageProfile,
   imageGenerationWithoutAsking,
@@ -57,8 +55,6 @@ export const IMAGE_TOOL_NAME = CREATE_IMAGE_TOOL_NAME;
 
 export interface ImageAgentToolPort {
   readonly listInstances: () => ReadonlyArray<ProviderInstance>;
-  /** Whether the host admits an outside image profile's driver now; absent admits none. */
-  readonly admitsOutsideImageDriver?: (instance: OutsideImageProviderInstance) => boolean;
   readonly readImageGenerationCustomSources: () => ReadonlyArray<ImageGenerationCustomSource>;
   readonly enqueue: (input: EnqueueImageJobInput) => Promise<ImageJob>;
   readonly listJobs: ImageJobService["listByScope"];
@@ -71,7 +67,6 @@ export interface ImageAgentToolPort {
    */
   readonly ask: (input: {
     readonly offer: ImageOfferAsk;
-    readonly referenceBytes?: number;
     readonly signal?: AbortSignal;
   }) => Promise<ImageGenerationOfferOutcome>;
   /** The choice the person said to keep using without asking, for the thread's Project. */
@@ -175,7 +170,6 @@ function buildImageGenerationHostPort(options: {
       hasEligibleImageProfile(
         options.port.listInstances(),
         options.port.readImageGenerationCustomSources(),
-        options.port.admitsOutsideImageDriver,
       ),
     ...(options.port.refusal === undefined ? {} : { refusal: options.port.refusal }),
     generate: (request) => executeHostImageGeneration(options, request),
@@ -230,8 +224,8 @@ async function executeHostImageGeneration(
     return { status: "refused", error: turnRefusal };
   }
   const needsReferences = request.references.length > 0;
-  const baseProfiles = eligibleProfiles(options.port, needsReferences);
-  if (baseProfiles.length === 0) {
+  const profiles = eligibleProfiles(options.port, needsReferences);
+  if (profiles.length === 0) {
     return {
       status: "refused",
       error: needsReferences
@@ -284,18 +278,9 @@ async function executeHostImageGeneration(
   if ("error" in references) return { status: "refused", error: references.error };
   if (signal?.aborted) return { status: "cancelled", reason: "aborted" };
 
-  const describedReferenceBytes =
-    (parentArtifactRef?.size ?? 0) + references.reduce((sum, item) => sum + item.source.size, 0);
-  const profiles = eligibleProfiles(options.port, needsReferences, describedReferenceBytes);
-  if (profiles.length === 0) {
-    return {
-      status: "refused",
-      error: "Reference images for an outside image driver cannot exceed 2.5 MiB combined.",
-    };
-  }
   const suggested = suggestedChoice(
     profiles,
-    (needsReferences || describedReferenceBytes > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES) &&
+    needsReferences &&
       request.profileInstanceId !== undefined &&
       !profiles.some((profile) => String(profile.instanceId) === String(request.profileInstanceId))
       ? {}
@@ -326,13 +311,8 @@ async function executeHostImageGeneration(
   } else {
     // A kept choice the host can no longer generate with (its profile was
     // turned off or the model removed) is dropped and the person asked
-    // again, never swapped silently for another model. If only this job's
-    // reference size excluded an otherwise available outside profile, ask
-    // without erasing the saved choice for future generations.
-    if (
-      unasked.keptUnavailable &&
-      (keptChoice === undefined || !isEligibleChoice(baseProfiles, keptChoice))
-    ) {
+    // again, never swapped silently for another model.
+    if (unasked.keptUnavailable) {
       await options.port.forget();
     }
     if (options.port.unattended === true) {
@@ -351,7 +331,6 @@ async function executeHostImageGeneration(
         suggested,
         ...(needsReferences ? { references: references.map(({ reference }) => reference) } : {}),
       },
-      ...(describedReferenceBytes > 0 ? { referenceBytes: describedReferenceBytes } : {}),
       ...(signal === undefined ? {} : { signal }),
     });
     switch (outcome.status) {
@@ -378,10 +357,7 @@ async function executeHostImageGeneration(
   // while the card was open must not run.
   if (
     choice === undefined ||
-    !isEligibleChoice(
-      eligibleProfiles(options.port, needsReferences, describedReferenceBytes),
-      choice,
-    )
+    !isEligibleChoice(eligibleProfiles(options.port, needsReferences), choice)
   ) {
     return { status: "refused", error: "The chosen image model is not available." };
   }
@@ -390,24 +366,13 @@ async function executeHostImageGeneration(
     const images = await readImageSources(references, signal);
     if ("error" in images) return { status: "refused", error: images.error };
     if (signal?.aborted) return { status: "cancelled", reason: "aborted" };
-    const actualReferenceBytes =
-      (parentArtifactRef?.size ?? 0) +
-      images.reduce((sum, image) => sum + image.bytes.byteLength, 0);
-    if (needsReferences || actualReferenceBytes > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES) {
+    if (needsReferences) {
       const refusalAfterRead = options.port.refusal?.();
       if (refusalAfterRead !== undefined) return { status: "refused", error: refusalAfterRead };
-      if (
-        !isEligibleChoice(
-          eligibleProfiles(options.port, needsReferences, actualReferenceBytes),
-          choice,
-        )
-      ) {
+      if (!isEligibleChoice(eligibleProfiles(options.port, needsReferences), choice)) {
         return {
           status: "refused",
-          error:
-            actualReferenceBytes > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES
-              ? "Reference images for an outside image driver cannot exceed 2.5 MiB combined."
-              : "The chosen image model can no longer use reference images.",
+          error: "The chosen image model can no longer use reference images.",
         };
       }
     }
@@ -755,8 +720,6 @@ export interface ThreadImageGenerationHostPortInput {
   readonly defaultProfileInstanceId?: () => string | undefined;
   readonly jobs: Pick<ImageJobService, "enqueue" | "listByScope" | "whenTerminal" | "readArtifact">;
   readonly listInstances: () => ReadonlyArray<ProviderInstance>;
-  /** Whether the host admits an outside image profile's driver now; absent admits none. */
-  readonly admitsOutsideImageDriver?: (instance: OutsideImageProviderInstance) => boolean;
   readonly readImageGenerationCustomSources: () => ReadonlyArray<ImageGenerationCustomSource>;
   readonly refusal?: () => string | undefined;
   /** Whether the model driving this turn accepts images in a tool result. */
@@ -773,19 +736,15 @@ function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): Im
   const { threadKind, scopeId } = scope;
   return {
     listInstances: input.listInstances,
-    ...(input.admitsOutsideImageDriver === undefined
-      ? {}
-      : { admitsOutsideImageDriver: input.admitsOutsideImageDriver }),
     readImageGenerationCustomSources: input.readImageGenerationCustomSources,
     enqueue: (job) => input.jobs.enqueue(job),
     listJobs: (id) => input.jobs.listByScope(id),
-    ask: async ({ offer, referenceBytes, signal }) => {
+    ask: async ({ offer, signal }) => {
       const options = signal === undefined ? {} : { signal };
       if (offer.kind === "generate") {
         return input.offers.offer({
           windowId: input.windowId,
           offer: { ...offer, threadKind, scopeId },
-          ...(referenceBytes === undefined ? {} : { referenceBytes }),
           ...options,
         });
       }
@@ -820,18 +779,6 @@ function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): Im
   };
 }
 
-/** Host-owned `MediaImageGenerationHostPort` for one thread turn, enforcing offers, confinement, and spend ceilings. */
-export function createThreadImageGenerationHostPort(
-  input: ThreadImageGenerationHostPortInput,
-): MediaImageGenerationHostPort | undefined {
-  const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
-  if (input.unattended === true && input.kept.remembered(scope) === undefined) return undefined;
-  return buildImageGenerationHostPort({
-    ...scope,
-    port: threadImageAgentToolPort(input),
-  });
-}
-
 export function createThreadImageAgentTools(
   input: ThreadImageGenerationHostPortInput,
 ): AppManagedToolSet | undefined {
@@ -864,17 +811,12 @@ export function savesUnaskedOutsideStrict<
 function eligibleProfiles(
   port: ImageAgentToolPort,
   references: boolean,
-  referenceBytes = 0,
 ): ReadonlyArray<ImageGenerationProfileView> {
   const profiles = listEligibleImageProfiles(
     port.listInstances(),
     port.readImageGenerationCustomSources(),
-    port.admitsOutsideImageDriver,
   );
-  const filtered = references ? profiles.filter(imageProfileSupportsReferences) : profiles;
-  return referenceBytes > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES
-    ? filtered.filter((profile) => profile.driverKind !== "outside-image")
-    : filtered;
+  return references ? profiles.filter(imageProfileSupportsReferences) : profiles;
 }
 
 function isEligibleChoice(

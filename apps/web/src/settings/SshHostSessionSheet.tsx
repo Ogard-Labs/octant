@@ -7,6 +7,7 @@ import type {
   SshHostSessionView,
 } from "@octant/contracts/shield-servers";
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -15,6 +16,7 @@ import { MemberBuildDownloadStatus } from "./MemberBuildDownloadStatus";
 import { SshHostSessionBrowser, type SshSessionBrowser } from "./SshHostSessionBrowser";
 
 const RENEWAL_INTERVAL_MS = 30_000;
+const REFRESH_PROBLEM = "Octant could not refresh the connection status.";
 
 type SessionState =
   | { readonly kind: "reading" | "opening" | "disconnecting" }
@@ -27,10 +29,11 @@ type SessionState =
       readonly problem?: string;
     }
   | { readonly kind: "release-failed"; readonly message: string }
-  | { readonly kind: "refused"; readonly message: string };
+  | { readonly kind: "refused"; readonly message: string; readonly detail?: string };
 
 interface SessionProps {
   readonly server: ShieldServer;
+  readonly maskedServerLabel?: string | undefined;
   readonly memberInstall: ShieldServersClient["memberInstall"];
   readonly sshBrowser?: SshSessionBrowser | undefined;
   readonly onClose: () => void;
@@ -51,10 +54,13 @@ function reviewProblem(plan: SshHostSessionPlan): string | undefined {
 function Review({
   plan,
   canAdopt,
+  serverName,
 }: {
   readonly plan: SshHostSessionPlan;
   readonly canAdopt: boolean;
+  readonly serverName: string;
 }) {
+  const display = useSettingsDisplay();
   const { existing, availableBuild } = plan;
   const problem = reviewProblem(plan);
   return (
@@ -62,13 +68,13 @@ function Review({
       <dl aria-label="SSH inspection" className="member-install__facts ssh-session__review">
         <dt>SSH login</dt>
         <dd>
-          {plan.user}@{plan.alias}
+          {display.text(plan.user, "account")}@{display.enabled ? serverName : plan.alias}
         </dd>
         <dt>Remote user</dt>
-        <dd>{plan.remoteUser}</dd>
+        <dd>{display.text(plan.remoteUser, "account")}</dd>
         <dt>System</dt>
         <dd>
-          {plan.system} ({plan.target})
+          {display.text(plan.system, "host")} ({plan.target})
         </dd>
         <dt>Installation</dt>
         <dd>
@@ -77,18 +83,18 @@ function Review({
             : existing.kind === "other-user-owned"
               ? "Owned by another user"
               : existing.kind === "incompatible"
-                ? `Incompatible version ${existing.version}`
-                : `${existing.kind === "running-compatible" ? "Running" : "Stopped"} · ${existing.version} · ${existing.owner}`}
+                ? `Incompatible version ${display.text(existing.version)}`
+                : `${existing.kind === "running-compatible" ? "Running" : "Stopped"} · ${display.text(existing.version)} · ${display.text(existing.owner, "account")}`}
         </dd>
         {existing.kind === "running-compatible" ? (
           <>
             <dt>Computer ID</dt>
-            <dd>{existing.hostId}</dd>
+            <dd>{display.text(existing.hostId, "host")}</dd>
             {existing.fingerprint === undefined ? null : (
               <>
                 <dt>Fingerprint</dt>
                 <dd>
-                  <code>{existing.fingerprint}</code>
+                  <code>{display.text(existing.fingerprint, "secret")}</code>
                 </dd>
               </>
             )}
@@ -98,13 +104,22 @@ function Review({
           <>
             <dt>Verified build</dt>
             <dd>
-              {availableBuild.version} ({availableBuild.ring})
+              {display.text(availableBuild.version)} ({availableBuild.ring})
             </dd>
           </>
         ) : null}
       </dl>
       {problem !== undefined ? (
-        <OctantAlert tone="danger">{problem}</OctantAlert>
+        <OctantAlert tone="danger">
+          {display.enabled &&
+          (existing.kind === "incompatible" || existing.kind === "other-user-owned")
+            ? "Octant cannot use this installation."
+            : problem}
+        </OctantAlert>
+      ) : display.enabled ? (
+        <p className="member-install__note">
+          Review the SSH login and the remote computer’s identity with masking off.
+        </p>
       ) : (
         <>
           {existing.kind === "installed-stopped" ? (
@@ -155,7 +170,14 @@ function detachedStatus(session: SshHostSessionView): string {
   return `Disconnected. The temporary copy can stop after ${new Date(session.idleShutdownAt).toLocaleTimeString()} if it stays idle.`;
 }
 
-function Connected({ session }: { readonly session: SshHostSessionView }) {
+function Connected({
+  session,
+  serverName,
+}: {
+  readonly session: SshHostSessionView;
+  readonly serverName: string;
+}) {
+  const display = useSettingsDisplay();
   const [copy, setCopy] = useState<"ready" | "copied" | "failed">("ready");
   const address =
     session.state === "connected" &&
@@ -176,14 +198,14 @@ function Connected({ session }: { readonly session: SshHostSessionView }) {
       <dl aria-label="SSH connection" className="member-install__facts">
         <dt>Connected</dt>
         <dd>
-          {session.alias} ·{" "}
+          {display.enabled ? serverName : session.alias} ·{" "}
           {session.ownership === "temporary-ssh" ? "Temporary" : "Existing installation"} ·{" "}
-          {session.version}
+          {display.text(session.version)}
         </dd>
         {session.hostId === undefined ? null : (
           <>
             <dt>Computer ID</dt>
-            <dd>{session.hostId}</dd>
+            <dd>{display.text(session.hostId, "host")}</dd>
           </>
         )}
         <dt>Connected clients</dt>
@@ -192,7 +214,7 @@ function Connected({ session }: { readonly session: SshHostSessionView }) {
           <>
             <dt>Local address</dt>
             <dd>
-              <code className="member-install__command">{address}</code>
+              <code className="member-install__command">{display.text(address, "host")}</code>
               <OctantButton
                 size="sm"
                 type="button"
@@ -206,7 +228,11 @@ function Connected({ session }: { readonly session: SshHostSessionView }) {
         )}
       </dl>
       {copy === "failed" ? (
-        <OctantAlert tone="warning">Select and copy the address manually.</OctantAlert>
+        <OctantAlert tone="warning">
+          {display.enabled
+            ? "The address could not be copied."
+            : "Select and copy the address manually."}
+        </OctantAlert>
       ) : null}
       {address === undefined ? (
         <OctantAlert tone="warning">
@@ -244,17 +270,21 @@ function sameAttachment(before: SshHostSessionView, after: SshHostSessionView): 
 function refused(result: MemberInstallResult, fallback: string): SessionState {
   return {
     kind: "refused",
-    message: result.kind === "member-install-refused" ? result.message : fallback,
+    message: fallback,
+    ...(result.kind === "member-install-refused" ? { detail: result.message } : {}),
   };
 }
 
 export function SshHostSessionSheet({
   server,
+  maskedServerLabel,
   memberInstall,
   onClose,
   onAdopt,
   sshBrowser,
 }: SessionProps) {
+  const display = useSettingsDisplay();
+  const serverName = display.enabled ? (maskedServerLabel ?? "Server") : server.alias;
   const titleId = useId();
   const [state, setState] = useState<SessionState>({ kind: "reading" });
   const [attempt, setAttempt] = useState(0);
@@ -262,11 +292,13 @@ export function SshHostSessionSheet({
   const closed = useRef(false);
   const latestRead = useRef<AbortController | undefined>(undefined);
   const [reviewed, setReviewed] = useState<SshHostSessionPlan>();
+  // Rebuilding the bridge wrapper for a display change must not release the attachment.
+  const closeBrowser = sshBrowser?.closeSshHostSessionBrowser;
   const closeBrowsers = useCallback(
     (id: string) => {
-      void sshBrowser?.closeSshHostSessionBrowser?.(id).catch(() => undefined);
+      void closeBrowser?.(id).catch(() => undefined);
     },
-    [sshBrowser],
+    [closeBrowser],
   );
   const detach = useCallback(() => {
     latestRead.current?.abort();
@@ -400,7 +432,7 @@ export function SshHostSessionSheet({
     const request = new AbortController();
     latestRead.current = request;
     if (!automatic) setState({ ...state, refreshing: true });
-    const problem = "Octant could not refresh the connection status.";
+    const problem = REFRESH_PROBLEM;
     // A stalled read must lose confirmation before the next renewal replaces it.
     const timer = window.setTimeout(() => {
       request.abort();
@@ -478,7 +510,7 @@ export function SshHostSessionSheet({
 
   const plan =
     state.kind === "review" && reviewProblem(state.plan) === undefined ? state.plan : undefined;
-  const title = `Connect to ${server.alias} over SSH`;
+  const title = `Connect to ${serverName} over SSH`;
   return (
     <OctantDialog
       className="member-install__dialog"
@@ -490,12 +522,12 @@ export function SshHostSessionSheet({
       <OctantDialogHeader title={title} titleId={titleId} />
       {state.kind === "reading" ? (
         <p className="member-install__note" role="status">
-          Inspecting {server.alias}…
+          Inspecting {serverName}…
         </p>
       ) : null}
       {state.kind === "opening" ? (
         <p className="member-install__note" role="status">
-          Connecting to {server.alias}…
+          Connecting to {serverName}…
         </p>
       ) : null}
       {state.kind === "disconnecting" ? (
@@ -512,14 +544,16 @@ export function SshHostSessionSheet({
         />
       ) : null}
       {state.kind === "review" ? (
-        <Review plan={state.plan} canAdopt={onAdopt !== undefined} />
+        <Review plan={state.plan} serverName={serverName} canAdopt={onAdopt !== undefined} />
       ) : null}
       {state.kind === "attached" || state.kind === "detached" ? (
         state.problem !== undefined ? (
-          <OctantAlert tone="warning">{state.problem}</OctantAlert>
+          <OctantAlert tone="warning">
+            {display.enabled ? REFRESH_PROBLEM : state.problem}
+          </OctantAlert>
         ) : state.kind === "attached" ? (
           <>
-            <Connected session={state.session} />
+            <Connected session={state.session} serverName={serverName} />
             {sshBrowser === undefined || reviewed === undefined ? null : (
               <SshHostSessionBrowser
                 browser={sshBrowser}
@@ -534,7 +568,11 @@ export function SshHostSessionSheet({
         )
       ) : null}
       {state.kind === "refused" || state.kind === "release-failed" ? (
-        <OctantAlert tone="danger">{state.message}</OctantAlert>
+        <OctantAlert tone="danger">
+          {state.kind === "refused" && !display.enabled
+            ? (state.detail ?? state.message)
+            : state.message}
+        </OctantAlert>
       ) : null}
       <OctantDialogFooter>
         {state.kind === "attached" ||
@@ -570,14 +608,16 @@ export function SshHostSessionSheet({
             Review again
           </OctantButton>
         ) : null}
-        {plan !== undefined &&
+        {!display.enabled &&
+        plan !== undefined &&
         onAdopt !== undefined &&
         (plan.existing.kind === "none" || plan.canRetryInstall) ? (
           <OctantButton type="button" variant="secondary" onClick={onAdopt}>
             {plan.canRetryInstall ? "Review install retry" : "Review permanent install"}
           </OctantButton>
         ) : null}
-        {plan !== undefined &&
+        {!display.enabled &&
+        plan !== undefined &&
         (plan.existing.kind === "running-compatible" ||
           (plan.availableBuild !== undefined && plan.recommendedAction !== "refused")) ? (
           <OctantButton type="button" onClick={() => void connect(plan)}>

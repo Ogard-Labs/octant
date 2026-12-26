@@ -1,10 +1,12 @@
-import { decodeWindowId, type HubGrant } from "@octant/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { decodeWindowId, HELD_STREAM_MEDIA_TYPE, type HubGrant } from "@octant/contracts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
+import { MAX_HELD_STREAM_BLANK_LINES } from "./heldStream";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createWorkTurnRouteHandler } from "./workTurnRoutes";
+import { WorkTurnLiveStore } from "./work/workTurnLiveStore";
 import { WorkTurnServiceError } from "./work/workTurnService";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -266,6 +268,164 @@ describe("Work turn live stream route", () => {
       expect.objectContaining({ kind: "response-delta", sequence: 5 }),
       { kind: "snapshot-required", sequence: 6, threadId },
     ]);
+  });
+
+  describe("while nothing is said", () => {
+    const requestId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const stream = (init: RequestInit = {}) =>
+      request(`/api/work/turns/stream/${threadId}?afterSequence=0`, {
+        method: "GET",
+        headers: { accept: `application/x-ndjson, ${HELD_STREAM_MEDIA_TYPE}` },
+        ...init,
+      });
+    const routeOver = (store: WorkTurnLiveStore) =>
+      routeFixture({
+        subscribe: (
+          _windowId: unknown,
+          thread: typeof threadId,
+          afterSequence: number,
+          signal: AbortSignal,
+        ) => store.subscribe({ threadId: thread as never, afterSequence, signal }),
+      });
+    const openOver = async (route: ReturnType<typeof routeOver>, init?: RequestInit) => {
+      const chunks = (await route(stream(init)))!.body!.getReader();
+      const decoder = new TextDecoder();
+      return {
+        next: async () => {
+          const { done, value } = await chunks.read();
+          return done ? undefined : decoder.decode(value);
+        },
+        cancel: () => chunks.cancel(),
+      };
+    };
+    /** A stream whose opening blank line is read. */
+    const open = async (store: WorkTurnLiveStore, init?: RequestInit) => {
+      const body = await openOver(routeOver(store), init);
+      await expect(body.next()).resolves.toBe("\n");
+      return body;
+    };
+    const quietFor = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("opens with a blank line, sends one every five seconds and loses no frame to the wait it interrupts", async () => {
+      const store = new WorkTurnLiveStore();
+      const body = await open(store);
+
+      const first = body.next();
+      await quietFor(5_000);
+      await expect(first).resolves.toBe("\n");
+      const second = body.next();
+      await quietFor(5_000);
+      await expect(second).resolves.toBe("\n");
+
+      store.appendResponse(threadId as never, requestId as never, "one");
+      store.appendResponse(threadId as never, requestId as never, "two");
+      const said: string[] = [];
+      while (said.join("").split("\n").filter(Boolean).length < 2) {
+        said.push((await body.next()) ?? "");
+      }
+      expect(
+        said
+          .join("")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line)),
+      ).toMatchObject([
+        { sequence: 1, text: "one" },
+        { sequence: 2, text: "two" },
+      ]);
+      await body.cancel();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each(["the reader cancels the body", "the request is aborted"])(
+      "leaves no timer and no subscription when %s",
+      async (how) => {
+        const store = new WorkTurnLiveStore();
+        const abort = new AbortController();
+        const ended = vi.fn();
+        const subscribe = store.subscribe.bind(store);
+        store.subscribe = async function* (input) {
+          try {
+            yield* subscribe(input);
+          } finally {
+            ended();
+          }
+        };
+        const body = await open(store, { signal: abort.signal });
+        const next = body.next();
+        await quietFor(1_000);
+        expect(vi.getTimerCount()).toBe(1);
+
+        if (how === "the request is aborted") abort.abort();
+        else await body.cancel();
+
+        await expect(next).resolves.toBeUndefined();
+        await quietFor(0);
+        expect(ended).toHaveBeenCalledOnce();
+        expect(vi.getTimerCount()).toBe(0);
+      },
+    );
+
+    it("ends a stream that stayed quiet too long, which a lost connection would hold open", async () => {
+      const store = new WorkTurnLiveStore();
+      const body = await open(store);
+      for (let line = 1; line <= MAX_HELD_STREAM_BLANK_LINES; line += 1) {
+        const next = body.next();
+        await quietFor(5_000);
+        await expect(next).resolves.toBe("\n");
+      }
+      await expect(body.next()).resolves.toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("lets a reader's newer streams take the place of its oldest, so the thread keeps room", async () => {
+      const store = new WorkTurnLiveStore();
+      const route = routeOver(store);
+      // A phone that changes network loses each stream without the host hearing of it.
+      const streams = [];
+      for (let attempt = 0; attempt < 12; attempt += 1) streams.push(await openOver(route));
+      const read = streams.map(async (body) => {
+        const opening = await body.next();
+        return [opening, await body.next()];
+      });
+      await quietFor(0);
+      store.appendResponse(threadId as never, requestId as never, "one");
+      const heard = await Promise.all(read);
+      expect(heard.slice(0, 10)).toEqual(Array.from({ length: 10 }, () => ["\n", undefined]));
+      for (const [, frame] of heard.slice(10)) expect(frame).toContain('"text":"one"');
+      for (const body of streams) await body.cancel();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("says nothing on a quiet thread to a reader that did not ask", async () => {
+      const store = new WorkTurnLiveStore();
+      const body = await openOver(routeOver(store), { headers: {} });
+      const next = body.next();
+      await quietFor(60_000);
+      expect(vi.getTimerCount()).toBe(0);
+      store.appendResponse(threadId as never, requestId as never, "one");
+      expect(await next).toContain('"text":"one"');
+      await body.cancel();
+    });
+
+    it("stops its timer when the feed ends", async () => {
+      const store = new WorkTurnLiveStore();
+      const body = await open(store);
+      const next = body.next();
+      await quietFor(1_000);
+      store.close();
+      expect(await next).toContain("snapshot-required");
+      expect(await body.next()).toBe("\n");
+      await expect(body.next()).resolves.toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it("rejects a stream query that omits the afterSequence key", async () => {

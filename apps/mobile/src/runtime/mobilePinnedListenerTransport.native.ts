@@ -51,6 +51,7 @@ export const mobileRelayedListenerTransport: RelayedListenerTransportPort = ({
   hostId,
   onTrust,
   route,
+  kept,
 }) => {
   const stream = native === null ? undefined : nativePinnedTlsStreamPort(native);
   if (stream === undefined) return { status: "unavailable" };
@@ -62,6 +63,7 @@ export const mobileRelayedListenerTransport: RelayedListenerTransportPort = ({
       hostId,
       onTrust,
       throughRelay: true,
+      ...(kept === undefined ? {} : { kept }),
       port: createRelayedExchangePort({ stream, route }),
     }),
   };

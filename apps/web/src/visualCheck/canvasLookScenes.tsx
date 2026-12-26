@@ -721,7 +721,7 @@ function CreateStartsScene() {
         }
         onCancel={() => undefined}
         onCreate={async () => null}
-        sources={{ recipes: CANVAS_RECIPES, libraryTemplates: [], skillTemplates: [] }}
+        sources={{ recipes: CANVAS_RECIPES, libraryTemplates: [] }}
       />
     </NewCanvasDialog>
   );

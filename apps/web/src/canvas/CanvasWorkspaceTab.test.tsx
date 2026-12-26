@@ -1,6 +1,12 @@
 import { decodeCanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
-import { CANVAS_PPTX_MIME_TYPE } from "@octant/contracts/canvas-export";
+import {
+  CANVAS_PPTX_MIME_TYPE,
+  decodeCanvasExportOfferList,
+  decodeCanvasExportPrepareResult,
+} from "@octant/contracts/canvas-export";
+import { decodeCanvasPublicShareList } from "@octant/contracts/canvas-public-share";
+import { decodeCanvasShareOverview } from "@octant/contracts/canvas-share-access-log";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -40,7 +46,12 @@ import {
   earlierSpreadsheetDocument,
   earlierWordDocument,
 } from "./test-fixtures";
-import { earlierVersionId, copyPath, folderCopyFixture } from "./folderCopyFixture";
+import {
+  earlierVersionId,
+  copyPath,
+  folderCopyFixture,
+  savedCopyHistory,
+} from "./folderCopyFixture";
 import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAsk";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
@@ -747,6 +758,85 @@ describe("CanvasWorkspaceTab", () => {
     expect(prepare).toHaveBeenCalledOnce();
   });
 
+  it.each(["current", "pinned", "pinned with refreshed offers"] as const)(
+    "refreshes open Export history for the %s version and ignores a late reply",
+    async (selection) => {
+      const pinned = selection !== "current";
+      const earlier = { ...readyVersion.version, versionId: earlierVersionId, sequence: 1 };
+      const offers = await folderCopyFixture().exportOffers();
+      let head = readyVersion.version;
+      const tab = pinned ? { ...canvasTab, initialVersionId: earlierVersionId } : canvasTab;
+      const delayed = Promise.withResolvers<ReturnType<typeof savedCopyHistory>>();
+      const exportHistory = vi
+        .fn<NonNullable<CanvasClient["exportHistory"]>>()
+        .mockResolvedValueOnce(savedCopyHistory(quarterlyCanvasId, 2))
+        .mockReturnValueOnce(delayed.promise)
+        .mockResolvedValue(savedCopyHistory(quarterlyCanvasId, 4));
+      const client = createCanvasClient(readyVersion, undefined, {
+        get: vi.fn<CanvasClient["get"]>(async (_, id) => ({
+          ...readyVersion,
+          version: id === earlierVersionId ? earlier : head,
+        })),
+        history: async () => ({
+          kind: "ready",
+          history: { canvasId: quarterlyCanvasId, currentVersionId: head.versionId, entries: [] },
+        }),
+        // The history read can observe a newer head than the offered version.
+        exportOffers: async () =>
+          selection === "pinned" || (pinned && head.sequence === 2)
+            ? offers
+            : { ...offers, versionId: head.versionId, sequence: head.sequence },
+        exportHistory,
+        prepareExport: vi
+          .fn()
+          .mockResolvedValue({ kind: "refused", code: "refused", message: "Not now." }),
+        decideExport: vi.fn(),
+      });
+      const view = () => (
+        <CanvasWorkspaceTab tab={tab} client={client} revisionKey={head.versionId} />
+      );
+      const { rerender } = render(view());
+      await openCanvasTool("Export…");
+      expect(await screen.findByText(/Version 2 is newer/)).toBeVisible();
+      head = { ...head, sequence: 3, versionId: decodeCanvasVersionId(crypto.randomUUID()) };
+      rerender(view());
+      await waitFor(() => expect(exportHistory).toHaveBeenCalledTimes(2));
+      head = { ...head, sequence: 4, versionId: decodeCanvasVersionId(crypto.randomUUID()) };
+      rerender(view());
+      expect(await screen.findByText(/Version 4 is newer/)).toBeVisible();
+      await act(async () => delayed.resolve(savedCopyHistory(quarterlyCanvasId, 3)));
+      expect(screen.getByText(/Version 4 is newer/)).toBeVisible();
+      expect(exportHistory).toHaveBeenLastCalledWith(quarterlyCanvasId, "all");
+      expect(client.prepareExport).not.toHaveBeenCalled();
+      expect(client.decideExport).not.toHaveBeenCalled();
+      if (pinned) {
+        expect(client.get).toHaveBeenCalledExactlyOnceWith(quarterlyCanvasId, earlierVersionId);
+        expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
+          "viewing version 1",
+        );
+      }
+      const review = screen.getByRole("button", { name: "Review export" });
+      if (selection === "pinned with refreshed offers") {
+        expect(review).toBeDisabled();
+        expect(screen.getByText(/Choose Save a copy to save the version on screen/)).toBeVisible();
+        const form = review.closest("form");
+        if (form === null) throw new Error("Expected an export form");
+        fireEvent.submit(form);
+        expect(client.prepareExport).not.toHaveBeenCalled();
+        expect(client.decideExport).not.toHaveBeenCalled();
+        return;
+      }
+      await userEvent.setup().click(review);
+      expect(client.prepareExport).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          versionId: pinned ? earlierVersionId : head.versionId,
+          expectedSequence: pinned ? 1 : head.sequence,
+        }),
+      );
+      expect(client.decideExport).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps Export disabled with an explanation while no destination is admitted", async () => {
     const prepareExport = vi.fn();
     const client = createCanvasClient(readyVersion, undefined, {
@@ -806,7 +896,7 @@ describe("CanvasWorkspaceTab", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("refreshes the canvas and surfaces the authorized skill provenance", async () => {
+  it("refreshes the canvas and reloads the accepted version", async () => {
     const refresh = vi.fn(async () => ({
       kind: "accepted",
       receipt: {
@@ -818,16 +908,6 @@ describe("CanvasWorkspaceTab", () => {
         outcome: "ready",
         sources: [],
         completedAt: "2026-08-02T09:00:00.000Z",
-      },
-      contribution: {
-        schemaVersion: 1,
-        kind: "canvas-skill-contribution",
-        qualifiedId: `agents-skills-directory:project:review:${skillDigest}`,
-        digest: skillDigest,
-        sourceKind: "agents-skills-directory",
-        supportedSources: ["attachment"],
-        layouts: [],
-        presentationRules: [],
       },
     }));
     const client = createCanvasClient(readyVersion, undefined, {
@@ -842,9 +922,6 @@ describe("CanvasWorkspaceTab", () => {
     await waitFor(() => {
       expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Canvas refreshed.");
     });
-    expect(screen.getByTestId("canvas-skill-provenance-source-kind")).toHaveTextContent(
-      "agents-skills-directory",
-    );
     // An accepted, ready refresh appends a version, so the tab reloads the
     // canvas and its history rather than showing stale content.
     expect(client.get).toHaveBeenCalledTimes(2);
@@ -2099,23 +2176,139 @@ describe("CanvasWorkspaceTab", () => {
     expect(refine).toHaveAccessibleDescription("Older versions can't be refined.");
   });
 
+  const shareOverview = async () =>
+    decodeCanvasShareOverview({
+      schemaVersion: 1,
+      kind: "canvas-share-overview",
+      canvasId: quarterlyCanvasId,
+      hostId: "local",
+      projectId: canvasInventoryProjectId,
+      sharingEnabled: true,
+      owner: readyVersion.version.createdBy,
+      snapshots: [],
+      accessLog: [],
+    });
+  const publishedUrl = "https://canvas.octant.sh/s/AAAAAAAAAAAAAAAAAAAAAA";
+  const publicShares = async () =>
+    decodeCanvasPublicShareList({
+      schemaVersion: 1,
+      kind: "canvas-public-share-list",
+      canvasId: quarterlyCanvasId,
+      enabled: true,
+      serviceUrl: "https://canvas.octant.sh",
+      shares: [
+        {
+          canvasId: quarterlyCanvasId,
+          publicShareId: "AAAAAAAAAAAAAAAAAAAAAA",
+          url: publishedUrl,
+          serviceUrl: "https://canvas.octant.sh",
+          versionId: earlierVersionId,
+          sequence: 1,
+          publishedAt: readyVersion.version.createdAt,
+          updatedAt: readyVersion.version.createdAt,
+          expiresAt: null,
+          passwordProtected: false,
+          status: "active",
+        },
+      ],
+    });
+
+  it("lists public links against the head while viewing history without sharing that snapshot", async () => {
+    const client = createCanvasClient(
+      versionOf(earlierVersionId, 1),
+      twoVersionHistory(earlierVersionId),
+      {
+        shareOverview,
+        publicShares,
+        revokePublicShare: vi.fn(),
+        exportOffers: folderCopyFixture().exportOffers,
+        prepareExport: vi.fn(),
+        decideExport: vi.fn(),
+      },
+    );
+    render(
+      <CanvasWorkspaceTab
+        tab={{ ...canvasTab, initialVersionId: earlierVersionId }}
+        client={client}
+      />,
+    );
+    await screen.findByText("older");
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Share" });
+    expect(
+      await within(dialog).findByText("Published version 1 · Version 2 is newer."),
+    ).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Copy link" })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Revoke" })).toBeEnabled();
+    expect(within(dialog).queryByRole("button", { name: "Update" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Share snapshot" })).toBeNull();
+    expect(dialog).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("checks the link chosen in Share before offering approval for the current version", async () => {
+    const user = userEvent.setup();
+    const offers = await folderCopyFixture().exportOffers();
+    const { versionId, sequence } = readyVersion.version;
+    const prepareExport = vi.fn(async () =>
+      decodeCanvasExportPrepareResult({
+        kind: "approval",
+        card: {
+          schemaVersion: 1,
+          kind: "canvas-export-approval",
+          approvalId: "44444444-4444-4444-8444-444444444444",
+          canvasId: quarterlyCanvasId,
+          versionId,
+          sequence,
+          targetId: "public-link",
+          destinationLabel: "Public link",
+          format: "share-document",
+          title: quarterlyInventoryEntry.title,
+          payload: "{}",
+          payloadDigest: skillDigest,
+          byteLength: 2,
+          expiresAt: "2026-08-01T21:10:00.000Z",
+          destinationLinkTerms: {
+            defaultExpiryDays: 30,
+            allowsPassword: true,
+            updatesLink: "https://canvas.octant.sh/s/BBBBBBBBBBBBBBBBBBBBBB",
+          },
+        },
+      }),
+    );
+    const client = createCanvasClient(readyVersion, twoVersionHistory(earlierVersionId), {
+      publicShares,
+      exportOffers: async () => ({ ...offers, versionId, sequence }),
+      prepareExport,
+      decideExport: vi.fn(),
+    });
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    expect(await screen.findByText(publishedUrl)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    expect(prepareExport).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Review export" }));
+    expect(prepareExport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canvasId: quarterlyCanvasId,
+        versionId,
+        expectedSequence: sequence,
+        targetId: "public-link",
+        format: "share-document",
+      }),
+    );
+    expect(await screen.findByText(/Reopen Share/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Approve export" })).toBeNull();
+    expect(client.decideExport).not.toHaveBeenCalled();
+  });
+
   it("says why an older version cannot be shared instead of offering a share the host refuses", async () => {
     const olderVersionId = "45454545-4545-4545-8545-454545454545";
     const client = createCanvasClient(readyVersion, twoVersionHistory(olderVersionId), {
       get: vi.fn(async (_canvasId, versionId) =>
         versionId === olderVersionId ? versionOf(olderVersionId, 1) : readyVersion,
       ),
-      shareOverview: vi.fn(async () => ({
-        schemaVersion: 1,
-        kind: "canvas-share-overview",
-        canvasId: quarterlyCanvasId,
-        hostId: "local",
-        projectId: canvasInventoryProjectId,
-        sharingEnabled: true,
-        owner: { kind: "local-user", actorId: "88888888-8888-4888-8888-888888888888" },
-        snapshots: [],
-        accessLog: [],
-      })),
+      shareOverview,
     } as unknown as Partial<CanvasClient>);
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
     await screen.findByRole("heading", { name: "Signed Q3 report" });
@@ -2137,17 +2330,7 @@ describe("CanvasWorkspaceTab", () => {
       get: vi.fn((_canvasId, versionId) =>
         versionId === olderVersionId ? new Promise(() => undefined) : Promise.resolve(readyVersion),
       ),
-      shareOverview: vi.fn(async () => ({
-        schemaVersion: 1,
-        kind: "canvas-share-overview",
-        canvasId: quarterlyCanvasId,
-        hostId: "local",
-        projectId: canvasInventoryProjectId,
-        sharingEnabled: true,
-        owner: { kind: "local-user", actorId: "88888888-8888-4888-8888-888888888888" },
-        snapshots: [],
-        accessLog: [],
-      })),
+      shareOverview,
     } as unknown as Partial<CanvasClient>);
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
     await screen.findByRole("heading", { name: "Signed Q3 report" });
@@ -3286,8 +3469,8 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     }
   });
 
-  it("offers Copy as PNG only where the client draws frame pictures, and says the host's reason for a refusal", async () => {
-    const studioVersion = {
+  function makeStudioVersion() {
+    return {
       ...readyVersion,
       version: {
         ...readyVersion.version,
@@ -3313,6 +3496,48 @@ describe("CanvasWorkspaceTab choice blocks", () => {
         },
       },
     };
+  }
+
+  it("keeps Studio frame export closed when a version is picked before the offers arrive", async () => {
+    const user = userEvent.setup();
+    const studio = makeStudioVersion();
+    const offers = decodeCanvasExportOfferList({
+      schemaVersion: 1,
+      kind: "canvas-export-offers",
+      canvasId: quarterlyCanvasId,
+      versionId: studio.version.versionId,
+      sequence: studio.version.sequence,
+      targets: [{ targetId: "pictures", label: "Pictures", formats: ["png"], status: "ready" }],
+    });
+    const pendingOffers = Promise.withResolvers<typeof offers>();
+    const earlier = Promise.withResolvers<ReturnType<typeof versionOf>>();
+    const client = createCanvasClient(studio, twoVersionHistory(earlierVersionId), {
+      get: vi.fn<CanvasClient["get"]>(async (_id, version) =>
+        version === earlierVersionId ? earlier.promise : studio,
+      ),
+      exportOffers: vi.fn().mockResolvedValueOnce(offers).mockReturnValue(pendingOffers.promise),
+      prepareExport: vi.fn(),
+      decideExport: vi.fn(),
+    });
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Hand off" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export this frame…" }));
+    await waitFor(() => expect(client.exportOffers).toHaveBeenCalledTimes(2));
+
+    await openVersionHistory();
+    fireEvent.click(await screen.findByTestId("canvas-version-1"));
+    expect(client.get).toHaveBeenLastCalledWith(quarterlyCanvasId, earlierVersionId);
+    await act(async () => pendingOffers.resolve(offers));
+    expect(screen.queryByRole("dialog", { name: /^Export/ })).toBeNull();
+    await act(async () =>
+      earlier.resolve(versionOf(earlierVersionId, 1, studio.version.definition)),
+    );
+    expect(await screen.findByText("older")).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: /^Export/ })).toBeNull();
+  });
+
+  it("offers Copy as PNG only where the client draws frame pictures, and says the host's reason for a refusal", async () => {
+    const studioVersion = makeStudioVersion();
     const user = userEvent.setup();
     // A paired browser's client carries the HTML file but no frame pictures,
     // which the host draws for this computer's own windows alone.

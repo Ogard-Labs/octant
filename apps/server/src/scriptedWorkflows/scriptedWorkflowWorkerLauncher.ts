@@ -12,10 +12,7 @@ import {
   type ExtensionProcessPort,
 } from "../extensions/extensionSupervisor";
 import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
-import {
-  resolveOutsideDriverRuntime,
-  type OutsideDriverRuntimeHost,
-} from "../providers/outsideDriverProcess";
+import { resolveHostJsRuntime, type HostJsRuntimeHost } from "../process/hostJsRuntime";
 import {
   ScriptedWorkflowFrameReader,
   encodeScriptedWorkflowFrames,
@@ -42,13 +39,13 @@ export type ScriptedWorkflowRuntimeResolution =
  */
 export function resolveScriptedWorkflowRuntime(input: {
   readonly platform: NodeJS.Platform;
-  readonly host: OutsideDriverRuntimeHost;
+  readonly host: HostJsRuntimeHost;
   readonly developmentElectron?: string;
 }): ScriptedWorkflowRuntimeResolution {
   if (input.platform !== "darwin" && input.platform !== "linux") {
     return { status: "refused", reason: "unsupported-platform" };
   }
-  const own = resolveOutsideDriverRuntime(input.host);
+  const own = resolveHostJsRuntime(input.host);
   if (own?.kind === "electron-node") return { status: "resolved", path: own.path };
   if (input.developmentElectron !== undefined && isAbsolute(input.developmentElectron)) {
     return { status: "resolved", path: input.developmentElectron };

@@ -170,7 +170,7 @@
     active Work or Code Project; skills; design systems; usage history and
     ledger; a server-hosted Work thread's files and a server's catalog and
     load; provider command scan; server Projects and cloud jobs; file and
-    event routines; extensions, outside drivers included; Full access; person
+    event routines; extensions; Full access; person
     memory on its turns; stopping any Computer use session; Project switches
     (memory writes, default-branch push, pull request comments, toolchain,
     image generation); wake-ups; Safe networks and Network limits; resource
@@ -423,7 +423,7 @@
     recipe, provider trust, "Agents may merge",
     coordinator and wake switches, and Shield model; remembers a tool approval
     and reads and revokes remembered ones; installs, updates, trusts, enables,
-    and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a Work thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); searches, previews, installs, updates, and removes skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a
+    and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a Work thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); reviews and enables discovered skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a
     provider sign-in, and stores, replaces, or removes a provider key
     ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, a hub-introduced device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
     thread from a terminal session; merges a pull request or a stack, acts on
@@ -518,7 +518,7 @@
     worktree setup; linking a secret store, pointing a key at it
     (`/api/secret-stores/settings`, `/api/secret-stores/commands`), and saving
     or removing command credential bindings; choosing a new executable or a local
-    skill/plugin folder through native pickers;
+    skill or Code package folder through native pickers;
     a server Project's host-loopback port forward and listener discovery
     (`/api/server-project-listeners`); and whole-host export (unbounded bulk
     host data). Granting a site login permission in the Browser
@@ -1766,38 +1766,76 @@ needs explicit trust review. Keep existing clients' policies intact.
 
 ### Offline checks
 
-Reproduce the certificate split without starting a listener. The first suite
-checks admission with and without a pin. The second checks which pairing
-link Settings offers in each case.
+Run the [compatibility harness](../../scripts/hosted-browser-compatibility.test.ts)
+and [signed request control](../../apps/server/src/remote/remoteHttpAuthentication.test.ts)
+from the repository root after the normal workspace install. They use in-process
+requests, synthetic keys and disposable storage. They start no browser or
+listener and need no address, account, certificate or running service.
 
 ```sh
-bun run --cwd apps/server test src/connect/connectCircleKeeper.test.ts
-bun run --cwd apps/web test src/host/RemoteAccessSettingsSection.test.tsx
+export OCTANT_DATA_DIR="$(mktemp -d)"
+bun run --cwd scripts test hosted-browser-compatibility --reporter=verbose
+bun run --cwd apps/server test src/remote/remoteHttpAuthentication.test.ts -t "hosted browser"
 ```
 
-For preflights, use the [route fixture](../../apps/server/src/remoteRoutePolicy.test.ts)
-with `OPTIONS`, matching Host, and the requested method and headers below.
-Route inspection admitted all three with the listener's Origin and
-`Sec-Fetch-Site: same-origin`. Changing just the requested headers to also
-include a candidate `x-octant-hosted-session` gave 403. Independently,
-changing only the caller to `https://app.example` and `cross-site` gave 403.
-These are policy inputs, never headers for browser code to set.
+Each command exits nonzero on a failed assertion. A pass confirms the
+**current boundaries** held, including the expected refusals. No live
+browser result follows from these checks.
 
-| Requested operation                       | Requested headers                                                                                    |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `GET /api/remote/auth/device`             | `x-octant-device-proof`                                                                              |
-| `POST /api/browser/remote-control/stream` | Device proof, content type, `x-octant-csrf` and `x-octant-command-id`                                |
-| `PUT /api/code/files/content`             | Device proof, CSRF, command id and all six `x-octant-code-*` headers declared on the file save route |
+- The [route policy](../../apps/server/src/remoteRoutePolicy.ts) admits
+  same-origin hello and device reads and refuses the cross-site versions
+  with 403. For pairing, status, challenge, negotiation, session, device,
+  Browser streaming, attachment upload and download and Code file save, the
+  harness inspects synthetic `OPTIONS` requests. The control must name the
+  listener origin, method and requested headers in its answer. Changing
+  the caller to `https://app.example` and `cross-site` must give 403.
+  Independently, adding `x-octant-hosted-session` to the same-origin
+  preflight must give 403. These are policy inputs. Browser code cannot
+  choose Host, Origin or fetch metadata.
+- With a test session, a signed same-origin read carrying its id in
+  that candidate header passes route inspection but gets 401 before
+  dispatch. The same proof with the session cookie succeeds once. Replay
+  gets 401.
+- The [Connect API](../../apps/connect/src/api.ts) has no handler for
+  `OPTIONS /v1/account` requesting GET with `octant-connect-proof`. The
+  unsigned GET itself gets 401.
+- The pairing client claims a ticket on each of two fake hosts
+  with separate non-exportable keys. The session bridge switches between
+  them, reads the selected device's level again after narrowing, stops on
+  refusal and can still resume the other pairing. The fake transport accepts
+  the client's cookie header. This checks the current session logic only.
 
-On Connect, pass `OPTIONS /v1/account` requesting GET and `octant-connect-proof`
-to [handleApi](../../apps/connect/src/api.ts) with a stub network limiter
-returning zero. The API returns `undefined`. It has no route for that
-preflight.
+For the certificate split and more host-served controls, run the following
+suites. They cover the native pin and browser link, saved pairing, wrong
+identity, older hosts, lost keys, stale connections and restricted actions.
+
+```sh
+bun run --cwd apps/server test src/connect/connectCircleKeeper.test.ts src/remoteRoutePolicy.test.ts src/remote/remoteHttpAuthentication.test.ts --maxWorkers=1
+bun run --cwd packages/client-runtime test src/remotePairingClient.test.ts src/remoteSessionBridge.test.ts src/remoteSurfaceMatrix.test.ts --maxWorkers=1
+bun run --cwd apps/web test src/host/ComputersSettings.test.tsx src/remote/useRemotePairing.test.tsx --maxWorkers=1
+```
 
 ### Synthetic browser and route matrix
 
-First add failing tests for pairing, isolation and permission changes beside
-[useRemotePairing](../../apps/web/src/remote/useRemotePairing.test.tsx),
+Generate a fresh [tab-separated evidence sheet](../../scripts/hosted-browser-matrix.ts)
+outside the checkout. The command writes a blank template to stdout.
+
+```sh
+evidence="$(mktemp -d)"
+bun --no-install scripts/hosted-browser-matrix.ts > "$evidence/browser-routes.tsv"
+```
+
+All 36 combinations start `unverified`. Keep that status for unrun checks.
+Use `blocked` with the prerequisite for a route awaiting approval or setup.
+Use `unmet` for an observed failure, giving the last confirmed step and
+recovery tried. Record `pass` only with redacted evidence for all applicable
+checks below, including host-served controls at every access level. Duplicate
+the Connect row for each endpoint class tested through discovery. Record
+endpoint classes and synthetic labels only. Omit addresses, URL queries,
+header values, keys, tickets, user data and raw network captures.
+
+Before implementing hosted behavior, add failing tests for the intended
+changes beside [useRemotePairing](../../apps/web/src/remote/useRemotePairing.test.tsx),
 [route policy](../../apps/server/src/remoteRoutePolicy.test.ts) and
 [session authentication](../../apps/server/src/remote/remoteHttpAuthentication.test.ts).
 Run every row separately in current desktop Chrome, Edge, Firefox and Safari,
