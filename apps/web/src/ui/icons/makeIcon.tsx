@@ -1,47 +1,40 @@
-import {
-  forwardRef,
-  type FunctionComponent,
-  type ReactNode,
-  type RefAttributes,
-  type SVGAttributes,
-} from "react";
+import { forwardRef, type ReactNode, type RefAttributes, type SVGAttributes } from "react";
 
 /**
- * The sizes an icon is drawn at. The family draws each glyph separately at
- * each of these (a 1px line at 12, 16 and 20, a 1.5px line at 24), so a
- * drawing is only ever shown at its own size: a 16px drawing shown at 14px
- * gets a 0.875px line and reads soft. 24 is the rail's alone: its
- * destinations draw the heavier drawing in their 36px faces, and every other
- * control draws 16 (maintainer decision, 2026-12-09). The few drawings in
- * ./fittedDrawings are the exception, for sizes the family lacks.
+ * The sizes an icon is shown at. 16 is what every control draws, the rail's
+ * included, and 24 is an empty page's mark; the family draws each glyph
+ * separately at both. 12 is a small mark beside small text: the family draws a
+ * few glyphs there (chevrons, a cross, the solid state marks) and the rest
+ * show their 16px drawing fitted to it. Nothing is shown at another size: a
+ * line that falls between pixels reads soft on a screen at normal density.
  */
-export type IconSize = 12 | 16 | 20 | 24;
+export type IconSize = 12 | 16 | 24;
 
 /**
- * `"fill"` draws the Filled drawing of the asked size where the icon has one
- * (the selected rail destination, a stop square, a chosen star, a tick inside
- * a filled mark); everywhere else it draws Regular.
+ * `"fill"` draws the solid drawing where the icon has one (a stop square, a
+ * chosen star); everywhere else it draws the regular one.
  */
 export type IconWeight = "regular" | "fill";
 
-/** One drawing at one fixed size: a glyph from the family, or one of its drawings fitted to a size it lacks. */
-export type IconDrawing = FunctionComponent<DrawingProps>;
-
 /**
- * What the wrapper hands a drawing. `className` and `fontSize` are restated
- * without `undefined`, because the family declares them that way and the app
- * compiles with `exactOptionalPropertyTypes`.
+ * One drawing on its own square box: solid shapes, 1.5-unit lines, or both. A
+ * drawing is data, so the first load holds the path and no code for it.
  */
-export type DrawingProps = Omit<SVGAttributes<SVGElement>, "className" | "fontSize"> &
-  RefAttributes<SVGSVGElement> & { readonly className?: string };
+export interface IconDrawing {
+  readonly box: IconSize;
+  readonly fill?: string;
+  /** The solid shapes' holes follow the even-odd rule instead of the winding. */
+  readonly evenOdd?: true;
+  readonly line?: string;
+}
 
 /** The drawings an icon registers, one per size it is drawn at. */
 export type IconDrawings<S extends IconSize> = { readonly [Size in S]: IconDrawing };
 
 /**
- * What a call site may pass. The drawing sets its own width, height and fill,
- * and the family is not stroked, so those are not props: a caller that needs a
- * solid shape asks for `weight="fill"`.
+ * What a call site may pass. The size sets the width and height and the drawing
+ * its own fill and stroke, so those are not props: a caller that needs a solid
+ * shape asks for `weight="fill"`.
  */
 export type IconProps<S extends IconSize = IconSize> = Omit<
   SVGAttributes<SVGSVGElement>,
@@ -56,8 +49,8 @@ export type IconProps<S extends IconSize = IconSize> = Omit<
  * An icon that accepts `size` from `S`. The parameter names the sizes a caller
  * needs, so an icon drawn at more sizes fits wherever fewer are asked for:
  * `IconComponent` (16, what every control draws) is the common currency,
- * `IconComponent<24>` is what the rail asks for, `IconComponent<20>` a
- * standalone mark, and `IconComponent<12>` a small mark.
+ * `IconComponent<24>` an empty page's mark, and `IconComponent<12>` a small
+ * mark.
  */
 export type IconComponent<S extends IconSize = 16> = ((
   props: IconProps<S> & RefAttributes<SVGSVGElement>,
@@ -77,7 +70,7 @@ export function iconRegistration(icon: object): IconRegistration | undefined {
   return registrations.get(icon);
 }
 
-const SIZES: ReadonlyArray<IconSize> = [12, 16, 20, 24];
+const SIZES: ReadonlyArray<IconSize> = [12, 16, 24];
 
 function drawingTable<S extends IconSize>(
   drawings: Partial<IconDrawings<S>> | undefined,
@@ -93,11 +86,10 @@ function drawingTable<S extends IconSize>(
 }
 
 /**
- * Makes one icon from its drawings: Regular per size, and Filled for the sizes
- * a surface draws solid. Every call site then gets the same defaults: the
- * glyph is hidden from assistive technology unless it is named, `size` picks
- * a drawing and never scales one, and a stable `octant-icon-<name>` class lets
- * a test find it.
+ * Makes one icon from its drawings: one per size, and a solid one for the
+ * sizes a surface draws solid. Every call site then gets the same defaults:
+ * the glyph is hidden from assistive technology unless it is named, `size`
+ * picks a drawing, and a stable `octant-icon-<name>` class lets a test find it.
  */
 export function makeIcon<S extends IconSize>(
   name: string,
@@ -114,19 +106,37 @@ export function makeIcon<S extends IconSize>(
     // The type refuses a size this icon is not drawn at. Code that gets past
     // it (an untyped value) draws the default drawing rather than nothing.
     const asked: IconSize = size !== undefined && regularBySize.has(size) ? size : defaultSize;
-    const Drawing =
+    const drawing =
       (weight === "fill" ? filledBySize.get(asked) : undefined) ?? regularBySize.get(asked);
-    if (Drawing === undefined) return null;
+    if (drawing === undefined) return null;
     const named = rest["aria-label"] !== undefined || rest["aria-labelledby"] !== undefined;
     return (
-      <Drawing
+      <svg
         aria-hidden={named ? undefined : true}
         {...rest}
         className={
           className === undefined ? `octant-icon-${name}` : `octant-icon-${name} ${className}`
         }
+        fill="currentColor"
+        height={asked}
         ref={ref}
-      />
+        viewBox={`0 0 ${String(drawing.box)} ${String(drawing.box)}`}
+        width={asked}
+      >
+        {drawing.fill === undefined ? null : (
+          <path d={drawing.fill} fillRule={drawing.evenOdd === true ? "evenodd" : undefined} />
+        )}
+        {drawing.line === undefined ? null : (
+          <path
+            d={drawing.line}
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={1.5}
+          />
+        )}
+      </svg>
     );
   });
   Icon.displayName = `Icon(${name})`;

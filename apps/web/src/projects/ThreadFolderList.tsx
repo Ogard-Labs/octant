@@ -33,7 +33,7 @@ import {
   Pin,
   PinOff,
   Plus,
-  Rename,
+  Pencil,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -735,7 +735,7 @@ function ThreadFolders(props: ThreadFolderListProps) {
                                   <OctantMenuItem
                                     onClick={() => handleFolderAction(folder, "rename")}
                                   >
-                                    <Rename aria-hidden="true" size={16} />
+                                    <Pencil aria-hidden="true" size={16} />
                                     Rename
                                   </OctantMenuItem>
                                   <OctantMenuItem

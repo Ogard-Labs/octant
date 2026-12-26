@@ -10,7 +10,7 @@ import type {
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import { CircleDot, Filter, Inbox, Ticket } from "../ui/icons";
+import { Issue, Filter, Inbox } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import {
   useContext,
@@ -589,7 +589,7 @@ export function InboxView(props: InboxViewProps) {
             ) : (
               <div className="surface-page-empty">
                 <OctantEmpty
-                  icon={<Inbox size={20} />}
+                  icon={<Inbox size={24} />}
                   layout="line"
                   {...(filter === "all"
                     ? { title: NOTHING_ASKED, detail: activeFilter?.empty ?? "" }
@@ -823,9 +823,7 @@ export function InboxView(props: InboxViewProps) {
                         const key = assignedWorkSeenKey(item);
                         const state = assignedWorkState(item);
                         const Icon =
-                          item.category === "issue"
-                            ? CircleDot
-                            : pullRequestStateMark(state.tone).Icon;
+                          item.category === "issue" ? Issue : pullRequestStateMark(state.tone).Icon;
                         return (
                           <li
                             className="surface-row inbox-row"
@@ -949,7 +947,7 @@ export function InboxView(props: InboxViewProps) {
                                 className="work-list__state"
                                 data-forge-state={state}
                               >
-                                <Ticket aria-hidden="true" size={16} />
+                                <Issue aria-hidden="true" size={16} />
                               </span>
                               <span aria-hidden="true" className="inbox-view__unseen" />
                               <span className="work-list__title">{row.title}</span>

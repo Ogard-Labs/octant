@@ -1,5 +1,5 @@
 import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
-import { BookOpen, ChevronDown, ChevronUp, Puzzle, Search, X } from "../ui/icons";
+import { BookOpen, ChevronDown, ChevronUp, Box, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
@@ -955,7 +955,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
               {localPreview !== undefined ? (
                 <div className="extcard">
                   <span aria-hidden="true" className="icon-mark">
-                    <Puzzle aria-hidden="true" className="icon" size={16} />
+                    <Box aria-hidden="true" className="icon" size={16} />
                   </span>
                   <span className="extcard-name">{localPreview.entry.displayName}</span>
                   <span className="extcard-src">
@@ -1784,7 +1784,7 @@ function BundledPluginCard(props: {
   return (
     <li className="extcard">
       <span aria-hidden="true" className="icon-mark">
-        <Puzzle aria-hidden="true" className="icon" size={16} />
+        <Box aria-hidden="true" className="icon" size={16} />
       </span>
       <span className="extcard-name">{name}</span>
       <span className="extcard-right">
@@ -1826,7 +1826,7 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
   return (
     <li className="extcard">
       <span aria-hidden="true" className="icon-mark">
-        <Puzzle aria-hidden="true" className="icon" size={16} />
+        <Box aria-hidden="true" className="icon" size={16} />
       </span>
       <span className="extcard-name">{installedPackageName(pkg, props.serverName)}</span>
       <span className="extcard-right">

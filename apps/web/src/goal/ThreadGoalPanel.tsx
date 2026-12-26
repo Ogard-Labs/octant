@@ -4,14 +4,7 @@ import { useEffect, useState } from "react";
 import type { GoalClient } from "@octant/client-runtime/goal-client";
 import type { GoalLoopClient } from "@octant/client-runtime/goal-loop-client";
 import type { ThreadGoalBudget } from "@octant/contracts";
-import {
-  TriangleAlert,
-  ChevronRight,
-  CloudOff,
-  LoaderCircle,
-  ShieldAlert,
-  Target,
-} from "../ui/icons";
+import { TriangleAlert, ChevronRight, CloudOff, LoaderCircle, Shield, Target } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -379,7 +372,7 @@ function StatusNote(props: { readonly status: Exclude<GoalStatus, "ready"> }) {
     props.status === "loading"
       ? LoaderCircle
       : props.status === "unauthorized"
-        ? ShieldAlert
+        ? Shield
         : props.status === "unavailable"
           ? CloudOff
           : props.status === "failure"

@@ -370,8 +370,11 @@
   --oct-composer-cell: 28px;
   --oct-composer-inset: var(--oct-space-2);
   --oct-composer-gap: var(--oct-space-1);
-  /* The strip's icon to its word, a step tighter than two controls stand. */
-  --oct-composer-mark-gap: 6px;
+  /* An icon to its word, everywhere the two read as one: a button, a state, a
+     chip, a line of facts. The drawings fill their 16px, so the 4px step set
+     the word against the stroke. */
+  --oct-icon-gap: 6px;
+  --oct-composer-mark-gap: var(--oct-icon-gap);
   /* What stands above a thread's composer: a card that asks, the line it folds
      to and the composer's one message. A step narrower than the composer they
      stand over, and as wide as it where there is no room for the step. The

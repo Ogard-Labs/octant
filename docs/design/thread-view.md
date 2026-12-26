@@ -975,8 +975,8 @@ with the mode or a clear, never while the person types. Both open one dialog,
 "Outside content in this thread". Under the flush-left title, the grouped
 source list headed "Read in this thread" has hairline dividers between rows.
 It names each source with
-its own glyph (the globe only for the web, a terminal for command output, a
-ticket for issues, and the outside-content glyph for a source with none), a
+its own glyph (a terminal for command output, a dot in a ring for issues, and
+the globe for the web and for a source with none of its own), a
 quiet tabular read count (`1 read`, `2 reads`) at the trailing edge of the
 title line, and recorded timestamps full-width underneath. Directly below
 the sources, a note explains that clearing confirms review without undoing

@@ -11,7 +11,7 @@ import type {
   DiscoveredAgentToolingListing,
   ExtensionCommandFailure,
 } from "@octant/contracts/extension-rpc";
-import { BookOpen, Check, Puzzle, Search, HostTower, X } from "../ui/icons";
+import { BookOpen, Check, Box, Search, Monitor, X } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -753,11 +753,11 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
       </span>
     );
   } else if (item.kind === "skill") {
-    mark = <BookOpen aria-hidden="true" size={20} />;
+    mark = <BookOpen aria-hidden="true" size={16} />;
   } else if (item.kind === "mcp-server") {
-    mark = <HostTower aria-hidden="true" size={20} />;
+    mark = <Monitor aria-hidden="true" size={16} />;
   } else {
-    mark = <Puzzle aria-hidden="true" size={20} />;
+    mark = <Box aria-hidden="true" size={16} />;
   }
   return (
     <span
@@ -800,7 +800,7 @@ function StepLadder(props: { readonly steps: LibrarySteps }) {
       {STEP_LABEL.map(([key, label], index) => (
         <li className="library__step" data-step={props.steps[key]} key={key}>
           <span aria-hidden="true" className="library__step-mark">
-            {props.steps[key] === "done" ? <Check size={12} weight="fill" /> : index + 1}
+            {props.steps[key] === "done" ? <Check size={12} /> : index + 1}
           </span>
           <span>{label}</span>
           <span className="sr-only">

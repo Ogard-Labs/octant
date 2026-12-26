@@ -1,7 +1,7 @@
 import "../styles/thread-plan.css";
 import { useId, useState, type ReactNode } from "react";
 import { PaneBar } from "../shell/PaneBar";
-import { TriangleAlert, CloudOff, ListChecks, LoaderCircle, ShieldAlert } from "../ui/icons";
+import { TriangleAlert, CloudOff, ListChecks, LoaderCircle, Shield } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -288,7 +288,7 @@ function StatusNote(props: { readonly status: Exclude<PlanStatus, "ready"> }) {
     props.status === "loading"
       ? LoaderCircle
       : props.status === "unauthorized"
-        ? ShieldAlert
+        ? Shield
         : props.status === "unavailable"
           ? CloudOff
           : props.status === "failure"

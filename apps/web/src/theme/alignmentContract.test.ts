@@ -492,10 +492,10 @@ describe("the shell's edges and gaps", () => {
     expect(5 + 36 + 5).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
-  it("draws a rail glyph as the family's own 24px drawing, never sized by the stylesheet", () => {
+  it("draws a rail glyph at the size every control draws, never sized by the stylesheet", () => {
     expect(octant).not.toContain("--oct-icon-rail");
     expect(shell).not.toContain(".sidebar-rail__face > svg");
-    expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{24\}/);
+    expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{16\}/);
     // The rail holds no mode switch: the sidebar's head draws it.
     expect(shell).not.toContain(".sidebar-rail__modes");
   });

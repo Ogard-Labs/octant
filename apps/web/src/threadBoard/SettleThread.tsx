@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
-import { ListChecks } from "../ui/icons";
+import { CircleCheck } from "../ui/icons";
 
 /**
  * Settles one thread as its sidebar row does and says whether the host took
@@ -61,7 +61,7 @@ export function SettleThread(props: {
               {
                 description: "Put away under Settled",
                 disabled: settling,
-                icon: <ListChecks aria-hidden="true" size={16} />,
+                icon: <CircleCheck aria-hidden="true" size={16} />,
                 label: "Settle",
                 value: "settle",
               },
@@ -115,7 +115,7 @@ function SettleButton(props: {
       type="button"
       variant="outline"
     >
-      {settling ? <OctantSpinner /> : <ListChecks aria-hidden="true" size={16} />}
+      {settling ? <OctantSpinner /> : <CircleCheck aria-hidden="true" size={16} />}
       Settle
     </OctantButton>
   );

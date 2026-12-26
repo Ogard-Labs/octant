@@ -1,83 +1,35 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { extname, resolve } from "node:path";
-import { createElement } from "react";
+import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import * as octicons from "@primer/octicons-react";
 import * as icons from "./icons";
-import { Check, GitPullRequest, House, Search, Terminal, type IconComponent } from "./icons";
-import * as fittedDrawings from "./icons/fittedDrawings";
+import { Bot, Check, House, Inbox, PanelRight, Search, Star, type IconComponent } from "./icons";
+import type { IconDrawing } from "./icons";
+import * as editorOcticons from "./icons/editorOcticons";
+import * as octiconDrawings from "./icons/octicons";
+import * as ownDrawings from "./icons/ownDrawings";
 
 const sourceRoot = resolve(process.cwd(), "src");
 
 /**
- * The sizes the icon family draws each glyph at: a 1px line at 12, 16 and 20,
- * a 1.5px line at 24. A drawing is never scaled: a 16px drawing shown at 14px
- * gets a 0.875px line and reads soft, and before this family the app asked
- * for icons at 14px in about 500 places.
+ * The sizes an icon is shown at. The family draws at 16 and 24, so a line's
+ * edges fall on whole pixels there; 12 is a mark beside small text. A drawing
+ * shown at 14 or 20 gets a line between pixels and reads soft on a screen at
+ * normal density.
  */
-const ICON_SCALE = new Set([12, 16, 20, 24]);
+const ICON_SCALE = new Set([12, 16, 24]);
 
-/**
- * The files that may ask for an icon at 24, and why. The rail's controls
- * alone draw the family's 24px drawings, in their 36px faces; every other
- * control draws 16 (maintainer decision, 2026-12-09).
- */
+/** The files that may ask for an icon at 24, and why. No control draws it. */
 const AT_24: ReadonlyMap<string, string> = new Map([
-  ["shell/SidebarRail.tsx", "the rail's destinations, Navigator, and Settings at 24px"],
-  ["shell/SidebarMore.tsx", "the rail's More destination at 24px"],
-  ["shell/SidebarProfile.tsx", "the rail's Usage button at 24px"],
-  ["gallery/foundations.tsx", "the gallery's specimen of the icon steps"],
-]);
-
-/**
- * The icons registered at 24, which are the rail's glyphs and nothing else, so
- * the first load carries the heavier drawings only for what the rail draws.
- */
-const RAIL_GLYPHS = new Set([
-  "Bot",
-  "BotSparkle",
-  "CalendarClock",
-  "ChartNoAxesColumn",
-  "CircleHelp",
-  "Code",
-  "Ellipsis",
-  "Folders",
-  "GitPullRequest",
-  "House",
-  "Images",
-  "Inbox",
-  "Issue",
-  "Layers",
-  "MessageSquare",
-  "Puzzle",
-  "Settings",
-  "SquareCheck",
-  "SquareKanban",
-  "SquarePen",
-  "Ticket",
-]);
-
-/**
- * The files that may ask for an icon at 20, and why. The rail draws 24 and
- * every other control 16, so no control draws 20: these are marks that are not
- * pressed. A Canvas's Open to the side was the last control drawing 20, the
- * open side panel's edge the family draws at no size under 20; it draws the
- * right panel at 16 as the side panel's toggle does (maintainer decision,
- * 2026-12-09).
- */
-const AT_20: ReadonlyMap<string, string> = new Map([
-  ["gallery/foundations.tsx", "the gallery's specimen of the icon steps"],
-  [
-    "ui/base/OctantEmpty.tsx",
-    "the whole-window state's dotted mark: a mask cut from the 20px drawing, not an icon",
-  ],
   ["activeWork/ActiveWorkView.tsx", "an empty state's mark"],
   ["agents/AgentsCenter.tsx", "an empty state's mark"],
   ["artifacts/ArtifactLibraryView.tsx", "an empty state's mark"],
   ["automation/workflows/WorkflowsView.tsx", "an empty state's mark"],
   ["code/CodeProjectPullRequests.tsx", "an empty state's mark"],
   ["composer/SavedDraftsDialog.tsx", "an empty state's mark"],
-  ["extensions/LibraryView.tsx", "an empty state's mark, and an item's mark in its tile"],
+  ["gallery/foundations.tsx", "the gallery's specimen of the icon steps"],
   ["gallery/patterns.tsx", "the gallery's empty states"],
   ["github/GitHubIssueBrowser.tsx", "an empty state's mark"],
   ["image/ImageLibraryView.tsx", "an empty state's mark"],
@@ -86,11 +38,16 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["projects/ProjectsDirectory.tsx", "an empty state's mark"],
   ["shell/ArchiveView.tsx", "an empty state's mark"],
   ["shell/DockProjectPullRequestReviewTool.tsx", "an empty state's mark"],
+  ["shell/DraftThreadWorkspace.tsx", "the new coordinator's page mark"],
   ["threadActivity/ThreadActivityPictureInPicture.tsx", "an empty state's mark"],
   ["todos/TodosView.tsx", "an empty state's mark"],
-  ["shell/DraftThreadWorkspace.tsx", "the new coordinator's page mark"],
-  ["zen/ZenAppearancePanel.tsx", "the pictures in a background preset's thumbnail"],
 ]);
+
+/**
+ * Two meanings that share one drawing on purpose: what came from outside
+ * Octant is told by the web's own globe.
+ */
+const SHARED_DRAWINGS = ["Globe and OutsideContent"];
 
 /**
  * Components whose `size` is not an icon's. An avatar's diameter answers to the
@@ -120,20 +77,43 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * The family's drawings shown at a size it does not draw them at. Each one's
- * line is off its neighbours' weight, so adding one is a design decision: name
- * it here and in DESIGN.md Icons.
+ * The drawings the family lacks, made for Octant. Adding one is a design
+ * decision: name it here and in DESIGN.md Icons.
  */
-const FITTED_DRAWINGS = [
-  "Issue16Fitted",
-  "Issue24Fitted",
-  "Issue24FittedFilled",
-  "Key12Fitted",
-  "PanelBottom16Fitted",
-  "Power16Fitted",
-  "PullRequest24Fitted",
-  "PullRequest24FittedFilled",
-  "Terminal16Fitted",
+const OWN_DRAWINGS = [
+  "bot16",
+  "bot24",
+  "braces16",
+  "chevronsUpDown16",
+  "circlePause12",
+  "circlePause16",
+  "compass16",
+  "fileText16",
+  "folderOpen16",
+  "folderPlus16",
+  "folderPlus24",
+  "forward16",
+  "frame16",
+  "images16",
+  "images24",
+  "listTree16",
+  "loader16",
+  "mic16",
+  "move16",
+  "panelBottom16",
+  "panelLeft16",
+  "panelLeftOpen16",
+  "panelRight16",
+  "pictureInPicture16",
+  "power16",
+  "rotateCcw16",
+  "rotateCw16",
+  "save16",
+  "slash16",
+  "squareDashed16",
+  "tablet16",
+  "truck16",
+  "volumeLow16",
 ];
 
 describe("icon scale contract", () => {
@@ -154,7 +134,7 @@ describe("icon scale contract", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("keeps the 24px drawings to the rail", () => {
+  it("keeps the 24px drawings to marks that are not pressed", () => {
     const drawn = collectSourceFiles(sourceRoot)
       .filter((file) => {
         const source = readFileSync(file, "utf8");
@@ -170,35 +150,17 @@ describe("icon scale contract", () => {
     expect(new Set(drawn)).toEqual(new Set(AT_24.keys()));
   });
 
-  it("keeps the 20px drawings to marks that are not pressed, so no control draws one", () => {
-    const drawn = collectSourceFiles(sourceRoot)
-      .filter((file) => {
-        const source = readFileSync(file, "utf8");
-        return (
-          sizedElements(source).some(
-            ({ element, size }) => size === 20 && !SIZED_BY_SOMETHING_ELSE.has(element),
-          ) ||
-          objectSizes(source).includes(20) ||
-          /\biconSize=\{20\}/.test(source)
-        );
-      })
-      .map((file) => file.slice(sourceRoot.length + 1));
-    expect(new Set(drawn)).toEqual(new Set(AT_20.keys()));
-  });
-
-  it("registers a drawing at 24 for the rail's glyphs alone", () => {
-    // The family's 24px drawings stand on a 1.5px line, heavier than the 16px
-    // controls beside them, so only the rail asks for them (maintainer
-    // decision, 2026-12-09).
-    const at24: Array<string> = [];
+  it("registers a drawing on the box of the size it is shown at, and at 12 on 12 or 16", () => {
+    const offenders: Array<string> = [];
     for (const [name, value] of Object.entries(icons)) {
       const registration = typeof value === "object" ? icons.iconRegistration(value) : undefined;
       if (registration === undefined) continue;
-      const sizes = [...registration.regular.keys(), ...registration.filled.keys()];
-      expect(sizes.filter((size) => !ICON_SCALE.has(size))).toEqual([]);
-      if (sizes.includes(24)) at24.push(name);
+      for (const [size, drawing] of [...registration.regular, ...registration.filled]) {
+        const fits = drawing.box === size || (size === 12 && drawing.box === 16);
+        if (!fits) offenders.push(`${name} at ${String(size)} from ${String(drawing.box)}`);
+      }
     }
-    expect(new Set(at24)).toEqual(RAIL_GLYPHS);
+    expect(offenders).toEqual([]);
   });
 
   it("gives no icon a stroke or a fill of its own", () => {
@@ -211,8 +173,8 @@ describe("icon scale contract", () => {
       for (const found of strokeOrFillOnComponents(source)) offenders.push(`${relative}: ${found}`);
     }
 
-    // The family is drawn in filled shapes, so a stroke does nothing and a
-    // fill of "none" hides the glyph. A solid shape is `weight="fill"`.
+    // A drawing sets its own fill and stroke, so one from outside draws a
+    // second line or hides the glyph. A solid shape is `weight="fill"`.
     expect(offenders).toEqual([]);
   });
 
@@ -229,47 +191,51 @@ describe("icon scale contract", () => {
     ).toEqual(["<Star fill=", "<Check strokeWidth=", "{ strokeWidth: }"]);
   });
 
-  it("loads the icon family only inside the icon module, through its unstyled per-glyph modules", () => {
+  it("draws the family from the path data in the icon module, and never loads its package", () => {
     const offenders: Array<string> = [];
     for (const file of collectSourceFiles(sourceRoot, { tests: true })) {
       const relative = file.slice(sourceRoot.length + 1);
-      const source = readFileSync(file, "utf8");
-      for (const match of source.matchAll(/from\s+"(@fluentui\/react-icons[^"]*)"/g)) {
-        const specifier = match[1] ?? "";
-        const allowed =
-          relative.startsWith("ui/icons/") &&
-          /^@fluentui\/react-icons\/headless\/svg\/[a-z0-9-]+$/.test(specifier);
-        if (!allowed) offenders.push(`${relative}: ${specifier}`);
-      }
+      if (relative === "ui/iconScaleContract.test.ts") continue;
+      if (/from\s+"@primer\/octicons-react/.test(readFileSync(file, "utf8")))
+        offenders.push(relative);
     }
-
-    // The package root brings a styling runtime, and its headless stylesheet
-    // is unlayered, so its `display: inline` would beat the app's layered
-    // `svg { display: block }` on every icon.
+    // The package's modules carry every size of an icon, twice what the first
+    // load needs.
     expect(offenders).toEqual([]);
   });
 
+  it("keeps the family's drawings as the family draws them", () => {
+    const family = familyPaths();
+    const edited: Array<string> = [];
+    for (const [name, drawing] of [
+      ...Object.entries(octiconDrawings),
+      ...Object.entries(editorOcticons),
+    ]) {
+      if (family.get(name) !== absoluteStarts(drawing.fill ?? "")) edited.push(name);
+    }
+    expect(edited).toEqual([]);
+    expect(Object.keys(octiconDrawings).length).toBeGreaterThan(150);
+  });
+
   it("draws each meaning once: no two icons register the same drawing", () => {
-    const owners = new Map<unknown, string>();
-    const shared: Array<string> = [];
+    const owners = new Map<IconDrawing, string>();
+    const shared = new Set<string>();
     for (const [name, value] of Object.entries(icons)) {
       const registration = typeof value === "object" ? icons.iconRegistration(value) : undefined;
       if (registration === undefined) continue;
       for (const drawing of [...registration.regular.values(), ...registration.filled.values()]) {
         const owner = owners.get(drawing);
-        if (owner !== undefined && owner !== name) shared.push(`${owner} and ${name}`);
-        owners.set(drawing, name);
+        if (owner !== undefined && owner !== name) shared.add([owner, name].sort().join(" and "));
+        else owners.set(drawing, name);
       }
     }
-    expect(shared).toEqual([]);
-    // A floor that proves the walk read the registrations: about 300 drawings
-    // since the controls went to 16 and their 20px drawings left, the rail's
-    // 24px ones among them (2026-12-09).
-    expect(owners.size).toBeGreaterThan(250);
+    expect([...shared]).toEqual(SHARED_DRAWINGS);
+    // A floor that proves the walk read the registrations.
+    expect(owners.size).toBeGreaterThan(200);
   });
 
-  it("fits a family drawing to another size only for the sizes the family lacks", () => {
-    expect(Object.keys(fittedDrawings).sort()).toEqual(FITTED_DRAWINGS);
+  it("draws by hand only what the family lacks", () => {
+    expect(Object.keys(ownDrawings).sort()).toEqual(OWN_DRAWINGS);
   });
 
   it("sees the icons the composer menus build without JSX", () => {
@@ -312,33 +278,37 @@ describe("an icon", () => {
   const paths = (html: string) => [...html.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]);
 
   it("draws at the size asked for, 16 when none is, with its class", () => {
-    const asked = markup(createElement(Search, { size: 20 }));
-    expect(asked).toContain('width="20"');
-    expect(asked).toContain('height="20"');
-    expect(asked).toContain('viewBox="0 0 20 20"');
-    expect(asked).toContain("octant-icon-search");
+    const asked = markup(createElement(Inbox, { size: 24 }));
+    expect(asked).toContain('width="24"');
+    expect(asked).toContain('height="24"');
+    expect(asked).toContain('viewBox="0 0 24 24"');
+    expect(asked).toContain("octant-icon-inbox");
 
-    const plain = markup(createElement(Search));
+    const plain = markup(createElement(Search, { className: "x" }));
     expect(plain).toContain('width="16"');
     expect(plain).toContain('aria-hidden="true"');
+    expect(plain).toContain("octant-icon-search x");
   });
 
-  it("draws a different drawing at each size rather than scaling one", () => {
-    expect(paths(markup(createElement(Search, { size: 16 })))).not.toEqual(
-      paths(markup(createElement(Search, { size: 20 }))),
+  it("draws a different drawing at 24 than at 16", () => {
+    expect(paths(markup(createElement(Inbox, { size: 16 })))).not.toEqual(
+      paths(markup(createElement(Inbox, { size: 24 }))),
     );
   });
 
-  it("draws its Filled drawing for weight fill, and Regular where it has no Filled one", () => {
-    const regular = paths(markup(createElement(House, { size: 24 })));
-    const filled = paths(markup(createElement(House, { size: 24, weight: "fill" })));
-    expect(filled).not.toEqual(regular);
+  it("fits the 16px drawing to 12 where the family draws none", () => {
+    const small = markup(createElement(Check, { size: 12 }));
+    expect(small).toContain('width="12"');
+    expect(small).toContain('viewBox="0 0 16 16"');
+    expect(markup(createElement(icons.X, { size: 12 }))).toContain('viewBox="0 0 12 12"');
+  });
 
-    expect(paths(markup(createElement(House, { size: 16, weight: "fill" })))).toEqual(
-      paths(markup(createElement(House, { size: 16 }))),
+  it("draws its solid drawing for weight fill, and the regular one where it has none", () => {
+    expect(paths(markup(createElement(Star, { weight: "fill" })))).not.toEqual(
+      paths(markup(createElement(Star))),
     );
-    expect(paths(markup(createElement(Check, { size: 12, weight: "fill" })))).not.toEqual(
-      paths(markup(createElement(Check, { size: 12 }))),
+    expect(paths(markup(createElement(House, { weight: "fill" })))).toEqual(
+      paths(markup(createElement(House))),
     );
   });
 
@@ -348,50 +318,69 @@ describe("an icon", () => {
     expect(named).not.toContain("aria-hidden");
   });
 
-  it("draws a fitted drawing in the box asked for, with the same props as any other", () => {
-    const fittedTerminal = markup(createElement(Terminal, { size: 16, className: "x" }));
-    // The family's 20px drawing keeps its own view box; the style sets the box.
-    expect(fittedTerminal).toContain('viewBox="0 0 20 20"');
-    expect(fittedTerminal).toContain('style="width:16px;height:16px"');
-    expect(fittedTerminal).toContain("octant-icon-terminal x");
-    expect(fittedTerminal).toContain('aria-hidden="true"');
-    // The size the family does draw is shown as drawn.
-    expect(markup(createElement(Terminal, { size: 20 }))).not.toContain("style=");
-  });
-
-  it("thickens the rail's fitted pull request to its neighbours' 1.5px line", () => {
-    // The 20px drawing's 1-unit line is 1.2px at 24; a 0.25 stroke of the
-    // current colour adds 0.125 on each side, so the line is 1.25 units, 1.5px.
-    for (const weight of ["regular", "fill"] as const) {
-      const fittedRequest = markup(createElement(GitPullRequest, { size: 24, weight }));
-      expect(fittedRequest).toContain('viewBox="0 0 20 20"');
-      expect(fittedRequest).toContain(
-        'style="width:24px;height:24px;stroke:currentColor;stroke-width:0.25;stroke-linejoin:round"',
-      );
-    }
-    // At the sizes the family draws, the drawing is its own, unthickened.
-    expect(markup(createElement(GitPullRequest, { size: 20 }))).not.toContain("style=");
+  it("draws one of our own in the family's line, 1.5 units wide with round ends", () => {
+    const head = markup(createElement(Bot));
+    expect(head).toContain('stroke="currentColor"');
+    expect(head).toContain('stroke-width="1.5"');
+    expect(head).toContain('stroke-linecap="round"');
+    // A solid panel cut out of its window needs the even-odd rule.
+    expect(markup(createElement(PanelRight))).toContain('fill-rule="evenodd"');
   });
 
   it("refuses, at compile time, a size the icon is not drawn at", () => {
     // Each line below must stay a type error; typecheck fails if one compiles.
-    // @ts-expect-error Search is not drawn at 24: it is not a rail glyph.
-    const railSearch: IconComponent<24> = Search;
-    // @ts-expect-error Check is not drawn at 20.
-    const markCheck: IconComponent<20> = Check;
-    // @ts-expect-error 14 is not a size the family draws.
+    // @ts-expect-error Search is not drawn at 24: it is no page's mark.
+    const pageSearch: IconComponent<24> = Search;
+    // @ts-expect-error Search is not drawn at 12.
+    const markSearch: IconComponent<12> = Search;
+    // @ts-expect-error 14 is not a size an icon is shown at.
     createElement(Search, { size: 14 });
-    // @ts-expect-error Check is not drawn at 20.
-    createElement(Check, { size: 20 });
-    // @ts-expect-error The family is not stroked.
+    // @ts-expect-error 20 is not a size an icon is shown at.
+    createElement(Inbox, { size: 20 });
+    // @ts-expect-error A drawing sets its own stroke.
     createElement(Search, { strokeWidth: 1.5 });
     // An icon drawn at more sizes fits wherever fewer are asked for.
-    const row: IconComponent = House;
-    const rail: IconComponent<20> = House;
+    const row: IconComponent = Inbox;
+    const page: IconComponent<24> = Inbox;
     const mark: IconComponent<12> = Check;
-    expect([railSearch, markCheck, row, rail, mark]).toHaveLength(5);
+    expect([pageSearch, markSearch, row, page, mark]).toHaveLength(5);
   });
 });
+
+/** Every drawing in the family's package, as one path per icon and size, by the module's names. */
+function familyPaths(): ReadonlyMap<string, string> {
+  const paths = new Map<string, string>();
+  for (const [name, Icon] of Object.entries(octicons)) {
+    if (!name.endsWith("Icon")) continue;
+    for (const size of [12, 16, 24]) {
+      const drawn = renderToStaticMarkup(
+        createElement(Icon as ComponentType<{ size: number }>, { size }),
+      );
+      if (!drawn.includes(`viewBox="0 0 ${String(size)} ${String(size)}"`)) continue;
+      const data = [...drawn.matchAll(/ d="([^"]+)"/g)].map((match) => match[1] ?? "");
+      const base = name.slice(0, -"Icon".length);
+      paths.set(
+        `${base.charAt(0).toLowerCase()}${base.slice(1)}${String(size)}`,
+        absoluteStarts(data.map((path) => path.replace(/^m/, "M")).join("")),
+      );
+    }
+  }
+  return paths;
+}
+
+/**
+ * A glyph of several paths is held as one. A path that opens with a relative
+ * move starts where the one before it closed once they are joined, so the
+ * module writes that move absolute, and the line that may follow it by its
+ * letter. This drops both differences.
+ */
+function absoluteStarts(path: string): string {
+  return path
+    .replace(/^m/, "M")
+    .replace(/(?<=[zZ])m/g, "M")
+    .replace(/(M-?[\d.]+[ ,]?-?[\d.]+)l/g, "$1")
+    .replace(/[\s,]+/g, " ");
+}
 
 function importsIcons(source: string): boolean {
   return /from\s+"(?:\.{1,2}\/)+(?:ui\/)?icons"/.test(source);

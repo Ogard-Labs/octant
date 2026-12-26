@@ -88,7 +88,7 @@ import {
 import { isScratchProject } from "../projects/scratchProject";
 import { useHostPlatform } from "../platform";
 import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
-import { FolderPlus, HostTower } from "../ui/icons";
+import { FolderPlus, Monitor } from "../ui/icons";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
@@ -613,7 +613,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
             label="Move to another computer…"
             onClick={reviewMove}
           >
-            <MenuContent icon={HostTower}>Move to another computer…</MenuContent>
+            <MenuContent icon={Monitor}>Move to another computer…</MenuContent>
           </OctantContextMenuItem>
         </OctantContextMenuGroup>
       ) : undefined;

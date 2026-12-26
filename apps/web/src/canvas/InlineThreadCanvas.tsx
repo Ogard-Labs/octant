@@ -9,7 +9,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Ellipsis,
-  FileStack,
+  PanelsTopLeft,
   Maximize2,
   Minimize2,
   PanelRight,
@@ -724,7 +724,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
       data-testid="thread-canvas"
     >
       <header className="thread-canvas__header">
-        <FileStack aria-hidden="true" className="thread-canvas__icon" size={16} />
+        <PanelsTopLeft aria-hidden="true" className="thread-canvas__icon" size={16} />
         <h3 className="thread-canvas__title">{card.title}</h3>
         <div className="thread-canvas__actions">
           <OctantTooltip label={toggle.label} side="top">

@@ -1,4 +1,4 @@
-import { HostTower } from "../ui/icons";
+import { Monitor } from "../ui/icons";
 
 export interface EnvironmentMarkProps {
   readonly kind: "local" | "remote";
@@ -16,7 +16,7 @@ export function EnvironmentMark(props: EnvironmentMarkProps) {
     props.kind === "local" ? "Runs on this computer" : `Runs on ${props.label ?? "a remote host"}`;
   return (
     <span aria-label={name} className="environment-mark" role="img" title={name}>
-      <HostTower aria-hidden="true" size={16} />
+      <Monitor aria-hidden="true" size={16} />
     </span>
   );
 }

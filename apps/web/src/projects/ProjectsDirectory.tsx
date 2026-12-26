@@ -2,7 +2,7 @@ import "../styles/surface-table.css";
 import "../styles/projects-directory.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import { Folder, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
+import { Folder, FolderPlus, PanelLeft, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useState } from "react";
 import { homeRelativePath, shortFolderPath } from "../lib/homeRelativePath";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
@@ -66,7 +66,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
             type="button"
             variant="ghost"
           >
-            <PanelLeftClose aria-hidden="true" size={16} />
+            <PanelLeft aria-hidden="true" size={16} />
           </OctantButton>
         )}
       </>
@@ -84,7 +84,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
         title: "No Projects yet",
         detail:
           "A Project keeps a folder, its threads and what agents should remember about it together.",
-        icon: <FolderPlus size={20} />,
+        icon: <FolderPlus size={24} />,
         ...(props.onAddProject === undefined
           ? {}
           : {

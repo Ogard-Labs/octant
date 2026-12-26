@@ -13,7 +13,7 @@ import type { ComputerUseClient } from "@octant/client-runtime/computer-use-clie
 import type { BrowserThreadId } from "@octant/contracts/browser-automation";
 import type { BrowserAutomationSnapshot } from "@octant/contracts/browser-automation-rpc";
 import type { ComputerUseSessionView } from "@octant/contracts/computer-use";
-import { Eye, EyeOff, Globe, Minus, MonitorUp, PanelRight, Stop, X } from "../ui/icons";
+import { Eye, EyeOff, Globe, Minus, Monitor, PanelRight, Stop, X } from "../ui/icons";
 import {
   useCallback,
   useEffect,
@@ -419,7 +419,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
         variant="secondary"
       >
         <span className="thread-activity-pip__pulse" />
-        <MonitorUp aria-hidden="true" size={16} />
+        <Monitor aria-hidden="true" size={16} />
         <span>Computer Use active</span>
         <Eye aria-hidden="true" size={16} />
       </OctantButton>
@@ -497,7 +497,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
             {currentComputerSession.pendingApproval === undefined ? (
               <span className="thread-activity-pip__pulse" />
             ) : null}
-            <MonitorUp aria-hidden="true" size={16} />
+            <Monitor aria-hidden="true" size={16} />
             <strong>Computer Use</strong>
             {currentComputerSession.pendingApproval === undefined ? (
               <span>
@@ -831,7 +831,7 @@ function ComputerUseActivityPreview(props: {
     return (
       <div className="thread-activity-pip__permission">
         <div className="thread-activity-pip__permission-title">
-          <MonitorUp aria-hidden="true" size={16} />
+          <Monitor aria-hidden="true" size={16} />
           <h3>Allow computer access?</h3>
         </div>
         <p>{props.session.pendingApproval.summary}</p>
@@ -870,7 +870,7 @@ function ComputerUseActivityPreview(props: {
   }
   return (
     <div className="thread-activity-pip__visual thread-activity-pip__empty">
-      <MonitorUp aria-hidden="true" size={20} />
+      <Monitor aria-hidden="true" size={24} />
       <strong>{computerUseState(props.session.state)}</strong>
       <span>The screen itself stays on this computer; activity and approvals remain visible.</span>
     </div>

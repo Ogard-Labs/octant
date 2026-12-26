@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@base-ui/react": "1.6.0",
-    "@fluentui/react-icons": "2.0.347",
     "@fontsource-variable/fraunces": "5.3.0",
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",
@@ -58,6 +57,7 @@
     "tailwind-merge": "3.6.0"
   },
   "devDependencies": {
+    "@primer/octicons-react": "19.44.0",
     "@tailwindcss/vite": "4.3.3",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "16.3.2",

@@ -481,7 +481,7 @@ function AgentsCenterListBody(props: {
               ? "The graph draws each agent under the thread that started it."
               : "Agents appear here when a thread hands off part of its work."
           }
-          icon={<Bot size={20} />}
+          icon={<Bot size={24} />}
           title={props.graph === true ? "No agents to draw yet" : "No agent runs yet"}
         />
       </div>

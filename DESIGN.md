@@ -185,8 +185,8 @@ at weight 500, with secondary and muted only nine points apart (maintainer
 decision, 2026-12-04, from two drawn levels: Quiet). An app-wide refresh on
 2026-12-08 raised every step back toward that white, and idle titles and the
 rail's glyphs with them; the maintainer had these steps restored on 2026-12-10.
-On the dark page the painted steps are about 96, 87,
-61, 52 and 27% white; among text, weight 500 belongs to strong
+On the dark page the steps are about 96, 90,
+75, 58 and 40% white; among text, weight 500 belongs to strong
 (and a sidebar row's state word),
 and meta keeps 4.5:1 on the page and on the sidebar's ground, while faint
 carries none. Increased contrast keeps its own high-contrast inks (strong takes
@@ -974,7 +974,7 @@ token.
 | 32     | button `lg`, `--oct-nav-row-h`                                                                       | A large button or a navigation row                                                                                                                                                                                                       |
 | 42     | `--oct-pane-header-h`                                                                                | Every header on the stage: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar; the bar of a Canvas and of the Design Studio                                                                             |
 | 44     | `--oct-window-row-h`                                                                                 | The window row: the 2px above the headers and one header, where the rail, the list and every pane body start                                                                                                                             |
-| 36     | `--oct-rail-face-h`                                                                                  | Rail button with a 24px drawing and the mode row beside it; the pill at a thread's foot                                                                                                                                                  |
+| 36     | `--oct-rail-face-h`                                                                                  | Rail button with a 16px drawing and the mode row beside it; the pill at a thread's foot                                                                                                                                                  |
 | 44     | `--oct-toolbar-h`                                                                                    | The one row of a window 680px wide or narrower                                                                                                                                                                                           |
 | 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target                                                                                                                                                                                          |
 
@@ -990,122 +990,113 @@ compact field heights; a new desktop control takes a recipe height.
 
 ### Icons
 
-One family: Fluent System Icons (MIT; the licence ships in
-`apps/web/public/ICONS-LICENSE.txt`), imported only through the app's icon
-module (`apps/web/src/ui/icons`). Only that module loads the package, and only
-through its unstyled per-glyph modules (`@fluentui/react-icons/headless/svg/…`):
-the package root brings a styling runtime, and its stylesheet is unlayered, so
-its `display: inline` would beat the app's layered `svg { display: block }`
-(maintainer decision, 2026-12-07, replacing the 2026-11-17 decision for Lucide).
+One family: GitHub's Octicons (MIT; the licence ships in
+`apps/web/public/ICONS-LICENSE.txt`), drawn only through the app's icon module
+(`apps/web/src/ui/icons`). The module holds the path of each drawing the app
+shows, in `octicons.ts`, and not the package, whose modules carry every size of
+an icon and would double what the first load holds. The package is a development
+dependency: the icon contract test compares every path with it, so a path is
+copied and never edited (maintainer decision, 2026-12-26, replacing Fluent
+System Icons, whose 1px lines read thin and soft on a screen at normal
+density).
 
-The family draws each glyph separately at each size, with a 1px line at 12, 16
-and 20 and a 1.5px line at 24, so a drawing is **never scaled**: a 16px drawing
-shown at 14px gets a 0.875px line and reads soft. The 24px drawings are the
-icon rail's alone, and only the rail's glyphs register one (maintainer
-decision, 2026-12-09). An icon is asked for only at a size it is registered
-at, and asking for another is a type error, not a fallback. No CSS rule gives an icon a width other than its own; a recipe sizes
-only an `svg` that carries no width of its own. The fitted drawings below are
-the one exception.
+The family draws each glyph separately at 16 and 24, on a 1.5px line whose
+edges fall on whole pixels, so a drawing is shown **at its own size**. An icon
+is asked for only at a size it is registered at, and asking for another is a
+type error, not a fallback. No CSS rule gives an icon a width other than its
+own; a recipe sizes only an `svg` that carries no width of its own.
 
-| Size | Token           | Where                                                                                                                                                           |
-| ---- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 12   | `--oct-icon-xs` | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark                                                                      |
-| 16   | `--oct-icon-md` | The default and every control but the rail's: a header or toolbar control on its 28px face, the window's controls, the list's head, rows, menus, buttons, chips |
-| 20   | `--oct-icon-lg` | A standalone mark in an empty state or a dialog header                                                                                                          |
-| 24   | none            | Icon rail controls at native size on 36px faces and larger standalone marks                                                                                     |
+| Size | Token           | Where                                                                                                                                     |
+| ---- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 12   | `--oct-icon-xs` | A mark beside small text: a chip's or a meta line's mark, a tick in a small filled mark                                                   |
+| 16   | `--oct-icon-md` | The default and every control: the rail, a header or toolbar control on its 28px face, the window's controls, rows, menus, buttons, chips |
+| 24   | none            | An empty page's mark, which is not pressed                                                                                                |
 
-A header control uses a 16px drawing on a 28px face. The rail has no text
-labels, so it uses the family's heavier 24px drawings, Regular at rest and
-Filled for the current destination. The two panel toggles draw the
-family's 16px drawings, a bottom-panel outline for the bottom panel and the
-right panel for the side one, in both states: the pressed face and the
-control's name say whether the panel is shown (maintainer decision,
-2026-12-09; until then they drew the panel's opening and closing edges at 20,
-the only size the family draws those at, heavier than the 16px glyphs beside
-them). The bottom panel's outline is the family's 20px drawing fitted to 16,
-so it pairs with the side panel's outline and replaces the two-row layout the
-bottom toggle drew from 2026-12-09 (maintainer decision, 2026-12-10). A Canvas's Open to the side draws the same right panel at 16, as the
-side panel's toggle does: the family draws its open-panel edge at 20 alone,
-and it was the last control still drawing 20 (maintainer decision,
-2026-12-09). A 20px-high control holds a 12px
-mark only when the glyph is drawn at 12; otherwise it holds the 16px drawing. `--oct-icon-sm` (14) is not an icon step:
-it is the box of a checkbox and the ask cards' check and radio marks, drawn in CSS.
+An icon stands 6px from the word it belongs to (`--oct-icon-gap`): in a button, a
+state, a chip and a line of facts. The drawings fill their 16px box, so at 4px the
+word stood against the stroke. A 12px mark keeps 4px, and so does the sidebar row's
+third line, where the names need the width.
 
-Each icon is drawn in **Regular**, and in **Filled** where a surface needs a
-solid shape: the selected or open rail destination, a stop square, a chosen
-star, a tick inside a filled mark. A call site asks with `weight="fill"`;
-Filled never says a state on its own, a word or the place's selection does.
-The family is filled paths, not strokes, so a call site never passes
-`strokeWidth`, `stroke` or `fill`, and a `fill: none` rule on an icon would
-hide it.
+At 12 the family draws the chevrons, the cross and the solid state marks (done,
+failed, a warning); those are used as drawn. Every other mark at 12 is its 16px
+drawing fitted to the box, so a mark that must be read at a glance and has no
+12px drawing takes 16.
 
-**Fitted drawings.** Five glyphs have no drawing in the family at a size a
-surface needs. There the family's nearest drawing is fitted to the box, in
-`ui/icons/fittedDrawings.tsx`: the terminal at 16 (the family draws it at 20
-only), the bottom-panel outline at 16 (20 only), the key at 12 for the sign-in card's kind mark (16 and up only), the
-power mark at 16 for a menu row (20 and up only), and the pull request at 24
-for the rail (16 and 20 only). The first four draw a line a little off their
-neighbours' (0.75px to 0.8px beside their 1px). The pull request's 1px line
-would be 1.2px at 24, so a 0.25-unit stroke of the current colour round its
-shapes brings it to the 1.5px of the rail's other glyphs. The Issues place's
-mark at 24 is two family drawings in one box: the radio button's 24px ring (its
-1.5px line) with the small circle's dot at half its size in the centre, and at
-three quarters while the place is selected; the family's own ring-with-a-dot
-glyphs (Record, the filled radio button) hold a 12-unit disc that read as a
-record button among the rail's outline glyphs (review, 2026-12-18). The same
-two drawings at 16 (a 1px line) are its mark on a sidebar row: the filled
-radio button there was a heavy disc in the narrow window's list beside the
-rail's thin ring for the same place. Either reads closer to the family than a drawing made by hand did: five such
-drawings stood here first and looked foreign beside the family's (maintainer
-decision, 2026-12-08). A new fitted drawing is a design decision, and the
-icon contract test names each one. Nothing is drawn by hand: a meaning the
-family has no glyph for takes the nearest meaning it has (see commits below).
+The rail draws the same 16px drawings as a row, on 36px faces. The current
+destination is told by its face and strong ink, so no glyph changes shape when
+a place opens. A header control uses a 16px drawing on a 28px face. The three
+panel toggles draw a window with its panel solid (`PanelLeft`, `PanelRight`,
+`PanelBottom`), in both states: the pressed face and the control's name say
+whether the panel is shown. The sidebar's toggle alone empties its panel while
+the sidebar is away (`PanelLeftOpen`), because it then stands in the window's
+corner with nothing beside it to say so. `--oct-icon-sm` (14) is not an icon
+step: it is the box of a checkbox and the ask cards' check and radio marks,
+drawn in CSS.
+
+Each icon has one regular drawing, and two have a solid one: a stop square and
+a chosen star. A call site asks with `weight="fill"`; it never says a state on
+its own, a word does. A drawing sets its own fill and stroke, so a call site
+never passes `strokeWidth`, `stroke` or `fill`.
+
+**Drawings of our own.** Where the family has no glyph for a meaning, the app
+draws one in `ui/icons/ownDrawings.ts` to stand beside it: the same 16-unit box
+(or 24), a 1.5-unit line whose edges fall on whole pixels, and round ends. They
+are the three panels, the agent's head (`Bot`), a compass, a microphone, the
+spinner's arc, a power mark, a slash, a square and a dashed one, a tree, two
+chevrons apart, a pause in a circle, braces, an open and a new folder, a page
+of text, several pictures, a tablet, a picture in a picture, a truck, a saved
+file, a move cross, a quieter speaker, and the reply and history arrows turned
+the other way. A new one is a design decision, and the icon contract test names
+each one.
 
 **One glyph per meaning.** Each export of the module is a meaning, and no two
-exports register the same drawing:
+exports register the same drawing, but for the globe:
 
-- Content read from outside Octant: an arrow into a box (`OutsideContent`), on
-  the composer's mark, the Environment row and the Review badge. A source in
-  Review keeps its own glyph, so the globe stays the web.
-- Issues, GitHub's and Linear's alike: the ticket (`Ticket`). An issue's state
-  keeps its own status glyph.
-- The globe (`Globe`) is the web: the Browser, a web page, content that came
-  from one, and a Canvas's access to the network. It is never a remote
-  computer, a public link or a language.
-- The tower (`HostTower`) for the computer a thread runs on; a desktop, tablet
-  or phone glyph is a kind of device or a viewport. The Environment button and
-  the Environment tab draw a list in a square (`EnvironmentCard`), what the
-  panel is, a card of short rows, so the tower stays the computer (maintainer
-  decisions, 2026-12-10 and 2026-12-20). The toolbox drawn there first held a
-  handle, a latch and a belt in twelve pixels and read as a smudge beside the
-  two panel toggles. A local server that is listening draws the live mark
-  (`Radio`), not the tower.
+- Content read from outside Octant: the globe (`OutsideContent`), on the
+  composer's mark, the Environment row and the Review badge. The web is the
+  same globe (`Globe`): a web page, content that came from one, and a Canvas's
+  access to the network. It is never a remote computer, a public link or a
+  language. The Browser, a tool, is a window (`AppWindow`).
+- Issues: a dot in a ring (`Issue`). In the rail GitHub's and Linear's stand
+  beside each other, so Linear's ring has rows beside it (`LinearIssue`).
+- The screen (`Monitor`) for the computer a thread runs on and for a desktop;
+  several devices (`Devices`) for another paired computer and for remote
+  access; a tablet or phone glyph is a kind of device or a viewport. A local
+  server that is listening draws the live mark (`Radio`), not the screen.
+- The Environment button and the Environment tab: the letter i in a ring
+  (`Info`), what the panel is, facts about the thread.
+- Navigator: a north star (`BotSparkle`), wherever Navigator is named. An agent
+  is a head (`Bot`); a coordinator and its workers are joined points
+  (`Network`).
 - Maximize and restore the side panel: the diagonal arrows pointing out and in
   (`Maximize2`, `Minimize2`), apart from the full-screen corners (`Maximize`).
-- Review and changes to review: a plus-and-minus diff (`ReviewDiff`), not a Git
-  glyph.
-- A worktree the host made for a thread: a linked folder (`Worktree`), not a
-  Git glyph. A branch, and a folder that is a Git repository, draw the branch
+- Review and changes to review: a plus and a minus on a page (`ReviewDiff`),
+- A person taking a page, a device or a thread from an agent: a person with a
+  pointer (`TakeOver`). Moving a canvas by hand is the four-way arrow (`Move`).
+  not a Git glyph.
+- A worktree the host made for a thread: stacked copies (`Worktree`), not a Git
+  glyph. A branch, and a folder that is a Git repository, draw the branch
   (`GitBranch`).
 - A thread handed off to another computer or agent: the forward arrow
   (`Forward`), on the menu item and on Home alike.
 - One warning triangle (`TriangleAlert`) and one settings gear (`Settings`):
   whatever opens Settings draws the gear; tuning options draw sliders
   (`SlidersHorizontal`).
-- Edit: a pencil (`Pencil`). Rename: a text field with its cursor (`Rename`).
-  Compose and New thread: a pen on a square (`SquarePen`). The pen (`PenLine`)
-  is the tool that draws on a page or a block.
-- Plugins: a puzzle piece (`Puzzle`). Pull requests: `GitPullRequest`.
+- A request for permission: the shield (`Shield`); allowed and refused are the
+  shield with a tick and with a cross.
+- Edit, rename and draw: a pencil (`Pencil`). Compose and New thread: a pencil
+  on a square (`SquarePen`).
+- Skills and plugins: a box (`Box`). Pull requests: `GitPullRequest`.
 - Commits waiting to be pushed, and the row that opens Commit or push: the
-  upload arrow (`Upload`). The family has no commit glyph, and the branch
-  glyph already means a branch.
-- To-dos: a tick in a square (`SquareCheck`), apart from the tick in a circle
-  that says Finished or Settled.
-- File tree toggle: indented tree list (`ListTree`, Filled while the tree
-  shows), apart from the panel glyphs beside it.
+  upload arrow (`Upload`).
+- To-dos: ticked rows (`SquareCheck`), apart from the tick in a circle that
+  says Finished and that settles a thread (`CircleCheck`).
+- Saved drafts: a bookmark (`Bookmark`). Decisions: a signpost (`Signpost`).
+- A tree of files or Projects: branching rows (`ListTree`), apart from the
+  panel glyphs beside it.
 - A side panel tab's moves (Open to the side, Move to bottom panel) have no
   icon: they are the tab's context menu.
-- Goal: crosshair (`Target`), apart from the open issue's dot in a ring.
+- Goal: a target (`Target`), apart from the open issue's dot in a ring.
 - The spinner is one open arc (`LoaderCircle`) at 16, turned by CSS.
 
 Provider marks are bundled, licensed artwork from `ProviderGlyph`, never
@@ -1570,11 +1561,11 @@ by its empty run too. Test the row's controls in the packaged app.
 fill and no outer line. One 1px hairline (`--oct-hairline`) parts it from the list, or
 from the page while the list is hidden, from the roof of the Home glyph (y 52) to 8px above
 the window's bottom edge, level with the foot of its last face. Each button has a 36px face
-(`--oct-rail-face-h`) with an 8px radius, a 24px drawing in `--oct-muted`
+(`--oct-rail-face-h`) with an 8px radius, a 16px drawing in `--oct-muted`
 and 5px clearance on either side. The first face begins at y 44. A 4px gap
 puts the centres 40px apart. A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes the borderless
-`--oct-wash-selected`, strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
+`--oct-wash-selected`, and strong ink, on the same drawing, while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
 A control whose menu is open keeps the active face treatment. An unread/waiting indicator is a 6px accent dot (`--octant-accent`)
 tucked cleanly inside the face's top right (`top: 4px; right: 4px`) with no opaque ground cutout ring so hovered, selected, and translucent faces never show a mismatched halo, while the exact count stays in the hover tooltip and accessible name. The
 rail starts with Home. The foot is Navigator over a divider, then the person's
@@ -1582,7 +1573,7 @@ account face, a round 36px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
 decision, 2026-12-07); a Usage button above the face, a rail button with the
-24px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
+chart glyph that opens Settings › Usage and on hover or focus shows a
 card of every account with a reading; or neither. The ring is
 32px, a 2px arc flush with the circular face whose inner edge
 stands 2px clear of the avatar, so neither is scaled: the arc in the provider's
@@ -1840,8 +1831,8 @@ float follows [Translucency](#translucency).
   muted ink). Sizes `xs` 20, `sm` 24, `default` 28, `lg` 32, `icon-xs` 20,
   `icon-sm` 24, `icon` 28. `OctantIconButton` takes a required `label` and is
   the 28px ghost icon.
-- **Tokens.** `--oct-radius-sm`; 8px inline padding (4px beside a `data-icon`
-  glyph), 4px gap; label 14/500 (12px on `xs`, `sm`, `chip`); glyph 12 or 16
+- **Tokens.** `--oct-radius-sm`; 8px inline padding (6px beside a `data-icon`
+  glyph), `--oct-icon-gap` (4px on `xs`); label 14/500 (12px on `xs`, `sm`, `chip`); glyph 12 or 16
   by height.
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,

@@ -17,7 +17,7 @@ import {
 } from "@octant/theme/status-presentation";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackPlaceSentence } from "../code/stackPlace";
-import { Bot, Clock, Layers, Network, HostTower, Monitor, Terminal, Ticket } from "../ui/icons";
+import { Bot, Clock, Layers, Network, Monitor, Terminal, Issue, Devices } from "../ui/icons";
 import { issueForgeState } from "../ui/forgeState";
 import type { ThreadRowIssueKey } from "./threadRowPullRequests";
 import { CheckoutGlyph } from "./CheckoutGlyph";
@@ -716,7 +716,7 @@ export function SidebarThreadRowContent(props: {
           .filter((part) => part !== undefined)
           .join(" · ")}
       >
-        <Ticket aria-hidden="true" size={16} />
+        <Issue aria-hidden="true" size={16} />
         {props.issueKey === undefined ? (
           <span aria-hidden="true">{String(issueCount)}</span>
         ) : (
@@ -790,7 +790,7 @@ export function SidebarThreadRowContent(props: {
       )}
       {props.host === undefined ? null : (
         <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
-          <HostTower aria-hidden="true" size={16} />
+          <Monitor aria-hidden="true" size={16} />
           <span className="sidebar-navigation__thread-host-label">{props.host}</span>
         </span>
       )}
@@ -897,7 +897,7 @@ export function SidebarThreadRowContent(props: {
           );
         case "environment": {
           if (props.environment === undefined) return null;
-          const Computer = props.environment.kind === "local" ? Monitor : HostTower;
+          const Computer = props.environment.kind === "local" ? Monitor : Devices;
           const display = item.display;
           return (
             <span
@@ -986,7 +986,7 @@ export function SidebarThreadRowContent(props: {
               )}
               {!showsEnvironment && props.host !== undefined ? (
                 <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
-                  <HostTower aria-hidden="true" size={16} />
+                  <Monitor aria-hidden="true" size={16} />
                   <span className="sidebar-navigation__thread-host-label">{props.host}</span>
                 </span>
               ) : null}
@@ -1164,7 +1164,7 @@ export function SidebarThreadRowContent(props: {
               title={props.environment.label}
               {...nameFloor(props.environment.label)}
             >
-              <HostTower aria-hidden="true" size={16} />
+              <Monitor aria-hidden="true" size={16} />
               <span className="sidebar-navigation__thread-environment-label">
                 {props.environment.label}
               </span>

@@ -10,7 +10,7 @@ import {
   ChevronUp,
   Circle,
   CircleCheck,
-  CircleDot,
+  Issue,
   CirclePause,
   Clock,
   MessageSquarePlus,
@@ -777,7 +777,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 // Keep the previewed option's detail accessible without printing it twice.
                 const inSummary =
                   showSummary && nextChoice?.label === choice.label && choice.detail !== undefined;
-                const ChoiceMark = selectedChoice ? CircleDot : Circle;
+                const ChoiceMark = selectedChoice ? Issue : Circle;
                 return (
                   <OctantButton
                     aria-describedby={inSummary ? `${summaryId}-effect` : undefined}

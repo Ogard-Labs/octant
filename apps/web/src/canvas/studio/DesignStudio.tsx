@@ -35,7 +35,7 @@ import {
 } from "@octant/domain";
 import {
   ChevronDown,
-  Hand,
+  Move,
   Maximize2,
   MessageSquare,
   MousePointer2,
@@ -2020,7 +2020,7 @@ export function DesignStudio({
                   type="button"
                   variant={tool === "hand" ? "secondary" : "ghost"}
                 >
-                  <Hand aria-hidden="true" size={16} />
+                  <Move aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
               {readOnly ? null : (

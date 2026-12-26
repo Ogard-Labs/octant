@@ -1,4 +1,4 @@
-import { PanelLeftClose, PanelLeftOpen, Search, TriangleAlert } from "../ui/icons";
+import { PanelLeft, PanelLeftOpen, Search, TriangleAlert } from "../ui/icons";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { NewThreadButton } from "./NewThreadButton";
@@ -47,7 +47,7 @@ export function WindowControls(props: WindowControlsProps) {
     >
       <IconButton
         className="window-chrome__button"
-        icon={props.sidebarHidden ? PanelLeftOpen : PanelLeftClose}
+        icon={props.sidebarHidden ? PanelLeftOpen : PanelLeft}
         label={props.sidebarHidden ? "Show sidebar" : "Hide sidebar"}
         onClick={props.onToggleSidebar}
       />

@@ -1760,7 +1760,7 @@ function CoordinatorDraftHeading(props: { readonly coordinator: CoordinatorDraft
   }
   return (
     <>
-      <Network aria-hidden="true" className="welcome__mark" size={20} />
+      <Network aria-hidden="true" className="welcome__mark" size={24} />
       <h1 className="oct-title oct-title--hero welcome__question">New coordinator</h1>
       <p className="oct-row-detail welcome__status">
         One thread plans the work and hands it to workers.

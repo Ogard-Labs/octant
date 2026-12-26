@@ -5,7 +5,7 @@ import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-se
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { ComputerUseSettings, ComputerUseStatus } from "@octant/contracts/computer-use-plugin";
 import type { AgentRunCreationPosture, SettingsDeepLink } from "@octant/contracts";
-import { Brain, ChevronDown, Globe, Users } from "../ui/icons";
+import { ChevronDown, Globe, Users, NotebookPen } from "../ui/icons";
 import { FirstRunOption } from "./FirstRunOption";
 import { useEffect, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -185,7 +185,7 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
     },
     {
       title: "Person memory",
-      Icon: Brain,
+      Icon: NotebookPen,
       state:
         current?.memoryEnabled === true
           ? "On · Stored on this computer"

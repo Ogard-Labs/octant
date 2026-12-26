@@ -2,7 +2,7 @@ import type { BrowserAutomationClient } from "@octant/client-runtime/browser-aut
 import type { BrowserExtensionSummary } from "@octant/contracts/browser-extensions";
 import type { StoredBrowserProfile } from "@octant/contracts/browser-profiles";
 import { browserExtensionsEnabledIn } from "@octant/domain";
-import { Puzzle } from "../ui/icons";
+import { Box } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { octantButtonClassName } from "../ui/base/OctantButton";
@@ -160,7 +160,7 @@ export function BrowserExtensionsButton(props: BrowserExtensionsButtonProps) {
         selectionMode="action"
         trigger={
           <>
-            <Puzzle aria-hidden="true" size={16} />
+            <Box aria-hidden="true" size={16} />
             {props.agentDriving ? (
               <span className="browser-extensions-button__count">{extensions.length}</span>
             ) : null}

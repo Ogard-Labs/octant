@@ -7,7 +7,7 @@ import {
   OutsideContent,
   Plug,
   Terminal,
-  Ticket,
+  Issue,
   type IconComponent,
 } from "../ui/icons";
 
@@ -33,7 +33,7 @@ const SOURCE_ICONS: ReadonlyArray<readonly [IconComponent<16>, ReadonlyArray<str
   ],
   [Terminal, ["bash", "octant_terminal", "diagnostics"]],
   [
-    Ticket,
+    Issue,
     [
       "github-issue",
       "github-issues",

@@ -2,7 +2,7 @@ import type { SettingsDeepLink, SidebarUsagePresentation } from "@octant/contrac
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
   Archive,
-  Puzzle,
+  Box,
   Bot,
   CalendarClock,
   SquareCheck,
@@ -128,7 +128,7 @@ export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> =
   automations: CalendarClock,
   "artifact-library": Layers,
   "image-library": Images,
-  plugins: Puzzle,
+  plugins: Box,
 };
 
 /**
@@ -276,7 +276,7 @@ function RailUsageButton(props: {
       variant="rail"
     >
       <span aria-hidden="true" className="sidebar-rail__face">
-        <ChartNoAxesColumn size={24} weight="regular" />
+        <ChartNoAxesColumn size={16} />
       </span>
     </OctantButton>
   );

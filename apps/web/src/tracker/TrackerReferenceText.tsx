@@ -6,7 +6,7 @@ import {
   usePullRequestThreadScope,
 } from "../code/PullRequestReferenceCatalog";
 import { pullRequestStateMark } from "../code/pullRequestState";
-import { Ticket } from "../ui/icons";
+import { Issue } from "../ui/icons";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
 import { useTrackerReferenceResolutions } from "./TrackerReferenceContext";
@@ -82,7 +82,7 @@ export function TrackerReferenceChip(props: {
   const { Icon, label: stateLabel } =
     resolution.kind === "pull-request"
       ? pullRequestStateMark(resolution.state)
-      : { Icon: Ticket, label: resolution.state === "closed" ? "Closed" : "Open" };
+      : { Icon: Issue, label: resolution.state === "closed" ? "Closed" : "Open" };
   const forgeState = resolution.issueState ?? resolution.state;
   const label = (
     <span className="tracker-reference-chip__tooltip">

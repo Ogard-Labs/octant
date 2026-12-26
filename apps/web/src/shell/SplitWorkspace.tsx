@@ -31,13 +31,11 @@ import {
   Bot,
   ClipboardCheck,
   Eye,
-  Files,
+  Folder,
   FileText,
   FlaskConical,
-  Folder,
   GitBranch,
   GitPullRequest,
-  Globe,
   GripVertical,
   House,
   Image,
@@ -49,6 +47,7 @@ import {
   SquarePen,
   Terminal,
   X,
+  AppWindow,
 } from "../ui/icons";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { OctantIconButton } from "../ui/base/OctantButton";
@@ -542,8 +541,8 @@ const contentTabKinds = {
   "code-pr": { name: "pull request", icon: GitPullRequest },
   "code-local-review": { name: "review", icon: ClipboardCheck },
   "apple-workbench": { name: "device", icon: Smartphone },
-  browser: { name: "browser", icon: Globe },
-  files: { name: "files", icon: Files },
+  browser: { name: "browser", icon: AppWindow },
+  files: { name: "files", icon: Folder },
   "side-chat": { name: "side chat", icon: MessagesSquare },
   preview: { name: "preview", icon: Eye },
   canvas: { name: "Canvas", icon: PanelsTopLeft },
