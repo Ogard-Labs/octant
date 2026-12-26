@@ -27,6 +27,9 @@ const command = {
 };
 const query = { forge: "github", owner: "acme", name: "app", number: 7 };
 
+/** What a paired device's revocation aborts. */
+let authority = new AbortController();
+
 function post(path: string, body: unknown, principal?: object, init: RequestInit = {}) {
   const request = new Request(`http://127.0.0.1${path}`, {
     method: "POST",
@@ -35,7 +38,11 @@ function post(path: string, body: unknown, principal?: object, init: RequestInit
     ...init,
   });
   if (principal !== undefined) {
-    bindPrincipalRouteContext(request, { principal: principal as any, scopeId: "scope" as any });
+    bindPrincipalRouteContext(request, {
+      principal: principal as any,
+      scopeId: "scope" as any,
+      authorityEnded: authority.signal,
+    });
   }
   return handler(request);
 }
@@ -55,7 +62,24 @@ const device = {
 };
 
 describe("issue action routes", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authority = new AbortController();
+  });
+
+  it("tells the service when a phone may no longer answer, and not when its request ended", async () => {
+    const left = new AbortController();
+    await post("/api/issues/actions", command, device, { signal: left.signal });
+    const [, , stillAllowed] = service.act.mock.lastCall as unknown as [
+      unknown,
+      unknown,
+      () => boolean,
+    ];
+    left.abort();
+    expect(stillAllowed()).toBe(true);
+    authority.abort();
+    expect(stillAllowed()).toBe(false);
+  });
 
   it("answers a local window and a Full device its person paired, each journaled as itself", async () => {
     for (const [principal, actor] of [
@@ -63,7 +87,11 @@ describe("issue action routes", () => {
       [device, { kind: "remote-device", deviceId }],
     ] as const) {
       expect((await post("/api/issues/actions", command, principal))?.status).toBe(200);
-      expect(service.act).toHaveBeenLastCalledWith(command, expect.objectContaining(actor));
+      expect(service.act).toHaveBeenLastCalledWith(
+        command,
+        expect.objectContaining(actor),
+        expect.any(Function),
+      );
       expect((await post("/api/issues/action-context", query, principal))?.status).toBe(200);
     }
     expect(service.readContext).toHaveBeenCalledTimes(2);

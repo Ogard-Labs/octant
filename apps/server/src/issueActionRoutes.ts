@@ -50,17 +50,18 @@ export function createIssueActionRouteHandler(dependencies: {
     } catch {
       return failure("invalid", 400, origin);
     }
-    let principal;
+    let context;
     try {
-      ({ principal } = resolvePrincipalRouteContext({
+      context = resolvePrincipalRouteContext({
         request,
         body,
         store: dependencies.windowAuthorityStore,
         now: now(),
-      }));
+      });
     } catch {
       return failure("unauthorized", 401, origin);
     }
+    const { authorityEnded, principal } = context;
     if (
       (principal.kind !== "local-window" && principal.kind !== "remote-device") ||
       !principalActsAsHostPerson(principal) ||
@@ -79,7 +80,13 @@ export function createIssueActionRouteHandler(dependencies: {
       return command === undefined
         ? failure("invalid", 400, origin)
         : response(
-            await dependencies.service.act(command, eventActorForPrincipal(principal)),
+            await dependencies.service.act(
+              command,
+              eventActorForPrincipal(principal),
+              // The host's own window has no pairing to lose, and closing it
+              // does not take back what the person sent.
+              () => principal.kind === "local-window" || authorityEnded?.aborted === false,
+            ),
             200,
             origin,
           );

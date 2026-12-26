@@ -23,6 +23,7 @@ afterEach(() => {
 });
 
 const deviceId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const allowed = () => true;
 const phone = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
 const comment = decodeIssueActionCommand({
   kind: "comment",
@@ -77,7 +78,7 @@ function setup(
 describe("IssueActionService", () => {
   it("journals the attempt as the device that made it, without the person's words", async () => {
     const { service, events, forgetGithubIssues } = setup();
-    expect(await service.act(comment, phone)).toEqual({ status: "done" });
+    expect(await service.act(comment, phone, allowed)).toEqual({ status: "done" });
     expect(events()).toMatchObject([
       {
         eventName: "issue.action-started@1",
@@ -96,19 +97,19 @@ describe("IssueActionService", () => {
 
   it("answers a retry with the first attempt's outcome, also after a restart", async () => {
     const first = setup();
-    await first.service.act(comment, phone);
-    expect(await first.service.act(comment, phone)).toEqual({ status: "done" });
+    await first.service.act(comment, phone, allowed);
+    expect(await first.service.act(comment, phone, allowed)).toEqual({ status: "done" });
     expect(first.github.act).toHaveBeenCalledOnce();
     const restarted = setup(undefined, { journal: first.journal });
-    expect(await restarted.service.act(comment, phone)).toEqual({ status: "done" });
+    expect(await restarted.service.act(comment, phone, allowed)).toEqual({ status: "done" });
     expect(restarted.github.act).not.toHaveBeenCalled();
   });
 
   it("makes a retry wait for an attempt that is still running", async () => {
     let settle: (outcome: IssueActionOutcome) => void = () => undefined;
     const { service, github } = setup(() => new Promise((resolve) => (settle = resolve)));
-    const first = service.act(comment, phone);
-    const second = service.act(comment, phone);
+    const first = service.act(comment, phone, allowed);
+    const second = service.act(comment, phone, allowed);
     await vi.waitFor(() => expect(github.act).toHaveBeenCalledOnce());
     settle({ status: "done" });
     expect(await Promise.all([first, second])).toEqual([{ status: "done" }, { status: "done" }]);
@@ -117,17 +118,19 @@ describe("IssueActionService", () => {
 
   it("never sends again when the host stopped before the first attempt settled", async () => {
     const stopped = setup(() => new Promise(() => undefined));
-    void stopped.service.act(comment, phone);
+    void stopped.service.act(comment, phone, allowed);
     await vi.waitFor(() => expect(stopped.events()).toHaveLength(1));
     const restarted = setup(undefined, { journal: stopped.journal });
-    expect(await restarted.service.act(comment, phone)).toEqual({ status: "unconfirmed" });
+    expect(await restarted.service.act(comment, phone, allowed)).toEqual({ status: "unconfirmed" });
     expect(restarted.github.act).not.toHaveBeenCalled();
   });
 
   it("refuses a request id used for something else", async () => {
     const { service, github } = setup();
-    await service.act(comment, phone);
-    expect(await service.act({ ...comment, body: "Another" } as typeof comment, phone)).toEqual({
+    await service.act(comment, phone, allowed);
+    expect(
+      await service.act({ ...comment, body: "Another" } as typeof comment, phone, allowed),
+    ).toEqual({
       status: "refused",
       reason: "request-reused",
     });
@@ -138,14 +141,14 @@ describe("IssueActionService", () => {
     const { service, events, forgetGithubIssues } = setup(async () => {
       throw new Error("secret path /Users/x");
     });
-    expect(await service.act(comment, phone)).toEqual({ status: "unconfirmed" });
+    expect(await service.act(comment, phone, allowed)).toEqual({ status: "unconfirmed" });
     expect(events()[1]?.payload).toEqual({ outcome: { status: "unconfirmed" } });
     expect(forgetGithubIssues).toHaveBeenCalledOnce();
   });
 
   it("says GitHub is not connected without calling it, and still answers Linear", async () => {
     const { service, github, linear, forgetGithubIssues } = setup(undefined, { connected: false });
-    expect(await service.act(comment, phone)).toEqual({
+    expect(await service.act(comment, phone, allowed)).toEqual({
       status: "refused",
       reason: "not-connected",
     });
@@ -164,7 +167,7 @@ describe("IssueActionService", () => {
       forge: "linear",
       issueId: "issue-1",
     });
-    expect(await service.act(assign, phone)).toEqual({ status: "done" });
+    expect(await service.act(assign, phone, allowed)).toEqual({ status: "done" });
     expect(linear.act).toHaveBeenCalledOnce();
   });
 });

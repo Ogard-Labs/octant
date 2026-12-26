@@ -6,6 +6,7 @@ import { GhPersonIssuePort } from "./ghPersonIssuePort";
 const requestId = "11111111-1111-4111-8111-111111111111";
 const target = { forge: "github", owner: "acme", name: "app", number: 7 } as const;
 const signal = new AbortController().signal;
+const attempt = { signal, stillAllowed: () => true };
 
 interface Call {
   readonly method: string;
@@ -87,7 +88,7 @@ const comment = {
 describe("GhPersonIssuePort", () => {
   it("posts a comment on standard input, never in the process list", async () => {
     const { port, writes, calls } = fakeGh({ "POST repos/acme/app/issues/7/comments": ok({}) });
-    expect(await port.act(comment, signal)).toEqual({ status: "done" });
+    expect(await port.act(comment, attempt)).toEqual({ status: "done" });
     expect(writes()).toHaveLength(1);
     expect(writes()[0]?.body).toEqual({ body: comment.body });
     for (const call of calls) {
@@ -101,13 +102,13 @@ describe("GhPersonIssuePort", () => {
       "GET repos/acme/app": repository(visitor),
       "POST repos/acme/app/issues/7/comments": ok({}),
     };
-    expect(await fakeGh(answers).port.act(comment, signal)).toEqual({ status: "done" });
+    expect(await fakeGh(answers).port.act(comment, attempt)).toEqual({ status: "done" });
     for (const command of [
       { kind: "labels", requestId, ...target, add: ["Bug"], remove: [] },
       { kind: "assignees", requestId, ...target, add: ["ada"], remove: [] },
     ] as const) {
       const { port, writes } = fakeGh(answers);
-      expect(await port.act(command, signal)).toEqual({
+      expect(await port.act(command, attempt)).toEqual({
         status: "refused",
         reason: "missing-permission",
       });
@@ -156,7 +157,7 @@ describe("GhPersonIssuePort", () => {
       [create, { "GET repos/acme/app": repository({ has_issues: false }) }, "issues-disabled"],
     ] as ReadonlyArray<[GithubIssueActionCommand, Record<string, Answer>, string]>) {
       const { port, writes } = fakeGh(answers);
-      expect(await port.act(command, signal)).toEqual({ status: "refused", reason });
+      expect(await port.act(command, attempt)).toEqual({ status: "refused", reason });
       expect(writes()).toEqual([]);
     }
   });
@@ -169,7 +170,7 @@ describe("GhPersonIssuePort", () => {
       const { port, writes } = fakeGh({
         "PATCH repos/acme/app/issues/7": ok({ state: "closed" }),
       });
-      expect(await port.act({ kind: "close", requestId, ...target, reason }, signal)).toEqual({
+      expect(await port.act({ kind: "close", requestId, ...target, reason }, attempt)).toEqual({
         status: "done",
       });
       expect(writes()[0]?.body).toEqual({ state: "closed", state_reason: stateReason });
@@ -178,7 +179,7 @@ describe("GhPersonIssuePort", () => {
       "GET repos/acme/app/issues/7": issue({ state: "closed" }),
       "PATCH repos/acme/app/issues/7": ok({ state: "open" }),
     });
-    expect(await port.act({ kind: "reopen", requestId, ...target }, signal)).toEqual({
+    expect(await port.act({ kind: "reopen", requestId, ...target }, attempt)).toEqual({
       status: "done",
     });
   });
@@ -186,7 +187,7 @@ describe("GhPersonIssuePort", () => {
   it("does not believe a close GitHub answered without making", async () => {
     const { port } = fakeGh({ "PATCH repos/acme/app/issues/7": ok({ state: "open" }) });
     expect(
-      await port.act({ kind: "close", requestId, ...target, reason: "completed" }, signal),
+      await port.act({ kind: "close", requestId, ...target, reason: "completed" }, attempt),
     ).toEqual({ status: "refused", reason: "missing-permission" });
   });
 
@@ -200,7 +201,7 @@ describe("GhPersonIssuePort", () => {
     } as const;
     const path = "GET repos/acme/app/labels/needs%3A%20triage%2Fsoon";
     const missing = fakeGh({ [path]: http(404) });
-    expect(await missing.port.act(command, signal)).toEqual({
+    expect(await missing.port.act(command, attempt)).toEqual({
       status: "refused",
       reason: "label-not-found",
     });
@@ -212,7 +213,7 @@ describe("GhPersonIssuePort", () => {
       // Somebody else removed it a moment earlier.
       "DELETE repos/acme/app/issues/7/labels/Bug": http(404, "Label does not exist"),
     });
-    expect(await found.port.act(command, signal)).toEqual({ status: "done" });
+    expect(await found.port.act(command, attempt)).toEqual({ status: "done" });
     expect(found.writes().map((call) => call.body)).toEqual([
       { labels: ["needs: triage/soon"] },
       undefined,
@@ -228,7 +229,7 @@ describe("GhPersonIssuePort", () => {
       remove: ["ada"],
     } as const;
     const stranger = fakeGh({ "GET repos/acme/app/assignees/grace": http(404) });
-    expect(await stranger.port.act(command, signal)).toEqual({
+    expect(await stranger.port.act(command, attempt)).toEqual({
       status: "refused",
       reason: "assignee-not-found",
     });
@@ -238,7 +239,7 @@ describe("GhPersonIssuePort", () => {
       "POST repos/acme/app/issues/7/assignees": ok({ assignees: [{ login: "Grace" }] }),
       "DELETE repos/acme/app/issues/7/assignees": ok({}),
     });
-    expect(await port.act(command, signal)).toEqual({ status: "done" });
+    expect(await port.act(command, attempt)).toEqual({ status: "done" });
     expect(writes().map((call) => call.body)).toEqual([
       { assignees: ["grace"] },
       { assignees: ["ada"] },
@@ -256,7 +257,7 @@ describe("GhPersonIssuePort", () => {
       title: "Crash on open",
       body: "Steps",
     } as const;
-    expect(await port.act(command, signal)).toEqual({
+    expect(await port.act(command, attempt)).toEqual({
       status: "done",
       created: { forge: "github", number: 12 },
     });
@@ -284,11 +285,11 @@ describe("GhPersonIssuePort", () => {
       ],
     ] as ReadonlyArray<[Answer, unknown]>) {
       const { port } = fakeGh({ "POST repos/acme/app/issues/7/comments": answer });
-      expect(await port.act(comment, signal)).toEqual(outcome);
+      expect(await port.act(comment, attempt)).toEqual(outcome);
     }
     // Nothing was sent when the reads before it failed.
     const { port, writes } = fakeGh({ "GET repos/acme/app/issues/7": new Error("killed") });
-    expect(await port.act(comment, signal)).toEqual({
+    expect(await port.act(comment, attempt)).toEqual({
       status: "unavailable",
       reason: "unavailable",
     });
@@ -304,9 +305,46 @@ describe("GhPersonIssuePort", () => {
     expect(
       await port.act(
         { kind: "labels", requestId, ...target, add: ["ui"], remove: ["Bug"] },
-        signal,
+        attempt,
       ),
     ).toEqual({ status: "unconfirmed" });
+  });
+
+  it("sends nothing more once the phone that asked lost its access", async () => {
+    // Revoked while the issue was read: nothing goes out.
+    let allowed = true;
+    const early = fakeGh({});
+    const reading = early.port.act(comment, { signal, stillAllowed: () => allowed });
+    allowed = false;
+    expect(await reading).toEqual({ status: "refused", reason: "not-authorized" });
+    expect(early.writes()).toEqual([]);
+    // Revoked between two writes: the first stays, the second is never sent.
+    const between = fakeGh({
+      "GET repos/acme/app/labels/ui": ok({ name: "ui" }),
+      "POST repos/acme/app/issues/7/labels": ok([]),
+    });
+    expect(
+      await between.port.act(
+        { kind: "labels", requestId, ...target, add: ["ui"], remove: ["Bug"] },
+        { signal, stillAllowed: () => between.writes().length === 0 },
+      ),
+    ).toEqual({ status: "unconfirmed" });
+    expect(between.writes()).toHaveLength(1);
+  });
+
+  it("refuses a label whose name is a step in a path", async () => {
+    for (const [add, remove] of [
+      [["."], []],
+      [[], [".."]],
+    ] as const) {
+      const { port, writes } = fakeGh({
+        "GET repos/acme/app/issues/7": issue({ labels: [{ name: ".." }] }),
+      });
+      expect(
+        await port.act({ kind: "labels", requestId, ...target, add, remove }, attempt),
+      ).toEqual({ status: "refused", reason: "label-not-found" });
+      expect(writes()).toEqual([]);
+    }
   });
 
   it("reads what the signed-in account may do, and its choices only where it may use them", async () => {

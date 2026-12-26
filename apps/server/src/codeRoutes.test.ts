@@ -1216,6 +1216,7 @@ describe("Code routes", () => {
       { kind: "create-git-branch", ...git },
       { kind: "switch-git-branch", ...git, dirty: "refuse" },
     ];
+    const authority = new AbortController();
     const askedAs = async (
       command: Record<string, unknown>,
       device?: Pick<
@@ -1241,6 +1242,7 @@ describe("Code routes", () => {
             ...device,
           }),
           scopeId: remoteDeviceId as never,
+          authorityEnded: authority.signal,
         });
       executeOperation.mockClear();
       expect((await route(sent))?.status).toBe(200);
@@ -1263,6 +1265,25 @@ describe("Code routes", () => {
       ])
         expect(await askedAs(command, device)).toMatchObject({ initiator: "agent" });
     }
+
+    // Queued work a dropped connection does not stop, and a revoked phone's
+    // access does. The host's own window has none to lose.
+    const staging = {
+      kind: "stage-git",
+      operationId: git.operationId,
+      gitOperationId: git.gitOperationId,
+      threadId,
+      checkoutId,
+      paths: ["file.txt"],
+      expectedStateToken: git.expectedStateToken,
+    };
+    expect(await askedAs(staging)).not.toHaveProperty("admissionCurrent");
+    const asked = (await askedAs(staging, { admittedBy: "host-person" })) as {
+      readonly admissionCurrent: () => boolean;
+    };
+    expect(asked.admissionCurrent()).toBe(true);
+    authority.abort();
+    expect(asked.admissionCurrent()).toBe(false);
   });
 
   it("takes the model a thread's agents run on only from the person, at a change and at a start", async () => {

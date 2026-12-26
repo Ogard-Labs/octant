@@ -28,6 +28,7 @@ export interface AuthenticatedProductDispatchHandoff {
   /** What the person called an outside agent; only its grant's session names one. */
   readonly agentName?: string;
   readonly abortSignal?: AbortSignal;
+  readonly authorityEnded?: AbortSignal;
   readonly sessionNow?: () => number;
   readonly freshness?: "current" | "rotation-due";
   readonly requestFacts?: unknown;
@@ -80,6 +81,7 @@ export function createAuthenticatedProductDispatch(
       principal: handoff.principal,
       ...(handoff.agentName === undefined ? {} : { agentName: handoff.agentName }),
       ...(handoff.abortSignal === undefined ? {} : { abortSignal: handoff.abortSignal }),
+      ...(handoff.authorityEnded === undefined ? {} : { authorityEnded: handoff.authorityEnded }),
       ...(handoff.sessionNow === undefined ? {} : { sessionNow: handoff.sessionNow }),
     });
     bindPrincipalRouteContext(handoff.request, context);

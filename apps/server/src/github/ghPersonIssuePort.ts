@@ -15,6 +15,7 @@ import {
   type GhCommandPort,
   type GhCommandResult,
 } from "../code/ghPullRequestPort";
+import type { PersonIssueAttempt } from "../issueActions/issueActionService";
 
 type Refused = { readonly status: "refused"; readonly reason: IssueActionRefusal };
 type NotDone = Exclude<IssueActionOutcome, { readonly status: "done" }>;
@@ -107,23 +108,26 @@ export class GhPersonIssuePort {
     };
   }
 
-  async act(command: GithubIssueActionCommand, signal: AbortSignal): Promise<IssueActionOutcome> {
-    const repository = await this.#repository(command, signal);
+  async act(
+    command: GithubIssueActionCommand,
+    attempt: PersonIssueAttempt,
+  ): Promise<IssueActionOutcome> {
+    const repository = await this.#repository(command, attempt.signal);
     if (repository.status !== "read") return repository;
     const { fullName } = repository.value;
     if (repository.value.archived) return refused("archived");
     if (command.kind === "create") {
       return repository.value.issuesEnabled
-        ? this.#create(fullName, command, signal)
+        ? this.#create(fullName, command, attempt)
         : refused("issues-disabled");
     }
-    const issue = await this.#issue(repository.value, command.number, signal);
+    const issue = await this.#issue(repository.value, command.number, attempt.signal);
     if (issue.status !== "read") return issue;
     const path = `repos/${fullName}/issues/${command.number}`;
     switch (command.kind) {
       case "comment": {
         if (issue.value.locked && !repository.value.canPush) return refused("locked");
-        const sent = await this.#send("POST", `${path}/comments`, { body: command.body }, signal);
+        const sent = await this.#send("POST", `${path}/comments`, { body: command.body }, attempt);
         return sent.status === "sent" ? DONE : sent;
       }
       case "close":
@@ -134,20 +138,20 @@ export class GhPersonIssuePort {
                 state: "closed",
                 state_reason: command.reason === "completed" ? "completed" : "not_planned",
               },
-              signal,
+              attempt,
             )
           : refused("not-open");
       case "reopen":
         return issue.value.open
           ? refused("not-closed")
-          : this.#setState(path, { state: "open" }, signal);
+          : this.#setState(path, { state: "open" }, attempt);
       case "labels":
         return repository.value.canTriage
-          ? this.#changeLabels(fullName, path, issue.value, command, signal)
+          ? this.#changeLabels(fullName, path, issue.value, command, attempt)
           : refused("missing-permission");
       case "assignees":
         return repository.value.canTriage
-          ? this.#changeAssignees(fullName, path, issue.value, command, signal)
+          ? this.#changeAssignees(fullName, path, issue.value, command, attempt)
           : refused("missing-permission");
     }
   }
@@ -155,13 +159,13 @@ export class GhPersonIssuePort {
   async #create(
     fullName: string,
     command: { readonly title: string; readonly body?: string | undefined },
-    signal: AbortSignal,
+    attempt: PersonIssueAttempt,
   ): Promise<IssueActionOutcome> {
     const sent = await this.#send(
       "POST",
       `repos/${fullName}/issues`,
       { title: command.title, ...(command.body === undefined ? {} : { body: command.body }) },
-      signal,
+      attempt,
     );
     if (sent.status !== "sent") return sent;
     const number = isRecord(sent.body) ? sent.body.number : undefined;
@@ -173,9 +177,9 @@ export class GhPersonIssuePort {
   async #setState(
     path: string,
     change: { readonly state: "open" | "closed"; readonly state_reason?: string },
-    signal: AbortSignal,
+    attempt: PersonIssueAttempt,
   ): Promise<IssueActionOutcome> {
-    const sent = await this.#send("PATCH", path, change, signal);
+    const sent = await this.#send("PATCH", path, change, attempt);
     if (sent.status !== "sent") return sent;
     // GitHub drops a field the account may not set and still answers 200.
     return isRecord(sent.body) && sent.body.state === change.state
@@ -188,27 +192,31 @@ export class GhPersonIssuePort {
     path: string,
     issue: IssueFacts,
     change: { readonly add: ReadonlyArray<string>; readonly remove: ReadonlyArray<string> },
-    signal: AbortSignal,
+    attempt: PersonIssueAttempt,
   ): Promise<IssueActionOutcome> {
     const add = change.add.filter((label) => !includesName(issue.labels, label));
     const remove = issue.labels.filter((label) => includesName(change.remove, label));
+    // In a path these two name another address, not a label.
+    if ([...add, ...remove].some((label) => label === "." || label === "..")) {
+      return refused("label-not-found");
+    }
     // GitHub makes up a label it does not know, so each one is looked up first.
     const unknown = await this.#firstMissing(
       add.map((label) => `repos/${fullName}/labels/${encodeURIComponent(label)}`),
       "label-not-found",
-      signal,
+      attempt.signal,
     );
     if (unknown !== undefined) return unknown;
     const steps = [
       ...(add.length === 0
         ? []
-        : [() => this.#send("POST", `${path}/labels`, { labels: add }, signal)]),
+        : [() => this.#send("POST", `${path}/labels`, { labels: add }, attempt)]),
       ...remove.map((label) => async () => {
         const sent = await this.#send(
           "DELETE",
           `${path}/labels/${encodeURIComponent(label)}`,
           undefined,
-          signal,
+          attempt,
         );
         // Somebody else took it off first: the issue is as the person asked.
         return sent.status === "gone" ? ({ status: "sent", body: undefined } as const) : sent;
@@ -222,7 +230,7 @@ export class GhPersonIssuePort {
     path: string,
     issue: IssueFacts,
     change: { readonly add: ReadonlyArray<string>; readonly remove: ReadonlyArray<string> },
-    signal: AbortSignal,
+    attempt: PersonIssueAttempt,
   ): Promise<IssueActionOutcome> {
     const add = change.add.filter((login) => !includesName(issue.assignees, login));
     const remove = issue.assignees.filter((login) => includesName(change.remove, login));
@@ -230,7 +238,7 @@ export class GhPersonIssuePort {
     const unknown = await this.#firstMissing(
       add.map((login) => `repos/${fullName}/assignees/${login}`),
       "assignee-not-found",
-      signal,
+      attempt.signal,
     );
     if (unknown !== undefined) return unknown;
     const steps = [
@@ -242,7 +250,7 @@ export class GhPersonIssuePort {
                 "POST",
                 `${path}/assignees`,
                 { assignees: add },
-                signal,
+                attempt,
               );
               if (sent.status !== "sent") return sent;
               const now = isRecord(sent.body) ? namesOf(sent.body.assignees, "login", isLogin) : [];
@@ -251,7 +259,7 @@ export class GhPersonIssuePort {
           ]),
       ...(remove.length === 0
         ? []
-        : [() => this.#send("DELETE", `${path}/assignees`, { assignees: remove }, signal)]),
+        : [() => this.#send("DELETE", `${path}/assignees`, { assignees: remove }, attempt)]),
     ];
     return this.#steps(steps);
   }
@@ -387,16 +395,22 @@ export class GhPersonIssuePort {
     method: "POST" | "PATCH",
     path: string,
     body: unknown,
-    signal: AbortSignal,
+    attempt: PersonIssueAttempt,
   ): Promise<Exclude<SendResult, { readonly status: "gone" }>>;
-  #send(method: "DELETE", path: string, body: unknown, signal: AbortSignal): Promise<SendResult>;
+  #send(
+    method: "DELETE",
+    path: string,
+    body: unknown,
+    attempt: PersonIssueAttempt,
+  ): Promise<SendResult>;
   async #send(
     method: "POST" | "PATCH" | "DELETE",
     path: string,
     body: unknown,
-    signal: AbortSignal,
+    attempt: PersonIssueAttempt,
   ): Promise<SendResult> {
-    const result = await this.#run(method, path, body, signal);
+    if (!attempt.stillAllowed()) return refused("not-authorized");
+    const result = await this.#run(method, path, body, attempt.signal);
     if (result === undefined) return UNCONFIRMED;
     if (result.exitCode === 0) return { status: "sent", body: parse(result.stdout) };
     switch (httpFailure(result)) {

@@ -901,6 +901,18 @@ const PERSONS_OWN_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new Se
   "push-git",
 ]);
 
+/**
+ * Git work that goes on when the phone's connection drops, and that a device
+ * revoked while it waited in the checkout's queue may no longer have done.
+ */
+const OUTLASTING_GIT_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new Set([
+  "stage-git",
+  "unstage-git",
+  "discard-git-changes",
+  "commit-git",
+  "push-git",
+]);
+
 export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
   const now = dependencies.now ?? Date.now;
   const heldStreams = new HeldStreamReaders();
@@ -1726,6 +1738,11 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                 "reverse-git-hunks",
               ].includes(operation.kind)
                 ? { admissionCurrent: () => liveAdmissionCurrent() && admissionCurrent() }
+                : {}),
+              // These go on when the connection drops or the window closes,
+              // and stop only once the device that asked may no longer ask.
+              ...(callerKind === "remote-device" && OUTLASTING_GIT_OPERATIONS.has(operation.kind)
+                ? { admissionCurrent: () => principalContext.authorityEnded?.aborted === false }
                 : {}),
             }),
           );

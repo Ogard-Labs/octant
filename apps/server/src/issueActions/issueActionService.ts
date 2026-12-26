@@ -27,14 +27,30 @@ const ATTEMPT_TIMEOUT_MS = 90_000;
 type GithubQuery = Extract<IssueActionContextQuery, { readonly forge: "github" }>;
 type LinearQuery = Extract<IssueActionContextQuery, { readonly forge: "linear" }>;
 
+/** One attempt at an answer, which outlives the request that asked for it. */
+export interface PersonIssueAttempt {
+  readonly signal: AbortSignal;
+  /**
+   * Whether whoever asked may still answer. A port asks before each write: the
+   * reads ahead of one can take a minute, and a device can be revoked meanwhile.
+   */
+  readonly stillAllowed: () => boolean;
+}
+
 export interface PersonIssuePorts {
   readonly github: {
     readContext(query: GithubQuery, signal: AbortSignal): Promise<IssueActionContext>;
-    act(command: GithubIssueActionCommand, signal: AbortSignal): Promise<IssueActionOutcome>;
+    act(
+      command: GithubIssueActionCommand,
+      attempt: PersonIssueAttempt,
+    ): Promise<IssueActionOutcome>;
   };
   readonly linear: {
     readContext(query: LinearQuery, signal: AbortSignal): Promise<IssueActionContext>;
-    act(command: LinearIssueActionCommand, signal: AbortSignal): Promise<IssueActionOutcome>;
+    act(
+      command: LinearIssueActionCommand,
+      attempt: PersonIssueAttempt,
+    ): Promise<IssueActionOutcome>;
   };
 }
 
@@ -91,7 +107,11 @@ export class IssueActionService {
       : { status: "refused", reason: "not-connected" };
   }
 
-  async act(command: IssueActionCommand, actor: EventActor): Promise<IssueActionOutcome> {
+  async act(
+    command: IssueActionCommand,
+    actor: EventActor,
+    stillAllowed: () => boolean,
+  ): Promise<IssueActionOutcome> {
     const digest = createHash("sha256").update(JSON.stringify(command)).digest("hex");
     const running = this.#running.get(command.requestId);
     if (running !== undefined) {
@@ -110,7 +130,7 @@ export class IssueActionService {
       if (!(error instanceof ConcurrencyConflict)) throw error;
       return this.#earlier(command.requestId, digest) ?? { status: "unconfirmed" };
     }
-    const outcome = this.#attempt(command, actor);
+    const outcome = this.#attempt(command, actor, stillAllowed);
     this.#running.set(command.requestId, { digest, outcome });
     try {
       return await outcome;
@@ -119,10 +139,17 @@ export class IssueActionService {
     }
   }
 
-  async #attempt(command: IssueActionCommand, actor: EventActor): Promise<IssueActionOutcome> {
+  async #attempt(
+    command: IssueActionCommand,
+    actor: EventActor,
+    stillAllowed: () => boolean,
+  ): Promise<IssueActionOutcome> {
     let outcome: IssueActionOutcome;
     try {
-      outcome = await this.#send(command, AbortSignal.timeout(ATTEMPT_TIMEOUT_MS));
+      outcome = await this.#send(command, {
+        signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+        stillAllowed,
+      });
     } catch {
       // The text of an unexpected error is never journaled or shown.
       outcome = { status: "unconfirmed" };
@@ -140,10 +167,10 @@ export class IssueActionService {
     return outcome;
   }
 
-  #send(command: IssueActionCommand, signal: AbortSignal): Promise<IssueActionOutcome> {
-    if (command.forge === "linear") return this.#ports.linear.act(command, signal);
+  #send(command: IssueActionCommand, attempt: PersonIssueAttempt): Promise<IssueActionOutcome> {
+    if (command.forge === "linear") return this.#ports.linear.act(command, attempt);
     return this.#githubIsConnected()
-      ? this.#ports.github.act(command, signal)
+      ? this.#ports.github.act(command, attempt)
       : Promise.resolve({ status: "refused", reason: "not-connected" });
   }
 

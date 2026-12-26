@@ -1509,6 +1509,9 @@ on an open issue; the computer's own issue browsers stay read-only.
   the host's own person paired at Full gets past the route. A device below
   Full, a hub-introduced device and an agent grant are refused before anything
   decodes. Agents keep their own narrower rule under Linked issues below.
+  An answer goes on when the phone's connection drops. The host asks before
+  each thing it sends whether that device may still answer, so one revoked
+  while the issue was being read is refused `not-authorized` with nothing sent.
 - **Which account.** GitHub goes through the host's active github.com `gh`
   login, which its issue pages are read with, and needs the GitHub integration
   on. Linear goes through the connected account the issue was read with, and

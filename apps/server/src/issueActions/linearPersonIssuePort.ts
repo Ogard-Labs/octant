@@ -19,6 +19,7 @@ import {
 } from "@octant/contracts/linear-issues";
 import { LINEAR_ISSUE_NOT_FOUND } from "../plugins/linear/linearGraphql";
 import type { LinearOperationRunner } from "../trackerIssues/trackerIssuePorts";
+import type { PersonIssueAttempt } from "./issueActionService";
 
 const DONE = { status: "done" } as const;
 
@@ -42,12 +43,17 @@ export class LinearPersonIssuePort {
     return "status" in facts ? facts : { status: "read", forge: "linear", ...facts };
   }
 
-  async act(command: LinearIssueActionCommand, signal: AbortSignal): Promise<IssueActionOutcome> {
+  async act(
+    command: LinearIssueActionCommand,
+    { signal, stillAllowed }: PersonIssueAttempt,
+  ): Promise<IssueActionOutcome> {
     const write = async (operation: string, input: unknown): Promise<IssueActionOutcome> => {
+      if (!stillAllowed()) return refused("not-authorized");
       const result = await this.#run(operation, input, signal, command.accountRef);
       return result.kind === "ok" ? DONE : writeFailure(result);
     };
     if (command.kind === "create") {
+      if (!stillAllowed()) return refused("not-authorized");
       const result = await this.#run(
         LINEAR_ISSUE_CREATE_OPERATION,
         {
@@ -80,7 +86,7 @@ export class LinearPersonIssuePort {
     const id = command.issueId;
     switch (command.kind) {
       case "comment":
-        return write(LINEAR_ISSUE_COMMENT_OPERATION, { id, body: command.body });
+        return write(LINEAR_ISSUE_COMMENT_OPERATION, { id, body: command.body.trim() });
       case "set-state":
         if (facts.state.id === command.stateId) return DONE;
         return facts.states.some((state) => state.id === command.stateId)

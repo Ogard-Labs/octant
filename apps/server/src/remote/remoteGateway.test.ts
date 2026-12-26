@@ -609,7 +609,10 @@ describe("Forge access from a paired device", () => {
   );
 
   it("lets only a signed Full pairing of the host's person answer an issue", async () => {
-    const act = vi.fn(async () => ({ status: "done" }) as const);
+    const act = vi.fn(
+      async (_command: unknown, _actor: unknown, _stillAllowed: () => boolean) =>
+        ({ status: "done" }) as const,
+    );
     const readContext = vi.fn(
       async () => ({ status: "refused", reason: "not-connected" }) as const,
     );
@@ -650,7 +653,23 @@ describe("Forge access from a paired device", () => {
       expect(act).toHaveBeenCalledWith(
         command,
         expect.objectContaining({ kind: "remote-device", deviceId }),
+        expect.any(Function),
       );
+      // An answer under way hears that its phone may no longer give one.
+      const heard: boolean[] = [];
+      act.mockImplementationOnce(async (_command, _actor, stillAllowed) => {
+        heard.push(stillAllowed());
+        admin.setDeviceAccessLevel({
+          deviceId,
+          accessLevel: "read-only",
+          actor: decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+        });
+        heard.push(stillAllowed());
+        return { status: "done" };
+      });
+      await fetch(request("/api/issues/actions", command), lanFacts);
+      expect(heard).toEqual([true, false]);
+      act.mockClear();
       for (const accessLevel of ["read-only", "approve-and-steer"] as const) {
         admin.setDeviceAccessLevel({
           deviceId,
@@ -661,7 +680,7 @@ describe("Forge access from a paired device", () => {
           expect((await fetch(request(path, body), lanFacts)).status, path).toBe(403);
         }
       }
-      expect(act).toHaveBeenCalledOnce();
+      expect(act).not.toHaveBeenCalled();
       expect(readContext).toHaveBeenCalledOnce();
     } finally {
       await gateway.stop();

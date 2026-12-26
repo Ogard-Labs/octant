@@ -10,6 +10,7 @@ import { LinearPersonIssuePort } from "./linearPersonIssuePort";
 const requestId = "11111111-1111-4111-8111-111111111111";
 const target = { forge: "linear", issueId: "issue-1", accountRef: "acct" } as const;
 const signal = new AbortController().signal;
+const attempt = { signal, stillAllowed: () => true };
 const todo = { id: "s1", name: "Todo", type: "unstarted", position: 1 } as const;
 const done = { id: "s2", name: "Done", type: "completed", position: 2 } as const;
 const facts = {
@@ -63,8 +64,29 @@ describe("LinearPersonIssuePort", () => {
       [{ kind: "assign" }, "assign-issue", { id: "issue-1" }],
     ] as const) {
       const { port, writes } = setup();
-      expect(await port.act(command(extra), signal)).toEqual({ status: "done" });
+      expect(await port.act(command(extra), attempt)).toEqual({ status: "done" });
       expect(writes).toEqual([[operation, input, "acct"]]);
+    }
+  });
+
+  it("takes the blanks around a comment off, which Linear's own answer has not got", async () => {
+    const { port, writes } = setup();
+    await port.act(command({ kind: "comment", body: "\n Hi there \n" }), attempt);
+    expect(writes).toEqual([["comment-issue", { id: "issue-1", body: "Hi there" }, "acct"]]);
+  });
+
+  it("sends nothing once the phone that asked lost its access", async () => {
+    for (const extra of [
+      { kind: "comment", body: "Hi" },
+      { kind: "set-state", stateId: "s2" },
+      { kind: "create", teamId: "t1", title: "New" },
+    ]) {
+      const { port, writes } = setup();
+      expect(await port.act(command(extra), { signal, stillAllowed: () => false })).toEqual({
+        status: "refused",
+        reason: "not-authorized",
+      });
+      expect(writes).toEqual([]);
     }
   });
 
@@ -75,7 +97,7 @@ describe("LinearPersonIssuePort", () => {
       [{ kind: "assign", assigneeId: "elsewhere" }, "assignee-not-found"],
     ] as const) {
       const { port, writes } = setup();
-      expect(await port.act(command(extra), signal)).toEqual({ status: "refused", reason });
+      expect(await port.act(command(extra), attempt)).toEqual({ status: "refused", reason });
       expect(writes).toEqual([]);
     }
   });
@@ -87,7 +109,7 @@ describe("LinearPersonIssuePort", () => {
       { kind: "assign", assigneeId: "u1" },
     ]) {
       const { port, writes } = setup();
-      expect(await port.act(command(extra), signal)).toEqual({ status: "done" });
+      expect(await port.act(command(extra), attempt)).toEqual({ status: "done" });
       expect(writes).toEqual([]);
     }
   });
@@ -106,7 +128,7 @@ describe("LinearPersonIssuePort", () => {
       },
     );
     expect(
-      await port.act(command({ kind: "create", teamId: "t1", title: "New", body: "Why" }), signal),
+      await port.act(command({ kind: "create", teamId: "t1", title: "New", body: "Why" }), attempt),
     ).toEqual({
       status: "done",
       created: {
@@ -124,7 +146,7 @@ describe("LinearPersonIssuePort", () => {
   it("tells a sign-in that may only read, one that is gone, and a missing issue apart", async () => {
     const comment = command({ kind: "comment", body: "Hi" });
     const readOnly = setup({ canWrite: false });
-    expect(await readOnly.port.act(comment, signal)).toEqual({
+    expect(await readOnly.port.act(comment, attempt)).toEqual({
       status: "refused",
       reason: "missing-scope",
     });
@@ -149,7 +171,7 @@ describe("LinearPersonIssuePort", () => {
       ],
     ] as const) {
       const { port, writes } = setup({}, undefined, read);
-      expect(await port.act(comment, signal)).toEqual(outcome);
+      expect(await port.act(comment, attempt)).toEqual(outcome);
       expect(await port.readContext(target, signal)).toEqual(outcome);
       expect(writes).toEqual([]);
     }
@@ -171,7 +193,7 @@ describe("LinearPersonIssuePort", () => {
       ],
     ] as const) {
       const { port } = setup({}, write);
-      expect(await port.act(command({ kind: "comment", body: "Hi" }), signal)).toEqual(outcome);
+      expect(await port.act(command({ kind: "comment", body: "Hi" }), attempt)).toEqual(outcome);
     }
   });
 });

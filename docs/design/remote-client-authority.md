@@ -433,7 +433,11 @@
     Making, switching and pulling a branch are the person's alone: a device
     below Full, a hub-introduced device and an agent grant are refused all
     three. A device at Approve and steer stages, commits and pushes as an
-    agent does, so its push reaches only the thread's own branch.
+    agent does, so its push reaches only the thread's own branch. Staging,
+    discarding, committing and pushing can wait behind other work in the
+    checkout. A dropped connection stops none of them. A device that was
+    revoked, moved to another level or paused meanwhile has nothing started:
+    the host asks again as each one starts.
     These actions include supported GitLab merge requests under the same
     [host checks](pull-requests.md#git-and-pull-requests).
     `GET /api/code/forge-accounts` returns only forge, host and login for

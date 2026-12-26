@@ -862,6 +862,7 @@ export interface CodeOperationGitPort {
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly unstage: (input: {
     readonly checkoutId: string;
@@ -869,6 +870,7 @@ export interface CodeOperationGitPort {
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly discard: (input: {
     readonly checkoutId: string;
@@ -876,6 +878,7 @@ export interface CodeOperationGitPort {
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly commit: (input: {
     readonly beforeCommit?: GitCommitCheck;
@@ -890,6 +893,7 @@ export interface CodeOperationGitPort {
       readonly worktree: string;
     }[];
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   /**
    * Point the checkout at another local branch. Optional so a host without
@@ -947,6 +951,7 @@ export interface CodeOperationGitPort {
     readonly force?: Extract<CodeOperationCommand, { readonly kind: "push-git" }>["force"];
     readonly authority: "approved" | "full-access";
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
     /** A verified named head in another worktree of this repository; see `branchWorktree`. */
     readonly namedHead?: { readonly branch: string; readonly worktreeRoot: string };
   }) => Promise<GitMutationOutcome>;
@@ -6083,6 +6088,7 @@ export class CodeOperationService {
             paths: command.paths,
             expectedStateToken: command.expectedStateToken,
             executionPolicy: thread.executionPolicy,
+            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
           }),
         );
       case "unstage-git":
@@ -6098,6 +6104,7 @@ export class CodeOperationService {
             paths: command.paths,
             expectedStateToken: command.expectedStateToken,
             executionPolicy: thread.executionPolicy,
+            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
           }),
         );
       case "draft-git-text":
@@ -6127,6 +6134,7 @@ export class CodeOperationService {
               paths: command.paths,
               expectedStateToken: command.expectedStateToken,
               executionPolicy: thread.executionPolicy,
+              ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
             }),
           ),
         );
@@ -6161,6 +6169,7 @@ export class CodeOperationService {
             expectedStateToken: command.expectedStateToken,
             stagedSummary: command.stagedSummary,
             executionPolicy: thread.executionPolicy,
+            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
           }),
         );
       }
@@ -6226,6 +6235,7 @@ export class CodeOperationService {
             ...(command.force === undefined ? {} : { force: command.force }),
             authority: command.authorization.kind === "approved" ? "approved" : "full-access",
             executionPolicy: thread.executionPolicy,
+            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
             ...(namedHead === undefined
               ? {}
               : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),

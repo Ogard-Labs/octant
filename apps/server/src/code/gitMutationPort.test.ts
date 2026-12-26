@@ -109,6 +109,20 @@ describe("GitMutationPort", () => {
       oid: expect.stringMatching(/^[a-f0-9]{40}$/),
     });
     expect(gitOutput(repository, "log", "-1", "--pretty=%B").trimEnd()).toBe("Exact message");
+    // Asked last: whoever wanted this push may no longer have it made.
+    await expect(
+      port.push({
+        checkoutRoot: repository,
+        remote: "origin",
+        localRef: "refs/heads/main",
+        remoteRef: "refs/heads/main",
+        confirmation: { remote: "origin", refspec: "refs/heads/main:refs/heads/main" },
+        beforeWrite: () => false,
+      }),
+    ).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+    expect(execFileSync("git", ["--git-dir", remote, "for-each-ref"], { encoding: "utf8" })).toBe(
+      "",
+    );
     await expect(
       port.push({
         checkoutRoot: repository,

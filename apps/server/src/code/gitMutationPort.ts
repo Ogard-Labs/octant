@@ -584,6 +584,8 @@ export class GitMutationPort {
       readonly force?:
         | { readonly mode: "with-lease"; readonly expectedRemoteOid: string }
         | { readonly mode: "plain" };
+      /** Asked last, as the push starts; false leaves the remote as it was. */
+      readonly beforeWrite?: () => boolean;
     } & GitMutationPolicy,
     signal?: AbortSignal,
   ): Promise<GitMutationResult> {
@@ -608,6 +610,7 @@ export class GitMutationPort {
         : input.force.mode === "with-lease"
           ? [`--force-with-lease=${input.remoteRef}:${input.force.expectedRemoteOid}`]
           : ["--force"];
+    if (input.beforeWrite?.() === false) return { status: "rejected", reason: "stale-state" };
     const result = await this.#run(
       [
         "-C",
