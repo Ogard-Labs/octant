@@ -33,39 +33,32 @@ const canvas: Check = {
   command: ["bun", "run", "smoke:canvas-prototype-containment"],
 };
 
-const probes: Check = {
-  name: "macOS server, language-service and Seatbelt escape probes",
-  minutes: 12,
-  command: [
-    "bun",
-    "run",
-    "--cwd",
-    "apps/server",
-    "test",
-    "--",
-    "src/automation/automationFileSources.test.ts",
-    "src/canvas/artifactMirrorFilePort.test.ts",
-    "src/persistence/threadArtifactPurge.test.ts",
-    "src/code/codeDirectoryPort.test.ts",
-    "src/work/workFilesystemPort.test.ts",
-    "src/work/workConfinedWrite.test.ts",
-    "src/work/workTurnService.test.ts",
-    "src/code/codeLanguageServiceProcess.test.ts",
-    "src/code/installedLanguageServersProcess.test.ts",
-    "src/code/codeDebugServiceProcess.test.ts",
-    "src/computerUse/desktopDaemonPort.test.ts",
-    "src/process/seatbeltProfile.test.ts",
-    "src/process/sessionEscapeProcess.test.ts",
-    "src/process/secretGuard.test.ts",
-    "src/secretStores/confinedCommandCredentialProcess.test.ts",
-  ],
-};
-
-export function macChecks(job: string, server: string): readonly Check[] {
+export function macChecks(
+  job: string,
+  server: string,
+  probeFiles: readonly string[] = [],
+): readonly Check[] {
   if (server !== "true" && server !== "false") throw new Error("Missing macOS server scope");
   if (job === "client") return server === "true" ? [nightly, helper] : [nightly];
-  if (job === "confinement") return server === "true" ? [canvas, probes] : [canvas];
-  throw new Error("Unknown macOS job");
+  if (job !== "confinement") throw new Error("Unknown macOS job");
+  if (server === "false") return [canvas];
+
+  // The escape suite checks the workflow's explicit list. An empty list
+  // would inadvertently run every server test on this Mac.
+  if (
+    probeFiles.length === 0 ||
+    probeFiles.some((file) => !/^src\/[\w./-]+\.test\.ts$/.test(file))
+  ) {
+    throw new Error("Expected macOS server probe paths");
+  }
+  return [
+    canvas,
+    {
+      name: "macOS server, language-service and Seatbelt escape probes",
+      minutes: 12,
+      command: ["bun", "run", "--cwd", "apps/server", "test", "--", ...probeFiles],
+    },
+  ];
 }
 
 export async function runChecks(checks: readonly Check[], run: (check: Check) => Promise<number>) {
@@ -84,7 +77,7 @@ export async function runChecks(checks: readonly Check[], run: (check: Check) =>
 }
 
 if (import.meta.main) {
-  const checks = macChecks(process.argv[2] ?? "", process.argv[3] ?? "");
+  const checks = macChecks(process.argv[2] ?? "", process.argv[3] ?? "", process.argv.slice(4));
   await runChecks(checks, async ({ name, minutes, command }) => {
     console.log(`Starting ${name}`);
     const child = Bun.spawn([...command], {

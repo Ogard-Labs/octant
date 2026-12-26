@@ -24,6 +24,9 @@ const domSetupFiles =
     ? ["./src/testSetup.ts", "./src/asyncStress.test-support.ts"]
     : ["./src/testSetup.ts"];
 
+// The two full-shell suites share mocks but need independent jsdom instances.
+const appTestFiles = ["src/App.test.tsx", "src/App.workspace.test.tsx"];
+
 const domTestFilesWithoutJsx = [
   "src/apple/useAppleSimulatorPaneOffer.test.ts",
   "src/android/useAndroidEmulatorPaneOffer.test.ts",
@@ -100,7 +103,7 @@ export default defineConfig({
           name: "web-dom",
           environment: "jsdom",
           include: ["src/**/*.test.tsx", ...domTestFilesWithoutJsx],
-          exclude: ["src/App.test.tsx"],
+          exclude: appTestFiles,
           maxWorkers: 2,
           sequence: { groupOrder: 1 },
           setupFiles: domSetupFiles,
@@ -111,8 +114,8 @@ export default defineConfig({
         test: {
           name: "web-app",
           environment: "jsdom",
-          include: ["src/App.test.tsx"],
-          maxWorkers: 1,
+          include: appTestFiles,
+          maxWorkers: 2,
           sequence: { groupOrder: 2 },
           setupFiles: domSetupFiles,
         },

@@ -965,7 +965,8 @@ files first, using
 [recent file timings](../../scripts/ci-test-shards.ts) and a setup estimate
 for each test environment. Vitest still discovers every file, including new
 ones without timings. Each runner computes the same assignment from the
-checkout. The web App suite keeps a separate runner on each Node. When a
+checkout. Each Node version has one dedicated App runner. It runs the two
+App files in separate workers so each has its own DOM and mocks. When a
 suite outgrows its shares, count extra shares against the machines the
 account may run at once.
 

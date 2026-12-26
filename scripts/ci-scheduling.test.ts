@@ -62,10 +62,27 @@ describe("parallel Mac checks", () => {
       ["client", [10, 5]],
       ["confinement", [8, 12]],
     ] as const) {
-      const full = macChecks(job, "true");
+      const files =
+        job === "confinement"
+          ? ["src/process/seatbeltProfile.test.ts", "src/process/secretGuard.test.ts"]
+          : [];
+      const full = macChecks(job, "true", files);
       expect(full.map((check) => check.minutes)).toEqual(minutes);
-      expect(macChecks(job, "false")).toEqual(full.slice(0, 1));
+      expect(macChecks(job, "false", files)).toEqual(full.slice(0, 1));
+      if (job === "confinement") {
+        expect(full[1]?.command).toEqual([
+          "bun",
+          "run",
+          "--cwd",
+          "apps/server",
+          "test",
+          "--",
+          ...files,
+        ]);
+      }
     }
+    expect(() => macChecks("confinement", "true")).toThrow();
+    expect(() => macChecks("confinement", "true", ["--help"])).toThrow();
     expect(() => macChecks("client", "")).toThrow();
     expect(() => macChecks("unknown", "true")).toThrow();
   });

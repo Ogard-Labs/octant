@@ -4322,8 +4322,9 @@ kinds, labelling the leftover; it adds no authority of its own.
 
 ## Verification
 
-- Navigation, Projects, mode boundaries, and content opening: `apps/web/src/App.test.tsx`
-  and `apps/web/src/shell/ShellFrame.test.tsx`.
+- Navigation, Projects, mode boundaries, and content opening are covered by
+  `apps/web/src/App.test.tsx`, `apps/web/src/App.workspace.test.tsx` and
+  `apps/web/src/shell/ShellFrame.test.tsx`.
 - Pane ownership and layout authority: the workspace policies in `packages/domain/src`
   and shell commands in `apps/server/src`; extend the closest behavior test.
 - Content references and retained image drafts: `apps/web/src/shell` and its
