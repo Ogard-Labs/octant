@@ -6,6 +6,7 @@ import type {
 } from "@octant/contracts/remote-setup";
 import type { ShieldServer } from "@octant/contracts/shield-servers";
 import { useEffect, useId, useRef, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import type { PrivateListenerPublicStatus } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -13,6 +14,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow } from "./primitives";
 import type { RemoteSetupIntent } from "./RemoteSetupGuide";
+import { useServerPicker } from "./useServerPicker";
 
 const REMEDIES: Readonly<Record<RemoteSetupCheckReason, string>> = {
   ready:
@@ -56,10 +58,13 @@ export function RemoteSetupChecks(props: {
   readonly readHostStatus?: (() => Promise<PrivateListenerPublicStatus>) | undefined;
 }) {
   const id = useId();
+  const display = useSettingsDisplay();
   const [servers, setServers] = useState<ReadonlyArray<ShieldServer>>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [registryRevision, setRegistryRevision] = useState(0);
-  const [serverId, setServerId] = useState("");
+  const [serverId, setServerId] = useState<ShieldServer["serverId"]>();
+  const picker = useServerPicker(servers);
+  const selected = servers?.find((entry) => entry.serverId === serverId);
   const [folder, setFolder] = useState("");
   const [runtime, setRuntime] = useState("octant-harness");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -91,7 +96,7 @@ export function RemoteSetupChecks(props: {
         if (!current || abort.signal.aborted) return;
         setServers(view.servers);
         setServerId((current) =>
-          view.servers.some((entry) => String(entry.serverId) === current) ? current : "",
+          view.servers.some((entry) => entry.serverId === current) ? current : undefined,
         );
         setLoadFailed(false);
       })
@@ -115,7 +120,6 @@ export function RemoteSetupChecks(props: {
 
   const run = async () => {
     if (busy) return;
-    const selected = servers?.find((entry) => String(entry.serverId) === serverId);
     if (!host && (selected === undefined || props.client?.check === undefined)) return;
     const attempt = ++sequence.current;
     const abort = new AbortController();
@@ -214,7 +218,9 @@ export function RemoteSetupChecks(props: {
   );
   const answer = [
     result === undefined ? undefined : REMEDIES[result.reason],
-    result?.folder === undefined ? undefined : `Server directory: ${result.folder}`,
+    result?.folder === undefined
+      ? undefined
+      : `Server directory: ${display.text(result.folder, "host")}`,
     hostMessage,
   ].filter((line): line is string => line !== undefined);
   // The checks are rows of the guide's group: what to check, then the check
@@ -244,15 +250,14 @@ export function RemoteSetupChecks(props: {
               {servers === undefined || servers.length === 0 ? null : (
                 <OctantSelectField
                   id={`${id}-server`}
-                  value={serverId}
+                  value={selected === undefined ? "" : picker.optionId(selected.serverId)}
                   placeholder="Choose a server"
-                  options={servers.map((entry) => ({
-                    id: String(entry.serverId),
-                    label: `${entry.user}@${entry.alias}`,
-                  }))}
+                  options={picker.options}
                   onValueChange={(value) => {
+                    const choice = picker.serverForOption(value);
+                    if (choice === undefined) return;
                     invalidate();
-                    setServerId(value);
+                    setServerId(choice.serverId);
                   }}
                   disabled={busy}
                 />
@@ -293,11 +298,14 @@ export function RemoteSetupChecks(props: {
           >
             <OctantInput
               id={`${id}-folder`}
-              value={folder}
-              onChange={(event) => {
-                invalidate();
-                setFolder(event.currentTarget.value);
-              }}
+              {...display.field(
+                folder,
+                (value) => {
+                  invalidate();
+                  setFolder(value);
+                },
+                "host",
+              )}
               placeholder="/srv/website"
               autoComplete="off"
               spellCheck={false}
@@ -383,7 +391,7 @@ export function RemoteSetupChecks(props: {
               (host
                 ? props.readHostStatus === undefined
                 : props.client?.check === undefined ||
-                  serverId === "" ||
+                  selected === undefined ||
                   (props.intent === "server-folder" && !folder.trim().startsWith("/")))
             }
           >
