@@ -529,8 +529,9 @@
   active one). Changing the device to Read only holds its queued messages
   and still lets it read the queue for that thread.
   A Code dispatch has no request to be admitted by, so it is admitted as that
-  device for the dispatch alone and holds nothing afterwards. The paired
-  clients do not yet offer the queue in their composer.
+  device for the dispatch alone and holds nothing afterwards. The phone offers
+  the queue above its composer ([Message queue and
+  Stop](thread-view.md#message-queue-and-stop)).
   A committed queue change or terminal turn event wakes only its thread's
   dispatcher. Response text and unrelated journal writes do not scan other
   queues. A recovery pass runs once per second to catch runtime state that
@@ -546,11 +547,30 @@
   busy, offers it to the running turn's provider connection (`steer`, as the
   person's note, `source: "person"`), only when the turn runs on the thread's
   own provider instance, no compaction or recovery holds the thread, the
-  message is text alone and does not open with `/`, and it waits under a
-  person's own window at this host. A paired device's message keeps the
-  limits of a turn the device sends itself, which a turn a window admitted
-  does not carry, and the host's own scope speaks for no one, so neither is
-  steered. A Chat message is steered under these same checks; a Chat turn that
+  message is text alone and does not open with `/`, and it waits under a live
+  window at this host or under a device the host's own person paired at Full
+  (maintainer request, 2026-12-26). A restricted device's message (one below
+  Full or hub-introduced) keeps the limits of a turn the device sends itself,
+  which a turn a window admitted does not carry, and the host's own scope
+  speaks for no one, so neither is steered.
+
+  A device at Full acts as the host's person, yet a turn it sends lacks four
+  things a window's turn may have, and steering gives it none of them:
+
+  - A level above the thread's: a window can hold Full access in Code for its
+    session alone, and a routine's turn keeps the level it was given. A device's
+    message is not offered to a turn that runs above the level the device's own
+    turn would run at. It waits.
+  - The granted documents of [`octant_document`](agent-tools.md#documents-and-media)
+    and the [Agent access folders](code-worktrees.md) of Code, which only a local
+    window's turn may use, and a [finish wait](routines.md) armed with no card.
+    The turn takes the message, and from then until it ends it is held to a
+    device's limits: both tools refuse, and a wait it proposes keeps its card.
+
+  The hold is set before the runtime is asked, so nothing can run between, and
+  lifted if the runtime declines the message. It lives in memory on the running
+  turn alone, as the turn does. The steered message is journaled with the device
+  as its actor. A Chat message is steered under these same checks; a Chat turn that
   a multi-model pool routed to a provider instance other than the thread's is
   not steered, and the message waits for the next turn (maintainer decision,
   2026-12-13). A decline reason is not a queue message: it

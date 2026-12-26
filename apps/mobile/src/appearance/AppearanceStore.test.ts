@@ -636,3 +636,12 @@ it("keeps the reading speed on this device and drops one it does not offer", asy
     parseAppearancePreferences(JSON.stringify({ readingSpeed: 40 })).readingSpeed,
   ).toBeUndefined();
 });
+
+it("keeps what Send does while a turn runs on this device, and steers unless told to queue", async () => {
+  const storage = memoryStorage();
+  expect((await createAppearanceStore(storage).load()).whileTurnRuns).toBeUndefined();
+  await createAppearanceStore(storage).setGeneral({ whileTurnRuns: "queue" });
+  expect((await createAppearanceStore(storage).load()).whileTurnRuns).toBe("queue");
+  await createAppearanceStore(storage).setGeneral({ whileTurnRuns: "steer" });
+  expect((await createAppearanceStore(storage).load()).whileTurnRuns).toBeUndefined();
+});

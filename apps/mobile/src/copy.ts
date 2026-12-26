@@ -511,9 +511,6 @@ export const MOBILE_COPY = {
   loadingEarlierTurns: "Loading earlier messages…",
   loadEarlierTurnsFailed: "Could not load earlier messages. Tap to try again.",
   turnRunning: "Working on your computer…",
-  queueWhileTurnRuns: "The turn is running. What you send now waits for the next turn.",
-  queueKeepsAttachments:
-    "The turn is running. Your words wait for the next turn; attachments stay here for a message after it.",
   // A held turn names when its limit resets; a clock beside the old words
   // read as a countdown while it counted up from the turn's start.
   turnUsageLimitResets: (time: string): string => `Usage limit resets ${time}`,

@@ -12,6 +12,7 @@ import { useThreadViews } from "../inbox/useThreadViews";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
+import { TurnSendSetting } from "./TurnSendSetting";
 
 /** The same choices as Thread views, a thread's details and Activity's own menu, in one place. */
 export function ThreadSettings() {
@@ -41,6 +42,7 @@ export function ThreadSettings() {
         sources={sources}
       />
       <ReplyDetailDefaults computers={sources} />
+      <TurnSendSetting />
       <ListSection title="Activity shows" footer="Decisions always appear first.">
         <ActivityChoices last />
       </ListSection>

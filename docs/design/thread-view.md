@@ -2669,19 +2669,55 @@ read too, and a phone showing the thread settled looks for a turn it does not
 show every ten seconds. A message the runtime does not take stays in the queue for
 the next turn.
 
-On the paired phone, a Work or Code thread's composer stays editable while a
-turn runs; what the person sends then joins the host's queue and waits for
-that turn to end, since the host never steers a paired device's message
-([Drafts and accepted messages](thread-data.md#drafts-and-accepted-messages)
-says why, and why feedback on an explicit denial can reach the agent
-with that denial). The queue shows above the phone's composer. Each message
-the host still holds unsent can be edited, removed or sent now there.
-A paired device's message
-still never steers, so on the phone Send now moves it to the front for the
-next turn, and the phone has no Steer or Queue choice. A device paired by
-someone other than the host's own person may move only its own message: Send
-now there leaves everyone else's messages in their order and puts it just
-behind the last one already on its way or offered to the running turn.
+On the paired phone, a Chat, Work or Code thread's composer stays editable
+while a turn runs, and what the person sends then goes through the host's
+queue. A phone the host's own person paired at Full steers as a local window
+does (maintainer request, 2026-12-26), under the limits [Drafts and accepted
+messages](thread-data.md#drafts-and-accepted-messages) gives. Any other paired
+device's message waits for the next turn; why feedback on an explicit denial
+can still reach the agent with that denial is said there too.
+
+The phone has the computer's setting under its own Settings › Threads: **While
+a turn runs**, **Steer** (the default) or **Queue**. It is that phone's own
+choice, and no computer learns it. Holding Send offers the other one for one
+message, a screen reader has it as an action on Send, and ⌘↩ (Ctrl+↩ on
+Android) sends the other way, as on the computer. Send is named for what it
+will do ("Send into the running turn", "Queue for the next turn"), with a line
+under the composer that says the same. Where the message can only wait, Send
+says so and offers no other way: on a phone below Full, for a message that
+opens with `/` or carries files, while the queue is held, and behind a message
+the running turn did not take. A turn whose model takes no message is known
+only once one was offered.
+
+After sending, the phone shows what the host did, never what was asked. The
+message reads "Queued" until the phone has read the queue again a second later,
+then "Sending into the running turn" or "Waits for the next turn", which a
+screen reader hears once. The queue scrolls to a message as it joins the end,
+so its state is in view however many wait before it. A host from before device steering keeps every
+message, so there it says that it waits.
+
+A message that waited on the phone for its computer is always kept for the next
+turn (maintainer request, 2026-12-26): the person wrote it without seeing the
+turn that runs when it arrives. Sharing starts a new thread or fills a thread's
+draft, and Reply on a notification opens the thread with its composer, so the
+person sends both from the thread they see. An answer picked in an inline Canvas carries its Canvas
+reference and so waits as any message with more than words does.
+
+The queue shows above the phone's composer. Each message the host still holds
+unsent can be edited, removed or sent now there. On a phone paired at Full by
+the host's own person, a message also has **Move up** and **Move down** under
+More, the queue has **Pause queue** while two or more can still move, and a
+held queue says why it is held and offers **Resume queue** where the host would
+resume it (maintainer request, 2026-12-26). When the queue changed since the
+phone read it, a change that still means the same is made again. A move in an
+order that changed, an edit of words someone else changed, and a resume past
+messages the person has not seen are not made: the phone shows the queue as it
+is now and says that it changed.
+
+A device paired below Full, or by someone other than the host's own person, may
+move only its own message: Send now there leaves everyone else's messages in
+their order and puts it just behind the last one already on its way or offered
+to the running turn.
 
 ## Scheduled wake-ups
 

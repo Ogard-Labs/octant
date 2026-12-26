@@ -1,5 +1,12 @@
 import { useMemo } from "react";
-import { Platform, Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  type AccessibilityActionEvent,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { Icon } from "./Icon";
 import { LiquidGlassSurface } from "./LiquidGlassSurface";
 import type { MobileIconName } from "./symbols";
@@ -13,6 +20,10 @@ export interface IconButtonProps {
   readonly name: MobileIconName;
   readonly accessibilityLabel: string;
   readonly onPress?: (() => void) | undefined;
+  readonly onLongPress?: (() => void) | undefined;
+  /** What a screen reader can do with it besides pressing it. */
+  readonly accessibilityActions?: ReadonlyArray<{ readonly name: string; readonly label: string }>;
+  readonly onAccessibilityAction?: (name: string) => void;
   readonly testID?: string;
   readonly size?: number;
   readonly iconSize?: number;
@@ -107,11 +118,19 @@ export function IconButton(props: IconButtonProps) {
 
   return (
     <Pressable
+      {...(props.accessibilityActions === undefined
+        ? {}
+        : {
+            accessibilityActions: props.accessibilityActions,
+            onAccessibilityAction: (event: AccessibilityActionEvent) =>
+              props.onAccessibilityAction?.(event.nativeEvent.actionName),
+          })}
       accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
       android_ripple={ripple}
       disabled={disabled}
       hitSlop={slop}
+      onLongPress={props.onLongPress}
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.base,

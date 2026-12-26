@@ -42,6 +42,7 @@ import { TrackerMentionSuggestions, type TrackerMentionScope } from "./TrackerMe
 import { hapticSend } from "./haptics";
 import { IconButton, type MobileIconName } from "./IconButton";
 import { useKeyboardHeight } from "./KeyboardRoom";
+import { ComposerSendButton, type ComposerSendChoice } from "./ComposerSendButton";
 import { NativeKeyboardScope } from "./NativeKeyboardScope";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
@@ -114,6 +115,8 @@ export interface FloatingComposerProps {
   readonly sendHeld?: boolean;
   /** Send's name when it does something other than send now. */
   readonly sendLabel?: string | undefined;
+  /** What Send does while a turn runs, and the other way a message can go. */
+  readonly sendChoice?: ComposerSendChoice | undefined;
   readonly editable?: boolean;
   /** Takes the keyboard as its page opens: a page opened to write its first message. */
   readonly autoFocus?: boolean;
@@ -463,6 +466,17 @@ export function FloatingComposer(props: FloatingComposerProps) {
     props.onSubmit?.();
   };
 
+  const sendChoice = queues ? props.sendChoice : undefined;
+  const submitOther = () => {
+    if (sendChoice?.other === undefined) {
+      submitNow();
+      return;
+    }
+    if (!canSend) return;
+    hapticSend();
+    sendChoice.other.onSend();
+  };
+
   const handleKeyPress = (event: TextInputKeyPressEvent) => {
     const native = event.nativeEvent as TextInputKeyPressEvent["nativeEvent"] & {
       readonly shiftKey?: boolean;
@@ -495,9 +509,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
       canSend,
       hardwareKeyboard: Platform.OS === "web",
     });
-    if (action === "send") {
+    if (action === "send" || action === "send-other") {
       event.preventDefault();
-      submitNow();
+      if (action === "send") submitNow();
+      else submitOther();
     }
   };
 
@@ -652,14 +667,15 @@ export function FloatingComposer(props: FloatingComposerProps) {
         />
       ) : null}
       {showSend ? (
-        <IconButton
-          accessibilityLabel={queues ? MOBILE_COPY.queueSend : (props.sendLabel ?? "Send")}
+        <ComposerSendButton
+          choice={
+            sendChoice?.other === undefined
+              ? sendChoice
+              : { ...sendChoice, other: { ...sendChoice.other, onSend: submitOther } }
+          }
           disabled={!canSend}
-          name="arrow-up"
-          onPress={submitNow}
-          size={34}
-          testID="mobile-composer-send"
-          variant="send"
+          label={queues ? MOBILE_COPY.queueSend : (props.sendLabel ?? "Send")}
+          onSend={submitNow}
         />
       ) : null}
     </>
@@ -790,7 +806,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
               key="message"
               onShortcut={(id) => {
                 if (id === "return" && mentionKeyboard.current?.handleKey("Enter")) return;
-                if (id === "return" || id === "send") submitNow();
+                if (id === "return") submitNow();
+                else if (id === "send") submitOther();
               }}
               returnToSend={canSend}
               style={{ flex: 1 }}
@@ -960,6 +977,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
       ) : null}
       {props.footerHint !== undefined ? (
         <Text style={styles.footerHint}>{props.footerHint}</Text>
+      ) : sendChoice !== undefined && canSend ? (
+        <Text style={styles.footerHint} testID="mobile-composer-send-hint">
+          {sendChoice.hint}
+        </Text>
       ) : null}
       {inserts && (
         <ComposerInsertSheet

@@ -1,5 +1,6 @@
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { ExpoSecureStringStorage } from "@octant/client-runtime";
+import type { TurnSendPreference } from "@octant/client-runtime/thread-queue-rules";
 import { PHONE_LIMIT, shippedMobilePlaces, type Destination } from "../navigation/places";
 import { SIDEBAR_MAX, SIDEBAR_MIN } from "../navigation/columns";
 import {
@@ -85,6 +86,8 @@ export interface GeneralPreferences {
   readonly vibrationOff?: boolean;
   /** How fast a reply is read aloud; absent is the voice's own pace. */
   readonly readingSpeed?: ReadingSpeed;
+  /** What Send does while a turn runs; absent steers, as on the computer. */
+  readonly whileTurnRuns?: TurnSendPreference;
 }
 
 export interface AppearancePreferences extends GeneralPreferences {
@@ -363,6 +366,7 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ...(record.keepScreenOn === true ? { keepScreenOn: true } : {}),
       ...(record.vibrationOff === true ? { vibrationOff: true } : {}),
       ...(readingSpeed === undefined || readingSpeed === 1 ? {} : { readingSpeed }),
+      ...(record.whileTurnRuns === "queue" ? { whileTurnRuns: "queue" as const } : {}),
       threadArrangement,
       threadDensity,
       effect: parseEffect(record.effect),
@@ -475,6 +479,7 @@ export function createAppearanceStore(
       keepScreenOn: prefs.keepScreenOn,
       vibrationOff: prefs.vibrationOff,
       readingSpeed: prefs.readingSpeed,
+      whileTurnRuns: prefs.whileTurnRuns,
       picture: prefs.picture,
       effect: prefs.effect,
       colorSchemePreference: prefs.colorSchemePreference,

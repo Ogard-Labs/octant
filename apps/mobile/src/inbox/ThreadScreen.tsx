@@ -59,6 +59,9 @@ import {
   type StageBarControls,
 } from "../navigation/StageHeaderBar";
 import { useOptionalAppearance } from "../appearance/AppearanceContext";
+import { messageTiming } from "@octant/client-runtime/thread-queue-rules";
+import { STEERING_COPY } from "./thread/steeringCopy";
+import { queueSummaryWords, turnSend } from "./thread/turnSend";
 import { inspectorColumnWidth, showsInspectorColumn } from "../navigation/columns";
 import { useThreadKeyboardShortcuts } from "../navigation/keyboardShortcuts";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
@@ -280,6 +283,7 @@ export interface ThreadScreenProps {
 
 export function ThreadScreen(props: ThreadScreenProps) {
   const { colors, increasedContrast } = useTheme();
+  const appearance = useOptionalAppearance();
   const { environment, transportForHost, hosts, health, hub, fullAccessWarnings, resumeHost } =
     useMobileSession();
   const offlineDemo = environment.kind === "mock" && environment.offlineDemo;
@@ -1173,7 +1177,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           pendingAttachments.map((attachment) => attachment.id),
           unansweredMentions,
         ]));
-  const queueNow = () => {
+  const queueNow = (timing: "next-turn" | undefined) => {
     // A queued Chat message runs on the thread's model as it is then; a model
     // or setting chosen since goes only with a message sent once the turn ends.
     if (mode === "chat" && chat.choiceWaits) {
@@ -1182,8 +1186,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
     // The claim is of the words pressed Send on, read before anything is awaited.
     const typed = typedClaimFor(typedScope, prompt).typedByPerson === true;
-    if (isUnanswered) void turnControl.queueMessage(typed);
-    else unlessMayBeSent(() => void turnControl.queueMessage(typed));
+    if (isUnanswered) void turnControl.queueMessage(typed, timing);
+    else unlessMayBeSent(() => void turnControl.queueMessage(typed, timing));
   };
   const runningWorkTurn = workTurnLive
     ? work.turns?.findLast((turn) => isLiveWorkTurn(turn))
@@ -2033,20 +2037,35 @@ export function ThreadScreen(props: ThreadScreenProps) {
   }, [dismissCatchUp, hostId, mode, openThreadId, props.onScreen, openPanes, reduceMotion]);
 
   const canSubmitPrompt = !turnControl.pending && sendOpen && prompt.trim().length > 0;
-  const triggerSubmit = () => {
+  const turnSendPreference = appearance?.preferences.whileTurnRuns ?? "steer";
+  const submit = (opposite: boolean) => {
     if (!canSubmitPrompt || selected === undefined) return;
+    const timing = turnLive ? messageTiming(turnSendPreference, opposite) : undefined;
     if (selected.mode === "chat") {
       if (unreached) sendLater();
-      else if (mayQueue) queueNow();
+      else if (mayQueue) queueNow(timing);
       else void sendNow(chat.send);
     } else if (unreached) {
       sendLater();
     } else if (mayQueue) {
-      queueNow();
+      queueNow(timing);
     } else {
       sendFollowUp();
     }
   };
+  const triggerSubmit = () => submit(false);
+  // What Send does now is read from the queue as the computer last told it.
+  const sending =
+    !queues || unreached || turnControl.queue === undefined
+      ? undefined
+      : turnSend({
+          preference: turnSendPreference,
+          prompt,
+          carriesMore: pendingAttachments.length > 0 || unansweredMentions !== undefined,
+          actsAsHostPerson: standing.actsAsHostPerson,
+          queue: turnControl.queue,
+        });
+  const triggerOtherSubmit = () => submit(sending?.other !== undefined);
   const triggerStop = () => {
     if (selected?.mode === "chat") {
       if (chat.activeAttempt !== undefined && staleGate.allowProductMutations) void chat.stop();
@@ -2252,7 +2271,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : (pillState?.label ?? MOBILE_COPY.working);
   const pillSpoken = turnLive ? usageLimitPill?.spoken : undefined;
   const onScreen = props.onScreen !== false;
-  const appearance = useOptionalAppearance();
   useKeepScreenOn(
     appearance?.preferences.keepScreenOn === true && onScreen && turnLive && !needsPerson,
   );
@@ -2304,6 +2322,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   const errorShown = unavailable || transcriptRows.length === 0 ? undefined : error;
   useNoticeAnnouncement(errorShown, onScreen);
+  useNoticeAnnouncement(turnControl.sentWords, onScreen);
   useNoticeAnnouncement(selected === undefined ? undefined : connection?.title, onScreen);
   const showChanges =
     !historyOnly &&
@@ -2370,7 +2389,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         !inserting &&
         answerFocus === undefined &&
         (mode === "chat" || (!busy && !threadModelPicker.sheet.visible))
-          ? triggerSubmit
+          ? triggerOtherSubmit
           : undefined,
     },
     // A thread opened beside the main one leaves the keys to the main thread,
@@ -3021,12 +3040,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       />
     ) : null;
   const queue = turnControl.queue;
-  const queueSummary =
-    queue === undefined || queue.items.length === 0
-      ? undefined
-      : queue.paused || queue.holdReason !== undefined
-        ? `Queue held · ${queue.items.length}`
-        : `Queue · ${queue.items.length}`;
+  const queueSummary = queueSummaryWords(queue, MOBILE_COPY.queueSteering);
   const next = fullView ? null : props.decisionReview ? (
     <DecisionReviewBar {...props.decisionReview} />
   ) : nextThread === undefined ? null : (
@@ -3194,6 +3208,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
       placeholder={MOBILE_COPY.composerFollowUp}
       onChangeText={setPrompt}
       queues={queues}
+      sendChoice={
+        sending === undefined
+          ? undefined
+          : {
+              ...sending,
+              menuLabel: STEERING_COPY.sendMenu,
+              other:
+                sending.other === undefined
+                  ? undefined
+                  : { ...sending.other, onSend: triggerOtherSubmit },
+            }
+      }
       sending={turnControl.pending}
       slashCommands={attachmentModel?.commands}
       slashProviderLabel={attachmentModel?.detail}
@@ -3956,11 +3982,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     onEdit: turnControl.editQueued,
                     onRemove: (messageId) => void turnControl.removeQueued(messageId),
                     onSendNow: (messageId) => void turnControl.sendQueuedNow(messageId),
+                    manage: standing.actsAsHostPerson
+                      ? {
+                          onMove: (messageId, step) => void turnControl.moveQueued(messageId, step),
+                          onPause: () => void turnControl.pauseQueue(),
+                          onResume: () => void turnControl.resumeQueue(),
+                        }
+                      : undefined,
                   },
                 )}
                 changing={turnControl.pending}
                 queue={turnControl.queue}
                 senderPlace={senderThreads.place}
+                settling={turnControl.settling}
               />
             )}
             {!offlineDemo &&

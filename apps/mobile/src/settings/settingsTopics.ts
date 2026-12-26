@@ -48,6 +48,7 @@ export const SETTINGS_TOPICS = {
         "row details project icon computer provider branch pull request updated",
       ],
       ["Reply detail", "thinking tool calls steps answers only failures low medium high"],
+      ["While a turn runs", "steer queue send message during turn running next hold"],
       ["Activity shows", "briefing hide sections finished recent"],
     ],
   },

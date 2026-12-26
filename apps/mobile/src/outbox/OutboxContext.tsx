@@ -44,7 +44,11 @@ export function useOutbox(): OutboxApi {
   return value;
 }
 
-/** A waiting message goes through the thread's queue, as it would have at once. */
+/**
+ * A waiting message goes through the thread's queue, as it would have at once,
+ * but never into a turn that runs by then: the person wrote it without seeing
+ * that turn.
+ */
 export const sendWaitingMessage: OutboxPorts["send"] = ({ message, stillWanted, transport }) =>
   queueMobileMessage({
     transport,
@@ -54,6 +58,7 @@ export const sendWaitingMessage: OutboxPorts["send"] = ({ message, stillWanted, 
     ...(message.fileMentionPaths === undefined || message.fileMentionPaths.length === 0
       ? {}
       : { fileMentionPaths: message.fileMentionPaths }),
+    timing: "next-turn",
     typedByPerson: message.typedByPerson === true,
     stillWanted,
   });

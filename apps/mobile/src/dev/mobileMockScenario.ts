@@ -48,6 +48,7 @@ import {
   mockUsageQuery,
 } from "./mobileMockThreadPanes";
 import { createMockPullRequests } from "./mobileMockPullRequests";
+import { createMockMessageQueue } from "./mobileMockSteering";
 import { sampleClock, type SampleClock } from "./sampleClock";
 import {
   resolveMobileMockScenario,
@@ -1481,6 +1482,19 @@ function createMockTransport(input: {
     clock,
   );
 
+  const messageQueue = createMockMessageQueue({
+    mode: "work",
+    threadId: WORK_THREAD_ID,
+    clock,
+    onSteered: (message) => {
+      const turns = workTurns.get(WORK_THREAD_ID) ?? [];
+      const running = turns.findLast((turn) => turn.status === "running");
+      if (running === undefined) return;
+      const steered = Array.isArray(running.steeredMessages) ? running.steeredMessages : [];
+      running.steeredMessages = [...steered, { ...message, steeredAt: clock.stamp() }];
+    },
+  });
+
   let shellSettings: ShellSettingsReading = {
     settings: { ...defaultShellSettings(), ...mockReplyDetail() },
     version: decodeAggregateVersion(1),
@@ -1489,6 +1503,8 @@ function createMockTransport(input: {
   return {
     hostId: input.hostId,
     async authenticatedFetch(request) {
+      const queued = messageQueue(request);
+      if (queued !== undefined) return queued;
       if (request.method === "GET" && request.path === "/api/theme/bootstrap") {
         const preset = input.hostId === STUDIO_HOST_ID ? "moss" : "ember";
         return mockJsonResponse({
