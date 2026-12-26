@@ -40,6 +40,8 @@ export {
 };
 
 const UPLOAD_AGAIN_MS = 5_000;
+/** An older computer answers a repeat of a file it holds unclearly each time. */
+const UNCLEAR_ANSWERS = 3;
 
 /**
  * The attachments a phone has staged for a thread's next turn. Each one is
@@ -90,6 +92,7 @@ export function useThreadAttachments(
   const reached =
     enabled && !unread && !filesWait && transport !== undefined && gate.allowProductMutations;
   const [retry, setRetry] = useState(0);
+  const unclear = useRef({ id: "", count: 0 });
   const uiNow = useRef(ui);
   uiNow.current = ui;
   useEffect(() => {
@@ -117,7 +120,14 @@ export function useThreadAttachments(
               bytes: read.bytes,
             });
       if (!current) return;
-      if (held.status === "held") dispatch({ type: "arrived", id: next.id });
+      if (held.status === "unclear")
+        unclear.current = {
+          id: next.id,
+          count: unclear.current.id === next.id ? unclear.current.count + 1 : 1,
+        };
+      // The message names the file, so it settles an answer that stays unclear.
+      const settled = held.status === "unclear" && unclear.current.count >= UNCLEAR_ANSWERS;
+      if (held.status === "held" || settled) dispatch({ type: "arrived", id: next.id });
       else if (held.status === "refused") {
         dispatch({ type: "refused", id: next.id });
         uiNow.current.setError(WAITING_FILES_COPY.heldRefused(next.displayName, held.message));

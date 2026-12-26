@@ -103,8 +103,12 @@ export async function createMockWaiting(sealed: SealedFiles, now: Date): Promise
         writtenAt: ago(12),
         start: {},
         files: [
-          await file("sample-file-1", "Harbour Hall quote.pdf", "application/pdf"),
-          await file("sample-file-2", "Floor plan.png", "image/png"),
+          await file(
+            "50000000-0000-4000-8000-000000000001",
+            "Harbour Hall quote.pdf",
+            "application/pdf",
+          ),
+          await file("50000000-0000-4000-8000-000000000002", "Floor plan.png", "image/png"),
         ],
       }),
       message(STUDIO, {
@@ -113,7 +117,7 @@ export async function createMockWaiting(sealed: SealedFiles, now: Date): Promise
         threadId: "40000000-0000-4000-8000-000000000002",
         text: "Here is the test bench. Is anything missing from the list?",
         writtenAt: ago(34),
-        files: [await file("sample-file-3", "Test bench.jpg", "image/jpeg")],
+        files: [await file("50000000-0000-4000-8000-000000000003", "Test bench.jpg", "image/jpeg")],
         refused: WAITING_FILES_COPY.fileRefused(
           "Test bench.jpg",
           "The host could not read the image, so it was not attached.",
