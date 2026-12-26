@@ -1294,6 +1294,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 {
                   activity: turnActivity.get(String(message.operationId)),
                   running: message.status === "incomplete",
+                  startedAt: message.startedAt,
                 },
               ],
         ),

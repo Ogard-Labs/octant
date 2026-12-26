@@ -21,11 +21,6 @@
   padding-block-start: var(--oct-space-3);
 }
 
-.decisions-view__failed {
-  flex: none;
-  color: var(--octant-warning-text);
-}
-
 /* The computers stand in one column, however long the states before them are. */
 .decisions-view__computer {
   width: 128px;

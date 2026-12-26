@@ -13,6 +13,7 @@ import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
 import { DAY_PAGE_SCENES } from "./dayPageSceneList";
+import { THREAD_TOOL_SCENES } from "./threadToolSceneList";
 import { MENU_SCENES } from "./menuSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
@@ -258,6 +259,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The everyday menus and small dialogs, each open.
   ...MENU_SCENES,
   ...DAY_PAGE_SCENES,
+  ...THREAD_TOOL_SCENES,
   // Each look a Canvas can wear, its light and dark schemes side by side.
   ...CANVAS_LOOK_SCENES,
   // A deck's slides in its layouts, and Present open on one.
@@ -535,6 +537,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-reader", waitFor: READER_READY },
   { id: "shell-settings", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-navigator-start", waitFor: ".rail-usage-ring" },
   {
     id: "shell-search",
     hover: ".sidebar-search-results__list > .sidebar-search-result:nth-child(2)",

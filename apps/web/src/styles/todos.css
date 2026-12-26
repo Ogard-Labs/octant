@@ -249,7 +249,7 @@
 .todo-row[data-state="done"] .todo-row__title,
 .todo-row[data-state="dropped"] .todo-row__title {
   color: var(--oct-meta);
-  font-weight: var(--oct-weight-normal);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* Its tags and Projects end the row, so the titles keep one clean column. */

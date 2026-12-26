@@ -29,13 +29,23 @@ export function splitTurnTasks(activity: TurnActivity): {
  * current work, and merging older turns would mix finished history into it.
  */
 export function latestTurnTasks(
-  turns: ReadonlyArray<{ readonly activity: TurnActivity | undefined; readonly running: boolean }>,
+  turns: ReadonlyArray<{
+    readonly activity: TurnActivity | undefined;
+    readonly running: boolean;
+    readonly startedAt?: string | undefined;
+  }>,
 ): ThreadTaskProgress | undefined {
   for (let index = turns.length - 1; index >= 0; index -= 1) {
     const turn = turns[index];
     if (turn?.activity === undefined) continue;
     const { tasks } = splitTurnTasks(turn.activity);
-    if (tasks.length > 0) return { tasks, running: turn.running };
+    if (tasks.length > 0) {
+      return {
+        tasks,
+        running: turn.running,
+        ...(turn.startedAt === undefined ? {} : { startedAt: turn.startedAt }),
+      };
+    }
     // The newest list was cleared: there is no current list, older ones are history.
     if (turn.activity.tasksCleared === true) return undefined;
   }

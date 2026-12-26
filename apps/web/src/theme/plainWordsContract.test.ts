@@ -133,7 +133,7 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /./, text: /\bside[- ]tasks?\b/i },
   // The agent's own Tasks list, task progress, and Canvas plan tasks.
   { where: /^shell\/rightUtilityDockModel\.ts:/, text: /^Tasks$/ },
-  { where: /^dockModules\/TasksModule\.tsx:/, text: /\b(Tasks|task list)\b/i },
+  { where: /^dockModules\/(TasksModule|ThreadTaskBoard)\.tsx:/, text: /\b(Tasks|task list)\b/i },
   { where: /^transcript\/ThreadTasksPanel\.tsx:/, text: /\btasks?\b/i },
   { where: /^composer\/(ComposerWorkPills|WorkPillLists)\.tsx:/, text: /\b(Tasks|tasks done)\b/ },
   { where: /^plan\/ThreadTaskViewer\.tsx:/, text: /^Task progress$/ },

@@ -245,7 +245,8 @@
 /* Actions a row offers only under the pointer or the keyboard take their room
    only then, so at rest every row ends on what it says. */
 @media (hover: hover) {
-  .page-list > li:not(:hover, :focus-within, [data-selected="true"])
+  .page-list
+    > li:not(:hover, :focus-within, [data-selected="true"])
     > .page-row
     > .page-row__actions--quiet {
     position: absolute;

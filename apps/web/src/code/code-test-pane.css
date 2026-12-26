@@ -1,0 +1,82 @@
+/* The Tests panel: the run in numbers, the share that passed, what failed with
+   the two values it compared, then what passed. The parts are the side panel's
+   own (tool-parts.css). */
+.code-test-pane__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.code-test-pane__share {
+  display: flex;
+  height: 6px;
+  flex: none;
+  gap: var(--oct-space-1);
+  margin-top: calc(var(--oct-space-2) * -1);
+}
+
+.code-test-pane__share > span {
+  min-width: 6px;
+  flex: 1 1 0;
+  border-radius: var(--oct-radius-pill);
+}
+
+.code-test-pane__share > [data-tone="positive"] {
+  background: var(--oct-success);
+}
+
+.code-test-pane__share > [data-tone="negative"] {
+  background: var(--oct-danger);
+}
+
+.code-test-pane__failures {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--oct-space-4);
+  list-style: none;
+}
+
+.code-test-pane__failures > li {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-2);
+}
+
+.code-test-pane__failures .tool-row {
+  border-bottom: 0;
+}
+
+.code-test-pane__compared :is(ins, del) {
+  font-weight: var(--oct-weight-medium);
+  text-decoration: none;
+}
+
+.code-test-pane__compared > ins {
+  color: var(--octant-success-text);
+}
+
+.code-test-pane__compared > del {
+  color: var(--octant-danger-text);
+}
+
+.code-test-pane__failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
+.code-test-pane__output-toggle {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  justify-self: start;
+  gap: var(--oct-space-1);
+  padding: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
+}
+
+.code-test-pane__output-toggle:hover {
+  color: var(--oct-fg);
+}

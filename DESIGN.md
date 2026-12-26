@@ -1639,7 +1639,10 @@ every interface size and starts with Navigator's face, a 24px round tile
 in the accent's 16% wash holding a robot with a small star in accent ink. Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
 its tooltip, then "Replying…", which is never cut. Zen's panel has a
-taller head with the model under the name. On the rail Navigator uses the rounded square of a tool.
+taller head with the model under the name. Before the first message the view is
+its start page: the places to act fill the column in the list pages' own parts,
+and the setup line, while no model is chosen, stands where the composer will.
+With a conversation what needs the person is one card over it. On the rail Navigator uses the rounded square of a tool.
 Its status dot sits in the upper trailing corner, clear of the account
 ring. Hover and focus identify the bot and state, with a count for waiting
 requests. The account stays circular. Its card names the account, remaining
@@ -1788,6 +1791,17 @@ side. Its rows stop at a phone's whole width, about 430px, in whatever column it
 stands, since a value half a screen from its label is hard to read across; on a
 phone they fill the sheet.
 Decisions, drafts and running tools stay intact. See the [placement rules](docs/design/workspace-presentation.md#right-dock-and-bottom-panel).
+
+**A tool that is read.** Tasks, Tests, Run and debug and Vitals are drawn from
+one recipe (`apps/web/src/surface/ToolParts.tsx`, `styles/tool-parts.css`), and
+a new panel tool starts from it. The tab already names the tool, so its first
+line is what is true now, in the strong ink at 15px: "3 of 5 done", "1 failed,
+19 passed", "Order page". One quiet line stands under it, in the warning ink
+when the tool waits on the person, and the tool's own actions stand at the
+line's end. Its parts follow 24px apart, each a quiet name with its count at
+the end and rows of one height with a faint line between them. What a program
+printed stands in a well on the surface fill. No part is a card, and the panel's
+inset is 20px on every side.
 
 Environment keeps Pin and Close in view outside its scrolling
 rows. Beside a thread, unpinned it is a card clear of the pane's edges and

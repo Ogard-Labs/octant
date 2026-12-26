@@ -9,7 +9,16 @@ import type {
   CodeDebugStackFrame,
   CodeDebugVariable,
 } from "@octant/contracts/code-debug";
-import { Download, Upload, ChevronDown, ChevronRight, Pause, Play, Redo2, Stop } from "../ui/icons";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Pause,
+  Play,
+  Stop,
+} from "../ui/icons";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   useEffect,
@@ -21,6 +30,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -52,6 +62,8 @@ export interface DebugSessionViewProps {
   /** Shows a checkout file at a line: the ordinary file-open path. */
   readonly onShowLocation: (path: CodeRelativePath, line: number) => void;
   readonly onEnded: (text: string, reason?: CodeDebugSessionEndReason) => void;
+  /** The checkout's breakpoints, which stand after the stack. */
+  readonly breakpoints?: ReactNode;
   readonly pollMs?: { readonly running?: number; readonly stopped?: number };
 }
 
@@ -99,13 +111,14 @@ export function DebugSessionView(props: DebugSessionViewProps) {
 
   return (
     <div className="run-debug__session">
+      <ToolHead
+        live
+        note={stateText(view.state, view.frames[0])}
+        {...(stopped ? { noteTone: "held" as const } : {})}
+        title={props.name}
+        titleRef={sessionName}
+      />
       <div aria-label="Debug session" className="run-debug__controls" role="toolbar">
-        <p className="run-debug__session-name" ref={sessionName} tabIndex={-1} title={props.name}>
-          {props.name}
-        </p>
-        <span className="run-debug__state" role="status">
-          {stateText(view.state)}
-        </span>
         <OctantIconButton
           disabled={!stopped || busy}
           focusableWhenDisabled
@@ -131,7 +144,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("next")}
           type="button"
         >
-          <Redo2 aria-hidden="true" size={16} />
+          <ArrowRight aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!stopped || busy}
@@ -140,7 +153,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("step-in")}
           type="button"
         >
-          <Download aria-hidden="true" size={16} />
+          <ArrowDown aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!stopped || busy}
@@ -149,47 +162,48 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("step-out")}
           type="button"
         >
-          <Upload aria-hidden="true" size={16} />
+          <ArrowUp aria-hidden="true" size={16} />
         </OctantIconButton>
-        <OctantIconButton
-          disabled={view.pending === "stop"}
-          focusableWhenDisabled
-          label={
-            child !== undefined ? "Stop child process" : props.attached === true ? "Detach" : "Stop"
-          }
-          onClick={controls.stop}
-          type="button"
-        >
-          <Stop aria-hidden="true" size={16} weight="fill" />
-        </OctantIconButton>
+        <span className="run-debug__stop">
+          <OctantIconButton
+            disabled={view.pending === "stop"}
+            focusableWhenDisabled
+            label={
+              child !== undefined
+                ? "Stop child process"
+                : props.attached === true
+                  ? "Detach"
+                  : "Stop"
+            }
+            onClick={controls.stop}
+            type="button"
+          >
+            <Stop aria-hidden="true" size={16} weight="fill" />
+          </OctantIconButton>
+        </span>
       </div>
       {view.state?.status === "stopped" && view.state.description !== undefined ? (
         <p className="run-debug__line">{view.state.description}</p>
       ) : null}
-      {view.notice === undefined ? null : (
-        <OctantAlert className="run-debug__alert" tone="warning">
-          {view.notice}
-        </OctantAlert>
-      )}
-      <div className="run-debug__panes">
-        {view.childProcesses === undefined ? null : (
-          <Processes
-            programName={props.name}
-            selected={child}
-            onSelect={setChild}
-            processes={view.childProcesses}
-            undebugged={view.undebuggedChildren}
-          />
-        )}
-        <CallStack
-          controls={controls}
-          onShowLocation={onShowLocation}
-          stopped={stopped}
-          view={view}
+      {view.notice === undefined ? null : <OctantAlert tone="warning">{view.notice}</OctantAlert>}
+      {view.childProcesses === undefined ? null : (
+        <Processes
+          programName={props.name}
+          selected={child}
+          onSelect={setChild}
+          processes={view.childProcesses}
+          undebugged={view.undebuggedChildren}
         />
-        <Variables controls={controls} stopped={stopped} view={view} />
-        <DebugConsole controls={controls} lines={view.console} />
-      </div>
+      )}
+      <Variables controls={controls} stopped={stopped} view={view} />
+      <CallStack
+        controls={controls}
+        onShowLocation={onShowLocation}
+        stopped={stopped}
+        view={view}
+      />
+      {props.breakpoints}
+      <DebugConsole controls={controls} lines={view.console} />
     </div>
   );
 }
@@ -206,12 +220,8 @@ function Processes(props: {
   readonly onSelect: (child: CodeDebugChildId | undefined) => void;
   readonly undebugged: number;
 }) {
-  const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="run-debug__section run-debug__processes">
-      <h3 className="run-debug__heading" id={headingId}>
-        Processes
-      </h3>
+    <ToolPart label="Processes">
       <ol className="run-debug__frames">
         <li>
           <OctantButton
@@ -241,13 +251,13 @@ function Processes(props: {
         ))}
       </ol>
       {props.undebugged === 0 ? null : (
-        <p className="run-debug__empty">
+        <p className="tool-part__empty">
           {props.undebugged === 1
             ? "One child process ran undebugged."
             : `${String(props.undebugged)} child processes ran undebugged.`}
         </p>
       )}
-    </section>
+    </ToolPart>
   );
 }
 
@@ -262,7 +272,11 @@ function childStatusText(status: CodeDebugChildSummary["status"]): string {
   }
 }
 
-function stateText(state: CodeDebugSessionState | undefined): string {
+/** Where the program is, by the file's own name; the stack holds the whole path. */
+function stateText(
+  state: CodeDebugSessionState | undefined,
+  frame: CodeDebugStackFrame | undefined,
+): string {
   switch (state?.status) {
     case undefined:
     case "starting":
@@ -270,10 +284,18 @@ function stateText(state: CodeDebugSessionState | undefined): string {
     case "running":
       return "Running";
     case "stopped":
-      return `Paused · ${state.reason}`;
+      return pausedText(state.reason, frame);
     case "ended":
       return "Ended";
   }
+}
+
+/** An ordinary stop is said by its place alone; any other says why as well. */
+function pausedText(reason: string, frame: CodeDebugStackFrame | undefined): string {
+  const location = frame?.location;
+  if (location?.kind !== "checkout") return `Paused · ${reason}`;
+  const place = `Paused at ${location.path.split("/").at(-1) ?? location.path}, line ${String(location.line)}`;
+  return reason === "breakpoint" || reason === "step" ? place : `${place} · ${reason}`;
 }
 
 /**
@@ -392,16 +414,12 @@ function CallStack(props: {
   readonly stopped: boolean;
   readonly onShowLocation: (path: CodeRelativePath, line: number) => void;
 }) {
-  const headingId = useId();
   const [source, setSource] = useState<{ readonly title: string; readonly text: string }>();
   const { frames } = props.view;
   return (
-    <section aria-labelledby={headingId} className="run-debug__section">
-      <h3 className="run-debug__heading" id={headingId}>
-        Call stack
-      </h3>
+    <ToolPart label="Call stack">
       {!props.stopped || frames.length === 0 ? (
-        <p className="run-debug__empty">
+        <p className="tool-part__empty">
           {props.stopped ? "The adapter named no frames." : "Shown when the program pauses."}
         </p>
       ) : (
@@ -436,7 +454,7 @@ function CallStack(props: {
         />
       )}
       {props.view.framesTruncated ? (
-        <p className="run-debug__empty">More frames are not shown.</p>
+        <p className="tool-part__empty">More frames are not shown.</p>
       ) : null}
       {source === undefined ? null : (
         <div className="run-debug__source">
@@ -454,7 +472,7 @@ function CallStack(props: {
           <pre>{source.text}</pre>
         </div>
       )}
-    </section>
+    </ToolPart>
   );
 }
 
@@ -585,7 +603,7 @@ function Variables(props: {
     if (row.kind === "more") {
       return (
         <li
-          className="run-debug__empty run-debug__tree-row"
+          className="tool-part__empty run-debug__tree-row"
           key={row.key}
           role="none"
           style={{ ...depth, ...style }}
@@ -641,12 +659,9 @@ function Variables(props: {
 
   const empty = !props.stopped || props.view.scopes.length === 0;
   return (
-    <section aria-labelledby={headingId} className="run-debug__section">
-      <h3 className="run-debug__heading" id={headingId}>
-        Variables
-      </h3>
+    <ToolPart headingId={headingId} label="Variables">
       {empty ? (
-        <p className="run-debug__empty">
+        <p className="tool-part__empty">
           {props.stopped ? "This frame has no variables." : "Shown when the program pauses."}
         </p>
       ) : !virtualized ? (
@@ -680,7 +695,7 @@ function Variables(props: {
           </ul>
         </div>
       )}
-    </section>
+    </ToolPart>
   );
 }
 
@@ -701,7 +716,6 @@ function DebugConsole(props: {
   readonly lines: SessionView["console"];
   readonly controls: DebugSessionControls;
 }) {
-  const headingId = useId();
   const inputId = useId();
   const [expression, setExpression] = useState("");
   const list = useRef<HTMLOListElement>(null);
@@ -717,11 +731,13 @@ function DebugConsole(props: {
     setExpression("");
   };
   return (
-    <section aria-labelledby={headingId} className="run-debug__section run-debug__console">
-      <h3 className="run-debug__heading" id={headingId}>
-        Debug console
-      </h3>
-      <ol aria-live="polite" className="run-debug__console-lines" ref={list}>
+    <ToolPart className="run-debug__console" label="Debug console">
+      <ol
+        aria-live="polite"
+        className="tool-well run-debug__console-lines"
+        data-empty={props.lines.length === 0 ? "true" : undefined}
+        ref={list}
+      >
         {props.lines.map((line) => (
           <li data-kind={consoleKind(line.item)} key={line.id}>
             {consoleText(line.item)}
@@ -736,12 +752,12 @@ function DebugConsole(props: {
           autoComplete="off"
           id={inputId}
           onChange={(event) => setExpression(event.currentTarget.value)}
-          placeholder="Evaluate an expression"
+          placeholder="Evaluate"
           spellCheck={false}
           value={expression}
         />
       </form>
-    </section>
+    </ToolPart>
   );
 }
 

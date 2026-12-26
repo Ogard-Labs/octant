@@ -39,7 +39,7 @@ describe("CodeTestPane", () => {
       />,
     );
 
-    expect(screen.getByText("bun run test")).toBeVisible();
+    expect(screen.getByText("bun run test in apps/web")).toBeVisible();
     expect(screen.getByText("coverage/index.html")).toBeVisible();
     expect(screen.getByText("Passed")).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent(/truncated.*cleanup/i);
@@ -436,5 +436,65 @@ describe("CodeTestPane", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/evidence is unavailable/i);
+  });
+
+  it("leads with what failed, and leaves a request about it for the person to send", async () => {
+    const onAskToFix = vi.fn();
+    const onOpenFile = vi.fn();
+    const client = codeClient({
+      evidence: [
+        " ✓ src/round.test.ts (6 tests) 14ms",
+        " FAIL  src/total.test.ts > total > rounds once",
+        "- Expected",
+        "+ Received",
+        "- 100.00",
+        "+ 100.03",
+        "      Tests  1 failed | 6 passed (7)",
+        "   Duration  1.42s",
+      ].join("\n"),
+    });
+    render(
+      <CodeTestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        createTestRunId={() => ids.testRun as never}
+        definitions={[testDefinition]}
+        executionPolicy="full-access"
+        onAskToFix={onAskToFix}
+        onOpenFile={onOpenFile}
+        result={
+          {
+            kind: "repository-test-state",
+            operationId: ids.operation,
+            testRunId: ids.testRun,
+            state: "completed",
+            verdict: "failed",
+            evidence: evidence(false),
+            concerns: [],
+          } as never
+        }
+        scope={scope}
+      />,
+    );
+
+    expect(await screen.findByText("1 failed, 6 passed")).toBeVisible();
+    expect(screen.getByText("bun run test in apps/web, 1.42s")).toBeVisible();
+    const failed = screen.getByRole("region", { name: "Failed" });
+    expect(failed).toHaveTextContent("Expected 100.00");
+    expect(failed).toHaveTextContent("Received 100.03");
+    expect(screen.getByRole("region", { name: "Passed" })).toHaveTextContent("src/round.test.ts");
+    // The whole output waits behind its name when the reading has said it all.
+    expect(screen.getByRole("button", { name: "Output" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open file" }));
+    expect(onOpenFile).toHaveBeenCalledWith("apps/web/src/total.test.ts");
+    fireEvent.click(screen.getByRole("button", { name: "Ask the agent to fix it" }));
+    expect(onAskToFix).toHaveBeenCalledWith(
+      'Fix the failing test "rounds once" in apps/web/src/total.test.ts. It expected 100.00 and received 100.03. Run `bun run test` to check it.',
+    );
+    expect(screen.getByText(/Added to your message/)).toBeVisible();
   });
 });

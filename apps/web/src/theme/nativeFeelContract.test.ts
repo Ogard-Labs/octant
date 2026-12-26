@@ -103,6 +103,7 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/canvas.css .canvas-chart__headline-value", "a chart's headline figure, 28px"],
   ["styles/usage.css .usage-total__value", "a usage total, 22px"],
   ["styles/usage.css .provider-limits__headline strong", "a limit's headline figure, 39px"],
+  ["styles/vitals.css .vitals__value", "one reading of a machine's load, 28px"],
   ["usage/providerUsageHistory.css .provider-history__summary h3", "a history total, 39px"],
 ];
 

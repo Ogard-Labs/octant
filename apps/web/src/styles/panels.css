@@ -50,7 +50,6 @@
 /* One left edge: every block in a delivery pane starts at the panel's inset. */
 .code-delivery-pane
   :is(
-    .code-test-pane__definition,
     .code-git-pane__actions,
     .code-pr-pane__form,
     .code-pr-pane__result,
@@ -232,32 +231,4 @@
   > * {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-/* ─── Tests ───────────────────────────────────────────────────────────── */
-/* The command is read, not typed: no field box around it. */
-.code-test-pane__definition code {
-  color: var(--oct-fg-2);
-  font-family: var(--oct-font-mono);
-  overflow-wrap: anywhere;
-}
-
-.code-test-pane__run {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  min-width: 0;
-}
-
-.code-test-pane__where {
-  min-width: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-  overflow-wrap: anywhere;
-}
-
-.code-test-pane__run > :is(button, .code-test-pane__plan-notice) {
-  flex: none;
 }

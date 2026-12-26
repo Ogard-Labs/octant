@@ -1309,6 +1309,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     if (turn?.tasks === undefined || turn.tasks.length === 0) return undefined;
     return {
       running: turn.status === "accepted" || turn.status === "running",
+      startedAt: String(turn.acceptedAt),
       tasks: turn.tasks.map(threadTaskRow),
     };
   }, [turns]);

@@ -1466,6 +1466,8 @@ describe("the public-block visual language", () => {
       ".command-palette__field > input",
       ".artifact-tags__input",
       ".browser-workspace__omnibox input",
+      // On the To-dos page the line round it is the field and takes the edge.
+      ".todo-quick-add__input",
       // Static cards that draw a fill and no edge; nothing in them takes focus
       // for the card itself.
       ".turn-user .bubble",

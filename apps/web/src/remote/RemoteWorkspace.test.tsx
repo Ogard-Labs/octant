@@ -1572,7 +1572,7 @@ describe("RemoteWorkspace", () => {
 
     await user.click(vitalsButton);
     const vitalsPanel = await screen.findByRole("region", { name: "Vitals" });
-    expect(await within(vitalsPanel).findByText("CPU · 16 cores")).toBeVisible();
+    expect(await within(vitalsPanel).findByText("16 cores")).toBeVisible();
     expect(within(vitalsPanel).getByText("62%")).toBeVisible();
     expect(resources).toHaveBeenCalledWith(String(coordinator.projectId), expect.any(AbortSignal));
     unmount();
@@ -1692,7 +1692,7 @@ describe("RemoteWorkspace", () => {
     const toolbar = await screen.findByRole("toolbar", { name: "Thread tools" });
     await user.click(await within(toolbar).findByRole("button", { name: "Vitals" }));
     const vitalsPanel = await screen.findByRole("region", { name: "Vitals" });
-    expect(await within(vitalsPanel).findByText("CPU · 8 cores")).toBeVisible();
+    expect(await within(vitalsPanel).findByText("8 cores")).toBeVisible();
     expect(within(vitalsPanel).getByText("27%")).toBeVisible();
     expect(resources).toHaveBeenCalledWith(String(workThread.projectId), expect.any(AbortSignal));
     unmount();

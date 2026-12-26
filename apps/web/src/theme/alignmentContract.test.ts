@@ -642,20 +642,19 @@ describe("the shell's edges and gaps", () => {
     expect(home).toMatch(/flex:\s*none/);
   });
   it("stands the Inbox's rows, group heads and filters on the page's left edge, under the title and the tabs", () => {
-    // Each row is inset 8px and the body reaches 8px past the column, so a
+    // The list reaches 12px past the column and each row is inset as far, so a
     // row's fill has room and its words still start where the title does. The
     // filter chips are the tabs' kind of choice and start on the tabs' edge.
-    expect(rule(inbox, ".inbox-card__body")).toMatch(
-      /margin-inline:\s*calc\(-1 \* var\(--oct-space-2\)\)/,
-    );
+    const pageList = read("page-list.css");
+    expect(rule(inbox, ".inbox-card__body")).not.toContain("margin-inline");
+    expect(rule(pageList, ".page-list")).toMatch(/margin:\s*0 calc\(var\(--oct-space-3\) \* -1\);/);
+    expect(rule(pageList, ".page-list > li")).toMatch(/padding-inline:\s*var\(--oct-space-3\);/);
     expect(rule(inbox, ".inbox-card__head")).toMatch(
       /padding:\s*0 var\(--oct-space-4\) var\(--oct-space-2\) 0;/,
     );
-    expect(rule(inbox, ".inbox-view__row")).toMatch(/padding:\s*var\(--oct-space-2\);/);
-    expect(rule(inbox, ".inbox-card .inbox-row:has(> :not(.inbox-view__row))")).toMatch(
-      /padding:\s*var\(--oct-space-2\);/,
-    );
-    expect(rule(inbox, ".inbox-group__head")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
+    // What stands inside a row, or heads a group of them, adds no inset of its own.
+    expect(rule(inbox, ".inbox-view__row")).toMatch(/padding:\s*var\(--oct-space-2\) 0;/);
+    expect(rule(inbox, ".inbox-group__head")).not.toContain("padding");
   });
 
   it("starts a page table's heads and names on the page's left edge, and keeps a dock table inside its tool", () => {

@@ -250,6 +250,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       if (attempt.tasks.length === 0) return undefined;
       return {
         running: attempt.outcome === "queued" || attempt.outcome === "streaming",
+        startedAt: String(attempt.createdAt),
         tasks: attempt.tasks.map((task) => ({
           id: task.taskId,
           state: task.state,

@@ -1,6 +1,59 @@
-/* The Tasks dock tool is a panel a person opened to read the whole list, and
-   the dock scrolls as one, so the transcript's height bound would only hide
-   the tail of the list behind a second scroll. */
-.tasks-dock .thread-tasks__list {
-  max-height: none;
+/* The Tasks panel's list. A finished task steps back, the one in hand stands
+   on a wash and says what it is doing, and the rest wait in the plain ink. The
+   rows reach past the words, so the wash does not cut into them. */
+.tasks-board.tasks-board {
+  gap: var(--oct-space-4);
+}
+
+.tasks-board__list {
+  display: grid;
+  margin: 0 calc(var(--oct-space-3) * -1);
+  padding: 0;
+  gap: 2px;
+  list-style: none;
+}
+
+.tasks-board__list > li {
+  display: grid;
+  min-height: 36px;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+}
+
+.tasks-board__list > li[data-task-state="running"] {
+  padding-block: var(--oct-space-2);
+  background: var(--oct-wash-selected);
+}
+
+.tasks-board__words {
+  display: grid;
+  min-width: 0;
+}
+
+.tasks-board__summary {
+  overflow-wrap: anywhere;
+  color: var(--oct-fg-2);
+}
+
+.tasks-board__list > li[data-task-state="completed"] .tasks-board__summary {
+  color: var(--oct-meta);
+}
+
+.tasks-board__list
+  > li:is([data-task-state="running"], [data-task-state="failed"], [data-task-state="waiting"])
+  .tasks-board__summary {
+  color: var(--oct-fg-strong);
+}
+
+.tasks-board__list > li[data-task-state="running"] .tasks-board__summary {
+  font-weight: var(--oct-weight-medium);
+}
+
+.tasks-board__doing {
+  overflow-wrap: anywhere;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }

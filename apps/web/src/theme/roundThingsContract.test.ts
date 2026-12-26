@@ -100,6 +100,9 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   '.window-controls .window-chrome__button[data-needs-you="true"]::after',
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
+  ".run-debug__breakpoint-mark",
+  // A to-do's thread at work, beside its state's words.
+  ".todo-row__state[data-phase]::before",
   ".project-overview[data-project-type] .project-overview__availability-dot",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',
@@ -160,7 +163,9 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // limit's meter, rounded at its ends as the meter is.
   ".provider-history__token-bar",
   ".provider-limits__pace",
-  // Vitals' meters, one style for every reading with a maximum.
+  // How many of a run's tests passed.
+  ".code-test-pane__share > span",
+  // Vitals' meters, one style for every amount that fills.
   ".vitals__meter",
   ".vitals__meter::-webkit-meter-bar",
   ".vitals__meter::-webkit-meter-optimum-value, .vitals__meter::-webkit-meter-suboptimum-value, .vitals__meter::-webkit-meter-even-less-good-value",

@@ -34,7 +34,7 @@ import { OctantCard } from "../ui/base/OctantCard";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { ArrowUpRight, Clock, Ellipsis, TriangleAlert, X } from "../ui/icons";
+import { ArrowUpRight, Clock, Ellipsis, X } from "../ui/icons";
 import { StatusMark } from "../ui/StatusMark";
 import "../styles/inbox.css";
 import "./decisions.css";
@@ -155,20 +155,24 @@ export function PairedDecisionCards({
       <ul className="page-list">
         {paired.failures?.map(({ hostId, computer }) => (
           <li key={hostId}>
-            <div className="page-row" role="alert">
-              <TriangleAlert aria-hidden="true" className="decisions-view__failed" size={16} />
-              <span className="page-row__title">{`Couldn't load requests from ${computer}`}</span>
-              {retry ? (
-                <OctantButton
-                  onClick={() => retry(hostId)}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Try again
-                </OctantButton>
-              ) : null}
-            </div>
+            <OctantAlert
+              action={
+                retry ? (
+                  <OctantButton
+                    onClick={() => retry(hostId)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Try again
+                  </OctantButton>
+                ) : undefined
+              }
+              layout="row"
+              tone="danger"
+            >
+              {`Couldn't load requests from ${computer}`}
+            </OctantAlert>
           </li>
         ))}
         {paired.waiting?.map(({ hostId, computer, threadId, title, awaitingKind }) => {

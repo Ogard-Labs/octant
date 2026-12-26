@@ -54,6 +54,29 @@ body,
   min-height: 0;
 }
 
+/* Three side panel tools beside each other, with the panel's own divider. */
+.visual-check__tools {
+  display: grid;
+  height: 100%;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.visual-check__tools > * {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+}
+
+.visual-check__tools > * > * {
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+.visual-check__tools > * + * {
+  border-inline-start: 1px solid var(--oct-border);
+}
+
 /* A Canvas tab's bar at a tab's width, each holding its suggestion line, on
    the page's own ground as in the app. */
 .visual-check__suggestion-notices {

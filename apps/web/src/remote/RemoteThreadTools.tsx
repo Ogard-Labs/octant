@@ -713,6 +713,7 @@ export function RemoteServerProjectVitals(props: {
     <Suspense fallback={<OctantEmpty state="loading" title="Reading this server" />}>
       <VitalsPanel
         {...(props.labelled === undefined ? {} : { labelled: props.labelled })}
+        machine="This server"
         read={(signal) => resources(String(projectId), signal)}
         refusedMessage="This browser may not read this server's load."
         targetKey={`server-project:${String(projectId)}`}
