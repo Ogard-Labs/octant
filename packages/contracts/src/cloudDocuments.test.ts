@@ -18,6 +18,14 @@ const save = {
 };
 
 describe("cloud document requests", () => {
+  it("accepts only an operation ID to continue a copy check on reopen", () => {
+    const command = { kind: "open", opaqueRef: selection.opaqueRef, checkCopyId: save.operationId };
+    expect(decodeCloudDocumentRequest({ context, command }).command).toEqual(command);
+    expect(() =>
+      decodeCloudDocumentRequest({ context, command: { ...command, checkCopyId: "other" } }),
+    ).toThrow();
+  });
+
   it("reports an Office copy comparison without exposing provider versions", () => {
     const content = { kind: "bytes", base64: "AQID" };
     const answer = {

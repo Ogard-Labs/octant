@@ -32,6 +32,27 @@ function fixture(reply: () => Promise<Response>) {
 }
 
 describe("the document host client", () => {
+  it("asks about a copy receipt when reopening an unsupported file without retrying the write", async () => {
+    const opened = {
+      outcome: "opened",
+      content: { kind: "bytes", base64: "AQ==" },
+      revision: "d51907ff-9ef7-47e3-88f7-b362286bf81b",
+      pendingOperationId: attemptId,
+      canCopy: false,
+      canSave: false,
+    };
+    const { client, fetch } = fixture(async () => Response.json(opened));
+    const input = { opaqueRef: "current", checkCopyId: attemptId };
+    expect(await client.open(input)).toEqual(opened);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith(
+      "http://127.0.0.1:4762/api/cloud-documents",
+      expect.objectContaining({
+        body: JSON.stringify({ context, command: { ...input, kind: "open" } }),
+      }),
+    );
+  });
+
   it.each([
     [{ outcome: "refused" }, { outcome: "refused" }],
     [

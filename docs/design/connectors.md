@@ -2000,6 +2000,11 @@ approved for that provider and tenant. Use a fresh bounded request without
 authorization or cookies and refuse further redirects. Apply the same origin
 and credential checks to any temporary upload destination. Keep temporary
 URLs in host memory only. An unrecognized destination fails closed.
+Discard late Graph replies before acting on their status. A 401 on a live
+Graph request retires that grant. A 401 after timeout or loss of authority
+cannot disconnect a still-active account. Recheck both grants throughout
+a copy, including the first destination lookup, the source read before
+upload and the destination read-back.
 
 ### Operation authority and handoff
 
@@ -2110,11 +2115,34 @@ Do not expose unrestricted MCP calls under a document grant.
    destination restores **Check result**. Return only a pending creation ID
    for that grant and thread. Keep unsent form text separate by destination
    and discard it when the form closes or that grant retires.
-   For a copy, require both the original and the destination. After reconnect,
+   For a copy, require both the original and the destination. If they use
+   separate grants, hide the pending operation ID and its in-memory draft
+   while either grant is unavailable. Keep both writes blocked. After reconnect,
    use only uniquely matching, independently authorized selections in this
    window under the same accounts, app registrations and permissions. Bind
    the verified receipt to the current selections so either side can recover
    a lost confirmation.
+
+   On a grant refresh, hide a pending Office preview if the chosen
+   destination disappears. A reopened pending copy does not name its
+   destination. In that case, losing any Office destination present when
+   the read began hides the preview until the person chooses **Try again**.
+   Retry with the destinations available at that moment.
+   A grant refresh alone must never fetch the document or repeat a write.
+
+   If a copy loses its reply and a check is refused, a missing draft
+   cannot rule out success. While both grants remain available, keep
+   **Check result** on the same operation and block another copy until
+   the host establishes the outcome. For Office, keep the check separate
+   from the old file contents. Only the host may restore those bytes.
+   If the source no longer has an Office format, a reopen after a refused
+   check can name the copy operation. Restore the check only for a saved
+   receipt matching that source, scope and both live grants. An older
+   conflict in a different format cannot replace that check. This creates
+   no write claim.
+   For a native Google edit, keep the text and original revision on the
+   same authorized selection. A refused check cannot accept a newer version
+   or turn a copy into a replacement.
 
 Journal the actor, operation ID, opaque source binding, expected revision
 reference and decision before dispatch, then the outcome and verified version
@@ -2160,7 +2188,10 @@ The [Office copy tests](../../apps/server/src/documents/oneDriveCopy.test.ts)
 change the source before the baseline and between the baseline and upload.
 Neither case sends bytes. A destination collision sends one exclusive
 request. Checking either endpoint after restart requires both grants and
-never repeats an upload.
+never repeats an upload. The same tests switch either account during an
+upload and deliver a late success. Restoring both grants reveals the draft
+only while the host still holds it. After restart only the unconfirmed
+status remains. The journal contains only the copy claims and outcome.
 
 The [Mail tests](../../apps/server/src/extensions/outlookMail.test.ts)
 use the same two-page search in synthetic primary Outlook.com and Exchange

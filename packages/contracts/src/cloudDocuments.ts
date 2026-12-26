@@ -195,7 +195,13 @@ const Command = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("status"), attemptId: GuidString }),
   Schema.Struct({ kind: Schema.Literal("cancel"), attemptId: GuidString }),
   Schema.Struct({ kind: Schema.Literal("disconnect"), connectionId: GuidString }),
-  Schema.Struct({ kind: Schema.Literal("open"), opaqueRef: Ref, anchor: Schema.optional(Anchor) }),
+  Schema.Struct({
+    kind: Schema.Literal("open"),
+    opaqueRef: Ref,
+    anchor: Schema.optional(Anchor),
+    // A refused check can outlive the original Office format. This ID grants no access.
+    checkCopyId: Schema.optional(GuidString),
+  }),
   Schema.Struct({
     kind: Schema.Literal("browse"),
     opaqueRef: Ref,
