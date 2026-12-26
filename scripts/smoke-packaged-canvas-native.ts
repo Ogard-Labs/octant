@@ -87,6 +87,13 @@ export function showsServiceAddress(
   );
 }
 
+// Vision can wrap the JSON title after a word. The sidebar repeats the title,
+// so require the quoted value and its field name in consecutive rows.
+export function showsFixturePayloadTitle(rows: ReadonlyArray<{ readonly text: string }>): boolean {
+  const fields = rows.map(({ text }) => text.trim()).join("\n");
+  return /^["']?title["'][ \t]*:[ \t]*\n?["']Weekly[ \n]signups[ \n]brief["'][,.]?$/m.test(fields);
+}
+
 async function freePort(hostname = "127.0.0.1"): Promise<number> {
   const listener = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -519,14 +526,8 @@ const timer = setInterval(() => {
           (row.text.includes("Approve export") && row.text.trim().endsWith(` ${account}`)),
       );
     };
-    const hasOwnedStaticPayload = (snapshot: typeof Snapshot.Type) => {
-      const rows = snapshot.texts.map((row) => row.text.trim());
-      const titleKey = rows.findIndex((row) => /^["']?title["']\s*:\s*$/.test(row));
-      const title =
-        rows.some((row) => /^["']?title["']\s*:\s*["']Weekly signups brief["'][,.]?$/.test(row)) ||
-        (titleKey >= 0 && /^["']Weekly signups brief["'][,.]?$/.test(rows[titleKey + 1] ?? ""));
-      return hasPublicShareKind(snapshot) && title;
-    };
+    const hasOwnedStaticPayload = (snapshot: typeof Snapshot.Type) =>
+      hasPublicShareKind(snapshot) && showsFixturePayloadTitle(snapshot.texts);
     const hasPublicShareKind = (snapshot: typeof Snapshot.Type) =>
       snapshot.texts.some((row) =>
         /"kind"\s*:\s*"canvas-public-share-document"/.test(row.text.trim()),

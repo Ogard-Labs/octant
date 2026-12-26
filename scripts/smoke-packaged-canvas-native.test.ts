@@ -3,8 +3,40 @@ import {
   publicLinkMenuLabel,
   readyShareTrigger,
   showsFixtureCanvasTab,
+  showsFixturePayloadTitle,
   showsServiceAddress,
 } from "./smoke-packaged-canvas-native";
+
+describe("the packaged Canvas approval payload", () => {
+  it.each([
+    { rows: ['"title": "Weekly signups brief",'] },
+    { rows: ['"title":', '"Weekly signups brief"'] },
+    {
+      rows: [
+        '"shareSchemaVersion": 39,',
+        '"title": "Weekly',
+        'signups brief",',
+        '"summary": "Signups grew"',
+      ],
+    },
+    { rows: ['"title": "Weekly signups', 'brief",'] },
+    { rows: ['"title":', '"Weekly', "signups", 'brief",'] },
+  ])("recognizes the exact title in adjacent rows $rows", ({ rows }) => {
+    expect(showsFixturePayloadTitle(rows.map((text) => ({ text })))).toBe(true);
+  });
+
+  it.each([
+    { rows: ["Weekly signups brief"] },
+    { rows: ['"summary": "Weekly signups brief",'] },
+    { rows: ['"title": "Weekly', 'signups brief revised",'] },
+    { rows: ['"title": "Weekly', "Other content", 'signups brief",'] },
+    { rows: ['"title":', "", '"Weekly signups brief"'] },
+    { rows: ['"title": "Weekly', 'signups brief", other text'] },
+    { rows: ['"title": "Weekly sign', 'ups brief",'] },
+  ])("rejects a missing, different or interrupted title in $rows", ({ rows }) => {
+    expect(showsFixturePayloadTitle(rows.map((text) => ({ text })))).toBe(false);
+  });
+});
 
 describe("packaged Canvas service address in Settings", () => {
   const publicUrl = "http://127.0.0.1:49570";
