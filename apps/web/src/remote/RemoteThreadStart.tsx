@@ -63,6 +63,7 @@ import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 import { useProjectController } from "../projects/useProjectController";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSessionsReadAhead";
+import { useSessionLabel } from "../terminalSessions/useSessionLabel";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -113,6 +114,7 @@ function RemoteSessionHandoffPicker(props: {
   readonly onSelect: (session: TerminalSessionSummary) => void;
   readonly onClear: () => void;
 }) {
+  const label = useSessionLabel();
   return (
     <div className="flex flex-col gap-1">
       <div>
@@ -143,7 +145,7 @@ function RemoteSessionHandoffPicker(props: {
       </div>
       {props.selected === undefined ? null : (
         <span className="create-from-issue-control__selection">
-          <span>{props.selected.label}</span>
+          <span>{label(props.selected.label)}</span>
           <OctantButton
             aria-label="Remove selected terminal session"
             disabled={props.disabled}

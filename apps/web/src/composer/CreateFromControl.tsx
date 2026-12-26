@@ -30,6 +30,7 @@ const LazyCreateFromLinearIssuePicker = lazy(() =>
   })),
 );
 import { loadTerminalSessions } from "../terminalSessions/terminalSessionsReadAhead";
+import { useSessionLabel } from "../terminalSessions/useSessionLabel";
 
 const LazyCreateFromTerminalSessionPicker = lazy(() =>
   import("../terminalSessions/CreateFromTerminalSessionPicker").then((module) => ({
@@ -107,6 +108,11 @@ export function CreateFromControl(
   const showGithub = githubClient !== undefined;
   const showLinear = linearClient !== undefined;
   const showTerminal = terminalSessions !== undefined;
+  const sessionLabel = useSessionLabel();
+  const selectedLabel =
+    props.selectedTerminal !== undefined && props.selectedLabel !== undefined
+      ? sessionLabel(props.selectedLabel)
+      : props.selectedLabel;
 
   // When the control mounts and whenever the Project changes, so a reopen is instant.
   useEffect(() => {
@@ -209,11 +215,11 @@ export function CreateFromControl(
         open={props.open}
         panelClassName="create-from-popup"
         set={
-          props.selectedLabel === undefined
+          selectedLabel === undefined
             ? undefined
             : {
-                name: props.selectedLabel,
-                label: `Starts from ${props.selectedLabel}, change`,
+                name: selectedLabel,
+                label: `Starts from ${selectedLabel}, change`,
               }
         }
         side="bottom"
@@ -224,7 +230,7 @@ export function CreateFromControl(
       >
         {panel}
       </ComposerPanelMark>
-      {props.selectedLabel === undefined ? null : (
+      {selectedLabel === undefined ? null : (
         <OctantButton
           aria-label="Remove what this thread starts from"
           disabled={props.creating}

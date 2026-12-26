@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts";
 import { CodeNativeSession } from "./CodeNativeSession";
 import type { CodeSessionClient } from "./codeSessionClient";
+import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 
 const threadId = decodeCodeThreadId("22222222-2222-4222-8222-222222222224");
 const sessionId = decodeCodeNativeSessionId("6f1c1a2e-0b5d-4c1e-9a43-5d9e0c7f1b20");
@@ -30,6 +31,68 @@ function client(initial: CodeNativeSessions) {
 }
 
 describe("Code native session", () => {
+  it("keeps private session metadata out of the choices and history while adopting the original id", async () => {
+    const user = userEvent.setup();
+    const id = decodeCodeNativeSessionId("session.internal");
+    const { value, adoptNativeSession } = client({
+      threadId,
+      sessions: [],
+      adopted: {
+        nativeSessionId: id,
+        history: {
+          status: "imported",
+          messages: [
+            { role: "person", text: "Check /Users/private-login/notes" },
+            { role: "agent", text: "Found token=private-value", tools: ["Grep", "tool.internal"] },
+          ],
+        },
+      },
+    });
+    vi.spyOn(value, "nativeSessions").mockResolvedValueOnce({
+      threadId,
+      sessions: [
+        { nativeSessionId: sessionId, title: "Another session", lastModified: 0 },
+        {
+          nativeSessionId: id,
+          title: "Check ops@builder",
+          gitBranch: "fix/build.internal",
+          lastModified: 1,
+        },
+      ],
+    });
+    adoptNativeSession.mockResolvedValueOnce({
+      kind: "code-native-session-adopted",
+      threadId,
+      nativeSessionId: id,
+    });
+    const view = (enabled: boolean) => (
+      <TranscriptDisplayMaskContext value={{ enabled }}>
+        <CodeNativeSession threadId={threadId} threadHasTurns={false} client={value} />
+      </TranscriptDisplayMaskContext>
+    );
+    const { container, rerender } = render(view(true));
+    await user.click(await screen.findByRole("button", { name: "Continue one" }));
+    const radio = screen.getByRole("radio", { name: /Check ••••.*fix\/••••/ });
+    await user.click(radio);
+    expect(container.innerHTML).not.toMatch(/internal|ops@builder/);
+    rerender(view(false));
+    expect(radio).toBeChecked();
+    expect(radio).toHaveTextContent("Check ops@builder");
+    rerender(view(true));
+    await user.click(screen.getByRole("button", { name: "Continue in this thread" }));
+    expect(adoptNativeSession).toHaveBeenCalledWith(threadId, id);
+    await user.click(await screen.findByRole("button", { name: "Show" }));
+    expect(screen.getByTitle("••••")).toHaveTextContent("••••");
+    const list = screen.getByRole("list", { name: "Imported earlier conversation" });
+    expect(list).toHaveTextContent("Check /Users/••••/notes");
+    expect(list).toHaveTextContent("Used Grep, ••••");
+    expect(container.innerHTML).not.toMatch(/internal|private-login|private-value/);
+    rerender(view(false));
+    expect(screen.getByTitle(id)).toHaveTextContent(id);
+    expect(list).toHaveTextContent("Found token=private-value");
+    expect(list).toHaveTextContent("Used Grep, tool.internal");
+  });
+
   it("starts an empty thread from a session begun outside Octant and then shows its id", async () => {
     const user = userEvent.setup();
     const { value, adoptNativeSession } = client({
@@ -152,6 +215,56 @@ describe("Code native session", () => {
       };
       return { value, importNativeSession, nativeSessions };
     }
+
+    it("masks linked worktree choices, progress and refusals without changing import requests", async () => {
+      const user = userEvent.setup();
+      const { value, importNativeSession, nativeSessions } = host(1, () => "imported");
+      const session = {
+        ...outside(0),
+        title: "Audit ops@builder",
+        worktreeBranch: "fix/branch.internal",
+      };
+      nativeSessions.mockResolvedValue({ threadId, sessions: [session] });
+      const pending = Promise.withResolvers<Awaited<ReturnType<typeof importNativeSession>>>();
+      importNativeSession.mockReturnValue(pending.promise);
+      const view = (enabled: boolean) => (
+        <TranscriptDisplayMaskContext value={{ enabled }}>
+          <CodeNativeSession
+            threadId={threadId}
+            threadHasTurns={false}
+            client={value}
+            onProjectFolder
+          />
+        </TranscriptDisplayMaskContext>
+      );
+      const { container, rerender } = render(view(true));
+      await user.click(await screen.findByRole("button", { name: "Choose sessions…" }));
+      expect(screen.getByRole("checkbox", { name: "Audit •••• fix/••••" })).toBeChecked();
+      expect(screen.getByTitle("fix/••••")).toBeVisible();
+      expect(container.innerHTML).not.toMatch(/ops@builder|branch\.internal/);
+      await user.click(screen.getByRole("button", { name: "Import 1 as a thread" }));
+      expect(importNativeSession).toHaveBeenCalledWith(
+        threadId,
+        session.nativeSessionId,
+        undefined,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Importing session 1 (fix/••••)");
+      rerender(view(false));
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Importing session 1 (fix/branch.internal)",
+      );
+      pending.resolve({
+        kind: "code-native-session-refused",
+        message: "Cannot read /home/private-login/notes",
+      });
+      const refusals = await screen.findByRole("list", { name: "Sessions not imported" });
+      expect(refusals).toHaveTextContent(
+        "Audit ops@builder (fix/branch.internal): Cannot read /home/private-login/notes",
+      );
+      rerender(view(true));
+      expect(refusals).toHaveTextContent("Audit •••• (fix/••••): Cannot read /home/••••/notes");
+      expect(container.innerHTML).not.toMatch(/ops@builder|branch\.internal|private-login/);
+    });
 
     it("imports every session of the Project with Import all, across pages, and reports the skipped and refused ones", async () => {
       const user = userEvent.setup();

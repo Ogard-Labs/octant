@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CodeNativeSession } from "@octant/contracts";
+import { useSessionLabel } from "../terminalSessions/useSessionLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import type { ThreadSessionClient } from "./codeSessionClient";
@@ -57,6 +58,7 @@ export function CodeNativeSessionImport<Id extends string>(props: {
   readonly onFinished: () => void;
 }) {
   const { threadId, client, firstPage, onFinished } = props;
+  const label = useSessionLabel();
   const [choosing, setChoosing] = useState(false);
   const [loaded, setLoaded] = useState<ReadonlyArray<CodeNativeSession>>(firstPage.sessions);
   const [more, setMore] = useState(firstPage.more === true);
@@ -230,28 +232,32 @@ export function CodeNativeSessionImport<Id extends string>(props: {
             Import each ticked session as a thread of its own
           </legend>
           <div className="code-native-session__options">
-            {loaded.map((session) => (
-              <label key={session.nativeSessionId} className="code-native-session__check">
-                <OctantCheckbox
-                  checked={!unticked.has(session.nativeSessionId)}
-                  onChange={(event) => {
-                    const next = new Set(unticked);
-                    if (event.target.checked) next.delete(session.nativeSessionId);
-                    else next.add(session.nativeSessionId);
-                    setUnticked(next);
-                  }}
-                />
-                <span className="code-native-session__title">{sessionName(session)}</span>
-                {session.worktreeBranch === undefined ? null : (
-                  <>
-                    {" "}
-                    <span className="code-native-session__worktree" title={session.worktreeBranch}>
-                      {session.worktreeBranch}
-                    </span>
-                  </>
-                )}
-              </label>
-            ))}
+            {loaded.map((session) => {
+              const branch =
+                session.worktreeBranch === undefined ? undefined : label(session.worktreeBranch);
+              return (
+                <label key={session.nativeSessionId} className="code-native-session__check">
+                  <OctantCheckbox
+                    checked={!unticked.has(session.nativeSessionId)}
+                    onChange={(event) => {
+                      const next = new Set(unticked);
+                      if (event.target.checked) next.delete(session.nativeSessionId);
+                      else next.add(session.nativeSessionId);
+                      setUnticked(next);
+                    }}
+                  />
+                  <span className="code-native-session__title">{label(sessionName(session))}</span>
+                  {branch === undefined ? null : (
+                    <>
+                      {" "}
+                      <span className="code-native-session__worktree" title={branch}>
+                        {branch}
+                      </span>
+                    </>
+                  )}
+                </label>
+              );
+            })}
           </div>
           <div className="code-native-session__actions">
             {more ? (
@@ -279,13 +285,13 @@ export function CodeNativeSessionImport<Id extends string>(props: {
         </fieldset>
       ) : null}
       <p className="code-native-session__message" role="status" aria-live="polite">
-        {progress ?? (finished === undefined ? "" : tallySentence(finished))}
+        {label(progress ?? (finished === undefined ? "" : tallySentence(finished)))}
       </p>
       {finished === undefined || finished.refused.length === 0 ? null : (
         <ul aria-label="Sessions not imported" className="code-native-session__refusals">
           {finished.refused.map((refusal, index) => (
             <li key={index}>
-              {refusal.session}: {refusal.message}
+              {label(refusal.session)}: {label(refusal.message)}
             </li>
           ))}
         </ul>

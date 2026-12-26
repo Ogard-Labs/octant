@@ -1,7 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
+import { decodeImportedTerminalSession } from "@octant/contracts";
+import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { ImportedTerminalHistory } from "./ImportedTerminalHistory";
 
 function client(imported: Awaited<ReturnType<TerminalSessionClient["history"]>>) {
@@ -9,6 +11,54 @@ function client(imported: Awaited<ReturnType<TerminalSessionClient["history"]>>)
 }
 
 describe("ImportedTerminalHistory", () => {
+  it("protects the folded conversation and restores both speakers' original text while open", async () => {
+    const user = userEvent.setup();
+    const imported = decodeImportedTerminalSession({
+      provider: "codex",
+      sessionId: "imported-session",
+      title: "Audit Demo   Person on build.internal",
+      workingDirectory: "/home/private-login/app",
+      updatedAt: "2026-10-30T09:00:00.000Z",
+      importedAt: "2026-10-31T09:00:00.000Z",
+      entries: [
+        { role: "user", text: "Ask ops@bu**ild**er about $12.50." },
+        {
+          role: "assistant",
+          text: "Keep this\n-----BEGIN PRIVATE KEY-----\nprivate material\n-----END PRIVATE KEY-----\nDone",
+        },
+      ],
+      truncated: true,
+    });
+    const original = JSON.stringify(imported);
+    const source = client(imported);
+    const history = vi.spyOn(source, "history");
+    const view = (enabled: boolean) => (
+      <TranscriptDisplayMaskContext value={{ enabled, identities: ["Demo Person"] }}>
+        <ImportedTerminalHistory client={source} threadId="00000000-0000-4000-8000-000000000020" />
+      </TranscriptDisplayMaskContext>
+    );
+    const { container, rerender } = render(view(true));
+    const summary = await screen.findByText("Started from a Codex session: Audit •••• on ••••");
+    const hidden =
+      /Demo|Person|build\.internal|private-login|ops@|\*\*ild|12\.50|PRIVATE KEY|private material/;
+    expect(container.innerHTML).not.toMatch(hidden);
+    expect(screen.getByText("Ask •••• about ••••.")).not.toBeVisible();
+    await user.click(summary);
+    const list = screen.getByRole("list", { name: "Imported Codex conversation" });
+    expect(list).toHaveTextContent("Keep this •••• Done");
+    expect(screen.getByText("Original folder: /home/••••/app")).toBeVisible();
+    expect(screen.getByText(/2 messages · last active/)).toBeVisible();
+    rerender(view(false));
+    expect(summary.textContent).toContain(imported.title);
+    expect(screen.getByText("Original folder: /home/private-login/app")).toBeVisible();
+    for (const entry of imported.entries) expect(list.textContent).toContain(entry.text);
+    rerender(view(true));
+    expect(list).toBeVisible();
+    expect(container.innerHTML).not.toMatch(hidden);
+    expect(history).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(imported)).toBe(original);
+  });
+
   it("shows the session a thread started from, folded and marked as outside content", async () => {
     const user = userEvent.setup();
     render(
