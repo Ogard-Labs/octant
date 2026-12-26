@@ -15,6 +15,7 @@ export default defineConfig([
     ...runtime,
     define: diagnosticBuildDefine,
     deps: {
+      neverBundle: ["bun:sqlite"],
       alwaysBundle: [
         SERVER_INTERNAL_RUNTIME_PATTERN,
         // The packaged app ships a fixed allowlist of external dependencies, and
