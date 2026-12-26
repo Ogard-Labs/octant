@@ -20,6 +20,7 @@ import {
   MAX_ZEN_ELEMENTS,
   MAX_LIVE_ZEN_CARDS,
   resolveZenLiveCardActivity,
+  zenDeskThreads,
 } from "./zenPolicy";
 import {
   DEFAULT_ZEN_APPEARANCE,
@@ -1296,5 +1297,47 @@ describe("resolveZenLiveCardActivity", () => {
 
     expect(activity.filter((card) => card.activity === "live")).toHaveLength(MAX_LIVE_ZEN_CARDS);
     expect(MAX_LIVE_ZEN_CARDS).toBeLessThan(MAX_ZEN_ELEMENTS);
+  });
+});
+
+describe("the threads a space shows", () => {
+  const source = (threadId: string): ZenSourceContext =>
+    ({
+      hostId: localHostId,
+      mode: "code",
+      threadKind: "code",
+      projectId: makeId("55555555"),
+      threadId: makeId(threadId),
+    }) as ZenSourceContext;
+  const element = (kind: string, extra: object) =>
+    ({ elementId: makeId("66666666"), kind, minimized: false, ...extra }) as never;
+
+  it("counts thread cards, minimized ones too, terminal cards and a docked thread browser", () => {
+    const space: ZenSpace = {
+      ...makeSpace(0, [
+        element("thread", { sourceContext: source("aaaaaaaa"), minimized: true }),
+        element("terminal", { sourceContext: source("bbbbbbbb") }),
+        element("notes", { sourceContext: source("cccccccc") }),
+        element("project-terminal", { projectId: makeId("55555555") }),
+      ]),
+      research: { sourceContext: source("dddddddd"), width: 480, collapsed: false },
+    };
+    expect(zenDeskThreads(space).map((entry) => String(entry.threadId))).toEqual([
+      makeId("aaaaaaaa"),
+      makeId("bbbbbbbb"),
+      makeId("dddddddd"),
+    ]);
+  });
+
+  it("counts no thread for a Project's own docked browser", () => {
+    const space: ZenSpace = {
+      ...makeSpace(),
+      research: {
+        project: { hostId: localHostId, projectId: makeId("55555555"), mode: "code" },
+        width: 480,
+        collapsed: false,
+      },
+    };
+    expect(zenDeskThreads(space)).toEqual([]);
   });
 });

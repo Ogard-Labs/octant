@@ -58,6 +58,7 @@ import {
 } from "../work/workTurnProjection";
 import { keepWorkTurnSnapshots, readWorkTurnSnapshot } from "../work/workTurnProjectionSnapshot";
 import type { ServerStart } from "./serverShape";
+import { createWindowReachReader, type ZenDeskSlot } from "../windowReach";
 import {
   createHostStrictResolver,
   createProjectStrictResolver,
@@ -233,10 +234,19 @@ export function wireFoundations(deps: FoundationsDependencies) {
     approvedByPerson: personDevices.isPersonDevice,
     hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
   });
+  // What a window shows, for every check that judges a Project one names. The
+  // Zen area binds the desk once it is built.
+  const zenDeskSlot: ZenDeskSlot = {};
+  const readWindowReach = createWindowReachReader({
+    persistence,
+    workThreads: workThreadProjection,
+    zenDesk: zenDeskSlot,
+  });
   const browserAuthority = new ServerBrowserAuthorityResolver({
     hostId: deriveToolHostId(persistence.dataDirectory),
     workspaceHostId: LOCAL_HOST_ID,
     persistence,
+    readWindowReach,
     workThreads: workThreadProjection,
     isPersonPairedDevice: (scopeId) => hostPersonDeviceScopes.deviceActor(scopeId) !== undefined,
   });
@@ -373,6 +383,8 @@ export function wireFoundations(deps: FoundationsDependencies) {
   const codeRepository = options.codeRepositoryPort ?? createManagedWorktreeNodePorts().repository;
 
   return {
+    readWindowReach,
+    zenDeskSlot,
     codeRepository,
     externalLinkedWorktrees,
     hostDrain,

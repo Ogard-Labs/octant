@@ -471,6 +471,7 @@ export type RemoteDependencies = {
   Pick<RoutesWiring, "authenticatedProductDispatch"> &
   Pick<
     FoundationsWiring,
+    | "readWindowReach"
     | "workThreadProjection"
     | "workTurnProjection"
     | "resolveThreadStrict"
@@ -565,6 +566,7 @@ export function wireRemote(deps: RemoteDependencies) {
     for (const stop of backgroundStops.splice(0)) stop();
   };
   const {
+    readWindowReach,
     browserUploadPermissions,
     browserDownloadPermissions,
     browserAutomationService,
@@ -2364,7 +2366,7 @@ export function wireRemote(deps: RemoteDependencies) {
       return (
         !!move.work &&
         windowCanAccessWorkProject({
-          workspace: persistence.readWindowWorkspace(windowId)?.workspace,
+          workspace: readWindowReach(windowId),
           projectId: decodeProjectId(move.work.project.projectId),
         })
       );
@@ -2688,7 +2690,7 @@ export function wireRemote(deps: RemoteDependencies) {
       receivedMoves({
         persistence,
         work: workThreadProjection,
-        workspace: persistence.readWindowWorkspace(windowId)?.workspace,
+        workspace: readWindowReach(windowId),
         self: movesTransport.self(),
         sourceName: directLinks.moveSourceName,
         listsChat: (id) => deps.chatService.listsActiveThread(id),
@@ -2698,6 +2700,7 @@ export function wireRemote(deps: RemoteDependencies) {
     authorizeThread: ({ thread, windowId }) =>
       authorizeAgentRunParentThread({
         persistence,
+        readWindowReach,
         workThreadProjection,
         parentThreadId: decodeAgentRunParentThreadId(thread.threadId),
         windowId,
