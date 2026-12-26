@@ -65,7 +65,9 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
           const dialog = page.getByRole("dialog");
           await dialog.waitFor();
           if (masked) {
-            await dialog.getByText(/Review the SSH login and server identity/).waitFor();
+            await dialog
+              .getByText(/Review the SSH login and the remote computer’s identity/)
+              .waitFor();
             expect(await dialog.getByRole("button", { name: "Reuse running Octant" }).count()).toBe(
               0,
             );

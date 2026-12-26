@@ -118,7 +118,7 @@ function Review({
         </OctantAlert>
       ) : display.enabled ? (
         <p className="member-install__note">
-          Review the SSH login and server identity with masking off before continuing.
+          Review the SSH login and the remote computer’s identity with masking off.
         </p>
       ) : (
         <>
