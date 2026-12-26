@@ -4,7 +4,14 @@ import { mailboxOf, readAddress, siteOf } from "./address.ts";
 test("an address has one spelling, and nothing in it that shows as something else", () => {
   expect(readAddress("New@Example.org")).toBe("new@example.org");
   expect(readAddress("øyvind@example.no")).toBe("øyvind@example.no");
-  for (const text of ["new", "a b@example.org", "a@example.org.", "a@example..org", "a\u001b[2J@example.org", "a\u202eb@example.org"]) {
+  for (const text of [
+    "new",
+    "a b@example.org",
+    "a@example.org.",
+    "a@example..org",
+    "a\u001b[2J@example.org",
+    "a\u202eb@example.org",
+  ]) {
     expect(readAddress(text)).toBeUndefined();
   }
 });
