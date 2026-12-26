@@ -7,9 +7,11 @@ import { MOBILE_COPY, mobileHostHealthLabel } from "../copy";
 import { useThreadViews } from "../inbox/useThreadViews";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
+import { useNotifiedHosts } from "../notifications/useNotifiedHosts";
 import { PushNotificationsPanel } from "../notifications/PushNotificationsPanel";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { useMobileSession } from "../session/MobileSessionContext";
+import type { HeldSetting } from "../settings/settingsTopics";
 import type { MobileIconName } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { AccessActivityPanel } from "./AccessActivityPanel";
@@ -32,6 +34,17 @@ export const COMPUTER_SECTIONS = {
 } as const;
 
 export type ComputerSection = keyof typeof COMPUTER_SECTIONS;
+
+/** What a search of Settings finds a computer by, besides its name. */
+export const COMPUTER_HOLDS: ReadonlyArray<HeldSetting> = [
+  [COMPUTER_SECTIONS.connection, "health pairing reconnect diagnostics synchronization relay"],
+  [COMPUTER_SECTIONS.notifications, "delivery alerts"],
+  [COMPUTER_SECTIONS.updates, "version"],
+  [COMPUTER_SECTIONS.connectors, "connectors sign in"],
+  [COMPUTER_SECTIONS.desktops, "spend cap recipes cloud"],
+  [COMPUTER_SECTIONS.activity, "devices"],
+  [COMPUTER_SECTIONS.access, "remove revoke sign out"],
+];
 
 export interface ComputerPageProps {
   readonly host: MobileHostRegistration;
@@ -230,23 +243,7 @@ function SectionRows(
       live = false;
     };
   }, [ready]);
-  const [notified, setNotified] = useState<boolean>();
-  useEffect(() => {
-    if (sample || !mobileNotificationPort.available) return;
-    let live = true;
-    void mobilePushRegistrationBook()
-      .list()
-      .then((records) => {
-        if (!live) return;
-        setNotified(
-          records.some((entry) => entry.hostId === host.hostId && entry.forgetPending !== true),
-        );
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [host.hostId, refreshKey, sample]);
+  const notified = useNotifiedHosts({ enabled: !sample, refreshKey })?.has(host.hostId);
 
   const own = ready !== undefined && person;
   const all: ReadonlyArray<{

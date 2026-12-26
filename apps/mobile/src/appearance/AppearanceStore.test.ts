@@ -609,3 +609,19 @@ it("keeps Activity sections on this device and never hides decisions", async () 
     ).hiddenActivity,
   ).toEqual(["working"]);
 });
+
+it("keeps the screen and vibration choices on this device, off and on until chosen", async () => {
+  const storage = memoryStorage();
+  const fresh = await createAppearanceStore(storage).load();
+  expect([fresh.keepScreenOn, fresh.vibrationOff]).toEqual([undefined, undefined]);
+
+  await createAppearanceStore(storage).setGeneral({ keepScreenOn: true });
+  await createAppearanceStore(storage).setGeneral({ vibrationOff: true });
+  expect(await createAppearanceStore(storage).load()).toMatchObject({
+    keepScreenOn: true,
+    vibrationOff: true,
+  });
+
+  await createAppearanceStore(storage).setGeneral({ keepScreenOn: false });
+  expect((await createAppearanceStore(storage).load()).keepScreenOn).toBeUndefined();
+});

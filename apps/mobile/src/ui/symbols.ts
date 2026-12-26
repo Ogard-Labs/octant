@@ -88,6 +88,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "image-outline": "photo",
   "information-circle-outline": "info.circle",
   "key-outline": "key",
+  "keypad-outline": "keyboard",
   "layers-outline": "square.3.layers.3d",
   "link-outline": "link",
   "lock-closed": "lock.fill",

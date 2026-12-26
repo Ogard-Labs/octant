@@ -3,16 +3,16 @@ import { Alert, ScrollView, View } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { MobileThreadDetail, MobileThreadViews } from "@octant/contracts";
 import { radii, space, typography, useTheme } from "../../design-system";
-import { useAppearance } from "../appearance/AppearanceContext";
 import { mobileId } from "../runtime/mobileId";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
-import { Text, TextInput } from "../ui/Text";
+import { TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import type { MobileProjectRecord } from "./MobileThreadsContext";
+import { RowDensityChoice } from "./RowDensityChoice";
 import { MOBILE_THREAD_ARRANGEMENTS, type MobileThreadArrangement } from "./threadArrangement";
 import type { MobileThreadFilter, ThreadRoleFilter } from "./threadFilters";
 import type { SavedThreadFilter, useThreadViews } from "./useThreadViews";
@@ -47,7 +47,6 @@ export function ThreadViewsSheet(props: {
   readonly onApply: (hostId: string, filter: SavedThreadFilter) => void;
 }) {
   const { colors } = useTheme();
-  const { preferences, setThreadDensity } = useAppearance();
   const { sources, loading, demo, save, reload } = props.shared;
   const [chosen, setChosen] = useState<string>();
   const target = chosen ?? (props.project === "all" ? props.hostId : props.project.hostId);
@@ -212,32 +211,7 @@ export function ThreadViewsSheet(props: {
               text="Widgets use this order and put urgent threads first. Choose a filter or collection when you edit a widget."
             />
             <ListSection>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  paddingHorizontal: space.md,
-                  paddingVertical: space.sm,
-                  gap: space.sm,
-                }}
-              >
-                <Text style={{ color: colors.textPrimary, fontSize: typography.rowLabel.fontSize }}>
-                  Row density
-                </Text>
-                <ChoicePill
-                  testID="mobile-thread-density"
-                  title="Row density on this device"
-                  options={[
-                    { id: "compact", label: "Compact" },
-                    { id: "comfortable", label: "Comfortable" },
-                    { id: "spacious", label: "Spacious" },
-                  ]}
-                  selected={preferences.threadDensity}
-                  onSelect={setThreadDensity}
-                />
-              </View>
+              <RowDensityChoice />
             </ListSection>
             <CollectionSection
               shared={props.shared}

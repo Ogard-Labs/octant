@@ -54,7 +54,7 @@ export interface PushNotificationsPanelProps {
 }
 
 /** Each reason names what happened and the one thing the person can do about it. */
-function unavailableCopy(reason: PushUnavailableReason | undefined): string {
+export function unavailableCopy(reason: PushUnavailableReason | undefined): string {
   switch (reason) {
     case "built-without-push":
       return "This build was made without notifications. Install the current TestFlight build.";

@@ -82,7 +82,7 @@ vi.mock("./AppearanceContext", () => ({
   }),
 }));
 vi.mock("./PairedTheme", () => ({
-  ThemeSourceSection: () => null,
+  ThemeSourceSection: () => createElement("section", { "data-testid": "theme-source" }),
 }));
 vi.mock("../ui/BottomSheet", () => ({
   BottomSheet: (props: {
@@ -150,6 +150,7 @@ function renderPanel(options: {
   readonly increasedContrast?: boolean;
   /** Kept above the page, as the app keeps it. */
   readonly editor?: ContextType<typeof ThemeEditorSlot>;
+  readonly sample?: boolean;
 }) {
   state.preferences = { ...DEFAULT_APPEARANCE, ...options.preferences };
   const host = document.createElement("div");
@@ -169,7 +170,7 @@ function renderPanel(options: {
           children: createElement(
             ThemeEditorSlot.Provider,
             { value: options.editor },
-            createElement(AppearanceBackgroundPanel),
+            createElement(AppearanceBackgroundPanel, { sample: options.sample === true }),
           ),
         }),
       );
@@ -195,6 +196,17 @@ const shownThemes = (host: HTMLElement) =>
   );
 
 describe("the Appearance page", () => {
+  it("offers the demo themes, but no photo to leave behind and no computer to follow", () => {
+    const { find } = renderPanel({ sample: true });
+    expect(shownThemes(document.body).length).toBeGreaterThan(0);
+    expect(find("mobile-appearance-picture-custom")).toBeNull();
+    expect(find("theme-source")).toBeNull();
+
+    const own = renderPanel({});
+    expect(own.find("mobile-appearance-picture-custom")).not.toBeNull();
+    expect(own.find("theme-source")).not.toBeNull();
+  });
+
   it("puts the theme first and shows a dozen by kind, with the rest behind See all", async () => {
     const { host, find, press } = renderPanel({});
     const titles = [...host.querySelectorAll("h1,h2,h3,[role=heading]")].map(

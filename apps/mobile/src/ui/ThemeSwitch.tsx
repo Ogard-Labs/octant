@@ -13,6 +13,8 @@ export function ThemeSwitch(props: SwitchProps) {
       ios_backgroundColor={colors.switchTrackOff}
       thumbColor={checked ? colors.switchThumbOn : colors.switchThumbOff}
       trackColor={{ false: colors.switchTrackOff, true: colors.primary }}
+      // The system's switch hangs from the top of its row unless told otherwise.
+      style={{ alignSelf: "center" }}
       {...props}
     />
   );
