@@ -1,8 +1,8 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { UsageName } from "./UsageName";
+import { UsageName, useUsageModelFilter } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
-import { usageModelName } from "./usageHistoryPresentation";
+import { displayModelName } from "../providers/providerModelLabel";
 import { UsageQualityLine } from "./UsageQualityLine";
 import { formatCacheHit } from "@octant/domain";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -358,6 +358,7 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
   };
 
   const { providerInstanceId, modelId, hostId } = props.filter;
+  const model = useUsageModelFilter(modelId);
   const activeCount = [providerInstanceId, modelId, hostId].filter(Boolean).length;
   const [expanded, setExpanded] = useState(activeCount > 0);
   const identifiers = (
@@ -376,10 +377,14 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
         <span>Model</span>
         <OctantInput
           aria-label="Filter usage by model id"
-          onChange={(event) => update("modelId", event.currentTarget.value.trim())}
+          onChange={
+            model.readOnly
+              ? undefined
+              : (event) => update("modelId", event.currentTarget.value.trim())
+          }
           placeholder="Model ID"
           type="search"
-          value={props.filter.modelId ?? ""}
+          {...model}
         />
       </label>
       <label className="usage-workspace__field">
@@ -485,7 +490,7 @@ function SummarySection({ dashboard }: { readonly dashboard: UsageDashboardRespo
           ) : (
             <>
               <span title={display.label(summary.peakModel.modelId)}>
-                {usageModelName(summary.peakModel.modelId, display.label)}
+                {displayModelName(summary.peakModel.modelId, display.label)}
               </span>{" "}
               on <UsageName kind="provider" id={summary.peakModel.providerInstanceId} /> ·{" "}
               {summary.peakModel.totalTokens.toLocaleString("en")} tokens
@@ -793,7 +798,7 @@ function DetailSection(props: {
                   <UsageName kind="provider" id={row.providerInstanceId} />
                 </td>
                 <td title={display.label(row.modelId)}>
-                  {usageModelName(row.modelId, display.label)}
+                  {displayModelName(row.modelId, display.label)}
                 </td>
                 <td>{row.mode === undefined ? "Unavailable" : THREAD_LABEL[row.mode]}</td>
                 <td>

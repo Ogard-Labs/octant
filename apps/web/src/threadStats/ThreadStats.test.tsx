@@ -4,6 +4,7 @@ import {
   type TurnMetricsSummary,
 } from "@octant/contracts";
 import type { CodeProviderLimit } from "@octant/contracts/code-operations";
+import { decodeProviderModelId } from "@octant/contracts/providers";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -245,7 +246,10 @@ describe("turn details", () => {
     const user = userEvent.setup();
     const summary = summaryOf([
       turn({ usage: { inputTokens: 1_000, outputTokens: 50, estimatedCostUsd: 1.23 } }),
-      turn({ usage: { inputTokens: 2_000, outputTokens: 80, costUsd: 7.68 } }),
+      turn({
+        modelId: decodeProviderModelId("Model USD\n67.89"),
+        usage: { inputTokens: 2_000, outputTokens: 80, costUsd: 7.68 },
+      }),
     ]);
     const pane = (enabled: boolean) => (
       <SettingsDisplayMaskContext value={{ enabled }}>
@@ -267,7 +271,7 @@ describe("turn details", () => {
     expect(dialog).toHaveTextContent("$8.91 estimated cost");
 
     rerender(pane(true));
-    expect(document.body.innerHTML).not.toMatch(/\$|7\.68|8\.91|Reported by the provider/);
+    expect(document.body.innerHTML).not.toMatch(/\$|67\.89|7\.68|8\.91|Reported by the provider/);
     expect(stats).toHaveTextContent("41 tok/s");
     expect(dialog).toHaveTextContent("2,000");
     expect(within(dialog).getByRole("region", { name: "Whole thread" })).toHaveTextContent(

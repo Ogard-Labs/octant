@@ -17,7 +17,8 @@ import { ChevronDown, ChevronUp } from "../ui/icons";
 import "../styles/usage.css";
 import { UsageName } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
-import { compactTokens, usageModelName } from "./usageHistoryPresentation";
+import { displayModelName } from "../providers/providerModelLabel";
+import { compactTokens } from "./usageHistoryPresentation";
 
 const COLUMN_LABEL: Readonly<Record<UsageThreadFigureKey, string>> = {
   input: "Input",
@@ -180,7 +181,7 @@ function TurnDrill(props: {
 }) {
   const detail = turnDetail(props.turn);
   const display = useSettingsDisplay();
-  const model = usageModelName(props.turn.modelId, display.label);
+  const model = displayModelName(props.turn.modelId, display.label);
   const when = formatDateTime(
     props.turn.endedAt,
     { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" },

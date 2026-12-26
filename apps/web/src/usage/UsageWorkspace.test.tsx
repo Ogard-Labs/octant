@@ -354,16 +354,22 @@ describe("UsageWorkspace", () => {
         ],
       }),
     );
+    const initialFilter = { modelId: "Model $84.63" } as UsageQueryFilter;
     const pane = (enabled: boolean) => (
       <SettingsDisplayMaskContext value={{ enabled }}>
-        <UsageWorkspace client={client} />
+        <UsageWorkspace client={client} initialFilter={initialFilter} />
       </SettingsDisplayMaskContext>
     );
     const { rerender } = render(pane(true));
     expect(await screen.findByText("Recorded per request.")).toBeVisible();
     expect(screen.getByRole("table", { name: "Usage by provider instance" })).toBeVisible();
     expect(document.body.innerHTML).not.toMatch(/monetary cost|cost: unavailable|9876/i);
+    const model = screen.getByLabelText("Filter usage by model id");
+    expect(model).toHaveValue("Model ••••");
+    expect(model).toHaveAttribute("readonly");
+    expect(load.mock.calls[0]?.[0]).toMatchObject({ filter: initialFilter });
     rerender(pane(false));
+    expect(model).toHaveValue(initialFilter.modelId);
     expect(screen.getByText("Balance 9876")).toBeVisible();
     expect(screen.getByRole("table", { name: "Usage by monetary cost" })).toBeVisible();
     expect(load).toHaveBeenCalledOnce();

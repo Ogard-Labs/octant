@@ -206,6 +206,15 @@ describe("UsageDashboard", () => {
     rerender(pane(false));
     expect(screen.getByText("Model $54.32")).toHaveAttribute("title", "Model $54.32");
     expect(client.query).toHaveBeenCalledOnce();
+    const field = screen.getByLabelText("Filter by model id");
+    fireEvent.change(field, { target: { value: "Model $54.32" } });
+    await waitFor(() => expect(client.query).toHaveBeenCalledTimes(2));
+    rerender(pane(true));
+    expect(field).toHaveValue("Model ••••");
+    expect(field).toHaveAttribute("readonly");
+    rerender(pane(false));
+    expect(field).toHaveValue("Model $54.32");
+    expect(client.query).toHaveBeenCalledTimes(2);
   });
 
   it("shows a loading state then renders totals and quality badges", async () => {

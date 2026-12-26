@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ContextEntryId } from "@octant/contracts/context";
+import { decodeProviderModelId } from "@octant/contracts/providers";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { ComposerContextMeter } from "./ComposerContextMeter";
@@ -70,6 +71,61 @@ function ShortcutTrigger() {
 }
 
 describe("ComposerContextMeter", () => {
+  it("keeps prices out of the thread name, context breakdown and inspector", async () => {
+    const user = userEvent.setup();
+    const base = contextFixture();
+    const snapshot = {
+      ...base,
+      displayLabel: "Budget $95.67",
+      modelLimits: { ...base.modelLimits, modelId: decodeProviderModelId("Plan USD\n82.19") },
+    };
+    const meter = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <Harness snapshot={snapshot} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(meter(false));
+    const ring = screen.getByRole("button", { name: /Budget \$95\.67/ });
+    rerender(meter(true));
+    expect(ring).toHaveAccessibleName(/Budget ••••/);
+    await user.click(ring);
+    await user.click(screen.getByRole("button", { name: "Context breakdown" }));
+    expect(document.body.innerHTML).not.toMatch(/95\.67|82\.19/);
+    await user.click(screen.getByRole("button", { name: "Inspect context" }));
+    const inspector = await screen.findByRole("dialog", { name: "Context inspector" });
+    expect(inspector).not.toHaveTextContent(/95\.67|82\.19/);
+    rerender(meter(false));
+    expect(inspector).toHaveTextContent("Budget $95.67");
+  });
+
+  it("masks prices in free-form provider window names and scopes", async () => {
+    const user = userEvent.setup();
+    const meter = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ComposerContextMeterProvider
+          status="not-planned"
+          fallback={{
+            limits: [
+              { window: "Plan $31.24:budget_$24.50", status: "warning", utilization: 0.91 },
+              { window: "other:five_hour", status: "allowed", utilization: 0.1 },
+            ],
+          }}
+        >
+          <ComposerContextMeterGate enabled>
+            <ComposerContextMeter />
+          </ComposerContextMeterGate>
+        </ComposerContextMeterProvider>
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(meter(false));
+    await user.click(screen.getByRole("button", { name: /24\.50/ }));
+    const popover = screen.getByRole("dialog");
+    expect(popover).toHaveTextContent("Plan $31.24");
+    rerender(meter(true));
+    expect(document.body.innerHTML).not.toMatch(/24\.50|31\.24/);
+    expect(popover).toHaveTextContent("9%");
+  });
+
   it("says a runtime that reports no usage will never show a context window", async () => {
     const user = userEvent.setup();
     render(

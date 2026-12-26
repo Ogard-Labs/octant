@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { UsageName, usageKindLabel } from "./UsageName";
+import { UsageName, usageKindLabel, useUsageModelFilter } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import type {
   UsageExportFormat,
@@ -28,7 +28,8 @@ import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { compactTokens, formatDay, usageModelName } from "./usageHistoryPresentation";
+import { displayModelName } from "../providers/providerModelLabel";
+import { compactTokens, formatDay } from "./usageHistoryPresentation";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface UsageDashboardProps {
@@ -411,7 +412,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
                           <UsageName kind="provider" id={row.providerInstanceId} />
                         </td>
                         <td className="usage-dashboard__subject" title={display.label(row.modelId)}>
-                          {usageModelName(row.modelId, display.label)}
+                          {displayModelName(row.modelId, display.label)}
                         </td>
                         <td>{row.requestCount}</td>
                         <td>{formatNumber(row.totalInputTokens)}</td>
@@ -556,6 +557,7 @@ interface UsageFiltersProps {
 }
 
 function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
+  const model = useUsageModelFilter(filter.modelId);
   const [rangeError, setRangeError] = useState<string>();
   const update = <K extends keyof UsageQueryFilter>(
     key: K,
@@ -618,17 +620,20 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         <OctantInput
           aria-label="Filter by model id"
           className="usage-dashboard__text-input window-no-drag"
-          onChange={(event) =>
-            update(
-              "modelId",
-              event.currentTarget.value.trim() === ""
-                ? undefined
-                : (event.currentTarget.value.trim() as ProviderModelId),
-            )
+          onChange={
+            model.readOnly
+              ? undefined
+              : (event) =>
+                  update(
+                    "modelId",
+                    event.currentTarget.value.trim() === ""
+                      ? undefined
+                      : (event.currentTarget.value.trim() as ProviderModelId),
+                  )
           }
           placeholder="Any model"
           type="search"
-          value={filter.modelId ?? ""}
+          {...model}
         />
       </label>
       <label className="usage-dashboard__field">

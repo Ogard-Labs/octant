@@ -5,6 +5,13 @@ import { useSettingsDisplay } from "../privacy/displayMask";
 
 const UsageNames = createContext<ReadonlyMap<string, string>>(new Map());
 
+/** Keep the query bound to the actual model when its label contains a price. */
+export function useUsageModelFilter(modelId: string = "") {
+  const display = useSettingsDisplay();
+  const value = display.label(modelId);
+  return { value, readOnly: value !== modelId };
+}
+
 export function UsageNamesProvider(props: {
   readonly names: ReadonlyMap<string, string>;
   readonly children: ReactNode;

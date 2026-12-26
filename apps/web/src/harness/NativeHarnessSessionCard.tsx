@@ -21,12 +21,12 @@ import {
   nativeHarnessSessionHeld,
   nativeHarnessStatusLabel,
   nativeHarnessTaskLabel,
-  readableModelId,
   sessionStatsInputOf,
   threadStats,
 } from "@octant/domain";
 import { AskAnswer } from "../ui/base/OctantApprovalCard";
 import { useSettingsDisplay } from "../privacy/displayMask";
+import { displayModelName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -74,7 +74,7 @@ function statusTone(status: NativeHarnessSessionStatus): StatusTone {
  * the thread's on every provider and show over its composer instead.
  */
 export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
-  const { enabled: hideCosts } = useSettingsDisplay();
+  const display = useSettingsDisplay();
   const [view, setView] = useState<NativeHarnessSessionView | null>();
   const requestGeneration = useRef(0);
   const [error, setError] = useState<string>();
@@ -231,7 +231,8 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   // the facts, "Used by this thread", read as the composer's popover and the
   // Environment panel read it. Two token counts for one thread disagreed.
   const stats = threadStats(statsInput).filter(
-    (stat) => stat.key !== "input" && stat.key !== "output" && !(hideCosts && stat.key === "cost"),
+    (stat) =>
+      stat.key !== "input" && stat.key !== "output" && !(display.enabled && stat.key === "cost"),
   );
   const paused = nativeHarnessSessionHeld(view.session.status);
   const restarts = nativeHarnessRestartsLabel(view.session.cutovers);
@@ -383,8 +384,8 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
       <dl className="native-harness-card__facts">
         <dt>Model</dt>
         {/* The id stays in the tooltip for a person who must copy it. */}
-        <dd title={String(view.session.lead.modelId)}>
-          {readableModelId(String(view.session.lead.modelId))}
+        <dd title={display.label(view.session.lead.modelId)}>
+          {displayModelName(view.session.lead.modelId, display.label)}
         </dd>
         <dt>Turns</dt>
         <dd>{view.session.turnsRun}</dd>
@@ -438,7 +439,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
                 className={`native-harness-route native-harness-route--${decision.kind}`}
                 key={index}
               >
-                {nativeHarnessRouteSentence(decision)}
+                {display.label(nativeHarnessRouteSentence(decision))}
               </li>
             ))}
           </ul>

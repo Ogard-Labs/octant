@@ -31,7 +31,8 @@ import { DiagnosticsDashboardView } from "./DiagnosticsDashboardView";
 import { HostHealthSection } from "./HostHealthSection";
 import { UsageName } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
-import { formatDay, usageModelName } from "./usageHistoryPresentation";
+import { displayModelName } from "../providers/providerModelLabel";
+import { formatDay } from "./usageHistoryPresentation";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import "./usageWorkspace.css";
 import "./turnDiagnostics.css";
@@ -635,7 +636,7 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
                 <Fragment key={key}>
                   <tr className="turn-diagnostics__model-row">
                     <th scope="row" title={display.label(row.modelId)}>
-                      {usageModelName(row.modelId, display.label)}
+                      {displayModelName(row.modelId, display.label)}
                       <UsageName id={String(row.providerInstanceId)} kind="provider" />
                     </th>
                     <td>{pair(row.decodeTokensPerSecond, rate)}</td>
@@ -876,7 +877,7 @@ function TroubledTurnSection(props: {
                     <UsageName id={turn.threadId} kind={subjectType} />
                   </td>
                   <td className="turn-diagnostics__model" title={display.label(turn.modelId)}>
-                    {usageModelName(turn.modelId, display.label)}
+                    {displayModelName(turn.modelId, display.label)}
                   </td>
                   <td>{STOP_WORDS[turn.stopReason]}</td>
                   <td className="turn-diagnostics__reason" title={reason}>
@@ -936,7 +937,7 @@ function CacheMissSection({ report }: { readonly report: TurnDiagnosticsReport }
                   <UsageName id={miss.threadId} kind="thread" />
                 </td>
                 <td title={display.label(miss.modelId)}>
-                  {usageModelName(miss.modelId, display.label)}
+                  {displayModelName(miss.modelId, display.label)}
                 </td>
                 <td>{miss.inputTokens.toLocaleString("en")}</td>
                 <td>{milliseconds(miss.gapMs)}</td>

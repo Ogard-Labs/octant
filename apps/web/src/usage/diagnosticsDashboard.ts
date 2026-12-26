@@ -6,7 +6,8 @@ import {
   type CanvasChartBlock,
   type CanvasMetricBlock,
 } from "@octant/contracts/canvas";
-import { formatDay, usageModelName } from "./usageHistoryPresentation";
+import { displayModelName } from "../providers/providerModelLabel";
+import { formatDay } from "./usageHistoryPresentation";
 
 /**
  * The Diagnostics dashboard as Canvas blocks, so it draws with the same
@@ -333,7 +334,7 @@ export function diagnosticsDashboard(
     .slice(0, MAX_MODELS_CHARTED);
   // A model is named in words, as the tables name it. Two ids that read alike
   // ("openai/gpt-5" and "azure/gpt-5") keep their ids, which tell them apart.
-  const modelNames = models.map((row) => usageModelName(row.modelId, display.label));
+  const modelNames = models.map((row) => displayModelName(row.modelId, display.label));
   const modelLabel = (index: number): string => {
     const name = modelNames[index] ?? "";
     return modelNames.indexOf(name) === modelNames.lastIndexOf(name)

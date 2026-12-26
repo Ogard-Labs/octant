@@ -99,7 +99,7 @@ function TurnSections(props: { readonly turn: TurnMetricsRecord }) {
   return (
     <>
       <p className="thread-stats-detail__subject">
-        {String(props.turn.modelId)} · {formatClock(props.turn.endedAt, timestampFormat)}
+        {display.label(props.turn.modelId)} · {formatClock(props.turn.endedAt, timestampFormat)}
       </p>
       {detail.tokens.length === 0 ? null : <DetailSection rows={detail.tokens} title="Tokens" />}
       <DetailSection rows={detail.timing} title="Timing" />

@@ -74,7 +74,7 @@ describe("NativeHarnessSessionCard", () => {
       ...base,
       session: {
         ...base.session,
-        lead: { ...base.session.lead, modelId: "gpt-5.6-luna" },
+        lead: { ...base.session.lead, modelId: "Model $54.32" },
         usage: {
           inputTokens: 48_000,
           outputTokens: 3_100,
@@ -113,8 +113,10 @@ describe("NativeHarnessSessionCard", () => {
     expect(usage).toHaveTextContent("~41 tok/s");
     expect(usage).toHaveTextContent("0.9 s first token");
     expect(usage).toHaveTextContent("$8.27");
+    expect(screen.getByTitle("Model $54.32")).toBeVisible();
     rerender(card(true));
     expect(usage).not.toHaveTextContent("$");
+    expect(document.body.innerHTML).not.toContain("54.32");
     expect(usage).toHaveTextContent("cache 92%");
     rerender(card(false));
     expect(usage).toHaveTextContent("$8.27");
