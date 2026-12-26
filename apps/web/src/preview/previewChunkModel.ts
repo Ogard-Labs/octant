@@ -1,4 +1,5 @@
 import type {
+  DocumentListMarker,
   PreviewChunk,
   PreviewDelimiter,
   SlideTable,
@@ -51,7 +52,12 @@ interface DocumentList {
   readonly ordered: boolean;
   readonly id: number;
   readonly level: number;
-  readonly items: Array<DocumentParagraph & { readonly children: DocumentList[] }>;
+  readonly items: Array<
+    DocumentParagraph & {
+      readonly marker: DocumentListMarker | undefined;
+      readonly children: DocumentList[];
+    }
+  >;
 }
 
 interface DocumentTable {
@@ -215,11 +221,13 @@ export function buildDocumentViewModel(
     offset += original.length + 1;
     if (structure?.kind === "list") {
       const { level, id, ordered } = structure;
-      while (lists.length && (lists.at(-1)?.level ?? 0) > level) lists.pop();
       let list = lists.at(-1);
-      if (list?.level === level && (list.id !== id || list.ordered !== ordered)) {
+      while (
+        list &&
+        (list.level > level || list.id !== id || (list.level === level && list.ordered !== ordered))
+      ) {
         lists.pop();
-        list = undefined;
+        list = lists.at(-1);
       }
       if (list?.level !== level) {
         const parent = lists.at(-1)?.items.at(-1);
@@ -228,7 +236,7 @@ export function buildDocumentViewModel(
         else blocks.push(list);
         lists.push(list);
       }
-      list.items.push({ index, text, children: [] });
+      list.items.push({ index, text, marker: structure.marker, children: [] });
       continue;
     }
     lists.length = 0;

@@ -65,7 +65,16 @@ describe("parseDocument", () => {
     expect(parsed?.structure).toEqual(
       new Map([
         [0, { kind: "heading", level: 2 }],
-        [1, { kind: "list", id: 7, level: 0, ordered: true }],
+        [
+          1,
+          {
+            kind: "list",
+            id: 7,
+            level: 0,
+            ordered: true,
+            marker: { value: 1, format: "decimal", punctuation: "." },
+          },
+        ],
         [2, { kind: "list", id: 7, level: 1, ordered: false }],
         [3, { kind: "cell", table: 1, row: 1, column: 1, header: true }],
         [4, { kind: "cell", table: 1, row: 1, column: 2, header: true }],

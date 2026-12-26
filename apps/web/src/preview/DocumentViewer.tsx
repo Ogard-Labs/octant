@@ -1,6 +1,6 @@
 import { OfficeEditButton } from "./OfficeEditor";
 import { DocumentQuote, useDocumentQuoteAvailable } from "./DocumentQuote";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
@@ -12,14 +12,32 @@ const headings = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 function renderList(
   list: Extract<Block, { kind: "list" }>,
   selected: number | undefined,
+  parentLevel = 0,
 ): ReactNode {
   const List = list.ordered ? "ol" : "ul";
   return (
-    <List key={list.index}>
-      {list.items.map((item) => (
-        <li key={item.index}>
-          <span {...paragraphProps(item.index, selected)}>{item.text || "\u00a0"}</span>
-          {item.children.map((child) => renderList(child, selected))}
+    <List
+      key={list.index}
+      start={list.items[0]?.marker?.value}
+      style={{ paddingInlineStart: `calc(${list.level - parentLevel} * var(--oct-space-4))` }}
+    >
+      {list.items.map(({ index, text, marker, children }) => (
+        <li
+          key={index}
+          aria-level={list.level + 1}
+          value={marker?.value}
+          style={
+            marker
+              ? ({
+                  listStyleType: marker.format,
+                  "--word-list-format": marker.format,
+                } as CSSProperties)
+              : undefined
+          }
+          data-punctuation={marker?.punctuation === "." ? undefined : marker?.punctuation}
+        >
+          <span {...paragraphProps(index, selected)}>{text || "\u00a0"}</span>
+          {children.map((child) => renderList(child, selected, list.level))}
         </li>
       ))}
     </List>

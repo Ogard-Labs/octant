@@ -173,11 +173,14 @@ to fit again. On the focused page, **+**, **−** and **0** zoom in, zoom
 out and fit. Keep the fidelity notice visible and omit zoom in the text
 fallback. Scanned pages can have no selectable text.
 
-In Document and its full tab, Word headings retain their levels. Show numbers
-or bullets and nest list items under their parents. Show simple tables in
-reading order, with column headers only where the file marks them. Wrap cell
-text and let keyboard users scroll a wide table within the pane. Keep the
-paragraph count and the limited-fidelity notice visible above the reading area.
+In Document and its full tab, Word headings retain their levels. Show
+[Word list markers](workspace.md#panes-and-content-navigation) inside the
+reading area and nest items under parents from the same list. Keep the
+indentation of a resumed sublist without adding empty parent items. Show
+simple tables in reading order, with column headers only where the file
+marks them. Wrap cell text and let keyboard users scroll a wide table within
+the pane. Keep the paragraph count and the limited-fidelity notice visible
+above the reading area.
 
 With a matching editable composer beside Document, show **Quote** and the
 selected location in the viewer controls. Mark the selected Word paragraph

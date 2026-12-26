@@ -11,7 +11,7 @@ import {
   DocumentPaneActive,
   useDocumentComposer,
 } from "./documentComposer";
-import { buildChunk, buildManifest } from "./previewViewTestModel";
+import { buildChunk, buildManifest, wordListPreview } from "./previewViewTestModel";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
 const checkoutId = "20000000-0000-4000-8000-000000000002" as never;
@@ -97,6 +97,23 @@ function fixture(
 const draft = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Draft" });
 
 describe("Document quotes", () => {
+  it("selects the resumed item by its paragraph and quotes only the original words", async () => {
+    const user = userEvent.setup();
+    const { manifest, chunks } = wordListPreview();
+    fixture("work", manifest, chunks);
+    await user.click(await screen.findByText("Pause for questions."));
+    screen.getByRole("article").focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByText("Agree on owners")).toHaveAttribute("data-selected", "true");
+    await user.click(screen.getByRole("button", { name: "Quote paragraph 5" }));
+    await waitFor(() =>
+      expect(findComposerQuotes(draft().value)[0]).toMatchObject({
+        source: expect.stringContaining("paragraph 5"),
+        text: "Agree on owners",
+      }),
+    );
+  });
+
   it.each(["work", "code"] as const)(
     "adds only the chosen paragraph to the current %s draft after a bound read",
     async (mode) => {

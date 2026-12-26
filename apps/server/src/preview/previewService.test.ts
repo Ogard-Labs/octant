@@ -17,6 +17,7 @@ import {
 import { PreviewService, type PreviewAuthorityContext } from "./previewService";
 import {
   buildDocxFixture,
+  buildNumberedDocumentFixture,
   buildPdfFixture,
   buildPptxFixture,
   buildReviewDocumentFixture,
@@ -476,6 +477,44 @@ describe("PreviewService.readChunks", () => {
       });
       expect(JSON.stringify(reply)).not.toContain("parser-private-secret");
     }
+  });
+
+  it("resumes local Word numbering on a later page without changing text or a cached read", async () => {
+    const fileName = "agenda.docx";
+    const item =
+      '<d:p><d:pPr><d:numPr><d:numId d:val="7"/></d:numPr></d:pPr><d:r><d:t>Vote</d:t></d:r></d:p>';
+    const bytes = buildNumberedDocumentFixture(
+      item + "<d:p><d:r><d:t>Break</d:t></d:r></d:p>" + item,
+      `<d:abstractNum d:abstractNumId="0"><d:lvl d:ilvl="0"><d:start d:val="9"/>
+        <d:numFmt d:val="lowerRoman"/><d:lvlText d:val="%1."/></d:lvl></d:abstractNum>
+       <d:num d:numId="7"><d:abstractNumId d:val="0"/></d:num>`,
+    );
+    writeFileSync(join(root, fileName), bytes);
+    records.set("opaque-token-1", { relativePath: fileName, displayName: fileName });
+    const file = target({ displayName: fileName });
+    const local = authority({
+      localWindowId: decodeWindowId("88888888-8888-4888-8888-888888888888"),
+    });
+    const opened = await service.open({ target: file, authority: local });
+    if (opened.kind !== "limited-fidelity") throw new Error("Expected limited preview");
+    const read = async (afterSequence: number, scope = local) => {
+      const reply = await service.readChunks({
+        target: file,
+        authority: scope,
+        sourceVersion: opened.manifest.sourceVersion,
+        afterSequence,
+        maxChunks: 1,
+      });
+      if (reply.kind !== "chunks") throw new Error("Expected Word paragraphs");
+      return reply.chunks[0];
+    };
+    expect(await read(2)).toMatchObject({
+      descriptor: { blockIndex: 2 },
+      payload: { text: "Vote", structure: { marker: { value: 10, format: "lower-roman" } } },
+    });
+    expect((await read(2, authority()))?.payload).toEqual({ kind: "document", text: "Vote" });
+    expect((await read(0))?.payload).toMatchObject({ structure: { marker: { value: 9 } } });
+    expect((await read(2))?.payload).toMatchObject({ structure: { marker: { value: 10 } } });
   });
 
   it.each([
