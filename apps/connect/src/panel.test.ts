@@ -454,6 +454,41 @@ describe("the panel", () => {
     expect((await call("/panel/state", { headers: other })).status).toBe(200);
   });
 
+  test("serves everything its page loads, itself", async () => {
+    start();
+    const text = async (path: string) => {
+      const response = await fetch(`${panel}${path}`);
+      expect([path, response.status]).toEqual([path, 200]);
+      return await response.text();
+    };
+    const html = await text("/");
+    const css = await text("/panel.css");
+    const named = [
+      ...html.matchAll(/(?:href|src)="(\/[^"]+)"/g),
+      ...css.matchAll(/url\("([^"]+)"\)/g),
+    ].map(([, path]) => path ?? "");
+    expect(named).toContain("/fonts/geist.woff2");
+    const scripts = new Set(named.filter((path) => path.endsWith(".js")));
+    for (const script of scripts) {
+      for (const [, path] of (await text(script)).matchAll(/from "\.(\/[^"]+)"/g)) {
+        scripts.add(path ?? "");
+      }
+    }
+    expect([...scripts].sort()).toEqual([
+      "/chart.js",
+      "/credentials.js",
+      "/ground.js",
+      "/panel.js",
+    ]);
+    for (const path of named) await text(path);
+    const face = await fetch(`${panel}/fonts/geist.woff2`);
+    expect(face.headers.get("content-type")).toBe("font/woff2");
+    // Nothing but the page's own address may be asked for anything.
+    const policy = (await fetch(`${panel}/`)).headers.get("content-security-policy") ?? "";
+    expect(policy).not.toContain("http");
+    expect(policy).not.toContain("unsafe");
+  });
+
   test("slows down whoever keeps trying", async () => {
     start();
     const seen: number[] = [];
@@ -558,6 +593,7 @@ describe("the panel", () => {
     ]);
     expect(seen.met).toEqual([{ what: "mail-failed", count: 1, lastAt: START }]);
     expect(seen.server.memory.total).toBeGreaterThan(seen.server.memory.used);
+    expect(seen.day.points).toEqual([{ at: START, carriedBytes: 0, computers: 0, connections: 0 }]);
     expect(seen.server.disk.total).toBeGreaterThan(0);
     expect(seen.use).toMatchObject({ sockets: 0, mostSockets: 100, computers: 0, connections: 0 });
   });

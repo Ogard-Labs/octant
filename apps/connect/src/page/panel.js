@@ -1,7 +1,10 @@
+import { makeChart } from "./chart.js";
 import { getPasskey, makePasskey, post } from "./credentials.js";
+import { showGround } from "./ground.js";
 
 const NEWS_MS = 10_000;
 const DAY = 24 * 60 * 60 * 1000;
+const TOAST_MS = 8_000;
 const at = (id) => document.getElementById(id);
 
 const WORDS = {
@@ -81,21 +84,34 @@ const SURE = {
   ],
 };
 
-const say = (text) => {
-  at("notice").textContent = text;
+let leaves;
+const isOpen = () => document.body.hasAttribute("data-open");
+/** On the card while it is being opened, and over the page once it is. */
+const say = (text, stays = false) => {
+  clearTimeout(leaves);
+  at("notice").textContent = isOpen() ? "" : text;
+  at("toast").textContent = isOpen() ? text : "";
+  if (isOpen() && !stays) leaves = setTimeout(() => say(""), TOAST_MS);
 };
 const day = (time) => new Date(time).toLocaleDateString(undefined, { dateStyle: "medium" });
 const clock = (time) => new Date(time).toLocaleTimeString(undefined, { timeStyle: "short" });
 const when = (time) => `${day(time)}, ${clock(time)}`;
 const many = (number, one, more = `${one}s`) =>
   `${number.toLocaleString()} ${number === 1 ? one : more}`;
+const round = (number, places) =>
+  number.toLocaleString(undefined, {
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
+  });
 const size = (bytes) =>
-  bytes >= 1e9
-    ? `${(bytes / 1e9).toFixed(1)} GB`
-    : bytes >= 1e6
-      ? `${Math.round(bytes / 1e6)} MB`
-      : `${Math.round(bytes / 1e3)} kB`;
-const speed = (bytes) => `${((bytes * 8) / 1e6).toFixed(1)} Mbit/s`;
+  bytes >= 1e12
+    ? `${round(bytes / 1e12, 1)} TB`
+    : bytes >= 1e9
+      ? `${round(bytes / 1e9, 1)} GB`
+      : bytes >= 1e6
+        ? `${round(bytes / 1e6, 0)} MB`
+        : `${round(bytes / 1e3, 0)} kB`;
+const speed = (bytes) => `${round((bytes * 8) / 1e6, 1)} Mbit/s`;
 
 const make = (tag, ...nodes) => {
   const element = document.createElement(tag);
@@ -109,6 +125,28 @@ const button = (words, press, about) => {
   element.onclick = press;
   return element;
 };
+const SVG = "http://www.w3.org/2000/svg";
+const icon = (name) => {
+  const picture = document.createElementNS(SVG, "svg");
+  picture.setAttribute("class", "icon");
+  picture.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", `#i-${name}`);
+  picture.append(use);
+  return picture;
+};
+const boxed = (name, ...nodes) => {
+  const box = make("div", ...nodes);
+  box.className = name;
+  return box;
+};
+/** The first letter of an address, and whether it is connected now. */
+const face = (email, isOn = false) => {
+  const circle = boxed("face", email.slice(0, 1));
+  circle.setAttribute("aria-hidden", "true");
+  circle.toggleAttribute("data-on", isOn);
+  return circle;
+};
 /** One line of a list: what it is, what is more to say, and what can be done. */
 const row = (what, more, ...acts) => {
   const line = make("li", make("div", what, make("small", more)));
@@ -119,8 +157,15 @@ const row = (what, more, ...acts) => {
   }
   return line;
 };
-const fill = (id, rows, none) =>
-  at(id).replaceChildren(...(rows.length > 0 ? rows : [make("li", none)]));
+const led = (by, line) => {
+  line.prepend(by);
+  return line;
+};
+const fill = (id, rows, none) => {
+  const empty = make("li", none);
+  empty.className = "none";
+  at(id).replaceChildren(...(rows.length > 0 ? rows : [empty]));
+};
 
 const settled = (asked) =>
   asked
@@ -141,9 +186,11 @@ let sent;
 let mails = false;
 async function showAsk() {
   clearTimeout(news);
+  say("");
+  document.body.removeAttribute("data-open");
+  document.title = "Octant Connect panel";
   at("panel").hidden = true;
-  at("leave").hidden = true;
-  at("who").textContent = "";
+  for (const name of ["views", "health", "leave"]) at(name).hidden = true;
   sent = undefined;
   hideApp();
   const ways = await get("/panel/ways");
@@ -157,6 +204,7 @@ async function showAsk() {
     : "This service sends no mail, so the code goes to the server's log.";
   at("where").hidden = false;
   at("send").textContent = ways.mails ? "Mail me a code" : "Write a code to the log";
+  at("send").className = "first";
   at("open").reset();
   at("open").hidden = true;
   at("app-asked").hidden = !ways.authenticator;
@@ -169,9 +217,9 @@ const refused = (answer, words) => {
   if (kind === "not-signed-in") void showAsk();
   if (kind === "too-many") {
     const wait = many(Math.ceil((retryAfterSeconds ?? 60) / 60), "minute");
-    say(`Too many tries. Wait ${wait}, then try again.`);
+    say(`Too many tries. Wait ${wait}, then try again.`, true);
   } else {
-    say((kind === "code-refused" ? words : undefined) ?? WORDS[kind] ?? WORDS.unanswered);
+    say((kind === "code-refused" ? words : undefined) ?? WORDS[kind] ?? WORDS.unanswered, true);
   }
   return true;
 };
@@ -201,71 +249,185 @@ async function act(value, about, asks = value.act) {
 }
 const actOn = (words, name, email) => button(words, () => act({ act: name, email }, email), email);
 
-function stat(name, value, more, warns = false) {
-  const box = make("div", make("dt", name), make("dd", value), make("small", more));
-  if (warns) box.className = "warn";
-  return box;
+const share = ({ total, used }) => used / total;
+const NEARLY = {
+  sockets: 0.8,
+  memory: 0.9,
+  disk: 0.85,
+  backupMs: 1.25 * DAY,
+  certificateMs: 14 * DAY,
+};
+
+/** What whoever runs the service should look at, and where; nothing when all is well. */
+function lookAt(state) {
+  const { at: now, authenticator, backedUpAt, certificateEndsAt, passkeys, server, use } = state;
+  const looks = [];
+  const look = (when, words, to) => when && looks.push({ to, words });
+  look(
+    state.waiting.length > 0,
+    `${many(state.waiting.length, "person is", "people are")} waiting to be let in.`,
+    ["People", "#people"],
+  );
+  look(
+    state.mails && passkeys.length === 0 && authenticator === undefined,
+    "A mailed code alone opens this panel, so whoever reads your mail can run your service.",
+    ["Add a passkey", "#security"],
+  );
+  look(!state.mails, "This service sends no mail, so sign-in codes have to be read on the server.");
+  look(
+    state.met.some(({ what }) => what === "mail-failed"),
+    "Mails could not be sent in the last day, and nobody can sign in with a code they never get.",
+  );
+  look(backedUpAt === undefined, "There is no backup yet. Set up the nightly backup.");
+  look(
+    backedUpAt !== undefined && now - backedUpAt > NEARLY.backupMs,
+    `The last backup is from ${when(backedUpAt)}.`,
+  );
+  look(certificateEndsAt === undefined, "The certificate could not be read from here.");
+  look(
+    certificateEndsAt !== undefined && certificateEndsAt - now < NEARLY.certificateMs,
+    `The certificate ends ${day(certificateEndsAt)} and was not renewed.`,
+  );
+  look(share(server.memory) > NEARLY.memory, "The server's memory is nearly full.");
+  look(
+    server.disk !== undefined && share(server.disk) > NEARLY.disk,
+    "The server's disk is nearly full.",
+  );
+  look(server.load > server.processors, "The server has more to do than it can keep up with.");
+  look(use.sockets > use.mostSockets * NEARLY.sockets, "Nearly every place is taken.");
+  return looks;
+}
+function showNeeds(state) {
+  const looks = lookAt(state);
+  at("overview-title").replaceChildren(
+    ...(looks.length === 0
+      ? ["Everything is ", make("em", "running.")]
+      : [`${many(looks.length, "thing needs", "things need")} a look.`]),
+  );
+  at("health").toggleAttribute("data-look", looks.length > 0);
+  at("host").textContent = new URL(state.address).host;
+  at("health-says").textContent = at("overview-title").textContent.replace(/\.$/, "");
+  at("needs").hidden = looks.length === 0;
+  at("needs").replaceChildren(
+    ...looks.map(({ to, words }) => {
+      const line = make("li", icon("look"), make("span", words));
+      if (to === undefined) return line;
+      const link = make("a", to[0]);
+      link.href = to[1];
+      line.append(link);
+      return line;
+    }),
+  );
 }
 
-function showNow({
-  at: now,
-  backedUpAt,
-  certificateEndsAt,
-  people,
-  server,
-  signUp,
-  startedAt,
-  use,
-}) {
-  const share = ({ total, used }) => used / total;
-  const boxes = [
+/** A number with what it is counted in set smaller beside it. */
+function stat(name, value, more) {
+  const [number, unit] = value.split(" ");
+  const said = make("dd", number, ...(unit === undefined ? [] : [make("span", unit)]));
+  return make("div", make("dt", name), said, make("small", more));
+}
+function meter(name, { total, used }, says, looks) {
+  const level = boxed("track", make("i"));
+  level.firstChild.style.width = `${Math.min(100, (100 * used) / total)}%`;
+  const box = boxed("meter", make("div", make("div", name), make("span", says)), level);
+  box.toggleAttribute("data-look", looks);
+  return box;
+}
+const fact = (name, value) => make("div", make("dt", name), make("dd", value));
+
+function showNow(state) {
+  const { at: now, backedUpAt, certificateEndsAt, people, server, signUp, use } = state;
+  const { disk, load, memory, processors, service } = server;
+  at("now").replaceChildren(
     stat("People", people.toLocaleString(), `${signUp.today} signed up in the last day`),
-    stat("Computers on", use.computers.toLocaleString(), many(use.connections, "open connection")),
+    stat("Computers on", use.computers.toLocaleString(), "Connected to the service now"),
     stat(
-      "Places taken",
-      use.sockets.toLocaleString(),
-      `of ${use.mostSockets.toLocaleString()}`,
-      use.sockets > use.mostSockets * 0.8,
+      "Open connections",
+      use.connections.toLocaleString(),
+      `${use.sockets.toLocaleString()} of ${use.mostSockets.toLocaleString()} places taken`,
     ),
     stat("Carrying now", speed(use.bytesPerSecond), `${size(use.waitingBytes)} waiting`),
-    stat(
-      "Memory",
-      size(server.memory.used),
-      `of ${size(server.memory.total)}, ${size(server.service.used)} is Connect`,
-      share(server.memory) > 0.9,
-    ),
-    stat(
-      "Processor",
-      server.load.toFixed(2),
-      `load, with ${many(server.processors, "processor")}`,
-      server.load > server.processors,
-    ),
-  ];
-  if (server.disk !== undefined) {
-    boxes.push(
-      stat(
-        "Disk",
-        size(server.disk.used),
-        `of ${size(server.disk.total)}`,
-        share(server.disk) > 0.85,
-      ),
-    );
-  }
-  boxes.push(
-    backedUpAt === undefined
-      ? stat("Last backup", "None", "Set up the nightly backup", true)
-      : stat("Last backup", day(backedUpAt), clock(backedUpAt), now - backedUpAt > 1.25 * DAY),
-    certificateEndsAt === undefined
-      ? stat("Certificate", "Unknown", "It could not be read from here", true)
-      : stat(
-          "Certificate",
-          many(Math.floor((certificateEndsAt - now) / DAY), "day"),
-          `left, until ${day(certificateEndsAt)}`,
-          certificateEndsAt - now < 14 * DAY,
-        ),
-    stat("Running since", day(startedAt), clock(startedAt)),
   );
-  at("now").replaceChildren(...boxes);
+  const of = ({ total, used }) => `${size(used)} of ${size(total)}`;
+  at("meters").replaceChildren(
+    meter(
+      "Memory",
+      memory,
+      `${of(memory)}, ${size(service.used)} is Connect`,
+      share(memory) > NEARLY.memory,
+    ),
+    ...(disk === undefined ? [] : [meter("Disk", disk, of(disk), share(disk) > NEARLY.disk)]),
+    meter(
+      "Processor",
+      { used: load, total: processors },
+      `${round(load, 2)} of ${many(processors, "processor")}`,
+      load > processors,
+    ),
+  );
+  at("facts").replaceChildren(
+    fact("Address", new URL(state.address).host),
+    fact("Running since", when(state.startedAt)),
+    fact("Last backup", backedUpAt === undefined ? "None" : when(backedUpAt)),
+    fact(
+      "Certificate",
+      certificateEndsAt === undefined
+        ? "Unknown"
+        : `${many(Math.floor((certificateEndsAt - now) / DAY), "day")} left, until ${day(certificateEndsAt)}`,
+    ),
+  );
+}
+
+const DRAWN = {
+  carriedBytes: ["Traffic", (value) => (value === 0 ? "0" : size(value)), 1e6],
+  computers: ["Computers", (value) => many(value, "computer"), 1],
+  connections: ["Connections", (value) => many(value, "connection"), 1],
+};
+const drawChart = makeChart(at("chart"));
+let drawn;
+/** Every half hour of the day, those before the service started without a value. */
+function showDay({ points, spanMs, spans }) {
+  drawn = { points, spanMs, spans };
+  const what = new FormData(at("day-form")).get("shown");
+  const [name, says, least] = DRAWN[what];
+  const held = new Map(points.map((point) => [point.at, point]));
+  const last = points.at(-1)?.at ?? 0;
+  const all = Array.from({ length: spans }, (_, index) => {
+    const time = last - (spans - 1 - index) * spanMs;
+    return { at: time, value: held.get(time)?.[what] };
+  });
+  const carried = points.reduce((sum, point) => sum + point.carriedBytes, 0);
+  const from = points[0]?.at ?? 0;
+  at("day-sum").textContent =
+    `${size(carried)} carried${from > last - (spans - 1) * spanMs ? " since the service started" : ""}. The service reads none of it.`;
+  drawChart({
+    hour: (time) => {
+      const date = new Date(time);
+      return date.getMinutes() === 0 && date.getHours() % 6 === 0 ? clock(time) : undefined;
+    },
+    least,
+    name,
+    points: all,
+    say: what === "carriedBytes" ? says : (value) => value.toLocaleString(),
+    span: (time) => `${clock(time)} to ${clock(time + spanMs)}`,
+    tell: says,
+  });
+  at("day-table").replaceChildren(
+    make(
+      "tr",
+      ...["From", ...Object.values(DRAWN).map(([each]) => each)].map((head) => make("th", head)),
+    ),
+    ...points
+      .toReversed()
+      .map((point) =>
+        make(
+          "tr",
+          make("td", when(point.at)),
+          ...[size(point.carriedBytes), point.computers, point.connections].map((each) =>
+            make("td", each.toLocaleString()),
+          ),
+        ),
+      ),
+  );
 }
 
 /** What is being typed or chosen is left alone until it is saved. */
@@ -278,40 +440,45 @@ function showSignUp({ mode, mostPeople, perDay }) {
 }
 
 const lastUsed = (time) => (time === undefined ? "Not used yet" : `Last used ${when(time)}`);
-function showKeys({ authenticator, mails: isMailed, passkeys }) {
+function showKeys({ authenticator, passkeys }) {
   const held = passkeys.length + (authenticator === undefined ? 0 : 1);
   const asks = (name) => (held === 1 ? "last" : name);
-  at("alone").hidden = held > 0 || !isMailed;
   at("opens").textContent =
     held === 0
-      ? "A code that is sent to you, and nothing more. Once you add one of these, a code alone does not open it any more."
+      ? "A code that is sent to you opens this panel, and nothing more is asked. Once you add a passkey or an authenticator app, a code alone does not open it any more."
       : authenticator === undefined
-        ? "One of these passkeys."
+        ? "One of your passkeys opens this panel."
         : passkeys.length === 0
-          ? "A code that is sent to you, together with one from your authenticator app."
-          : "One of these passkeys, or a code that is sent to you together with one from your authenticator app.";
+          ? "A code that is sent to you opens this panel, together with one from your authenticator app."
+          : "One of your passkeys opens this panel, or a code that is sent to you together with one from your authenticator app.";
   at("keys").replaceChildren(
     ...passkeys.map(({ addedAt, current, lastUsedAt, name }) =>
-      row(
-        name,
-        `Passkey, added ${when(addedAt)}. ${lastUsed(lastUsedAt)}.${current ? " This is the one you used." : ""}`,
-        button(
-          "Remove",
-          () => act({ act: "remove-passkey", name }, name, asks("remove-passkey")),
+      led(
+        boxed("tile", icon("key")),
+        row(
           name,
+          `Passkey, added ${when(addedAt)}. ${lastUsed(lastUsedAt)}.${current ? " This is the one you used." : ""}`,
+          button(
+            "Remove",
+            () => act({ act: "remove-passkey", name }, name, asks("remove-passkey")),
+            name,
+          ),
         ),
       ),
     ),
     ...(authenticator === undefined
       ? []
       : [
-          row(
-            "Authenticator app",
-            `Added ${when(authenticator.addedAt)}. ${lastUsed(authenticator.lastUsedAt)}.`,
-            button(
-              "Remove",
-              () => act({ act: "remove-authenticator" }, "", asks("remove-authenticator")),
-              "the authenticator app",
+          led(
+            boxed("tile", icon("app")),
+            row(
+              "Authenticator app",
+              `Added ${when(authenticator.addedAt)}. ${lastUsed(authenticator.lastUsedAt)}.`,
+              button(
+                "Remove",
+                () => act({ act: "remove-authenticator" }, "", asks("remove-authenticator")),
+                "the authenticator app",
+              ),
             ),
           ),
         ]),
@@ -321,22 +488,40 @@ function showKeys({ authenticator, mails: isMailed, passkeys }) {
 }
 
 function showState(state) {
-  at("ask").hidden = true;
-  at("panel").hidden = false;
-  at("leave").hidden = false;
-  at("who").textContent = `${new URL(state.address).host} · ${state.you}`;
+  if (!isOpen()) {
+    at("ask").hidden = true;
+    document.body.setAttribute("data-open", "");
+    at("panel").hidden = false;
+    for (const name of ["views", "health", "leave"]) at(name).hidden = false;
+    say("");
+    showView();
+  }
+  showNeeds(state);
   showNow(state);
+  showDay(state.day);
   showKeys(state);
   showSignUp(state.signUp);
+  const mayCome = {
+    closed: "Sign-up is closed, so only addresses you add may sign in.",
+    waiting: "New addresses wait here until you let them in.",
+    open: "Anyone with an email address may sign up.",
+  };
+  at("people-sum").textContent =
+    `${many(state.people, "address", "addresses")} may sign in. ${mayCome[state.signUp.mode]}`;
+  at("waiting-many").textContent = String(state.waiting.length);
+  at("waiting-many").hidden = state.waiting.length === 0;
   at("waits").hidden = state.waiting.length === 0;
   at("waiting").replaceChildren(
     ...state.waiting.map(({ askedAt, email }) =>
-      row(
-        email,
-        `Asked ${when(askedAt)}`,
-        actOn("Let in", "let-in", email),
-        actOn("Decline", "decline", email),
-        actOn("Block", "block", email),
+      led(
+        face(email),
+        row(
+          email,
+          `Asked ${when(askedAt)}`,
+          actOn("Let in", "let-in", email),
+          actOn("Decline", "decline", email),
+          actOn("Block", "block", email),
+        ),
       ),
     ),
   );
@@ -359,8 +544,7 @@ function showState(state) {
       ),
     ),
   );
-  at("busiest").hidden = state.busiest.length === 0;
-  at("busy-title").parentElement.hidden = state.busiest.length === 0;
+  at("busy").hidden = state.busiest.length === 0;
   fill(
     "met",
     [
@@ -369,7 +553,7 @@ function showState(state) {
         row(MET[what] ?? what, `${many(count, "time")}, last ${when(lastAt)}`),
       ),
     ],
-    "None.",
+    "Nothing was met, and nothing went wrong.",
   );
   fill(
     "log",
@@ -389,9 +573,9 @@ async function showPeople(isNews = false) {
   if (asked !== looksFor || refused(answer)) return;
   at("more").hidden = !answer.more;
   // Somebody is about to change one there, and keeps what they look at.
-  if (isNews && at("people").querySelector('[aria-expanded="true"]') !== null) return;
+  if (isNews && at("found").querySelector('[aria-expanded="true"]') !== null) return;
   fill(
-    "people",
+    "found",
     answer.people.map(({ addedAt, apps, connected, email, hasAccount, lastUsedAt, signedUp }) => {
       const parts = [
         `${signedUp ? "Signed up" : "Added"} ${day(addedAt)}`,
@@ -419,14 +603,33 @@ async function showPeople(isNews = false) {
         },
         email,
       );
+      change.className = "plain";
       change.setAttribute("aria-expanded", "false");
-      const line = row(email, parts.filter(Boolean).join(" · "));
+      const line = led(face(email, connected), row(email, parts.filter(Boolean).join(" · ")));
       line.append(change, choices);
       return line;
     }),
     at("email").value === "" ? "Nobody may sign in." : "Nobody here has that in their address.",
   );
 }
+
+const VIEWS = ["overview", "people", "security"];
+/** The view the address names, moved to when somebody chose it. */
+function showView(isChosen = false) {
+  const named = location.hash.slice(1);
+  const chosen = VIEWS.includes(named) ? named : VIEWS[0];
+  for (const view of VIEWS) at(view).toggleAttribute("data-shown", view === chosen);
+  for (const link of at("views").children) {
+    const isHere = link.hash === `#${chosen}`;
+    if (isHere) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+    if (isHere) document.title = `${link.querySelector("span").textContent} · Octant Connect panel`;
+  }
+  if (!isChosen) return;
+  scrollTo(0, 0);
+  at(chosen).focus({ preventScroll: true });
+}
+addEventListener("hashchange", () => isOpen() && showView(true));
 
 /** Asks for it all again, and again later while somebody can see it. */
 async function showAll(isNews = false) {
@@ -441,7 +644,7 @@ async function showAll(isNews = false) {
   }, NEWS_MS);
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !at("panel").hidden) void showAll(true);
+  if (!document.hidden && isOpen()) void showAll(true);
 });
 
 /** Whatever the browser says when nobody picked a passkey is no more than that. */
@@ -470,6 +673,7 @@ at("send").onclick = async () => {
       : `${mails ? "The mail could not be sent, so the code is in the server's log." : "The code is in the server's log."} It works once, for ten minutes. ${inLog}`,
   );
   at("send").textContent = "Send a new code";
+  at("send").className = "";
   at("where").hidden = true;
   at("open").reset();
   at("open").hidden = false;
@@ -501,7 +705,6 @@ at("join").onsubmit = async (event) => {
   say(`Added the passkey ${name}. It opens this panel from now on.`);
   await showAll();
 };
-const SVG = "http://www.w3.org/2000/svg";
 function showApp({ link, qr, secret }) {
   const picture = document.createElementNS(SVG, "svg");
   picture.setAttribute("viewBox", `0 0 ${qr.size} ${qr.size}`);
@@ -547,6 +750,7 @@ at("leave").onclick = async () => {
   await showAsk();
   say("Signed out.");
 };
+at("day-form").oninput = () => showDay(drawn);
 at("sign-up").oninput = () => {
   editing = true;
 };
@@ -570,6 +774,7 @@ at("add").onsubmit = async (event) => {
   await act({ act: "add", email }, email);
 };
 
+showGround(at("ground"));
 const first = await get("/panel/state");
 if (first.kind === "not-signed-in") await showAsk();
 else if (!refused(first)) await showAll();

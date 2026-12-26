@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import sansFace from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" with { type: "file" };
+import monoFace from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2" with { type: "file" };
 import { CONNECT_CODE_LIFETIME_MS } from "@octant/contracts/octant-connect";
 import {
   type ConnectPendingCode,
@@ -24,6 +26,7 @@ import {
   read,
   usePasskeyOptions,
 } from "./passkeys.ts";
+import type { Pulse } from "./pulse.ts";
 import type { ConnectRelay } from "./relay.ts";
 import type { SignIn } from "./signIn.ts";
 import type { ConnectStore } from "./store.ts";
@@ -111,15 +114,23 @@ const SCRIPT = "text/javascript; charset=utf-8";
 const CSS = "text/css; charset=utf-8";
 const ASSETS: ReadonlyMap<string, { readonly type: string; readonly text: string }> = new Map([
   ["/", { type: HTML, text: asset("panel.html") }],
-  ["/page.css", { type: CSS, text: asset("page.css") }],
   ["/panel.css", { type: CSS, text: asset("panel.css") }],
   ["/panel.js", { type: SCRIPT, text: asset("panel.js") }],
+  ["/chart.js", { type: SCRIPT, text: asset("chart.js") }],
+  ["/ground.js", { type: SCRIPT, text: asset("ground.js") }],
   ["/credentials.js", { type: SCRIPT, text: asset("credentials.js") }],
+]);
+/** Where a face lies: in its package here, and beside the program once that is built. */
+const face = (file: string) => new Uint8Array(readFileSync(resolve(import.meta.dirname, file)));
+const FACES: ReadonlyMap<string, Uint8Array<ArrayBuffer>> = new Map([
+  ["/fonts/geist.woff2", face(sansFace)],
+  ["/fonts/geist-mono.woff2", face(monoFace)],
 ]);
 const POLICY = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
+  "font-src 'self'",
   "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -161,6 +172,7 @@ export interface PanelDependencies {
   readonly mails: boolean;
   readonly relay: ConnectRelay;
   readonly tally: Tally;
+  readonly pulse: Pulse;
   readonly clock: Clock;
   readonly say: (line: string) => void;
 }
@@ -221,6 +233,16 @@ export class Panel {
             ...PRIVATE_HEADERS,
             "content-security-policy": POLICY,
             "content-type": held.type,
+          },
+        });
+      }
+      const letters = FACES.get(url.pathname);
+      if (letters !== undefined) {
+        return new Response(letters, {
+          headers: {
+            ...PRIVATE_HEADERS,
+            "cache-control": "private, max-age=86400",
+            "content-type": "font/woff2",
           },
         });
       }
@@ -551,8 +573,10 @@ export class Panel {
   }
 
   async #state(session: Session): Promise<object> {
-    const { clock, dataDir, relay, store, tally } = this.#on;
-    const { accounts, ...use } = relay.use();
+    const { clock, dataDir, pulse, relay, store, tally } = this.#on;
+    const used = relay.use();
+    pulse.beat(used);
+    const { accounts, ...use } = used;
     const speeds = this.#speedOf(
       new Map(accounts.map((each) => [each.accountId, each.carriedBytes])),
     );
@@ -598,6 +622,7 @@ export class Panel {
         ...each,
         email: emails.get(accountId) ?? "",
       })),
+      day: pulse.day(),
       met: tally.counts(),
       problems: tally.problems(),
       server: await readVitals(dataDir),
