@@ -35,7 +35,7 @@ import type {
 } from "@octant/contracts/thread-move-requests";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
+import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
 import type { PendingRequestRowsSource } from "../../../pendingRequests/usePendingRequestRows";
 import type { ThreadProviderIdentity } from "../../../shell/navigationModel";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";

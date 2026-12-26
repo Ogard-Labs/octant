@@ -55,7 +55,10 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { IssueListNotice } from "../tracker/IssueListNotice";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import { describeGithubRemediation, retryAfterWords } from "./githubRemediation";
+import {
+  describeGithubRemediation,
+  retryAfterWords,
+} from "@octant/client-runtime/github-remediation";
 import {
   DEFAULT_ISSUE_SORT,
   ISSUE_SORT_OPTIONS,
@@ -64,7 +67,7 @@ import {
   type IssueSort,
   type IssuesAcrossRepositories,
   type RepositoryIssueRow,
-} from "./readIssuesAcrossRepositories";
+} from "@octant/client-runtime/github-issues-across-repositories";
 
 /**
  * Host-scoped, read-only GitHub issue browser. It opens on every repository

@@ -10,6 +10,8 @@ import {
   type CodeNewThreadWorkspace,
   CodeOperationResult,
   type CodeThread,
+  type GithubIssueContextRequest,
+  type LinearIssueContextRequest,
   type ProjectAction,
   type ProjectSummary,
   type ProviderModelOptionValues,
@@ -360,6 +362,19 @@ function codeCreationFailure(
   );
 }
 
+/** The issue a new thread starts from, by identity only: the host reads and frames its text. */
+export type MobileThreadIssue =
+  | { readonly issueContext: GithubIssueContextRequest }
+  | { readonly linearIssueContext: LinearIssueContextRequest };
+
+/** A Project on a server has no issue reading of its own, as on the computer. */
+function issueContextFields(input: {
+  readonly issue?: MobileThreadIssue;
+  readonly project: Pick<MobileCodeProjectOption, "onServer">;
+}): Partial<MobileThreadIssue> {
+  return input.issue === undefined || input.project.onServer === true ? {} : input.issue;
+}
+
 /**
  * Create a project-backed, approval-gated Code thread and launch its first
  * provider turn. Mobile never inherits remembered Full access implicitly.
@@ -379,6 +394,8 @@ export async function createMobileCodeFromPrompt(input: {
   readonly workspace?: CodeNewThreadWorkspace;
   /** Optional terminal session handoff (local Projects only). */
   readonly terminalSession?: TerminalSessionImportRequest;
+  /** The issue this thread starts from; the host reads it again itself. */
+  readonly issue?: MobileThreadIssue;
   /** When true, marks the new Code thread as a coordinator before its first turn. */
   readonly coordinator?: boolean;
   /** Optional branch review. Returning undefined cancels before thread creation. */
@@ -544,6 +561,7 @@ export async function createMobileCodeFromPrompt(input: {
               ...(input.terminalSession === undefined || input.project.onServer === true
                 ? {}
                 : { terminalSession: input.terminalSession }),
+              ...issueContextFields(input),
             })
           : await executeCodeCommand(input.transport, {
               kind: "create-code-thread",
@@ -570,6 +588,7 @@ export async function createMobileCodeFromPrompt(input: {
               ...(input.terminalSession === undefined || input.project.onServer === true
                 ? {}
                 : { terminalSession: input.terminalSession }),
+              ...issueContextFields(input),
             });
     } catch (cause) {
       throw codeCreationFailure(cause, retry);

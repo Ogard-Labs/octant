@@ -1,4 +1,4 @@
-import type { GithubClient } from "@octant/client-runtime/github-client";
+import type { GithubClient } from "./githubClient";
 import type {
   GithubCatalogueUnavailable,
   GithubIssueClosedReasonFilter,

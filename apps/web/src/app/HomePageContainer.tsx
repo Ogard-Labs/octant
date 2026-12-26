@@ -7,7 +7,7 @@ import { enabledModes } from "@octant/domain/mode-policy";
 import { threadListId } from "../home/homeListRows";
 import { useCallback, useMemo, useRef } from "react";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
-import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
+import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
 import type { HomeGitlabPullRequests, IssuesReadSource } from "../home/sections/reads/sources";
 import { homeOutline, homeChoicesOf } from "../home/homeOutline";
 import { HomePage } from "../home/HomePage";
