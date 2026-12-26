@@ -103,7 +103,10 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
 }
 
 .shell.shell--material-translucent {
-  --octant-terminal-well: var(--octant-workspace);
+  /* The pane is the terminal's ground too (xtermRuntime.ts). */
+  --octant-terminal-well: transparent;
+  /* It is the ground of the side panel's bar and of a tool's own bar as well. */
+  --workspace-tool-chrome: transparent;
   --octant-instrument-well: var(--octant-workspace);
   --octant-window-surface: var(
     --octant-sidebar-ground-subtle,
@@ -214,6 +217,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   :is(.shell, .shell[data-octant-sidebar-vibrancy]) {
   --octant-window-surface: var(--octant-ground-opaque);
   --octant-terminal-well: inherit;
+  --workspace-tool-chrome: inherit;
   --octant-instrument-well: inherit;
   --octant-panel-opaque: var(--octant-workspace-base);
   --octant-stage-ground: var(--octant-panel-opaque);
@@ -240,6 +244,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   ) {
     --octant-window-surface: var(--octant-ground-opaque);
     --octant-terminal-well: inherit;
+    --workspace-tool-chrome: inherit;
     --octant-instrument-well: inherit;
     --octant-panel-opaque: var(--octant-workspace-base);
     --octant-stage-ground: var(--octant-panel-opaque);

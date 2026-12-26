@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DiffDisplayMaskContext } from "./diffDisplayMask";
 import { UnifiedDiffList } from "./UnifiedDiffList";
@@ -129,14 +130,69 @@ describe("UnifiedDiffList", () => {
     }
   });
 
-  it("names a changed file with the Git list's word, never a second word for the same state", () => {
+  it("names what is out of the ordinary with the Git list's word, and lets counts speak for a changed file", () => {
     const files = parseUnifiedDiff(
-      "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n same\n+added\n",
+      [
+        "diff --git a/README.md b/README.md",
+        "--- a/README.md",
+        "+++ b/README.md",
+        "@@ -1 +1,2 @@",
+        " same",
+        "+added",
+        "diff --git a/NEW.md b/NEW.md",
+        "new file mode 100644",
+        "--- /dev/null",
+        "+++ b/NEW.md",
+        "@@ -0,0 +1 @@",
+        "+added",
+        "",
+      ].join("\n"),
     );
     render(<UnifiedDiffList files={files} />);
-    const section = screen.getByRole("region", { name: "README.md" });
-    expect(within(section).getByText("Changed")).toBeVisible();
-    expect(section).not.toHaveTextContent(/Modified/);
+    const changed = screen.getByRole("region", { name: "README.md" });
+    expect(changed).not.toHaveTextContent(/Modified|Changed/);
+    expect(within(changed).getByText("+1")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "NEW.md" })).getByText("New")).toBeVisible();
+  });
+
+  it("puts one file's lines away and opens it again when the panel is asked for it", async () => {
+    const files = parseUnifiedDiff(
+      ["one.ts", "two.ts"]
+        .flatMap((name) => [
+          `diff --git a/${name} b/${name}`,
+          `--- a/${name}`,
+          `+++ b/${name}`,
+          "@@ -1 +1,2 @@",
+          " same",
+          `+from ${name}`,
+        ])
+        .concat("")
+        .join("\n"),
+    );
+    const { rerender } = render(<UnifiedDiffList files={files} />);
+    const user = userEvent.setup();
+    const fold = screen.getByRole("button", { name: "Lines of one.ts" });
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    await user.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("from one.ts")).toBeNull();
+    expect(screen.getByText("from two.ts")).toBeVisible();
+    // A refresh reads the same files again; what was put away stays away.
+    rerender(<UnifiedDiffList files={[...files]} />);
+    expect(screen.queryByText("from one.ts")).toBeNull();
+    rerender(<UnifiedDiffList files={files} requestedFile={{ path: "one.ts" }} />);
+    expect(screen.getByText("from one.ts")).toBeVisible();
+  });
+
+  it("offers no fold on the only file", () => {
+    render(
+      <UnifiedDiffList
+        files={parseUnifiedDiff(
+          "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n same\n+added\n",
+        )}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Lines of README.md" })).toBeNull();
   });
 
   it("renders small diffs directly with headers, gaps, and line actions", () => {

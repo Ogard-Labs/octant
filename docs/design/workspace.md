@@ -2517,8 +2517,8 @@ one **File actions** menu there, with Monaco's own shortcuts unchanged. Open in
 main area is the only way to open a file as a workspace Code file tab, which
 draws the same actions at the end of the path's row. The file's name is its
 tab's; the pane names it once more only in the quiet path (a title row of its
-own drew "package.json" three times). The editor boxes its current line only
-while it has the keyboard; an editor just opened boxed line 1. Markdown
+own drew "package.json" three times). The editor fills its current line, with no
+edge, only while it has the keyboard; an editor just opened marked line 1. Markdown
 (`.md`, `.markdown`), HTML (`.html`, `.htm`), and SVG (`.svg`) files offer an
 inline **Preview / Source** toggle in the Files viewer: HTML renders inside a
 strictly sandboxed `<iframe sandbox="">` (no scripts, same-origin, forms,
@@ -2549,6 +2549,7 @@ file ends in **M** (modified) or **A** (added) from the host's Git observation.
 The row's accessible name includes the full relative path and the change in
 words. Keyboard focus or hover reveals both in a tooltip without moving the
 tree, selecting the file or opening it. The incomplete-tree note is one muted line.
+The tree shows depth by its inset alone and draws no guide lines.
 
 In a Code checkout, select lines or point at one and choose **Which turn wrote
 this?** in the editor. The popover gives the recorded turn's time, provider,

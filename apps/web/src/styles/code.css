@@ -294,6 +294,17 @@
   margin-block: var(--oct-space-2);
 }
 /* Monaco sizes its own editor to 100% of the mount point. */
+/* Under Transparency the pane is the ground of what is read in it, the editor
+   and the diff as much as the thread. */
+.shell--material-translucent :is(.code-editor-pane, .code-diff-pane) {
+  background: transparent;
+
+  & .monaco-editor {
+    --vscode-editor-background: transparent;
+    --vscode-editorGutter-background: transparent;
+  }
+}
+
 .code-provider-file-review__comparison > .code-diff-pane__editor {
   height: 100%;
 }
@@ -1450,13 +1461,19 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-editor-pane__crumbs {
   display: flex;
   min-width: 0;
-  height: 28px;
+  height: 36px;
   flex: none;
   align-items: center;
   gap: var(--oct-space-3);
-  padding: 0 var(--oct-space-3);
+  padding: 0 var(--oct-space-4);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+}
+
+/* The path leads to the file: its name is the one strong word in the line. */
+.code-editor-pane__path > :last-child {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 .code-editor-pane__path {
@@ -1518,7 +1535,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--oct-space-3);
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-4);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
@@ -1527,6 +1544,13 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .code-diff-pane__totals {
   flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-diff-pane__totals > strong {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
 }
 
 .code-diff-pane__trail {
@@ -1575,7 +1599,10 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   color: var(--oct-danger-fg);
 }
 
-.code-diff-pane__file-status[data-change="modified"],
+.code-diff-pane__file-status[data-change="modified"] {
+  color: var(--octant-warning-text);
+}
+
 .code-diff-pane__file-status[data-change="renamed"] {
   color: var(--oct-meta);
 }
@@ -1621,6 +1648,14 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   max-height: 112px;
   border-right: 0;
   border-bottom: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+}
+
+/* Over a narrow stack a short list says what the files' own headers say just
+   under it. It earns its place once the files no longer fit one look. */
+@container workspace (max-width: 839px) {
+  .code-diff-pane__files:not(:has(li:nth-child(6))) {
+    display: none;
+  }
 }
 
 @container workspace (min-width: 840px) {

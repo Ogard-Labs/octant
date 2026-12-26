@@ -118,6 +118,7 @@ export const dockModuleInputs = {
     "codeThreadView",
     "hostBridge",
     "onOpenFile",
+    "onOpenGit",
     "pullRequestReviewClient",
     "serverUrl",
     "subject",

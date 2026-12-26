@@ -1487,6 +1487,7 @@ function ReviewScene() {
         client={reviewClient()}
         diff={REVIEW_PROJECTION}
         executionPolicy="full-access"
+        onCommit={noop}
         onOpenFile={noop}
       />
     </ToolPane>

@@ -14,6 +14,7 @@ import type { CodeReviewLineMark } from "./CodeReviewLineAttribution";
 import { diffLineDisplay, useDiffDisplay } from "./diffDisplayMask";
 import type { DiffHunk, DiffLine, ParsedDiffFile } from "./unifiedDiff";
 import { OctantButton } from "../ui/base/OctantButton";
+import { ChevronDown, ChevronRight } from "../ui/icons";
 
 export interface UnifiedDiffListProps {
   readonly canDiscardFile?: (file: ParsedDiffFile) => boolean;
@@ -45,10 +46,11 @@ export interface UnifiedDiffListProps {
 
 /** The change in words: a file header once read "new mode 100644 added", git's own text. */
 /** The Git list's words for a file's state, so one state has one name wherever a diff is drawn. */
-const CHANGE_LABELS: Readonly<Record<ParsedDiffFile["change"], string>> = {
+const CHANGE_LABELS: Readonly<Record<ParsedDiffFile["change"], string | undefined>> = {
   created: "New",
   deleted: "Deleted",
-  modified: "Changed",
+  // A changed file is what a diff is made of: its counts say it, so no word does.
+  modified: undefined,
   renamed: "Renamed",
 };
 
@@ -88,6 +90,8 @@ const GAP_ROW_ESTIMATE_PX = 26;
 const DIFF_LINE_ESTIMATE_PX = 20;
 /** A line number is text in the row, not a 28px control: the recipe's default size set every row's height. */
 const LINE_NUMBER_BUTTON = "h-auto border-0 text-[length:inherit] leading-[inherit] font-normal";
+
+const NONE_FOLDED: ReadonlySet<string> = new Set();
 
 type DiffVirtualRow =
   | {
@@ -168,13 +172,28 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
   resolveScrollElementRef.current = () =>
     props.getScrollElement?.() ?? nearestScrollableAncestor(container.current);
   const display = useDiffDisplay();
+  // The files a person has put away, by path: a refreshed comparison names the
+  // same file with a new identity and it stays put away.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(NONE_FOLDED);
+  // The path last folded or opened. It moves nothing but its own lines, so the
+  // file the panel was asked for is not scrolled to again.
+  const toggled = useRef<string | undefined>(undefined);
+  const toggle = (path: string) => {
+    toggled.current = path;
+    setFolded((current) => {
+      const next = new Set(current);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  };
   const model = useMemo(
     () =>
       buildDiffVirtualModel(
         props.files,
         display.enabled ? (props.maskedLines ?? diffLineDisplay(props.files, display)) : undefined,
+        folded,
       ),
-    [props.files, props.maskedLines, display],
+    [props.files, props.maskedLines, display, folded],
   );
   const virtualized = model.rows.length > DIFF_VIRTUALIZATION_THRESHOLD;
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -270,7 +289,37 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
           : row.line.kind === "added" && row.line.newNumber === line.number),
     )?.index;
   }, [props.requestedFile, model, props.files]);
+  // A file asked for is opened first; the scroll below follows on its lines.
   useEffect(() => {
+    const path = props.requestedFile?.path;
+    if (path === undefined) return;
+    setFolded((current) => {
+      if (!current.has(path)) return current;
+      const next = new Set(current);
+      next.delete(path);
+      return next;
+    });
+  }, [props.requestedFile]);
+  // Folding a long file from its sticky header leaves its place far above the
+  // view: the header a person pressed stays under the pointer's reach.
+  useLayoutEffect(() => {
+    const path = toggled.current;
+    if (path === undefined || !folded.has(path)) return;
+    const headerIndex = model.headerIndexByPath.get(path);
+    if (headerIndex === undefined) return;
+    if (virtualized) virtualizer.scrollToIndex(headerIndex, { align: "auto" });
+    else {
+      const fileIndex = model.rows[headerIndex]?.fileIndex ?? 0;
+      container.current
+        ?.querySelectorAll<HTMLElement>("[data-diff-path]")
+        [fileIndex]?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [folded, model, virtualized, virtualizer]);
+  useEffect(() => {
+    if (toggled.current !== undefined) {
+      toggled.current = undefined;
+      return;
+    }
     if (props.requestedFile === undefined) return;
     if (requestedIndex !== undefined) {
       if (virtualized) virtualizer.scrollToIndex(requestedIndex, { align: "center" });
@@ -311,6 +360,8 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             binaryVirtualIndex: undefined,
             topSpacerHeight: 0,
             bottomSpacerHeight: 0,
+            folded: folded.has(file.path),
+            onToggle: props.files.length > 1 ? toggle : undefined,
             canDiscardFile: props.canDiscardFile,
             discarding: props.discarding,
             onDiscardFile: props.onDiscardFile,
@@ -381,6 +432,8 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
                 binaryVirtualIndex: range.firstBodyIndex,
                 topSpacerHeight: 0,
                 bottomSpacerHeight: 0,
+                folded: folded.has(file.path),
+                onToggle: props.files.length > 1 ? toggle : undefined,
                 canDiscardFile: props.canDiscardFile,
                 discarding: props.discarding,
                 onDiscardFile: props.onDiscardFile,
@@ -439,6 +492,8 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
               binaryVirtualIndex: undefined,
               topSpacerHeight: innerTopSpacer,
               bottomSpacerHeight: innerBottomSpacer,
+              folded: folded.has(file.path),
+              onToggle: props.files.length > 1 ? toggle : undefined,
               canDiscardFile: props.canDiscardFile,
               discarding: props.discarding,
               onDiscardFile: props.onDiscardFile,
@@ -533,6 +588,7 @@ function highlightReplacement(text: string, pairedText: string | undefined): Rea
 function buildDiffVirtualModel(
   files: ReadonlyArray<ParsedDiffFile>,
   maskedLines: UnifiedDiffListProps["maskedLines"],
+  folded: ReadonlySet<string>,
 ): DiffVirtualModel {
   const rows: DiffVirtualRow[] = [];
   const ranges: DiffFileRange[] = [];
@@ -557,6 +613,17 @@ function buildDiffVirtualModel(
       fileIndex,
       estimate: FILE_HEADER_ESTIMATE_PX,
     });
+
+    if (folded.has(file.path)) {
+      ranges.push({
+        fileIndex,
+        gapIndex,
+        headerIndex,
+        firstBodyIndex: undefined,
+        lastItemIndex: headerIndex,
+      });
+      return;
+    }
 
     if (file.binary) {
       const binaryIndex = rows.length;
@@ -681,6 +748,9 @@ function renderFileSection(input: {
   readonly binaryVirtualIndex: number | undefined;
   readonly topSpacerHeight: number;
   readonly bottomSpacerHeight: number;
+  readonly folded: boolean;
+  /** Absent with one file: there is nothing to put it away for. */
+  readonly onToggle: ((path: string) => void) | undefined;
   readonly canDiscardFile: UnifiedDiffListProps["canDiscardFile"];
   readonly discarding: UnifiedDiffListProps["discarding"];
   readonly onDiscardFile: UnifiedDiffListProps["onDiscardFile"];
@@ -705,6 +775,22 @@ function renderFileSection(input: {
         data-index={input.headerVirtualIndex}
         ref={input.headerVirtualIndex === undefined ? undefined : input.measureRef}
       >
+        {input.onToggle === undefined ? null : (
+          <OctantButton
+            aria-expanded={!input.folded}
+            aria-label={`Lines of ${path}`}
+            className="unified-diff__fold"
+            onClick={() => input.onToggle?.(file.path)}
+            type="button"
+            variant="bare"
+          >
+            {input.folded ? (
+              <ChevronRight aria-hidden="true" size={16} />
+            ) : (
+              <ChevronDown aria-hidden="true" size={16} />
+            )}
+          </OctantButton>
+        )}
         <h2 className="unified-diff__path" title={path} aria-label={path}>
           <DiffPath path={path} />
         </h2>
@@ -716,16 +802,46 @@ function renderFileSection(input: {
         {modeWords(file) === undefined ? null : (
           <span className="unified-diff__mode">{modeWords(file)}</span>
         )}
-        <span className="unified-diff__change">{CHANGE_LABELS[file.change]}</span>
-        {input.onReadProviderFile === undefined || file.nonUtf8Path === true ? null : (
-          <OctantButton
-            type="button"
-            size="default"
-            variant="ghost"
-            onClick={() => input.onReadProviderFile?.(file.path)}
-          >
-            Provider checkpoint
-          </OctantButton>
+        <span className="unified-diff__actions">
+          {input.onReadProviderFile === undefined || file.nonUtf8Path === true ? null : (
+            <OctantButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => input.onReadProviderFile?.(file.path)}
+            >
+              Provider checkpoint
+            </OctantButton>
+          )}
+          {input.attributionControl}
+          {input.onDiscardFile === undefined || input.canDiscardFile?.(file) !== true ? null : (
+            <OctantButton
+              aria-label={`Discard changes to ${path}`}
+              disabled={input.discarding === true}
+              onClick={() => input.onDiscardFile?.(file.path)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Discard
+            </OctantButton>
+          )}
+          {input.onOpenFile === undefined ||
+          file.change === "deleted" ||
+          file.nonUtf8Path === true ? null : (
+            <OctantButton
+              onClick={() => input.onOpenFile?.(file.path)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Open
+            </OctantButton>
+          )}
+          {input.fileMenu}
+        </span>
+        {CHANGE_LABELS[file.change] === undefined ? null : (
+          <span className="unified-diff__change">{CHANGE_LABELS[file.change]}</span>
         )}
         {file.binary ? null : (
           <span className="unified-diff__counts">
@@ -742,35 +858,9 @@ function renderFileSection(input: {
             )}
           </span>
         )}
-        {input.onOpenFile === undefined ||
-        file.change === "deleted" ||
-        file.nonUtf8Path === true ? null : (
-          <OctantButton
-            onClick={() => input.onOpenFile?.(file.path)}
-            size="default"
-            type="button"
-            variant="ghost"
-          >
-            Open
-          </OctantButton>
-        )}
-        {input.attributionControl}
-        {input.onDiscardFile === undefined || input.canDiscardFile?.(file) !== true ? null : (
-          <OctantButton
-            aria-label={`Discard changes to ${path}`}
-            disabled={input.discarding === true}
-            onClick={() => input.onDiscardFile?.(file.path)}
-            size="default"
-            type="button"
-            variant="ghost"
-          >
-            Discard
-          </OctantButton>
-        )}
-        {input.fileMenu}
         {input.attributionLegend}
       </header>
-      {file.binary ? (
+      {input.folded ? null : file.binary ? (
         <p
           className="unified-diff__binary"
           data-index={input.binaryVirtualIndex}
@@ -858,8 +948,8 @@ function renderBodyRow(input: {
         key={`${String(row.hunkIndex)}-${String(row.lineIndex)}-no-newline`}
         ref={measureRef}
       >
-        <td className="unified-diff__number" aria-hidden="true" />
-        <td className="unified-diff__number" aria-hidden="true" />
+        <td className="unified-diff__number" data-side="old" aria-hidden="true" />
+        <td className="unified-diff__number" data-side="new" aria-hidden="true" />
         <td className="unified-diff__marker" aria-hidden="true">
           \
         </td>
@@ -882,7 +972,7 @@ function renderBodyRow(input: {
       key={`${String(row.hunkIndex)}-${String(row.lineIndex)}`}
       ref={measureRef}
     >
-      <td className="unified-diff__number">
+      <td className="unified-diff__number" data-side="old">
         {line.oldNumber === undefined ? (
           ""
         ) : onSelectLine === undefined ? (
@@ -908,6 +998,7 @@ function renderBodyRow(input: {
             ? "unified-diff__number"
             : `unified-diff__number code-line-attribution-mark ${mark.className}`
         }
+        data-side="new"
         title={mark?.label}
       >
         {line.newNumber === undefined ? (

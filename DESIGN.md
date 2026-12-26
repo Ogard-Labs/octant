@@ -715,9 +715,12 @@ transparent desktop window can skip that blur.
   float, card and chip.
 - **Instrument wells.** Terminal cells and the gutter stand on the page's painted
   colour, including imported palettes. Browser and Device keep an inset a step down
-  from it (`--octant-instrument-well`). The terminal
-  keeps the page's colour with every Transparency setting, so it reads as part of the
-  page rather than as a slab of its own.
+  from it (`--octant-instrument-well`). While Transparency is on, the terminal, the
+  code editor, the diff and the side panel's bar paint no ground of their own: the
+  pane shows behind their text. _Why:_ the page's painted colour is opaque, and on
+  a pane that lets the desktop through it stood as a grey slab beside the thread
+  (2026-12-26). The terminal's engine reads this once, when it opens, so one that was
+  open before Transparency came on keeps the page's colour until it is opened again.
 
 ### Type
 
@@ -2901,7 +2904,7 @@ tab keeps up to 152px of minimum space while its neighbours can narrow to
 uses the accent in Colour and neutral ink in Mono. Provider marks keep their
 own appearance. A selected tab has a quiet fill, an inset
 hairline and a medium label. Colour accents the active tool
-icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the same opaque workspace hue.
+icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the thread's own ground.
 Every tool's body stands on the panel's own ground in the wide panel and in the
 narrow sheet, light and dark: the Terminal's default theme takes its ground
 from the same token (colours chosen in Settings › Text still win), and the

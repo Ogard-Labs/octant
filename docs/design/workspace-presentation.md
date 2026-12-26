@@ -2023,9 +2023,10 @@ buttons above all end on one edge. The list's head ("2 changed files") and "Comm
 message" are the page's two heads, the detail size and medium weight in the
 secondary ink. Above the
 list, under the header, the commit message has a small **Suggest** that drafts
-one, then **Commit** (primary, naming how
-many files go in) and **Push** (outline, naming the remote), both the ordinary
-28px buttons. Under the list (which keeps at most two fifths of the room) the
+one, then **Push** (naming the remote) and **Commit** (naming how
+many files go in) at its end, both the ordinary 28px buttons. One of them leads
+at a time, in the accent: Commit while there is something to commit, and Push
+once everything is committed. The other is quiet. Under the list (which keeps at most two fifths of the room) the
 chosen file's lines fill the pane to its foot, drawn by Review's diff view from
 the diff the same Git observation carries: choosing a row's name shows that
 file, and until one is chosen the first file with lines to show (a file Git does
@@ -2036,6 +2037,20 @@ shown instead of reading as a file without changes. Two rows over an empty pane 
 the person nothing to read before committing (2026-12-18). A clean checkout shows
 one line, "Nothing to commit", in place of the list and the message. Under Plan
 the rows show their change only; nothing stages, discards or pulls.
+
+**The Review tool.** Its first line says how much changed ("7 files changed",
++214 −61) and ends with **Commit**, which opens the Git pane and commits nothing
+itself. Commit stays away from a comparison that is not the checkout's current
+changes, and from a thread in Plan. Each file is a part of the list: a 36px head with a
+chevron, the change's letter, the name before its folder, a word only for a file
+that is new, deleted or renamed, and its line counts at the end. The head stays
+in view while its lines scroll. The chevron folds the file's lines, and a file asked for by name
+opens. With one file there is no chevron. A file's own actions show on
+its head under the pointer and with keyboard focus, before the counts. Added and removed lines
+carry a 13% tint of their colour, in both themes. A pane narrower than 720px
+shows one column of line numbers, the new file's, with the old number on a
+removed line. The list of files beside the lines leaves a narrow pane when it would
+name fewer than six files.
 
 **Moving a busy thread.** The Move to Project dialog offers turn timing while
 a Code turn is executing or waiting for the person's input. An idle thread

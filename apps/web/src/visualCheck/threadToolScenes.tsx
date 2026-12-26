@@ -9,8 +9,9 @@ import {
   type CodeDebugSessionCall,
 } from "@octant/contracts/code-debug";
 import type { CodeRelativePath } from "@octant/contracts/code";
+import { decodeCodeOperationResult } from "@octant/contracts/code-operations";
+import { decodeCodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
-import type { CodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import type { ReactNode } from "react";
 import { CodeTestPane, type CodeTestPaneProps } from "../code/CodeTestPane";
 import { codeDebugThreadKey, CodeDebugWindowState } from "../debug/codeDebugWindowState";
@@ -86,16 +87,35 @@ const PASSED_RUN = [
   "   Duration  1.38s",
 ].join("\n");
 
-const TEST_DEFINITION = {
+const TEST_DEFINITION = decodeCodeRepositoryTestDefinition({
   id: id(10),
   name: "Cart tests",
-  source: { kind: "package-script", packagePath: ".", packageManager: "bun", script: "test" },
+  source: {
+    kind: "package-script",
+    packagePath: "package.json",
+    packageManager: "bun",
+    script: "test",
+  },
   argv: ["bun", "run", "test"],
   cwd: ".",
   environmentRefs: [],
   timeoutMs: 60_000,
   artifactPaths: [],
-} as unknown as CodeRepositoryTestDefinition;
+});
+
+function finishedRun(output: string, verdict: "passed" | "failed") {
+  const result = decodeCodeOperationResult({
+    kind: "repository-test-state",
+    operationId: id(11),
+    testRunId: id(12),
+    state: "completed",
+    verdict,
+    evidence: { contentId: id(13), digest: "c".repeat(64), byteLength: output.length },
+    concerns: [],
+  });
+  if (result.kind !== "repository-test-state") throw new Error("A test run was expected.");
+  return result;
+}
 
 function Tests(props: { readonly output: string; readonly verdict: "passed" | "failed" }) {
   const client: CodeTestPaneProps["client"] = {
@@ -112,17 +132,7 @@ function Tests(props: { readonly output: string; readonly verdict: "passed" | "f
       folderName="storefront"
       onAskToFix={noop}
       onOpenFile={noop}
-      result={
-        {
-          kind: "repository-test-state",
-          operationId: id(11),
-          testRunId: id(12),
-          state: "completed",
-          verdict: props.verdict,
-          evidence: { contentId: id(13), digest: "c".repeat(64), byteLength: props.output.length },
-          concerns: [],
-        } as unknown as NonNullable<CodeTestPaneProps["result"]>
-      }
+      result={finishedRun(props.output, props.verdict)}
       scope={{ checkoutId: CHECKOUT, threadId: THREAD }}
     />
   );

@@ -15,6 +15,7 @@ type Props = Pick<
   | "codeThreadView"
   | "hostBridge"
   | "onOpenFile"
+  | "onOpenGit"
   | "pullRequestReviewClient"
   | "serverUrl"
   | "subject"
@@ -121,6 +122,7 @@ export default function ReviewModule(props: Props) {
           : { checkoutId: props.subject.checkoutId })}
         {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
         onOpenFile={props.onOpenFile}
+        {...(props.onOpenGit === undefined ? {} : { onCommit: props.onOpenGit })}
         {...(props.pullRequestReviewClient === undefined
           ? {}
           : { pullRequestReviewClient: props.pullRequestReviewClient })}

@@ -65,6 +65,8 @@ export interface DockReviewToolProps {
    */
   readonly requestApproval?: CodeGitApprovalRequest;
   readonly onOpenFile?: (relativePath: CodeRelativePath) => void;
+  /** Opens where these changes are committed. */
+  readonly onCommit?: () => void;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly createUuid?: () => string;
@@ -193,6 +195,7 @@ function CheckoutReview(
         {...(props.createUuid === undefined ? {} : { createUuid: props.createUuid })}
         {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
         {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
+        {...(props.onCommit === undefined ? {} : { onCommit: props.onCommit })}
         {...lineNoteProps(props)}
       />
     );
@@ -214,6 +217,7 @@ function CheckoutReview(
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
       {...(props.requestApproval === undefined ? {} : { requestApproval: props.requestApproval })}
       {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
+      {...(props.onCommit === undefined ? {} : { onCommit: props.onCommit })}
       {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
       {...(props.windowCapability === undefined
         ? {}
@@ -250,6 +254,7 @@ function BoundReview(props: {
   readonly hostBridge?: OctantHostBridge;
   readonly requestApproval?: CodeGitApprovalRequest;
   readonly onOpenFile?: (relativePath: CodeRelativePath) => void;
+  readonly onCommit?: () => void;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly createUuid?: () => string;
@@ -380,6 +385,11 @@ function BoundReview(props: {
         statusTrail={
           status === undefined || unreadable ? null : <ReviewStatusChips status={status} />
         }
+        {...(props.onCommit === undefined ||
+        props.view.thread.executionPolicy === "plan" ||
+        projection.state !== "available"
+          ? {}
+          : { onCommit: props.onCommit })}
         ignoreWhitespace={{
           value: ignoreWhitespace,
           onChange: setIgnoreWhitespace,

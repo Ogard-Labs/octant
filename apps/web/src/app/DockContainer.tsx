@@ -577,6 +577,17 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               relativePath,
             });
           }}
+          {...(dockThread.mode !== "code"
+            ? {}
+            : {
+                onOpenGit: () => {
+                  void actions.openCodeSurface({
+                    kind: "code-git",
+                    threadId: decodeCodeThreadId(dockThread.threadId),
+                    title: "Git",
+                  });
+                },
+              })}
           onBrowserContextCreated={(contextId) => {
             if (utilityTab === undefined || utilityTab.surface !== "browser") return;
             if (dockThreadKey === undefined) {
