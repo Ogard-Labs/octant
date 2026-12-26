@@ -229,6 +229,7 @@ export const SHELL_DOCKS = {
     active: BROWSER_TAB.id,
   },
   environment: { tabs: [ENVIRONMENT_TAB], active: ENVIRONMENT_TAB.id },
+  none: { tabs: [] },
   tabs: { tabs: [TERMINAL_TAB, REVIEW_TAB, FILES_TAB], active: TERMINAL_TAB.id },
   split: {
     tabs: [REVIEW_TAB, TERMINAL_TAB, FILES_TAB],

@@ -370,9 +370,9 @@ exception is a draft's Environment, its button and its card, which say where
 the thread will start and are drawn by the draft itself, not the side panel
 (maintainer decision, 2026-12-05; see
 [Start screen: New thread](start-screen.md#new-thread)). An available empty
-side panel opens on a centred **Open a tool** launcher listing every tool the
-thread can open (with single-letter shortcuts for the primary tools), in the
-same groups as **Add tool**, instead of
+side panel opens on an **Open a tool** launcher holding every tool the
+thread can open (with single-letter shortcuts for the primary tools): the
+common and the live ones as tiles, the rest behind **More tools**, instead of
 duplicating Environment inside the side panel (maintainer decision, 2026-12-06);
 its top bar holds the **+** at the start and the bottom-panel and side-panel
 toggles at its trailing edge ([Side panel tabs](workspace-presentation.md#side-panel-tabs)).

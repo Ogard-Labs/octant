@@ -325,7 +325,7 @@ describe("the side panel", () => {
     expect(screen.getByText("Live browser-2")).toBeVisible();
   });
 
-  it("presents the centred tool launcher under the bar while no tool is open, and opens a chosen tool", async () => {
+  it("presents the tool launcher under the bar while no tool is open, and opens a chosen tool", async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();
     render(<SidePanel initial={{ tabs: [] }} onChoose={onChoose} />);

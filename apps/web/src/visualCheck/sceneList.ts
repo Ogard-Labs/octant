@@ -564,6 +564,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-browser-cards", waitFor: ".rail-usage-ring" },
   { id: "shell-browser-cards-docked", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
+  // The side panel with no tool open, and the same with its other tools unfolded.
+  { id: "shell-panel-empty", waitFor: ".rail-usage-ring" },
+  {
+    id: "shell-panel-empty-more",
+    open: ".side-panel-empty__more",
+    waitFor: ".side-panel-empty__rest:not([hidden])",
+  },
   // Environment pinned to the thread: the flush column on the pane's line,
   // beside `shell-open-no-rail`, which draws the same window's unpinned card.
   { id: "shell-environment-pinned", waitFor: OPEN_IN_MENU },

@@ -58,6 +58,7 @@ import {
 } from "../shell/sidebarRowProperties";
 import { SplitWorkspace } from "../shell/SplitWorkspace";
 import { dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
+import type { DockLiveThread } from "../shell/useDockToolStates";
 import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { describeUtilityTabs } from "../shell/utilityTabs";
 import { writeThreadArrangement } from "../shell/activityViewModel";
@@ -67,6 +68,8 @@ import {
   readProjectViewState,
   writeProjectViewState,
 } from "../code/codeProjectViewModel";
+import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
+import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
@@ -112,7 +115,7 @@ import {
   TERMINAL_RESULT,
   terminalClient,
 } from "./surfaceFixtures";
-import { PROJECT_PAGE_LAYOUT } from "./projectPageFixtures";
+import { boardForThread, PROJECT_PAGE_LAYOUT } from "./projectPageFixtures";
 import { ProjectPageScene } from "./projectPageScene";
 import { drawn } from "./surfaceScenes";
 
@@ -447,6 +450,27 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     panelAsked: true,
   },
   {
+    // The side panel with no tool open: the common tools and the ones with
+    // something going on as tiles, the thread's pull request, and the rest
+    // behind More tools.
+    id: "shell-panel-empty",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "none",
+    projectAction: false,
+    panelAsked: true,
+  },
+  {
+    id: "shell-panel-empty-more",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "none",
+    projectAction: false,
+    panelAsked: true,
+  },
+  {
     // The same window as `shell-open-no-rail` with Environment pinned: the
     // column runs the pane's height against the thread, its leading line and
     // the line under its header both the pane's, where the unpinned card
@@ -718,6 +742,51 @@ function TerminalTool() {
   );
 }
 
+/** What is going on in the thread, for the side panel with no tool open. */
+const LIVE_THREAD: DockLiveThread = {
+  threadId: SHELL_THREAD_ID,
+  row: {
+    projectId: String(CODE_PROJECT.id),
+    threadId: SHELL_THREAD_ID,
+    title: SHELL_THREAD.title,
+    updatedAt: "2026-08-18T08:58:00.000Z",
+    runningTerminalCount: 1,
+    runningSubagentCount: 2,
+    pullRequests: {
+      items: [
+        {
+          identity: {
+            projectId: CODE_PROJECT.id,
+            repositoryOwner: "octant",
+            repositoryName: "octant",
+            number: 214,
+          },
+          title: "Keep focus in the composer after a send",
+          state: "open",
+          checks: "passing",
+          review: "none",
+          mergeability: "mergeable",
+          freshness: "fresh",
+          readyToMerge: false,
+        },
+      ],
+      hiddenCount: 0,
+    },
+  },
+  loadBoard: async () => boardForThread(SHELL_THREAD_ID),
+  changeRevision: 1,
+  onOpenPullRequest: noop,
+};
+
+const LIVE_TASKS: ThreadTaskProgress = {
+  running: true,
+  tasks: [
+    { id: "1", state: "completed", summary: "Find what remounts the editor" },
+    { id: "2", state: "running", summary: "Key the editor by the thread" },
+    { id: "3", state: "pending", summary: "Test focus after a send" },
+  ],
+};
+
 /**
  * Environment's pin is one choice for the window, kept on the device: written
  * before the card reads it, so each picture shows the state it names.
@@ -744,6 +813,8 @@ function ShellWindowScene(props: {
 }) {
   const { desktop, iconRail, sidebarHidden } = props.window;
   useEnvironmentPin(props.window.environmentPinned === true);
+  const emptyPanel = props.window.dock === "none";
+  usePublishThreadTaskList(SHELL_THREAD_ID, emptyPanel ? LIVE_TASKS : undefined);
   const reader = props.window.reader === true;
   const settingsOpen = props.window.settings === true;
   const projectPage = props.window.projectPage === true;
@@ -1055,6 +1126,7 @@ function ShellWindowScene(props: {
                   panel={{
                     ...(dock.split === undefined ? {} : { split: dock.split }),
                     ...(props.window.panelAsked === true ? { asked: true } : {}),
+                    ...(emptyPanel ? { thread: LIVE_THREAD } : {}),
                     narrow: false,
                     onMoveTab: noop,
                     onShowBeside: noop,
@@ -1186,6 +1258,7 @@ export function shellRenderers(
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
+      if (window.dock === "none") await drawn(".side-panel-empty__tile:nth-child(8) .side-panel-empty__state")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();
       if (window.dock === "browser")
         await drawn(".browser-workspace__start .browser-workspace__empty")();

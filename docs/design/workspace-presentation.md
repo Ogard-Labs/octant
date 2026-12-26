@@ -1499,8 +1499,8 @@ checkout change notice can refresh the selected document when its path is
 affected. It never picks a file or opens a closed tool.
 
 With no open tab, the dock opens on the **Open a tool** launcher
-([Side panel tabs](#side-panel-tabs)), which says what is going on in a tool at
-its row's end. A stack of cards with the thread's own facts stood here before;
+([Side panel tabs](#side-panel-tabs)), which says what is going on in a tool
+under its name. A stack of cards with the thread's own facts stood here before;
 Environment holds each of them, and a launcher that only names tools hid what
 was live. Tools open from the side panel's +, whose menu opens in a
 portal aligned to the leading edge of the +. It extends to the right and
@@ -1607,19 +1607,25 @@ On a Mac its empty run moves the window, as the header's
 does, while the tabs, their closes and the + take a press. The tabs are a
 tablist named "Side panel" with one Tab stop: the arrows, Home and End move
 between tabs and bring one to the front. With no tool open the bar holds the + at the start
-and the panel toggles at its end, over the centred **Open a tool** launcher
-listing every available tool for the thread (maintainer decision, 2026-12-06).
-A row ends with what is going on in its tool now, in the meta ink: **Review**
-"4 files", **Tasks** "3 open", **Terminal** "running" ("2 running" for more than
-one), **Agents** "2 working". The words come from what the window already holds;
+and the panel toggles at its end, over the **Open a tool** launcher, a column of
+at most 440px. It leads with the tools that fit the thread, as tiles two to a
+row (one in a panel under 400px): the common tools, then every other tool with
+something going on. A tile holds the tool's mark, its name, its letter and,
+under the name, what is going on in it now: **Review** "4 files", **Tasks**
+"3 open", **Terminal** "Running" ("2 running" for more than one), **Agents**
+"2 working". The remaining tools wait behind one **More tools** row that says
+how many there are and unfolds in place, with the devices under **Devices**.
+Fewer than three are not folded. The column hangs from a fixed distance under
+the bar and a tile keeps its place, so a count that arrives late never moves a
+tool under the pointer. A tool's letter opens it, folded or not. The words come from what the window already holds;
 only the count of changed files is read, from the board, while the launcher is
 in view. A quiet tool, an unread fact and a stale count say nothing, never a
-zero. After the tools stand the pull requests linked to this thread, under
+zero. After the tiles stand the pull requests linked to this thread, under
 **Pull request** (**Pull requests** for several), by glyph, number and title;
 one opens in its own tab. Nothing else is added to the launcher.
 The launcher and **Add tool** use one grouping: the common tools (Browser,
-Terminal, Files, Review, Pull requests, Side Chat and Navigator) first without
-a heading, then **More tools** and **Devices** under their names.
+Terminal, Files, Review, Decisions, Pull requests, Side Chat and Navigator)
+first without a heading, then **More tools** and **Devices** under their names.
 
 **The +.** The side and bottom panels' **Add tool** menus offer the tools
 available in that panel. Browser, Terminal, Files, Review, Pull requests,
