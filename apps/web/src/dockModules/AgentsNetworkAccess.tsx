@@ -112,11 +112,7 @@ export function AgentsNetworkAccess(props: {
   );
   return (
     <>
-      {props.form === "alone" ? (
-        <dl className="native-harness-card__facts agents-network-access__alone">{fact}</dl>
-      ) : (
-        fact
-      )}
+      {props.form === "alone" ? <dl className="native-harness-card__facts">{fact}</dl> : fact}
       <OctantDialog
         className="agents-network-access__dialog"
         label="Network access"

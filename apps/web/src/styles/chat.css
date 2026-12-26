@@ -903,12 +903,6 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   font-weight: var(--oct-weight-medium);
 }
 
-.side-chat__notice {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
 /* Read-only tracker tags, drawn as a reference (ui/inline-reference.css). The
    raw token stays visible so the transcript matches the journal text; title
    and status live on the tooltip and the word beside it. */

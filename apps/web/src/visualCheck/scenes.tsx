@@ -21,6 +21,7 @@ import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
 import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
+import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
 import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
@@ -1352,7 +1353,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "dock-artifacts",
     render: () => (
-      <div className="visual-check__dock visual-check__dock--flexible">
+      <div className="visual-check__dock visual-check__dock--flexible tool-pane">
         <ArtifactDockList
           entries={ARTIFACT_LISTING.entries}
           observedAt={VISUAL_NOW}
@@ -1364,7 +1365,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "dock-artifacts-tiled",
     render: () => (
-      <div className="visual-check__dock visual-check__dock--tiled">
+      <div className="visual-check__dock visual-check__dock--tiled tool-pane">
         <ArtifactDockList
           entries={ARTIFACT_LISTING.entries}
           observedAt={VISUAL_NOW}
@@ -1668,6 +1669,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...MENU_RENDERERS,
   ...DAY_PAGE_RENDERERS,
   ...THREAD_TOOL_RENDERERS,
+  ...AGENT_TOOL_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,
   ...CANVAS_DECK_RENDERERS,
   ...CANVAS_MAKING_RENDERERS,

@@ -81,11 +81,11 @@ import {
 } from "../ui/base/OctantCard";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { ThreadSubagentsContext } from "../agents/threadSubagents";
+import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
-import { SUBAGENT_TRAY_ENTRIES, subagentsRead } from "./fixtures";
+import { SUBAGENT_RESULT_ENTRY, SUBAGENT_TRAY_ENTRIES, subagentsRead } from "./fixtures";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -623,30 +623,34 @@ function ComposerPillsScene() {
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
         </div>
       </div>
-      <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-        <ThreadComposer
-          className="thread-composer code-thread-workspace__composer thread-column"
-          input={
-            <ComposerInput
-              aria-label="Follow-up message"
-              className="composer-input"
-              onChange={noop}
-              placeholder="Reply…"
-              value=""
-            />
-          }
-          notices={[]}
-          queue={
-            <>
-              <ComposerWorkPills threadId={SURFACE_IDS.thread} working />
-              <ThreadMessageQueue interrupted={false} queue={QUEUED_MESSAGES} />
-            </>
-          }
-          row={{
-            actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
-            access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
-          }}
-        />
+      <ThreadSubagentsContext
+        value={subagentsRead([...SUBAGENT_TRAY_ENTRIES, SUBAGENT_RESULT_ENTRY])}
+      >
+        <ThreadSubagentOpenContext value={noop}>
+          <ThreadComposer
+            className="thread-composer code-thread-workspace__composer thread-column"
+            input={
+              <ComposerInput
+                aria-label="Follow-up message"
+                className="composer-input"
+                onChange={noop}
+                placeholder="Reply…"
+                value=""
+              />
+            }
+            notices={[]}
+            queue={
+              <>
+                <ComposerWorkPills threadId={SURFACE_IDS.thread} working />
+                <ThreadMessageQueue interrupted={false} queue={QUEUED_MESSAGES} />
+              </>
+            }
+            row={{
+              actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+              access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+            }}
+          />
+        </ThreadSubagentOpenContext>
       </ThreadSubagentsContext>
     </section>
   );
@@ -2375,6 +2379,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "code-transcript-end", render: () => <CodeTranscriptScene /> },
   { id: "message-queue", render: () => <MessageQueueScene /> },
   { id: "composer-pills", render: () => <ComposerPillsScene /> },
+  { id: "composer-pills-agents", render: () => <ComposerPillsScene /> },
   {
     id: "reading-references",
     render: () => <ReadingReferencesScene />,

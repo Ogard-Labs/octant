@@ -1,13 +1,12 @@
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentObservedChild } from "@octant/contracts";
 import { ArrowLeft } from "../ui/icons";
-import { SubagentProviderMark } from "./subagentProviders";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
 import { observedChildUsageLine } from "./agentRunGraphFacts";
-import { subagentElapsedLabel, subagentStatusWord, SubagentStatusIcon } from "./subagentStatus";
+import { subagentStatusWord, SubagentStatusIcon } from "./subagentStatus";
 import { observedChildSelectionId } from "./subagentRows";
 
 export { observedChildSelectionId };
@@ -99,7 +98,7 @@ function ObservedChildSteering(props: {
       {messageObserved === undefined ? null : (
         <form
           aria-label={`Message agent: ${label}`}
-          className="composer-subagents__message"
+          className="agent-observation__message"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -119,7 +118,7 @@ function ObservedChildSteering(props: {
         </form>
       )}
       {notice === undefined ? null : (
-        <span className="composer-subagents__reason" role="status">
+        <span className="agent-observation__notice" role="status">
           {notice}
         </span>
       )}
@@ -177,85 +176,10 @@ function ObservedChildStop(props: {
         {state.kind === "requested" ? "Stopping" : "Stop"}
       </OctantButton>
       {state.kind === "refused" ? (
-        <span className="composer-subagents__reason" role="status">
+        <span className="agent-observation__notice" role="status">
           {state.message}
         </span>
       ) : null}
-    </>
-  );
-}
-
-/**
- * A subagent a provider runtime started on its own. Octant lists it with the
- * thread's other subagents and says who started it; it offers none of the
- * controls a run Octant started has.
- */
-export function ObservedChildRow(props: {
-  readonly child: AgentObservedChild;
-  /** How long the child has run, by the shared run-time rule; the trailing slot. */
-  /**
-   * How long it ran, drawn in a trailing slot: the card passes it and ticks it.
-   * The Agents panel passes `seenAt` instead and keeps its "First seen" age,
-   * because nothing ticks there and its managed rows carry no time column.
-   */
-  readonly runTime?: string;
-  readonly seenAt?: number;
-  /** The provider's display name, or its instance id when unknown. */
-  readonly providerName: string;
-  /** Present when the surface knows the instance, so its mark is drawn. */
-  readonly driverKind?: string;
-  /** The model as the surface names it; the reported id when it is omitted. */
-  readonly model?: string;
-  readonly onOpen?: (selectionId: string) => void;
-  readonly client?: ObservedChildClient;
-}) {
-  const child = props.child;
-  const task = child.task ?? "Task unavailable";
-  const seen =
-    props.seenAt === undefined ? "" : subagentElapsedLabel(child.firstObservedAt, props.seenAt);
-  const runTime = props.runTime ?? "";
-  const meta = [
-    subagentStatusWord(child.lifecycleStatus),
-    `Started by ${props.providerName}`,
-    props.model ?? child.modelId ?? "Model unknown",
-    observedChildUsageLine(child.usage),
-    seen === "" ? undefined : `First seen ${seen} ago`,
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join(" · ");
-  // The run time is drawn once, in the trailing slot, and spoken through the label.
-  const spoken = runTime === "" ? meta : `${meta} · Ran ${runTime}`;
-  return (
-    <>
-      <OctantButton
-        aria-label={`${task}. ${spoken}. Opens it in Agents.`}
-        className="composer-subagents__open"
-        onClick={() => props.onOpen?.(observedChildSelectionId(child))}
-        size="xs"
-        title={task}
-        variant="ghost"
-      >
-        <SubagentStatusIcon lifecycleStatus={child.lifecycleStatus} />
-        <SubagentProviderMark
-          driverKind={props.driverKind}
-          providerName={props.providerName}
-          size={12}
-        />
-        <span className="composer-subagents__content">
-          <span className="composer-subagents__task">{task}</span>
-          <span className="composer-subagents__meta">{meta}</span>
-          <span className="composer-subagents__reason">
-            {child.finalSummary ?? (child.latestSummary || "No activity reported.")}
-          </span>
-        </span>
-        {props.runTime === undefined ? null : (
-          <span aria-hidden="true" className="composer-subagents__time">
-            {runTime}
-          </span>
-        )}
-      </OctantButton>
-      <ObservedChildStop child={child} client={props.client} />
-      <ObservedChildSteering child={child} client={props.client} />
     </>
   );
 }

@@ -13,4 +13,6 @@ export const THREAD_TOOL_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "tools-settled", waitFor: ".run-debug__row" },
   // Vitals after five minutes, and as it opens on a laptop short of memory.
   { id: "tools-vitals", waitFor: ".vitals__chart" },
+  // The agents a thread started, what it asked and was answered, and what it made.
+  { id: "tools-agents", waitFor: ".agent-list-row" },
 ];

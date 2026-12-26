@@ -205,7 +205,6 @@
 /* ─── header rows with a title and controls wrap instead of overlapping ─── */
 .right-utility-dock__tool
   :is(
-    .agent-hierarchy__header,
     .coordinator-workers-panel__header,
     .code-pr-review__files > li,
     .code-pr-review__checks > li,
@@ -220,7 +219,6 @@
 
 .right-utility-dock__tool
   :is(
-    .agent-hierarchy__header,
     .coordinator-workers-panel__header,
     .code-pr-review__files > li,
     .code-pr-review__checks > li,

@@ -233,9 +233,6 @@ describe("native feel", () => {
       // A file a reply cites, in its prose: the link it was written as,
       // opened in Files rather than the browser.
       ["styles/chat.css", ".markdown-cited-file"],
-      // A subagent's name in the row above the composer is drawn as an
-      // underlined link to its thread.
-      ["agents/agent-hierarchy.css", ".composer-subagents__name--link"],
       // The questionnaire's own styles move with the questionnaire's redesign.
       ["styles/octant.css", ".questionnaire__checkbox"],
       ["styles/octant.css", ".questionnaire-summary summary"],

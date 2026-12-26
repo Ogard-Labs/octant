@@ -839,6 +839,9 @@ sender's own words end inside the frame.
 
 ## Side Chat reads
 
+- **Before the first message.** A Side Chat says once, over its field, "Ask about
+  this thread" and what it can read of that thread and cannot do. The line leaves
+  with the first message. No bar or notice repeats it.
 - **Side Chat reads.** A Side Chat may read its source thread's transcript,
   state, and files; it never inherits the source's Work or Code execution
   authority. The file tools (`octant_side_chat_list_files`,

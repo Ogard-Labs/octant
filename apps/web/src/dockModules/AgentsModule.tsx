@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
 import { AgentRunHierarchy } from "../agents/AgentRunHierarchy";
@@ -31,46 +32,52 @@ export default function AgentsModule(props: Props) {
         threadId={props.subject.threadId}
       />
     );
-  return (
-    <>
-      {props.nativeHarnessClient === undefined ? null : (
+  const { nativeHarnessClient, subject } = props;
+  const frame = (content: ReactNode, shows: "list" | "agent") => (
+    <div className="tool-pane agents-tool">
+      {nativeHarnessClient === undefined ? (
+        content
+      ) : (
         <NativeHarnessSessionCard
-          client={props.nativeHarnessClient}
+          asksOnly={shows === "agent"}
+          client={nativeHarnessClient}
           facts={
             <>
               {/* The thread's figure under the name the composer's popover and
                   the Environment panel give it, not the session's own count. */}
-              <ThreadUsedFact
-                subjectId={props.subject.threadId}
-                subjectType={`${props.subject.mode}-thread`}
-              />
+              <ThreadUsedFact subjectId={subject.threadId} subjectType={`${subject.mode}-thread`} />
               {networkAccess("row")}
             </>
           }
-          threadId={props.subject.threadId}
+          threadId={subject.threadId}
           withoutSession={networkAccess("alone")}
-        />
+        >
+          {content}
+        </NativeHarnessSessionCard>
       )}
-      <AgentRunHierarchy
-        client={props.agentRunClient}
-        parentThreadId={decodeAgentRunParentThreadId(props.subject.threadId)}
-        {...(props.subject.mode !== "code" || props.onReviewAgentChanges === undefined
-          ? {}
-          : { onReviewChanges: props.onReviewAgentChanges })}
-        {...(props.requestedAgentView === undefined
-          ? {}
-          : { requestedView: props.requestedAgentView })}
-        {...(props.onAgentViewRequestHandled === undefined
-          ? {}
-          : { onRequestedViewHandled: props.onAgentViewRequestHandled })}
-        {...(props.coordinatorWorkers === undefined ? {} : { workers: props.coordinatorWorkers })}
-        {...(props.onOpenCoordinatorWorker === undefined
-          ? {}
-          : { onOpenWorker: props.onOpenCoordinatorWorker })}
-        {...(props.agentRunSettingsClient === undefined
-          ? {}
-          : { settingsClient: props.agentRunSettingsClient })}
-      />
-    </>
+    </div>
+  );
+  return (
+    <AgentRunHierarchy
+      client={props.agentRunClient}
+      frame={frame}
+      parentThreadId={decodeAgentRunParentThreadId(props.subject.threadId)}
+      {...(props.subject.mode !== "code" || props.onReviewAgentChanges === undefined
+        ? {}
+        : { onReviewChanges: props.onReviewAgentChanges })}
+      {...(props.requestedAgentView === undefined
+        ? {}
+        : { requestedView: props.requestedAgentView })}
+      {...(props.onAgentViewRequestHandled === undefined
+        ? {}
+        : { onRequestedViewHandled: props.onAgentViewRequestHandled })}
+      {...(props.coordinatorWorkers === undefined ? {} : { workers: props.coordinatorWorkers })}
+      {...(props.onOpenCoordinatorWorker === undefined
+        ? {}
+        : { onOpenWorker: props.onOpenCoordinatorWorker })}
+      {...(props.agentRunSettingsClient === undefined
+        ? {}
+        : { settingsClient: props.agentRunSettingsClient })}
+    />
   );
 }

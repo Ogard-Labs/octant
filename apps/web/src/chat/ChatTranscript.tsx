@@ -88,8 +88,20 @@ import {
 } from "../transcript/LoadEarlierMessages";
 import type { ChatTranscriptWindowState, ChatWindowPageState } from "./chatTranscriptWindow";
 
+/** What a conversation with no message in it says in its place. */
+export interface EmptyConversation {
+  readonly title: string;
+  readonly detail: string;
+}
+
+const NEW_CONVERSATION: EmptyConversation = {
+  title: "Start the conversation",
+  detail: "Ask a question, draft something, or explore an idea.",
+};
+
 export interface ChatTranscriptProps {
   readonly readOnly?: boolean;
+  readonly emptyConversation?: EmptyConversation;
   /** A sent attachment's bytes, through the thread's own attachment route. */
   readonly readAttachment?: (attachment: ChatAttachment) => Promise<Blob>;
   readonly readAttachmentThumbnail?: (attachment: ChatAttachment) => Promise<Blob>;
@@ -495,16 +507,15 @@ export function ChatTranscript(props: ChatTranscriptProps) {
     );
 
   if (turns.length === 0) {
+    const empty = props.emptyConversation ?? NEW_CONVERSATION;
     return (
       <section aria-label="Conversation" className="chat-transcript transcript-scroll">
         {lead}
         <div className="chat-transcript__empty">
           {/* The mark every panel empty state carries, in the muted ink. */}
           <MessageCircle aria-hidden="true" className="text-muted-foreground" size={16} />
-          <h2>{props.readOnly === true ? "No messages yet" : "Start the conversation"}</h2>
-          {props.readOnly === true ? null : (
-            <p>Ask a question, draft something, or explore an idea.</p>
-          )}
+          <h2>{props.readOnly === true ? "No messages yet" : empty.title}</h2>
+          {props.readOnly === true ? null : <p>{empty.detail}</p>}
           <ResultSourceNotice
             key={String(props.view.thread.id)}
             missing

@@ -464,29 +464,14 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: var(--oct-space-3);
 }
 
-/* A thread's artifacts are rows at their own height, each its name and when
-   it was last written. The grid's rows stretched to fill the panel, so two
-   artifacts stood as two tall blank tiles around a button that said "Open"
-   and the whole name, cut by the panel's edge when it floats. */
-.dock-canvas-tool:has(> .dock-canvas-tool__list) {
-  align-content: start;
-}
-
-.dock-canvas-tool__list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  margin: 0;
-  list-style: none;
-}
-
+/* A thread's artifacts outside a Project: a row each, its name and when it was
+   last written. */
 .dock-canvas-tool__open {
   justify-content: space-between;
   gap: var(--oct-space-3);
-  width: 100%;
+  width: calc(100% + 2 * var(--oct-space-2));
   min-width: 0;
+  margin-inline: calc(-1 * var(--oct-space-2));
 }
 
 .dock-canvas-tool__open-title {
@@ -698,11 +683,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   }
 }
 
-/* The notice is body copy about what the tool cannot do; a header row holds
-   the title alone, so the notice reads under it at the body's inset. */
-.right-utility-dock__tool .side-chat__notice {
-  margin: 0;
-  padding: var(--oct-space-2) var(--oct-space-3) 0;
+/* Before the first message the conversation says what it is, so the row that
+   names it, and its thread menu with nothing to act on, wait for one. */
+.right-utility-dock__tool .side-chat:has(.chat-transcript__empty) .side-chat__header,
+.right-utility-dock__tool .side-chat:has(.chat-transcript__empty) .chat-workspace__header {
+  display: none;
 }
 
 /* Hosted, the header is one row at the bar's height, insets and hairline: it
@@ -2008,35 +1993,26 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
   cursor: row-resize;
 }
 
-/* The dock's content box clips, so the list scrolls inside its own body: sized
-   to its rows, fourteen artifacts ran past the dock's foot and could not be
-   reached. The bar is the one controls row a tool alone keeps. */
+/* The dock's content box clips, so the list scrolls inside the tool: sized to
+   its rows, fourteen artifacts ran past the dock's foot. */
 .dock-artifacts {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
   height: 100%;
-}
-
-.dock-artifacts__bar {
-  display: flex;
-  height: var(--oct-pane-header-h);
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 var(--oct-space-2);
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
-}
-
-.dock-artifacts__body {
-  min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-2);
+}
+
+.dock-artifacts__grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+/* A panel is one card wide, so a full picture would push the next one out of
+   sight. */
+.dock-artifacts__grid .artifact-card__preview {
+  aspect-ratio: 2 / 1;
 }
 
 .dock-artifacts__note {
-  margin: var(--oct-space-2) 0 0;
-  color: var(--octant-text-muted);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 /* The Review and Files heads inside a dock tile stand 28px tall in 12px type,

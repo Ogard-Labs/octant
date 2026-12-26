@@ -217,15 +217,6 @@
   gap: 0;
 }
 
-.settings-view .native-harness-card {
-  margin: 0;
-  padding: var(--oct-space-4) 0;
-  border: 0;
-  border-top: 1px solid var(--oct-hairline);
-  border-radius: 0;
-  background: transparent;
-}
-
 /* Skills and Extensions: cards are bounded only by row rules; the explicit
    review block retains a quiet surface because it is an action checkpoint. */
 .settings-view .extensions-settings {

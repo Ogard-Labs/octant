@@ -12,6 +12,7 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { observedChildSelectionId } from "../agents/ObservedChildActivity";
+import { stopAllConsequence } from "../agents/stopAllAgents";
 import {
   firstLineText,
   isMergeWatch,
@@ -321,15 +322,4 @@ export function ThreadBackgroundWorkDetails(props: {
       )}
     </OctantDialog>
   );
-}
-
-/** What stopping every agent does, naming the waiting ones the dialog does not list. */
-function stopAllConsequence(waiting: number): string {
-  const unlisted =
-    waiting === 0
-      ? ""
-      : waiting === 1
-        ? " That includes 1 that is waiting and not listed here."
-        : ` That includes ${String(waiting)} that are waiting and not listed here.`;
-  return `They stop where they are.${unlisted} Work they have not reported yet is lost, and a stopped agent cannot be resumed.`;
 }

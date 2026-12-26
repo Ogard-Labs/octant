@@ -58,7 +58,7 @@ function pills(props: {
   readonly working?: boolean;
   readonly agents?: ChildRunStatusController;
   readonly tasks?: ThreadTaskProgress;
-  readonly onOpen?: (id: string) => void;
+  readonly onOpen?: (id?: string) => void;
 }) {
   return (
     <ThreadSubagentsContext value={props.agents}>
@@ -73,7 +73,7 @@ function pills(props: {
 const buttons = () => screen.queryAllByRole("button").map((button) => button.textContent);
 
 describe("the agents pill", () => {
-  it("counts the agents at work and lists only those above it", async () => {
+  it("counts the agents at work and lists them above it, over the ones that finished", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     render(
@@ -86,7 +86,31 @@ describe("the agents pill", () => {
     const list = await screen.findByRole("list", { name: "Working agents" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(within(list).queryByText("Audit")).toBeNull();
-    expect(screen.getByRole("dialog", { name: "Agents" })).toHaveTextContent("2 working");
+    const popover = screen.getByRole("dialog", { name: "Agents" });
+    expect(popover).toHaveTextContent("2 working, 1 finished");
+    const finished = within(popover).getByRole("list", { name: "Finished agents" });
+    expect(within(finished).getAllByRole("listitem")).toHaveLength(1);
+    await user.click(within(finished).getByRole("button", { name: /^Audit\./ }));
+    expect(onOpen).toHaveBeenLastCalledWith("33333333-3333-4333-8333-333333333332");
+  });
+
+  it("opens the Agents tool from its foot, and stops them all only when told twice", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const stopAll = vi.fn(async () => true);
+    render(pills({ agents: agents({ Read: "running", Migrate: "waiting" }, { stopAll }), onOpen }));
+    await user.click(screen.getByRole("button", { name: "2 agents working. Show them" }));
+    await user.click(await screen.findByRole("button", { name: "Open in side panel" }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith();
+    await user.click(screen.getByRole("button", { name: "Stop all" }));
+    const ask = screen.getByRole("group", { name: "Stop 2 agents?" });
+    expect(ask).toHaveTextContent("Work they have not reported yet is lost");
+    expect(within(ask).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(stopAll).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Stop all" }));
+    await user.click(screen.getByRole("button", { name: "Stop 2 agents" }));
+    expect(stopAll).toHaveBeenCalledOnce();
   });
 
   it("says that an agent waits on the person before how long the others ran", () => {

@@ -54,10 +54,6 @@
   color: var(--miniature-hue);
 }
 
-.dock-artifacts__bar {
-  gap: var(--oct-space-1);
-}
-
 .artifact-library__grid {
   display: grid;
   /* Three across the page: the picture is what a person looks for, and at five
@@ -253,20 +249,10 @@
 /* The dock's list keeps those name-first columns at every width. Its rows carry
    no Export or Versions controls, so the page's wider tiers would only reserve
    empty columns: a dock resized to 500px left the name about 69px. */
-.artifact-table--dock .artifact-table__head,
 .artifact-table--dock .artifact-table-row {
   --surface-table-columns: minmax(0, 1fr) auto;
 }
 
-/* A dock tool has 8px of padding and no title to line up with, so the rows'
-   wash ends at that padding instead of running past the panel's edge. */
-.artifact-table--dock > :is(.surface-table__head, .surface-table__rows) {
-  margin-inline: 0;
-}
-
-.artifact-table--dock .artifact-table__head > :nth-child(2),
-.artifact-table--dock .artifact-table__head > :nth-child(3),
-.artifact-table--dock .artifact-table__head > :nth-child(4),
 .artifact-table--dock .artifact-table-row__tags,
 .artifact-table--dock .artifact-table-row__share,
 .artifact-table--dock .artifact-table-row__edited {

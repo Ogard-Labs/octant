@@ -1466,7 +1466,11 @@ Side chat. Only an existing Code thread outside a server Project reads and
 follows changes to Delivery destinations, once its primary view is ready.
 The Artifacts tool lists the thread's Project's artifacts, scoped by
 the host as the Artifacts page is, and opens a Canvas by `canvasId` in the
-dock. The Artifacts table pairs type and Project with the name, caps the name
+dock. The artifacts this thread made stand first as pictures, one to a row in a
+narrow panel, and the rest of the Project follows as rows under **Elsewhere in
+this Project**, each with its kind and when it changed. No card or row repeats
+the Project's name. With none, the panel's first line says so and one quiet
+line says what will show there. The Artifacts table pairs type and Project with the name, caps the name
 column at 32rem and keeps sharing and edit time on fixed columns while they
 fit. In the dock, the open Canvas pairs the displayed version's title with its
 version picker. **All artifacts** returns to the list separately from the

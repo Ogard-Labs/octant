@@ -440,6 +440,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     open: ".composer-pills > .thread-pill:nth-of-type(2) > .work-pill__open",
   },
+  {
+    // The same thread with its agents open: those at work, the latest that
+    // finished, and the foot that opens the Agents tool or stops them all.
+    id: "composer-pills-agents",
+    narrow: true,
+    open: ".composer-pills > .thread-pill:first-of-type > .work-pill__open",
+  },
   // Links and references in a thread, each kind in one recipe.
   { id: "reading-references" },
   // The shared control recipes together, with the pointer on the button whose

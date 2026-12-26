@@ -897,11 +897,11 @@ subagent of the thread is one row in the same list, whether Octant started it
 through `octant_agents` or the thread's provider runtime started it itself, and
 every row in the Agents tool names its provider and its model ("Model unknown"
 when the runtime does not report one); the Environment card's narrower rows
-carry them in the tooltip and accessible name. Each list row also leads with the provider's logo beside
-its status mark, when the "Provider icons in thread list" setting is on, and
-names the model as the picker does; a run that reports no provider or model
-draws no logo and no model, never its parent's (maintainer request,
-2026-11-16). A provider-started row reads "Started by <provider>",
+carry them in the tooltip and accessible name. A list row shows the model as the picker names it and
+keeps the provider, the role and the state's word in its tooltip and accessible
+name, since its status mark and its second line already say the state; a run
+that reports no model shows none, never its parent's (maintainer decision,
+2026-12-26). A provider-started row says "Started by <provider>" there,
 sits under the run or subagent that started it, and has no managed controls;
 it offers Stop only when the thread's running turn can stop that one subagent
 on its own (built for Claude and OpenCode), and keeps its reported state until
@@ -913,11 +913,17 @@ without starting them: only the thread's agent starts one, through
 `octant_agents` `delegate`, apart from the one agent a person starts from a
 side-task offer
 ([Agent runs](agent-runs.md#a-side-task-the-person-starts)), and the thread's
-agent collects its result. The list has one title, then
-Working and Finished sections of one-button rows —
-status icon, task, and state, role, model, and age in words — with finished
-rows newest first and an unreviewed result marked "Needs review" unless the
-parent already received it. On a thread with at least one subagent, a List and
+agent collects its result. The tool opens with how the agents stand ("3 working,
+1 finished", and "1 is waiting" in the warning ink under it), then what the
+session asks of the person, then Working and Finished, and last the session
+itself: its model, turns and usage, its network rules, its task list, its
+routing and its advisor. The agents are what a person opens it for, and the
+numbers are what they read least. A row is one button of two lines: the status
+mark, the task, the model and how long it has run, and under them what the agent
+is doing, or what it found. A waiting agent's second line is in the warning ink.
+Stop stands in the time's place while a row is pointed at or holds focus.
+Finished rows are newest first and an unreviewed result is marked "Needs
+review" unless the parent already received it. On a thread with at least one subagent, a List and
 Graph switch sits beside the title. **Graph** arranges the same subagents by
 what waits for what: a run sits below every run it runs after and below the run
 that started it, with an arrow from each run it waits for and a dashed line

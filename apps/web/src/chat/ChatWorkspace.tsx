@@ -206,6 +206,8 @@ export interface ChatWorkspaceProps {
   readonly sideChatReturnPending?: boolean;
   /** What the empty composer says until the thread's first message. */
   readonly firstMessagePlaceholder?: string;
+  /** What stands where the first message will, as Side Chat says what it can read. */
+  readonly emptyConversation?: import("./ChatTranscript").EmptyConversation;
   readonly extensionClient?: ExtensionClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   /**
@@ -2097,6 +2099,9 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               />
             )}
             <ChatTranscript
+              {...(props.emptyConversation === undefined
+                ? {}
+                : { emptyConversation: props.emptyConversation })}
               readAttachment={props.controller.readAttachment}
               readAttachmentThumbnail={props.controller.readAttachmentThumbnail}
               {...(props.onOpenCitedFile === undefined

@@ -28,6 +28,9 @@ import {
   type PendingRequestRowEntry,
 } from "../pendingRequests/usePendingRequestRows";
 import { PageSection } from "../surface/PageSection";
+import { ToolHead, ToolPart } from "../surface/ToolParts";
+import { AnsweredDecisions } from "./AnsweredDecisions";
+import type { ThreadAnswer } from "./threadAnswers";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
@@ -41,7 +44,11 @@ import "./decisions.css";
 
 type ThreadDecisionsProps = Pick<DecisionAccess, "decisions" | "onOpenSource"> & {
   readonly threadId: string;
+  /** What the person answered in this thread, newest first. */
+  readonly answers?: ReadonlyArray<ThreadAnswer>;
 };
+
+const NO_ANSWERS: ReadonlyArray<ThreadAnswer> = [];
 
 type Rows = ReturnType<typeof usePendingRequestRows>;
 
@@ -104,8 +111,12 @@ export function DecisionsView(props: ThreadDecisionsProps) {
   const groups = decisionGroups(decisions, rows, threadId);
   const unavailable = read?.status === "ready" && read.unavailable;
   const truncated = read?.status === "ready" && read.truncated;
+  const answers = props.answers ?? NO_ANSWERS;
+  const waiting = groups
+    .filter(({ title }) => title !== "Later")
+    .reduce((count, { items }) => count + items.length, 0);
   return (
-    <div className="decisions-view__dock">
+    <div className="decisions-view__dock tool-pane">
       <div className="decisions-view">
         {unavailable ? (
           <OctantEmpty
@@ -125,15 +136,23 @@ export function DecisionsView(props: ThreadDecisionsProps) {
                 More decisions are waiting. Resolve an item to see more.
               </OctantAlert>
             ) : null}
-            {groups.length === 0 && !truncated ? (
+            {groups.length === 0 && answers.length === 0 && !truncated ? (
               <OctantEmpty layout="line" tone="lane" title="No decisions waiting in this thread." />
-            ) : null}
+            ) : (
+              <ToolHead
+                title={
+                  waiting === 0 ? "Nothing waits for you" : `${String(waiting)} waiting for you`
+                }
+              />
+            )}
             <DecisionSections
               groups={groups}
+              inThread
               rows={rows}
               decisions={decisions}
               onOpenSource={props.onOpenSource}
             />
+            <AnsweredDecisions answers={answers} now={decisions.now} />
           </>
         )}
       </div>
@@ -247,6 +266,8 @@ export function PairedDecisionCards({
 
 type ItemProps = Pick<DecisionAccess, "decisions" | "onOpenSource"> & {
   readonly rows: Rows;
+  /** The cards stand beside their own thread and leave its title out. */
+  readonly inThread?: boolean;
 };
 
 /** Inbox groups active requests by Project but shares the panel's other sections. */
@@ -256,13 +277,8 @@ export function DecisionSections({
 }: ItemProps & {
   readonly groups: ReturnType<typeof decisionGroups>;
 }) {
-  return groups.map(({ title, items }) => (
-    <PageSection
-      count={items.length}
-      key={title}
-      label={title}
-      note={title === "Suggested" ? "From replies" : undefined}
-    >
+  return groups.map(({ title, items }) => {
+    const cards = (
       <div className="decisions-view__group">
         {items
           .toSorted((a, b) => a.at.localeCompare(b.at))
@@ -272,8 +288,37 @@ export function DecisionSections({
             </OctantCard>
           ))}
       </div>
-    </PageSection>
-  ));
+    );
+    if (props.inThread === true && title === "Open") {
+      // The panel's first line has counted these already.
+      return (
+        <section aria-label={title} key={title}>
+          {cards}
+        </section>
+      );
+    }
+    return props.inThread === true ? (
+      <ToolPart
+        count={items.length}
+        key={title}
+        label={title}
+        {...(title === "Suggested"
+          ? { actions: <span className="oct-meta">From replies</span> }
+          : {})}
+      >
+        {cards}
+      </ToolPart>
+    ) : (
+      <PageSection
+        count={items.length}
+        key={title}
+        label={title}
+        note={title === "Suggested" ? "From replies" : undefined}
+      >
+        {cards}
+      </PageSection>
+    );
+  });
 }
 
 function DecisionItem(props: ItemProps & { readonly item: Item }) {
@@ -285,12 +330,13 @@ function DecisionItem(props: ItemProps & { readonly item: Item }) {
       return (
         <WaitingAskRow
           ask={item.ask}
+          inThread={props.inThread === true}
           now={decisions.now}
           onAnswer={
             canAnswerWaitingAsk(decisions.askClients, item.ask) ? rows.answerAsk : undefined
           }
           onOpenThread={(ask) => decisions.onOpenAsk?.(ask)}
-          projectName={projectName(item.ask.projectId)}
+          projectName={props.inThread ? undefined : projectName(item.ask.projectId)}
         />
       );
     case "request":
@@ -336,13 +382,14 @@ export function DecisionRequestCard(
     <>
       <PendingRequestRow
         presentation="decisions"
+        inThread={props.inThread === true}
         onShowChoices={props.onShowChoices}
         request={request}
         settled={entry.unlisted}
         now={decisions.now}
         coordinatorTitle={decisions.coordinatorTitles?.get(request.threadId)}
         projectName={
-          props.projectInHeading || request.projectId === undefined
+          props.projectInHeading || props.inThread || request.projectId === undefined
             ? undefined
             : decisions.projectNames.get(request.projectId)
         }
@@ -494,12 +541,14 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
   return (
     <>
       <div className="decisions-view__origin oct-meta">
-        <DecisionThreadLabel
-          title={suggestion.threadTitle}
-          agentName={agentName}
-          onOpen={() => decisions.onOpenThread(suggestion)}
-        />
-        {project ? (
+        {props.inThread ? null : (
+          <DecisionThreadLabel
+            title={suggestion.threadTitle}
+            agentName={agentName}
+            onOpen={() => decisions.onOpenThread(suggestion)}
+          />
+        )}
+        {project && !props.inThread ? (
           <span className="decisions-view__context" title={project}>
             {project}
           </span>

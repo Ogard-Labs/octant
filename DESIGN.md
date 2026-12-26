@@ -1795,14 +1795,16 @@ stands, since a value half a screen from its label is hard to read across; on a
 phone they fill the sheet.
 Decisions, drafts and running tools stay intact. See the [placement rules](docs/design/workspace-presentation.md#right-dock-and-bottom-panel).
 
-**A tool that is read.** Tasks, Tests, Run and debug and Vitals are drawn from
-one recipe (`apps/web/src/surface/ToolParts.tsx`, `styles/tool-parts.css`), and
+**A tool that is read.** Tasks, Tests, Run and debug, Vitals, Agents, Decisions
+and Artifacts are drawn from one recipe (`apps/web/src/surface/ToolParts.tsx`, `styles/tool-parts.css`), and
 a new panel tool starts from it. The tab already names the tool, so its first
 line is what is true now, in the strong ink at 15px: "3 of 5 done", "1 failed,
 19 passed", "Order page". One quiet line stands under it, in the warning ink
 when the tool waits on the person, and the tool's own actions stand at the
 line's end. Its parts follow 24px apart, each a quiet name with its count at
-the end and rows of one height with a faint line between them. What a program
+the end and rows of one height with a faint line between them. A row of two
+lines, such as an agent, has no line and takes its room from its own 8px. A
+part the first line has already counted has no heading. What a program
 printed stands in a well on the surface fill. No part is a card, and the panel's
 inset is 20px on every side.
 
@@ -3833,8 +3835,10 @@ in the stack of cards, and nothing at a thread's foot is a second card.
   with how long the first has run, how far down its task list the thread is ("2 of 5"
   with a small track), what an idle thread waits on, and the queue. Each is one button
   that opens its list in a popover above it, under a head that names the list and
-  counts it: an agent's row has what it does and how long it has run and opens that
-  agent, and **Open in side panel** and **Stop all** stand at the foot. A pill whose
+  counts it: an agent's row is the Agents tool's own (`AgentListRow`), with the
+  three that finished last under those at work, and opens that agent. **Open in
+  side panel** and **Stop all** stand at the foot; Stop all asks once more in the
+  foot itself, with Cancel focused, and never as a dialog over the popover. A pill whose
   work is over leaves. Nothing here asks, so nothing here is amber or a card.
 - **The queue's pill.** Messages waiting for the thread's next turn are one of those
   pills. It has a clock and how many wait in the strong ink. A held queue says why instead, with a warning triangle and one

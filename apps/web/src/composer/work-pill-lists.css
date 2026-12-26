@@ -1,8 +1,8 @@
 /* What a pill above the composer opens: a head that names the list and says
    how much of it there is, then its rows on the popover's own ground. */
 .work-pill__popup {
-  width: min(400px, var(--available-width));
-  max-height: min(420px, var(--available-height));
+  width: min(440px, var(--available-width));
+  max-height: min(460px, var(--available-height));
   padding: var(--oct-space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -22,6 +22,41 @@
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
+}
+.work-list__agents {
+  display: grid;
+  margin: 0;
+  /* A row's wash reaches 8px outside its words, to the popover's own padding. */
+  padding: 0 var(--oct-space-2);
+  list-style: none;
+}
+.work-list__foot,
+.work-list__ask {
+  margin: var(--oct-space-2) var(--oct-space-2) 0;
+  padding-top: var(--oct-space-2);
+  border-top: 1px solid var(--oct-border-faint);
+}
+.work-list__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+/* The first and last words stand on the rows' own edges. */
+.work-list__foot > :first-child {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+.work-list__foot > :last-child:not(:first-child) {
+  margin-inline-end: calc(-1 * var(--oct-space-2));
+}
+.work-list__ask > p {
+  margin: 0 0 var(--oct-space-2);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+}
+.work-list__ask > span {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
 }
 .work-list .thread-tasks__list {
   max-height: none;

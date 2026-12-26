@@ -33,16 +33,17 @@ export const ThreadSubagentsContext = createContext<ChildRunStatusController | u
  * Opens a subagent's conversation in Agents by its row id: the run id for one
  * Octant started, the observation's selection id for a provider's own. The
  * pane passes the handler the composer's card already uses, so a transcript
- * row and a card row open a child the same way.
+ * row and a card row open a child the same way. Without an id it opens the
+ * list.
  */
-export const ThreadSubagentOpenContext = createContext<((id: string) => void) | undefined>(
+export const ThreadSubagentOpenContext = createContext<((id?: string) => void) | undefined>(
   undefined,
 );
 
 export function ThreadSubagentsProvider(props: {
   readonly client: AgentRunClient;
   readonly threadId: string;
-  readonly onOpenSubagent?: ((id: string) => void) | undefined;
+  readonly onOpenSubagent?: ((id?: string) => void) | undefined;
   readonly children: ReactNode;
 }) {
   const subagents = useChildRunStatus({
@@ -143,7 +144,7 @@ function managedRunLine(entry: OctantStartedSubagentRow["entry"]): string | unde
 }
 
 /** The task's first line, the row's name, as the agent that started it put it. */
-function subagentName(row: SubagentRow): string {
+export function subagentName(row: SubagentRow): string {
   return (
     row.task
       .split("\n")

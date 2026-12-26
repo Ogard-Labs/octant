@@ -657,7 +657,7 @@ describe("the shell's edges and gaps", () => {
     expect(rule(inbox, ".inbox-group__head")).not.toContain("padding");
   });
 
-  it("starts a page table's heads and names on the page's left edge, and keeps a dock table inside its tool", () => {
+  it("starts a table's heads and names on the left edge of the page or the panel around it", () => {
     // The table's rows are inset 12px for their wash, and the table reaches
     // back as far, so its words start under the title and the search field.
     const table = read("surface-table.css");
@@ -667,12 +667,8 @@ describe("the shell's edges and gaps", () => {
     expect(table).toMatch(
       /\.surface-table__head,\s*\.surface-table__row \{[^}]*padding-inline: var\(--oct-space-3\);/,
     );
-    expect(
-      rule(
-        read("artifacts.css"),
-        ".artifact-table--dock > :is(.surface-table__head, .surface-table__rows)",
-      ),
-    ).toMatch(/margin-inline:\s*0;/);
+    // The side panel's 20px padding holds the same reach, so its table keeps it.
+    expect(read("artifacts.css")).not.toMatch(/\.artifact-table--dock[^{]*\{[^}]*margin-inline/);
   });
 
   it("starts the open automation card's name where the suggested cards' names start", () => {

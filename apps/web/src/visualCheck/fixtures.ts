@@ -1415,8 +1415,8 @@ export function modelPickerCatalog(
   });
 }
 
-/** Two ready providers with a few models each, as the composer's model picker lists them. */
-export function modelPickerGroups() {
+/** Two ready providers and the models each one named. */
+export function providersWithModels() {
   const claude = claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Code");
   const codex = USAGE_LIMIT_ACCOUNTS[2] ?? claude;
   const observed = (instance: ProviderInstance, models: ReadonlyArray<object>) =>
@@ -1432,7 +1432,9 @@ export function modelPickerGroups() {
         lastSuccessfulProbeAt: VISUAL_NOW,
       }),
     ] as const;
-  return buildModelPickerGroups({
+  return {
+    claude,
+    codex,
     instances: [claude, codex],
     observedByInstance: new Map([
       observed(claude, [
@@ -1442,6 +1444,11 @@ export function modelPickerGroups() {
       ]),
       observed(codex, [pickerModel("gpt-5", "GPT-5"), pickerModel("gpt-5-mini", "GPT-5 mini")]),
     ]),
-    mode: "code",
-  });
+  };
+}
+
+/** Those providers as the composer's model picker lists them. */
+export function modelPickerGroups() {
+  const { instances, observedByInstance } = providersWithModels();
+  return buildModelPickerGroups({ instances, observedByInstance, mode: "code" });
 }

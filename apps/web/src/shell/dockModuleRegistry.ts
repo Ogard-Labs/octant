@@ -201,7 +201,7 @@ export const dockModuleInputs = {
     "workProviderGroups",
     "writtenCanvasId",
   ],
-  decisions: ["subject", "decisionAccess"],
+  decisions: ["chatClient", "decisionAccess", "nativeHarnessClient", "subject"],
   tasks: ["subject"],
 } as const satisfies Readonly<
   Record<RightUtilityDockSurfaceId, ReadonlyArray<keyof ThreadUtilityDockContentProps>>
