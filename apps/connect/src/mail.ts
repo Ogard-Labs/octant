@@ -201,6 +201,48 @@ export function codeMail(input: {
   };
 }
 
+/** The same for an address that is not listed yet, whose code makes it an account. */
+export function signUpMail(input: Parameters<typeof codeMail>[0]): Mail {
+  const mail = codeMail(input);
+  const [code = "", empty = "", ...rest] = mail.text.split("\r\n");
+  const makes = "Typing it makes an account for this address there.";
+  return { ...mail, text: [code, empty, makes, ...rest].join("\r\n") };
+}
+
+/** Sent once to an address that has to wait until whoever runs this lets it in. */
+export function waitingMail(input: Omit<Parameters<typeof codeMail>[0], "code">): Mail {
+  const host = new URL(input.address).host;
+  return {
+    to: input.to,
+    subject: "You are on the waiting list for Octant Connect",
+    text: [
+      `Someone asked at ${time(input.at)} to sign in with this address to the Octant Connect at ${host}.`,
+      "",
+      "It is on the waiting list now. You get one more mail if whoever runs it lets you in, and nothing before that. After 90 days without an answer the address is forgotten.",
+      "",
+      "If it was not you, someone else typed your address, and you can ignore this mail.",
+      "",
+    ].join("\r\n"),
+  };
+}
+
+/** Sent when whoever runs the service lets an address in from the waiting list. */
+export function letInMail(input: Omit<Parameters<typeof codeMail>[0], "code">): Mail {
+  const host = new URL(input.address).host;
+  return {
+    to: input.to,
+    subject: "You can sign in to Octant Connect",
+    text: [
+      `This address may sign in to the Octant Connect at ${host} from now on.`,
+      "",
+      `In Octant, open Settings › Computers & devices, enter ${host} and sign in with this address.`,
+      "",
+      "If you never asked for this, you can ignore this mail. Nothing is made before you sign in.",
+      "",
+    ].join("\r\n"),
+  };
+}
+
 /** Sent after a sign-in. The new app's own name is left out, since whoever signed in chose it. */
 export function signedInMail(input: {
   readonly to: string;

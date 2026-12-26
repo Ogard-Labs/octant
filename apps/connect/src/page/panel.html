@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Octant Connect panel</title>
+    <link rel="stylesheet" href="/page.css" />
+    <link rel="stylesheet" href="/panel.css" />
+    <script type="module" src="/panel.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Octant Connect</h1>
+        <p id="who"></p>
+        <button id="leave" type="button" hidden>Sign out</button>
+      </header>
+      <p id="notice" role="status" aria-live="polite"></p>
+
+      <section id="ask" hidden>
+        <button id="enter" type="button">Use a passkey</button>
+        <details>
+          <summary>Add a passkey</summary>
+          <p>
+            Run <code>octant-connect panel-code</code> on the server. The code works once, for ten
+            minutes.
+          </p>
+          <form id="join">
+            <label>Code <input id="code" autocomplete="off" required maxlength="64" /></label>
+            <label>
+              Name for this passkey
+              <input id="name" autocomplete="off" required maxlength="40" placeholder="My Mac" />
+            </label>
+            <button type="submit">Add passkey</button>
+          </form>
+        </details>
+      </section>
+
+      <div id="panel" hidden>
+        <section aria-label="Now">
+          <dl id="now"></dl>
+        </section>
+
+        <section id="waits" aria-labelledby="waits-title" hidden>
+          <h2 id="waits-title">Waiting to be let in</h2>
+          <ul id="waiting"></ul>
+        </section>
+
+        <section aria-labelledby="sign-up-title">
+          <h2 id="sign-up-title">Sign-up</h2>
+          <form id="sign-up">
+            <fieldset>
+              <legend>Who may sign up</legend>
+              <label class="choice">
+                <input type="radio" name="mode" value="closed" />
+                <span>Closed<small>Only addresses you add may sign in.</small></span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="mode" value="waiting" />
+                <span>Waiting list<small>New addresses wait until you let them in.</small></span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="mode" value="open" />
+                <span>Open<small>Anyone with an email address may sign in.</small></span>
+              </label>
+            </fieldset>
+            <div class="numbers">
+              <label>
+                New people a day
+                <input id="per-day" type="number" min="1" max="100000" required />
+              </label>
+              <label>
+                People in all
+                <input id="most-people" type="number" min="1" max="100000" required />
+              </label>
+              <button type="submit">Save</button>
+            </div>
+          </form>
+        </section>
+
+        <section aria-labelledby="people-title">
+          <h2 id="people-title">People</h2>
+          <form id="add">
+            <label>
+              Find or add an email address
+              <input id="email" type="email" autocomplete="off" maxlength="320" />
+            </label>
+            <button type="submit">Add</button>
+          </form>
+          <ul id="people"></ul>
+          <p id="more" hidden>There are more. Type part of an address to find one.</p>
+          <details id="kept-out" hidden>
+            <summary>Blocked</summary>
+            <ul id="blocked"></ul>
+          </details>
+        </section>
+
+        <section aria-labelledby="busy-title">
+          <h2 id="busy-title">Most active accounts</h2>
+          <div class="wide"><table id="busiest"></table></div>
+        </section>
+
+        <section aria-labelledby="met-title">
+          <h2 id="met-title">Limits and problems in the last day</h2>
+          <ul id="met"></ul>
+        </section>
+
+        <section aria-labelledby="log-title">
+          <h2 id="log-title">What was done here</h2>
+          <ul id="log"></ul>
+        </section>
+
+        <section aria-labelledby="keys-title">
+          <h2 id="keys-title">Passkeys that open this panel</h2>
+          <ul id="passkeys"></ul>
+        </section>
+      </div>
+      <noscript><p>This page needs JavaScript.</p></noscript>
+    </main>
+
+    <dialog id="sure" aria-labelledby="sure-title">
+      <h2 id="sure-title"></h2>
+      <p id="sure-text"></p>
+      <form method="dialog">
+        <button value="no">Cancel</button>
+        <button id="sure-yes" value="yes" class="danger"></button>
+      </form>
+    </dialog>
+  </body>
+</html>

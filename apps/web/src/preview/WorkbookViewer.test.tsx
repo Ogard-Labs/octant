@@ -110,6 +110,46 @@ it("aligns numbers and cached amounts across windows without reclassifying equal
   }
 });
 
+it("keeps a range while new rows arrive and drops it when an endpoint disappears", async () => {
+  const user = userEvent.setup();
+  const chunks = [
+    ["A1", "B1"],
+    ["A2", "B2", "C2"],
+  ].map((row, sequence) =>
+    buildChunk({
+      kind: "workbook",
+      sequence,
+      isFinal: sequence === 1,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: sequence + 1,
+        endRow: sequence + 1,
+        startColumn: 1,
+        endColumn: row.length,
+      },
+      payload: { kind: "workbook", worksheetName: "Costs", rows: [row] },
+    }),
+  );
+  const first = <WorkbookViewer manifest={manifest} chunks={chunks.slice(0, 1)} />;
+  const complete = <WorkbookViewer manifest={manifest} chunks={chunks} />;
+  const { rerender } = render(first);
+  const selected = () =>
+    screen.getAllByRole("gridcell", { selected: true }).map((cell) => cell.textContent);
+  await user.click(screen.getByRole("gridcell", { name: "A1" }));
+  await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+  expect(selected()).toEqual(["A1", "B1"]);
+  rerender(complete);
+  expect(selected()).toEqual(["A1", "B1"]);
+  expect(screen.getByRole("gridcell", { name: "B1" })).toHaveFocus();
+  await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+  expect(selected()).toEqual(["A1", "B1", "A2", "B2"]);
+  rerender(first);
+  expect(selected()).toEqual(["B1"]);
+  rerender(complete);
+  expect(selected()).toEqual(["B1"]);
+});
+
 describe("Workbook merged cells", () => {
   afterEach(() => vi.restoreAllMocks());
   const corner = { startRow: 1, startColumn: 1, endRow: 2, endColumn: 2 };
@@ -140,6 +180,62 @@ describe("Workbook merged cells", () => {
     await user.keyboard("{ArrowRight}{ArrowUp}");
     expect(anchor).toHaveFocus();
     expect(grid.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+  });
+
+  it("selects whole intersecting merges, shrinks to the anchor and keeps one tab stop", async () => {
+    size(420);
+    const user = userEvent.setup();
+    // A1:B2 brings C2:C3 into the selection even though both endpoints are on row 1.
+    const adjacent = { startRow: 2, endRow: 3, startColumn: 3, endColumn: 3 };
+    render(workbook(undefined, [adjacent, corner]));
+    const grid = screen.getByRole("grid");
+    const cell = (name: string) => screen.getByRole("gridcell", { name });
+    const selected = () =>
+      Array.from(grid.querySelectorAll('[aria-selected="true"]'), (el) => el.textContent);
+    await user.click(cell("D1"));
+    await user.keyboard("{Shift>}{ArrowLeft}{ArrowLeft}{/Shift}");
+    expect(cell("A1")).toHaveFocus();
+    expect(selected()).toEqual(["A1", "C1", "D1", "C2", "D2", "A3", "B3", "D3"]);
+    expect(screen.getByRole("status", { name: "Formula bar" })).toHaveTextContent("A1:D3");
+    expect(grid.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    await user.tab({ shift: true });
+    expect(screen.getByRole("region", { name: "Cell A1 contents" })).toHaveFocus();
+    await user.tab();
+    expect(cell("A1")).toHaveFocus();
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    expect(selected()).toEqual(["C1", "D1"]);
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    expect(selected()).toEqual(["D1"]);
+    await user.click(cell("B3"));
+    await user.keyboard("{Shift>}{ArrowUp}{ArrowLeft}{ArrowDown}{/Shift}");
+    expect(cell("B3")).toHaveFocus();
+    expect(selected()).toEqual(["B3"]);
+  });
+
+  it("extends by Shift-click across windows without mounting the rectangle, then collapses on click or navigation", async () => {
+    size(420);
+    const user = userEvent.setup();
+    render(workbook({ rows: 2, columns: 1 }, [middle]));
+    const grid = screen.getByRole("grid");
+    const cell = (name: string) => screen.getByRole("gridcell", { name });
+    const bar = screen.getByRole("status", { name: "Formula bar" });
+    await user.click(cell("A1"));
+    fireEvent.scroll(screen.getByRole("tabpanel"), { target: { scrollTop: 512 * 32 } });
+    await user.keyboard("{Shift>}");
+    await user.click(cell("B499"));
+    await user.keyboard("{/Shift}");
+    expect(bar).toHaveTextContent("A1:C514");
+    expect(cell("B499")).toHaveFocus();
+    expect(cell("A514")).toHaveAttribute("aria-selected", "true");
+    expect(cell("D514")).toHaveAttribute("aria-selected", "false");
+    expect(grid.querySelectorAll("tr").length).toBeLessThan(65);
+    await user.click(cell("B499"));
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveFocus();
+    expect(bar).toHaveTextContent("B499:C514");
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    expect(bar).toHaveTextContent("B499:D514");
+    await user.keyboard("{Home}");
+    expect(screen.getByRole("gridcell", { selected: true })).toBe(cell("A499"));
   });
 
   it("mounts a whole span across two windows and the overscan boundary, even offscreen with focus", async () => {

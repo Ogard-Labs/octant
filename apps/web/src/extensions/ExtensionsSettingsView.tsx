@@ -1,5 +1,5 @@
 import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
-import { BookOpen, ChevronDown, ChevronUp, HostTower, Search, X } from "../ui/icons";
+import { Box, ChevronDown, ChevronUp, Monitor, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
@@ -1135,7 +1135,7 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
   return (
     <li className="extcard" data-unavailable={unavailable ? "true" : undefined}>
       <span aria-hidden="true" className="icon-mark">
-        <BookOpen aria-hidden="true" size={16} />
+        <Box aria-hidden="true" size={16} />
       </span>
       <span className="extcard-name">{skill.displayName}</span>
       <span className="extcard-right">
@@ -1303,7 +1303,7 @@ function InstalledServerCard(props: InstalledServerCardProps) {
   return (
     <li className="extcard">
       <span aria-hidden="true" className="icon-mark">
-        <HostTower aria-hidden="true" className="icon" size={16} />
+        <Monitor aria-hidden="true" className="icon" size={16} />
       </span>
       <span className="extcard-name">{installedPackageName(pkg, props.serverName)}</span>
       <span className="extcard-right">

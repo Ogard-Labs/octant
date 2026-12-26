@@ -13,7 +13,7 @@ import {
 import {
   Archive,
   BellRing,
-  ListChecks,
+  CircleCheck,
   FolderInput,
   Mail,
   MailOpen,
@@ -162,7 +162,7 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
           ) : null}
           {offers.settle ? (
             <Item
-              icon={ListChecks}
+              icon={CircleCheck}
               label="Settle"
               onClick={eachRest((e) => e.actions.onCompleteThread?.(commandId(e)))}
             />

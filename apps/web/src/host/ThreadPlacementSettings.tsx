@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -10,6 +10,16 @@ import { canLinkProjects, ThreadPlacementContext } from "./useThreadPlacement";
 export function ThreadPlacementSettings({ extraRow }: { readonly extraRow?: ReactNode } = {}) {
   const placement = useContext(ThreadPlacementContext);
   const [selected, setSelected] = useState<string>();
+  const setChoosingLinks = placement?.setChoosingLinks;
+  const choosing =
+    placement?.preferences.enabled &&
+    placement.projects.length > 0 &&
+    placement.computers.some((host) => host.kind === "remote");
+  useEffect(() => {
+    if (!choosing || !setChoosingLinks) return;
+    setChoosingLinks(true);
+    return () => setChoosingLinks(false);
+  }, [choosing, setChoosingLinks]);
   if (!placement) return null;
   const { preferences, computers, projects, remoteProjects, save, error } = placement;
   const { enabled, links } = preferences;

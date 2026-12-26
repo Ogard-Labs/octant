@@ -1,6 +1,6 @@
 import "../styles/canvas-design-player.css";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { CircleDot, Stop } from "../ui/icons";
+import { Issue, Stop } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import {
@@ -205,7 +205,7 @@ export function TabRecordButton(props: {
       type="button"
       variant={props.variant ?? "ghost"}
     >
-      <CircleDot aria-hidden="true" size={16} />
+      <Issue aria-hidden="true" size={16} />
       {props.label ?? "Record"}
     </OctantButton>
   );

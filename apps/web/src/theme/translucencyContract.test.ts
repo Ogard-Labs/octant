@@ -93,7 +93,9 @@ describe("the painted window", () => {
         expect(page.percent, at(tint)).toBeGreaterThanOrEqual(laid);
         expect(page.percent, at(tint)).toBeLessThanOrEqual(mode === "dark" ? 90 : 92);
         // Two colours, the sidebar's the darker, a step the eye can see.
-        expect(hexToOklch(page.color).l - hexToOklch(sidebar.color).l).toBeGreaterThanOrEqual(0.03);
+        expect(hexToOklch(page.color).l - hexToOklch(sidebar.color).l).toBeGreaterThanOrEqual(
+          0.026,
+        );
         // The step shows whatever the desktop: one colour at two densities
         // measured 1.02:1 over a bright one and nothing over a dark one.
         for (const desktop of [0, 64, 128, 192, 255]) {
@@ -409,8 +411,8 @@ describe("window glass", () => {
     // First paint, before the provider writes the theme's own.
     const root = read("styles.css");
     for (const [page, sidebar] of [
-      ["#232322", "#1b1b19"],
-      ["#fcfcfb", "#efefec"],
+      ["#141519", "#0e0f12"],
+      ["#ffffff", "#f0f1f4"],
     ]) {
       expect(root).toContain(`--octant-workspace-base: ${page};`);
       expect(root).toContain(`--octant-sidebar: ${sidebar};`);
@@ -457,9 +459,6 @@ describe("window glass", () => {
       expect(rule).toContain("--octant-panel-opaque: var(--octant-workspace-base);");
       expect(rule).toContain("--octant-stage-ground: var(--octant-panel-opaque);");
       expect(rule).toContain("--octant-panel-surface: var(--octant-panel-opaque);");
-      // Glass tints with the theme's own workspace colour; the opaque window
-      // reads the painted page again.
-      expect(rule).toContain("--octant-workspace: inherit;");
       // Clearing these drops the glass line, so the line is the Glass-off share
       // mixed into the page's colour, and a pane's veil is the page rather than
       // the coat, which would let a picture through.
@@ -505,20 +504,8 @@ describe("window glass", () => {
     );
   });
 
-  it("draws a float on host glass dense and without a backdrop filter", () => {
-    const css = read("styles.css");
-    const rule =
-      /html\[data-octant-host-vibrancy="active"\]:not\([^)]*\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(rule).toContain("var(--octant-float) 96%, transparent");
-    expect(rule).toContain("--octant-float-blur: none;");
-  });
-
   it("lights no surface's top edge under Glass: the activity overlay draws no lit line, as a menu draws none", () => {
     const css = read("styles.css");
-    const glass =
-      /html\[data-octant-host-vibrancy="active"\]:not\(([^)]*)\)\s*\{([^}]*)\}/.exec(css) ?? [];
-    expect(glass[1]).toContain('[data-octant-reduced-transparency="true"]');
-    expect(glass[1]).toContain('[data-octant-increased-contrast="true"]');
     // The menus lost their lit edge on 2026-12-09, and no slot for that line is
     // left to light.
     expect(css).not.toContain("--octant-float-rim");
@@ -539,31 +526,38 @@ describe("window glass", () => {
     );
   });
 
-  it("keeps the desktop menus and widget gallery opaque without covering the composer", () => {
-    const css = read("styles/components.css");
-    const selector = css.slice(
-      css.indexOf(
-        'html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])',
-      ),
-    );
-    const rule = selector.slice(0, selector.indexOf("}"));
-    expect(rule).toContain('[data-slot="dropdown-menu-content"]');
-    expect(rule).toContain('[data-slot="popover-content"]');
-    expect(rule).toContain(".home-gallery");
-    expect(rule).not.toContain(".chat-composer__shell");
-    expect(rule).toContain("background: var(--octant-float);");
-  });
-
-  it("draws a float dense and without a backdrop filter in the desktop app whether Glass is on or off, full screen included", () => {
-    // Keyed on the desktop window's mark, not the titlebar inset's, which drops
-    // in macOS full screen; the window draws no backdrop filter there either.
-    const css = read("styles.css");
-    const rule =
-      /html\[data-octant-desktop-window="true"\]:not\(\[data-octant-host-vibrancy="active"\]\)\s*\{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? "";
-    expect(rule).toContain("var(--octant-float) 96%, transparent");
+  it("lets nothing show through a float in the desktop app, Thread info included, whether Glass is on or off", () => {
+    // The packaged window draws no backdrop filter, so a float a few percent
+    // clear shows the conversation's words through its own. A list of the
+    // surfaces to fill once left Thread info out; the fill they all share is
+    // solid instead. Keyed on the desktop window's mark, not the titlebar
+    // inset's, which drops in macOS full screen.
+    const css = flatten(read("styles.css"));
+    const desktop =
+      'html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])';
+    const rule = css.split(`${desktop} {`)[1]?.split("}")[0] ?? "";
+    expect(rule).toContain("--octant-float-glass: var(--octant-float);");
     expect(rule).toContain("--octant-float-blur: none;");
+    // Nothing later in the file gives a mode its frost back.
+    expect(css.lastIndexOf("--octant-float-glass:")).toBe(
+      css.indexOf("--octant-float-glass:", css.indexOf(`${desktop} {`)),
+    );
+    const floats = everyRule().filter(({ body }) =>
+      body.includes("background: var(--octant-float-glass);"),
+    );
+    const shared = floats.find(({ file }) => file === "styles/components.css")?.selector ?? "";
+    for (const surface of [
+      ".thread-info__panel",
+      '[data-slot="dropdown-menu-content"]',
+      '[data-slot="popover-content"]',
+      ".guided-tour__card",
+      ".home-gallery",
+      ".palette",
+      ".toast",
+    ]) {
+      expect(shared, surface).toContain(surface);
+    }
+    expect(shared).not.toContain(".chat-composer__shell");
   });
 
   it("paints the page under the whole desktop window while Glass is off, full screen included", () => {
@@ -601,8 +595,8 @@ describe("window glass", () => {
       expect(rule[1], rule[0]).not.toMatch(/backdrop-filter|--oct-glass-(?:floor|thick)/);
     }
     // The words in it hold 4.5:1 over the worst picture, with nothing between.
-    const ink =
-      /--turn-bubble: color-mix\(in srgb, var\(--octant-text-strong\) (\d+)%, var\(--octant-workspace\)\);/.exec(
+    const muted =
+      /--turn-bubble: color-mix\(in srgb, var\(--octant-surface-muted\) (\d+)%, var\(--octant-workspace\)\);/.exec(
         read("styles/components.css"),
       )?.[1];
     for (const { mode, glass } of [
@@ -611,7 +605,11 @@ describe("window glass", () => {
     ]) {
       const window = paintWindow({ mode, glass, picture: true });
       const color = (role: string) => parseHexColor(coat(window.token(role) ?? "").color);
-      const tinted = blend(color("--octant-text-strong"), Number(ink), color("--octant-workspace"));
+      const tinted = blend(
+        color("--octant-surface-muted"),
+        Number(muted),
+        color("--octant-workspace"),
+      );
       const picture = mode === "dark" ? 255 : 0;
       const fill = blend(tinted, Number(dense?.[1]), { r: picture, g: picture, b: picture });
       expect(

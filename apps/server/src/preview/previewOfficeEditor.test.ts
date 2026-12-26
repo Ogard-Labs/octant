@@ -35,6 +35,7 @@ import {
   wordParts,
   presentationParts,
   slideTableParts,
+  splitSlideTableParts,
   speakerNotesParts,
   textBoxParts,
   workbookParts,
@@ -1718,8 +1719,11 @@ it("refuses duplicate text box IDs even when their text matches", async () => {
 
 const lastCell = "|2.2.2/257.7 Revenue";
 
-it("binds one visible PowerPoint cell to its slide, frame and coordinates in Work", async () => {
-  const { open, send, preview, path, bytes, authority, scope } = file("pptx", slideTableParts());
+it("binds a split PowerPoint cell to its slide, frame and coordinates in Work", async () => {
+  const { open, send, preview, path, bytes, authority, scope } = file(
+    "pptx",
+    splitSlideTableParts(),
+  );
   const { revision, text } = await open();
   expect(text).toContain(lastCell);
   expect(text).not.toContain("|2.1.2/");
@@ -1734,7 +1738,7 @@ it("binds one visible PowerPoint cell to its slide, frame and coordinates in Wor
     change.text.replace("- Revenue", "- Sales"),
     change.text.replace("> Discuss", "> Explain"),
     change.text.replace("# Last", "# Another"),
-    ...["", "  ", "A\nB", "A\rB", "A\u2028B", "A\u0000B"].map((value) =>
+    ...["", "  ", "A\nB", "A\rB", "A\u2028B", "A\u2029B", "A\u0000B"].map((value) =>
       change.text.replace("Actual", value),
     ),
   ]) {
@@ -1818,7 +1822,12 @@ it.each([
   ["multiline", "<a:t>Revenue&#10;Growth</a:t>"],
   ["broken", "<a:t>Rev</a:t></a:r><a:br/><a:r><a:t>enue</a:t>"],
   ["multiple paragraphs", "<a:t>Rev</a:t></a:r></a:p><a:p><a:r><a:t>enue</a:t>"],
-  ["styled runs", '<a:t>Rev</a:t></a:r><a:r><a:rPr b="1"/><a:t>enue</a:t>'],
+  ["mixed styles", '<a:t>Rev</a:t></a:r><a:r><a:rPr b="1"/><a:t>enue</a:t>'],
+  ["missing run properties", "<a:t>Rev</a:t></a:r><a:r><a:t>enue</a:t>"],
+  [
+    "reordered style attributes",
+    '<a:t>Rev</a:t></a:r><a:r><a:rPr sz="1700" lang="en-US"><a:latin typeface="Georgia"/></a:rPr><a:t>enue</a:t>',
+  ],
   ["field", '</a:r><a:fld type="datetime"><a:t>Revenue</a:t></a:fld><a:r>'],
   ["link", '<a:hlinkClick action="next"/>', '<a:latin typeface="Georgia"/>'],
   [
@@ -1845,8 +1854,29 @@ it.each([
   },
 );
 
+it.each([
+  ["a locked frame", 'noSelect="0"', 'noSelect="1"'],
+  ["a line separator", "<a:t>ve</a:t>", "<a:t>v&#x2028;e</a:t>"],
+  ["two text nodes in one run", "<a:t>ve</a:t>", "<a:t>v</a:t><a:t>e</a:t>"],
+  ["a text attribute", "<a:t>ve</a:t>", '<a:t xml:space="preserve">ve</a:t>'],
+  [
+    "a link in the last run",
+    "</a:rPr><a:t>&#110;ue",
+    '<a:hlinkClick action="next"/></a:rPr><a:t>&#110;ue',
+  ],
+])("omits a split cell with %s and refuses a forged edit", async (_kind, from, to) => {
+  const parts = splitSlideTableParts();
+  substitute(parts, boxSlide, from, to);
+  const { open, send, path, bytes } = file("pptx", parts);
+  const { text, revision } = await open();
+  expect(text).not.toContain("|2.2.2/");
+  const forged = text.replace("\n> Discuss", "\n|2.2.2/257.7 Avenue\n> Discuss");
+  expect(await send({ revision, text: forged })).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
 it("refuses a stale cell save even when only the identity of the frame changed", async () => {
-  const parts = slideTableParts();
+  const parts = splitSlideTableParts();
   const { open, send, path } = file("pptx", parts);
   const { text, revision } = await open();
   substitute(parts, boxSlide, 'id="7"', 'id="10"');
@@ -1868,7 +1898,7 @@ it("rejects duplicate frame identities even when every value matches", async () 
 });
 
 it("does not save a cell if its range would no longer fit in the preview", async () => {
-  const { open, send, bytes, path } = file("pptx", slideTableParts(), 512);
+  const { open, send, bytes, path } = file("pptx", splitSlideTableParts(), 512);
   const { text, revision } = await open();
   expect(text).toContain(lastCell);
   expect(
@@ -1879,7 +1909,7 @@ it("does not save a cell if its range would no longer fit in the preview", async
 
 it("keeps every cell read-only if a neighbouring cell is merged or the grid is omitted", async () => {
   for (const merged of [true, false]) {
-    const parts = slideTableParts();
+    const parts = splitSlideTableParts();
     if (merged)
       substitute(
         parts,

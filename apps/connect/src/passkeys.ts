@@ -11,7 +11,7 @@ import { answer, refusal } from "./answers.ts";
 import { isP256PublicKey } from "./keys.ts";
 import type { NetworkBucket } from "./limits.ts";
 import type { HandedBack, PasskeyOutcome, SignIn } from "./signIn.ts";
-import type { ConnectStore, StoredEntry } from "./store.ts";
+import type { ConnectStore } from "./store.ts";
 import { checkAssertion, PASSKEY_ALGORITHMS, readNewPasskey } from "./webauthn.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -33,8 +33,8 @@ export const PASSKEY_BUCKETS: Readonly<Record<string, NetworkBucket>> = {
 const strict = { onExcessProperty: "error" } as const;
 const base64Url = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]*$/));
 const said = { id: base64Url, clientDataJSON: base64Url, authenticatorData: base64Url };
-const Assertion = Schema.Struct({ ...said, signature: base64Url, userHandle: base64Url });
-const Creation = Schema.Struct({ ...said, publicKey: base64Url, algorithm: Schema.Int });
+export const Assertion = Schema.Struct({ ...said, signature: base64Url, userHandle: base64Url });
+export const Creation = Schema.Struct({ ...said, publicKey: base64Url, algorithm: Schema.Int });
 
 const decodeStart = Schema.decodeUnknownSync(
   Schema.Struct({ registration: ConnectRegistration }),
@@ -52,7 +52,7 @@ const decodeAnswer = Schema.decodeUnknownSync(
   strict,
 );
 
-function read<A>(decode: (value: unknown) => A, body: string): A | undefined {
+export function read<A>(decode: (value: unknown) => A, body: string): A | undefined {
   try {
     return decode(JSON.parse(body));
   } catch {
@@ -88,30 +88,35 @@ export function backTo({ back, code, requestId }: HandedBack<ConnectWayBack>): B
 }
 
 /** No list of passkeys: the browser offers the ones it has, and the answer says whose it is. */
-const useOptions = (challenge: string, rpId: string) => ({
+export const usePasskeyOptions = (challenge: string, rpId: string) => ({
   challenge,
   rpId,
   userVerification: "required",
   timeout: PROMPT_MS,
 });
 
-const makeOptions = (
-  challenge: string,
-  rpId: string,
-  { accountId, email }: StoredEntry,
-  store: ConnectStore,
-) => ({
+export const makePasskeyOptions = ({
+  challenge,
+  held,
+  rpId,
+  user,
+}: {
+  readonly challenge: string;
+  readonly rpId: string;
+  /** Whose it is to be, and what the browser calls them. */
+  readonly user: { readonly id: string; readonly name: string };
+  /** The credential ids of those there are already. */
+  readonly held: ReadonlyArray<string>;
+}) => ({
   challenge,
   rp: { id: rpId, name: "Octant Connect" },
   user: {
-    id: Buffer.from(accountId, "utf8").toString("base64url"),
-    name: email,
-    displayName: email,
+    id: Buffer.from(user.id, "utf8").toString("base64url"),
+    name: user.name,
+    displayName: user.name,
   },
   pubKeyCredParams: PASSKEY_ALGORITHMS.map((alg) => ({ type: "public-key", alg })),
-  excludeCredentials: store
-    .passkeys(accountId)
-    .map(({ credentialId }) => ({ type: "public-key", id: credentialId })),
+  excludeCredentials: held.map((id) => ({ type: "public-key", id })),
   authenticatorSelection: {
     residentKey: "required",
     requireResidentKey: true,
@@ -147,7 +152,7 @@ export async function handlePasskeys(
       return refusal("invalid");
     }
     const { challenge, requestId } = signIn.startPage(asked.registration);
-    return answer({ status: "ok", requestId, options: useOptions(challenge, rpId) });
+    return answer({ status: "ok", requestId, options: usePasskeyOptions(challenge, rpId) });
   }
 
   if (url.pathname === PATHS.ask) {
@@ -162,8 +167,13 @@ export async function handlePasskeys(
       platform: registration.platform,
       options:
         addFor === undefined
-          ? useOptions(challenge, rpId)
-          : makeOptions(challenge, rpId, addFor, store),
+          ? usePasskeyOptions(challenge, rpId)
+          : makePasskeyOptions({
+              challenge,
+              rpId,
+              user: { id: addFor.accountId, name: addFor.email },
+              held: store.passkeys(addFor.accountId).map(({ credentialId }) => credentialId),
+            }),
     });
   }
 

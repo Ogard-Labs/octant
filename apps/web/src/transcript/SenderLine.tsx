@@ -30,7 +30,6 @@ import {
   AlarmClock,
   CalendarClock,
   ChevronDown,
-  Compass,
   Copy,
   MessagesSquare,
   Monitor,
@@ -38,6 +37,7 @@ import {
   Plug,
   Users,
   type IconComponent,
+  BotSparkle,
 } from "../ui/icons";
 import { useTranscriptDisplayMask, useTranscriptMarkdown } from "./displayMask";
 import {
@@ -59,7 +59,7 @@ const KIND_ICONS: Readonly<Record<MessageSenderKind, IconComponent<16>>> = {
   thread: MessagesSquare,
   coordinator: Users,
   worker: Users,
-  navigator: Compass,
+  navigator: BotSparkle,
   automation: CalendarClock,
   computer: Monitor,
   "outside-agent": Plug,

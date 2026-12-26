@@ -1,4 +1,4 @@
-import { Check, Copy, FolderOpen, Rename, Trash2 } from "../ui/icons";
+import { Check, Copy, FolderOpen, Pencil, Trash2 } from "../ui/icons";
 import { useRef, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
@@ -90,7 +90,7 @@ function OpenMenu() {
                   aria-hidden="true"
                   className="flex size-(--oct-icon-md) shrink-0 items-center justify-center"
                 >
-                  <Rename size={16} />
+                  <Pencil size={16} />
                 </span>
                 <span className="truncate">Rename</span>
               </OctantMenuItem>
@@ -381,7 +381,7 @@ export function OverlaySections() {
         >
           <OctantMenu
             items={[
-              { icon: <Rename size={16} />, label: "Rename", value: "rename" },
+              { icon: <Pencil size={16} />, label: "Rename", value: "rename" },
               {
                 description: "Reveal the checkout on disk",
                 icon: <FolderOpen size={16} />,
@@ -403,7 +403,7 @@ export function OverlaySections() {
         >
           <OctantContextMenu
             items={[
-              { icon: <Rename size={16} />, label: "Rename", value: "rename" },
+              { icon: <Pencil size={16} />, label: "Rename", value: "rename" },
               {
                 description: "Reveal the checkout on disk",
                 icon: <FolderOpen size={16} />,

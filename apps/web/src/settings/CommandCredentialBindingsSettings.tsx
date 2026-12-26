@@ -6,6 +6,7 @@ import {
   type CommandCredentialBinding,
   type CommandCredentialResult,
 } from "@octant/contracts/command-credentials";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -20,20 +21,36 @@ import { SettingAnchor, SettingsCompactRow, SettingsEmptyRow, SettingsSection } 
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import "../credentials/credentialRequests.css";
 
+const EMPTY_DRAFT = {
+  label: "",
+  executable: "",
+  args: "",
+  directory: "",
+  account: "",
+  environment: "",
+  timeout: "60",
+};
+
 export function CommandCredentialBindingsSettings(props: {
   readonly client: CommandCredentialsClient | undefined;
   /** No store is linked, so the section is drawn only to take a saved command away. */
   readonly hiddenWhileEmpty?: boolean;
   readonly projectNames: ReadonlyMap<string, string>;
 }) {
+  const display = useSettingsDisplay();
   const clientIdentity = useRef({ client: props.client });
   if (clientIdentity.current.client !== props.client)
     clientIdentity.current = { client: props.client };
   const id = useId();
   const [bindings, setBindings] = useState<ReadonlyArray<CommandCredentialBinding>>([]);
+  const bindingName = useNumberedNames(
+    bindings.map((binding) => binding.bindingId),
+    (number) => `Command ${number}`,
+  );
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [project, setProject] = useState("");
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [adding, setAdding] = useState(false);
   // Save stays solid: pressed with no Project chosen, the Project field says
   // so under itself. Held grey beside an outlined Cancel, it gave no reason.
@@ -51,6 +68,10 @@ export function CommandCredentialBindingsSettings(props: {
   useEffect(() => {
     const abort = new AbortController();
     setBindings([]);
+    setAdding(false);
+    setDraft(EMPTY_DRAFT);
+    setProject("");
+    setProjectMissing(false);
     setBusy(false);
     setMessage(undefined);
     void props.client
@@ -65,15 +86,14 @@ export function CommandCredentialBindingsSettings(props: {
   }, [props.client]);
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (props.client === undefined || busy) return;
-    if (project === "") {
+    if (props.client === undefined || busy || display.enabled) return;
+    if (project === "" || !props.projectNames.has(project)) {
       setProjectMissing(true);
       document.getElementById(`${id}-project`)?.focus();
       return;
     }
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const text = (name: string) => String(values.get(name) ?? "").trim();
+    // Build the request from the original draft, never a display value.
+    const text = (name: keyof typeof draft) => draft[name].trim();
     const captured = clientIdentity.current;
     setBusy(true);
     setMessage(undefined);
@@ -112,7 +132,7 @@ export function CommandCredentialBindingsSettings(props: {
       if (clientIdentity.current !== captured) return;
       accept(result);
       if (result.kind === "command-credential-view") {
-        form.reset();
+        setDraft(EMPTY_DRAFT);
         setAdding(false);
       }
     } catch {
@@ -128,6 +148,7 @@ export function CommandCredentialBindingsSettings(props: {
   if (props.hiddenWhileEmpty === true && bindings.length === 0 && message === undefined)
     return null;
   const remove = (binding: CommandCredentialBinding) => {
+    if (display.enabled) return;
     const captured = clientIdentity.current;
     setBusy(true);
     void props.client
@@ -146,6 +167,16 @@ export function CommandCredentialBindingsSettings(props: {
         if (clientIdentity.current === captured) setBusy(false);
       });
   };
+  const field = (name: keyof typeof draft) => ({
+    name,
+    ...display.field(
+      draft[name],
+      (value) => setDraft((current) => ({ ...current, [name]: value })),
+      "secret",
+    ),
+  });
+  const problem =
+    message === undefined || !display.enabled ? message : "The credential command request failed.";
   // The form is long and used rarely, so it waits behind its row in the
   // shared Settings form dialog; every field, check and save is as it was.
   return (
@@ -154,7 +185,7 @@ export function CommandCredentialBindingsSettings(props: {
       description="Save a fixed command for a Project that supports general threads. Every run needs a new credential approval and the usual command approval. Strict keeps the recipient confined, including at Full access. Plan refuses runs."
       actions={
         <OctantButton
-          disabled={busy}
+          disabled={busy || display.enabled}
           onClick={() => {
             setMessage(undefined);
             setAdding(true);
@@ -179,20 +210,26 @@ export function CommandCredentialBindingsSettings(props: {
         {bindings.map((binding) => (
           <SettingsCompactRow
             detail={
-              <code className="credential-request-code">
-                {binding.definition.executable}{" "}
-                {binding.definition.args.map((arg) => JSON.stringify(arg)).join(" ")}
-              </code>
+              display.enabled ? undefined : (
+                <code className="credential-request-code">
+                  {binding.definition.executable}{" "}
+                  {binding.definition.args.map((arg) => JSON.stringify(arg)).join(" ")}
+                </code>
+              )
             }
             key={binding.bindingId}
-            label={binding.definition.label}
-            meta={`${
-              props.projectNames.get(String(binding.definition.projectId)) ?? "Project"
-            } · Account ${binding.definition.accountId} · op ${binding.credentialVersion}`}
+            label={bindingName(binding.bindingId, binding.definition.label)}
+            meta={
+              display.enabled
+                ? "Binding details hidden"
+                : `${
+                    props.projectNames.get(String(binding.definition.projectId)) ?? "Project"
+                  } · Account ${binding.definition.accountId} · op ${binding.credentialVersion}`
+            }
           >
             <OctantButton
-              aria-label={`Remove ${binding.definition.label}`}
-              disabled={busy}
+              aria-label={`Remove ${bindingName(binding.bindingId, binding.definition.label)}`}
+              disabled={busy || display.enabled}
               onClick={() => remove(binding)}
               size="sm"
               type="button"
@@ -203,18 +240,21 @@ export function CommandCredentialBindingsSettings(props: {
           </SettingsCompactRow>
         ))}
       </SettingAnchor>
-      {message === undefined || adding ? null : <OctantAlert tone="danger">{message}</OctantAlert>}
+      {problem === undefined || adding ? null : <OctantAlert tone="danger">{problem}</OctantAlert>}
       <SettingsFormDialog
         description="A fixed command the agent may run with credentials from 1Password. Enter references, never values."
         onClose={() => {
           setAdding(false);
+          setDraft(EMPTY_DRAFT);
           setMessage(undefined);
           setProjectMissing(false);
         }}
         onSubmit={(event) => void save(event)}
         open={adding}
         pending={busy}
-        problem={message === undefined ? undefined : <OctantFieldError>{message}</OctantFieldError>}
+        problem={problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>}
+        submitDisabled={display.enabled}
+        reason="Command details are hidden."
         restoreFocus={opener}
         submitLabel={busy ? "Verifying…" : "Save command binding"}
         title="New credential command"
@@ -224,13 +264,17 @@ export function CommandCredentialBindingsSettings(props: {
           <OctantSelectField
             {...(projectMissing ? { "aria-describedby": `${id}-project-error` } : {})}
             id={`${id}-project`}
-            value={project}
+            key={String(display.enabled)}
+            disabled={display.enabled}
+            value={display.enabled ? "" : project}
             onValueChange={(value) => {
               setProject(value);
               setProjectMissing(false);
             }}
-            placeholder="Choose a Project"
-            options={[...props.projectNames].map(([id, label]) => ({ id, label }))}
+            placeholder={display.enabled ? "Project hidden" : "Choose a Project"}
+            options={
+              display.enabled ? [] : [...props.projectNames].map(([id, label]) => ({ id, label }))
+            }
           />
           {projectMissing ? (
             <OctantFieldError id={`${id}-project-error`}>Choose a Project.</OctantFieldError>
@@ -238,14 +282,20 @@ export function CommandCredentialBindingsSettings(props: {
         </OctantField>
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-label`}>Command name</OctantFieldLabel>
-          <OctantInput autoComplete="off" id={`${id}-label`} name="label" required maxLength={80} />
+          <OctantInput
+            autoComplete="off"
+            id={`${id}-label`}
+            {...field("label")}
+            required
+            maxLength={80}
+          />
         </OctantField>
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-executable`}>Recipient executable</OctantFieldLabel>
           <OctantInput
             autoComplete="off"
             id={`${id}-executable`}
-            name="executable"
+            {...field("executable")}
             required
             placeholder="/absolute/path/to/client"
           />
@@ -257,7 +307,7 @@ export function CommandCredentialBindingsSettings(props: {
           <OctantTextarea
             aria-describedby={`${id}-args-help`}
             id={`${id}-args`}
-            name="args"
+            {...field("args")}
             rows={3}
           />
           <OctantFieldDescription id={`${id}-args-help`}>One per line.</OctantFieldDescription>
@@ -268,7 +318,7 @@ export function CommandCredentialBindingsSettings(props: {
             aria-describedby={`${id}-directory-help`}
             autoComplete="off"
             id={`${id}-directory`}
-            name="directory"
+            {...field("directory")}
           />
           <OctantFieldDescription id={`${id}-directory-help`}>
             Empty runs it at the Project&apos;s root.
@@ -279,7 +329,7 @@ export function CommandCredentialBindingsSettings(props: {
           <OctantInput
             autoComplete="off"
             id={`${id}-account`}
-            name="account"
+            {...field("account")}
             required
             minLength={26}
             maxLength={26}
@@ -290,13 +340,13 @@ export function CommandCredentialBindingsSettings(props: {
           <OctantTextarea
             aria-describedby={`${id}-environment-help`}
             id={`${id}-environment`}
-            name="environment"
+            {...field("environment")}
             required
             rows={4}
             spellCheck={false}
           />
           <OctantFieldDescription id={`${id}-environment-help`}>
-            One ENV=op://… mapping per line.
+            {display.enabled ? "One mapping per line." : "One ENV=op://… mapping per line."}
           </OctantFieldDescription>
         </OctantField>
         <OctantField>
@@ -304,11 +354,10 @@ export function CommandCredentialBindingsSettings(props: {
           <OctantInput
             aria-describedby={`${id}-timeout-help`}
             id={`${id}-timeout`}
-            name="timeout"
-            type="number"
+            {...field("timeout")}
+            type={display.enabled ? "text" : "number"}
             min={1}
             max={300}
-            defaultValue={60}
             required
           />
           <OctantFieldDescription id={`${id}-timeout-help`}>

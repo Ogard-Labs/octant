@@ -14,7 +14,11 @@ import {
   type WorkRequestFrame,
 } from "@octant/contracts";
 import { defaultWindowWorkspace } from "@octant/domain";
-import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-policy";
+import {
+  LIVE_STATUS_LIMITS,
+  type CheckedPushMessageV2,
+} from "@octant/domain/push-notification-policy";
+import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createRecordingPushDeliveryTransport } from "../automation/pushDeliveryTransport.test-support";
 import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
@@ -54,6 +58,7 @@ function workRequestEvents(
 describe("wireThreadNotifications live-status precedence", () => {
   it("reports pending asks on Work and Code threads ahead of an active LiveTurnRegistry entry and restores working once settled", async () => {
     const dir = mkdtempSync(join(tmpdir(), "octant-notify-wiring-test-"));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
       const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
       const deviceId = "22222222-2222-4222-8222-222222222222";
@@ -108,6 +113,10 @@ describe("wireThreadNotifications live-status precedence", () => {
         [codeThreadId, { turnStartedAt: nowIso, turnProgress: { completed: 1, total: 3 } }],
       ]);
 
+      let workerRequests: ReturnType<
+        ThreadNotificationDependencies["coordinatorEscalations"]["openFor"]
+      > = [];
+      let answerWaits = false;
       const persistence = {
         readShellSettings: () => undefined,
         readProjects: () => [{ id: projectId, name: "Octant" }],
@@ -177,6 +186,10 @@ describe("wireThreadNotifications live-status precedence", () => {
               chatHiddenThreadIds: () => new Set<string>(),
               chatService: { hasOpenQuestion: () => false },
               codeOperationRuntime: { hasOpenTurnRequest: () => true },
+              coordinatorEscalations: {
+                openFor: (threadId) => (threadId === codeThreadId ? workerRequests : []),
+              },
+              coordinatorService: { answerWaits: () => answerWaits },
               workCoordinatorProjection: new WorkCoordinatorProjection(),
               workThreadProjection: workThreadProjection as never,
               liveTurns: {
@@ -281,6 +294,38 @@ describe("wireThreadNotifications live-status precedence", () => {
             expect(afterSettled.counts).toEqual({ needsYou: 0, failed: 0, working: 2, done: 0 });
             expect(afterSettled.rows.every((row) => row.status === "working")).toBe(true);
 
+            // A queued answer can go on hold or resume without a new turn or escalation event.
+            const messageId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+            workerRequests = [
+              { asks: "person", raisedAt: nowIso, answers: [{ messageId, by: "person" }] },
+            ] as never;
+            expect((yield* redraw()).counts).toMatchObject({ needsYou: 1, working: 1 });
+            const queueChanged = (paused: boolean, removed = false) =>
+              Effect.promise(async () => {
+                vi.setSystemTime(Date.now() + LIVE_STATUS_LIMITS.normalMinIntervalMs);
+                answerWaits = !paused && !removed;
+                const scope = { mode: "code", threadId: codeThreadId };
+                committedListener?.({
+                  events: [
+                    {
+                      eventName: THREAD_MESSAGE_QUEUE_CHANGED,
+                      aggregateId: "queue",
+                      payload: {
+                        threadId: codeThreadId,
+                        state: { scope, paused, items: removed ? [] : [{ messageId }] },
+                      },
+                    },
+                  ],
+                });
+                await notifications.liveStatusNotifications.flush();
+                return lastLive().counts;
+              });
+            expect(yield* queueChanged(false)).toMatchObject({ needsYou: 0, working: 2 });
+            expect(yield* queueChanged(true)).toMatchObject({ needsYou: 1, working: 1 });
+            expect(yield* queueChanged(false)).toMatchObject({ needsYou: 0, working: 2 });
+            expect(yield* queueChanged(false, true)).toMatchObject({ needsYou: 1, working: 1 });
+            workerRequests = [];
+
             // 3. In-memory waiting ask on a running Code thread also takes precedence over working.
             let browserPending = true;
             notifications.notifyWaitingAsk(
@@ -353,12 +398,23 @@ describe("wireThreadNotifications live-status precedence", () => {
               done: 2,
             });
 
+            // The phone has no Waiting status. A worker waiting on its coordinator
+            // must not count as finished just because its own turn ended.
+            workerRequests = [{ asks: "coordinator", raisedAt: nowIso }] as never;
+            expect((yield* redraw()).counts).toEqual({
+              needsYou: 0,
+              failed: 0,
+              working: 0,
+              done: 1,
+            });
+
             return true;
           }),
         ),
       );
       expect(wired).toBe(true);
     } finally {
+      vi.useRealTimers();
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -400,6 +456,10 @@ function wireRequestPhone(
   dir: string,
   thread: { readonly id: string; readonly projectId: string; readonly mode: "work" | "code" },
   codeOperationRuntime?: ThreadNotificationDependencies["codeOperationRuntime"],
+  coordinatorEscalations: ThreadNotificationDependencies["coordinatorEscalations"] = {
+    openFor: () => [],
+  },
+  answerWaits: () => boolean = () => false,
 ) {
   return Effect.gen(function* () {
     const transport = createRecordingPushDeliveryTransport();
@@ -432,6 +492,8 @@ function wireRequestPhone(
       chatHiddenThreadIds: () => new Set(),
       chatService: { hasOpenQuestion: () => false },
       codeOperationRuntime,
+      coordinatorEscalations,
+      coordinatorService: { answerWaits },
     });
     const advance = (ms: number) =>
       Effect.promise(async () => {
@@ -571,6 +633,147 @@ it.each(["answered", "undelivered"])(
   },
 );
 
+describe("a worker's request for a decision", () => {
+  const worker = "44444444-4444-4444-8444-444444444444";
+  const projectId = "33333333-3333-4333-8333-333333333333";
+  const escalationId = "66666666-6666-4666-8666-666666666666";
+  const request = (asks: "person" | "coordinator") => ({
+    escalationId,
+    coordinatorThreadId: "77777777-7777-4777-8777-777777777777",
+    projectId,
+    kind: asks === "person" ? "needs-decision" : "ambiguous",
+    summary: "Drop the staging table?",
+    options: ["Drop it", "Keep it"],
+    asks,
+    raisedAt: "2026-11-28T12:00:00.000Z",
+  });
+  const event = (eventName: string, payload: unknown) => ({
+    events: [{ eventName, aggregateId: worker, payload }],
+  });
+  type Open = ReturnType<ThreadNotificationDependencies["coordinatorEscalations"]["openFor"]>;
+
+  /** One worker's requests, as its journal holds them, against one paired phone. */
+  const withPhone = async (
+    run: (phone: {
+      readonly hold: (asks: "person" | "coordinator" | undefined, answerWaits?: boolean) => void;
+      readonly commit: (eventName: string, payload: unknown) => void;
+      readonly advance: (ms: number) => Promise<void>;
+      readonly sent: ReadonlyArray<{ readonly message: CheckedPushMessageV2 }>;
+    }) => Promise<void>,
+  ) => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-notify-escalation-"));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            let open: Open = [];
+            let waits = false;
+            const wired = yield* wireRequestPhone(
+              dir,
+              { mode: "code", id: worker, projectId },
+              { hasOpenTurnRequest: () => false },
+              { openFor: (threadId) => (threadId === worker ? open : []) },
+              () => waits,
+            );
+            yield* Effect.promise(() =>
+              run({
+                hold: (asks, answerWaits = false) => {
+                  waits = answerWaits;
+                  open =
+                    asks === undefined
+                      ? []
+                      : ([{ ...request(asks), workerThreadId: worker, sequence: 1 }] as never);
+                },
+                commit: (eventName, payload) =>
+                  wired.threadNotifications.onCommittedAppend(event(eventName, payload)),
+                advance: (ms) => Effect.runPromise(wired.advance(ms)),
+                sent: wired.transport.sent as never,
+              }),
+            );
+          }),
+        ),
+      );
+    } finally {
+      vi.useRealTimers();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("alerts the phone when it asks the person, without the request's words", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      hold("person");
+      commit("coordinator.escalation-raised@1", request("person"));
+      await advance(2_999);
+      expect(sent).toEqual([]);
+      await advance(1);
+      expect(sent).toMatchObject([{ message: { alert: { threadId: worker, kind: "waiting" } } }]);
+      const words = JSON.stringify(sent);
+      expect(words).not.toContain("staging table");
+      expect(words).not.toContain("Drop it");
+    });
+  });
+
+  it("stays quiet while only the coordinator is asked, and alerts once the request passes on", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      hold("coordinator");
+      commit("coordinator.escalation-raised@1", request("coordinator"));
+      await advance(10_000);
+      expect(sent).toEqual([]);
+      hold("person");
+      commit("coordinator.escalation-passed-on@1", {
+        escalationId,
+        reason: "coordinator-did-not-answer",
+      });
+      await advance(3_000);
+      expect(sent).toMatchObject([{ message: { alert: { threadId: worker, kind: "waiting" } } }]);
+    });
+  });
+
+  it("sends nothing for one answered before the alert was due", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      hold("person");
+      commit("coordinator.escalation-raised@1", request("person"));
+      await advance(1_000);
+      hold(undefined);
+      commit("coordinator.escalation-settled@1", { escalationId, outcome: "person-answered" });
+      await advance(5_000);
+      expect(sent).toEqual([]);
+    });
+  });
+
+  it("sends nothing while an answer waits for the busy worker, which leaves the request open", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      hold("person");
+      commit("coordinator.escalation-raised@1", request("person"));
+      await advance(1_000);
+      hold("person", true);
+      await advance(5_000);
+      expect(sent).toEqual([]);
+    });
+  });
+
+  it("does not announce the worker as finished while its request waits", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      const turnEnded = (id: string) =>
+        commit("code.runtime-work-updated@1", {
+          kind: "runtime-work-updated",
+          work: { id, threadId: worker, kind: "provider-turn", state: "completed" },
+        });
+      hold("coordinator");
+      turnEnded("88888888-8888-4888-8888-888888888888");
+      await advance(5_000);
+      expect(sent).toEqual([]);
+      hold(undefined);
+      turnEnded("99999999-9999-4999-8999-999999999999");
+      await advance(5_000);
+      expect(sent).toMatchObject([
+        { message: { alert: { threadId: worker, kind: "completion" } } },
+      ]);
+    });
+  });
+});
+
 it("releases only unanswered requests outside the open native conversation", async () => {
   const dir = mkdtempSync(join(tmpdir(), "octant-notify-requests-"));
   const work = "33333333-3333-4333-8333-333333333333";
@@ -658,6 +861,8 @@ it("releases only unanswered requests outside the open native conversation", asy
                   operationId === "turn" &&
                   !acceptedCodeRequests.has(`${ask}:${requestId}`),
               },
+              coordinatorEscalations: { openFor: () => [] },
+              coordinatorService: { answerWaits: () => false },
             },
           );
           const commit = (eventName: string, payload: unknown, aggregateId = code) =>

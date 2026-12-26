@@ -3,7 +3,7 @@ import { homeRelativePath } from "../lib/homeRelativePath";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { ProjectId } from "@octant/contracts/projects";
-import { ArrowLeft, Check, Folder, FolderOpen, FolderPlus, HostTower, Search } from "../ui/icons";
+import { ArrowLeft, Check, Folder, FolderOpen, FolderPlus, Monitor, Search } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -505,7 +505,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                           title={entry.location}
                           {...optionProps(index)}
                         >
-                          <HostTower aria-hidden="true" size={16} />
+                          <Monitor aria-hidden="true" size={16} />
                           <span className="composer-folder-selector__option-copy">
                             <span className="composer-folder-selector__option-name">
                               {entry.displayName}

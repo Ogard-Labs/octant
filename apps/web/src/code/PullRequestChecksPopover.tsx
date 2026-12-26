@@ -9,7 +9,7 @@ import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
-import { Circle, CircleCheck, CircleDot, CircleSlash, CircleX } from "../ui/icons";
+import { Circle, CircleCheck, Issue, CircleSlash, CircleX } from "../ui/icons";
 import { safeGithubUrl } from "./safeGithubUrl";
 
 const CHECK_PRIORITY: Readonly<Record<PullRequestCheckState, number>> = {
@@ -188,7 +188,7 @@ export function PullRequestCheckStatusIcon(props: {
   if (props.state === "pending") {
     if (size === 12) {
       return (
-        <CircleDot
+        <Issue
           aria-hidden="true"
           className="pr-checks-popover__icon"
           data-state="pending"

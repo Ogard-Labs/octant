@@ -404,7 +404,7 @@ export function TodosView(props: TodosPageProps) {
               // No button: the add field directly above is the way in, and a
               // second control for the same thing read as two ways to do it.
               detail="Hand a to-do to an agent when you are ready."
-              icon={<SquareCheck size={20} />}
+              icon={<SquareCheck size={24} />}
               layout="line"
               title="No to-dos yet"
             />

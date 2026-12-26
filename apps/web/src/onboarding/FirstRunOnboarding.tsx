@@ -8,7 +8,7 @@ import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { ArrowRight, Bot, FolderOpen, Plug, SquarePen } from "../ui/icons";
+import { ArrowRight, Bot, FolderOpen, Plug, SquarePen, Cpu } from "../ui/icons";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -68,7 +68,7 @@ const STEP_HEADING: Record<FirstRunStepId, string> = {
 
 const SECTION_ICON = {
   "first-thread": SquarePen,
-  providers: Plug,
+  providers: Cpu,
   project: FolderOpen,
   model: Bot,
 };

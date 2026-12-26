@@ -249,7 +249,7 @@ export function IconScale(props: { readonly sizeKey: unknown }) {
             <Clock aria-hidden="true" size={12} />
           </IconCell>
           <IconCell sizeKey={props.sizeKey}>
-            <Check aria-hidden="true" size={12} weight="fill" />
+            <Check aria-hidden="true" size={12} />
           </IconCell>
         </span>
       </Specimen>
@@ -264,37 +264,18 @@ export function IconScale(props: { readonly sizeKey: unknown }) {
           </IconCell>
           <IconCell sizeKey={props.sizeKey}>
             <Star aria-hidden="true" size={16} weight="fill" />
-            <Check aria-hidden="true" size={16} weight="fill" />
+            <Check aria-hidden="true" size={16} />
             <Stop aria-hidden="true" size={16} weight="fill" />
-          </IconCell>
-        </span>
-      </Specimen>
-      <Specimen props="size={20}">
-        <span className="gallery-icons">
-          <IconCell sizeKey={props.sizeKey}>
-            <Inbox aria-hidden="true" size={20} />
-            <Bot aria-hidden="true" size={20} />
-            <Layers aria-hidden="true" size={20} />
-            <Compass aria-hidden="true" size={20} />
-          </IconCell>
-          <IconCell sizeKey={props.sizeKey}>
-            <Compass aria-hidden="true" size={20} weight="fill" />
           </IconCell>
         </span>
       </Specimen>
       <Specimen props="size={24}">
         <span className="gallery-icons">
           <IconCell sizeKey={props.sizeKey}>
-            <House aria-hidden="true" size={24} />
             <Inbox aria-hidden="true" size={24} />
-            <MessageSquare aria-hidden="true" size={24} />
-            <Settings aria-hidden="true" size={24} />
-          </IconCell>
-          <IconCell sizeKey={props.sizeKey}>
-            <House aria-hidden="true" size={24} weight="fill" />
-            <Inbox aria-hidden="true" size={24} weight="fill" />
-            <MessageSquare aria-hidden="true" size={24} weight="fill" />
-            <Settings aria-hidden="true" size={24} weight="fill" />
+            <Bot aria-hidden="true" size={24} />
+            <Layers aria-hidden="true" size={24} />
+            <Folder aria-hidden="true" size={24} />
           </IconCell>
         </span>
       </Specimen>

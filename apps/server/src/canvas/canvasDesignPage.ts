@@ -1465,16 +1465,24 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
       refuse(id, -32603, "Octant could not reach the host.");
     }
   };
+  var updateContext = function (mode, theme) {
+    var changed = {};
+    if ((mode === "inline" || mode === "fullscreen") && mode !== displayMode) {
+      displayMode = mode;
+      changed.displayMode = mode;
+    }
+    if (theme === "light" || theme === "dark") {
+      if (theme !== scheme()) changed.theme = theme;
+      read().scheme = theme;
+    }
+    if (changed.displayMode || changed.theme) notify("ui/notifications/host-context-changed", changed);
+  };
   var settle = function (data) {
     if (typeof data === "string") { try { data = JSON.parse(data); } catch (_) { return; } }
     if (!data || data.channel !== channel || data.type !== "app-result" || typeof data.payload !== "string") return;
     if (data.id === ${String(CONNECTOR_APP_CONTEXT_ID)}) {
       var update = parsed(data.payload);
-      var mode = update && update.displayMode;
-      if ((mode === "inline" || mode === "fullscreen") && mode !== displayMode) {
-        displayMode = mode;
-        notify("ui/notifications/host-context-changed", { displayMode: mode });
-      }
+      if (update) updateContext(update.displayMode, update.theme);
       return;
     }
     if (!Object.prototype.hasOwnProperty.call(waiting, data.id)) return;
@@ -1540,9 +1548,7 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
   window.addEventListener("message", function (event) {
     if (event.source !== host || host === page || !event.data || event.data.channel !== channel) return;
     if (event.data.type !== "theme") return;
-    if (event.data.scheme !== "dark" && event.data.scheme !== "light") return;
-    read().scheme = event.data.scheme;
-    notify("ui/notifications/host-context-changed", { theme: event.data.scheme });
+    updateContext(undefined, event.data.scheme);
   });
 })();`;
 

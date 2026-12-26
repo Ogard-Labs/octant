@@ -358,7 +358,7 @@ export function ArchiveView(props: ArchiveViewProps) {
       ) : entries.length === 0 ? (
         <OctantEmpty
           layout="line"
-          icon={<Archive size={20} />}
+          icon={<Archive size={24} />}
           detail={
             archiveUnreadable
               ? "Some of the archive could not be read for now."

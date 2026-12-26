@@ -7,12 +7,12 @@ import {
   Inbox,
   Issue,
   Layers,
-  Puzzle,
+  Box,
   SquareCheck,
   SquareKanban,
   SquarePen,
-  Ticket,
   type IconComponent,
+  LinearIssue,
 } from "../ui/icons";
 import type { ReactNode } from "react";
 import {
@@ -142,12 +142,9 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
 }
 
 /**
- * A destination's glyph. The rail draws it at 24 (Filled when selected) and a
- * sidebar row at 16, so every destination is registered at both.
+ * A destination's glyph, the same drawing in the rail and in a sidebar row.
  */
-export function navigationIcon(
-  id: SidebarNavigationDescriptorId,
-): IconComponent<16 | 20 | 24> | undefined {
+export function navigationIcon(id: SidebarNavigationDescriptorId): IconComponent | undefined {
   switch (id) {
     case "new-chat":
     case "new-code-thread":
@@ -158,7 +155,7 @@ export function navigationIcon(
     case "agents":
       return Bot;
     case "plugins":
-      return Puzzle;
+      return Box;
     case "inbox":
       return Inbox;
     case "todos":
@@ -172,13 +169,12 @@ export function navigationIcon(
       return SquareKanban;
     case "pull-requests":
       return GitPullRequest;
-    // Two trackers sat side by side in the rail under one ticket, and a
-    // person could tell them apart only by hovering. GitHub's issues take its
-    // ring-and-dot issue mark; Linear keeps the ticket.
+    // Two trackers stand side by side in the rail, so a person must be able to
+    // tell them apart without hovering: Linear's ring has rows beside it.
     case "github-issues":
       return Issue;
     case "linear-issues":
-      return Ticket;
+      return LinearIssue;
     case "projects":
       return Folders;
     default:

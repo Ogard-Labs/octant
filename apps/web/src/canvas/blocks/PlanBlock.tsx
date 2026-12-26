@@ -5,14 +5,7 @@ import type {
   CanvasPlanView,
   CanvasStatusTone,
 } from "@octant/contracts/canvas";
-import {
-  Circle,
-  CircleCheck,
-  CircleDot,
-  CircleSlash,
-  Play,
-  type IconComponent,
-} from "../../ui/icons";
+import { Circle, CircleCheck, Issue, CircleSlash, Play, type IconComponent } from "../../ui/icons";
 import { useEffect, useId, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -42,7 +35,7 @@ const STATUS_LABEL: Record<CanvasPlanTaskStatus, string> = {
 
 const STATUS_ICON: Record<CanvasPlanTaskStatus, IconComponent> = {
   todo: Circle,
-  doing: CircleDot,
+  doing: Issue,
   blocked: CircleSlash,
   done: CircleCheck,
 };

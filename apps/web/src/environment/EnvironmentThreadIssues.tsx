@@ -2,7 +2,7 @@ import { issueForgeState } from "../ui/forgeState";
 import "../styles/environment.css";
 import { useState } from "react";
 import type { ThreadTouchedIssue, ThreadTouchedIssues } from "@octant/contracts";
-import { CircleCheck, CircleDot } from "../ui/icons";
+import { CircleCheck, Issue } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   touchedIssueIsFinished,
@@ -69,7 +69,7 @@ function IssueRow(props: {
   const issue = props.issue;
   const state = issueForgeState(issue.state);
   const finished = touchedIssueIsFinished(issue);
-  const Icon = finished ? CircleCheck : CircleDot;
+  const Icon = finished ? CircleCheck : Issue;
   const url = touchedIssueUrl(issue);
   const onOpen = props.onOpen;
   const content = (

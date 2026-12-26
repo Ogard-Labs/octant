@@ -1045,7 +1045,7 @@ button.environment-link:active {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-icon-gap);
   height: auto;
   white-space: normal;
 }

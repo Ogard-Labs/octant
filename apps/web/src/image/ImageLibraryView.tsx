@@ -78,7 +78,7 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
                 ? "Add an image model in Settings › Voice, images & video to make images from a prompt."
                 : "Add an image model to make images from a prompt."
             }
-            icon={<Images size={20} />}
+            icon={<Images size={24} />}
             layout="line"
             title="No image profile yet"
           />

@@ -165,7 +165,7 @@ async function checkApp(
     () =>
       (window as { __seen?: { notifications: { method: string }[] } }).__seen?.notifications.filter(
         (item) => item.method === "ui/notifications/host-context-changed",
-      ).length === 2,
+      ).length === 3,
   );
   assert.equal(await frame.inputValue("#city"), "Bergen");
   await frame.click("#refresh");
@@ -201,7 +201,7 @@ async function checkApp(
     notifications
       .filter((item) => item.method === "ui/notifications/host-context-changed")
       .map((item) => item.params),
-    [{ displayMode: "fullscreen" }, { displayMode: "inline" }],
+    [{ theme: "dark" }, { displayMode: "fullscreen" }, { displayMode: "inline", theme: "light" }],
   );
   assert.ok(replies.unbuilt?.error);
   assert.deepEqual(replies.call?.result?.content, [{ type: "text", text: "Saved hi" }]);
@@ -249,6 +249,7 @@ async function main(): Promise<void> {
       permissions: [],
       strict: platform === "mobile",
       platform,
+      scheme: "light",
     }).html;
   const policy = connectorAppPagePolicy(domains);
   const parent = `<!doctype html><iframe id="app" sandbox="allow-scripts allow-forms" src="/app?platform=web"></iframe>
@@ -288,9 +289,10 @@ window.addEventListener("message", async function (event) {
     await context.exposeFunction("fixtureReply", host.reply);
     // A duplicate layout update should not re-deliver the result or the transition.
     const updates = [
-      connectorAppDisplayContext(true),
-      connectorAppDisplayContext(true),
-      connectorAppDisplayContext(false),
+      connectorAppDisplayContext(false, "dark"),
+      connectorAppDisplayContext(true, "dark"),
+      connectorAppDisplayContext(true, "dark"),
+      connectorAppDisplayContext(false, "light"),
     ];
     const framed = await context.newPage();
     await framed.goto(`${origin}/parent`);

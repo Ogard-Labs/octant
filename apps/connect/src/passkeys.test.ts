@@ -84,6 +84,7 @@ function start(host = "localhost"): string {
       trustProxy: true,
       accountMegabits: 200,
       maxSockets: 100,
+      panel: undefined,
     },
     { clock: () => now, sendMail: async (mail) => void mails.push(mail) },
   );
@@ -336,7 +337,7 @@ describe("a passkey", () => {
       requestId,
       code: expect.stringMatching(/^[A-Za-z0-9_-]{32}$/),
     });
-    expect((await complete(testKey(), requestId, back.code)).kind).toBe("bad-proof");
+    expect((await complete(testKey(), requestId, back.code)).kind).toBe("code-refused");
     expect((await complete(key, requestId, "A".repeat(32))).kind).toBe("code-refused");
     const done = await complete(key, requestId, back.code);
     expect(done).toMatchObject({ status: "signed-in", email: ME });

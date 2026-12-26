@@ -3,7 +3,7 @@ import {
   ArrowUpRight,
   Circle,
   MessageSquare,
-  PenLine,
+  Pencil,
   Target,
   X,
   type IconComponent,
@@ -21,7 +21,7 @@ const MARK_TOOLS: ReadonlyArray<{
 }> = [
   { kind: "arrow", label: "Draw an arrow", icon: ArrowUpRight },
   { kind: "circle", label: "Circle something", icon: Circle },
-  { kind: "scribble", label: "Scribble", icon: PenLine },
+  { kind: "scribble", label: "Scribble", icon: Pencil },
   { kind: "note", label: "Pin a note", icon: MessageSquare },
 ];
 

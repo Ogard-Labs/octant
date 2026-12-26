@@ -1,5 +1,5 @@
 import { Minus, Plus } from "../icons";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 import { OctantButton } from "./OctantButton";
 import { OctantFieldError } from "./OctantField";
 import { OctantInput } from "./OctantInput";
@@ -12,10 +12,14 @@ export interface OctantNumberStepperProps {
    * a plus beside a number made every numeric row louder than its label.
    */
   readonly field?: boolean;
+  /** Replace the editor without losing a partially typed number or committing it on blur. */
+  readonly readOnlyText?: string | undefined;
   readonly label: string;
   readonly max: number;
   readonly min: number;
   readonly onChange: (value: number) => void;
+  /** A separate Save action must wait while the field differs from the committed value. */
+  readonly onDraftPendingChange?: (pending: boolean) => void;
   /** Whether `value` is the one that is kept, where a Save or no "Saved" mark says so. */
   readonly saved?: boolean;
   readonly step?: number;
@@ -40,6 +44,25 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
   if (props.value !== shownValue) {
     setShownValue(props.value);
     setDraft(String(props.value));
+  }
+  const { onDraftPendingChange } = props;
+  const pending = draft.trim() === "" || Number(draft) !== props.value;
+  useLayoutEffect(() => {
+    onDraftPendingChange?.(pending);
+  }, [onDraftPendingChange, pending]);
+  if (props.readOnlyText !== undefined) {
+    return (
+      <span className="octant-number-field window-no-drag">
+        <OctantInput
+          key="read-only"
+          aria-label={props.label}
+          className={`octant-number-field__input ${fieldPaint}`}
+          readOnly
+          unstyled
+          value={props.readOnlyText}
+        />
+      </span>
+    );
   }
   const commit = (next: number) => {
     const bounded = Math.min(props.max, Math.max(props.min, next));

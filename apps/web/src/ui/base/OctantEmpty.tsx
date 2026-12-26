@@ -38,15 +38,6 @@ const stateIcons: Record<OctantEmptyState, IconComponent> = {
   warning: TriangleAlert,
 };
 
-/**
- * The page mark's glyphs, drawn Filled at 20 so the dots have a solid shape
- * to fill. A loading state is never a page, and the warning is drawn by hand.
- */
-const pageMarkIcons: Record<"disconnected" | "neutral", IconComponent<20>> = {
-  disconnected: Unplug,
-  neutral: Compass,
-};
-
 /** The card layout with caller-drawn mark and action. */
 export interface OctantEmptyCardProps {
   readonly layout?: "card";
@@ -217,16 +208,15 @@ function PageEmpty(props: OctantEmptyStateProps) {
 
 /**
  * The state's glyph as dots: a dot grid shown only where the glyph is. A
- * warning is a filled triangle with its mark cut out of it; every other state
- * is its icon's Filled drawing, a solid shape the dots can fill.
+ * warning is a filled triangle with its mark cut out of it, a lost connection a
+ * cloud with a cut across it, and the neutral page a compass: solid shapes the
+ * dots can fill, which the interface icons' thin lines are not.
  */
 function DottedMark(props: { readonly state: OctantEmptyState }) {
   // useId yields characters a url(#…) reference cannot carry.
   const id = `shell-state-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const pattern = `${id}-dots`;
   const mask = `${id}-shape`;
-  const MarkIcon =
-    props.state === "disconnected" ? pageMarkIcons.disconnected : pageMarkIcons.neutral;
   return (
     <svg aria-hidden="true" className="shell-state__mark" viewBox="0 0 20 20">
       <defs>
@@ -242,8 +232,20 @@ function DottedMark(props: { readonly state: OctantEmptyState }) {
               <rect fill="black" height="5.83" rx="0.5" width="1.83" x="9.08" y="7.08" />
               <rect fill="black" height="1.83" rx="0.5" width="1.83" x="9.08" y="14.17" />
             </>
+          ) : props.state === "disconnected" ? (
+            <>
+              <path
+                d="M2.59 8.42C2.59 4.89 5.46 2.08 9.03 2.08c2.66 0 4.93 1.55 5.92 3.8C17.79 6.12 20 8.41 20 11.28c0 3.01-2.44 5.39-5.47 5.39H4.18C1.86 16.67 0 14.86 0 12.55c0-1.74 1.07-3.23 2.59-3.82Z"
+                fill="white"
+              />
+              <path d="M3 0.5 L19 19" stroke="black" strokeWidth="1.6" />
+            </>
           ) : (
-            <MarkIcon color="white" size={20} weight="fill" />
+            <path
+              d="M10 1.25a8.75 8.75 0 1 0 0 17.5 8.75 8.75 0 0 0 0-17.5ZM14.2 5.8l-2.8 5.6-5.6 2.8 2.8-5.6Z"
+              fill="white"
+              fillRule="evenodd"
+            />
           )}
         </mask>
       </defs>

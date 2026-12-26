@@ -60,7 +60,7 @@ function prefix(value: string, length: number) {
   return value.slice(0, length).replace(/[\uD800-\uDBFF]$/u, "");
 }
 
-const LIMIT = 4000;
+export const DOCUMENT_QUOTE_LIMIT = 4000;
 
 /** A deliberate copy into the existing draft. Never send or grant access to the file. */
 export function DocumentQuote(props: {
@@ -84,7 +84,7 @@ export function DocumentQuote(props: {
   }, [manifest, location, text, composer, enabled]);
   if (!check || !composer || !text.trim()) return null;
   const message = messages[status];
-  const clipped = text.length > LIMIT;
+  const clipped = text.length > DOCUMENT_QUOTE_LIMIT;
   return (
     <>
       <OctantButton
@@ -110,7 +110,7 @@ export function DocumentQuote(props: {
               valid &&
               composer.append(tools, {
                 source,
-                text: clipped ? prefix(text, LIMIT) + "…" : text,
+                text: clipped ? prefix(text, DOCUMENT_QUOTE_LIMIT) + "…" : text,
                 comment: "",
               });
             setStatus(added ? "added" : "failed");

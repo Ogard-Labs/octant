@@ -24,6 +24,7 @@ import { Carrier, type CarrierLimits, type CarrierLine } from "./carrier.ts";
 import { type Clock, contactMessages, signInSockets, type WindowCounter } from "./limits.ts";
 import type { Proofs } from "./proofs.ts";
 import type { ConnectStore, StoredEntry } from "./store.ts";
+import { Tally } from "./tally.ts";
 
 const HELLO_TIMEOUT_MS = 10_000;
 const JOIN_TIMEOUT_MS = 10_000;
@@ -63,6 +64,23 @@ const LIMITS: RelayLimits = {
   connectionsPerAccount: 128,
   known: DEFAULT_MAX_SOCKETS,
 };
+
+export interface RelayUse {
+  /** Those that said who they are, and how many may. */
+  readonly sockets: number;
+  readonly mostSockets: number;
+  readonly silent: number;
+  readonly computers: number;
+  readonly connections: number;
+  readonly waitingBytes: number;
+  readonly accounts: ReadonlyArray<{
+    readonly accountId: string;
+    readonly sockets: number;
+    readonly computers: number;
+    readonly connections: number;
+    readonly carriedBytes: number;
+  }>;
+}
 
 type SocketPath =
   | typeof CONNECT_ROUTES.contact
@@ -141,6 +159,7 @@ export class ConnectRelay {
   readonly #clock: Clock;
   readonly #limits: RelayLimits;
   readonly #carrier: Carrier;
+  readonly #tally: Tally;
   readonly #asked: WindowCounter;
   readonly #told: WindowCounter;
   readonly #contacts = new Map<string, Contact>();
@@ -163,12 +182,17 @@ export class ConnectRelay {
     readonly carrier: CarrierLimits;
     readonly limits?: Partial<RelayLimits>;
     readonly beatMs?: number;
+    readonly tally?: Tally;
   }) {
+    const tally = options.tally ?? new Tally(options.clock);
+    this.#tally = tally;
     this.#store = options.store;
     this.#proofs = options.proofs;
     this.#clock = options.clock;
     this.#limits = { ...LIMITS, ...options.limits };
-    this.#carrier = new Carrier(options.carrier);
+    this.#carrier = new Carrier(options.carrier, undefined, (what, accountId) =>
+      tally.count(what, accountId),
+    );
     this.#asked = signInSockets(options.clock);
     this.#told = contactMessages(options.clock);
     this.#beat = setInterval(() => {
@@ -179,6 +203,30 @@ export class ConnectRelay {
   /** Whether one more socket from a network may open now. */
   hasRoomFor(network: string): boolean {
     return (this.#silentByNetwork.get(network) ?? 0) < this.#limits.silentPerNetwork;
+  }
+
+  /** How much of this is in use now, and by which accounts. */
+  use(): RelayUse {
+    const carried = this.#carrier.carried();
+    const computers = new Map<string, number>();
+    for (const { accountId } of this.#contacts.values()) {
+      computers.set(accountId, (computers.get(accountId) ?? 0) + 1);
+    }
+    return {
+      sockets: this.#known,
+      mostSockets: this.#limits.known,
+      silent: this.#silent.size,
+      computers: this.#contacts.size,
+      connections: this.#connections.size,
+      waitingBytes: this.#carrier.queued,
+      accounts: [...this.#knownByAccount].map(([accountId, sockets]) => ({
+        accountId,
+        sockets: sockets.size,
+        computers: computers.get(accountId) ?? 0,
+        connections: this.#byAccount.get(accountId)?.size ?? 0,
+        carriedBytes: carried.get(accountId) ?? 0,
+      })),
+    };
   }
 
   /** What the list says about a computer now. */
@@ -201,6 +249,7 @@ export class ConnectRelay {
         this.#silentByNetwork.set(network, (this.#silentByNetwork.get(network) ?? 0) + 1);
         const [longest] = this.#silent;
         if (longest !== undefined && this.#silent.size > this.#limits.silent) {
+          this.#tally.count("silent-ended");
           this.#close(longest, CONNECT_CLOSE.unavailable);
         }
         socket.data.timer = setTimeout(
@@ -325,6 +374,7 @@ export class ConnectRelay {
       if (each.size > (most?.size ?? 0)) [most, mostId] = [each, id];
     }
     const [connection] = this.#byAccount.get(mostId) ?? [];
+    this.#tally.count("gave-up-place", mostId);
     if (most === own && (socket.data.connection !== undefined || connection === undefined)) {
       this.#giveUp(socket);
       return false;
@@ -429,7 +479,10 @@ export class ConnectRelay {
     this.#known += 1;
     // A computer opens one for each that a device asked for, and that one was counted.
     if (data.path !== CONNECT_ROUTES.serve) {
-      if (this.#asked.take(entry.entryId) > 0) return this.#close(socket, CONNECT_CLOSE.tooMany);
+      if (this.#asked.take(entry.entryId) > 0) {
+        this.#tally.count("asks-too-often", entry.accountId);
+        return this.#close(socket, CONNECT_CLOSE.tooMany);
+      }
       data.isKnown();
     }
     try {
@@ -460,6 +513,7 @@ export class ConnectRelay {
     const contact = this.#contacts.get(socket.data.entryId ?? "");
     if (contact === undefined || contact.socket !== socket) return;
     if (this.#told.take(socket.data.entryId ?? "") > 0) {
+      this.#tally.count("asks-too-often", contact.accountId);
       return this.#close(socket, CONNECT_CLOSE.tooMany);
     }
     if (message.startsWith('{"kind":"introduced"')) {
@@ -520,6 +574,7 @@ export class ConnectRelay {
       (this.#byComputer.get(target.entryId)?.size ?? 0) >= CONNECT_CONNECTIONS_PER_COMPUTER ||
       (this.#byAccount.get(entry.accountId)?.size ?? 0) >= this.#limits.connectionsPerAccount
     ) {
+      this.#tally.count("too-many-connections", entry.accountId);
       return this.#close(socket, CONNECT_CLOSE.tooMany);
     }
     const connection: Connection = {

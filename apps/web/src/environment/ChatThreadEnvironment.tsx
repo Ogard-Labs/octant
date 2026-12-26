@@ -2,7 +2,7 @@ import type { ProjectSummary, WorkspaceTab } from "@octant/contracts";
 import { deriveChatEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Brain, Link, MessagesSquare, Paperclip, type IconComponent } from "../ui/icons";
+import { Link, MessagesSquare, Paperclip, type IconComponent, NotebookPen } from "../ui/icons";
 import type { ChatThreadView } from "@octant/contracts/chat";
 import type { ChatController } from "../chat/useChatController";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -198,7 +198,11 @@ function ChatEnvironmentCounts(props: {
   > = [
     // Project-scoped memory is the constant case, so it stays unsaid; only the
     // unfiled thread, where memory is unavailable, is worth a row.
-    ["Memory", Brain, props.project === undefined ? "Unavailable for unfiled Chat" : undefined],
+    [
+      "Memory",
+      NotebookPen,
+      props.project === undefined ? "Unavailable for unfiled Chat" : undefined,
+    ],
     [
       "Attachments",
       Paperclip,

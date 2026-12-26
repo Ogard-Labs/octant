@@ -2,7 +2,7 @@ import { hasTurnStop, threadLimitHolds } from "@octant/domain/sidebar-thread-sta
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
 import { limitResetsInWords } from "../projects/threadRowState";
-import { threadRest } from "../shell/shellModeRouting";
+import { codeThreadActivity, threadRest } from "../shell/shellModeRouting";
 import type { FailedWaitingThread } from "./nextWaitingThread";
 import {
   inboxThreadKey,
@@ -136,6 +136,9 @@ export function collectThreadAttention(
       !working &&
       !asking &&
       !providerRequests?.length &&
+      // A stored Code wait can outlive the live request. It still outranks
+      // unread activity, but cannot supply an approval or wake a snooze.
+      (!("lifecycle" in thread) || codeThreadActivity(thread) === "unread") &&
       !resting
     ) {
       signals.push({ ...shared, reason: "turn-finished" });

@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
-import type { PreviewChunk, PreviewManifest, PreviewOutcome } from "@octant/contracts/previews";
+import {
+  decodePreviewSourceVersion,
+  type PreviewChunk,
+  type PreviewManifest,
+  type PreviewOutcome,
+} from "@octant/contracts/previews";
 import { findComposerQuotes } from "../composer/composerQuote";
 import DocumentModule from "../dockModules/DocumentModule";
 import {
@@ -95,6 +100,47 @@ function fixture(
   };
 }
 const draft = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Draft" });
+
+const sales = buildManifest({
+  kind: "workbook",
+  displayName: "Sales.xlsx",
+  bounds: { worksheets: 3, rows: 3, columns: 4 },
+});
+function salesWindows() {
+  return [0, 1].map((sequence) =>
+    buildChunk({
+      kind: "workbook",
+      sequence,
+      isFinal: sequence === 1,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 3,
+        startRow: sequence === 0 ? 1 : 2,
+        endRow: sequence === 0 ? 1 : 3,
+        startColumn: 1,
+        endColumn: 4,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName: "Sales",
+        ...(sequence === 0
+          ? {
+              rows: [['Q1\t"forecast"', "35%", "", "Outside"]],
+              mergedCells: [{ startRow: 1, endRow: 2, startColumn: 2, endColumn: 3 }],
+            }
+          : {
+              rows: [[0], [false, "#N/A", "1,234.51", "Outside"]],
+              cellDetails: [
+                { row: 2, column: 1, result: "cached" as const, formula: "B7-2" },
+                { row: 3, column: 1, result: "cached" as const, formula: null },
+                { row: 3, column: 2, result: "error" as const, formula: "NA()" },
+                { row: 3, column: 3, result: "cached" as const, formula: "C8+1" },
+              ],
+            }),
+      },
+    }),
+  );
+}
 
 describe("Document quotes", () => {
   it("selects the resumed item by its paragraph and quotes only the original words", async () => {
@@ -195,6 +241,126 @@ describe("Document quotes", () => {
       expect(quote?.text).toBe("=C9-42\nCached result (may be stale): " + result);
     },
   );
+
+  it.each(["work", "code"] as const)(
+    "quotes the complete rectangle in reading order to the current %s draft, including a merge across windows",
+    async (mode) => {
+      const user = userEvent.setup();
+      const { client, target } = fixture(mode, sales, salesWindows());
+      await user.click(await screen.findByRole("gridcell", { name: "1,234.51" }));
+      await user.keyboard("{Shift>}{ArrowLeft}{ArrowLeft}{ArrowUp}{ArrowUp}{/Shift}");
+      expect(screen.getAllByRole("gridcell", { selected: true })).toHaveLength(6);
+      expect(client.refresh).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Quote A1:C3" }));
+      await waitFor(() => expect(draft()).toHaveFocus());
+      expect(client.refresh).toHaveBeenCalledExactlyOnceWith(target, sales.sourceVersion);
+      expect(draft().value).toMatch(/^My draft/);
+      const quotes = findComposerQuotes(draft().value);
+      expect(quotes).toHaveLength(1);
+      expect(quotes[0]?.source).toContain("sheet 3, A1:C3 (Sales)");
+      expect(quotes[0]?.source).toContain(sales.sourceVersion.contentSha256);
+      expect(quotes[0]?.text).toBe(
+        [
+          '"Q1\t""forecast"""\t35%\t',
+          '"=B7-2\nCached result (may be stale): 0"\t\t',
+          '"Formula unavailable\nCached result (may be stale): FALSE"\t"=NA()\nError: #N/A"\t"=C8+1\nCached result (may be stale): 1,234.51"',
+        ].join("\n"),
+      );
+    },
+  );
+
+  it.each(["narrower bounds", "access loss", "new selection", "new pane"] as const)(
+    "discards a pending Code range quote after %s",
+    async (reason) => {
+      const { client, outcome, rerender } = fixture("code", sales, salesWindows());
+      const pending = Promise.withResolvers<PreviewOutcome>();
+      client.refresh.mockReturnValueOnce(pending.promise);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("gridcell", { name: "0" }));
+      await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+      fireEvent.click(screen.getByRole("button", { name: "Quote A1:C2" }));
+      await waitFor(() => expect(client.refresh).toHaveBeenCalledOnce());
+      if (reason === "new selection") await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+      if (reason === "new pane") rerender("B");
+      const reply: PreviewOutcome =
+        reason === "narrower bounds"
+          ? { ...outcome, manifest: { ...sales, bounds: { ...sales.bounds, columns: 2 } } }
+          : reason === "access loss"
+            ? { kind: "unauthorized", targetId: sales.target.targetId }
+            : outcome;
+      await act(async () => pending.resolve(reply));
+      if (reason === "narrower bounds" || reason === "access loss")
+        expect(screen.queryByRole("grid")).toBeNull();
+      expect(draft()).toHaveValue("My draft");
+    },
+  );
+
+  it("drops the rectangle but keeps the active cell when a different version replaces the sheet", async () => {
+    const user = userEvent.setup();
+    const chunks = salesWindows();
+    const { client, outcome } = fixture("work", sales, chunks);
+    await user.click(await screen.findByRole("gridcell", { name: "1,234.51" }));
+    await user.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+    expect(screen.getByRole("button", { name: "Quote B3:C3" })).toBeVisible();
+    const sourceVersion = decodePreviewSourceVersion({
+      ...sales.sourceVersion,
+      contentSha256: "f".repeat(64),
+    });
+    client.open.mockResolvedValueOnce({ ...outcome, manifest: { ...sales, sourceVersion } });
+    client.readChunks.mockResolvedValueOnce({
+      kind: "chunks",
+      chunks: chunks.map((chunk) => ({ ...chunk, sourceVersion })),
+    });
+    await user.click(screen.getByRole("button", { name: "Refresh preview" }));
+    expect(await screen.findByRole("button", { name: "Quote B3" })).toBeVisible();
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveFocus();
+  });
+
+  it("counts separators and escaped fields against the quote limit and never adds a partial range", async () => {
+    const user = userEvent.setup();
+    // A quote, 3,994 letters, three escapes, a tab and one digit fit exactly.
+    const title = '"' + "a".repeat(3994);
+    const { client } = fixture("work", sales, [
+      buildChunk({
+        kind: "workbook",
+        sequence: 0,
+        isFinal: true,
+        descriptor: {
+          kind: "workbook",
+          worksheet: 1,
+          startRow: 1,
+          endRow: 1,
+          startColumn: 1,
+          endColumn: 3,
+        },
+        payload: { kind: "workbook", worksheetName: "Costs", rows: [[title, 0, ""]] },
+      }),
+    ]);
+    await user.click(await screen.findByRole("gridcell", { selected: true }));
+    await user.keyboard("{Shift>}{ArrowRight}{ArrowRight}{/Shift}");
+    expect(screen.getByText(/range too large to quote/i)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Quote/ })).toBeNull();
+    expect(client.refresh).not.toHaveBeenCalled();
+    expect(draft()).toHaveValue("My draft");
+    await user.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+    await user.click(screen.getByRole("button", { name: "Quote A1:B1" }));
+    await waitFor(() => expect(draft()).toHaveFocus());
+    expect(findComposerQuotes(draft().value)[0]?.text).toBe('""' + title + '"\t0');
+  });
+
+  it("withholds quotes for windows whose rows no longer match their worksheet addresses", async () => {
+    const chunks = salesWindows().map((chunk) =>
+      chunk.sequence === 1 && chunk.descriptor.kind === "workbook"
+        ? { ...chunk, descriptor: { ...chunk.descriptor, startRow: 3, endRow: 4 } }
+        : chunk,
+    );
+    const user = userEvent.setup();
+    const { client } = fixture("work", sales, chunks);
+    await user.click(await screen.findByRole("gridcell", { name: "1,234.51" }));
+    await user.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+    expect(screen.queryByRole("button", { name: /^Quote/ })).toBeNull();
+    expect(client.refresh).not.toHaveBeenCalled();
+  });
 
   it.each([true, false])(
     "rechecks the full merged range and quotes only its stored anchor when it fits (%s)",

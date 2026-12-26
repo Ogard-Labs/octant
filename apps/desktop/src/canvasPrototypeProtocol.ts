@@ -1,3 +1,5 @@
+import { CanvasFrameTheme } from "@octant/contracts/canvas";
+import { Option, Schema } from "effect";
 import {
   canvasNetworkAddressRefusal,
   type CanvasNetworkReserved,
@@ -16,6 +18,13 @@ export {
   CANVAS_PROTOTYPE_ROUTES_SWITCH,
   MAX_CONNECTOR_APP_HOSTS,
 } from "./canvasPrototypeSwitches";
+
+const decodeTheme = Schema.decodeUnknownOption(CanvasFrameTheme, { onExcessProperty: "error" });
+
+/** The only workspace data the prototype's theme channel accepts. */
+export function prototypeTheme(value: unknown): CanvasFrameTheme | undefined {
+  return Option.getOrUndefined(decodeTheme(value));
+}
 
 /**
  * A declared host and the one address the app judged it to lead to. The

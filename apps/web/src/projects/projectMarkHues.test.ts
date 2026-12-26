@@ -82,7 +82,7 @@ describe("a Project mark's colour", () => {
       for (const preset of THEME_PRESETS) {
         for (const mode of preset.supportedModes) {
           const tokens = preset.tokens[mode] ?? {};
-          const surfaces = workspaceSurfaces(tokens, mode, { presetId: String(preset.id) });
+          const surfaces = workspaceSurfaces(tokens, mode);
           const painted = paintedRoles(tokens, surfaces, mode);
           for (const role of ["workspace", "sidebar"]) {
             expect(

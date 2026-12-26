@@ -70,8 +70,9 @@ describe("ThemeSettingsProvider", () => {
     );
     const read = (role: string) =>
       document.documentElement.style.getPropertyValue("--octant-" + role);
-    expect(read("workspace-base")).toBe("#232322");
-    expect(read("float")).toBe("#2c2c2b");
+    expect(read("workspace-base")).toBe("#141519");
+    expect(read("card-surface")).toBe("#1b1c21");
+    expect(read("float")).toBe("#212228");
     rerender(
       <ThemeSettingsProvider settings={{ ...settings, mode: "light" }}>
         {null}
@@ -87,11 +88,12 @@ describe("ThemeSettingsProvider", () => {
       </ThemeSettingsProvider>,
     );
     expect(read("workspace-base")).toBe(read("workspace"));
-    expect(read("card-surface")).toBe("");
-    expect(read("decision-surface")).toBe("");
-    expect(read("float")).toBe("#1b1b1d");
+    expect(read("float")).toBe("#212228");
     unmount();
-    expect(read("workspace-base")).toBe("");
+    for (const role of ["workspace-base", "card-surface", "decision-surface"]) {
+      expect(read(role), role).toBe("");
+    }
+    expect(document.documentElement.style.getPropertyValue("--oct-composer-tint")).toBe("");
     expect(read("float")).toBe("");
   });
 
@@ -106,35 +108,32 @@ describe("ThemeSettingsProvider", () => {
     const read = (role: string) => root.style.getPropertyValue(`--octant-${role}`);
     expect(root.dataset.octantThemeMode).toBe("light");
     for (const page of ["workspace", "surface", "surface-canvas", "app-background", "chrome"]) {
-      expect(read(page), page).toBe("#fcfcfb");
+      expect(read(page), page).toBe("#ffffff");
     }
-    expect(read("workspace-base")).toBe("#fcfcfb");
-    expect(read("sidebar")).toBe("#efefec");
-    expect(read("sidebar-opaque")).toBe("#efefec");
-    expect(read("surface-raised")).toBe("#f9f9f7");
-    expect(read("surface-muted")).toBe("#ededeb");
-    expect(read("surface-hover")).toBe("#e1e1df");
-    expect(read("surface-selected")).toBe("#e8e8e6");
-    expect(read("border-subtle")).toBe("#ddddda");
-    expect(read("focus")).toBe("#0169cc");
+    expect(read("workspace-base")).toBe("#ffffff");
+    expect(read("sidebar")).toBe("#f0f1f4");
+    expect(read("sidebar-opaque")).toBe("#f0f1f4");
+    expect(read("surface-raised")).toBe("#ffffff");
+    expect(read("surface-muted")).toBe("#eceef2");
+    expect(read("surface-hover")).toBe("#e2e4ea");
+    expect(read("surface-selected")).toBe("#e9ebf0");
+    expect(read("border-subtle")).toBe("#dfe1e7");
+    expect(read("focus")).toBe("#4656e0");
     expect(read("palette-green")).toBe("#41761c");
-    // Glass on the sidebar alone stands beside the opaque page, so it is the
-    // painted sidebar at a ground's density; the window's own glass is tinted
-    // with the theme's two.
+    // Glass is tinted with the colours the opaque window paints, on the sidebar
+    // alone and on the whole window.
     expect(read("sidebar-translucent")).toBe(
       "color-mix(in srgb, var(--octant-sidebar) 91.96%, transparent)",
     );
-    expect(read("sidebar-translucent-subtle")).toBe("color-mix(in srgb, #f2f2f0 88%, transparent)");
+    expect(read("sidebar-translucent-subtle")).toBe("color-mix(in srgb, #f0f1f4 88%, transparent)");
     expect(read("workspace-translucent-subtle")).toBe(
       "color-mix(in srgb, #ffffff 88%, transparent)",
     );
-    expect(read("glass-workspace")).toBe("#ffffff");
 
     result.unmount();
     for (const role of [
       "surface",
       "sidebar",
-      "glass-workspace",
       "sidebar-translucent",
       "sidebar-translucent-subtle",
       "workspace-translucent-subtle",
@@ -165,7 +164,7 @@ describe("ThemeSettingsProvider", () => {
         const step = hexToOklch(read("workspace")).l - hexToOklch(read("sidebar")).l;
         // Black is the floor: an OLED page is too near it for a whole step.
         if (read("sidebar") === "#000000") expect(step, name).toBeGreaterThan(0);
-        else expect(step, name).toBeGreaterThan(0.028);
+        else expect(step, name).toBeGreaterThan(0.025);
         result.unmount();
         for (const role of Object.keys(painted)) expect(read(role), `${name} ${role}`).toBe("");
       }
@@ -183,7 +182,7 @@ describe("ThemeSettingsProvider", () => {
     );
     const { style } = document.documentElement;
     expect(style.getPropertyValue("--octant-sidebar")).toBe("#303040");
-    expect(style.getPropertyValue("--octant-workspace")).toBe("#232322");
+    expect(style.getPropertyValue("--octant-workspace")).toBe("#141519");
     expect(glassLayer("--octant-sidebar-ground-subtle").color).toBe("#303040");
     result.unmount();
   });
@@ -203,27 +202,27 @@ describe("ThemeSettingsProvider", () => {
     },
   );
 
-  it("gives the cards that ask the theme's own colours, which the page's step does not move, until it unmounts", () => {
+  it("gives the cards that ask the theme's own colours until it unmounts", () => {
     const { style } = document.documentElement;
     const read = (role: string) => style.getPropertyValue(`--octant-ask-theme-${role}`);
     const written = {
       dark: {
-        floating: "#1b1b1e",
-        control: "#222226",
-        "control-hover": "#2b2b30",
-        "control-pressed": "#333338",
-        border: "#28282d",
-        "border-strong": "#43434a",
-        "text-muted": "#82828a",
+        floating: "#212228",
+        control: "#26272e",
+        "control-hover": "#2f3038",
+        "control-pressed": "#393b44",
+        border: "#2a2b32",
+        "border-strong": "#44464f",
+        "text-muted": "#8d919c",
       },
       light: {
-        floating: "#fcfcfb",
-        control: "#f0f0ef",
-        "control-hover": "#e4e4e3",
-        "control-pressed": "#d6d6d5",
-        border: "#e0e0de",
-        "border-strong": "#bdbdbb",
-        "text-muted": "#6b6b74",
+        floating: "#ffffff",
+        control: "#eceef2",
+        "control-hover": "#e2e4ea",
+        "control-pressed": "#d5d8e0",
+        border: "#dfe1e7",
+        "border-strong": "#b9bdc7",
+        "text-muted": "#646a76",
       },
     } as const;
     for (const mode of ["dark", "light"] as const) {
@@ -235,8 +234,6 @@ describe("ThemeSettingsProvider", () => {
       for (const [role, color] of Object.entries(written[mode])) {
         expect(read(role), `${mode} ${role}`).toBe(color);
       }
-      // The page's own control took the step the card's did not.
-      expect(style.getPropertyValue("--octant-control")).not.toBe(read("control"));
       // Increased contrast swaps the inks in the stylesheet, so no inline copy
       // of one may stand in its way.
       result.rerender(
@@ -267,13 +264,13 @@ describe("ThemeSettingsProvider", () => {
         <Probe />
       </ThemeSettingsProvider>,
     );
-    expect(seen.at(-1)).toEqual(["#232322", "#232322"]);
+    expect(seen.at(-1)).toEqual(["#141519", "#141519"]);
     result.rerender(
       <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
         <Probe />
       </ThemeSettingsProvider>,
     );
-    expect(seen.at(-1)).toEqual(["#fcfcfb", "#fcfcfb"]);
+    expect(seen.at(-1)).toEqual(["#ffffff", "#ffffff"]);
     result.unmount();
   });
 
@@ -308,7 +305,7 @@ describe("ThemeSettingsProvider", () => {
     expect(root.dataset.octantThemeMode).toBe("light");
     expect(root.style.colorScheme).toBe("light");
     expect(root.style.getPropertyValue("--octant-workspace")).toBe("#ffffff");
-    expect(root.style.getPropertyValue("--octant-ask-theme-control")).toBe("#f0f0ef");
+    expect(root.style.getPropertyValue("--octant-ask-theme-control")).toBe("#eceef2");
     expect(root.getAttribute("data-octant-increased-contrast")).toBe("true");
 
     result.unmount();
@@ -366,9 +363,9 @@ describe("ThemeSettingsProvider", () => {
         expect(page.percent, `${level} page`).toBeCloseTo(levels[level], 2);
         expect(sidebar.percent, `${level} sidebar`).toBe(page.percent);
         // The step between the two is the theme's, so it shows over any desktop.
-        expect(page.color).toBe(mode === "dark" ? "#121214" : "#ffffff");
-        expect(sidebar.color).toBe(mode === "dark" ? "#0b0b0c" : "#f2f2f0");
-        expect(hexToOklch(page.color).l - hexToOklch(sidebar.color).l).toBeGreaterThan(0.028);
+        expect(page.color).toBe(mode === "dark" ? "#141519" : "#ffffff");
+        expect(sidebar.color).toBe(mode === "dark" ? "#0e0f12" : "#f0f1f4");
+        expect(hexToOklch(page.color).l - hexToOklch(sidebar.color).l).toBeGreaterThan(0.025);
         // The coat alone, which a picture's veil is made of, is a lighter layer
         // of the same colour.
         const coat = glassLayer(`--octant-workspace-translucent-${level}`);
@@ -606,7 +603,7 @@ describe("ThemeSettingsProvider", () => {
         </ThemeSettingsProvider>,
       );
       expect(setApprovalSurfacePalette).toHaveBeenCalledWith(
-        expect.objectContaining({ mode: "dark", surface: "#1b1b1e" }),
+        expect.objectContaining({ mode: "dark", surface: "#212228" }),
       );
       result.unmount();
     } finally {

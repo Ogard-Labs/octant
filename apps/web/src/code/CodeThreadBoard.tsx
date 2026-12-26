@@ -12,7 +12,7 @@ import type {
 import type { CodeRuntimeWorkId, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ThreadBoardGroup } from "@octant/domain/thread-board-policy";
-import { GitBranch, GitPullRequest, Network, Search, ShieldAlert } from "../ui/icons";
+import { GitBranch, GitPullRequest, Network, Search, Shield } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadBoardCardEyebrow,
@@ -688,7 +688,7 @@ function OutsideContentCardMark(props: { readonly found: boolean }) {
       role="img"
       title={label}
     >
-      <ShieldAlert aria-hidden="true" size={16} />
+      <Shield aria-hidden="true" size={16} />
     </span>
   );
 }

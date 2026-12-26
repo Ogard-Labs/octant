@@ -9,7 +9,7 @@ import {
   THREAD_STATUS_PRESENTATION,
   type StatusPresentation,
 } from "@octant/theme/status-presentation";
-import { HostTower } from "../ui/icons";
+import { Monitor } from "../ui/icons";
 import { SidebarFoldMarks, SidebarFoldRow } from "../shell/SidebarGroup";
 import { computerGroupId, useListFolds } from "../shell/sidebarFolds";
 import { StatusMark } from "../ui/StatusMark";
@@ -88,7 +88,7 @@ export function PairedComputersSidebarGroup(props: {
                 ) : null
               }
             >
-              <HostTower aria-hidden="true" size={16} />
+              <Monitor aria-hidden="true" size={16} />
               <span className="project-row__copy">
                 <span>
                   {computer}

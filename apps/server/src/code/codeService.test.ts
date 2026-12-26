@@ -1384,6 +1384,57 @@ describe("CodeService reads", () => {
     expect(approval.runtime[0]).toMatchObject({ awaitingInput: true, awaitingKind: "approval" });
   });
 
+  it("says a worker whose request is unanswered waits: on the person, or for its coordinator", async () => {
+    const worker = thread();
+    let state: "running" | "completed" = "running";
+    const since = decodeUtcTimestamp(now);
+    let wait: { on: "person" | "coordinator"; since: typeof since } | undefined = {
+      on: "person",
+      since,
+    };
+    const fixture = serviceFixture({
+      threads: [worker],
+      workerRequestWait: (threadId) => (threadId === String(worker.id) ? wait : undefined),
+    });
+    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) => [
+      {
+        work: decodeCodeRuntimeWork({
+          id: testUuid(31),
+          threadId,
+          kind: "provider-turn",
+          state,
+          updatedAt: now,
+        }),
+        firstSequence: 1,
+      },
+    ]);
+    const row = async () => (await fixture.service.navigation(ids.window)).runtime[0];
+
+    // Still at work after it asked: the request waits in Needs you meanwhile.
+    expect(await row()).toMatchObject({ executing: true });
+    expect(await row()).not.toHaveProperty("awaitingInput");
+
+    state = "completed";
+    expect(await row()).toMatchObject({
+      executing: false,
+      awaitingInput: true,
+      awaitingKind: "user-input",
+    });
+
+    wait = { on: "coordinator", since };
+    expect(await row()).toMatchObject({
+      executing: false,
+      waitingSince: now,
+      waitingForCoordinator: true,
+    });
+    expect(await row()).not.toHaveProperty("awaitingInput");
+
+    wait = undefined;
+    expect(await row()).not.toHaveProperty("awaitingInput");
+    expect(await row()).not.toHaveProperty("waitingSince");
+    expect(await row()).not.toHaveProperty("waitingForCoordinator");
+  });
+
   it("rechecks shared and linked Board checkouts without observing other Projects", async () => {
     const primary = thread();
     const linked = thread({
@@ -10540,6 +10591,7 @@ function serviceFixture(
     readonly threadsWaitingSince?: CodeServiceOptions["threadsWaitingSince"];
     readonly withNavigationSummaries?: CodeServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CodeServiceOptions["turnAwaiting"];
+    readonly workerRequestWait?: CodeServiceOptions["workerRequestWait"];
     readonly runningSubagentCounts?: CodeServiceOptions["runningSubagentCounts"];
     readonly forkMergeBack?: CodeServiceOptions["forkMergeBack"];
     readonly forkConversation?: CodeServiceOptions["forkConversation"];
@@ -10756,6 +10808,9 @@ function serviceFixture(
       ? {}
       : { awaitsHarnessApproval: options.awaitsHarnessApproval }),
     ...(options.turnAwaiting === undefined ? {} : { turnAwaiting: options.turnAwaiting }),
+    ...(options.workerRequestWait === undefined
+      ? {}
+      : { workerRequestWait: options.workerRequestWait }),
     ...(options.runningSubagentCounts === undefined
       ? {}
       : { runningSubagentCounts: options.runningSubagentCounts }),
@@ -11725,6 +11780,37 @@ describe("completing and snoozing a Code thread", () => {
     const held = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
     expect(held.service.settleQuietRoutineThread(ids.thread, now)).toBe(false);
     expect(held.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("does not settle a worker by itself while its request waits, though Mark done does", async () => {
+    const merged = { baseRepository: "acme/app", number: 42 };
+    const same = (left: typeof merged, right: typeof merged) => left.number === right.number;
+    for (const on of ["person", "coordinator"] as const) {
+      const held = serviceFixture({
+        putAwayWhenDone: () => true,
+        workerRequestWait: () => ({ on, since: decodeUtcTimestamp(now) }),
+      });
+      expect(held.service.putAwayMergedThread(ids.thread, [merged], same)).toEqual({
+        status: "skipped",
+        reason: "busy",
+      });
+      expect(
+        held.service.settleInactiveThread(ids.thread, {
+          afterDays: 7,
+          now,
+          readLastActivityAt: () => "2026-07-01T00:00:00.000Z",
+        }),
+      ).toMatchObject({ status: "skipped" });
+      expect(held.persistence.journal.append).not.toHaveBeenCalled();
+
+      const marked = await held.service.execute(ids.window, {
+        kind: "mark-code-thread-done",
+        threadId: ids.thread,
+        expectedVersion: 1,
+      });
+      if (!("thread" in marked)) throw new Error("expected the marked thread");
+      expect(marked.thread.completedAt).toBe(now);
+    }
   });
 
   it("settles a quiet Code thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {

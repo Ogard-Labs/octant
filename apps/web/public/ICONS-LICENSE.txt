@@ -1,14 +1,15 @@
-Interface icons: Fluent System Icons
-====================================
+Interface icons: Octicons
+=========================
 
-The app's interface icons are Fluent System Icons, drawn from the
-@fluentui/react-icons package (version 2.0.347), which declares the MIT
-License. The package ships no licence file; the notice below is the one in
-its source repository, https://github.com/microsoft/fluentui-system-icons.
+The app's interface icons are GitHub's Octicons, path data taken from the
+@primer/octicons-react package (version 19.44.0) and held in
+apps/web/src/ui/icons. That path data keeps the licence below. Drawings the
+family lacks are Octant's own, and a few of those turn or add to one of the
+family's.
 
 MIT License
 
-Copyright (c) 2020 Microsoft Corporation
+Copyright (c) 2026 GitHub Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

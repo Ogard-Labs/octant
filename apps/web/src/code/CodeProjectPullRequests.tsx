@@ -996,7 +996,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             <OctantEmpty
               layout="line"
               detail="Add a Code Project to see pull requests here."
-              icon={<GitPullRequest size={20} />}
+              icon={<GitPullRequest size={24} />}
               title="No Code Projects yet"
             />
           </div>
@@ -1019,7 +1019,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 </OctantButton>
               )
             }
-            icon={<GitPullRequest size={dock ? 16 : 20} />}
+            icon={<GitPullRequest size={dock ? 16 : 24} />}
             {...noRemoteCopy(
               unconnectedProjects.map((project) => project.projectName),
               gitlabShown,
@@ -1045,7 +1045,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
                 </OctantButton>
               }
-              icon={<GitPullRequest size={20} />}
+              icon={<GitPullRequest size={24} />}
               title={
                 workspace.status === "refreshing"
                   ? "Loading pull requests"
@@ -1467,7 +1467,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               ready && visibleRows.length > 0 ? (
                 <OctantEmpty
                   layout="line"
-                  icon={<GitPullRequest size={20} />}
+                  icon={<GitPullRequest size={24} />}
                   title="Select a pull request to read it"
                 />
               ) : null

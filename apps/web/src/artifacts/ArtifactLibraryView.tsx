@@ -615,7 +615,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                 ),
               }
             : {})}
-          icon={<Layers size={20} />}
+          icon={<Layers size={24} />}
           detail={
             filters.tab === "shared"
               ? "Artifacts you share will appear here."

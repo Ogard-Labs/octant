@@ -1,4 +1,6 @@
 import type { ProviderUsageLimitsEntry } from "@octant/contracts";
+import type { ProviderRateLimitWindow } from "@octant/contracts/context";
+import { providerLimitWindowShortLabel } from "@octant/client-runtime";
 import { composerLimitWindows, type ComposerLimitWindow } from "../context/composerLimitWindows";
 
 /** One provider's plan windows as the rail draws them. */
@@ -27,12 +29,7 @@ export function railUsageReadings(
   now: number,
 ): ReadonlyArray<RailUsageReading> {
   return entries.flatMap((entry) => {
-    const limits =
-      entry.status === "available"
-        ? entry.limits
-        : entry.status === "failed"
-          ? entry.staleLimits
-          : undefined;
+    const limits = entryLimits(entry);
     if (limits === undefined) return [];
     const windows = composerLimitWindows({ now, snapshot: { serviceLimits: limits } });
     const span = windowSpan(windows);
@@ -55,6 +52,31 @@ export function railUsageReadings(
       },
     ];
   });
+}
+
+function entryLimits(entry: ProviderUsageLimitsEntry) {
+  if (entry.status === "available") return entry.limits;
+  return entry.status === "failed" ? entry.staleLimits : undefined;
+}
+
+/**
+ * One account's windows out of the window's shared reading, for a surface that
+ * draws them itself: the ones {@link railUsageReadings} keeps, as the provider
+ * reported them. Undefined where the shared reading has nothing for it.
+ */
+export function accountRateLimitWindows(
+  entries: ReadonlyArray<ProviderUsageLimitsEntry>,
+  account: string | undefined,
+  now: number,
+): ReadonlyArray<ProviderRateLimitWindow> | undefined {
+  const entry = entries.find((each) => String(each.providerInstanceId) === account);
+  const reported = (entry && entryLimits(entry)?.rateLimitWindows) ?? [];
+  const live = reported.filter(
+    (window) =>
+      window.utilization !== undefined &&
+      (window.resetsAt === undefined || Date.parse(window.resetsAt) > now),
+  );
+  return live.length === 0 ? undefined : live;
 }
 
 /**
@@ -103,6 +125,15 @@ export function windowHours(window: string): number {
   const match = /(\d+)\s*([mhdw])\b/.exec(id.replaceAll("_", " "));
   const unit = match?.[2] === undefined ? undefined : UNIT_HOURS[match[2]];
   return match?.[1] === undefined || unit === undefined ? 0 : Number(match[1]) * unit;
+}
+
+/** The one or two words a window's own row leads with: "5 hours", "Week". */
+export function limitWindowRowName(window: string): string {
+  const hours = windowHours(window);
+  if (hours === 1) return "1 hour";
+  if (hours > 1 && hours < 24) return `${String(hours)} hours`;
+  if (hours === 24) return "Day";
+  return providerLimitWindowShortLabel(window);
 }
 
 /**

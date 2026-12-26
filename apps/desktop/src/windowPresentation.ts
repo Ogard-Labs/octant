@@ -87,7 +87,7 @@ export const GLASS_REFUSALS: ReadonlyArray<GlassRefusal> = [
  * What an opaque window shows before its page has painted: the dark default
  * theme's page, which the renderer's stylesheet paints first too.
  */
-export const OPAQUE_WINDOW_COLOR = "#232322" as const;
+export const OPAQUE_WINDOW_COLOR = "#141519" as const;
 
 export interface WindowPresentation {
   /** CSS pixels reserved by macOS hiddenInset before renderer hit targets. */

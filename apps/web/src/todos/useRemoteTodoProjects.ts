@@ -124,6 +124,7 @@ function watchComputers(
 ) {
   let computers = new Map<string, Computer>();
   let requested: RequestedThreads = new Map();
+  let projectHosts: ReadonlySet<string> | undefined;
 
   const current = (computer: Computer) => {
     if (computers.get(computer.hostId) !== computer) return false;
@@ -179,6 +180,7 @@ function watchComputers(
     for (const slot of transports.list()) {
       const { hostId, displayName: hostName, bridge } = slot;
       if (slot.kind !== "remote" || !bridge || slot.state.kind !== "ready") continue;
+      if (projectHosts && !projectHosts.has(hostId)) continue;
       const clients = pairedComputerNavigation(bridge);
       if (!clients.isCurrent(slot)) continue;
       const existing = previous.get(hostId);
@@ -217,7 +219,9 @@ function watchComputers(
       const next = computers.get(id);
       if (next === computer) continue;
       // Another consumer may still be using the same reader after a rename.
-      if (next?.clients !== computer.clients) computer.clients.invalidate();
+      // Leaving the link picker can narrow this reader without ending the session.
+      if (next?.clients !== computer.clients && !computer.clients.isCurrent(transports.get(id)))
+        computer.clients.invalidate();
       computer.navigation?.abort();
       changed ||= computer.rows !== undefined || computer.projects.length > 0;
     }
@@ -227,7 +231,8 @@ function watchComputers(
   const stop = scheduleVisibleInterval(refresh, 30_000);
   window.addEventListener("online", refresh);
   return {
-    follow(links: RequestedThreads) {
+    follow(links: RequestedThreads, hosts: ReadonlySet<string> | undefined) {
+      projectHosts = hosts;
       requested = links;
       sync(false);
     },
@@ -245,7 +250,11 @@ export function useRemoteTodoProjects(
   revision: number,
   /** Only the open page renders status for a to-do's newest linked thread. */
   visibleTodos: readonly Todo[] | undefined,
+  /** Placement only needs linked hosts. An open picker needs all available Projects. */
+  placementHosts?: ReadonlySet<string>,
 ): RemoteTodoProjects {
+  const hosts = visibleTodos === undefined ? placementHosts : undefined;
+  const activeTransports = hosts?.size === 0 ? undefined : transports;
   const links = useMemo(() => {
     const needed = new Map<string, ThreadLinks>();
     for (const todo of visibleTodos ?? []) {
@@ -265,19 +274,19 @@ export function useRemoteTodoProjects(
   const watcher = useRef<ReturnType<typeof watchComputers> | undefined>(undefined);
   useEffect(() => {
     setData(EMPTY_DATA);
-    if (!transports) return;
-    const active = watchComputers(transports, setData);
+    if (!activeTransports) return;
+    const active = watchComputers(activeTransports, setData);
     watcher.current = active;
     return () => {
       active.close();
       watcher.current = undefined;
     };
-  }, [transports]);
+  }, [activeTransports]);
   useEffect(() => {
-    watcher.current?.follow(links);
-  }, [transports, links, revision]);
+    watcher.current?.follow(links, hosts);
+  }, [activeTransports, links, hosts, revision]);
   return {
-    projects: transports === undefined ? EMPTY_PROJECTS : data.projects,
+    projects: activeTransports === undefined ? EMPTY_PROJECTS : data.projects,
     threadRows: transports === undefined || links.size === 0 ? EMPTY_ROWS : data.threadRows,
   };
 }

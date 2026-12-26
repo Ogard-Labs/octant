@@ -13,6 +13,8 @@ describe("review entries", () => {
   const rows = [
     thread({ threadId: "finished", unread: true, projectId: "p1" }),
     thread({ threadId: "running", unread: true, activity: "working" }),
+    thread({ threadId: "failed", unread: true, latestTurnFailed: true }),
+    thread({ threadId: "limited", unread: true, limited: {} }),
     thread({ threadId: "read" }),
     thread({ threadId: "snoozed", unread: true, shelf: "snoozed" }),
     thread({ threadId: "done", unread: true, shelf: "completed" }),
@@ -26,7 +28,12 @@ describe("review entries", () => {
       unfiledLabel: "No Project",
     });
 
-    expect(entries.map((entry) => entry.threadId)).toEqual(["finished", "asks"]);
+    expect(entries.map((entry) => entry.threadId)).toEqual([
+      "finished",
+      "failed",
+      "limited",
+      "asks",
+    ]);
     expect(entries.length).toBe(rows.filter(isWaitingForReview).length);
     expect(entries[0]).toMatchObject({ mode: "code", projectName: "Octant" });
     expect(entries[1]).toMatchObject({ projectName: "No Project" });

@@ -12,7 +12,7 @@ import { ProjectMark } from "../projects/ProjectMark";
 import { preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantKbd } from "../ui/base/OctantKbd";
-import { ArrowUp, Circle, CircleDot, CirclePause, Clock, ShieldQuestionMark } from "../ui/icons";
+import { ArrowUp, Circle, Issue, CirclePause, Clock, Shield } from "../ui/icons";
 import { PendingRequestSlot, SLOT_CHOICE_LENGTH, type SlotAnswer } from "./PendingRequestSlot";
 import { choiceIndexForKey } from "./choiceKey";
 import {
@@ -86,7 +86,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
   const offeredRowChoices = offeredChoices.filter((choice) => !choice.requireReason);
   const confirmChoice = inbox && access !== undefined && rowChoices.length > 0;
   const selection = offeredRowChoices.find((choice) => choice.value === selected);
-  const ModeIcon = confirmation ? ShieldQuestionMark : modeIcons[question.mode];
+  const ModeIcon = confirmation ? Shield : modeIcons[question.mode];
   const target = { runId: String(question.runId), projectId: String(question.projectId) };
 
   async function answer(choice: string, label: string) {
@@ -235,7 +235,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
         </div>
         {confirmation ? (
           <span className="oct-meta pending-request__wait">
-            <ShieldQuestionMark aria-hidden="true" size={16} />
+            <Shield aria-hidden="true" size={16} />
             {COMMAND_CONFIRMATION_LABEL}
           </span>
         ) : null}
@@ -253,7 +253,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
             ? null
             : offeredRowChoices.map((choice, index) => {
                 const selectedChoice = selection?.value === choice.value;
-                const ChoiceMark = selectedChoice ? CircleDot : Circle;
+                const ChoiceMark = selectedChoice ? Issue : Circle;
                 return (
                   <OctantButton
                     aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}

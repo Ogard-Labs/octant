@@ -93,10 +93,11 @@ describe("theme semantic token catalog", () => {
     };
     for (const id of ["warning-surface", "warning-border", "warning-text"] as const) {
       for (const hex of [getRoleDefinition(id).defaultLight, getRoleDefinition(id).defaultDark]) {
-        expect(hue(hex)).toBeGreaterThan(30);
+        expect(hue(hex)).toBeGreaterThan(25);
       }
       for (const mode of ["light", "dark"] as const) {
-        expect(hue(MONO_STYLE_TOKENS[mode][id]!)).toBeLessThanOrEqual(2);
+        // The neutrals carry the palette's faint cool lean, never a hue.
+        expect(hue(MONO_STYLE_TOKENS[mode][id]!)).toBeLessThanOrEqual(17);
       }
     }
   });
@@ -125,19 +126,25 @@ describe("theme semantic token catalog", () => {
     expect(getDefaultToken("accent", "dark")).toBe(getRoleDefinition("accent").defaultDark);
   });
 
-  it("uses the design system's obsidian dark and paper light palette in both modes", () => {
+  it("uses one cool grey from the sidebar to the control in both modes", () => {
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
-      "app-background": "#f8f8f7",
+      sidebar: "#f0f1f4",
       workspace: "#ffffff",
-      floating: "#fcfcfb",
-      "text-primary": "#27272a",
+      floating: "#ffffff",
+      control: "#eceef2",
     });
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
-      "app-background": "#0e0e0f",
-      workspace: "#121214",
-      floating: "#1b1b1e",
-      "text-primary": "#e2e2e6",
+      sidebar: "#0e0f12",
+      workspace: "#141519",
+      floating: "#212228",
+      control: "#26272e",
     });
+    for (const tokens of [DEFAULT_LIGHT_TOKENS, DEFAULT_DARK_TOKENS]) {
+      for (const role of ["sidebar", "floating", "control", "control-hover", "border"]) {
+        const { r, b } = parseHexColor(tokens[role]!);
+        expect(b, role).toBeGreaterThanOrEqual(r);
+      }
+    }
   });
 
   it("keeps the page a visible step below the workspace it holds", () => {
@@ -153,7 +160,8 @@ describe("theme semantic token catalog", () => {
     // apply to their fill-to-fill relationship.
     expect(floating.contrastTarget).toBeUndefined();
     expect(floating.contrastLevel).toBeUndefined();
-    expect(DEFAULT_LIGHT_TOKENS.floating).not.toBe(DEFAULT_LIGHT_TOKENS.workspace);
+    // White on white: in light the edge and the shadow part a float from the page.
+    expect(DEFAULT_LIGHT_TOKENS.floating).toBe(DEFAULT_LIGHT_TOKENS.workspace);
     expect(DEFAULT_DARK_TOKENS.floating).not.toBe(DEFAULT_DARK_TOKENS.workspace);
   });
 
@@ -162,9 +170,15 @@ describe("theme semantic token catalog", () => {
     expect(DEFAULT_LIGHT_TOKENS["focus-ring"]).not.toBe(DEFAULT_LIGHT_TOKENS["text-primary"]);
   });
 
-  it("uses theme-appropriate Cobalt accent fills with legible accent text", () => {
+  it("uses theme-appropriate indigo accent fills with legible accent text", () => {
     expect(DEFAULT_LIGHT_TOKENS["accent"]).not.toBe(DEFAULT_DARK_TOKENS["accent"]);
-    expect(DEFAULT_LIGHT_TOKENS["accent-text"]).toBe(DEFAULT_LIGHT_TOKENS["accent"]);
+    expect(
+      meetsContrast(
+        DEFAULT_LIGHT_TOKENS["accent-text"]!,
+        DEFAULT_LIGHT_TOKENS["sidebar"]!,
+        "normal-text",
+      ),
+    ).toBe(true);
     expect(
       meetsContrast(
         DEFAULT_DARK_TOKENS["accent-text"]!,
@@ -234,18 +248,18 @@ describe("theme semantic token catalog", () => {
       }
     }
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
-      "text-strong": "#f5f5f7",
-      "text-primary": "#e2e2e6",
-      "text-secondary": "#a6a6ae",
-      "text-muted": "#82828a",
-      "text-faint": "#5c5c64",
+      "text-strong": "#f3f4f6",
+      "text-primary": "#e3e5ea",
+      "text-secondary": "#b9bcc5",
+      "text-muted": "#8d919c",
+      "text-faint": "#5f636e",
     });
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
-      "text-strong": "#0d0d0f",
-      "text-primary": "#27272a",
-      "text-secondary": "#52525b",
-      "text-muted": "#6b6b74",
-      "text-faint": "#9e9ea7",
+      "text-strong": "#16181d",
+      "text-primary": "#2a2d35",
+      "text-secondary": "#4a4f5a",
+      "text-muted": "#646a76",
+      "text-faint": "#9a9faa",
     });
   });
 

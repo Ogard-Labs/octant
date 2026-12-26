@@ -80,6 +80,7 @@ interface LineLoad {
 interface AccountLoad {
   readonly lines: Set<LineLoad>;
   queued: number;
+  carried: number;
   /** What it may still carry now; below zero it waits. */
   allowance: number;
   allowedAt: number;
@@ -100,11 +101,17 @@ export class Carrier {
   readonly #lines = new Map<CarrierLine, LineLoad>();
   readonly #accounts = new Map<string, AccountLoad>();
   readonly #slowed = new Set<AccountLoad>();
+  readonly #met: (what: "slowed" | "memory-full", accountId: string) => void;
   #queued = 0;
   #pump: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(limits: CarrierLimits, now: () => number = () => performance.now()) {
+  constructor(
+    limits: CarrierLimits,
+    now: () => number = () => performance.now(),
+    met: (what: "slowed" | "memory-full", accountId: string) => void = () => {},
+  ) {
     this.#limits = limits;
+    this.#met = met;
     this.#now = now;
     this.#burst = limits.accountBytesPerSecond * BURST_SECONDS;
   }
@@ -114,12 +121,18 @@ export class Carrier {
     return this.#queued;
   }
 
+  /** What each account with a connection has carried since its first one of late. */
+  carried(): ReadonlyMap<string, number> {
+    return new Map([...this.#accounts].map(([accountId, { carried }]) => [accountId, carried]));
+  }
+
   join(line: CarrierLine): void {
     let account = this.#accounts.get(line.accountId);
     if (account === undefined) {
       account = {
         lines: new Set(),
         queued: 0,
+        carried: 0,
         allowance: this.#burst,
         allowedAt: this.#now(),
         waiting: new Set(),
@@ -140,8 +153,9 @@ export class Carrier {
     } else {
       load.held.push({ to, message });
       load.heldBytes += heldFor(message);
-      if (load.heldBytes > LINE_HELD_BYTES) return line.end();
+      if (load.heldBytes > LINE_HELD_BYTES) return this.#endsFull(line);
       account.waiting.add(load);
+      if (!this.#slowed.has(account)) this.#met("slowed", line.accountId);
       this.#slowed.add(account);
       this.#pumpSoon();
       this.#measure(load);
@@ -203,7 +217,9 @@ export class Carrier {
   }
 
   #send(load: LineLoad, to: CarrierEnd, message: Message): boolean {
-    load.account.allowance -= bytesIn(message) + PASSED_COST;
+    const bytes = bytesIn(message);
+    load.account.allowance -= bytes + PASSED_COST;
+    load.account.carried += bytes;
     if (to.send(message) === 0) {
       load.line.end();
       return false;
@@ -225,15 +241,20 @@ export class Carrier {
     while (account.queued > accountQueuedBytes) {
       const largest = this.#largestOf(account);
       // Measured again, some of it may be gone.
-      if (largest !== undefined && account.queued > accountQueuedBytes) largest.end();
+      if (largest !== undefined && account.queued > accountQueuedBytes) this.#endsFull(largest);
     }
     while (this.#queued > queuedBytes) {
       let most = account;
       for (const each of this.#accounts.values()) if (each.queued > most.queued) most = each;
       const largest = this.#largestOf(most);
       if (largest === undefined) return;
-      if (this.#queued > queuedBytes) largest.end();
+      if (this.#queued > queuedBytes) this.#endsFull(largest);
     }
+  }
+
+  #endsFull(line: CarrierLine): void {
+    this.#met("memory-full", line.accountId);
+    line.end();
   }
 
   /** The connection of an account for which most waits, with all of them measured again. */

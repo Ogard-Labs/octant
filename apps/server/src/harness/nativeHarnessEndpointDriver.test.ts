@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 import { HTML_VISUAL_TOOL_DEFINITION, HTML_VISUAL_TOOL_NAME } from "../canvas/htmlVisualTools";
 import { honestDirectEndpointCapabilities } from "../providers/directEndpointSubscriptionOAuth";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
-import { verifySavedVisualReply } from "../providers/visualReply.test-support";
+import { seatmeterVisual, verifySavedVisualReply } from "../providers/visualReply.test-support";
 import { runOnNativeHarness } from "./nativeHarnessEndpointDriver";
 import { NativeHarnessEndpointRegistry } from "./nativeHarnessEndpointRegistry";
 import { MemoryNativeHarnessTranscriptStore } from "./nativeHarnessTranscriptStore";
@@ -424,14 +424,7 @@ describe("native harness endpoint port", () => {
       const call = {
         toolCallId: "render-1",
         toolName: HTML_VISUAL_TOOL_NAME,
-        argumentsJson: JSON.stringify({
-          operation: "render",
-          title: "Seatmeter",
-          height: 320,
-          html:
-            '<label>Seats<input type="range" id="seats" value="5"></label><output id="cost"></output>' +
-            '<script>const compare=()=>cost.textContent=[12*seats.value,40+5*seats.value].join(" vs ");seats.oninput=compare;compare()</script>',
-        }),
+        argumentsJson: JSON.stringify(seatmeterVisual),
       };
       const { driver, requests } = portDriver(
         [

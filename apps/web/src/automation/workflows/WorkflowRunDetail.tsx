@@ -18,7 +18,7 @@ import { StatusMark } from "../../ui/StatusMark";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { Age, StateCell } from "../../surface/SurfaceTableCells";
-import { ChevronRight, ShieldQuestionMark } from "../../ui/icons";
+import { ChevronRight, Shield } from "../../ui/icons";
 import { formatAutomationInstant } from "../automationCenterModel";
 import type { WorkflowCommandOutcome, WorkflowFoundRun, WorkflowStepLoad } from "./workflowLoads";
 import {
@@ -609,7 +609,7 @@ function WorkflowQuestionForm(props: {
     >
       {confirmation ? (
         <span className="oct-section-label workflow-question__origin">
-          <ShieldQuestionMark aria-hidden="true" size={16} />
+          <Shield aria-hidden="true" size={16} />
           {COMMAND_CONFIRMATION_LABEL}
         </span>
       ) : null}

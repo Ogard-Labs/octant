@@ -937,8 +937,10 @@ and memory measurements and locally observed availability. A manual choice
 wins. Explain the chosen computer or ask for a destination if none qualify.
 Keep the draft bound to that computer and Project. A lost session or missing
 Project cannot redirect a send. Existing threads never move automatically.
-While visible, sample ready, stale and unavailable connections on a
-30-second interval. Skip intermediate connection and permission states.
+While visible, refresh remote Project lists only for computers with linked
+Projects. Opening the link picker or To-dos also requests unlinked computers
+so a person can choose a new Project. Sample ready, stale and unavailable
+connections on a 30-second interval. Skip intermediate connection and permission states.
 Recent observations count more. Show unknown history without penalizing it.
 Restored links wait for the first interval before requesting load. A person
 editing a link can refresh load immediately without affecting the estimate.
@@ -1395,7 +1397,7 @@ in a slot at the field's trailing end, as wide as the longest unit ("lines",
 field keeps that slot, unit or not, so a page's fields end on the content edge with its
 selects and its numbers on one x (with the slot after the field, the fields
 ended at 1160 beside controls ending at 1200). A switch is on in the active accent (`--oct-accent`,
-Cobalt blue by default under Colour style; neutral primary ink under Mono and
+indigo by default under Colour style; neutral primary ink under Mono and
 Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
 window drawn from the preset's own tokens, so a theme can be seen before leaving
 Settings. An error or a scan finding under a provider's name is its own 12px
@@ -1498,7 +1500,7 @@ A Custom preset per mode starts with
 readable Ground, Ink and Accent seeds at Soft, Standard and Firm. A refused
 edit shows the failing role, a colour sample and its contrast ratio while
 keeping the last valid palette. Appearance also offers
-a Smooth text switch for grayscale smoothing (on by default), shown only on a Mac; it switches smoothing only, and the weights are the same either way. The values are
+a Smooth text switch for grayscale smoothing on a high-resolution display (on by default), shown only on a Mac; a standard display always takes the system's fuller strokes, and the weights are the same either way. The values are
 in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
 ## Models, providers, and skills

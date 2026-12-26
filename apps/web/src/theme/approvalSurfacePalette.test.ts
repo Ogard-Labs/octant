@@ -8,25 +8,24 @@ describe("approvalSurfacePalette", () => {
     const resolved = resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode: "dark" }, false);
     expect(approvalSurfacePalette(resolved)).toEqual({
       mode: "dark",
-      surface: "#1b1b1e",
-      text: "#e2e2e6",
-      muted: "#a6a6ae",
-      border: "#28282d",
-      control: "#222226",
-      controlHover: "#2b2b30",
-      accent: "#1f6feb",
+      surface: "#212228",
+      text: "#e3e5ea",
+      muted: "#b9bcc5",
+      border: "#2a2b32",
+      control: "#26272e",
+      controlHover: "#2f3038",
+      accent: "#5666ee",
       accentForeground: "#ffffff",
     });
   });
 
-  it("reports the theme's own colours, which the step the page is painted at does not move", () => {
+  it("reports the theme's own colours in both modes", () => {
     for (const mode of ["dark", "light"] as const) {
       const resolved = resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode }, false);
       const palette = approvalSurfacePalette(resolved);
       expect(palette?.surface).toBe(resolved.tokens.floating);
       expect(palette?.control).toBe(resolved.tokens.control);
       expect(palette?.border).toBe(resolved.tokens.border);
-      expect(palette?.control).not.toBe(resolved.painted.control);
     }
   });
 

@@ -7,7 +7,6 @@ import {
   ComposerContextMeterGate,
   ComposerContextMeterProvider,
 } from "../context/composerContextMeterScope";
-import { resetClock } from "../transcript/resetClock";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { EnvironmentPlanRows } from "./EnvironmentPlanRows";
 
@@ -108,7 +107,7 @@ describe("the plan rows in Environment", () => {
     expect(rowOf("Week")).toHaveTextContent("39% left");
     // Never more than two: the day between them is on the Usage page.
     expect(document.querySelectorAll(".environment-row")).toHaveLength(2);
-    const spoken = `5-hour limit, 62 percent left, resets at ${resetClock(resetsAt, Date.parse(NOW))}`;
+    const spoken = "5-hour limit, 62 percent left, resets in 2h 52m";
     expect(within(rowOf("5 hours")).getByText(spoken)).toHaveClass("sr-only");
     expect(within(rowOf("Week")).getByText("7-day limit, 39 percent left")).toHaveClass("sr-only");
   });

@@ -4,7 +4,7 @@ import {
   type ApprovedWorkingFolder,
   type ThreadWorkingFolderChoice,
 } from "@octant/contracts";
-import { FolderTree } from "../ui/icons";
+import { ListTree } from "../ui/icons";
 import { useId, useState } from "react";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -108,7 +108,7 @@ export function ApprovedWorkingFolderControl(props: {
       title="Working folder"
       trigger={
         <>
-          <FolderTree aria-hidden="true" size={16} />
+          <ListTree aria-hidden="true" size={16} />
           {/* Said in words too: the danger ink alone is colour, and the alert
               that explains it is inside the closed popup. */}
           <span>{valid ? chipLabel : `${chipLabel} · not usable`}</span>

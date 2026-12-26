@@ -16,7 +16,7 @@ import {
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { ChevronLeft, EnvironmentCard, Pin, PinOff, X } from "../ui/icons";
+import { ChevronLeft, Info, Pin, PinOff, X } from "../ui/icons";
 import {
   ENVIRONMENT_DISMISS_EVENT,
   escapeStaysInForm,
@@ -349,7 +349,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       ) : (
         <header className="floating-environment__controls">
           <h2 className="floating-environment__title">
-            <EnvironmentCard aria-hidden="true" size={16} />
+            <Info aria-hidden="true" size={16} />
             Environment
           </h2>
           {controls}

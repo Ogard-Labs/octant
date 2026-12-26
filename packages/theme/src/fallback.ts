@@ -6,7 +6,6 @@ import {
 } from "@octant/contracts/theme";
 import {
   applyPresetContrast,
-  glassGrounds,
   labelSurfaces,
   meetsContrast,
   paintedRoles,
@@ -37,8 +36,6 @@ export interface ResolvedTheme {
   readonly tokens: Readonly<Record<string, string>>;
   /** The same roles as the window paints them (`paintedRoles`). */
   readonly painted: Readonly<Record<string, string>>;
-  /** The page's and the sidebar's colour under window glass (`glassGrounds`). */
-  readonly glass: ReturnType<typeof glassGrounds>;
   readonly droppedOverrides: ReadonlyArray<DroppedOverride>;
 }
 
@@ -163,7 +160,6 @@ export function resolveEffectiveTokens(
     mode,
   );
   const surfaces = workspaceSurfaces(base, mode, {
-    presetId: selectedPresetId,
     increasedContrast: settings.increasedContrast,
     overrides: applied,
   });
@@ -188,8 +184,7 @@ export function resolveEffectiveTokens(
     ]);
   }
   const painted = paintedRoles(tokens, surfaces, mode, applied);
-  const glass = glassGrounds(tokens, mode, applied);
-  return { mode, surfaces, tokens, painted, glass, droppedOverrides };
+  return { mode, surfaces, tokens, painted, droppedOverrides };
 }
 
 // Mono keeps a tinted preset's own fill while active glyphs use neutral ink.
@@ -215,7 +210,6 @@ export function safeFallbackTheme(systemPrefersDark: boolean): ResolvedTheme {
     surfaces,
     tokens: base,
     painted: paintedRoles(base, surfaces, mode),
-    glass: glassGrounds(base, mode),
     droppedOverrides: [],
   };
 }

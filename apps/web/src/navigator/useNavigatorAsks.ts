@@ -1,13 +1,8 @@
 import type { NavigatorAssistantClient } from "@octant/client-runtime";
 import type { NavigatorOpenRequest } from "@octant/contracts";
 import { useCallback, useRef, useState } from "react";
-import {
-  THREAD_ACTIVITY_RECOVERY_MS,
-  useThreadActivityRevision,
-} from "../polling/ThreadActivityRevisions";
+import { THREAD_ACTIVITY_RECOVERY_MS } from "../polling/ThreadActivityRevisions";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-
-const IDLE_ASKS_POLL_MS = 5_000;
 
 /**
  * What the window shows for Navigator, without the host's number for the
@@ -29,11 +24,11 @@ export type NavigatorShown =
 export function useNavigatorAsks(
   client: Pick<NavigatorAssistantClient, "listProposals" | "takeOpens"> | undefined,
   show: (open: NavigatorShown) => void,
+  revision: number,
 ): number {
   const [asks, setAsks] = useState(0);
   const showNow = useRef(show);
   showNow.current = show;
-  const revision = useThreadActivityRevision("toolApprovals");
   const refresh = useCallback(
     async (signal: AbortSignal) => {
       if (client === undefined) return;
@@ -43,6 +38,7 @@ export function useNavigatorAsks(
       } catch {
         if (!signal.aborted) setAsks(0);
       }
+      if (signal.aborted) return;
       try {
         // Taken requests are gone from the host, so each is shown even when
         // this refresh was superseded while the answer was on its way.
@@ -53,10 +49,6 @@ export function useNavigatorAsks(
     },
     [client],
   );
-  useVisibleRefresh(
-    refresh,
-    revision,
-    revision === undefined ? IDLE_ASKS_POLL_MS : THREAD_ACTIVITY_RECOVERY_MS,
-  );
+  useVisibleRefresh(client && refresh, revision, THREAD_ACTIVITY_RECOVERY_MS);
   return client === undefined ? 0 : asks;
 }

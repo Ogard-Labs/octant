@@ -11,6 +11,7 @@ import type {
   Session,
   WebContents,
 } from "electron";
+import type { CanvasFrameTheme } from "@octant/contracts/canvas";
 import { CANVAS_PROTOTYPE_NETWORK_RELAY_PREFIX } from "@octant/contracts/canvas-network";
 import {
   CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
@@ -24,6 +25,7 @@ import { parseNetworkAddress } from "@octant/domain/safe-network-policy";
 import { canvasPrototypeRelayRequest } from "./canvasPrototypeNetwork";
 import {
   canvasPrototypeRoutesFromArguments,
+  prototypeTheme,
   type CanvasPrototypeRoute,
 } from "./canvasPrototypeProtocol";
 import { CANVAS_PROTOTYPE_PRELOAD_FILENAME } from "./runtimePaths";
@@ -203,6 +205,7 @@ export const CANVAS_PROTOTYPE_APP_RESULT_CHANNEL = "octant-canvas-prototype-app-
  * `canvasPrototypePreload.ts`.
  */
 export const CANVAS_PROTOTYPE_STEP_CHANNEL = "octant-canvas-prototype-step";
+export const CANVAS_PROTOTYPE_THEME_CHANNEL = "octant-canvas-prototype-theme";
 
 const SURFACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A prototype paints at most this often; each paint crosses two processes. */
@@ -265,6 +268,7 @@ export type CanvasPrototypeInput =
       readonly keyCode: string;
       readonly modifiers: ReadonlyArray<CanvasPrototypeModifier>;
     }
+  | { readonly type: "theme"; readonly theme: CanvasFrameTheme }
   | { readonly type: "focus" | "blur" }
   | { readonly type: "edit"; readonly command: CanvasPrototypeEditCommand }
   /**
@@ -273,8 +277,11 @@ export type CanvasPrototypeInput =
    */
   | { readonly type: "step"; readonly step: CanvasPrototypeStep; readonly id: number };
 
-/** The input played back on a page as a person's own: everything but a step. */
-export type CanvasPrototypePlayedInput = Exclude<CanvasPrototypeInput, { readonly type: "step" }>;
+/** The input played back on a page as a person's own, excluding bridge messages. */
+export type CanvasPrototypePlayedInput = Exclude<
+  CanvasPrototypeInput,
+  { readonly type: "step" | "theme" }
+>;
 
 /** The design page as the app fetched it from the host. */
 export interface CanvasPrototypeHostPage {
@@ -422,6 +429,7 @@ export interface CanvasPrototypeHostPagePort {
   readonly onBridge: (listener: (payload: unknown) => void) => void;
   /** Hands the page's preload the answer to one of the page's tool calls. */
   readonly answerAppCall: (answer: { readonly id: number; readonly payload: string }) => void;
+  readonly setTheme: (theme: CanvasFrameTheme) => void;
   /** Offers the page Present's step, through its preload and bridge. */
   readonly askStep: (question: { readonly id: number; readonly step: CanvasPrototypeStep }) => void;
   readonly onGone: (listener: () => void) => void;
@@ -582,6 +590,10 @@ function capBridgeMessages(forward: (payload: unknown) => void): (payload: unkno
  * method the host calls.
  */
 function admittedInput(input: CanvasPrototypeInput): CanvasPrototypeInput | undefined {
+  if (input.type === "theme") {
+    const theme = prototypeTheme(input.theme);
+    return theme === undefined ? undefined : { type: "theme", theme };
+  }
   if (input.type === "edit" && !EDIT_COMMANDS.has(input.command)) return undefined;
   if (
     input.type === "step" &&
@@ -945,7 +957,9 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
           // A step is a question for the page's bridge, never an event the
           // page receives as the person's own.
           if (input.type === "step") page?.askStep({ id: input.id, step: input.step });
-          else page?.input(input);
+          else if (input.type === "theme") {
+            if (!apps.has(command.surfaceId)) page?.setTheme(input.theme);
+          } else page?.input(input);
           return;
         }
         case "drawn":
@@ -1218,6 +1232,9 @@ export async function runCanvasPrototypeHost(): Promise<void> {
             answerAppCall: (answer) => {
               if (!contents.isDestroyed())
                 contents.send(CANVAS_PROTOTYPE_APP_RESULT_CHANNEL, answer);
+            },
+            setTheme: (theme) => {
+              if (!contents.isDestroyed()) contents.send(CANVAS_PROTOTYPE_THEME_CHANNEL, theme);
             },
             askStep: (question) => {
               if (!contents.isDestroyed()) contents.send(CANVAS_PROTOTYPE_STEP_CHANNEL, question);

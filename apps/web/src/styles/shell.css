@@ -72,7 +72,7 @@
   --octant-panel-fill: var(--octant-pane-fill);
 }
 
-/* Keep captions readable against the warmer dark ground. The stronger
+/* Keep captions readable against the dark ground. The stronger
    selected and glass inks below still take precedence. */
 html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"]) :where(.shell) {
   --oct-meta: color-mix(in srgb, var(--octant-text-muted) 72%, var(--octant-text-secondary));
@@ -103,17 +103,11 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
 }
 
 .shell.shell--material-translucent {
-  /* On glass the page is the theme's own workspace colour, not the step off it
-     that the opaque window paints, so whatever mixes the page's colour here
-     mixes the one the window is tinted with. A pane that stays solid over a
-     picture is that same colour. */
-  --octant-workspace: var(--octant-glass-workspace);
-  --octant-panel-opaque: var(--octant-glass-workspace);
   --octant-terminal-well: var(--octant-workspace);
   --octant-instrument-well: var(--octant-workspace);
   --octant-window-surface: var(
     --octant-sidebar-ground-subtle,
-    color-mix(in srgb, var(--octant-glass-sidebar) 88.3%, transparent)
+    color-mix(in srgb, var(--octant-sidebar) 88.3%, transparent)
   );
   --octant-stage-ground: var(
     --octant-workspace-ground-subtle,
@@ -140,7 +134,7 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
   --octant-window-surface: var(
     --octant-sidebar-ground-strong,
-    color-mix(in srgb, var(--octant-glass-sidebar) 81.1%, transparent)
+    color-mix(in srgb, var(--octant-sidebar) 81.1%, transparent)
   );
   --octant-stage-ground: var(
     --octant-workspace-ground-strong,
@@ -219,7 +213,6 @@ html[data-octant-host-vibrancy="active"]
 html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   :is(.shell, .shell[data-octant-sidebar-vibrancy]) {
   --octant-window-surface: var(--octant-ground-opaque);
-  --octant-workspace: inherit;
   --octant-terminal-well: inherit;
   --octant-instrument-well: inherit;
   --octant-panel-opaque: var(--octant-workspace-base);
@@ -246,7 +239,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     .shell.shell--material-translucent[data-octant-sidebar-vibrancy]
   ) {
     --octant-window-surface: var(--octant-ground-opaque);
-    --octant-workspace: inherit;
     --octant-terminal-well: inherit;
     --octant-instrument-well: inherit;
     --octant-panel-opaque: var(--octant-workspace-base);
@@ -624,7 +616,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* An open panel can coexist with the current destination. Only that
-   destination gets the selected face and solid glyph. */
+   destination gets the selected face and strong ink. */
 .sidebar-rail__button[aria-expanded="true"] .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-hover);
   color: var(--oct-fg);
@@ -1921,7 +1913,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 .sidebar-navigation__thread-state-word {
   display: inline-flex;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-icon-gap);
 }
 
 .sidebar-navigation__thread-state-time {
@@ -2212,7 +2204,11 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   }
 }
 
-.project-nav[data-activity-feed] .sidebar-navigation__thread-title {
+/* Only a thread with something to say takes the medium weight. With every title
+   in it, a list of finished work read as bold as the one that is waiting. */
+.project-nav[data-activity-feed]
+  .sidebar-navigation__thread:not([data-idle="true"])
+  .sidebar-navigation__thread-title {
   font-weight: var(--oct-weight-medium);
 }
 

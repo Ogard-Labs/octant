@@ -463,7 +463,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
                       ),
                     })}
                 detail={`${WHAT_A_WORKFLOW_IS} Workflow files live in .octant/workflows in the Project's folder.`}
-                icon={<Network size={20} />}
+                icon={<Network size={24} />}
                 title="No workflows yet"
               />
               {describe === undefined ? null : (
@@ -495,7 +495,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
                   </OctantButton>
                 }
                 detail={`${WHAT_A_WORKFLOW_IS} Turn Workflows on in Settings to write one.`}
-                icon={<Network size={20} />}
+                icon={<Network size={24} />}
                 title="No workflows yet"
               />
             </div>

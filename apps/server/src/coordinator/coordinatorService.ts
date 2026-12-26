@@ -5,6 +5,8 @@ import {
   decodeCodeThread,
   decodeCoordinatorStartInput,
   decodeCoordinatorWorkerEscalationInput,
+  decodeUtcTimestamp,
+  SIBLING_THREAD_EVENT_NAMES,
   type CodeCommand,
   type CodeCommandResult,
   type CodePlannerWorkProposal,
@@ -13,7 +15,6 @@ import {
   type CodeThreadId,
   type CoordinatorBounds,
   type CoordinatorDoneWhen,
-  type CoordinatorEscalationKind,
   type CoordinatorStartInput,
   type CoordinatorChoices,
   type CoordinatorWorkerChoice,
@@ -48,6 +49,7 @@ import {
   effectiveWorkerRoleSlot,
   evaluateCoordinatorDoneWhen,
   formatCoordinatorEvidenceFacts,
+  MAX_OPEN_WORKER_ESCALATIONS,
   nextCoordinatorDoneWhenCheck,
   nextWorkerFallback,
   readsAsCoordinator,
@@ -59,6 +61,7 @@ import {
   WORKER_ROLE_NAMES,
   WORKER_ROLE_ORDER,
   workerClockTime,
+  workerEscalationAsksFirst,
   workerModelHandles,
   workerRoleAbove,
   workerRolesConfigured,
@@ -87,12 +90,21 @@ import {
 import type { EventEnvelope } from "@octant/contracts";
 import { coordinatorSender } from "../messageSender/messageSender";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
+import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
+import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
+import { THREAD_MESSAGE_STEERED } from "../messageQueue/threadMessageSteeredRecord";
 import {
   LINKED_WORKER_GUIDANCE,
   type LinkedWorkerPort,
   type LinkedPlacement,
 } from "./linkedWorkers";
 import type { CoordinatorCounts } from "./coordinatorCountStore";
+import type {
+  CoordinatorEscalations,
+  CoordinatorEscalationSettled,
+  EscalationWords,
+  OpenCoordinatorEscalation,
+} from "./coordinatorEscalationJournal";
 import type { CoordinatorStagedStarts, QueuedCoordinatorStart } from "./coordinatorStagedJournal";
 import type { CoordinatorWakes, OpenCoordinatorWake } from "./coordinatorWakeJournal";
 import { describeWorkerOutcome, workerOutcome, type CoordinatorTurn } from "./workerOutcome";
@@ -266,6 +278,21 @@ export interface CoordinatorServicePorts {
   readonly wakes?: CoordinatorWakes;
   /** Durable queue of coordinator starts waiting on `after` prerequisites. */
   readonly stagedStarts?: CoordinatorStagedStarts;
+  /** The journal record of each worker request, so an unanswered one outlives a restart. */
+  readonly escalations?: CoordinatorEscalations;
+  /**
+   * The messages in a thread's queue: when each was written, and the turn it
+   * starts once one is chosen. A turn started from the queue has an id of its
+   * own, so this is what ties it to the words it carries.
+   */
+  readonly queuedMessages?: (threadId: string) => ReadonlyArray<QueuedThreadMessage>;
+  /** Whether a message that left the queue reached the thread rather than being removed. */
+  readonly queuedMessageReached?: (messageId: string) => boolean;
+  /**
+   * An answer waiting in a worker's queue was removed, held or let go, so what
+   * asks the person may have changed though no request was recorded.
+   */
+  readonly onAnswerMoved?: () => void;
   /**
    * Delivers a worker's escalation summary/options to its coordinator through
    * the ordinary outside-content-marked messaging path.
@@ -345,6 +372,93 @@ function isLocalWorker(thread: CodeThread | undefined, coordinator: CodeThread):
 /** A continued-on-fallback notice sits beside the worker's state notice, never in its place. */
 function continuedNoticeKey(workerId: string): string {
   return `${workerId} continued-on-fallback`;
+}
+
+/** Likewise, so a worker that stops right after it escalated does not hide that it did. */
+function escalatedNoticeKey(workerId: string): string {
+  return `${workerId} escalated`;
+}
+
+function noticeKey(notice: PendingNotice): string {
+  if (notice.state === "continued-on-fallback") return continuedNoticeKey(notice.workerThreadId);
+  if (notice.state === "escalated") return escalatedNoticeKey(notice.workerThreadId);
+  return notice.workerThreadId;
+}
+
+/** Whether a call asks again what this open request already asks. */
+function sameEscalation(
+  open: OpenCoordinatorEscalation,
+  kind: CoordinatorWorkerEscalationInput["kind"],
+  words: EscalationWords,
+): boolean {
+  return (
+    open.kind === kind &&
+    open.summary === words.summary &&
+    JSON.stringify(open.options ?? []) === JSON.stringify(words.options ?? [])
+  );
+}
+
+export interface QueuedThreadMessage {
+  readonly messageId: string;
+  readonly operationId?: string | undefined;
+  readonly writtenAt: string;
+  /** Who wrote it when it was not the person. */
+  readonly sender?: MessageSender | undefined;
+  /** The queue is on hold, so it sends nothing now. */
+  readonly held: boolean;
+}
+
+/** The few fields that say a message reached a Code thread, and from whom. */
+interface CodeMessagePeek {
+  readonly mode?: string;
+  readonly threadId?: string;
+  readonly operationId?: string;
+  readonly messageId?: string;
+  readonly sentBy?: string;
+  readonly sender?: { readonly kind?: string; readonly threadId?: string };
+  readonly event?: {
+    readonly kind?: string;
+    readonly delivery?: unknown;
+    readonly moveContinuation?: boolean;
+    readonly sender?: { readonly kind?: string; readonly threadId?: string };
+  };
+}
+
+/**
+ * The message a committed frame brought into a Code thread: a turn that began
+ * with it, or one steered into a running turn. Read before a whole frame is
+ * decoded, since most frames are a turn's progress. What the host delivered,
+ * and a moved turn it carried on, is nobody's message.
+ */
+function workerMessageOf(event: EventEnvelope):
+  | {
+      readonly workerThreadId: string;
+      readonly messageId: string;
+      readonly sender: { readonly kind?: string; readonly threadId?: string } | undefined;
+    }
+  | undefined {
+  const peek = event.payload as CodeMessagePeek | undefined;
+  if (peek?.threadId === undefined) return undefined;
+  if (event.eventName === THREAD_MESSAGE_STEERED) {
+    return peek.mode !== "code" || peek.messageId === undefined
+      ? undefined
+      : {
+          workerThreadId: peek.threadId,
+          messageId: peek.messageId,
+          sender: peek.sentBy === undefined ? peek.sender : { kind: "computer" },
+        };
+  }
+  const started = peek.event;
+  return started?.kind !== "conversation-turn-started" ||
+    started.delivery !== undefined ||
+    started.moveContinuation === true ||
+    peek.operationId === undefined
+    ? undefined
+    : {
+        workerThreadId: peek.threadId,
+        messageId: peek.operationId,
+        sender: started.sender,
+      };
 }
 
 /** Why a running worker's model stopped, as the host read it. */
@@ -428,7 +542,16 @@ export class CoordinatorService {
   /** Guards against overlapping async done-when checks for the same coordinator. */
   readonly #checkingDoneWhen = new Set<string>();
   readonly #inMemoryStaged = new Map<string, QueuedCoordinatorStart>();
-  readonly #stagedAlerts = new Map<string, Array<string>>();
+  /** Host-written lines each coordinator's next turn reads once. */
+  readonly #rosterAlerts = new Map<string, Array<string>>();
+  /** Workers whose request is being handed over, so no sweep judges it halfway. */
+  readonly #escalating = new Set<string>();
+  /** Requests a wake was already tried for in this host's life. */
+  readonly #escalationWakes = new Set<string>();
+  /** Requests whose coordinator read the worker's thread in the turn it was already in. */
+  readonly #escalationsRead = new Set<string>();
+  /** Turns the host started with words the person sent earlier, until they start. */
+  readonly #resentTurns = new Set<string>();
   readonly #dispatchingStaged = new Set<string>();
   readonly #autoReviewedWorkers = new Set<string>();
   readonly #pendingAutoReviewWorkers = new Set<string>();
@@ -481,10 +604,14 @@ export class CoordinatorService {
   }
 
   /**
-   * Records a worker's structured escalation back to its coordinator. The
-   * coordinator's roster notice carries only the closed-set reason (`kind`)
-   * so the roster never taints the coordinator; the summary and options travel
-   * through the ordinary outside-content-marked messaging channel.
+   * Records a worker's request and hands it to its coordinator. The request is
+   * journaled first, so it waits for an answer whatever becomes of the
+   * message or the wake: a request for the person shows in Needs you at once,
+   * and one for the coordinator passes on when the coordinator cannot be
+   * woken or ends its turn without answering. The coordinator's roster
+   * carries only the closed-set reason (`kind`) so it never taints the
+   * coordinator; the summary and options travel through the ordinary
+   * outside-content-marked messaging channel. It grants nothing.
    */
   async escalate(input: {
     readonly callerThreadId: string;
@@ -504,6 +631,7 @@ export class CoordinatorService {
     ) {
       return refusedAnswer("unauthorized", "Only a worker thread may escalate to its coordinator.");
     }
+    const workerId = String(worker.id);
     const coordinatorId = String(worker.coordinatorThreadId);
     const coordinator = this.#ports.readThread(coordinatorId);
     if (
@@ -519,48 +647,424 @@ export class CoordinatorService {
           : "This worker's coordinator is no longer active.",
       );
     }
-    const lines = [
-      `[Worker escalation · ${call.kind}]`,
-      call.summary,
-      ...(call.options === undefined || call.options.length === 0
-        ? []
-        : ["Options:", ...call.options.map((option, index) => `${String(index + 1)}. ${option}`)]),
-    ];
-    if (this.#ports.sendEscalationMessage !== undefined) {
-      const delivery = await this.#ports.sendEscalationMessage({
-        fromThreadId: String(worker.id),
+    const escalations = this.#ports.escalations;
+    const escalated = (asked: "person" | "coordinator", id: string): ToolAnswer => {
+      // An answer names the request by this number when several are open.
+      const request = this.#openEscalation(workerId, id)?.number;
+      return {
+        result: {
+          status: "escalated",
+          coordinatorReference: `${coordinatorId}@${String(coordinator.projectId)}`,
+          kind: call.kind,
+          ...(request === undefined ? {} : { request }),
+          asked,
+        },
+        isError: false,
+      };
+    };
+    const open = escalations?.openFor(workerId) ?? [];
+    const words = escalations?.recorded(call) ?? call;
+    // A repeated call is the same request; it is already waiting.
+    const repeated = open.find((escalation) => sameEscalation(escalation, call.kind, words));
+    if (repeated !== undefined) return escalated(repeated.asks, repeated.escalationId);
+    if (open.length >= MAX_OPEN_WORKER_ESCALATIONS) {
+      return refusedAnswer(
+        "limit-reached",
+        `${String(open.length)} of your requests are still waiting for an answer. Go on with what does not depend on them, or end your turn.`,
+      );
+    }
+    const at = new Date(this.#ports.now()).toISOString();
+    const escalationId = this.#ports.uuid();
+    const asks = workerEscalationAsksFirst(call.kind);
+    this.#escalating.add(workerId);
+    try {
+      escalations?.raise(workerId, {
+        escalationId,
+        coordinatorThreadId: coordinatorId,
+        projectId: String(coordinator.projectId),
+        kind: call.kind,
+        ...words,
+        asks,
+        raisedAt: decodeUtcTimestamp(at),
+      });
+      const lines = [
+        `[Worker escalation · ${call.kind}]`,
+        words.summary,
+        ...(words.options === undefined || words.options.length === 0
+          ? []
+          : [
+              "Options:",
+              ...words.options.map((option, index) => `${String(index + 1)}. ${option}`),
+            ]),
+      ];
+      const delivery = await this.#ports.sendEscalationMessage?.({
+        fromThreadId: workerId,
         toThreadId: coordinatorId,
         text: lines.join("\n"),
       });
+      // The wake turn reads the request from its mailbox, so a request the
+      // mailbox refused wakes nobody. It still waits for the person.
+      const woken =
+        delivery?.status === "refused"
+          ? false
+          : await this.#wakeForEscalation(coordinatorId, {
+              workerThreadId: workerId,
+              escalationId,
+              notice: {
+                workerThreadId: workerId,
+                state: "escalated",
+                at,
+                escalationKind: call.kind,
+              },
+            });
       if (delivery?.status === "refused") {
-        return refusedAnswer(
-          delivery.reason === "rate-limited" ? "rate-limited" : "policy",
-          delivery.message,
-        );
+        if (escalations === undefined) {
+          return refusedAnswer(
+            delivery.reason === "rate-limited" ? "rate-limited" : "policy",
+            delivery.message,
+          );
+        }
+        this.#escalationWakes.add(escalationId);
+      }
+      if (asks === "coordinator" && !woken) {
+        const passedOn = escalations?.passOn(workerId, {
+          escalationId,
+          reason: "coordinator-unavailable",
+        });
+        if (passedOn === true) return escalated("person", escalationId);
+      }
+      return escalated(asks, escalationId);
+    } finally {
+      this.#escalating.delete(workerId);
+    }
+  }
+
+  /**
+   * Wakes the coordinator for one request, and says whether it is reading it:
+   * a turn this started, or one that began after the request was recorded,
+   * since the request's own message can have woken it first.
+   */
+  async #wakeForEscalation(
+    coordinatorId: string,
+    request: {
+      readonly workerThreadId: string;
+      readonly escalationId: string;
+      readonly notice: PendingNotice;
+    },
+  ): Promise<boolean> {
+    const { workerThreadId, escalationId, notice } = request;
+    const pending = this.#notices.get(coordinatorId) ?? new Map<string, PendingNotice>();
+    pending.set(noticeKey(notice), notice);
+    this.#notices.set(coordinatorId, pending);
+    let woken = false;
+    await this.#maybeWake(
+      coordinatorId,
+      workerThreadId,
+      this.#hopFrom(workerThreadId),
+      { kind: "notice", notice },
+      () => {
+        this.#escalationWakes.add(escalationId);
+        woken = true;
+      },
+    ).catch((error: unknown) => {
+      woken = false;
+      this.#ports.onError?.("A wake turn failed to start.", error);
+    });
+    if (woken) return this.#coordinatorAtWork(coordinatorId);
+    const escalation = this.#openEscalation(workerThreadId, escalationId);
+    return (
+      escalation !== undefined &&
+      (this.#waking.has(coordinatorId) ||
+        (this.#hasSeen(escalation) && this.#coordinatorAtWork(coordinatorId)))
+    );
+  }
+
+  /**
+   * Whether a turn of this thread is under way or being started. What the
+   * thread reads as does not say: one whose turn a usage limit or a restart
+   * cut also waits for the person, and answers nothing until they return.
+   */
+  #coordinatorAtWork(threadId: string): boolean {
+    return (
+      this.#waking.has(threadId) ||
+      this.#ports.threadActivity(threadId).latestTurn?.running === true
+    );
+  }
+
+  /** Whether the coordinator can have written with the request in mind. */
+  #knowsOf(escalation: OpenCoordinatorEscalation): boolean {
+    return this.#hasSeen(escalation) || this.#escalationsRead.has(escalation.escalationId);
+  }
+
+  /** Whether the coordinator has had a turn since the request, whose roster named it. */
+  #hasSeen(escalation: OpenCoordinatorEscalation): boolean {
+    const sequence = this.#ports.threadActivity(escalation.coordinatorThreadId).latestTurn
+      ?.sequence;
+    return sequence !== undefined && sequence > escalation.sequence;
+  }
+
+  /**
+   * Whether an answer, the person's or the coordinator's, is on its way in the
+   * worker's queue, so nobody is asked again. One in a queue on hold, or
+   * behind a turn that stopped halfway, is not: the request asks again until
+   * the person sets the thread going.
+   */
+  answerWaits(workerThreadId: string, escalationId: string): boolean {
+    const answers = this.#openEscalation(workerThreadId, escalationId)?.answers;
+    return (
+      answers !== undefined &&
+      !this.workerParked(workerThreadId) &&
+      (this.#ports.queuedMessages?.(workerThreadId) ?? []).some(
+        (message) =>
+          !message.held && answers.some(({ messageId }) => messageId === message.messageId),
+      )
+    );
+  }
+
+  /** Whether a message to the worker would wait behind a turn that stopped halfway. */
+  workerParked(workerThreadId: string): boolean {
+    return this.#ports.threadActivity(workerThreadId).latestTurn?.parked === true;
+  }
+
+  /**
+   * Every open request that asks the person now, for Needs you, the Inbox and
+   * the menu bar. One that has an answer is left out while that answer is on
+   * its way, and one whose worker or coordinator is gone until the next
+   * sweep closes it.
+   */
+  escalationsForPerson(): ReadonlyArray<{
+    readonly worker: CodeThread;
+    readonly escalation: OpenCoordinatorEscalation;
+  }> {
+    return (this.#ports.escalations?.open() ?? []).flatMap((escalation) => {
+      if (
+        escalation.asks !== "person" ||
+        this.answerWaits(escalation.workerThreadId, escalation.escalationId)
+      )
+        return [];
+      const worker = this.#ports.readThread(escalation.workerThreadId);
+      return worker === undefined || this.#escalationClosedBy(escalation) !== undefined
+        ? []
+        : [{ worker, escalation }];
+    });
+  }
+
+  /** A turn about to start repeats an earlier message, so it answers no request. */
+  noteTurnResent(operationId: string): void {
+    this.#resentTurns.add(operationId);
+  }
+
+  #openEscalation(
+    workerThreadId: string,
+    escalationId: string,
+  ): OpenCoordinatorEscalation | undefined {
+    return this.#ports.escalations
+      ?.openFor(workerThreadId)
+      .find((escalation) => escalation.escalationId === escalationId);
+  }
+
+  #settleEscalation(
+    escalation: OpenCoordinatorEscalation,
+    outcome: CoordinatorEscalationSettled["outcome"],
+  ): void {
+    const { workerThreadId, coordinatorThreadId, escalationId, kind } = escalation;
+    try {
+      if (this.#ports.escalations?.settle(workerThreadId, { escalationId, outcome }) !== true)
+        return;
+    } catch (error) {
+      this.#ports.onError?.("A worker's answered request could not be closed.", error);
+      return;
+    }
+    this.#escalationWakes.delete(escalationId);
+    this.#escalationsRead.delete(escalationId);
+    if (this.#ports.escalations.openFor(workerThreadId).length === 0)
+      this.#notices.get(coordinatorThreadId)?.delete(escalatedNoticeKey(workerThreadId));
+    if (outcome !== "person-answered") return;
+    // The coordinator may still find the request in its mailbox, so its next
+    // turn is told that the person already answered.
+    const alerts = this.#rosterAlerts.get(coordinatorThreadId) ?? [];
+    alerts.push(
+      `- ${workerThreadId}@${escalation.projectId} escalated (${kind}) and the person answered it`,
+    );
+    this.#rosterAlerts.set(coordinatorThreadId, alerts);
+  }
+
+  /** Why an open request can no longer be answered, from its two threads as they are now. */
+  #escalationClosedBy(
+    escalation: OpenCoordinatorEscalation,
+  ): "worker-closed" | "coordinator-closed" | undefined {
+    const closed = (threadId: string): boolean => {
+      const thread = this.#ports.readThread(threadId);
+      if (thread === undefined || thread.lifecycle === "archived") return true;
+      // A worker put away before it asked, and at work again since, still asks.
+      const raisedAt = Date.parse(String(escalation.raisedAt));
+      return [thread.completedAt, thread.markedDoneAt].some(
+        (at) => at !== undefined && Date.parse(String(at)) >= raisedAt,
+      );
+    };
+    if (closed(escalation.workerThreadId)) return "worker-closed";
+    return closed(escalation.coordinatorThreadId) ? "coordinator-closed" : undefined;
+  }
+
+  /**
+   * Closes the requests whose thread is gone, passes on the ones the
+   * coordinator had its turn with, and wakes an idle coordinator that was
+   * busy when its worker asked. It reads only the journal and the threads, so
+   * a request a restart left halfway ends up in the right place.
+   */
+  async #reviewEscalations(): Promise<void> {
+    const escalations = this.#ports.escalations;
+    if (escalations === undefined) return;
+    for (const escalation of escalations.open()) {
+      const { workerThreadId, coordinatorThreadId, escalationId } = escalation;
+      if (this.#escalating.has(workerThreadId)) continue;
+      if (this.#ports.readThread(workerThreadId) === undefined) {
+        // Purged with its thread: writing about it would bring the record back.
+        escalations.forget(workerThreadId);
+        continue;
+      }
+      const closed = this.#escalationClosedBy(escalation);
+      if (closed !== undefined) {
+        this.#settleEscalation(escalation, closed);
+        continue;
+      }
+      // The host stopped between the answer reaching the worker and this record.
+      const reached = escalation.answers?.find(
+        ({ messageId }) => this.#ports.queuedMessageReached?.(messageId) === true,
+      );
+      if (reached !== undefined) {
+        this.#settleEscalation(escalation, `${reached.by}-answered`);
+        continue;
+      }
+      // Answered already: nobody needs asking while the worker is about to hear.
+      if (this.answerWaits(workerThreadId, escalationId)) continue;
+      const coordinator = this.#ports.readThread(coordinatorThreadId);
+      if (coordinator === undefined) continue;
+      const coordinates = this.#readsAsCoordinator(coordinator);
+      if (
+        escalation.asks === "coordinator" &&
+        !(coordinates && this.#coordinatorAtWork(coordinatorThreadId))
+      ) {
+        escalations.passOn(workerThreadId, {
+          escalationId,
+          reason:
+            coordinates && this.#hasSeen(escalation)
+              ? "coordinator-did-not-answer"
+              : "coordinator-unavailable",
+        });
+      }
+      if (
+        !coordinates ||
+        escalation.imported === true ||
+        !this.#idle(coordinator) ||
+        this.#escalationWakes.has(escalationId) ||
+        this.#hasSeen(escalation)
+      )
+        continue;
+      await this.#wakeForEscalation(coordinatorThreadId, {
+        workerThreadId,
+        escalationId,
+        notice: {
+          workerThreadId,
+          state: "escalated",
+          at: String(escalation.raisedAt),
+          escalationKind: escalation.kind,
+        },
+      });
+    }
+  }
+
+  /**
+   * A message in the worker's thread answers what it waits on: the person's
+   * own, or its coordinator's. One recorded as an answer when it was queued
+   * closes the requests it was recorded for; any other closes every request it
+   * could have been about, which is none its writer had not yet seen: one
+   * queued before the worker asked, or from a coordinator that did not know of
+   * the request when it wrote. A routine, another thread and Octant itself
+   * answer nothing.
+   */
+  #onWorkerMessage(message: {
+    readonly workerThreadId: string;
+    /** The turn or message id, which is the request's own when it answers one. */
+    readonly messageId: string;
+    readonly sender: { readonly kind?: string; readonly threadId?: string } | undefined;
+  }): void {
+    const { workerThreadId, messageId, sender } = message;
+    if (this.#resentTurns.delete(messageId)) return;
+    const open = this.#ports.escalations?.openFor(workerThreadId) ?? [];
+    if (open.length === 0) return;
+    const queued = this.#ports
+      .queuedMessages?.(workerThreadId)
+      .find((message) => message.messageId === messageId || message.operationId === messageId);
+    const answers = this.#ports.escalations?.answeredWith(
+      workerThreadId,
+      queued?.messageId ?? messageId,
+    );
+    const writtenSince = (escalation: OpenCoordinatorEscalation): boolean =>
+      queued === undefined ||
+      Date.parse(queued.writtenAt) >= Date.parse(String(escalation.raisedAt));
+    for (const escalation of open) {
+      if (sender === undefined) {
+        if (answers?.has(escalation.escalationId) ?? writtenSince(escalation))
+          this.#settleEscalation(escalation, "person-answered");
+      } else if (
+        sender.kind === "coordinator" &&
+        sender.threadId === escalation.coordinatorThreadId &&
+        // What it knew when it wrote a queued message is on record from then.
+        (answers?.has(escalation.escalationId) ??
+          (queued === undefined && this.#knowsOf(escalation)))
+      )
+        this.#settleEscalation(escalation, "coordinator-answered");
+    }
+  }
+
+  /**
+   * A worker's queue changed. A message its coordinator just put there answers
+   * every request the coordinator knew of, which only this moment can tell:
+   * by the time the worker gets it, the coordinator may have learned more.
+   */
+  #onWorkerQueueChanged(payload: unknown): void {
+    const { threadId, enqueued } = (payload ?? {}) as {
+      readonly threadId?: string;
+      readonly enqueued?: { readonly messageId?: string };
+    };
+    const workerThreadId = String(threadId);
+    const escalations = this.#ports.escalations;
+    if (escalations === undefined || escalations.openFor(workerThreadId).length === 0) return;
+    const messageId = enqueued?.messageId;
+    const sender =
+      messageId === undefined
+        ? undefined
+        : this.#ports
+            .queuedMessages?.(workerThreadId)
+            .find((message) => message.messageId === messageId)?.sender;
+    if (messageId !== undefined && sender?.kind === "coordinator") {
+      for (const escalation of escalations.openFor(workerThreadId)) {
+        const { escalationId, coordinatorThreadId } = escalation;
+        if (sender.threadId !== coordinatorThreadId || !this.#knowsOf(escalation)) continue;
+        try {
+          escalations.answerSent(workerThreadId, { escalationId, messageId, by: "coordinator" });
+        } catch (error) {
+          this.#ports.onError?.("A coordinator's answer could not be recorded.", error);
+        }
       }
     }
-    const at = new Date(this.#ports.now()).toISOString();
-    const pending = this.#notices.get(coordinatorId) ?? new Map<string, PendingNotice>();
-    const notice: PendingNotice = {
-      workerThreadId: String(worker.id),
-      state: "escalated",
-      at,
-      escalationKind: call.kind,
+    if (escalations.openFor(workerThreadId).some(({ answers }) => answers !== undefined))
+      this.#ports.onAnswerMoved?.();
+  }
+
+  /** A coordinator that reads its worker's transcript in the middle of a turn has seen the request. */
+  #onThreadObserved(payload: unknown): void {
+    const { threadId, targetThreadId, action } = (payload ?? {}) as {
+      readonly threadId?: string;
+      readonly targetThreadId?: string;
+      readonly action?: string;
     };
-    pending.set(String(worker.id), notice);
-    this.#notices.set(coordinatorId, pending);
-    const hop = this.#hopFrom(String(worker.id));
-    await this.#maybeWake(coordinatorId, String(worker.id), hop, { kind: "notice", notice }).catch(
-      (error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error),
-    );
-    return {
-      result: {
-        status: "escalated",
-        coordinatorReference: `${coordinatorId}@${String(coordinator.projectId)}`,
-        kind: call.kind,
-      },
-      isError: false,
-    };
+    if (action !== "read" || targetThreadId === undefined) return;
+    for (const escalation of this.#ports.escalations?.openFor(targetThreadId) ?? []) {
+      if (escalation.coordinatorThreadId === threadId)
+        this.#escalationsRead.add(escalation.escalationId);
+    }
   }
 
   /**
@@ -1588,7 +2092,14 @@ export class CoordinatorService {
     const rows = listedWorkers.map((worker) => {
       const { state, outcome } = this.#workerActivity(worker);
       const evidence = formatCoordinatorEvidenceFacts(evidenceById?.get(String(worker.id)));
-      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${describeWorkerOutcome(outcome)}${evidence} (updated ${worker.updatedAt})`;
+      const requests = (this.#ports.escalations?.openFor(String(worker.id)) ?? [])
+        .filter(({ escalationId }) => !this.answerWaits(String(worker.id), escalationId))
+        .map(
+          ({ kind, asks }) =>
+            `; ${kind} request unanswered (${asks === "person" ? "the person is asked too" : "answer it with send"})`,
+        )
+        .join("");
+      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${describeWorkerOutcome(outcome)}${requests}${evidence} (updated ${worker.updatedAt})`;
     });
     const otherProjectRows = isProjectConv
       ? this.#formatOtherProjectWork(coordinator, otherProjectThreads, evidenceById)
@@ -1623,8 +2134,8 @@ export class CoordinatorService {
                   .join(", ")}${item.baseFromDependency === true ? " (baseFromDependency)" : ""}`,
             ),
           ];
-    const stagedAlerts = this.#stagedAlerts.get(threadId) ?? [];
-    this.#stagedAlerts.delete(threadId);
+    const rosterAlerts = this.#rosterAlerts.get(threadId) ?? [];
+    this.#rosterAlerts.delete(threadId);
     const unmetDoneWhen =
       coordinator.coordinator === true && coordinator.coordinatorDoneWhen !== undefined
         ? this.#doneWhenUnmet.get(threadId)
@@ -1651,9 +2162,9 @@ export class CoordinatorService {
       ...linked,
       ...stagedRows,
       ...otherProjectRows,
-      ...(changes.length === 0 && stagedAlerts.length === 0
+      ...(changes.length === 0 && rosterAlerts.length === 0
         ? []
-        : ["Changes since your last turn:", ...changes, ...stagedAlerts]),
+        : ["Changes since your last turn:", ...changes, ...rosterAlerts]),
       ...(unmetDoneWhen === undefined || unmetDoneWhen.length === 0
         ? []
         : [
@@ -1711,6 +2222,22 @@ export class CoordinatorService {
         this.#onThreadUpdated(event.payload);
         continue;
       }
+      if (
+        event.eventName === CODE_OPERATION_EVENT_RECORDED ||
+        event.eventName === THREAD_MESSAGE_STEERED
+      ) {
+        const message = workerMessageOf(event);
+        if (message !== undefined) this.#onWorkerMessage(message);
+        continue;
+      }
+      if (event.eventName === SIBLING_THREAD_EVENT_NAMES.observed) {
+        this.#onThreadObserved(event.payload);
+        continue;
+      }
+      if (event.eventName === THREAD_MESSAGE_QUEUE_CHANGED) {
+        this.#onWorkerQueueChanged(event.payload);
+        continue;
+      }
       if (event.eventName !== AGENT_MESSAGE_EVENT_NAMES.sent) continue;
       let sent: ReturnType<typeof decodeAgentMessageSent>;
       try {
@@ -1721,6 +2248,11 @@ export class CoordinatorService {
       }
       if (sent.senderRunId !== undefined || sent.recipientRunId !== undefined) continue;
       const sender = String(sent.senderThreadId);
+      this.#onWorkerMessage({
+        workerThreadId: String(sent.recipientThreadId),
+        messageId: String(sent.messageId),
+        sender: { kind: "coordinator", threadId: sender },
+      });
       void this.#maybeWake(String(sent.recipientThreadId), sender, this.#hopFrom(sender), {
         kind: "message",
       }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
@@ -1736,6 +2268,12 @@ export class CoordinatorService {
       return;
     }
     const threadId = String(thread.id);
+    for (const escalation of this.#ports.escalations?.open() ?? []) {
+      if (escalation.workerThreadId !== threadId && escalation.coordinatorThreadId !== threadId)
+        continue;
+      const closed = this.#escalationClosedBy(escalation);
+      if (closed !== undefined) this.#settleEscalation(escalation, closed);
+    }
     const nextKey =
       thread.coordinator === true &&
       thread.lifecycle === "active" &&
@@ -1863,6 +2401,7 @@ export class CoordinatorService {
         }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
       }
     }
+    await this.#reviewEscalations();
     await this.#processPendingAutoReviews();
     await this.#processStagedStarts();
     await this.#wakeForPlaybookChanges();
@@ -2663,11 +3202,7 @@ export class CoordinatorService {
     }
     if (wake.notice !== undefined) {
       const pending = this.#notices.get(wake.threadId) ?? new Map<string, PendingNotice>();
-      const worker = wake.notice.workerThreadId;
-      pending.set(
-        wake.notice.state === "continued-on-fallback" ? continuedNoticeKey(worker) : worker,
-        wake.notice,
-      );
+      pending.set(noticeKey(wake.notice), wake.notice);
       this.#notices.set(wake.threadId, pending);
     }
     let unmetForTurn = wake.unmet;
@@ -3041,9 +3576,9 @@ export class CoordinatorService {
         this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
           reason: decision.message,
         });
-        const alerts = this.#stagedAlerts.get(item.coordinatorThreadId) ?? [];
+        const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
         alerts.push(`- staged start ${item.stagedStartId} blocked: ${decision.message}`);
-        this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
+        this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
         await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
           kind: "notice",
           playbook: true,
@@ -3071,7 +3606,7 @@ export class CoordinatorService {
           },
           item.stagedStartId,
         );
-        const alerts = this.#stagedAlerts.get(item.coordinatorThreadId) ?? [];
+        const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
         if (answer.isError) {
           const reason =
             typeof answer.result === "object" &&
@@ -3084,7 +3619,7 @@ export class CoordinatorService {
             reason,
           });
           alerts.push(`- staged start ${item.stagedStartId} refused on dispatch: ${reason}`);
-          this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
+          this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
           await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
             kind: "notice",
             playbook: true,
@@ -3126,7 +3661,7 @@ export class CoordinatorService {
                 ? `- staged start ${item.stagedStartId} created a worker whose first turn did not start: ${reason}`
                 : `- staged start ${item.stagedStartId} created ${reference}, but its first turn did not start: ${reason}`,
             );
-            this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
+            this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
             await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
               kind: "notice",
               playbook: true,
@@ -3139,7 +3674,7 @@ export class CoordinatorService {
             });
             if (reference !== undefined) {
               alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
-              this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
+              this.#rosterAlerts.set(item.coordinatorThreadId, alerts);
             }
           }
         }

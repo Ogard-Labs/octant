@@ -1250,6 +1250,47 @@ describe("running prototype in the desktop app", () => {
     return run;
   }
 
+  it("keeps the same desktop page and sends the latest colors after its first heartbeat", async () => {
+    const root = document.documentElement;
+    const previous = root.dataset.octantThemeMode;
+    root.dataset.octantThemeMode = "dark";
+    try {
+      installDesktopBridge({ prepareCanvasPrototypeSurface: async () => ({ status: "ready" }) });
+      const run = runRuntime({ contained: true, drawnIn: "desktop-surface", runsOnOpen: true });
+      render(
+        <CanvasDocument
+          definition={{ ...canvasFixture, blocks: [{ ...prototype(), theme: "workspace" }] }}
+          designRunRuntime={run.runtime}
+        />,
+      );
+      const view = await screen.findByTitle("Checkout, running prototype");
+      await act(async () => {
+        root.dataset.octantThemeMode = "light";
+      });
+      act(() => surfaceBridge({ type: "heartbeat" }, "unrelated"));
+      expect(prototypeHost.inputs).toEqual([]);
+      act(() => surfaceBridge({ type: "heartbeat" }));
+      expect(prototypeHost.inputs).toMatchObject([{ type: "theme", theme: { scheme: "light" } }]);
+      await act(async () => {
+        root.dataset.octantThemeMode = "dark";
+      });
+      act(() => surfaceBridge({ type: "heartbeat" }));
+      expect(prototypeHost.inputs).toHaveLength(2);
+      expect(prototypeHost.inputs[1]).toMatchObject({ type: "theme", theme: { scheme: "dark" } });
+      expect(screen.getByTitle("Checkout, running prototype")).toBe(view);
+      expect(run.start).toHaveBeenCalledOnce();
+      expect(prototypeHost.opened).toHaveLength(1);
+      expect(prototypeHost.closed).toEqual([]);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      });
+      expect(prototypeHost.closed).toEqual([prototypeHost.opened[0]?.surfaceId]);
+    } finally {
+      if (previous === undefined) delete root.dataset.octantThemeMode;
+      else root.dataset.octantThemeMode = previous;
+    }
+  });
+
   it("opens the host's ticketed page in the prototype host and draws it on a canvas, never in a frame", async () => {
     runDesktop();
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
@@ -2232,6 +2273,7 @@ describe("design bridge messages", () => {
         undefined,
         expect.objectContaining({ scheme: "dark" }),
       );
+      fireEvent.load(frame);
       expect(frame.style.height).toBe("520px");
       // Chromeless: no inner heading or redundant containment paragraph; Stop stays outside frame.
       expect(screen.queryByRole("heading", { name: "Design System Audit" })).toBeNull();

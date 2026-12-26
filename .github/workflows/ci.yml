@@ -681,9 +681,10 @@ jobs:
           CONNECT_DOMAIN: connect.localhost
           FIRST_EMAIL: someone@example.com
           SERVER_CODES: "1"
+          PANEL_ADDRESS: https://panel.localhost
         run: |
           printf 'services:\n  proxy:\n    ports: !override ["127.0.0.1::443"]\n' > "$RUNNER_TEMP/ports.yaml"
-          compose="docker compose -f apps/connect/compose.yaml -f $RUNNER_TEMP/ports.yaml"
+          compose="docker compose -f apps/connect/compose.yaml -f apps/connect/compose.panel.yaml -f $RUNNER_TEMP/ports.yaml"
           $compose up -d --build
           port="$($compose port proxy 443 | sed 's/.*://')"
           ask() { curl --fail --silent --show-error --insecure --retry 20 --retry-delay 2 --retry-all-errors --connect-to "::127.0.0.1:$port" "$@"; }
@@ -694,6 +695,13 @@ jobs:
           $compose exec -T connect octant-connect code someone@example.com
           # The share service beside Connect takes no link from a stranger.
           test "$(curl --silent --insecure --connect-to "::127.0.0.1:$port" -o /dev/null -w '%{http_code}' -X POST https://share.connect.localhost/api/v1/shares -d '{}')" = 403
+          # The panel answers under its own name on this machine, and never through the proxy.
+          curl --fail --silent -H 'Host: panel.localhost' http://127.0.0.1:4120/ | grep -q '<title>Octant Connect panel</title>'
+          test "$(curl --silent -o /dev/null -w '%{http_code}' -H 'Host: panel.localhost' http://127.0.0.1:4120/panel/state)" = 401
+          test "$(curl --silent --insecure --connect-to "::127.0.0.1:$port" -o /dev/null -w '%{http_code}' https://connect.localhost/panel/state)" = 404
+          $compose exec -T connect octant-connect panel-code
+      - name: Hold one address to its share of connections
+        run: sudo apps/connect/firewall/test.sh
       - if: failure()
         run: docker compose -f apps/connect/compose.yaml logs --no-color
         env:

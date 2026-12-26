@@ -568,7 +568,7 @@ export function ThemeAppearanceEditor(props: {
               />
               {runsOnMac() ? (
                 <SettingRow
-                  description="Off draws the system's fuller, grainier strokes."
+                  description="Thinner letters on a high-resolution display; a standard one always keeps the system's fuller letters."
                   focused={focusedSetting === "appearance.typography.smoothing"}
                   label="Smooth text"
                   scope="app"
@@ -634,17 +634,17 @@ function runsOnMac(): boolean {
 
 const DEFAULT_CUSTOM_SEEDS: Readonly<Record<"light" | "dark", ThemeCustomSeeds>> = {
   light: {
-    ground: decodeThemeHexColor("#f8f8f7"),
-    ink: decodeThemeHexColor("#0d0d0f"),
-    accent: decodeThemeHexColor("#0169cc"),
+    ground: decodeThemeHexColor("#f8f9fb"),
+    ink: decodeThemeHexColor("#16181d"),
+    accent: decodeThemeHexColor("#4656e0"),
     contrast: "standard",
   },
   dark: {
-    ground: decodeThemeHexColor("#121214"),
-    ink: decodeThemeHexColor("#f5f5f7"),
+    ground: decodeThemeHexColor("#111216"),
+    ink: decodeThemeHexColor("#f3f4f6"),
     // Custom uses the accent seed for both `accent` and `accent-text`, so the
-    // default dark Cobalt seed uses the >= 4.5:1 readable dark accent-text blue.
-    accent: decodeThemeHexColor("#58a6ff"),
+    // dark seed is the lighter indigo, which reads as text at 4.5:1.
+    accent: decodeThemeHexColor("#7d8aff"),
     contrast: "standard",
   },
 };

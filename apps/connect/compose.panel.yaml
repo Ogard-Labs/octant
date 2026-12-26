@@ -1,0 +1,13 @@
+# Turns the panel on. Use it beside compose.yaml:
+#
+#   docker compose -f apps/connect/compose.yaml -f apps/connect/compose.panel.yaml up -d
+#
+# It is published on this server alone. Bring it to your own devices with
+# something private, such as Tailscale; see "The panel" in README.md.
+services:
+  connect:
+    environment:
+      OCTANT_CONNECT_PANEL_ADDRESS: ${PANEL_ADDRESS:?Set the address you open the panel at}
+      OCTANT_CONNECT_PANEL_PORT: "4120"
+    ports:
+      - "127.0.0.1:${PANEL_PORT:-4120}:4120"

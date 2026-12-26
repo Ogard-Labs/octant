@@ -29,6 +29,7 @@ import { studioExportFrames } from "../canvas/studio/studioExportFrames";
 import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
 import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel } from "../canvas/CanvasExportPanel";
+import type { CanvasPrototypeOpenRequest } from "../shell/hostBridge";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import ChoosePhone from "../continuity/ChoosePhone";
 import {
@@ -468,13 +469,11 @@ async function teaserStill(
   width: number,
   height: number,
   scale: number,
+  theme: CanvasFrameTheme,
 ): Promise<Uint8Array | undefined> {
   const design = teaser.blocks[0];
   if (design?.kind !== "design") return undefined;
-  const page = new DOMParser().parseFromString(
-    designDocument(design, teaserTheme === undefined ? {} : { theme: teaserTheme }),
-    "text/html",
-  );
+  const page = new DOMParser().parseFromString(designDocument(design, { theme }), "text/html");
   for (const script of page.querySelectorAll("script")) script.remove();
   const markup = new XMLSerializer().serializeToString(page.documentElement);
   const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"><foreignObject width="100%" height="100%">${markup}</foreignObject></svg>`;
@@ -496,15 +495,17 @@ async function teaserStill(
 }
 
 /**
- * The desktop app's prototype host, as much as the recording scene needs: it
- * opens the page, paints one still of it, and answers for it with a heartbeat
- * every second, so the prototype stays running while its picture is taken.
+ * The recording scene has one desktop surface. Its first heartbeat asks
+ * the renderer for the current theme, which can differ from the launch
+ * theme while the workspace mounts. Paint the still from that live input.
  */
 function installRecordingSceneHost(): void {
   const host = window as { octantHost?: unknown };
   if (host.octantHost !== undefined) return;
   const listeners = new Set<(event: unknown) => void>();
   const nothing = (): void => undefined;
+  let surface: (CanvasPrototypeOpenRequest & { readonly heartbeat: number }) | undefined;
+  let latestFrame = 0;
   host.octantHost = {
     setProviderCredential: nothing,
     providerCredentialStatus: nothing,
@@ -516,50 +517,52 @@ function installRecordingSceneHost(): void {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    openCanvasPrototype: async ({
-      surfaceId,
-      width,
-      height,
-      scaleFactor,
-    }: {
-      readonly surfaceId: string;
-      readonly width: number;
-      readonly height: number;
-      readonly scaleFactor: number;
-    }) => {
-      void teaserStill(width, height, scaleFactor).then((pixels) => {
-        if (pixels !== undefined) {
-          const frame = {
-            kind: "frame",
-            surfaceId,
-            frameWidth: width * scaleFactor,
-            frameHeight: height * scaleFactor,
-            x: 0,
-            y: 0,
-            width: width * scaleFactor,
-            height: height * scaleFactor,
-            pixels,
-          };
-          for (const listener of listeners) listener(frame);
-        }
-      });
+    openCanvasPrototype: async (request: CanvasPrototypeOpenRequest) => {
+      window.clearInterval(surface?.heartbeat);
       const beat = () => {
         for (const listener of listeners) {
           listener({
             kind: "bridge",
-            surfaceId,
+            surfaceId: request.surfaceId,
             payload: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "heartbeat" },
           });
         }
       };
-      window.setInterval(beat, 1_000);
+      surface = { ...request, heartbeat: window.setInterval(beat, 1_000) };
       queueMicrotask(beat);
       return { status: "open" };
     },
-    sendCanvasPrototypeInput: async () => undefined,
+    sendCanvasPrototypeInput: async (
+      surfaceId: string,
+      input: { readonly type: string; readonly theme?: CanvasFrameTheme },
+    ) => {
+      if (surface?.surfaceId !== surfaceId || input.type !== "theme" || input.theme === undefined)
+        return;
+      const { width, height, scaleFactor } = surface;
+      const frameNumber = ++latestFrame;
+      const pixels = await teaserStill(width, height, scaleFactor, input.theme);
+      if (pixels === undefined || surface?.surfaceId !== surfaceId || frameNumber !== latestFrame)
+        return;
+      const frame = {
+        kind: "frame",
+        surfaceId,
+        frameWidth: width * scaleFactor,
+        frameHeight: height * scaleFactor,
+        x: 0,
+        y: 0,
+        width: width * scaleFactor,
+        height: height * scaleFactor,
+        pixels,
+      };
+      for (const listener of listeners) listener(frame);
+    },
     resizeCanvasPrototype: async () => undefined,
     acknowledgeCanvasPrototypeFrame: async () => undefined,
-    closeCanvasPrototype: async () => undefined,
+    closeCanvasPrototype: async (surfaceId: string) => {
+      if (surface?.surfaceId !== surfaceId) return;
+      window.clearInterval(surface.heartbeat);
+      surface = undefined;
+    },
   };
 }
 
@@ -625,14 +628,8 @@ const teaser = decodeCanvasDefinition({
   ],
 });
 
-/** The workspace theme the teaser was started in, so its still is drawn in it. */
-let teaserTheme: CanvasFrameTheme | undefined;
-
 const desktopRun: DesignRunRuntime = {
-  start: async (_blockId, _frameId, frameTheme) => {
-    teaserTheme = frameTheme;
-    return { kind: "ready", url: "about:blank" };
-  },
+  start: async () => ({ kind: "ready", url: "about:blank" }),
   contained: true,
   drawnIn: "desktop-surface",
   runsOnOpen: true,

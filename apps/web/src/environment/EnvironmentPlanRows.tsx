@@ -1,20 +1,15 @@
 import type { ProviderInstanceId } from "@octant/contracts";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
-import type { ComposerLimitWindow } from "../context/composerLimitWindows";
-import { resetClock } from "../transcript/resetClock";
 import { Calendar, Clock } from "../ui/icons";
 import { usePlanUsageReading } from "../usage/PlanUsageContext";
-import { railUsageReadings, readingAgePhrase, windowHours } from "../usage/railUsageReading";
+import {
+  limitWindowRowName,
+  railUsageReadings,
+  readingAgePhrase,
+  resetPhrase,
+  windowHours,
+} from "../usage/railUsageReading";
 import { EnvironmentRow } from "./EnvironmentGroup";
-
-/** The one or two words a window's row leads with: "5 hours", "Week". */
-function windowRowName(window: ComposerLimitWindow): string {
-  const hours = windowHours(window.window);
-  if (hours === 1) return "1 hour";
-  if (hours > 1 && hours < 24) return `${String(hours)} hours`;
-  if (hours === 24) return "Day";
-  return window.short;
-}
 
 /**
  * What is left of the plan the thread's own account runs on: its shortest and
@@ -39,8 +34,7 @@ export function EnvironmentPlanRows(props: {
   return [reading.inner, reading.outer].map((window) => {
     if (window === undefined) return null;
     const spent = window.level === "spent" || window.percent === 0;
-    const resetsAt = reading.resetsAt.get(window.window);
-    const resets = resetsAt === undefined ? undefined : `resets at ${resetClock(resetsAt, now)}`;
+    const resets = resetPhrase(reading.resetsAt.get(window.window), now)?.toLowerCase();
     const said = (standing: string) =>
       [window.name, standing, resets, age?.toLowerCase()]
         .filter((part) => part !== undefined)
@@ -62,7 +56,7 @@ export function EnvironmentPlanRows(props: {
         }
         icon={windowHours(window.window) < 24 ? Clock : Calendar}
         key={window.window}
-        label={windowRowName(window)}
+        label={limitWindowRowName(window.window)}
         title={said(spent ? "limit reached" : `${String(window.percent)}% left`)}
         {...(openUsage === undefined ? {} : { onClick: openUsage })}
       />

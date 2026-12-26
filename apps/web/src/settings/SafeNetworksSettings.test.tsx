@@ -1,14 +1,16 @@
+import { AggregateId, UtcTimestamp } from "@octant/contracts/events";
 import type {
   SafeNetworkPlace,
   SafeNetworksCommand,
   SafeNetworksCommandResult,
   SafeNetworksView,
 } from "@octant/contracts/safe-networks";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
-import { SafeNetworksSettings } from "./SafeNetworksSettings";
+import { SafeNetworksSettings, type SafeNetworksSettingsProps } from "./SafeNetworksSettings";
 
 const PROJECT_ID = "7f1c2d3e-0000-4000-8000-000000000001";
 const OTHER_PROJECT_ID = "7f1c2d3e-0000-4000-8000-000000000002";
@@ -58,7 +60,194 @@ async function chooseProject(user: ReturnType<typeof userEvent.setup>, name: str
   );
 }
 
+function renderWithMasking(client: SafeNetworksSettingsProps["client"], projectNames = PROJECTS) {
+  const pane = (enabled: boolean) => (
+    <SettingsDisplayMaskContext value={{ enabled }}>
+      <SafeNetworksSettings client={client} projectNames={projectNames} />
+    </SettingsDisplayMaskContext>
+  );
+  const { rerender } = render(pane(false));
+  return { user: userEvent.setup(), mask: (enabled: boolean) => rerender(pane(enabled)) };
+}
+
+function expectHidden(...details: ReadonlyArray<string>) {
+  // Include open picker portals, accessible labels and live values of hidden inputs.
+  const values = Array.from(document.querySelectorAll("input"), (input) => input.value);
+  const dom = [document.body.innerHTML, ...values].join(" ");
+  for (const detail of details) expect(dom).not.toContain(detail);
+}
+
 describe("SafeNetworksSettings", () => {
+  it("hides both lists, open picker, refusals and drafts without acting on hidden places", async () => {
+    const projectNames = new Map([
+      [PROJECT_ID, "build.private"],
+      [OTHER_PROJECT_ID, "staging.private"],
+    ]);
+    const own = [{ kind: "domain", domain: "tools.internal", port: 53421 }] as const;
+    const initial = view({
+      account: [
+        { kind: "host", host: "printserver" },
+        { kind: "range", range: "2001:db8:1::/48" },
+        { kind: "range", range: "192.0.2.0/24" },
+      ],
+      refused: [
+        {
+          host: "198.51.100.44",
+          port: 52427,
+          runtime: "codex",
+          requests: 3,
+          lastRefusedAt: UtcTimestamp.make(new Date().toISOString()),
+        },
+      ],
+    });
+    const project = { projectId: AggregateId.make(PROJECT_ID), override: own };
+    const client = {
+      read: vi.fn(async (id?: string) => (id ? { ...initial, project } : initial)),
+      command: vi
+        .fn()
+        .mockResolvedValue({ kind: "safe-networks-updated", view: { ...initial, project } }),
+    };
+    const { user, mask } = renderWithMasking(client, projectNames);
+    await chooseProject(user, "build.private");
+    const list = within(await screen.findByRole("group", { name: "build.private places" }));
+    const host = list.getByLabelText("Host");
+    const port = list.getByLabelText("Port (optional)");
+    await user.type(host, "unsavednode{Enter}");
+    await user.type(host, "  unfinishednode ");
+    await user.type(port, "52349");
+    await user.click(screen.getByRole("combobox", { name: "Project" }));
+    expect(await screen.findByRole("option", { name: "staging.private" })).toBeVisible();
+
+    mask(true);
+    expectHidden(
+      ...projectNames.keys(),
+      ...projectNames.values(),
+      "printserver",
+      "2001:db8:1::",
+      "192.0.2.0",
+      "tools.internal",
+      "53421",
+      "198.51.100.44",
+      "52427",
+      "unsavednode",
+      "unfinishednode",
+      "52349",
+      "api.example.com",
+    );
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByText("3 places trusted.")).toBeVisible();
+    expect(list.getByText("2 places trusted. Not saved yet.")).toBeVisible();
+    expect(screen.getByText(/Codex · 3 requests/)).toBeVisible();
+    for (const field of [host, port]) {
+      expect(field).toHaveAttribute("readonly");
+      expect(field).toHaveValue("••••");
+      await user.type(field, "extra{Enter}");
+    }
+    for (const button of screen.getAllByRole("button", {
+      name: /^(Trust|Remove|Save|Add place|Follow every-Project list)\b/,
+    })) {
+      expect(button).toBeDisabled();
+    }
+    const limit = screen.getByRole("switch", { name: "Limit runtime network" });
+    expect(limit).toHaveAttribute("aria-disabled", "true");
+    await user.click(limit);
+    await user.click(screen.getByRole("button", { name: "Trust hidden place" }));
+    await user.click(list.getByRole("button", { name: "Save Project list" }));
+    expect(client.command).not.toHaveBeenCalled();
+
+    mask(false);
+    expect(host).toHaveValue("  unfinishednode ");
+    expect(port).toHaveValue("52349");
+    expect(screen.getByRole("button", { name: "Trust 198.51.100.44:52427" })).toBeEnabled();
+    expect(
+      list.getByRole("button", { name: "Remove Host unsavednode from build.private" }),
+    ).toBeEnabled();
+    await user.click(list.getByRole("button", { name: "Add place" }));
+    await user.click(list.getByRole("button", { name: "Save Project list" }));
+    expect(client.command).toHaveBeenCalledWith(
+      {
+        kind: "set-places",
+        scope: { kind: "project", projectId: PROJECT_ID },
+        places: [
+          ...own,
+          { kind: "host", host: "unsavednode" },
+          { kind: "host", host: "unfinishednode", port: 52349 },
+        ],
+      },
+      PROJECT_ID,
+    );
+    expect(client.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("masks late reads even inside the closed fold, then restores the original places", async () => {
+    const read = Promise.withResolvers<SafeNetworksView>();
+    const client = { read: vi.fn(() => read.promise), command: vi.fn() };
+    const { user, mask } = renderWithMasking(client);
+    mask(true);
+    await act(async () => read.resolve(view({ limitsOn: false })));
+    expect(screen.getByText("2 places saved, not used while limits are off")).toBeVisible();
+    expectHidden("registry.example.com", "port 443");
+    await user.click(screen.getByText("Safe networks", { selector: ".setfold__title" }));
+    expect(screen.getByText("2 places trusted.")).toBeVisible();
+    expectHidden("registry.example.com", "port 443");
+    mask(false);
+    expect(screen.getByText("registry.example.com")).toBeVisible();
+    expect(client.read).toHaveBeenCalledOnce();
+    expect(client.command).not.toHaveBeenCalled();
+  });
+
+  it("closes the private network menu and restores its draft selection", async () => {
+    const client = { read: async () => view(), command: vi.fn() };
+    const { user, mask } = renderWithMasking(client);
+    await chooseSelectFieldOption(
+      user,
+      await screen.findByRole("combobox", { name: "Kind of place for Every Project" }),
+      "Private network",
+    );
+    const picker = () =>
+      screen.getByRole("combobox", { name: "Private network for Every Project" });
+    await chooseSelectFieldOption(user, picker(), "Overlay network");
+    await user.click(picker());
+    expect(await screen.findByRole("option", { name: "Local network" })).toBeVisible();
+    mask(true);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expectHidden("This Mac", "Overlay network", "overlay-network", "Local network");
+    expect(screen.getByRole("button", { name: "Add place" })).toBeDisabled();
+    mask(false);
+    expect(picker()).toHaveTextContent("Overlay network");
+    expect(client.command).not.toHaveBeenCalled();
+  });
+
+  it("withholds existing and late host errors while keeping refusal status and original details", async () => {
+    const answer = Promise.withResolvers<SafeNetworksCommandResult>();
+    const refusal = { kind: "safe-networks-refused", reason: "invalid-place" } as const;
+    const client = {
+      read: async () => view(),
+      command: vi
+        .fn()
+        .mockResolvedValueOnce({ ...refusal, message: "Cannot apply to localgateway" })
+        .mockReturnValueOnce(answer.promise),
+    };
+    const { user, mask } = renderWithMasking(client);
+    await user.click(await screen.findByRole("switch", { name: "Limit runtime network" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot apply to localgateway");
+    await user.type(screen.getByLabelText("Host"), "workstation{Enter}");
+    await user.click(screen.getByRole("button", { name: "Save every-Project list" }));
+    mask(true);
+    expectHidden("localgateway", "workstation");
+    await act(async () =>
+      answer.resolve({ ...refusal, message: "Rejected by othergateway", placeIndex: 2 }),
+    );
+    expect(screen.getByText("Refused")).toBeVisible();
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+    expectHidden("localgateway", "workstation", "othergateway");
+    mask(false);
+    expect(screen.getByText("Cannot apply to localgateway")).toBeVisible();
+    expect(screen.getByText("Rejected by othergateway")).toBeVisible();
+    expect(screen.getByText("workstation")).toBeVisible();
+    expect(client.command).toHaveBeenCalledTimes(2);
+  });
+
   it("lists the every-Project places and says what is refused outside them", async () => {
     setup({});
 

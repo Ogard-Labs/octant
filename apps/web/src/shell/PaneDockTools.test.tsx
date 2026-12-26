@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { EnvironmentCard, HostTower, PanelBottom, Rows2 } from "../ui/icons";
+import { Info, Monitor, PanelBottom, Rows2 } from "../ui/icons";
 import { StatusGlyph } from "../ui/StatusGlyph";
 import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
 import {
@@ -121,8 +121,8 @@ describe("the thread's own controls at the end of its header", () => {
       unmount();
       return html;
     };
-    expect(drawn("Environment")?.innerHTML).toBe(markup(<EnvironmentCard size={16} />));
-    expect(drawn("Environment")?.innerHTML).not.toBe(markup(<HostTower size={16} />));
+    expect(drawn("Environment")?.innerHTML).toBe(markup(<Info size={16} />));
+    expect(drawn("Environment")?.innerHTML).not.toBe(markup(<Monitor size={16} />));
     expect(drawn("Show bottom panel")?.innerHTML).toBe(markup(<PanelBottom size={16} />));
     expect(drawn("Show bottom panel")?.innerHTML).not.toBe(markup(<Rows2 size={16} />));
   });

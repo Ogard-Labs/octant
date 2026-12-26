@@ -577,13 +577,13 @@
   max-width: 48ch;
 }
 
-/* One mark size whatever glyph a page hands in: pages passed 16 and 20, so
-   two empty pages side by side drew two marks. A dock tool's line sets the
-   box smaller (panels.css) and the glyph follows it. */
+/* One mark size whatever glyph a page hands in: two empty pages side by side
+   must not draw two marks. The box is the 24px drawing's own, and a dock
+   tool's line sets it smaller (panels.css), where the glyph follows it. */
 .surface-empty__icon {
   display: inline-flex;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   margin-bottom: var(--oct-space-2);
   color: var(--oct-muted);
 }

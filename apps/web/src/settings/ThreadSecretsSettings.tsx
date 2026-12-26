@@ -9,6 +9,7 @@ import type {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { THREAD_SECRET_SOURCES, threadSecretTimeLeft } from "../credentials/ActiveThreadSecrets";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -83,6 +84,17 @@ export function ThreadSecretsSettings(props: {
 
   const active = view?.active ?? [];
   const remembered = view?.remembered ?? [];
+  const { enabled: masked } = useSettingsDisplay();
+  const secretName = useNumberedNames(
+    [...active, ...remembered].map((entry) => entry.id),
+    (number) => `Secret ${number}`,
+  );
+  useEffect(() => {
+    if (masked) {
+      setRevoking(undefined);
+      setForgetting(undefined);
+    }
+  }, [masked]);
   const nothing = active.length === 0 && remembered.length === 0;
   if (props.hiddenWhileEmpty === true && nothing && !unread && problem === undefined) return null;
   // A link to a kind of secret that has no row lands on the list itself.
@@ -117,12 +129,11 @@ export function ThreadSecretsSettings(props: {
             <SettingsCompactRow
               focused={focusedSetting === "thread-secrets-active"}
               key={secret.id}
-              label={secret.label}
+              label={secretName(secret.id, secret.label)}
               meta={[
                 threadSecretTimeLeft(secret),
                 THREAD_SECRET_SOURCES[secret.source],
-                secret.threadTitle,
-                secret.name,
+                ...(masked ? [] : [secret.threadTitle, secret.name]),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -131,8 +142,8 @@ export function ThreadSecretsSettings(props: {
               settingId="thread-secrets-active"
             >
               <OctantButton
-                aria-label={`Revoke ${secret.label}, ${secret.name}`}
-                disabled={busy}
+                aria-label={`Revoke ${secretName(secret.id, secret.label + ", " + secret.name)}`}
+                disabled={busy || masked}
                 onClick={(event) => {
                   opener.current = event.currentTarget;
                   setRevoking(secret);
@@ -149,7 +160,7 @@ export function ThreadSecretsSettings(props: {
             <SettingsCompactRow
               focused={focusedSetting === "thread-secrets-remembered"}
               key={secret.id}
-              label={secret.name}
+              label={secretName(secret.id, secret.name)}
               labelWraps
               metaWraps
               meta={`Remembered · ${
@@ -160,8 +171,8 @@ export function ThreadSecretsSettings(props: {
               settingId="thread-secrets-remembered"
             >
               <OctantButton
-                aria-label={`Forget ${secret.name}`}
-                disabled={busy}
+                aria-label={`Forget ${secretName(secret.id, secret.name)}`}
+                disabled={busy || masked}
                 onClick={(event) => {
                   opener.current = event.currentTarget;
                   setForgetting(secret);
@@ -176,12 +187,17 @@ export function ThreadSecretsSettings(props: {
           ))}
         </SettingAnchor>
         <div aria-live="polite">
-          {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
+          {problem === undefined ? null : (
+            <SettingsState kind="error">
+              {masked ? "The secret could not be updated. Try again." : problem}
+            </SettingsState>
+          )}
         </div>
       </SettingsSection>
 
-      <OctantDialogPresence>
-        {revoking === undefined ? null : (
+      {/* Discard retained dialog content immediately, including during an exit animation. */}
+      <OctantDialogPresence key={masked ? "hidden-revoke" : "revoke"}>
+        {masked || revoking === undefined ? null : (
           <OctantConfirmDialog
             confirmLabel="Revoke secret"
             destructive
@@ -203,8 +219,8 @@ export function ThreadSecretsSettings(props: {
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
-      <OctantDialogPresence>
-        {forgetting === undefined ? null : (
+      <OctantDialogPresence key={masked ? "hidden-forget" : "forget"}>
+        {masked || forgetting === undefined ? null : (
           <OctantConfirmDialog
             confirmLabel="Forget secret"
             destructive

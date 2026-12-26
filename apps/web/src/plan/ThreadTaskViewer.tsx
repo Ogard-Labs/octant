@@ -101,7 +101,7 @@ export function ThreadTaskViewer(props: ThreadTaskViewerProps) {
           {plan.steps.map((step) => (
             <li data-step-status={step.status} key={step.stepId}>
               <span aria-hidden="true" className="thread-task-viewer__mark">
-                {step.status === "done" ? <Check size={12} weight="fill" /> : null}
+                {step.status === "done" ? <Check size={12} /> : null}
               </span>
               <span className="thread-task-viewer__body">
                 <span className="thread-task-viewer__title">{step.title}</span>

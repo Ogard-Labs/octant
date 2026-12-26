@@ -17,6 +17,7 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
       "history",
       "usage",
       "billing",
+      "settings",
       "limits",
       "setup",
       "terminal",
@@ -73,6 +74,44 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
             ).not.toContain("87.64");
           } else {
             expect(await amount.inputValue()).toBe("87.64");
+          }
+        } else if (surface === "settings") {
+          const cap = probe.getByLabel("Monthly cap in US dollars");
+          const item = probe.getByLabel("Item reference in 1Password");
+          const host = probe.getByLabel("Host", { exact: true });
+          const port = probe.getByLabel("Port (optional)", { exact: true });
+          const draft = "op://DraftVault/Service/token";
+          if (state === "original") {
+            await cap.fill("731");
+            await probe.getByText("op://WorkVault/Gateway/token").waitFor();
+            await probe.getByRole("button", { name: "Change the item for Build provider" }).click();
+            await item.fill(draft);
+            await host.fill("draftnode");
+            await port.fill("51274");
+          }
+          await probe.getByText(/7 requests/).waitFor();
+          const trust = probe.getByRole("button", { name: "Trust cdn.example.org:8443" });
+          if (masked) {
+            const hiddenTrust = probe.getByRole("button", { name: "Trust hidden place" });
+            await hiddenTrust.waitFor();
+            expect(await hiddenTrust.isDisabled()).toBe(true);
+            expect(await trust.count()).toBe(0);
+            const details =
+              /32\.17|96\.00|WorkVault|DraftVault|registry\.example\.org|cdn\.example\.org|draftnode|51274/;
+            expect(await probe.innerHTML()).not.toMatch(details);
+            const values = await probe.evaluate((element) =>
+              Array.from(element.querySelectorAll("input"), (field) => field.value),
+            );
+            expect(values).not.toContain("731");
+            expect(values.join("\n")).not.toMatch(details);
+          } else {
+            await trust.waitFor();
+            await probe.getByText("registry.example.org", { exact: true }).waitFor();
+            await probe.getByText(/\$32\.17 of \$96\.00/).waitFor();
+            expect(await cap.inputValue()).toBe("731");
+            expect(await item.inputValue()).toBe(draft);
+            expect(await host.inputValue()).toBe("draftnode");
+            expect(await port.inputValue()).toBe("51274");
           }
         } else if (surface === "limits") {
           const accounts = probe.locator(".provider-limits__accounts");

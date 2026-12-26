@@ -283,6 +283,25 @@ describe("collecting thread attention", () => {
     ).toEqual([{ ...signal, reason: "question-asked", detail: "Support the older format?" }]);
   });
 
+  it.each(["waiting", "interrupted"] as const)(
+    "does not announce an unread %s Code thread as finished or invent an approval",
+    (lifecycle) => {
+      const thread = {
+        ...codeBase,
+        threadId: "held" as CodeThreadId,
+        title: "Held",
+        unread: true,
+        lifecycle,
+      };
+      const signals = (row: typeof thread & { awaitingInput?: boolean }) =>
+        collectThreadAttentionSignals({ chatThreads: [], workThreads: [], codeThreads: [row] });
+      expect(signals(thread)).toEqual([]);
+      expect(signals({ ...thread, awaitingInput: true })).toMatchObject([
+        { reason: "approval-required", threadId: thread.threadId },
+      ]);
+    },
+  );
+
   it("lists a Code thread that finished a turn in the background, as Home counts it", () => {
     const base = {
       executionPolicy: "approval-gated" as const,

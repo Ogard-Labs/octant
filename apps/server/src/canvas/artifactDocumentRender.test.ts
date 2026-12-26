@@ -531,7 +531,10 @@ describe("rendering a canvas as a document", () => {
     });
     const html = renderArtifactHtml(definition([change]));
     if (html.kind !== "rendered") throw new Error("expected a rendered document");
-    const baseline = Number(/<line [^>]*y1="([\d.]+)"[^>]*stroke="#bdbdbb"/.exec(html.body)?.[1]);
+    const edge = DEFAULT_LIGHT_TOKENS["border-strong"];
+    const baseline = Number(
+      new RegExp(`<line [^>]*y1="([\\d.]+)"[^>]*stroke="${edge}"`).exec(html.body)?.[1],
+    );
     const textY = (text: string) =>
       Number(new RegExp(`<text [^>]*y="([\\d.]+)"[^>]*>${text}</text>`).exec(html.body)?.[1]);
     expect(textY("30")).toBeLessThan(baseline);

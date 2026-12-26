@@ -38,7 +38,7 @@ const LazyCreateFromTerminalSessionPicker = lazy(() =>
   })),
 );
 import { OctantButton } from "../ui/base/OctantButton";
-import { Ticket, X } from "../ui/icons";
+import { Issue, X } from "../ui/icons";
 import { ComposerPanelMark } from "./ComposerPanelMark";
 
 export type CreateFromTab = "github" | "linear" | "terminal";
@@ -204,7 +204,7 @@ export function CreateFromControl(
         action="Create from…"
         align="start"
         disabled={props.creating}
-        icon={<Ticket aria-hidden="true" size={16} />}
+        icon={<Issue aria-hidden="true" size={16} />}
         menuKey="composer-create-from"
         onOpenChange={(open) => {
           if (open === props.open) return;

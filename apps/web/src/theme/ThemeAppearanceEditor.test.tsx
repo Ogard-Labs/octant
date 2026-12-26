@@ -163,13 +163,13 @@ describe("ThemeAppearanceEditor", () => {
     expect(expand).toHaveAttribute("aria-expanded", "false");
     await user.click(expand);
     expect(expand).toHaveAttribute("aria-expanded", "true");
-    // The window's two grounds, as each scheme paints them opaque and tints
-    // them under Glass, and flat as the window is by default.
+    // The window's two grounds, as each scheme paints them, and flat as the
+    // window is by default.
     const grounds = () =>
-      ["workspace-base", "workspace", "sidebar", "glass-workspace"]
-        .map((role) => sample.style.getPropertyValue(`--octant-${role}`))
-        .concat(sample.style.getPropertyValue("--preview-glass-sidebar"));
-    expect(grounds()).toEqual(["#fcfcfb", "#fcfcfb", "#efefec", "#ffffff", "#f2f2f0"]);
+      ["workspace-base", "workspace", "sidebar"].map((role) =>
+        sample.style.getPropertyValue(`--octant-${role}`),
+      );
+    expect(grounds()).toEqual(["#ffffff", "#ffffff", "#f0f1f4"]);
     expect(sample).toHaveAttribute("data-octant-depth", "flat");
     expect(sample).toHaveAttribute("data-glass", "off");
     await user.click(preview.getByRole("button", { name: "Thread" }));
@@ -203,7 +203,7 @@ describe("ThemeAppearanceEditor", () => {
         glass="window"
       />,
     );
-    expect(grounds()).toEqual(["#232322", "#232322", "#1b1b19", "#121214", "#0b0b0c"]);
+    expect(grounds()).toEqual(["#141519", "#141519", "#0e0f12"]);
     expect(sample).toHaveAttribute("data-glass", "window");
     // One density for both grounds, the same the window is painted at.
     expect(sample.style.getPropertyValue("--preview-ground")).toBe(
@@ -271,21 +271,21 @@ describe("ThemeAppearanceEditor", () => {
     await user.click(await screen.findByRole("option", { name: "Custom" }));
     expect(theme.applyPatch).toHaveBeenCalledWith({
       lightPresetId: "custom",
-      customThemeLight: expect.objectContaining({ ground: "#f8f8f7", contrast: "standard" }),
+      customThemeLight: expect.objectContaining({ ground: "#f8f9fb", contrast: "standard" }),
     });
     const custom = { ...draft, lightPresetId: decodeThemePresetId("custom") };
     rerender(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft: custom }} />);
     const field = screen.getByLabelText("Light ink color");
-    fireEvent.change(field, { target: { value: "#f8f8f7" } });
+    fireEvent.change(field, { target: { value: "#f8f9fb" } });
     fireEvent.blur(field);
     expect(screen.getByRole("alert")).toHaveTextContent(/text-strong.*1.00/);
     expect(theme.applyPatch).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Soft" }));
     expect(theme.applyPatch).toHaveBeenLastCalledWith({
-      customThemeLight: expect.objectContaining({ ink: "#0d0d0f", contrast: "soft" }),
+      customThemeLight: expect.objectContaining({ ink: "#16181d", contrast: "soft" }),
     });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByLabelText("Light ink color")).toHaveValue("#0d0d0f");
+    expect(screen.getByLabelText("Light ink color")).toHaveValue("#16181d");
   });
 
   it("previews a project and conversation in the current mode and keeps mode switching on the keyboard", async () => {
@@ -785,7 +785,7 @@ describe("handing the theme to a project outside Octant", () => {
     fireEvent.click(screen.getByRole("button", { name: "Firm" }));
     expect(applyPatch).toHaveBeenCalledWith({
       customThemeDark: expect.objectContaining({
-        accent: "#58a6ff",
+        accent: "#7d8aff",
         contrast: "firm",
       }),
     });

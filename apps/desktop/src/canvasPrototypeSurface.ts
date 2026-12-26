@@ -13,6 +13,7 @@ import {
 import { canvasNetworkRelayAddress } from "./canvasPrototypeNetwork";
 import {
   admittedConnectorAppHosts,
+  prototypeTheme,
   type CanvasPrototypeHostPinning,
   type CanvasPrototypeRoute,
 } from "./canvasPrototypeProtocol";
@@ -269,6 +270,10 @@ export function decodeCanvasPrototypeInput(
   if (!isRecord(value) || typeof value.type !== "string") return undefined;
   const type = value.type;
   if (type === "focus" || type === "blur") return { type };
+  if (type === "theme") {
+    const theme = prototypeTheme(value.theme);
+    return theme === undefined ? undefined : { type, theme };
+  }
   if (type === "step") {
     const step = value.step === "next" || value.step === "previous" ? value.step : undefined;
     return step === undefined || !wholeIn(value.id, 0, Number.MAX_SAFE_INTEGER)

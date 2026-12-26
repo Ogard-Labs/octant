@@ -1,0 +1,245 @@
+:root {
+  --line: color-mix(in srgb, CanvasText 15%, Canvas);
+  --quiet: color-mix(in srgb, CanvasText 68%, Canvas);
+  --warn: light-dark(#8a4b00, #ffb866);
+  --danger: light-dark(#b3261e, #ff8f86);
+}
+[hidden] {
+  display: none !important;
+}
+main {
+  max-width: 60rem;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+header h1 {
+  margin: 0;
+}
+header p {
+  flex: 1;
+  margin: 0;
+  color: var(--quiet);
+}
+#ask {
+  margin-top: 1.5rem;
+}
+#panel > section {
+  margin-top: 2.5rem;
+}
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+button,
+input {
+  font-size: 0.9375rem;
+}
+section > button {
+  margin-top: 0;
+}
+button:hover {
+  border-color: CanvasText;
+}
+:is(button, input, summary):focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: 2px;
+}
+button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+input:not([type="radio"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid GrayText;
+  border-radius: 0.5rem;
+  background: Field;
+  color: FieldText;
+  font-family: inherit;
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+details {
+  margin-top: 1.25rem;
+}
+summary {
+  min-height: 2.75rem;
+  align-content: center;
+  cursor: pointer;
+}
+form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+#join label {
+  flex: 1 1 14rem;
+}
+#add label {
+  flex: 1 1 16rem;
+}
+#sign-up {
+  display: block;
+}
+fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.choice {
+  display: flex;
+  align-items: start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.choice:has(:checked) {
+  border-color: CanvasText;
+}
+.choice input {
+  margin: 0.3rem 0 0;
+}
+small {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+li small {
+  opacity: 1;
+}
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.numbers label {
+  flex: 0 1 10rem;
+}
+#now {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+#now div {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+#now .warn {
+  border-color: var(--warn);
+}
+#now .warn small {
+  color: var(--warn);
+}
+dt {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+ul {
+  margin: 0;
+}
+#add + ul {
+  margin-top: 0.75rem;
+}
+.acts {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.5rem;
+}
+/* What is done to a person is chosen after the person is. */
+#people li {
+  flex-wrap: wrap;
+}
+#people li > div:first-child {
+  flex: 1 1 12rem;
+}
+#people .acts {
+  flex: 1 1 100%;
+}
+.wide {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+th:first-child,
+td:first-child {
+  text-align: left;
+}
+th {
+  border-top: 0;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+dialog {
+  max-width: 26rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: Canvas;
+  color: CanvasText;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+dialog form {
+  justify-content: end;
+}
+@media (max-width: 36rem) {
+  main {
+    padding: 1.5rem 1rem;
+  }
+  header p {
+    flex-basis: 100%;
+    order: 1;
+  }
+  header button {
+    margin-left: auto;
+  }
+  #waiting li {
+    flex-wrap: wrap;
+  }
+  .acts {
+    flex: 1 1 100%;
+    justify-content: start;
+  }
+}

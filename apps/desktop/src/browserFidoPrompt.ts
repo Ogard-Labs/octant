@@ -32,25 +32,25 @@ const PROMPT_HTML = `<!doctype html>
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f6f6f7;
+    --bg: #f0f1f4;
     --surface: #ffffff;
-    --border: rgba(0, 0, 0, 0.12);
-    --text: #161618;
-    --muted: #5e5e66;
-    --accent: #0a66ff;
+    --border: #dfe1e7;
+    --text: #16181d;
+    --muted: #4a4f5a;
+    --accent: #4656e0;
     --accent-text: #ffffff;
-    --danger: #c62828;
+    --danger: #b72a2a;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #1e1e20;
-      --surface: #27272a;
-      --border: rgba(255, 255, 255, 0.14);
-      --text: #f2f2f5;
-      --muted: #a1a1aa;
-      --accent: #3b82f6;
+      --bg: #212228;
+      --surface: #2f3038;
+      --border: #44464f;
+      --text: #f3f4f6;
+      --muted: #b9bcc5;
+      --accent: #5666ee;
       --accent-text: #ffffff;
-      --danger: #f87171;
+      --danger: #ff7a7a;
     }
   }
   * { box-sizing: border-box; }

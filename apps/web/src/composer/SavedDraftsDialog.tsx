@@ -18,7 +18,7 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
-import { Archive, Paperclip, Search, Trash2, X } from "../ui/icons";
+import { Paperclip, Search, Trash2, X, Bookmark } from "../ui/icons";
 import type { ComposerStashLocation } from "./composerStashDraft";
 import { planComposerStashRestore } from "./composerStashRestore";
 import type { SavedComposerDraft } from "./composerStashStore";
@@ -140,7 +140,7 @@ export function SavedDraftsDialog(props: {
       )}
       {props.entries.length === 0 ? (
         <OctantEmpty
-          icon={<Archive size={20} />}
+          icon={<Bookmark size={24} />}
           layout="line"
           title="No saved drafts"
           detail="Save draft keeps a message on this computer until you restore it."

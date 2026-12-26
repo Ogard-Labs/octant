@@ -3818,7 +3818,7 @@ behavior and its rules are in
 [Hub and spokes: moving a thread](#moving-a-thread-to-another-member);
 this is how it looks.
 
-- **Where it stands.** Environment leads with the computer's row: the tower
+- **Where it stands.** Environment leads with the computer's row: the screen
   glyph, the host's name and what opens or copies the folder
   ([Environment tool](workspace-presentation.md#environment-tool)). It is the
   first thing Environment says, because where a thread runs is what a move

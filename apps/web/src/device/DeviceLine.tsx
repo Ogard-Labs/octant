@@ -1,4 +1,4 @@
-import { CircleAlert, Hand, Info, X } from "../ui/icons";
+import { CircleAlert, TakeOver, Info, X } from "../ui/icons";
 import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -78,7 +78,7 @@ function ApprovalLine(props: {
   }, [content.focusAllow]);
   return (
     <div className="device-line device-line--approval" role="status">
-      <Hand aria-hidden="true" className="device-line__mark" size={16} />
+      <TakeOver aria-hidden="true" className="device-line__mark" size={16} />
       <span className="device-line__message">
         Allow input on <strong>{content.deviceName}</strong>?
       </span>

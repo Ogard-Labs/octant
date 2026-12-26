@@ -159,7 +159,7 @@ export type LostExport = Pick<
   | "destinationLabel"
   | "destinationPath"
 > & {
-  readonly reason: "lost" | "frame-mismatch";
+  readonly reason: "lost" | "conflict" | "unrecorded";
   readonly frameCount: number | undefined;
 };
 
@@ -171,8 +171,8 @@ export function CanvasExportRecovery(
   },
 ) {
   const { lost } = props;
-  // History only knows the count. It cannot settle contradictory frame IDs.
-  const loadHistory = lost.reason === "frame-mismatch" ? undefined : props.loadHistory;
+  // History has no digest, frame IDs or URL to resolve a contradictory receipt.
+  const loadHistory = lost.reason === "lost" ? props.loadHistory : undefined;
   const { history, refresh } = useHistory({
     canvasId: lost.canvasId,
     scope: props.scope,
@@ -188,6 +188,7 @@ export function CanvasExportRecovery(
             entry.versionId === lost.versionId &&
             entry.sequence === lost.sequence &&
             entry.targetId === lost.targetId &&
+            (lost.targetId === FOLDER_TARGET || entry.destinationLabel === lost.destinationLabel) &&
             entry.format === lost.format &&
             entry.frameCount === lost.frameCount &&
             (entry.outcome.kind !== "exported" || lost.targetId !== FOLDER_TARGET) &&
@@ -212,6 +213,7 @@ export function CanvasExportRecovery(
         tabIndex={-1}
         ref={result}
       >
+        {lost.reason === "unrecorded" ? "Octant could not record the export result. " : null}
         {match === undefined || match.outcome.kind === "unconfirmed"
           ? `Octant couldn’t confirm this export. ${version(lost)}. ${check}`
           : `${status(match)} · ${version(match)} · ${match.outcome.kind === "saved" ? match.outcome.path : match.destinationLabel}`}

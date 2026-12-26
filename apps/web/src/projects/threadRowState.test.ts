@@ -136,6 +136,15 @@ describe("a sidebar row's accessible name", () => {
     ).toBe("Working, 1 day");
   });
 
+  it.each(["working", "attention"] as const)(
+    "names unread activity during %s without claiming completion",
+    (activity) => {
+      const reading = threadRowState({ ...row, activity, unread: true });
+      expect(reading.label).toContain("Unread");
+      expect(reading.label).not.toContain("Finished");
+    },
+  );
+
   it("keeps the other statuses after the strongest one's age", () => {
     expect(
       threadRowState({

@@ -27,7 +27,7 @@ import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullReque
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import {
   CircleCheck,
-  CircleDot,
+  Issue,
   CircleSlash,
   CircleDashed,
   Clock,
@@ -417,7 +417,7 @@ function ThreadRowPullRequests(props: {
 const CARD_ISSUES = 5;
 
 const ISSUE_MARK = {
-  open: CircleDot,
+  open: Issue,
   closed: CircleCheck,
   completed: CircleCheck,
   "not-planned": CircleSlash,

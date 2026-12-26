@@ -86,10 +86,10 @@ const buttonVariants = cva(
       // which gives 20, 24, 28, and 32 at the default size.
       size: {
         default:
-          "h-[round(2rem,2px)] gap-1 px-2 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1",
+          "h-[round(2rem,2px)] gap-(--oct-icon-gap) px-2 has-data-[icon=inline-end]:pr-(--oct-icon-gap) has-data-[icon=inline-start]:pl-(--oct-icon-gap)",
         xs: "h-[round(1.429rem,2px)] gap-1 rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-xs)",
-        sm: "h-[round(1.714rem,2px)] gap-1 rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md)",
-        lg: "h-[round(2.286rem,2px)] gap-1 px-2 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1",
+        sm: "h-[round(1.714rem,2px)] gap-(--oct-icon-gap) rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-(--oct-icon-gap) has-data-[icon=inline-start]:pl-(--oct-icon-gap) [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md)",
+        lg: "h-[round(2.286rem,2px)] gap-(--oct-icon-gap) px-2 has-data-[icon=inline-end]:pr-(--oct-icon-gap) has-data-[icon=inline-start]:pl-(--oct-icon-gap)",
         icon: "size-[round(2rem,2px)]",
         "icon-xs":
           "size-[round(1.429rem,2px)] rounded-md [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-xs)",

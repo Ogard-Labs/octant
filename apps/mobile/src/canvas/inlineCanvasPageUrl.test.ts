@@ -9,6 +9,7 @@ import {
   inlineCanvasHostBaseUrl,
   inlineCanvasHostShellHtml,
   inlineCanvasSrcdocShellHtml,
+  inlineCanvasThemeMessage,
   readInlineCanvasHeightMessage,
   resolveInlineCanvasPageUrl,
 } from "./inlineCanvasPageUrl";
@@ -16,6 +17,18 @@ import {
 const TICKET = "A".repeat(43);
 const PAGE = `/api/canvas/design-page?ticket=${TICKET}`;
 const SRC = `https://mac.tail1.ts.net${PAGE}`;
+
+function mountShell(html: string) {
+  const frame = document.createElement("iframe");
+  frame.id = "octant-frame";
+  document.body.append(frame);
+  const script = new DOMParser()
+    .parseFromString(html, "text/html")
+    .querySelector("script")?.textContent;
+  if (!script) throw new Error("Missing shell script");
+  new Function(script)();
+  return frame;
+}
 
 describe("inline canvas native WebView rules", () => {
   afterEach(() => {
@@ -59,14 +72,7 @@ describe("inline canvas native WebView rules", () => {
         posted.push(payload);
       }),
     };
-    const frame = document.createElement("iframe");
-    frame.id = "octant-frame";
-    document.body.append(frame);
-    const shellScript = new DOMParser()
-      .parseFromString(html, "text/html")
-      .querySelector("script")?.textContent;
-    expect(shellScript).toBeTruthy();
-    new Function(shellScript ?? "")();
+    const frame = mountShell(html);
 
     // Real bridge payload from `canvasDesignPage.ts`: `{ channel, type: "size", height }`.
     window.dispatchEvent(
@@ -90,6 +96,41 @@ describe("inline canvas native WebView rules", () => {
     );
 
     expect(posted).toEqual([JSON.stringify({ height: 412 })]);
+  });
+
+  it.each([
+    ["ticketed", inlineCanvasHostShellHtml(SRC, "Visual")],
+    ["pinned", inlineCanvasSrcdocShellHtml("<p>Visual</p>", "Visual")],
+  ])("relays only native theme messages to the existing %s frame", (_kind, html) => {
+    const frame = mountShell(html);
+    if (!frame.contentWindow) throw new Error("Missing visual frame");
+    const post = vi.spyOn(frame.contentWindow, "postMessage");
+    const theme = { scheme: "dark", tokens: [["--oct-bg", "rgb(17, 17, 17)"]] } as const;
+    const data = inlineCanvasThemeMessage(theme);
+    const expected = { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "theme", ...theme };
+    expect(JSON.parse(data)).toEqual(expected);
+    window.dispatchEvent(new MessageEvent("message", { data, source: frame.contentWindow }));
+    window.dispatchEvent(new MessageEvent("message", { data, source: window }));
+    window.dispatchEvent(new MessageEvent("message", { data: "invalid JSON" }));
+    document.dispatchEvent(
+      new MessageEvent("message", { data: JSON.stringify({ ...expected, type: "size" }) }),
+    );
+    document.dispatchEvent(
+      new MessageEvent("message", { data: JSON.stringify({ ...expected, scheme: "unknown" }) }),
+    );
+    expect(post).not.toHaveBeenCalled();
+
+    // iOS dispatches on window, Android on document, optionally bubbling.
+    window.dispatchEvent(new MessageEvent("message", { data }));
+    expect(post).toHaveBeenCalledExactlyOnceWith(expected, "*");
+    for (const bubbles of [false, true]) {
+      post.mockClear();
+      document.dispatchEvent(new MessageEvent("message", { data, bubbles }));
+      expect(post).toHaveBeenCalledExactlyOnceWith(expected, "*");
+    }
+    frame.remove();
+    window.dispatchEvent(new MessageEvent("message", { data }));
+    expect(post).toHaveBeenCalledOnce();
   });
 
   it("restricts top-frame loads to the local shell origin and subframe loads to the exact ticket URL", () => {
@@ -157,14 +198,7 @@ describe("inline canvas native WebView rules", () => {
         posted.push(payload);
       }),
     };
-    const frame = document.createElement("iframe");
-    frame.id = "octant-frame";
-    document.body.append(frame);
-    const shellScript = new DOMParser()
-      .parseFromString(html, "text/html")
-      .querySelector("script")?.textContent;
-    expect(shellScript).toBeTruthy();
-    new Function(shellScript ?? "")();
+    const frame = mountShell(html);
     window.dispatchEvent(
       new MessageEvent("message", {
         source: frame.contentWindow,

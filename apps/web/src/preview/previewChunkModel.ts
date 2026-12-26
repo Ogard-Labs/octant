@@ -34,6 +34,7 @@ export interface WorkbookViewModel {
     readonly number: number;
     readonly name: string;
     readonly sheetId: number | undefined;
+    readonly coordinatesValid: boolean;
     readonly frozenPane: WorkbookFrozenPane | undefined;
     readonly mergedCells: WorkbookMergedCells | undefined;
     readonly numericColumns: ReadonlyMap<number, ReadonlySet<number>>;
@@ -149,6 +150,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
       number: number;
       name: string;
       sheetId: number | undefined;
+      coordinatesValid: boolean;
       frozenPane: WorkbookFrozenPane | undefined;
       mergedCells: WorkbookMergedCells | undefined;
       numericColumns: Map<number, ReadonlySet<number>>;
@@ -166,6 +168,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
         number: index,
         name: chunk.payload.worksheetName,
         sheetId: chunk.payload.sheetId,
+        coordinatesValid: true,
         frozenPane: chunk.payload.frozenPane,
         mergedCells: chunk.payload.mergedCells,
         numericColumns: new Map(),
@@ -174,17 +177,20 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
       };
       worksheets.set(index, entry);
     }
-    // Never address an edit by a shifted row or another sheet's identity.
+    // Never address a quote or edit by a shifted row or another sheet's identity.
+    const { startRow, endRow, startColumn, endColumn } = chunk.descriptor;
     if (
       entry.name !== chunk.payload.worksheetName ||
-      (chunk.payload.sheetId !== undefined && chunk.payload.sheetId !== entry.sheetId)
-    )
-      entry.sheetId = undefined;
-    if (
-      chunk.descriptor.startRow !== entry.rows.length + 1 ||
-      chunk.descriptor.startColumn !== 1 ||
-      chunk.descriptor.endRow !== entry.rows.length + chunk.payload.rows.length
+      (chunk.payload.sheetId !== undefined && chunk.payload.sheetId !== entry.sheetId) ||
+      startRow !== entry.rows.length + 1 ||
+      startColumn !== 1 ||
+      endRow !== entry.rows.length + chunk.payload.rows.length ||
+      chunk.payload.rows.some((row) => row.length > endColumn) ||
+      chunk.payload.cellDetails?.some(
+        (detail) => detail.row < startRow || detail.row > endRow || detail.column > endColumn,
+      )
     ) {
+      entry.coordinatesValid = false;
       entry.sheetId = undefined;
       if (entry.mergedCells) entry.mergedCells = "unsupported";
     } else {

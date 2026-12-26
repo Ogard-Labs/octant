@@ -694,7 +694,7 @@ describe("Code operation approval palette", () => {
   it("keeps the system palette when the owning window reported none", () => {
     const html = approvalViewHtml();
     expect(html).toContain("prefers-color-scheme:dark");
-    expect(html).toContain("--approval-bg:#fdfdfc");
+    expect(html).toContain("--approval-bg:#ffffff");
   });
 
   it("loads the approval document in the palette its owning window reported", async () => {

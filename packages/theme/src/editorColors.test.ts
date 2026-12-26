@@ -14,15 +14,15 @@ describe("editor color projection", () => {
 
     expect(light).toMatchObject({
       mode: "light",
-      background: "#fcfcfb",
-      foreground: "#27272a",
-      widgetBackground: "#f9f9f7",
+      background: "#ffffff",
+      foreground: "#2a2d35",
+      widgetBackground: "#ffffff",
     });
     expect(dark).toMatchObject({
       mode: "dark",
-      background: "#232322",
-      foreground: "#e2e2e6",
-      widgetBackground: "#2d2d2d",
+      background: "#141519",
+      foreground: "#e3e5ea",
+      widgetBackground: "#212228",
     });
   });
 
@@ -57,7 +57,7 @@ describe("editor color projection", () => {
 
     expect(resolveEditorColorProjection(resolved).foreground).toBe("#dddddd");
     expect(resolveEditorColorProjection(resolved, { increasedContrast: true })).toMatchObject({
-      background: "#232322",
+      background: "#141519",
       ...INCREASED_CONTRAST_TEXT.dark,
     });
   });
@@ -71,8 +71,8 @@ describe("editor color projection", () => {
       scrollbarThumbHover: light.painted["divider-strong"],
     });
     expect(resolveEditorColorProjection(dark)).toMatchObject({
-      scrollbarThumb: "#57575b",
-      scrollbarThumbHover: "#8a8a92",
+      scrollbarThumb: "#44464f",
+      scrollbarThumbHover: "#8b8e99",
     });
     expect(
       resolveEditorColorProjection(
@@ -93,7 +93,7 @@ describe("editor color projection", () => {
   it("falls back to the mode's default for a role a theme does not carry", () => {
     const projection = resolveEditorColorProjection({ mode: "dark", tokens: {} });
 
-    expect(projection.background).toBe("#121214");
-    expect(projection.selection).toBe("#242429");
+    expect(projection.background).toBe("#141519");
+    expect(projection.selection).toBe("#2a2b32");
   });
 });

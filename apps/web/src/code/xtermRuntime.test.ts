@@ -730,11 +730,11 @@ describe("Xterm runtime", () => {
       expect.objectContaining({
         minimumContrastRatio: 4.5,
         theme: expect.objectContaining({
-          background: "#121214",
-          foreground: "#e2e2e6",
-          black: "#0e0e0f",
+          background: "#141519",
+          foreground: "#e3e5ea",
+          black: "#0e0f12",
           red: "#d95778",
-          brightBlack: "#82828a",
+          brightBlack: "#8d919c",
         }),
       }),
     );
@@ -753,9 +753,9 @@ describe("Xterm runtime", () => {
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
         theme: expect.objectContaining({
-          scrollbarSliderBackground: "#43434a",
-          scrollbarSliderHoverBackground: "#8a8a92",
-          scrollbarSliderActiveBackground: "#8a8a92",
+          scrollbarSliderBackground: "#44464f",
+          scrollbarSliderHoverBackground: "#8b8e99",
+          scrollbarSliderActiveBackground: "#8b8e99",
         }),
       }),
     );
@@ -768,9 +768,9 @@ describe("Xterm runtime", () => {
     session.setColors?.(lightColors);
     expect(mocks.terminalOptions).toMatchObject({
       theme: expect.objectContaining({
-        scrollbarSliderBackground: "#bdbdbb",
-        scrollbarSliderHoverBackground: "#6f6f6d",
-        scrollbarSliderActiveBackground: "#6f6f6d",
+        scrollbarSliderBackground: "#b9bdc7",
+        scrollbarSliderHoverBackground: "#6c717d",
+        scrollbarSliderActiveBackground: "#6c717d",
       }),
     });
     session.dispose();
@@ -797,37 +797,16 @@ describe("Xterm runtime", () => {
         background: "#ffffff",
         foreground: "#0e0f11",
         black: "#0e0f11",
-        white: "#f8f8f7",
+        white: "#f0f1f4",
       }),
     });
     expect(mocks.terminal).toHaveBeenCalledOnce();
     session.dispose();
   });
 
-  it("keeps the Glass plate under the terminal when the theme switches live", () => {
+  it("keeps the page's colour with every Transparency setting", async () => {
     const shell = document.createElement("div");
-    shell.className = "shell--material-translucent";
-    const element = document.createElement("div");
-    shell.append(element);
-    const session = mount(element, {
-      colors: darkColors,
-      interactive: false,
-      onData: vi.fn(),
-      onResize: vi.fn(),
-      output: "",
-    });
-
-    session.setColors?.(lightColors);
-    // The light ground with 12% of the light ink, not the bare ground.
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#e5e5e5", cursorAccent: "#e5e5e5" }),
-    });
-    session.dispose();
-  });
-
-  it("moves an open terminal onto the Glass plate and back when the sidebar material changes", async () => {
-    const shell = document.createElement("div");
-    shell.className = "shell shell--material-opaque";
+    shell.className = "shell shell--material-translucent";
     const element = document.createElement("div");
     shell.append(element);
     document.body.append(shell);
@@ -839,85 +818,24 @@ describe("Xterm runtime", () => {
       output: "",
     });
     expect(mocks.terminal).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.objectContaining({ background: "#121214" }) }),
+      expect.objectContaining({
+        theme: expect.objectContaining({ background: "#141519", cursorAccent: "#141519" }),
+      }),
     );
 
-    // The host answers after mount: the shell turns Glass with no theme change.
-    shell.className = "shell shell--material-translucent";
-    await Promise.resolve();
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2b2b2d", cursorAccent: "#2b2b2d" }),
-    });
-
-    // The live colours are kept: a later material switch does not bring back
-    // the theme the terminal was mounted with.
     session.setColors?.(lightColors);
-    shell.className = "shell shell--material-opaque";
-    await Promise.resolve();
     expect(mocks.terminalOptions).toMatchObject({
       theme: expect.objectContaining({ background: "#ffffff", cursorAccent: "#ffffff" }),
     });
 
+    for (const material of ["shell--sidebar-translucent", "shell--material-opaque"]) {
+      shell.className = `shell ${material}`;
+      await Promise.resolve();
+      expect(mocks.terminalOptions).toMatchObject({
+        theme: expect.objectContaining({ background: "#ffffff" }),
+      });
+    }
     session.dispose();
-    shell.className = "shell shell--material-translucent";
-    await Promise.resolve();
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#ffffff" }),
-    });
-    shell.remove();
-  });
-
-  it("moves an open terminal onto the Glass plate when a window with only its sidebar see-through turns its workspace to Glass", async () => {
-    const shell = document.createElement("div");
-    shell.className = "shell shell--sidebar-translucent";
-    const element = document.createElement("div");
-    shell.append(element);
-    document.body.append(shell);
-    const session = mount(element, {
-      colors: darkColors,
-      interactive: false,
-      onData: vi.fn(),
-      onResize: vi.fn(),
-      output: "",
-    });
-    expect(mocks.terminal).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.objectContaining({ background: "#121214" }) }),
-    );
-
-    shell.className = "shell shell--material-translucent";
-    await Promise.resolve();
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2b2b2d", cursorAccent: "#2b2b2d" }),
-    });
-    session.dispose();
-    shell.remove();
-  });
-
-  it("drops the Glass plate from an open terminal when reduced transparency is turned on", async () => {
-    const shell = document.createElement("div");
-    shell.className = "shell shell--material-translucent";
-    const element = document.createElement("div");
-    shell.append(element);
-    document.body.append(shell);
-    const session = mount(element, {
-      colors: darkColors,
-      interactive: false,
-      onData: vi.fn(),
-      onResize: vi.fn(),
-      output: "",
-    });
-    session.setColors?.(darkColors);
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2b2b2d" }),
-    });
-
-    document.documentElement.dataset.octantReducedTransparency = "true";
-    await Promise.resolve();
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#121214" }),
-    });
-    session.dispose();
-    delete document.documentElement.dataset.octantReducedTransparency;
     shell.remove();
   });
 
@@ -931,7 +849,7 @@ describe("Xterm runtime", () => {
 
     expect(mocks.terminal).toHaveBeenCalledWith(
       expect.objectContaining({
-        theme: expect.objectContaining({ background: "#232322", foreground: "#e2e2e6" }),
+        theme: expect.objectContaining({ background: "#141519", foreground: "#e3e5ea" }),
       }),
     );
     session.dispose();

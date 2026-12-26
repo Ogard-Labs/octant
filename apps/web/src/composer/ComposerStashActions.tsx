@@ -7,7 +7,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SavedDraftsDialog } from "./SavedDraftsDialog";
-import { Archive, FileStack, Trash2 } from "../ui/icons";
+import { Archive, Bookmark, Trash2 } from "../ui/icons";
 import {
   composerStashRecoveryKey,
   emptyComposerStashDraft,
@@ -113,7 +113,7 @@ function BoundComposerStashActions(
   const browse = {
     about: "draft" as const,
     label: "Saved drafts",
-    icon: <FileStack size={16} />,
+    icon: <Bookmark size={16} />,
     disabled: stash.busy,
     onSelect: () => void stash.open(false),
   };
@@ -172,7 +172,7 @@ function BoundComposerStashActions(
               type="button"
               variant="ghost"
             >
-              <FileStack aria-hidden="true" size={16} />
+              <Bookmark aria-hidden="true" size={16} />
             </OctantButton>
           ),
           props.draftTools,

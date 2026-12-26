@@ -164,9 +164,7 @@ function PanelToggleButtons(props: {
             className="window-chrome__button"
             data-panel-toggle="bottom"
             // One drawing in both states: the pressed face and the name say
-            // whether the panel is shown. The bottom-panel outline is the
-            // family's 20px drawing fitted to 16, pairing with the side
-            // toggle's panel (maintainer decision, 2026-12-10).
+            // whether the panel is shown.
             icon={PanelBottom}
             label={bottomLabel}
             onClick={(event) => props.onToggle("bottom", event.currentTarget)}

@@ -1,5 +1,9 @@
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import {
+  decodeCodeCheckoutId,
+  decodeCodeRelativePath,
+  decodeCodeThreadId,
+} from "@octant/contracts/code";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { createRoot } from "react-dom/client";
@@ -20,7 +24,8 @@ const root = createRoot(host);
 
 declare global {
   interface Window {
-    showWorkbook: (mode: "work" | "code") => void;
+    showWorkbook: (mode: "work" | "code", dock?: boolean) => void;
+    workbookDraft: string;
     showSheetRange: (anchor: string, text: string) => void;
     maskSheetRange: (enabled: boolean) => void;
   }
@@ -70,9 +75,10 @@ window.showSheetRange = (anchor, text) => {
   window.maskSheetRange(false);
 };
 
-// A Work dock and a Code tab reading the same two-window worksheet.
+// Work and Code docks and a Code tab reading the same two-window worksheet.
 // On refresh the second row unfreezes and the selected calculation changes.
-window.showWorkbook = (mode) => {
+window.showWorkbook = (mode, dock = mode === "work") => {
+  window.workbookDraft = mode + " draft";
   const base = buildManifest({
     kind: "workbook",
     displayName: "Costs.xlsx",
@@ -80,7 +86,16 @@ window.showWorkbook = (mode) => {
   });
   const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
   const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
+  const checkoutId =
+    mode === "code" ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003") : undefined;
+  const subject = {
+    mode,
+    threadId,
+    projectId: target.projectId,
+    ...(checkoutId && { checkoutId }),
+  };
   let opened = false;
+  let current = { ...base, target };
   const client: PreviewClient = {
     text: async ({ workbookCell, change }) => {
       if (
@@ -94,9 +109,9 @@ window.showWorkbook = (mode) => {
         return { kind: "unsupported" };
       return {
         kind: "ready",
-        text: '0.35,-0.125,1234.567,"1,234.57",2469.134',
+        text: '0.35,-0.125,1234.567,"1,234.57",2469.134\nPlan,,Budget,,',
         revision: "2".repeat(64),
-        fileKey: "1".repeat(64),
+        fileKey: current.sourceVersion.contentSha256,
       };
     },
     open: async () => {
@@ -105,7 +120,8 @@ window.showWorkbook = (mode) => {
         contentSha256: (opened ? "1" : "0").repeat(64),
       });
       opened = true;
-      return { kind: "limited-fidelity", manifest: { ...base, target, sourceVersion } };
+      current = { ...base, target, sourceVersion };
+      return { kind: "limited-fidelity", manifest: current };
     },
     readChunks: async (_target, sourceVersion) => {
       const revised = sourceVersion.contentSha256.startsWith("1");
@@ -183,7 +199,7 @@ window.showWorkbook = (mode) => {
             kind: "workbook",
             worksheet: 2,
             startRow: 1,
-            endRow: 1,
+            endRow: 2,
             startColumn: 1,
             endColumn: 5,
           },
@@ -191,7 +207,10 @@ window.showWorkbook = (mode) => {
             kind: "workbook",
             worksheetName: "Rates",
             sheetId: 42,
-            rows: [["35%", "-12.50%", "1,234.57", "1,234.57", "2,469.13"]],
+            rows: [
+              ["35%", "-12.50%", "1,234.57", "1,234.57", "2,469.13"],
+              ["Plan", "", "Budget"],
+            ],
             numericColumns: [[1, [1, 2, 3, 5]]],
             cellDetails: [
               { row: 1, column: 2, result: "cached", formula: "-1/8" },
@@ -203,27 +222,34 @@ window.showWorkbook = (mode) => {
       });
       return { kind: "chunks", chunks };
     },
-    refresh: async () => ({ kind: "limited-fidelity", manifest: base }),
+    refresh: async () => ({ kind: "limited-fidelity", manifest: current }),
     cancel: async () => ({ kind: "cancelled" }),
     handoff: async () => ({ kind: "unauthorized", targetId: target.targetId }),
   };
   root.render(
     <IconDefaults>
-      {mode === "work" ? (
+      {dock ? (
         <DocumentComposerContext
           value={{
-            mode,
-            threadId,
-            projectId: target.projectId,
-            checkoutId: undefined,
+            ...subject,
+            checkoutId,
             canEditOffice: true,
-            append: () => false,
+            append: (tools, quote) => {
+              window.workbookDraft = tools.appendComposerQuote(window.workbookDraft, quote);
+              return true;
+            },
           }}
         >
           <DocumentModule
-            subject={{ mode, threadId, projectId: target.projectId }}
+            subject={subject}
             previewClient={client}
-            localDocuments={[{ target, origin: "Reports" }]}
+            localDocuments={[
+              {
+                target,
+                origin: "Reports",
+                ...(checkoutId && { checkoutPath: decodeCodeRelativePath(target.displayName) }),
+              },
+            ]}
             onOpenFile={() => undefined}
             onOpenPreview={() => undefined}
           />

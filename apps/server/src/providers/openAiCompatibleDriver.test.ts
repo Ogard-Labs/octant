@@ -13,6 +13,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import type { ModelContextWindowMemory } from "./modelContextWindowFacts";
 import type { CompatibleFetch } from "./openAiCompatibleEndpoint";
+import { HTML_VISUAL_TOOL_NAME } from "../canvas/htmlVisualTools";
+import { seatmeterVisual, verifySavedVisualReply } from "./visualReply.test-support";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOpenAiCompatibleDriver } from "./openAiCompatibleDriver";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
@@ -32,6 +34,57 @@ const configuration: OpenAiCompatibleProviderConfiguration = {
 };
 
 describe("makeOpenAiCompatibleDriver", () => {
+  it.each(["chat", "work", "code"] as const)(
+    "reassembles streamed visual arguments and reopens the saved reply in %s",
+    async (mode) => {
+      const requests: unknown[] = [];
+      const runtimeRegistry = new ProviderRuntimeRegistry();
+      const fetch: CompatibleFetch = async (url, init) => {
+        if (String(url).endsWith("/models")) return Response.json({ data: [{ id: modelId }] });
+        requests.push(JSON.parse(String(init?.body)));
+        if (requests.length > 1) return chatStream("Published.");
+        const args = JSON.stringify(seatmeterVisual);
+        const chunks = [
+          chatChunk({
+            role: "assistant",
+            tool_calls: [
+              {
+                index: 0,
+                type: "function",
+                id: "visual-1",
+                function: { name: HTML_VISUAL_TOOL_NAME, arguments: args.slice(0, 36) },
+              },
+            ],
+          }),
+          chatChunk(
+            { tool_calls: [{ index: 0, function: { arguments: args.slice(36) } }] },
+            "tool_calls",
+          ),
+        ];
+        return new Response(
+          chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+          {
+            headers: { "content-type": "text/event-stream" },
+          },
+        );
+      };
+      const driver = makeDriver({ fetch, runtimeRegistry });
+      await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+      runtimeRegistry.setVerifiedToolModels(instanceId, [modelId]);
+      await verifySavedVisualReply(driver, instanceId, "/tmp/project", mode);
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).toMatchObject({
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            role: "tool",
+            tool_call_id: "visual-1",
+            content: expect.stringContaining("rendered"),
+          }),
+        ]),
+      });
+    },
+  );
+
   it.each(["auto", "chat-completions"] as const)(
     "never retries a refused prediction on a different protocol or stream mode (%s)",
     async (protocol) => {

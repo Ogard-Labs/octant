@@ -21,12 +21,12 @@ import {
   Circle,
   CircleCheck,
   CircleDashed,
-  CircleDot,
+  Issue,
   CircleSlash,
   Search,
   SquarePen,
-  Ticket,
   X,
+  LinearIssue,
 } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
@@ -465,7 +465,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                     }
                   : {
                       detail: "Issues created in this Linear workspace are listed here.",
-                      icon: <Ticket size={20} />,
+                      icon: <LinearIssue size={24} />,
                       title: "No issues in this workspace",
                     })}
               />
@@ -511,7 +511,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
               second empty state about nothing. */}
           {detail.status === "idle" && listHasRows ? (
             <OctantEmpty
-              icon={<Ticket size={20} />}
+              icon={<LinearIssue size={24} />}
               layout="line"
               title="Select an issue to read it"
             />
@@ -607,7 +607,7 @@ function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
     return { label: state.name, tone: "draft", forgeState: "not-planned", Icon: CircleSlash };
   const Icon =
     state.type === "started"
-      ? CircleDot
+      ? Issue
       : state.type === "backlog" || state.type === "triage"
         ? CircleDashed
         : Circle;

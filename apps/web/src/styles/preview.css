@@ -382,6 +382,9 @@
 
 .preview-workbook .preview-table tbody tr td[aria-selected="true"] {
   background: color-mix(in oklab, var(--oct-accent) 12%, var(--grid-base));
+}
+
+.preview-workbook .preview-table tbody tr td[aria-selected="true"][tabindex="0"] {
   box-shadow: inset 0 0 0 1px var(--oct-accent);
 }
 

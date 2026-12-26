@@ -1,0 +1,14 @@
+[Unit]
+Description=Hold each address to its share of connections to Octant Connect
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/octant-connect-gate on
+ExecStop=/usr/local/sbin/octant-connect-gate off
+
+[Install]
+WantedBy=multi-user.target docker.service

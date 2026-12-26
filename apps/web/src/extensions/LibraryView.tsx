@@ -11,7 +11,7 @@ import type {
   DiscoveredAgentToolingListing,
   ExtensionCommandFailure,
 } from "@octant/contracts/extension-rpc";
-import { Check, Search, HostTower, X } from "../ui/icons";
+import { Check, Monitor, Search, X } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -724,8 +724,7 @@ function logoInkStyle(connectorId: string): CSSProperties {
 
 export function LibraryMark(props: { readonly item: LibraryItem; readonly large?: boolean }) {
   const { item } = props;
-  // Logos fill the tile at the size they were drawn for; the kind glyphs are
-  // interface icons, which the family draws at 20 and never scales up to 24.
+  // Logos fill the tile. The fallback server icon keeps its native 16px size.
   const size = props.large === true ? 24 : 20;
   const logo = item.connectorId === undefined ? undefined : CONNECTOR_LOGOS[item.connectorId];
   let mark: ReactNode;
@@ -752,7 +751,7 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
       </span>
     );
   } else {
-    mark = <HostTower aria-hidden="true" size={20} />;
+    mark = <Monitor aria-hidden="true" size={16} />;
   }
   return (
     <span
@@ -795,7 +794,7 @@ function StepLadder(props: { readonly steps: LibrarySteps }) {
       {STEP_LABEL.map(([key, label], index) => (
         <li className="library__step" data-step={props.steps[key]} key={key}>
           <span aria-hidden="true" className="library__step-mark">
-            {props.steps[key] === "done" ? <Check size={12} weight="fill" /> : index + 1}
+            {props.steps[key] === "done" ? <Check size={12} /> : index + 1}
           </span>
           <span>{label}</span>
           <span className="sr-only">

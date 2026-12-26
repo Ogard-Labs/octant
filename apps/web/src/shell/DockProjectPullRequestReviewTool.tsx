@@ -686,7 +686,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     // pane's one empty state, centred, in words a person reads: a bare
     // sentence at its top left read as a fault.
     if (page) {
-      return <OctantEmpty {...empty} icon={<GitPullRequest size={20} />} layout="line" />;
+      return <OctantEmpty {...empty} icon={<GitPullRequest size={24} />} layout="line" />;
     }
     return <OctantEmpty message={empty.detail} state="neutral" title={empty.title} />;
   }

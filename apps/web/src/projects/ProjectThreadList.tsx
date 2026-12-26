@@ -26,7 +26,7 @@ import {
   BellRing,
   ChevronRight,
   Check,
-  ListChecks,
+  CircleCheck,
   Clock,
   FolderPlus,
   GitBranch,
@@ -404,7 +404,7 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
         ? []
         : [
             {
-              icon: <ListChecks aria-hidden="true" size={16} />,
+              icon: <CircleCheck aria-hidden="true" size={16} />,
               label: "Settle thread",
               value: "complete",
             } as const,
@@ -471,7 +471,7 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
       {closed && onReopenThread
         ? inlineAction(`${reopenLabel} thread`, Undo2, () => onReopenThread(threadId))
         : !closed && onCompleteThread
-          ? inlineAction("Settle thread", ListChecks, () => onCompleteThread(threadId))
+          ? inlineAction("Settle thread", CircleCheck, () => onCompleteThread(threadId))
           : onArchiveThread &&
             inlineAction("Archive thread", Archive, () => onArchiveThread(threadId))}
       {overflowItems.length === 0 && props.actions.onArchiveThread === undefined ? null : (

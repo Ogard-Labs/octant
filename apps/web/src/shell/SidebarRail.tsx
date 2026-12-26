@@ -298,7 +298,7 @@ function RailDivider() {
  */
 function RailButton(props: {
   readonly label: string;
-  readonly icon?: IconComponent<24>;
+  readonly icon?: IconComponent;
   readonly badge?: number;
   readonly active?: boolean;
   /** For a control that opens and closes a panel: whether it is open. */
@@ -336,12 +336,9 @@ function RailButton(props: {
         variant="rail"
       >
         <span aria-hidden="true" className="sidebar-rail__face">
-          {/* Rail glyphs are the family's 24px drawings, shown 1:1 in the
-              36px face: Regular at rest, Filled for the current
-              destination, so the place you are on reads as a solid shape. */}
-          {Icon === undefined ? null : (
-            <Icon size={24} weight={props.active === true ? "fill" : "regular"} />
-          )}
+          {/* The current destination is told by its face and strong ink; the
+              drawing stays the same, so no glyph jumps when a place opens. */}
+          {Icon === undefined ? null : <Icon size={16} />}
           {props.children}
           {props.badge === undefined || props.badge === 0 ? null : (
             <span className="sidebar-rail__badge" data-count={props.badge}>

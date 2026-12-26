@@ -31,11 +31,10 @@ import {
   Flag,
   Folder,
   Folders,
-  FolderTree,
+  ListTree,
   List,
   Layers,
   Filter,
-  ListTree,
   Ellipsis,
   Plus,
   Rocket,
@@ -2132,7 +2131,7 @@ const THREAD_ARRANGEMENT_OPTIONS = [
   // "List", not "By status": without its optional headings the list is not
   // grouped by status, and the name promised what the rows did not show.
   { id: "status", label: "List", Icon: List },
-  { id: "projects", label: "Project tree", Icon: FolderTree },
+  { id: "projects", label: "Project tree", Icon: ListTree },
 ] as const;
 
 const THREAD_FOLDERS_ARRANGEMENT_OPTION = {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   fetchMobileCanvasDesignPageHtml,
@@ -11,6 +11,7 @@ import {
   decodeCanvasVersionId,
   type CanvasDesignBlock,
 } from "@octant/contracts";
+import type { CanvasFrameTheme } from "@octant/contracts/canvas";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
@@ -59,6 +60,33 @@ export function InlineCanvasBlock(props: {
   const visualKey = JSON.stringify([transport.hostId, canvasId, versionId, block.blockId]);
   const loadAbortRef = useRef<AbortController | undefined>(undefined);
 
+  const frameTheme = useMemo<CanvasFrameTheme | undefined>(
+    () =>
+      block.theme === "workspace"
+        ? {
+            scheme,
+            tokens: [
+              ["--oct-bg", colors.surface],
+              ["--oct-fg", colors.textPrimary],
+              ["--oct-muted", colors.textSecondary],
+              ["--oct-accent", colors.accent],
+              ["--oct-border", colors.hairlineStrong],
+            ],
+          }
+        : undefined,
+    [
+      block.theme,
+      scheme,
+      colors.surface,
+      colors.textPrimary,
+      colors.textSecondary,
+      colors.accent,
+      colors.hairlineStrong,
+    ],
+  );
+  // Read the latest theme on Run. Changing colors must not consume another ticket.
+  const latestTheme = useRef(frameTheme);
+  latestTheme.current = frameTheme;
   const stop = useCallback(
     (reason?: string) => {
       loadAbortRef.current?.abort();
@@ -87,16 +115,7 @@ export function InlineCanvasBlock(props: {
           canvasId: decodeCanvasId(canvasId),
           versionId: decodeCanvasVersionId(versionId),
           blockId: decodeCanvasBlockId(String(block.blockId)),
-          frameTheme: {
-            scheme,
-            tokens: [
-              ["--oct-bg", colors.surface],
-              ["--oct-fg", colors.textPrimary],
-              ["--oct-muted", colors.textSecondary],
-              ["--oct-accent", colors.accent],
-              ["--oct-border", colors.hairlineStrong],
-            ],
-          },
+          ...(latestTheme.current === undefined ? {} : { frameTheme: latestTheme.current }),
         },
         controller.signal,
       );
@@ -132,22 +151,7 @@ export function InlineCanvasBlock(props: {
     } catch {
       if (!controller.signal.aborted) stop("Could not load this visual from the computer.");
     }
-  }, [
-    block.blockId,
-    canvasId,
-    colors.accent,
-    colors.hairlineStrong,
-    colors.surface,
-    colors.textPrimary,
-    colors.textSecondary,
-    origin,
-    scheme,
-    stop,
-    stops,
-    transport,
-    versionId,
-    visualKey,
-  ]);
+  }, [block.blockId, canvasId, origin, stop, stops, transport, versionId, visualKey]);
 
   const loadOnOpen = autoLoad === true ? load : undefined;
   useEffect(() => {
@@ -213,6 +217,7 @@ export function InlineCanvasBlock(props: {
       ) : state.kind === "ready" ? (
         <InlineCanvasPage
           html={state.html}
+          frameTheme={frameTheme}
           onStop={(reason) => {
             if (!state.signal.aborted) stop(reason);
           }}

@@ -1298,7 +1298,7 @@ describe("ProjectOverview threads and recent activity", () => {
     expect(within(list).getByTitle("Needs you: permission")).toBeVisible();
     expect(
       within(list).getByRole("button", {
-        name: /Launch checklist.*Needs you: permission, \d+ \w+, Finished, Follow-up/,
+        name: /Launch checklist.*Needs you: permission, \d+ \w+, Unread, Follow-up/,
       }),
     ).toBeVisible();
 

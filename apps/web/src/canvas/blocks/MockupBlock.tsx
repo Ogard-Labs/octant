@@ -981,7 +981,7 @@ function Face({ branch }: { readonly branch: CanvasMockupBranch }) {
       return (
         <span className="canvas-mockup__check">
           <span className={`canvas-mockup__box${node.on === true ? " is-on" : ""}`}>
-            {node.on === true ? <Check size={12} weight="fill" /> : null}
+            {node.on === true ? <Check size={12} /> : null}
           </span>
           <span className="canvas-mockup__label">{node.label}</span>
         </span>

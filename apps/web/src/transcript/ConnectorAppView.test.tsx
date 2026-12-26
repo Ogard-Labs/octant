@@ -483,9 +483,9 @@ describe("a connector call's app in the thread", () => {
       expect(await answered(3)).toEqual({ result: {}, isError: false });
       expect(links).toEqual(["https://example.test/a", "https://example.test/c"]);
       await userEvent.click(screen.getByRole("button", { name: "Full screen" }));
-      expect(answers.get(0)).toEqual({ displayMode: "fullscreen" });
+      expect(answers.get(0)).toEqual({ displayMode: "fullscreen", theme: "light" });
       await userEvent.keyboard("{Escape}");
-      expect(answers.get(0)).toEqual({ displayMode: "inline" });
+      expect(answers.get(0)).toEqual({ displayMode: "inline", theme: "light" });
       expect(opened).toHaveLength(1);
     } finally {
       desktop.on = false;
@@ -766,6 +766,37 @@ describe("a connector call's app in the thread", () => {
       clicked.mockRestore();
     });
 
+    it("updates the running app theme without replaying a request waiting for approval", async () => {
+      const root = document.documentElement;
+      const previous = root.dataset.octantThemeMode;
+      root.dataset.octantThemeMode = "light";
+      try {
+        let approve!: (answer: ConnectorAppHostOutcome) => void;
+        const { frame, send, answered, ask } = await framedApp(
+          () =>
+            new Promise((resolve) => {
+              approve = resolve;
+            }),
+        );
+        const id = send({ kind: "message", text: "Check the result" });
+        await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+        await act(async () => {
+          root.dataset.octantThemeMode = "dark";
+        });
+        expect(await answered(0)).toEqual({ displayMode: "inline", theme: "dark" });
+        expect(frame.isConnected).toBe(true);
+        expect(ask.mock.calls[0]?.[1].aborted).toBe(false);
+        await act(async () => {
+          approve({ kind: "refused", reason: "declined" });
+        });
+        expect(await answered(id)).toEqual({ refused: "declined" });
+        expect(ask).toHaveBeenCalledOnce();
+      } finally {
+        if (previous === undefined) delete root.dataset.octantThemeMode;
+        else root.dataset.octantThemeMode = previous;
+      }
+    });
+
     it("lets the person expand a running app without restarting it or covering a request", async () => {
       const { frame, posted } = await framedApp();
       const expand = screen.getByRole("button", { name: "Full screen" });
@@ -785,7 +816,10 @@ describe("a connector call's app in the thread", () => {
       expect(frame.isConnected).toBe(true);
       expect(
         posted.mock.calls.map(([message]) => (message as { payload: string }).payload),
-      ).toEqual(['{"displayMode":"fullscreen"}', '{"displayMode":"inline"}']);
+      ).toEqual([
+        '{"displayMode":"fullscreen","theme":"light"}',
+        '{"displayMode":"inline","theme":"light"}',
+      ]);
     });
 
     it("full screen is granted only right after a click and never while an approval waits", async () => {

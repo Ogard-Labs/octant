@@ -296,6 +296,53 @@ it("keeps distinct worksheets, keyboard focus, cached results and quote identity
   expect(client.open).toHaveBeenCalledOnce();
 });
 
+it("retains a range across masking, including original formula text only in the authorized quote", async () => {
+  const manifest = buildManifest({
+    kind: "workbook",
+    displayName: "Ada.xlsx",
+    bounds: { worksheets: 1, rows: 1, columns: 2 },
+  });
+  const { toggle, append } = dock(manifest, [
+    buildChunk({
+      kind: "workbook",
+      sequence: 0,
+      isFinal: true,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: 1,
+        endRow: 1,
+        startColumn: 1,
+        endColumn: 2,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName: email,
+        rows: [[email, ""]],
+        cellDetails: [{ row: 1, column: 2, result: "missing", formula: 'A1="192.0.2.9"' }],
+      },
+    }),
+  ]);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("gridcell", { name: email }));
+  await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+  toggle(true);
+  expect(screen.getAllByRole("gridcell", { selected: true })).toHaveLength(2);
+  expect(screen.getByRole("region", { name: "Cell B1 contents" })).toHaveTextContent(
+    '=A1="••••"No cached result',
+  );
+  await user.click(screen.getByRole("button", { name: "Quote A1:B1" }));
+  await waitFor(() =>
+    expect(append).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        source: expect.stringContaining("sheet 1, A1:B1 (" + email + ")"),
+        text: email + '\t"=A1=""192.0.2.9""\nNo cached result"',
+      }),
+    ),
+  );
+});
+
 it("waits for the table before scanning headers and row windows, including embedded line breaks and notices", () => {
   const manifest = buildManifest({
     kind: "table",

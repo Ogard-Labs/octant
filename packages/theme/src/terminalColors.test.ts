@@ -11,11 +11,11 @@ describe("terminal color projection", () => {
     );
 
     expect(dark.palette).toMatchObject({
-      background: "#232322",
-      foreground: "#e2e2e6",
-      cursor: "#e2e2e6",
-      cursorAccent: "#232322",
-      selectionBackground: "#363638",
+      background: "#141519",
+      foreground: "#e3e5ea",
+      cursor: "#e3e5ea",
+      cursorAccent: "#141519",
+      selectionBackground: "#2a2b32",
       red: "#d95778",
       green: "#93cb58",
       yellow: "#d9a441",
@@ -23,13 +23,13 @@ describe("terminal color projection", () => {
       magenta: "#ab98f2",
       cyan: "#45c8bc",
       // Dark: black is the ground family, white the ink.
-      black: "#0e0e0f",
-      white: "#e2e2e6",
+      black: "#0e0f12",
+      white: "#e3e5ea",
       // No bright set is published, so the bright variants reuse the hues and
       // bright black is the muted ink.
       brightRed: "#d95778",
-      brightBlack: "#94949b",
-      brightWhite: "#e2e2e6",
+      brightBlack: "#8d919c",
+      brightWhite: "#e3e5ea",
     });
   });
 
@@ -39,10 +39,10 @@ describe("terminal color projection", () => {
     );
 
     expect(light.palette).toMatchObject({
-      background: "#fcfcfb",
-      foreground: "#27272a",
-      black: "#27272a",
-      white: "#f8f8f7",
+      background: "#ffffff",
+      foreground: "#2a2d35",
+      black: "#2a2d35",
+      white: "#f0f1f4",
     });
   });
 
@@ -90,8 +90,8 @@ describe("terminal color projection", () => {
       scrollbarThumbHover: light.painted["divider-strong"],
     });
     expect(resolveTerminalColorProjection(dark)).toMatchObject({
-      scrollbarThumb: "#57575b",
-      scrollbarThumbHover: "#8a8a92",
+      scrollbarThumb: "#44464f",
+      scrollbarThumbHover: "#8b8e99",
     });
     expect(
       resolveTerminalColorProjection(
@@ -124,7 +124,7 @@ describe("terminal color projection", () => {
   it("falls back to the mode's default for a role a theme does not carry", () => {
     const projection = resolveTerminalColorProjection({ mode: "dark", tokens: {} });
 
-    expect(projection.palette.background).toBe("#121214");
+    expect(projection.palette.background).toBe("#141519");
     expect(projection.palette.red).toBe("#d95778");
   });
 });

@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 /**
  * Text and marks on a desktop float, scored from the shipped tokens and rules.
  *
- * The pairs are the ones a rendered measurement of the 96% desktop float
+ * The pairs are the ones a rendered measurement of the desktop float
  * found under the line (2026-11-28): meta ink on a pointed-at row read 4.04
  * on a dark float and 4.43 on light control hover, and the chosen reasoning
  * segment's accent ink read 3.21 on its wash in dark. The page's own colours
@@ -291,8 +291,9 @@ function utility(recipe: string, prefix: string): string | undefined {
 }
 
 const LIGHT = 'html[data-octant-theme-mode="light"]';
-/** The desktop app's float with Glass off; with Glass on the fill is the same 96%. */
-const DESKTOP = 'html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"])';
+/** The desktop app's float: the float colour itself, whatever Transparency is. */
+const DESKTOP =
+  'html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])';
 const FLOAT = '[data-slot="popover-content"]';
 
 type Scheme = "dark" | "light";
@@ -330,7 +331,9 @@ function painted(resolved: ResolvedTheme): ReadonlyMap<string, string> {
     ),
     ["--octant-workspace-base", resolved.surfaces.base],
     ["--octant-float", resolved.surfaces.popup],
-    ["--octant-glass-workspace", resolved.glass.workspace],
+    ["--octant-card-surface", resolved.surfaces.card],
+    ["--octant-decision-surface", resolved.surfaces.decision],
+    ["--oct-composer-tint", resolved.surfaces.composer],
   ]);
 }
 
@@ -341,6 +344,7 @@ function firstFrame(scheme: Scheme): Map<string, string> {
     declarations(styles, ":root", { first: true }),
     declarations(bridge, ":root", { first: true }),
     declarations(shadcn, ":root"),
+    declarations(components, ":root"),
     ...(scheme === "light"
       ? [
           declarations(styles, LIGHT),
@@ -361,7 +365,7 @@ function root(scheme: Scheme, presetId?: string): Box {
   return new Box(new Map([...firstFrame(scheme), ...painted(theme(scheme, presetId))]));
 }
 
-/** A float in the desktop app: the shared float roles and its 96% fill. */
+/** A float in the desktop app: the shared float roles and its fill. */
 function float(scheme: Scheme): Box {
   return root(scheme).child(declarations(components, FLOAT));
 }
@@ -380,7 +384,6 @@ describe.each(["dark", "light"] as const)("the first frame in %s", (scheme) => {
     const names = [
       ...Object.keys(resolved.painted).map((role) => `--octant-${role}`),
       "--octant-workspace-base",
-      "--octant-glass-workspace",
       "--octant-float",
       "--octant-card",
     ];
@@ -430,7 +433,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
   it("paints the picker and its sticky headings in the same workspace hue", () => {
     const menu = float(scheme);
     const heading = menu.child(declarations(styles, ".composer-model-picker__catalog-heading"));
-    const popup = scheme === "dark" ? "#2c2c2b" : "#fefefe";
+    const popup = scheme === "dark" ? "#212228" : "#ffffff";
     expect(toHex(menu.fill())).toBe(popup);
     expect(toHex(heading.fill())).toBe(popup);
     expect(heading.fill().a).toBe(1);
@@ -639,7 +642,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
     const placeholderScore = score(placeholder, [field, card], page());
     expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
-    expect(placeholderScore).toBeLessThanOrEqual(5.3);
+    expect(placeholderScore).toBeLessThanOrEqual(5.8);
     expect(score(typed, [field, card], page())).toBeGreaterThan(placeholderScore * 1.5);
   });
 
@@ -764,8 +767,8 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  */
 /** The locked card's answer at rest, pointed at and pressed, and its line, on the default theme. */
 const ANSWERS = {
-  dark: ["#2c2d30", "#363639", "#3f3f42", "#37373a"],
-  light: ["#f0f0ef", "#e4e4e3", "#d6d6d5", "#e0e0de"],
+  dark: ["#323339", "#3b3c42", "#44454b", "#3d3e44"],
+  light: ["#eceef2", "#e2e4ea", "#d5d8e0", "#dfe1e7"],
 } as const;
 
 describe.each(["dark", "light"] as const)("text on a card that asks in %s", (scheme) => {
@@ -781,11 +784,10 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
       );
   }
 
-  it("keeps the answers, lines and hints of the locked card in the colours the theme wrote, whatever step the page takes", () => {
-    // LOCKED (maintainer decision, 2026-12-13). The window paints its page a
-    // step off the theme's workspace colour and moves its fills and lines with
-    // it. The card that asks does not move: each of these reads the same as on
-    // a root that holds the theme's roles as written.
+  it("keeps the answers, lines and hints of the locked card in the colours the theme wrote", () => {
+    // LOCKED (maintainer decision, 2026-12-13): the card that asks keeps the
+    // theme's own answers, so each of these reads the same as on a root that
+    // holds the theme's roles as written.
     const answers = [
       "--octant-control",
       "--octant-control-hover",

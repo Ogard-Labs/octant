@@ -1,8 +1,8 @@
 import {
-  Hand,
+  Move,
   MessageSquarePlus,
   MousePointer2,
-  PenLine,
+  Pencil,
   SquareDashed,
   Type,
   type IconComponent,
@@ -22,10 +22,10 @@ interface RailTool {
 
 const TOOLS: ReadonlyArray<RailTool> = [
   { id: "select", label: "Select", icon: MousePointer2 },
-  { id: "hand", label: "Hand: drag to move the page", icon: Hand },
+  { id: "hand", label: "Hand: drag to move the page", icon: Move },
   { id: "comment", label: "Comment: click a part", icon: MessageSquarePlus, startsGroup: true },
   { id: "area", label: "Comment on an area: drag a box", icon: SquareDashed },
-  { id: "pen", label: "Pen: draw on a block, then comment", icon: PenLine },
+  { id: "pen", label: "Pen: draw on a block, then comment", icon: Pencil },
   { id: "text", label: "Text: click a spot to pin a note", icon: Type },
 ];
 

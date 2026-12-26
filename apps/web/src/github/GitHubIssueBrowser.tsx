@@ -24,10 +24,9 @@ import {
   Check,
   ChevronDown,
   CircleCheck,
-  CircleDot,
+  Issue,
   CircleSlash,
   Folder,
-  Issue,
   Layers,
   Search,
   SquarePen,
@@ -839,7 +838,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             </OctantButton>
           }
           detail="Repositories a Code thread has used are listed here together."
-          icon={<Folder size={20} />}
+          icon={<Folder size={24} />}
           layout="line"
           title="Choose a repository to read its issues"
         />
@@ -909,7 +908,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                       ? "Issues opened in this repository are listed here."
                       : "Issues opened in the repositories you work in are listed here."
                   }
-                  icon={<Issue size={20} />}
+                  icon={<Issue size={24} />}
                   layout="line"
                   title={
                     stateFilter === "open"
@@ -1139,7 +1138,7 @@ const IssueRow = memo(function IssueRow(props: {
 
 function issueStateGlyph(issue: Pick<GithubIssueRow, "state" | "stateReason">): WorkListState {
   const label = issueStateWords(issue);
-  if (issue.state === "open") return { label, tone: "open", Icon: CircleDot };
+  if (issue.state === "open") return { label, tone: "open", Icon: Issue };
   // A check reads as done. Work that was declined or filed twice was not, so it
   // takes a different shape, not only different words.
   const notDone = issue.stateReason === "not-planned" || issue.stateReason === "duplicate";
@@ -1196,7 +1195,7 @@ function IssueDetailPane(props: {
   const { detail, selected } = props;
   if (selected === undefined || detail.kind === "idle") {
     return props.listHasRows ? (
-      <OctantEmpty icon={<Issue size={20} />} layout="line" title="Select an issue to read it" />
+      <OctantEmpty icon={<Issue size={24} />} layout="line" title="Select an issue to read it" />
     ) : null;
   }
   if (detail.kind === "loading") {

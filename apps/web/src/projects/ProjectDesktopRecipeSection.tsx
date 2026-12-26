@@ -19,6 +19,7 @@ import {
   setupMessage,
 } from "../desktop/desktopPaneModel";
 import { hostCredentialStore, useHostPlatform } from "../platform";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { SettingsSetupLink } from "../settings/SettingsSetupLink";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -288,6 +289,7 @@ function draftBilled(
  * offers what the host said it offers.
  */
 export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionProps) {
+  const display = useSettingsDisplay();
   const saved = props.project.desktopRecipe;
   const [offered, setOffered] = useState<OfferedProviders>({ status: "loading" });
   useEffect(() => {
@@ -594,11 +596,16 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
   // A desktop that bills the person is estimated from their own figure
   // before it starts; Octant knows no provider's price.
   const billed = draftBilled(draft, providers);
+  // Removing a key sends the saved recipe, even if the draft has since changed.
+  const savedCostHidden = display.enabled && saved?.hourlyCostUsdCents !== undefined;
   const costRefusal =
-    billed && draft.hourlyCost.trim() !== "" && centsOf(draft.hourlyCost) === undefined
+    !display.enabled &&
+    billed &&
+    draft.hourlyCost.trim() !== "" &&
+    centsOf(draft.hourlyCost) === undefined
       ? "Enter a cost per hour in dollars, such as 0.40."
       : undefined;
-  const costReady = !billed || centsOf(draft.hourlyCost) !== undefined;
+  const costReady = !billed || (!display.enabled && centsOf(draft.hourlyCost) !== undefined);
   const unchanged = saved !== undefined && sameDraft(draft, draftOf(saved, providers));
   const providerSetUp =
     draftProvider?.needsSetup === undefined || String(saved?.providerId ?? "") === draft.providerId;
@@ -615,6 +622,7 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
     !(unchanged && !keyTyped);
 
   async function commit(next: DesktopRecipe | null, key?: DesktopRecipeKeyChange): Promise<void> {
+    if (display.enabled && next?.hourlyCostUsdCents !== undefined) return;
     setPending(true);
     try {
       await (key === undefined ? props.onChange(next) : props.onChange(next, key));
@@ -847,18 +855,18 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
                   aria-label="What an hour of this desktop costs you, in US dollars"
                   disabled={disabled}
                   inputMode="decimal"
-                  onChange={(event) => {
-                    const hourlyCost = event.currentTarget.value;
-                    setDraft((current) => ({ ...current, hourlyCost }));
-                  }}
-                  placeholder="0.40"
-                  value={draft.hourlyCost}
+                  placeholder={display.enabled ? "Hidden" : "0.40"}
+                  {...display.field(
+                    draft.hourlyCost,
+                    (hourlyCost) => setDraft((current) => ({ ...current, hourlyCost })),
+                    "billing",
+                  )}
                 />
               </label>
               <p className="project-provider-policy__hint">
-                What an hour of this desktop costs you, in US dollars. Before each desktop starts,
-                Octant estimates its most from this and checks it against your monthly cap in
-                Settings › Computer use.
+                {display.enabled
+                  ? "Show the hourly cost before saving this recipe."
+                  : "What an hour of this desktop costs you, in US dollars. Before each desktop starts, Octant estimates its most from this and checks it against your monthly cap in Settings › Computer use."}
               </p>
             </>
           ) : null}
@@ -893,7 +901,7 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
         )}
         {takesKey && keyCarries && saved.credentialRef !== undefined ? (
           <OctantButton
-            disabled={disabled}
+            disabled={disabled || savedCostHidden}
             onClick={() => setConfirmKeyRemoval(true)}
             size="sm"
             type="button"
@@ -934,6 +942,7 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
       <OctantDialogPresence>
         {confirmKeyRemoval && saved !== undefined ? (
           <OctantConfirmDialog
+            confirmDisabled={savedCostHidden}
             confirmLabel="Remove key"
             destructive
             onCancel={() => setConfirmKeyRemoval(false)}
@@ -946,6 +955,7 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
             The recipe stays, but this Project's threads can't start a desktop until a key is
             entered again. Any desktop running from it now is destroyed, and the key is deleted from{" "}
             {hostCredentialStore(hostPlatform)} once that desktop is gone.
+            {savedCostHidden ? " Show the saved hourly cost before removing the key." : null}
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>

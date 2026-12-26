@@ -16,7 +16,8 @@ import { ipcRenderer } from "electron";
  *
  * The strings repeat `CANVAS_DESIGN_BRIDGE_CHANNEL`,
  * `CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL`, `CANVAS_PROTOTYPE_APP_RESULT_CHANNEL`,
- * `CANVAS_PROTOTYPE_STEP_CHANNEL` and the app call bounds: a sandboxed preload
+ * `CANVAS_PROTOTYPE_STEP_CHANNEL`, `CANVAS_PROTOTYPE_THEME_CHANNEL` and the app
+ * call bounds. A sandboxed preload
  * cannot afford to load the contracts package for a few constants, and a test
  * holds them equal.
  */
@@ -24,6 +25,7 @@ const PAGE_CHANNEL = "octant-design-frame@1";
 const HOST_CHANNEL = "octant-canvas-prototype-bridge";
 const APP_RESULT_CHANNEL = "octant-canvas-prototype-app-result";
 const STEP_CHANNEL = "octant-canvas-prototype-step";
+const THEME_CHANNEL = "octant-canvas-prototype-theme";
 const MAX_TEXT = 1_000;
 const MAX_CALL_BYTES = 512 * 1024;
 const encoder = new TextEncoder();
@@ -39,7 +41,7 @@ window.addEventListener("message", (event: MessageEvent) => {
   if (record.channel !== PAGE_CHANNEL || typeof record.type !== "string") return;
   // Its own answers and questions are posted here too; they are not the
   // page's to send.
-  if (record.type === "app-result" || record.type === "step") return;
+  if (record.type === "app-result" || record.type === "step" || record.type === "theme") return;
   if (record.type === "step-result") {
     const { id, used } = record;
     if (!callId(id) || typeof used !== "boolean") return;
@@ -66,6 +68,13 @@ ipcRenderer.on(APP_RESULT_CHANNEL, (_event, answer: unknown) => {
   const { id, payload } = answer as Record<string, unknown>;
   if (!callId(id) || typeof payload !== "string") return;
   window.postMessage({ channel: PAGE_CHANNEL, type: "app-result", id, payload }, "*");
+});
+
+ipcRenderer.on(THEME_CHANNEL, (_event, theme: unknown) => {
+  if (typeof theme !== "object" || theme === null) return;
+  const { scheme, tokens } = theme as Record<string, unknown>;
+  if ((scheme !== "light" && scheme !== "dark") || !Array.isArray(tokens)) return;
+  window.postMessage({ channel: PAGE_CHANNEL, type: "theme", scheme, tokens }, "*");
 });
 
 ipcRenderer.on(STEP_CHANNEL, (_event, question: unknown) => {

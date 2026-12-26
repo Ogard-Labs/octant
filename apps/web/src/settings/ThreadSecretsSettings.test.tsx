@@ -3,9 +3,10 @@ import type {
   ThreadSecretsClient,
 } from "@octant/client-runtime/thread-secrets-client";
 import type { ThreadSecretsHostView } from "@octant/contracts/thread-secrets";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ThreadSecretsSettings } from "./ThreadSecretsSettings";
 
 const ACTIVE = "00000000-0000-4000-8000-000000000001";
@@ -43,14 +44,68 @@ function setup(status: "accepted" | "refused" | "throws" = "accepted") {
       return { status };
     },
   };
-  render(<ThreadSecretsSettings client={client} />);
-  return { sent, user };
+  const settings = (enabled: boolean) => (
+    <SettingsDisplayMaskContext value={{ enabled }}>
+      <ThreadSecretsSettings client={client} />
+    </SettingsDisplayMaskContext>
+  );
+  const { rerender } = render(settings(false));
+  return { sent, user, mask: (enabled: boolean) => rerender(settings(enabled)) };
 }
 
 const revokeButton = () =>
   screen.findByRole("button", { name: "Revoke Deploy token, DEPLOY_TOKEN" });
 
 describe("secrets in Settings", () => {
+  it.each(["Revoke Deploy token, DEPLOY_TOKEN", "Forget NPM_TOKEN"])(
+    "drops the open confirmation and hides names when masking %s",
+    async (name) => {
+      const { sent, user, mask } = setup();
+      await user.click(await screen.findByRole("button", { name }));
+      expect(await screen.findByRole("dialog")).toBeVisible();
+      mask(true);
+      expect(document.body.innerHTML).not.toMatch(
+        /Deploy token|DEPLOY_TOKEN|Publish the preview|NPM_TOKEN/,
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByText(/Until archived · Entered/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Revoke Secret 1" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Forget Secret 2" })).toBeDisabled();
+      mask(false);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+      expect(sent).toEqual([]);
+    },
+  );
+
+  it("keeps a late refusal anonymous until the original list is visible again", async () => {
+    const request = Promise.withResolvers<Awaited<ReturnType<ThreadSecretsClient["execute"]>>>();
+    const client: ThreadSecretsClient = {
+      read: vi.fn(),
+      browse: vi.fn(),
+      readHost: async () => full,
+      execute: vi.fn(() => request.promise),
+    };
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ThreadSecretsSettings client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(view(false));
+    await user.click(await revokeButton());
+    await user.click(await screen.findByRole("button", { name: "Revoke secret" }));
+    rerender(view(true));
+    await act(async () => request.reject(new Error("offline")));
+    expect(await screen.findByText(/The secret could not be updated/)).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(
+      /Deploy token|DEPLOY_TOKEN|Publish the preview|NPM_TOKEN/,
+    );
+    rerender(view(false));
+    expect(screen.getByText(/Deploy token could not be revoked/)).toBeVisible();
+    expect(client.execute).toHaveBeenCalledOnce();
+  });
+
   it("names each active secret with its thread and time, and revokes one once I confirm", async () => {
     const { sent, user } = setup();
     expect(

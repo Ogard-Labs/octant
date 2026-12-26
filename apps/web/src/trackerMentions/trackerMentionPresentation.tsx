@@ -1,7 +1,7 @@
 import type { TrackerMention } from "@octant/contracts";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { issueForgeState } from "../ui/forgeState";
-import { Ticket } from "../ui/icons";
+import { Issue } from "../ui/icons";
 
 export const TRACKER_MENTION_KIND_LABEL: Readonly<Record<TrackerMention["kind"], string>> = {
   "pull-request": "Pull request",
@@ -10,7 +10,7 @@ export const TRACKER_MENTION_KIND_LABEL: Readonly<Record<TrackerMention["kind"],
 };
 
 export function trackerMentionMark(kind: TrackerMention["kind"], state: string | undefined) {
-  if (kind !== "pull-request") return { Icon: Ticket, forgeState: issueForgeState(state) };
+  if (kind !== "pull-request") return { Icon: Issue, forgeState: issueForgeState(state) };
   const mark = pullRequestStateMark(
     state === "open" || state === "draft" || state === "merged" || state === "closed"
       ? state

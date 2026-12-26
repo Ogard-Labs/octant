@@ -122,6 +122,52 @@ describe("paired to-do thread navigation", () => {
     expect(remoteReads.codeNavigation).not.toHaveBeenCalled();
     unmount();
   });
+  it("limits placement to linked hosts and restores all Projects only while choosing links or to-dos", async () => {
+    vi.useFakeTimers();
+    const second = otherComputer("3");
+    const paired = pairedComputers([slot, second]);
+    const reader = () => ({
+      isCurrent: () => true,
+      invalidate: vi.fn(),
+      listProjects: vi.fn(async () => ({ active: [{ lifecycle: "active" }] })),
+    });
+    const linked = reader();
+    const other = reader();
+    remoteReads.readerFor.mockImplementation((target) => (target === bridge ? linked : other));
+    const links = new Set<string>([hostId]);
+    const none = new Set<string>();
+    const initialProps: {
+      readonly hosts?: ReadonlySet<string>;
+      readonly todos?: typeof linkedTodos;
+    } = { hosts: none };
+    const { result, rerender } = renderHook(
+      ({ hosts, todos }) => useRemoteTodoProjects(paired, 0, todos, hosts),
+      { initialProps },
+    );
+    const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await tick(30_000);
+    expect(remoteReads.readerFor).not.toHaveBeenCalled();
+    rerender({ hosts: links });
+    await tick(30_000);
+    expect(linked.listProjects).toHaveBeenCalledTimes(2);
+    expect(other.listProjects).not.toHaveBeenCalled();
+    rerender({});
+    await tick();
+    expect(result.current.projects).toHaveLength(2);
+    rerender({ hosts: links });
+    await tick(30_000);
+    expect(result.current.projects.map((p) => p.hostId)).toEqual([hostId]);
+    expect(other.listProjects).toHaveBeenCalledOnce();
+    expect(other.invalidate).not.toHaveBeenCalled();
+    rerender({ hosts: links, todos: [] });
+    await tick();
+    expect(other.listProjects).toHaveBeenCalledTimes(2);
+    rerender({ hosts: none });
+    await tick(30_000);
+    expect(result.current.projects).toEqual([]);
+    expect(linked.listProjects).toHaveBeenCalledTimes(3);
+  });
+
   it("drops replies after the session is replaced on the same bridge", async () => {
     const delayed = Promise.withResolvers<unknown>();
     remoteReads.projectBootstrap.mockReturnValueOnce(delayed.promise);

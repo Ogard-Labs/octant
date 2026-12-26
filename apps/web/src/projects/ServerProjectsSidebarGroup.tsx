@@ -1,4 +1,4 @@
-import { HostTower, SquarePen } from "../ui/icons";
+import { Monitor, SquarePen } from "../ui/icons";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { SidebarFoldRow } from "../shell/SidebarGroup";
@@ -52,7 +52,7 @@ export function ServerProjectsSidebarGroup(props: {
         const listId = `project-threads-${id}`;
         const name = (
           <>
-            <HostTower aria-hidden="true" size={16} />
+            <Monitor aria-hidden="true" size={16} />
             <span className="project-row__copy">
               <span>
                 {project.name}

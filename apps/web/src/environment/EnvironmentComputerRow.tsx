@@ -1,4 +1,4 @@
-import { HostTower } from "../ui/icons";
+import { Monitor } from "../ui/icons";
 import { EnvironmentItem, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentPathButton } from "./EnvironmentPathButton";
 import { OpenInButtons, type OpenInState } from "./OpenInMenu";
@@ -23,7 +23,7 @@ export function EnvironmentComputerRow(props: {
   return (
     <EnvironmentItem>
       <EnvironmentRow
-        icon={HostTower}
+        icon={Monitor}
         label={hostName}
         spoken={here ? ", this computer" : undefined}
         title={here ? `${hostName}, this computer` : hostName}

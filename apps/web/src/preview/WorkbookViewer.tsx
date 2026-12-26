@@ -11,18 +11,20 @@ import {
 } from "react";
 import { indexToColumnLetters } from "@octant/domain";
 import { indexWorkbookMerges } from "@octant/domain/preview-policy";
-import type {
-  PreviewChunk,
-  PreviewManifest,
-  WorkbookCellDetail,
-  WorkbookCellValue,
-} from "@octant/contracts/previews";
+import type { PreviewChunk, PreviewManifest, WorkbookCellDetail } from "@octant/contracts/previews";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { usePreviewGridCell } from "./usePreviewGridCell";
 import { revealWorkbookCell, useWorkbookPane } from "./useWorkbookPane";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
-import { DocumentQuote } from "./DocumentQuote";
+import { DOCUMENT_QUOTE_LIMIT, DocumentQuote, useDocumentQuoteAvailable } from "./DocumentQuote";
+import {
+  cellQuote,
+  formatCell,
+  workbookRangeQuote,
+  workbookRectangle,
+  type WorkbookExtension,
+} from "./workbookSelection";
 import { buildWorkbookViewModel, type WorkbookViewModel } from "./previewChunkModel";
 import { displayGrid } from "./structuredDisplay";
 
@@ -34,11 +36,8 @@ function frozenMarker(index: number, count: number, end = index + 1) {
   return end === count ? "edge" : "";
 }
 
-function formatCell(cell: WorkbookCellValue): string {
-  if (cell === null) return "";
-  if (typeof cell === "boolean") return cell ? "TRUE" : "FALSE";
-  if (typeof cell === "number") return Number.isFinite(cell) ? String(cell) : "";
-  return cell;
+function cellAddress(row: number, column: number) {
+  return indexToColumnLetters(column - 1) + String(row);
 }
 
 function sheetLabel(name: string, number: number, display: ReturnType<typeof useFileDisplay>) {
@@ -48,17 +47,18 @@ function sheetLabel(name: string, number: number, display: ReturnType<typeof use
 
 function FormulaBar(props: {
   readonly address: string;
+  readonly activeAddress: string;
   readonly value: string;
   readonly detail: WorkbookCellDetail | undefined;
 }) {
-  const { address, value, detail } = props;
+  const { address, activeAddress, value, detail } = props;
   const contents = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const region = contents.current;
     if (!region) return;
     region.scrollTop = 0;
     region.scrollLeft = 0;
-  }, [address]);
+  }, [address, activeAddress]);
   const formula = detail?.formula;
   const display = useFileDisplay();
   const expression =
@@ -75,11 +75,12 @@ function FormulaBar(props: {
       className="preview-workbook__formula"
     >
       <span className="preview-workbook__address">{address}</span>
+      {address !== activeAddress && <span>{activeAddress}</span>}
       <div
         ref={contents}
         className="preview-workbook__contents"
         role="region"
-        aria-label={`Cell ${address} contents`}
+        aria-label={`Cell ${activeAddress} contents`}
         tabIndex={0}
       >
         {expression ?? (result ? null : value || "Empty cell")}
@@ -113,8 +114,19 @@ export function WorkbookViewer(props: {
   }, [sheet?.name]);
 
   const rows = sheet?.rows ?? [];
-  const { panelProps, grid, formulaBar, paneNotice, unsupportedMerges, selection } =
-    useSheetGrid(sheet);
+  const canQuote = useDocumentQuoteAvailable();
+  const { panelProps, grid, formulaBar, paneNotice, unsupportedMerges, selection } = useSheetGrid(
+    sheet,
+    props.manifest,
+  );
+  const { selectedValue, selectedDetail, row, column, address, range, rectangle, hasCells } =
+    selection;
+  const quote = useMemo(() => {
+    if (!canQuote || !sheet?.coordinatesValid || !hasCells) return undefined;
+    return rectangle
+      ? workbookRangeQuote(sheet, rectangle, DOCUMENT_QUOTE_LIMIT)
+      : { kind: "ready" as const, text: cellQuote(selectedValue, selectedDetail) };
+  }, [canQuote, sheet, hasCells, rectangle, selectedValue, selectedDetail]);
   if (model.worksheets.length === 0) {
     return (
       <section className="preview-viewer" aria-label="Workbook preview">
@@ -126,20 +138,6 @@ export function WorkbookViewer(props: {
     );
   }
 
-  const { selectedValue, selectedDetail, row, column, address, range } = selection;
-  const formula = selectedDetail?.formula;
-  const cellQuote = [
-    formula === null ? "Formula unavailable" : formula ? "=" + formula : "",
-    selectedDetail?.result === "missing"
-      ? "No cached result"
-      : selectedDetail?.result === "cached"
-        ? "Cached result (may be stale): " + (selectedValue || "(empty text)")
-        : selectedDetail?.result === "error"
-          ? "Error: " + selectedValue
-          : selectedValue,
-  ]
-    .filter(Boolean)
-    .join("\n");
   return (
     <section className="preview-viewer" aria-label="Workbook preview">
       <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
@@ -166,7 +164,7 @@ export function WorkbookViewer(props: {
           </span>
         )}
         {sheet?.sheetId !== undefined &&
-          selection.hasCells &&
+          hasCells &&
           !selectedDetail &&
           !range &&
           !unsupportedMerges &&
@@ -186,20 +184,22 @@ export function WorkbookViewer(props: {
               }}
             />
           )}
-        {sheet && selection.hasCells ? (
+        {quote?.kind === "too-large" && (
+          <span className="oct-meta" role="status">
+            Range too large to quote. Select fewer cells.
+          </span>
+        )}
+        {sheet && quote?.kind === "ready" ? (
           <DocumentQuote
             manifest={props.manifest}
             region={{
               kind: "workbook",
               worksheet: sheet.number,
-              startRow: row,
-              endRow: range?.endRow ?? row,
-              startColumn: column,
-              endColumn: range?.endColumn ?? column,
+              ...(range ?? { startRow: row, endRow: row, startColumn: column, endColumn: column }),
             }}
             label={address}
             location={`sheet ${sheet.number}, ${address} (${sheet.name})`}
-            text={cellQuote}
+            text={quote.text}
           />
         ) : null}
       </div>
@@ -247,7 +247,10 @@ export function SheetRangeGrid(props: SheetRange) {
   );
 }
 
-function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRange | undefined) {
+function useSheetGrid(
+  source: WorkbookViewModel["worksheets"][number] | SheetRange | undefined,
+  manifest?: PreviewManifest,
+) {
   const display = useFileDisplay();
   const panelRef = useRef<HTMLDivElement>(null);
   const sheet = source && "details" in source ? source : undefined;
@@ -273,12 +276,43 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
       ),
     [sheet],
   );
-  const { activeCell, setActiveCell, pendingFocusRef, range } = usePreviewGridCell(
-    rows.length,
-    columnCount,
+  const {
+    activeCell,
+    setActiveCell,
+    pendingFocusRef,
+    range: activeMerge,
+  } = usePreviewGridCell(rows.length, columnCount, name, merges?.cells);
+  const canExtend = manifest?.target.kind === "file" && manifest.capabilities.canSelect;
+  const [extension, setExtension] = useState<WorkbookExtension>();
+  useLayoutEffect(() => {
+    setExtension(undefined);
+  }, [
     name,
-    merges?.cells,
+    sheet?.number,
+    canExtend,
+    manifest?.target.targetId,
+    manifest?.sourceVersion.contentSha256,
+  ]);
+  // A later window can add rows or columns to the same worksheet while a
+  // person is selecting. Only discard a range that no longer fits.
+  useLayoutEffect(() => {
+    if (
+      extension &&
+      (Math.max(extension.anchor.row, extension.end.row) >= rows.length ||
+        Math.max(extension.anchor.col, extension.end.col) >= columnCount)
+    )
+      setExtension(undefined);
+  }, [extension, rows.length, columnCount]);
+  const rectangle = useMemo(
+    () =>
+      extension &&
+      workbookRectangle(
+        extension,
+        merges && sheet?.mergedCells !== "unsupported" ? sheet?.mergedCells : undefined,
+      ),
+    [extension, merges, sheet],
   );
+  const range = rectangle ?? activeMerge;
   const virtualize = rows.length > WORKBOOK_VIRTUALIZE_THRESHOLD;
   const { layout: pane, visibleFocus } = useWorkbookPane(
     panelRef,
@@ -332,7 +366,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
     const previous = restoreFocus.current;
     restoreFocus.current = undefined;
     const requested = pendingFocusRef.current;
-    const target = requested ?? (previous && range ? activeCell : undefined);
+    const target = requested ?? (previous && activeMerge ? activeCell : undefined);
     if (target === undefined) return;
     const panel = panelRef.current;
     const cell = panel?.querySelector<HTMLElement>(
@@ -344,15 +378,23 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
     if (!requested && previous === "offscreen") return;
     if (pane.rowHeight) revealWorkbookCell(panel, cell, pane);
     else cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [activeCell, sheet, range, lastItem?.index, pendingFocusRef, pane]);
+  }, [activeCell, sheet, activeMerge, lastItem?.index, pendingFocusRef, pane]);
 
-  const moveFocus = (nextRow: number, nextCol: number) => {
+  const moveFocus = (nextRow: number, nextCol: number, extend = false) => {
     const clampedRow = Math.max(0, Math.min(rows.length - 1, nextRow));
     const clampedCol = Math.max(0, Math.min(Math.max(0, columnCount - 1), nextCol));
     const merge = merges?.cells.get(`${clampedRow}:${clampedCol}`);
     const target = merge
       ? { row: merge.startRow - 1, col: merge.startColumn - 1 }
       : { row: clampedRow, col: clampedCol };
+    // At a sheet edge, keep the original entry point into a merge.
+    if (extend && target.row === activeCell.row && target.col === activeCell.col) return;
+    const anchor = extension?.anchor ?? activeCell;
+    setExtension(
+      extend && (target.row !== anchor.row || target.col !== anchor.col)
+        ? { anchor, end: { row: clampedRow, col: clampedCol } }
+        : undefined,
+    );
     pendingFocusRef.current = target;
     if (virtualize && lastItem && target.row >= pane.rows) {
       virtualizer.scrollToIndex(target.row, { align: "auto" });
@@ -362,22 +404,24 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
 
   const handleTableKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {
     if (columnCount === 0) return;
+    const extend = canExtend && event.shiftKey;
+    const end = extend && extension ? extension.end : activeCell;
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
-        moveFocus(range?.endRow ?? activeCell.row + 1, activeCell.col);
+        moveFocus(activeMerge?.endRow ?? activeCell.row + 1, end.col, extend);
         break;
       case "ArrowUp":
         event.preventDefault();
-        moveFocus(activeCell.row - 1, activeCell.col);
+        moveFocus(activeCell.row - 1, end.col, extend);
         break;
       case "ArrowRight":
         event.preventDefault();
-        moveFocus(activeCell.row, range?.endColumn ?? activeCell.col + 1);
+        moveFocus(end.row, activeMerge?.endColumn ?? activeCell.col + 1, extend);
         break;
       case "ArrowLeft":
         event.preventDefault();
-        moveFocus(activeCell.row, activeCell.col - 1);
+        moveFocus(end.row, activeCell.col - 1, extend);
         break;
       case "Home":
         event.preventDefault();
@@ -392,7 +436,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
         break;
       case "PageDown":
         event.preventDefault();
-        moveFocus(Math.max(activeCell.row + 10, range?.endRow ?? 0), activeCell.col);
+        moveFocus(Math.max(activeCell.row + 10, activeMerge?.endRow ?? 0), activeCell.col);
         break;
       case "PageUp":
         event.preventDefault();
@@ -407,10 +451,11 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
   const selectedDetail = sheet?.details.get(`${activeCell.row}:${activeCell.col}`);
   const row = firstRow + activeCell.row;
   const column = firstColumn + activeCell.col;
-  const address =
-    indexToColumnLetters(column - 1) +
-    String(row) +
-    (range ? ":" + indexToColumnLetters(range.endColumn - 1) + String(range.endRow) : "");
+  const address = range
+    ? cellAddress(range.startRow, range.startColumn) +
+      ":" +
+      cellAddress(range.endRow, range.endColumn)
+    : cellAddress(row, column);
   const renderBodyRow = (r: number) => {
     const numericColumns = sheet?.numericColumns.get(r + 1);
     const top = r < pane.rows ? (r + 1) * pane.rowHeight : undefined;
@@ -439,7 +484,13 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
           const detail = sheet?.details.get(coord);
           const value = rows[r]?.[c];
           const contents = shown?.[r]?.[c] ?? formatCell(value ?? "");
-          const selected = activeCell.row === r && activeCell.col === c;
+          const active = activeCell.row === r && activeCell.col === c;
+          const selected = rectangle
+            ? r >= rectangle.startRow - 1 &&
+              r < rectangle.endRow &&
+              c >= rectangle.startColumn - 1 &&
+              c < rectangle.endColumn
+            : active;
           const left = pane.left[c];
           return (
             <td
@@ -447,7 +498,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
               aria-label={
                 origin ? letter + (firstRow + r) + " " + (contents || "Empty cell") : undefined
               }
-              ref={selected ? trackSelection : undefined}
+              ref={active ? trackSelection : undefined}
               rowSpan={rowSpan}
               colSpan={colSpan}
               aria-rowspan={rowSpan}
@@ -467,8 +518,20 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
               data-frozen-column={frozenMarker(c, pane.left.length, merge?.endColumn)}
               style={top === undefined && left === undefined ? undefined : { top, left }}
               key={letter}
-              onFocus={() => setActiveCell({ row: r, col: c })}
-              tabIndex={selected ? 0 : -1}
+              onFocus={() => {
+                if (active) return;
+                setExtension(undefined);
+                setActiveCell({ row: r, col: c });
+              }}
+              onMouseDown={(event) => {
+                // Native mouse focus would replace the anchor before the Shift-click.
+                if (canExtend && event.shiftKey && event.button === 0) event.preventDefault();
+              }}
+              onClick={(event) => {
+                if (canExtend && event.shiftKey) moveFocus(r, c, true);
+                else setExtension(undefined);
+              }}
+              tabIndex={active ? 0 : -1}
             >
               {detail?.result === "missing" ? "No cached result" : contents}
             </td>
@@ -489,6 +552,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
     columnCount > 0 ? (
       <FormulaBar
         address={address}
+        activeAddress={rectangle ? cellAddress(row, column) : address}
         value={shown?.[activeCell.row]?.[activeCell.col] ?? selectedValue}
         detail={selectedDetail}
       />
@@ -510,6 +574,12 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
       <table
         role="grid"
         aria-readonly="true"
+        aria-multiselectable={canExtend || undefined}
+        aria-description={
+          canExtend
+            ? "Hold Shift and use the arrow keys or click another cell to select a range."
+            : undefined
+        }
         aria-rowcount={rows.length + 1}
         aria-colcount={columnCount + 1}
         aria-label={
@@ -566,6 +636,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
       column,
       address,
       range,
+      rectangle,
     },
   };
 }

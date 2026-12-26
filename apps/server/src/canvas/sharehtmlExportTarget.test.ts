@@ -45,7 +45,6 @@ function fakeSharehtml(outcome?: SharehtmlCreateOutcome) {
           kind: "created",
           id: "2b6f0c1e-7d2a-4d5a-9b1c-4f2e8a9d3c71",
           url: "https://k3x9q2a.sharehtml.org/",
-          manageUrl: "https://sharehtml.org/m/manage-key",
         }
       );
     },

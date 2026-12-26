@@ -2327,7 +2327,7 @@ describe("ProjectSidebarSection activity view", () => {
       // and the row's one accessible name carries them all.
       expect(
         within(list).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, Needs you: permission, \d+ \w+, Snooze ended, Finished, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, Needs you: permission, \d+ \w+, Snooze ended, Unread, Follow-up$/,
         }),
       ).toBeVisible();
       expect(within(list).getAllByTitle(/^Needs you: permission/)).toHaveLength(2);

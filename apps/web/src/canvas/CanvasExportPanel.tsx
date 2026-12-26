@@ -1,5 +1,10 @@
 import "../styles/canvas-forms.css";
-import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import { CanvasClientFailure, type CanvasClient } from "@octant/client-runtime/canvas-client";
+import {
+  CanvasPublishingReceipt,
+  matchesPublishingReceipt,
+  type PublishedLink,
+} from "./CanvasPublishingReceipt";
 import {
   CanvasExportHistoryView,
   CanvasExportRecovery,
@@ -15,7 +20,6 @@ import {
   type CanvasExportChosenFrames,
   type CanvasExportDecideRequest,
   type CanvasExportDecideResult,
-  type CanvasExportRecorded,
   type CanvasExportFormat,
   type CanvasExportNoticeDismissRequest,
   type CanvasExportNoticeDismissResult,
@@ -142,6 +146,19 @@ function fileSize(byteLength: number): string {
  * call a destination itself.
  */
 export function CanvasExportPanel(props: CanvasExportPanelProps) {
+  // A decision already sent still belongs to its approved version. Never let
+  // its reply or clipboard feedback follow the person to another export.
+  const scope = JSON.stringify([
+    props.offers.canvasId,
+    props.folderOnly,
+    props.updateLink,
+    props.frames?.blockId,
+    props.frames?.frameIds,
+  ]);
+  return <ExportForm key={scope} {...props} />;
+}
+
+function ExportForm(props: CanvasExportPanelProps) {
   const frames = props.frames;
   // Chosen frames leave as pictures, so a destination that takes none is
   // shown but cannot be picked.
@@ -189,6 +206,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   const [card, setCard] = useState<CanvasExportApprovalCard | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [savedPath, setSavedPath] = useState<string>();
+  const [publishedLink, setPublishedLink] = useState<PublishedLink>();
   const [busy, setBusy] = useState(false);
   const [pickingFolder, setPickingFolder] = useState(false);
   // The audience the person chose for a remote export. Reset to the
@@ -203,7 +221,10 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   // picker mounted and let decisions already sent finish on their original
   // version, including receipt lookup if the reply was lost.
   const reviewRevision = useRef(0);
-  const selectionKey = frames && JSON.stringify([frames.blockId, frames.frameIds]);
+  const publisher =
+    selected === undefined || selected.targetId === FOLDER_TARGET
+      ? undefined
+      : JSON.stringify([selected.targetId, selected.label, selected.status, selected.formats]);
   const unavailable =
     props.onRetryOffers !== undefined || (props.updateLink !== undefined && formats.length === 0);
   useLayoutEffect(() => {
@@ -213,12 +234,10 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     setFormat(undefined);
     setDeckId(undefined);
   }, [
-    props.offers.canvasId,
     props.offers.versionId,
     props.offers.sequence,
     props.versionMismatch,
-    props.updateLink,
-    selectionKey,
+    publisher,
     unavailable,
   ]);
   // Notices the host confirmed dismissed in this panel; the next offers read
@@ -268,8 +287,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
 
   const loading =
     props.refreshing === true || folder?.busy === true || props.versionMismatch === true;
-  const approvalBlocked =
-    props.versionMismatch === true || (props.updateLink !== undefined && loading);
+  const approvalBlocked = props.versionMismatch === true || (targetId !== FOLDER_TARGET && loading);
   async function prepare() {
     if (
       busy ||
@@ -309,6 +327,8 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         }
         if (
           result.card.targetId !== selected.targetId ||
+          ((selected.targetId === "github-gist" || selected.targetId === "public-link") &&
+            !result.card.destinationAccount?.trim()) ||
           result.card.canvasId !== props.offers.canvasId ||
           result.card.versionId !== props.offers.versionId ||
           result.card.sequence !== props.offers.sequence ||
@@ -363,7 +383,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   }
 
   async function decide(decision: CanvasExportDecideRequest["decision"]) {
-    if (card === undefined || (decision === "approved" && approvalBlocked)) return;
+    if (busy || card === undefined || (decision === "approved" && approvalBlocked)) return;
     const terms = card.destinationLinkTerms;
     const password = terms?.allowsPassword === true ? linkPassword : "";
     if (decision === "approved" && password !== "" && !passwordFits(password)) {
@@ -412,36 +432,51 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       });
       setCard(undefined);
       setLinkPassword("");
-      // For this approval, contradictory frame IDs rule out count-only
-      // recovery even if the record also disagrees on another field.
-      if (
-        result.kind === "exported" &&
-        result.record.approvalId === approvalId &&
-        !sameFrames(result.record.frames, card.frames)
-      ) {
-        recover("frame-mismatch");
+      if (decision === "denied") {
+        if (result.kind === "denied" || result.kind === "refused") setMessage(result.message);
+        else recover("conflict");
         return;
       }
-      if (
-        decision === "approved" &&
-        ((result.kind === "refused" && result.code === "approval-required") ||
-          (result.kind === "exported" &&
-            (result.record.approvalId !== approvalId ||
-              result.record.versionId !== versionId ||
-              result.record.canvasId !== canvasId ||
-              result.record.targetId !== targetId ||
-              result.record.sequence !== sequence ||
-              result.record.format !== format)))
-      ) {
+      if (result.kind === "denied" && targetId !== FOLDER_TARGET) {
+        recover("conflict");
+        return;
+      }
+      if (result.kind === "refused" && result.code === "approval-required") {
         recover();
         return;
+      }
+      if (result.kind === "exported") {
+        const { record } = result;
+        const publishing = targetId !== FOLDER_TARGET;
+        const wrongFrames = !sameFrames(record.frames, card.frames);
+        if (
+          record.approvalId !== approvalId ||
+          record.versionId !== versionId ||
+          record.canvasId !== canvasId ||
+          record.targetId !== targetId ||
+          record.sequence !== sequence ||
+          record.format !== format ||
+          wrongFrames ||
+          (publishing &&
+            (record.payloadDigest !== card.payloadDigest ||
+              record.destinationLabel !== card.destinationLabel))
+        ) {
+          recover(
+            publishing || (wrongFrames && record.approvalId === approvalId) ? "conflict" : "lost",
+          );
+          return;
+        }
       }
       if (result.kind === "exported" || result.kind === "unrecorded") {
         const outcome = result.kind === "exported" ? result.record.outcome : result.outcome;
         // Older hosts described every unrecorded attempt as delivered.
         const warning =
           result.kind === "unrecorded" ? " Octant could not record the export result." : "";
-        if (card.targetId === FOLDER_TARGET && outcome.kind !== "refused") {
+        if (outcome.kind === "refused") {
+          setMessage(outcome.message + warning);
+          return;
+        }
+        if (targetId === FOLDER_TARGET) {
           if (
             outcome.kind !== "receipt" ||
             outcome.receipt.kind !== "path" ||
@@ -454,10 +489,25 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           setMessage(
             `Saved locally. Version ${card.sequence} · ${reviewedFormat(card)} · ${outcome.receipt.path}${warning}`,
           );
-        } else {
-          setMessage(receiptText(outcome) + warning);
+        } else if (outcome.kind !== "receipt" || !matchesPublishingReceipt(card, outcome.receipt)) {
+          recover(result.kind === "unrecorded" ? "unrecorded" : "conflict");
+          return;
+        } else if (outcome.receipt.kind === "link") {
+          const details = `Version ${sequence} · ${reviewedFormat(card)} · ${card.destinationLabel}`;
+          setPublishedLink({
+            description:
+              result.kind === "exported"
+                ? `Exported. ${details}`
+                : `Link reported. ${details}.${warning} Check the destination before exporting again.`,
+            href: outcome.receipt.href,
+            recorded: result.kind === "exported",
+          });
+        } else if (outcome.receipt.kind === "remote-id") {
+          setMessage(
+            `Exported. ${outcome.receipt.remoteId}${warning} Version ${sequence} · ${reviewedFormat(card)} · ${card.destinationLabel}`,
+          );
         }
-        if (result.kind === "unrecorded" || outcome.kind !== "receipt") return;
+        if (result.kind === "unrecorded") return;
         // Only a recorded receipt retires a notice for this destination.
         const target = String(result.record.targetId);
         const retired = notices
@@ -467,11 +517,20 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         return;
       }
       setMessage(result.message);
-    } catch {
+    } catch (error) {
       setCard(undefined);
       setLinkPassword("");
-      if (decision === "approved") recover();
-      else setMessage("Octant couldn’t confirm the cancellation.");
+      if (decision === "approved") {
+        // A successful HTTP reply rejected by the contract is not a lost response.
+        recover(
+          targetId !== FOLDER_TARGET &&
+            error instanceof CanvasClientFailure &&
+            error.status >= 200 &&
+            error.status < 300
+            ? "conflict"
+            : "lost",
+        );
+      } else setMessage("Octant couldn’t confirm the cancellation.");
     } finally {
       setBusy(false);
     }
@@ -486,6 +545,10 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         onClose={props.onClose}
       />
     );
+  }
+
+  if (publishedLink !== undefined) {
+    return <CanvasPublishingReceipt link={publishedLink} onClose={props.onClose} />;
   }
 
   if (props.folderOnly && savedPath !== undefined) {
@@ -563,7 +626,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           </OctantButton>
         </div>
       )}
-      {card === undefined && message === undefined && props.loadHistory !== undefined ? (
+      {!busy && card === undefined && message === undefined && props.loadHistory !== undefined ? (
         <CanvasExportHistoryView
           key={`${historyProps.canvasId}:${historyProps.scope}`}
           revisionKey={`${props.headVersionId ?? props.offers.versionId}:${props.threadVersionId ?? ""}`}
@@ -979,12 +1042,4 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
 
 function destinationLabel(target: CanvasExportTargetOffer): string {
   return `${target.label} — ${STATUS_LABEL[target.status]}`;
-}
-
-function receiptText(outcome: CanvasExportRecorded["outcome"]): string {
-  if (outcome.kind === "refused" || outcome.kind === "unconfirmed") return outcome.message;
-  const receipt = outcome.receipt;
-  if (receipt.kind === "link") return `Exported. ${receipt.href}`;
-  if (receipt.kind === "path") return `Exported. ${receipt.path}`;
-  return `Exported. ${receipt.remoteId}`;
 }

@@ -62,16 +62,16 @@ import {
   History,
   ExternalLink,
   Ellipsis,
-  Hand,
+  TakeOver,
   KeyRound,
-  HostTower,
+  Monitor,
   Lock,
   LogOut,
   MessageSquarePlus,
   Minus,
   MousePointerClick,
   PanelRight,
-  PenLine,
+  Pencil,
   Plus,
   Radio,
   RefreshCw,
@@ -2085,7 +2085,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       : []),
     ...(canDraw
       ? [
-          drawTool("pen", "Draw on page", <PenLine aria-hidden="true" size={16} />),
+          drawTool("pen", "Draw on page", <Pencil aria-hidden="true" size={16} />),
           drawTool("box", "Box on page", <Square aria-hidden="true" size={16} />),
           drawTool("text", "Text on page", <Type aria-hidden="true" size={16} />),
         ]
@@ -2205,9 +2205,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     hold === "hand-back" ? (
       <Undo2 aria-hidden="true" size={16} />
     ) : hold === "reclaim" ? (
-      <HostTower aria-hidden="true" size={16} />
+      <Monitor aria-hidden="true" size={16} />
     ) : (
-      <Hand aria-hidden="true" size={16} />
+      <TakeOver aria-hidden="true" size={16} />
     );
   const showStatus =
     activeContext ||
@@ -2313,7 +2313,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 ? "A drawing is already open"
                 : "Keeps a screenshot with this thread",
             disabled: capturing || markupPicture !== undefined || pointingAny,
-            icon: <PenLine aria-hidden="true" size={16} />,
+            icon: <Pencil aria-hidden="true" size={16} />,
             label: "Draw on page",
             value: "draw",
           },

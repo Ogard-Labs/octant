@@ -1,6 +1,6 @@
 import { issueForgeState } from "../ui/forgeState";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronLeft, CircleCheck, CircleDot, Search } from "../ui/icons";
+import { Check, ChevronLeft, CircleCheck, Issue, Search } from "../ui/icons";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type {
   GithubIssueContextRequest,
@@ -229,7 +229,7 @@ export function CreateFromIssuePicker(props: CreateFromIssuePickerProps) {
                     props.selected.name === repository.name &&
                     props.selected.number === row.number;
                   const forgeState = issueForgeState(row.state, row.stateReason);
-                  const State = row.state === "open" ? CircleDot : CircleCheck;
+                  const State = row.state === "open" ? Issue : CircleCheck;
                   return (
                     <li key={row.number}>
                       <OctantButton

@@ -1819,6 +1819,7 @@ describe("CanvasExportPanel", () => {
           sequence: 1,
           targetId: "public-link",
           destinationLabel: "Public link",
+          destinationAccount: "canvas.octant.sh",
           format: "share-document" as const,
           title: "Launch plan",
           destinationLinkTerms: terms,

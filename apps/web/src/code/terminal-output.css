@@ -11,13 +11,6 @@
   font-size: var(--oct-text-xs);
 }
 
-/* Under Glass, the same lifted plate as the terminal's cells and leave hint. */
-html:not([data-octant-reduced-transparency="true"])
-  .shell--material-translucent
-  .terminal-link-notice {
-  background: color-mix(in srgb, var(--octant-terminal-well), var(--octant-text-strong) 12%);
-}
-
 /* The terminal's find bar floats over the output's top right corner, above
    the cells and the floating actions menu, which it sits beside. It keeps
    clear of the engine's scrollbar lane (the engine's default 14px, at the end
