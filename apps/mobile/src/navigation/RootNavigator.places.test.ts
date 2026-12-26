@@ -392,6 +392,13 @@ function seen(testId: string): HTMLElement | undefined {
     },
   );
 }
+/** The room left empty under a page, from its own view out to the window. */
+function roomUnder(testId: string): number {
+  let room = 0;
+  for (let node = seen(testId)?.parentElement; node; node = node.parentElement)
+    room += parseFloat(getComputedStyle(node).paddingBottom) || 0;
+  return room;
+}
 async function press(testId: string): Promise<void> {
   const element = seen(testId);
   if (element === undefined) throw new Error(`${testId} is not shown`);
@@ -1316,6 +1323,39 @@ describe("the phone's navigation", () => {
       }
     },
   );
+
+  it("runs an opened list to the bottom of a phone, and keeps a reply field clear of its edge", async () => {
+    await render({}, 62, 62);
+    await press("mobile-threads-open-archived");
+    expect(seen("mobile-archived-threads")).toBeDefined();
+    expect(roomUnder("mobile-archived-threads")).toBe(0);
+    await back();
+    await press("mobile-home-thread-row-code-code");
+    expect(seen("thread")).toBeDefined();
+    expect(roomUnder("thread")).toBe(20);
+    await back();
+    await press("mobile-new-thread");
+    expect(seen("new-thread-page")).toBeDefined();
+    expect(roomUnder("new-thread-page")).toBe(20);
+  });
+
+  it("runs the wide layout's lists to the bottom, and keeps a reply field clear of its edge", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      await render({}, 62, 62);
+      expect(seen("mobile-stage-overview")).toBeDefined();
+      expect(roomUnder("mobile-stage-overview")).toBe(0);
+      await press("mobile-threads-open-archived");
+      expect(seen("mobile-archived-threads")).toBeDefined();
+      expect(roomUnder("mobile-archived-threads")).toBe(0);
+      await press("mobile-home-thread-row-code-code");
+      expect(seen("thread")).toBeDefined();
+      expect(roomUnder("thread")).toBe(20);
+    } finally {
+      await resize(width);
+    }
+  });
 
   it("opens New thread as a page from every place, and Back returns to the place", async () => {
     await render();
