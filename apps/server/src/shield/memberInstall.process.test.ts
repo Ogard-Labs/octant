@@ -1131,6 +1131,24 @@ describe("permanent installation from the SSH review", () => {
     expect(calls()).toBe("");
   });
 
+  it("keeps an adoption valid when the login adds trailing slashes to its XDG folders", async () => {
+    const setup = setUp();
+    const { client, plan } = await offlineAdoption(setup);
+    const { connection, calls } = setup.server;
+    const run = connection.run.bind(connection);
+    vi.spyOn(connection, "run").mockImplementation((server, input) =>
+      run(server, {
+        ...input,
+        script:
+          'export XDG_DATA_HOME="$HOME/.local/share/" XDG_STATE_HOME="$HOME/.local/state/" XDG_CONFIG_HOME="$HOME/.config/"\n' +
+          input.script,
+      }),
+    );
+    const progress = await client.confirm(plan.planId);
+    expect(progress.steps.find(({ step }) => step === "listen")?.state).toBe("succeeded");
+    expect(calls()).toContain("listener enable");
+  });
+
   it("refuses to resume a proven service under another login configuration folder", async () => {
     const setup = setUp();
     const { client, plan } = await offlineAdoption(setup);

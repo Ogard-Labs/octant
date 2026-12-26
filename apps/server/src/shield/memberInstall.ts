@@ -129,7 +129,9 @@ default_location() {
 }
 folder_proof() {
   default_location || return 1
-  digest=$(printf '%s\\000' "$state" "$data" "$config" "$unit" |
+  # An XDG base with a trailing slash still names the same folder.
+  command -v tr >/dev/null || return 1
+  digest=$(printf '%s\\000' "$state" "$data" "$config" "$unit" | LC_ALL=C tr -s / |
     if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi) || return 1
   printf '%s' "\${digest%% *}"
 }
@@ -371,8 +373,12 @@ export class MemberServerWork {
   }
 }
 
+function loginPath(path: string) {
+  return path.replaceAll(/\/{2,}/g, "/");
+}
+
 function adoptionKey(binding: string, stateRoot: string) {
-  return JSON.stringify([binding, stateRoot]);
+  return JSON.stringify([binding, loginPath(stateRoot)]);
 }
 
 export class MemberInstallService {
@@ -534,7 +540,7 @@ export class MemberInstallService {
       const current = await this.#inspect(server, prepared.adoptionBinding);
       if (current.kind === "member-install-refused") return current;
       if (
-        current.facts.stateRoot !== prepared.stateRoot ||
+        loginPath(current.facts.stateRoot) !== loginPath(prepared.stateRoot) ||
         current.facts.system !== plan.system ||
         current.facts.folders !== prepared.folders
       ) {
