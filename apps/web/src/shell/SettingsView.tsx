@@ -18,7 +18,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -85,8 +84,12 @@ import {
   type FirstPartyPluginComponentId,
 } from "./contributionRegistry";
 import { useFirstPartyPluginsEffective } from "./firstPartyPluginsEffective";
-import { SettingsOutlineRow, SETTINGS_OUTLINE_PAGES } from "./SettingsOutlineRow";
-import { SettingsNavigation, type SettingsNavigationItem } from "./SettingsNavigation";
+import { SettingsOutline } from "./SettingsOutline";
+import {
+  SettingsNavigation,
+  SettingsPageParts,
+  type SettingsNavigationItem,
+} from "./SettingsNavigation";
 import { useSettingsSaved, type SettingsWriteResult } from "./useSettingsSaved";
 import { SidebarDestinationSettings } from "./SidebarDestinationSettings";
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -182,6 +185,8 @@ import {
   settingId,
 } from "../settings/registry";
 import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
+import { settingsPageOf, settingsPath } from "../settings/settingsPages";
+import { AppearancePreview } from "../theme/AppearancePreview";
 import { currentSettingsLink } from "../settings/movedSettings";
 import {
   AgentAutomationSettings,
@@ -479,6 +484,11 @@ const SECTION_LABELS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obj
   octantSettingsRegistry.sections.map((s) => [s.id, s.label]),
 );
 
+/** Where each section is found, as a search's results name the place. */
+const SECTION_PATHS: Readonly<Partial<Record<SettingsSectionId, string>>> = Object.fromEntries(
+  octantSettingsRegistry.sections.map((s) => [s.id, settingsPath(s.id) ?? s.label]),
+);
+
 const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
   general: "Your profile, updates, and how Octant starts and quits.",
   notifications: "What Octant tells you, on this computer and on your phone.",
@@ -728,8 +738,10 @@ export function SettingsView(props: SettingsViewProps) {
     if ([listColumn, navigationScroll, pageColumn].every((column) => isDrawn(column.current))) {
       setIndexShown(false);
     }
-    // A link to one setting puts focus on its row.
-    if ((pendingDeepLink ?? props.initialDeepLink)?.setting !== undefined) return;
+    // A link to one setting puts focus on its row, and so does one to a page
+    // that is a part of another now.
+    const link = pendingDeepLink ?? props.initialDeepLink;
+    if (link !== undefined && currentSettingsLink(link).setting !== undefined) return;
     clearFocus();
     // In one column the title takes it, so a phone's keyboard stays down.
     const landing = !isDrawn(pageColumn.current)
@@ -889,7 +901,7 @@ export function SettingsView(props: SettingsViewProps) {
       : undefined;
   const currentSectionLabel = hasQuery
     ? "Search settings"
-    : (SECTION_LABELS[route.activeSection] ?? "Settings");
+    : (settingsPageOf(route.activeSection)?.label ?? "Settings");
   useLayoutEffect(() => {
     if (navigationScroll.current !== null) settleSettingsRail(navigationScroll.current);
   }, [route.activeSection]);
@@ -977,6 +989,14 @@ export function SettingsView(props: SettingsViewProps) {
             tabIndex={-1}
             {...rowEvents}
           >
+            {/* Links, not headings: the page already has its h1 and one h2 per
+              section, and this list only moves the reader between them. */}
+            {hasQuery || subPage !== undefined ? null : (
+              <SettingsOutline
+                entries={outline.filter((entry) => entry.page === route.activeSection)}
+                scrollRoot={contentRef}
+              />
+            )}
             <div className="settings-view__content-inner">
               {/* A sub-page brings its own heading and Back control. */}
               <div className="settings-view__page-head" hidden={subPage !== undefined}>
@@ -1019,30 +1039,22 @@ export function SettingsView(props: SettingsViewProps) {
                         )}
                       </p>
                     ) : null}
-                    {/* Only where the page's rows differ: on a page of one place
-                      the line would be the same on every page. */}
-                    {hasQuery || activePageScope?.line === undefined ? null : (
-                      <p className="settings-view__description settings-view__page-scope">
-                        {activePageScope.line}
-                      </p>
-                    )}
                   </div>
                 </header>
-                {/* Links, not headings: the page already has its h1 and one h2 per
-                  section, and this row only moves the reader between them. */}
-                {!hasQuery && SETTINGS_OUTLINE_PAGES.has(route.activeSection) ? (
-                  <SettingsOutlineRow
-                    entries={outline.filter((entry) => entry.page === route.activeSection)}
-                    scrollRoot={contentRef}
+                {hasQuery ? null : (
+                  <SettingsPageParts
+                    activeSection={route.activeSection}
+                    onSelect={route.openSection}
+                    sections={availableSections}
                   />
-                ) : null}
+                )}
               </div>
               <SettingsPages page={hasQuery ? "search" : route.activeSection}>
                 {hasQuery ? (
                   <SettingsSearchResults
                     query={props.search}
                     results={searchResults}
-                    sectionLabels={SECTION_LABELS}
+                    sectionLabels={SECTION_PATHS}
                     onSelect={handleSearchSelect}
                     // The way back leaves the person in the field, to type again.
                     onEscape={() => {
@@ -1084,6 +1096,11 @@ export function SettingsView(props: SettingsViewProps) {
                   </SettingsOutlineRegistration.Provider>
                 )}
               </SettingsPages>
+              {/* Only where the page's rows differ: on a page of one place the
+                line would be the same on every page. */}
+              {hasQuery || subPage !== undefined || activePageScope?.line === undefined ? null : (
+                <p className="settings-view__page-scope">{activePageScope.line}</p>
+              )}
               {!hasQuery && availableSections.length === 0 ? (
                 <SettingsEmptyRow>No settings are available on this computer.</SettingsEmptyRow>
               ) : null}
@@ -1111,7 +1128,7 @@ function SettingsSearchField(props: {
       <Search aria-hidden="true" className="settings-view__search-icon" size={16} />
       <OctantInput
         aria-keyshortcuts="Meta+F Control+F"
-        className="settings-view__text-input"
+        className="settings-view__search-input"
         id={inputId}
         onChange={(event) => props.onChange(event.currentTarget.value)}
         onKeyDown={(event) => {
@@ -1132,6 +1149,7 @@ function SettingsSearchField(props: {
         placeholder="Search settings"
         ref={props.inputRef}
         type="search"
+        unstyled
         value={props.value}
       />
       {props.value === "" ? (
@@ -3029,13 +3047,20 @@ function settingAvailability(
  * Settings › Appearance: the colours, the window's material and what is drawn
  * behind the work. How text is set is on Text.
  */
+type TransparencyScope = "off" | "sidebar" | "window";
+
+const TRANSPARENCY_WORDS: Readonly<Record<TransparencyScope, string>> = {
+  off: "Nothing of your desktop shows through.",
+  sidebar: "Your desktop shows through the sidebar.",
+  window: "Your desktop shows through the whole window.",
+};
+
 function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
   const isAvailable = settingAvailability("appearance", capabilities);
   const sidebarBackground =
     props.themeController?.draft?.sidebarBackground ?? props.settings.sidebarBackground;
   // Simple scope choice: solid (Off), translucent sidebar + rail only (Sidebar),
   // or translucent whole window (Window), paired with one Opacity slider.
-  type TransparencyScope = "off" | "sidebar" | "window";
   // A window that cannot draw it shows Off, which is what the person sees, and
   // keeps the saved choice for one that can.
   const glassUnavailable = props.glassUnavailable === true;
@@ -3084,74 +3109,27 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
       <div className="setgroup">
         {isAvailable("sidebar-material") ? (
           <SettingRow
+            description={TRANSPARENCY_WORDS[transparency]}
             focused={focusedSetting === settingId("sidebar-material")}
             label="Transparency"
             scope="app"
             settingId="sidebar-material"
           >
-            <div
+            <OctantToggleGroup<TransparencyScope>
               aria-label="Transparency"
-              className="settings-transparency"
-              role="group"
-              style={
-                {
-                  "--settings-transparency-opacity": `${String(opacity)}%`,
-                } as CSSProperties
-              }
+              onValueChange={([scope]) => {
+                if (scope !== undefined && scope !== transparency) applyTransparencyScope(scope);
+              }}
+              value={[transparency]}
             >
-              {(
-                [
-                  { value: "off", label: "Off", hint: "Nothing shows through" },
-                  { value: "sidebar", label: "Sidebar", hint: "Desktop behind the sidebar" },
-                  { value: "window", label: "Window", hint: "Desktop behind everything" },
-                ] as const
-              ).map((option) => (
-                <OctantButton
-                  aria-label={option.label}
-                  aria-pressed={transparency === option.value}
-                  className="settings-transparency__card window-no-drag"
-                  data-scope={option.value}
-                  disabled={glassUnavailable && option.value !== "off"}
-                  key={option.value}
-                  onClick={() => applyTransparencyScope(option.value)}
-                  type="button"
-                  variant="bare"
-                >
-                  <span aria-hidden="true" className="settings-transparency__desktop">
-                    <span className="settings-transparency__window">
-                      <span className="settings-transparency__rail">
-                        <span />
-                        <span />
-                        <span />
-                      </span>
-                      <span className="settings-transparency__sidebar">
-                        <span className="settings-transparency__dots">
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                        <span className="settings-transparency__line" />
-                        <span className="settings-transparency__line settings-transparency__line--short" />
-                        <span className="settings-transparency__line" />
-                      </span>
-                      <span className="settings-transparency__stage">
-                        <span className="settings-transparency__sheet">
-                          <span className="settings-transparency__prose">
-                            <span className="settings-transparency__line settings-transparency__line--short" />
-                            <span className="settings-transparency__line" />
-                          </span>
-                          <span className="settings-transparency__composer" />
-                        </span>
-                      </span>
-                    </span>
-                  </span>
-                  <span aria-hidden="true" className="settings-transparency__foot">
-                    <span className="settings-transparency__label">{option.label}</span>
-                    <span className="settings-transparency__hint">{option.hint}</span>
-                  </span>
-                </OctantButton>
-              ))}
-            </div>
+              <OctantToggleGroupItem value="off">Off</OctantToggleGroupItem>
+              <OctantToggleGroupItem disabled={glassUnavailable} value="sidebar">
+                Sidebar
+              </OctantToggleGroupItem>
+              <OctantToggleGroupItem disabled={glassUnavailable} value="window">
+                Window
+              </OctantToggleGroupItem>
+            </OctantToggleGroup>
             {glassUnavailable || props.settings.sidebarMaterial === "system" ? (
               <p
                 className="settings-view__effective-note"
@@ -3202,6 +3180,14 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
         focused={focusedSetting === settingId("app-background")}
         increasedContrast={theme.draft.increasedContrast === true}
         library={props.backgroundImageLibrary}
+        preview={
+          <AppearancePreview
+            draft={theme.draft}
+            glass={transparency}
+            mode={resolvedMode}
+            photoFetcher={props.backgroundImageLibrary?.fetch}
+          />
+        }
         onChange={(appBackground) => {
           void theme.applyPatch({ appBackground });
         }}
@@ -3223,7 +3209,6 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
             </>
           }
           controller={theme}
-          glass={transparency}
           part="look"
           photoLibrary={props.backgroundImageLibrary}
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
@@ -3437,14 +3422,14 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Off, Pinned, Needs you, Working, Finished and Earlier are one list, with what waits on you first."
+              description="Off, Pinned, Needs you, Finished and Earlier are one list, with what waits on you first."
               focused={focusedSetting === settingId("sidebar-list-headings")}
               label="Headings in the thread list"
               scope="app"
               settingId="sidebar-list-headings"
             >
               <OctantSwitch
-                checked={props.settings.sidebarListHeadings !== false}
+                checked={props.settings.sidebarListHeadings === true}
                 describedBy="sidebar-list-headings-description"
                 label="Headings in the thread list"
                 onCheckedChange={(checked) =>

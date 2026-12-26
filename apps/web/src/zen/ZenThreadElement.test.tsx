@@ -9,8 +9,9 @@ describe("ZenThreadElement", () => {
   it("keeps exact source identity visible without leaving Zen", () => {
     render(<ZenThreadElement entry={entry} sourceContext={entry.sourceContext} />);
 
-    expect(screen.getByText("Release blocker")).toBeInTheDocument();
-    expect(screen.getByText(/This Mac.*Chat.*AuroraDocs/i)).toBeInTheDocument();
+    expect(screen.getByText("This Mac · Chat · AuroraDocs")).toBeInTheDocument();
+    // The card's head names the thread and the model that answers.
+    expect(screen.queryByText("Release blocker")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Continue Release blocker/i }),
     ).not.toBeInTheDocument();

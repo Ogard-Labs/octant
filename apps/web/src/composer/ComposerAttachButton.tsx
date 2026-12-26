@@ -1,7 +1,11 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Camera, FolderOpen, Plus } from "../ui/icons";
+import { Bookmark, Camera, FolderOpen, Plus } from "../ui/icons";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
-import { OctantMenu, type OctantMenuActionChoices } from "../ui/base/OctantMenu";
+import {
+  OctantMenu,
+  type OctantMenuAction,
+  type OctantMenuActionChoices,
+} from "../ui/base/OctantMenu";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { useComposerMenuActions } from "./ComposerMenuActions";
 import { WindowCaptureDialog, windowCaptureBridge } from "./WindowCaptureDialog";
@@ -18,21 +22,66 @@ export interface ComposerAttachButtonProps {
   readonly onFileSelected?: (file: File) => void;
   /**
    * What the thread offers besides attachments, such as how it delivers
-   * documents, under its own caption in the same menu. The plus is then
-   * always a menu, since the thread's actions are not an attachment.
+   * documents, in the same menu. The plus is then always a menu, since the
+   * thread's actions are not an attachment.
    */
   readonly threadActions?: ReadonlyArray<ComposerThreadAction>;
 }
 
 export interface ComposerThreadAction {
-  /** What the action is about: the thread, or the draft in the box. The thread when absent. */
-  readonly about?: "draft" | undefined;
+  /**
+   * What the action is about. The next message when absent (a file, an image,
+   * web research): these are the menu's own rows. The draft in the box: its
+   * actions stand together behind one row. The thread: last, under a line.
+   */
+  readonly about?: "draft" | "thread" | undefined;
   readonly disabled?: boolean;
+  /** The danger ink, for a row that discards. */
+  readonly destructive?: boolean | undefined;
   readonly icon?: ReactNode;
   readonly label: string;
   readonly onSelect: () => void;
   /** One choice of several: the row opens the list beside it. */
   readonly choices?: OctantMenuActionChoices;
+}
+
+/** One action as a menu row; a row that discards stands under a line of its own. */
+function menuRow(
+  { about: _about, destructive, ...action }: ComposerThreadAction,
+  startsGroup: boolean,
+): OctantMenuAction {
+  const danger = destructive === true;
+  return {
+    ...action,
+    ...(danger ? { destructive: true } : {}),
+    ...(startsGroup || danger ? { startsGroup: true } : {}),
+  };
+}
+
+/**
+ * The menu's rows, in one order whichever control registered first: what goes
+ * with the message, the draft's own actions behind one row, then the thread.
+ * Three headings over eight rows made a short menu read as a form.
+ */
+function menuRows(actions: ReadonlyArray<ComposerThreadAction>): ReadonlyArray<OctantMenuAction> {
+  const message = actions.filter((action) => action.about === undefined);
+  const drafts = actions.filter((action) => action.about === "draft");
+  const thread = actions.filter((action) => action.about === "thread");
+  const before = message.length + drafts.length;
+  return [
+    ...message.map((action) => menuRow(action, false)),
+    ...(drafts.length === 0
+      ? []
+      : [
+          {
+            icon: <Bookmark aria-hidden="true" size={16} />,
+            label: "Draft",
+            onSelect: () => {},
+            rows: drafts.map((action) => menuRow(action, false)),
+          },
+        ]),
+    ...thread.map((action, index) => menuRow(action, index === 0 && before > 0)),
+  ];
 }
 
 /**
@@ -50,10 +99,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   // What the thread's own controls registered (its info, a plan to propose)
   // follows what the surface passes.
   const registered = useComposerMenuActions();
-  const threadActions = [...(props.threadActions ?? []), ...registered]
-    .map((action) => ({ ...action, caption: action.about === "draft" ? "Draft" : "Thread" }))
-    // The thread's own actions first, whichever control registered first.
-    .toSorted((left, right) => Number(left.about === "draft") - Number(right.about === "draft"));
+  const threadActions = [...(props.threadActions ?? []), ...registered];
   function canChoose(): boolean {
     if (props.busy === true) return false;
     if (props.refusedReason === undefined) return true;
@@ -63,12 +109,22 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   const { onFileSelected } = props;
   if (onFileSelected === undefined) {
     if (threadActions.length === 0) return null;
-    const name = threadActions.every((action) => action.about === "draft")
-      ? "Draft actions"
-      : "Thread actions";
+    const draftAlone = threadActions.every((action) => action.about === "draft");
+    // A start screen has a draft and no thread yet.
+    const name =
+      threadActions.some((action) => action.about === "draft") &&
+      !threadActions.some((action) => action.about === "thread")
+        ? "Draft actions"
+        : "Thread actions";
     return (
       <OctantMenu
-        actions={threadActions}
+        // The draft's actions alone need no row to stand behind.
+        actions={
+          draftAlone
+            ? threadActions.map((action) => menuRow(action, false))
+            : menuRows(threadActions)
+        }
+        actionsContinueItems
         items={[]}
         onValueChange={() => {}}
         selectionMode="action"
@@ -119,8 +175,8 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
       ) : (
         <>
           <OctantMenu
-            actions={threadActions}
-            itemsCaption={threadActions.length === 0 ? undefined : "Add to message"}
+            actions={menuRows(threadActions)}
+            actionsContinueItems
             items={[
               {
                 icon: <FolderOpen aria-hidden="true" size={16} />,

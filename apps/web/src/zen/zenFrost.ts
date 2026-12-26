@@ -9,8 +9,8 @@ const FROST_CELL = 8;
 const FROST_BLUR = 6;
 
 /**
- * The picture ground as glass shows it: small, blurred, brighter and richer
- * in colour, laid out exactly as the ground itself is over `viewport`.
+ * The picture ground as glass shows it: small, blurred and a little richer in
+ * colour, laid out exactly as the ground itself is over `viewport`.
  *
  * A pane draws this as its own backdrop, offset by where the pane stands, so
  * the ground reads through it blurred in a window that draws no backdrop
@@ -37,7 +37,7 @@ export function drawZenFrost(
   frost.height = ground.height;
   const context = frost.getContext("2d");
   if (context === null) return null;
-  context.filter = `blur(${String(FROST_BLUR)}px) saturate(190%) brightness(140%)`;
+  context.filter = `blur(${String(FROST_BLUR)}px) saturate(120%)`;
   // A blur has nothing to sample past the picture's edge and fades to clear
   // there, which drew a dark band inside every pane that touched the window's
   // edge. A stretched copy underneath gives the fade something to land on.

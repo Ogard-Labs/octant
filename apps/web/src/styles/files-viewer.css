@@ -181,22 +181,6 @@
   color: var(--oct-muted);
 }
 
-/* A guide down each ancestor level, under the row's own fill. */
-.code-file-explorer__entry::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--oct-file-inset);
-  width: calc(min(var(--oct-file-depth), var(--oct-file-depth-max)) * var(--oct-tree-indent));
-  background-image: repeating-linear-gradient(
-    to right,
-    var(--oct-hairline) 0 1px,
-    transparent 1px var(--oct-tree-indent)
-  );
-  content: "";
-  pointer-events: none;
-}
-
 /* One 16px lead per row: a folder's chevron or a file's glyph. Names at one
    level share one left edge; a file row kept a chevron's slot before its
    glyph and its name stood 20px right of its sibling folders'. */

@@ -511,9 +511,12 @@ describe("App", () => {
           "Left over from an earlier task",
         ),
       );
-      // The draft itself, without the list of Projects, and not Home.
+      // The draft itself in Home's composer, without the list of Projects.
       expect(screen.queryByRole("dialog", { name: "Start a thread in" })).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
+      const home = screen.getByRole("region", { name: "Home" });
+      await waitFor(() =>
+        expect(within(home).getByRole("textbox", { name: "First message" })).toHaveFocus(),
+      );
     },
   );
 
@@ -2409,7 +2412,7 @@ describe("App", () => {
     await openSettingsFromSidebar(user);
     await screen.findByRole("searchbox", { name: "Search settings" });
 
-    // Search "providers" and deep-link to the Providers & Models section.
+    // Search "providers" and deep-link to the Providers & Models tab.
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "providers");
     const providersListbox = await screen.findByRole("listbox", {
       name: "Settings search results",
@@ -2417,7 +2420,10 @@ describe("App", () => {
     providersListbox.focus();
     fireEvent.keyDown(providersListbox, { key: "Home" });
     fireEvent.keyDown(providersListbox, { key: "Enter" });
-    expect(await screen.findByRole("heading", { name: "Providers & Models" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "Providers & Models" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     expect(screen.getByLabelText("Permission persistence")).toHaveTextContent(
       "Current session only",
     );
@@ -2428,7 +2434,10 @@ describe("App", () => {
     openCodeListbox.focus();
     fireEvent.keyDown(openCodeListbox, { key: "Home" });
     fireEvent.keyDown(openCodeListbox, { key: "Enter" });
-    expect(await screen.findByRole("heading", { name: "Providers & Models" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "Providers & Models" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   }, 15_000);
 
   it("renders recovery-required separately from a disconnected shell", async () => {
@@ -5160,8 +5169,8 @@ describe("App", () => {
 
     // Zen covers the stage Settings stands in, so the two are never up at once.
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Navigator & background tasks" }),
-    ).toBeVisible();
+      await screen.findByRole("tab", { name: "Navigator & background tasks" }),
+    ).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("region", { name: "Zen workspace" })).toBeNull();
     expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
 
@@ -5705,11 +5714,14 @@ describe("prompt links", () => {
     await codeThreadReady();
     await act(async () => vi.dynamicImportSettled());
     const openMenu = async () => {
-      await user.click(
-        await screen.findByRole("button", {
-          name: /^(Add attachment or thread action|Draft actions)$/,
-        }),
-      );
+      const add = await screen.findByRole("button", {
+        name: /^(Add attachment or thread action|Draft actions)$/,
+      });
+      await user.click(add);
+      // Beside attachments the draft's own actions stand behind one row.
+      if (add.getAttribute("aria-label") !== "Draft actions") {
+        await user.click(await screen.findByRole("menuitem", { name: "Draft" }));
+      }
       return [
         await screen.findByRole("menuitem", { name: "Copy prompt link" }),
         screen.getByRole("menuitem", { name: "Copy prompt link with Project and model" }),
@@ -5911,7 +5923,8 @@ describe("prompt links", () => {
     await user.clear(query);
     await user.type(query, "Whole Project conversation");
     await waitFor(() => expect(screen.queryByRole("option", { name: /Draft brief/ })).toBeNull());
-    expect(screen.queryByRole("option", { name: /Whole Project conversation/ })).toBeNull();
+    // Only the offer to search the messages repeats the words.
+    expect(screen.queryByRole("option", { name: /^Whole Project conversation/ })).toBeNull();
   });
 
   it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {

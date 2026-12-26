@@ -75,6 +75,7 @@ async function readDocument(
     source,
     content,
     version: text?.revisionId ?? "drive:" + file.version,
+    ...(text?.passages && { passages: text.passages }),
     canCopy: file.canCopy,
     canSave: !!text?.revisionId && file.child.canWrite && access.condition === "required-revision",
   };

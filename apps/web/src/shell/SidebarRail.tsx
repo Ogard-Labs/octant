@@ -9,8 +9,39 @@ import type { SidebarNavigationDescriptorId } from "./navigationModel";
 import { botAccessibleName, type BotActivity } from "../bots/botStatus";
 import { BotStatusMark } from "../bots/BotStatusMark";
 
+/** What a Project's threads come to, for the dot on its mark. */
+export type RailProjectState = "asks" | "done" | "working";
+
+const RAIL_STATE_WORDS: Readonly<Record<RailProjectState, string>> = {
+  asks: "a thread asks you",
+  done: "a thread is done",
+  working: "working",
+};
+
+/**
+ * One state for each Project from its open threads: a thread that asks comes
+ * before one that finished unread, and that before one still at work.
+ */
+export function railProjectStates(
+  threads: Iterable<{
+    readonly projectId?: string | undefined;
+    readonly state: RailProjectState | undefined;
+  }>,
+): ReadonlyMap<string, RailProjectState> {
+  const order: ReadonlyArray<RailProjectState> = ["working", "done", "asks"];
+  const states = new Map<string, RailProjectState>();
+  for (const { projectId, state } of threads) {
+    if (projectId === undefined || state === undefined) continue;
+    const held = states.get(projectId);
+    if (held === undefined || order.indexOf(state) > order.indexOf(held))
+      states.set(projectId, state);
+  }
+  return states;
+}
+
 export interface SidebarRailProject {
   readonly unread?: boolean;
+  readonly state?: RailProjectState | undefined;
   readonly id: string;
   readonly name: string;
   readonly active: boolean;
@@ -269,18 +300,22 @@ export function SidebarRail(props: SidebarRailProps) {
 
 function RailProject(props: { readonly project: SidebarRailProject }) {
   const { project } = props;
+  // A Project's own conversation with news in it is news like any other.
+  const state = project.state ?? (project.unread === true ? "done" : undefined);
   return (
     <RailButton
       active={project.active}
-      label={project.unread ? `${project.name}, unread` : project.name}
+      label={
+        project.state !== undefined
+          ? `${project.name}, ${RAIL_STATE_WORDS[project.state]}`
+          : project.unread
+            ? `${project.name}, unread`
+            : project.name
+      }
       onSelect={project.onOpen}
     >
       <ProjectMark name={project.name} projectId={String(project.id)} size={20} />
-      {project.unread && (
-        <span className="project-rail-unread" aria-hidden="true">
-          ●
-        </span>
-      )}
+      {state === undefined ? null : <span className="sidebar-rail__state" data-state={state} />}
     </RailButton>
   );
 }
@@ -341,9 +376,7 @@ function RailButton(props: {
           {Icon === undefined ? null : <Icon size={16} />}
           {props.children}
           {props.badge === undefined || props.badge === 0 ? null : (
-            <span className="sidebar-rail__badge" data-count={props.badge}>
-              <span className="sr-only">{props.badge > 99 ? "99+" : props.badge}</span>
-            </span>
+            <span className="sidebar-rail__badge">{props.badge > 99 ? "99+" : props.badge}</span>
           )}
         </span>
       </OctantButton>

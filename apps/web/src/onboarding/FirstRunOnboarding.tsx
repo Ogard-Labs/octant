@@ -455,9 +455,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       <div className="first-run__body" data-handoff={handoffOpen || undefined} ref={body}>
         <nav aria-label="Setup steps" className="first-run__rail">
           <h2 className="first-run__title" id={titleId} aria-label="Welcome to Octant">
-            <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" width={34} height={34}>
-              <use href="./icons.svg#aperture" />
-            </svg>
+            <span aria-hidden="true" className="first-run__mark">
+              <svg focusable="false" viewBox="0 0 100 100" width={24} height={24}>
+                <use href="./icons.svg#aperture" />
+              </svg>
+            </span>
             <span>
               <span className="first-run__welcome">Welcome to </span>Octant
             </span>

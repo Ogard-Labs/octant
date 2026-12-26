@@ -17,7 +17,7 @@ export function appendVitalsSample(
   return [...history, next].slice(-VITALS_HISTORY_LIMIT);
 }
 
-const UNITS = ["B", "K", "M", "G", "T"] as const;
+const UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 
 export function formatBytes(bytes: number): string {
   let value = bytes;
@@ -26,12 +26,33 @@ export function formatBytes(bytes: number): string {
     value /= 1_000;
     unit += 1;
   }
-  const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${value.toFixed(digits)}${UNITS[unit]}`;
+  // One decimal says enough of a figure that changes every few seconds, and a
+  // round amount carries none.
+  const digits = unit === 0 || value >= 100 || Number.isInteger(value) ? 0 : 1;
+  return `${value.toFixed(digits)} ${UNITS[unit]}`;
 }
 
 export function formatRate(bytesPerSecond: number): string {
   return `${formatBytes(bytesPerSecond)}/s`;
+}
+
+/**
+ * The top of a rate's scale: the next 1, 2 or 5 of its size above the highest
+ * reading, so the scale's name is a round figure and does not change with
+ * every sample.
+ */
+export function rateCeiling(values: ReadonlyArray<number>): number {
+  // A quiet machine's few bytes would otherwise fill the whole height.
+  const highest = Math.max(100_000, ...values);
+  const size = 10 ** Math.floor(Math.log10(highest));
+  return ([1, 2, 5, 10].find((step) => step * size >= highest) ?? 10) * size;
+}
+
+/** How long ago the first drawn sample was taken; the newest stands at "Now". */
+export function historySpanLabel(first: string, latest: string): string | undefined {
+  const seconds = Math.round((Date.parse(latest) - Date.parse(first)) / 1_000);
+  if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
+  return seconds < 60 ? `${seconds} sec ago` : `${Math.round(seconds / 60)} min ago`;
 }
 
 /** SVG polyline points for `values` scaled into a width x height box, `max` at the top. */

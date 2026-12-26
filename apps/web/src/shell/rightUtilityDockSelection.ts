@@ -50,6 +50,13 @@ export interface ThreadUtilityDockState {
   /** Two tabs side by side; absent, the panel shows the tab in front alone. */
   readonly split?: DockSplit;
   /**
+   * Two of the Browser's own pages side by side, under one toolbar. It is the
+   * Browser's, not the panel's: while another tool is in front, or the Browser
+   * is one side of the panel's own split, the pair waits, and it is shown
+   * again when the Browser has the panel to itself.
+   */
+  readonly pagePair?: DockSplit;
+  /**
    * The Browser page that comes back when the Browser returns to the front.
    * Kept only while it says something the rest of the state does not: with a
    * page in front or on a side that page is the one, and by default it is the
@@ -250,7 +257,8 @@ export function closeUtilityTabState(
         tabs.slice(0, index).findLast(isBrowserPage))
       : undefined;
     const nearest = sibling ?? tabs.slice(index).find(fits) ?? tabs.slice(0, index).findLast(fits);
-    if (nearest === undefined) return settle({ tabs, active: other });
+    const pair = state.pagePair === undefined ? {} : { pagePair: state.pagePair };
+    if (nearest === undefined) return settle({ tabs, active: other, ...pair });
     // The Browser's one tab stands for the page that was in front, not for
     // whichever page happens to sit nearest.
     const replacementId = isBrowserPage(nearest)
@@ -261,6 +269,7 @@ export function closeUtilityTabState(
       : nearest.id;
     return settle({
       tabs,
+      ...pair,
       active: state.active === tabId ? replacementId : (state.active ?? replacementId),
       split:
         split.start === tabId
@@ -269,15 +278,19 @@ export function closeUtilityTabState(
     });
   }
   if (state.active !== tabId) return settle({ ...state, tabs });
-  // A Browser page that closes in front gives way to a page beside it, so the
-  // person stays in the Browser while it has pages.
-  const sibling = [tabs[index], tabs[index - 1]].find(
+  // A Browser page that closes in front gives way to the page shown beside it,
+  // else to its neighbour in the row, so the person stays in the Browser while
+  // it has pages.
+  const pair = state.pagePair;
+  const beside = pair?.start === tabId ? pair.end : pair?.end === tabId ? pair.start : undefined;
+  const sibling = [tabs.find((tab) => tab.id === beside), tabs[index], tabs[index - 1]].find(
     (tab) => tab !== undefined && isBrowserPage(tab) && isBrowserPage(closed),
   );
   const next = (sibling ?? tabs[Math.min(index, tabs.length - 1)])?.id;
   return settle({
     tabs,
     ...(next === undefined ? {} : { active: next }),
+    ...(pair === undefined ? {} : { pagePair: pair }),
     ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
   });
 }
@@ -307,9 +320,23 @@ export function retainAvailableUtilityTabs(
   return settle({ ...state, tabs });
 }
 
-/** The tabs the panel's body shows: both sides of a split, else the tab in front. */
+/**
+ * The Browser's pair while it is on screen: the Browser has the panel to itself
+ * and one of the two pages is in front.
+ */
+export function shownPagePair(state: ThreadUtilityDockState): DockSplit | undefined {
+  const pair = state.pagePair;
+  if (pair === undefined || state.split !== undefined) return undefined;
+  return state.active === pair.start || state.active === pair.end ? pair : undefined;
+}
+
+/**
+ * The tabs the panel's body shows: both sides of a split, both pages of the
+ * Browser's pair, else the tab in front.
+ */
 export function shownUtilityTabIds(state: ThreadUtilityDockState): ReadonlyArray<string> {
-  if (state.split !== undefined) return [state.split.start, state.split.end];
+  const two = state.split ?? shownPagePair(state);
+  if (two !== undefined) return [two.start, two.end];
   return state.active === undefined || !state.tabs.some((tab) => tab.id === state.active)
     ? []
     : [state.active];
@@ -364,7 +391,8 @@ export function moveBarEntry(
  * that was itself in front goes to the other side and the tab before it takes
  * its place. A panel with one tool tab has nothing to show beside it, and
  * Environment, a card over the thread, never stands on a side. The Browser is
- * one tool whatever its pages, so a page is never shown beside another page.
+ * one tool whatever its pages, so this never puts a page beside another page:
+ * `showPagesSideBySide` does that, inside the Browser.
  */
 export function showUtilityTabBeside(
   state: ThreadUtilityDockState,
@@ -413,19 +441,53 @@ export function showUtilityTabAlone(
   return withBrowserPage({
     tabs: state.tabs,
     active: tabId,
+    ...(state.pagePair === undefined ? {} : { pagePair: state.pagePair }),
     ...(page === undefined ? {} : { browserPage: page }),
   });
 }
 
-/** Moves the line between the two sides; each keeps its floor. */
+/**
+ * Shows the Browser's page in front beside another of its pages. The two keep
+ * the row's order, and the page in front stays in front. Refused while the
+ * Browser is itself a side of the panel's split, which holds two tools at most.
+ */
+export function showPagesSideBySide(
+  state: ThreadUtilityDockState,
+  pageId: string,
+): ThreadUtilityDockState {
+  if (state.split !== undefined || pageId === state.active) return state;
+  const [start, end] = state.tabs.filter(
+    (tab) => isBrowserPage(tab) && (tab.id === state.active || tab.id === pageId),
+  );
+  if (start === undefined || end === undefined) return state;
+  return { ...state, pagePair: { start: start.id, end: end.id, share: 0.5 } };
+}
+
+/** Shows the page in front alone again; both pages stay open. */
+export function showPageAlone(state: ThreadUtilityDockState): ThreadUtilityDockState {
+  if (state.pagePair === undefined) return state;
+  const { pagePair: _ended, ...rest } = state;
+  return withBrowserPage(rest);
+}
+
+/**
+ * Moves the line between what stands side by side, the split's two tools or
+ * the Browser's two pages; each keeps its floor.
+ */
 export function resizeUtilityTabSplit(
   state: ThreadUtilityDockState,
   share: number,
 ): ThreadUtilityDockState {
-  const split = state.split;
-  if (split === undefined || !Number.isFinite(share)) return state;
+  if (!Number.isFinite(share)) return state;
   const next = clampShare(share);
-  return next === split.share ? state : { ...state, split: { ...split, share: next } };
+  const { split } = state;
+  if (split !== undefined) {
+    return next === split.share ? state : { ...state, split: { ...split, share: next } };
+  }
+  const pagePair = shownPagePair(state);
+  return pagePair === undefined || next === pagePair.share
+    ? state
+    : { ...state, pagePair: { ...pagePair, share: next } };
 }
 
 /**
@@ -464,13 +526,17 @@ export function changeDisplayedUtilityState(
     tabs,
     ...(next.active === undefined ? {} : { active: next.active }),
     ...(next.split === undefined ? {} : { split: next.split }),
+    ...(next.pagePair === undefined ? {} : { pagePair: next.pagePair }),
     ...(next.browserPage === undefined ? {} : { browserPage: next.browserPage }),
   };
 }
 
-/** The bottom panel shows one tool at a time, so a split never belongs to it. */
+/**
+ * One tool and one page, as the bottom panel and a narrow window's sheet show
+ * them: neither a split nor a pair of pages belongs there.
+ */
 export function withoutSplit(state: ThreadUtilityDockState): ThreadUtilityDockState {
-  if (state.split === undefined) return state;
+  if (state.split === undefined && state.pagePair === undefined) return state;
   return withBrowserPage({
     tabs: state.tabs,
     ...(state.active === undefined ? {} : { active: state.active }),
@@ -529,7 +595,12 @@ function focusTab(state: ThreadUtilityDockState, tabId: string): ThreadUtilityDo
   if (tab === undefined) return state;
   const split = state.split;
   if (split === undefined) {
-    return state.active === tabId ? state : carryBrowserPage(state, { active: tabId });
+    if (state.active === tabId) return state;
+    const pagePair = isBrowserPage(tab) ? pairWith(state, tabId) : state.pagePair;
+    return carryBrowserPage(state, {
+      active: tabId,
+      ...(pagePair === undefined ? {} : { pagePair }),
+    });
   }
   if (split.start === tabId || split.end === tabId) {
     return state.active === tabId ? state : carryBrowserPage(state, { active: tabId });
@@ -539,6 +610,7 @@ function focusTab(state: ThreadUtilityDockState, tabId: string): ThreadUtilityDo
     return withBrowserPage({
       tabs: state.tabs,
       active: tabId,
+      ...(state.pagePair === undefined ? {} : { pagePair: state.pagePair }),
       ...(page === undefined ? {} : { browserPage: page }),
     });
   }
@@ -551,10 +623,23 @@ function focusTab(state: ThreadUtilityDockState, tabId: string): ThreadUtilityDo
       )
     : undefined;
   const replaced = pageSide === undefined ? state.active : pageSide.id;
+  const pagePair = isBrowserPage(tab) ? pairWith(state, tabId) : state.pagePair;
   return carryBrowserPage(state, {
     active: tabId,
+    ...(pagePair === undefined ? {} : { pagePair }),
     split: replaced === split.start ? { ...split, start: tabId } : { ...split, end: tabId },
   });
+}
+
+/**
+ * The Browser's pair with a page in it: a page already there stays where it
+ * stands, and any other page takes the place of the one in front, or of the
+ * one the Browser would come back to.
+ */
+function pairWith(state: ThreadUtilityDockState, tabId: string): DockSplit | undefined {
+  const pair = state.pagePair;
+  if (pair === undefined || pair.start === tabId || pair.end === tabId) return pair;
+  return browserPageOf(state) === pair.start ? { ...pair, start: tabId } : { ...pair, end: tabId };
 }
 
 /**
@@ -563,7 +648,7 @@ function focusTab(state: ThreadUtilityDockState, tabId: string): ThreadUtilityDo
  */
 function carryBrowserPage(
   state: ThreadUtilityDockState,
-  change: Pick<ThreadUtilityDockState, "active" | "split">,
+  change: Pick<ThreadUtilityDockState, "active" | "split" | "pagePair">,
 ): ThreadUtilityDockState {
   const page = browserPageOf(state);
   return withBrowserPage({
@@ -611,7 +696,8 @@ export function browserPageOf(state: ThreadUtilityDockState): string | undefined
       tab.id === state.active || tab.id === state.split?.start || tab.id === state.split?.end,
   );
   if (shown !== undefined) return shown.id;
-  return (pages.find((tab) => tab.id === state.browserPage) ?? pages.at(-1))?.id;
+  const back = pages.find((tab) => tab.id === state.browserPage) ?? pages.at(-1);
+  return back?.id;
 }
 
 /** Keeps `browserPage` only where the rest of the state does not already say it. */
@@ -624,22 +710,18 @@ function withBrowserPage(state: ThreadUtilityDockState): ThreadUtilityDockState 
   const page = browserPageOf(state);
   const wanted = inFront || page === undefined || page === pages.at(-1)?.id ? undefined : page;
   if (state.browserPage === wanted) return state;
-  return {
-    tabs: state.tabs,
-    ...(state.active === undefined ? {} : { active: state.active }),
-    ...(state.split === undefined ? {} : { split: state.split }),
-    ...(wanted === undefined ? {} : { browserPage: wanted }),
-  };
+  const { browserPage: _said, ...rest } = state;
+  return { ...rest, ...(wanted === undefined ? {} : { browserPage: wanted }) };
 }
 
 /**
  * Brings a state back to its invariants after tabs left: the tab in front is
  * an open tab whenever one is open, and a split keeps two different open tool
  * tabs with the tab in front on one of them. A split that lost a side shows
- * the side that is left.
+ * the side that is left, and the Browser's pair keeps two different open pages.
  */
 function settle(state: ThreadUtilityDockState): ThreadUtilityDockState {
-  const { split } = state;
+  const { split, pagePair: pair } = state;
   const tabs = gatherBrowserPages(state.tabs);
   const open = (id: string) => tabs.some((tab) => tab.id === id && tab.surface !== "environment");
   const page = (id: string) => tabs.some((tab) => tab.id === id && isBrowserPage(tab));
@@ -666,6 +748,9 @@ function settle(state: ThreadUtilityDockState): ThreadUtilityDockState {
     tabs,
     ...(active === undefined ? {} : { active }),
     ...(kept === undefined ? {} : { split: kept }),
+    ...(pair !== undefined && pair.start !== pair.end && page(pair.start) && page(pair.end)
+      ? { pagePair: pair }
+      : {}),
     ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
   });
 }
@@ -813,6 +898,7 @@ interface StoredDockState {
   readonly tabs: ReadonlyArray<ThreadUtilityDockTab>;
   readonly active?: string;
   readonly split?: DockSplit;
+  readonly pagePair?: DockSplit;
   readonly browserPage?: string;
 }
 
@@ -827,6 +913,7 @@ function encodeDockStates(
       tabs: [...state.tabs],
       ...(state.active === undefined ? {} : { active: state.active }),
       ...(sidePanel && state.split !== undefined ? { split: state.split } : {}),
+      ...(sidePanel && state.pagePair !== undefined ? { pagePair: state.pagePair } : {}),
       ...(sidePanel && state.browserPage !== undefined ? { browserPage: state.browserPage } : {}),
     };
   }
@@ -876,12 +963,14 @@ function decodeDockState(value: unknown, sidePanel: boolean): ThreadUtilityDockS
   }
   if (tabs.length === 0) return undefined;
   if (sidePanel) split ??= splitFromColumns(value.layout, tabs, active);
+  const pagePair = sidePanel ? decodeSplit(value.pagePair) : undefined;
   const browserPage =
     sidePanel && typeof value.browserPage === "string" ? value.browserPage : undefined;
   return settle({
     tabs,
     ...(active === undefined ? {} : { active }),
     ...(split === undefined ? {} : { split }),
+    ...(pagePair === undefined ? {} : { pagePair }),
     ...(browserPage === undefined ? {} : { browserPage }),
   });
 }

@@ -50,7 +50,7 @@ const readWidget: HomeCustomReadWidget = {
 describe("Home's sections", () => {
   it("are Octant's own order when nothing was arranged", () => {
     expect(drawn(homeSectionsOf(neverArranged))).toBe(
-      "needs-you working-now finished recent-work pull-requests | usage activity",
+      "needs-you working-now finished recent-work | usage pull-requests activity",
     );
   });
 
@@ -85,7 +85,7 @@ describe("Home's sections", () => {
 });
 
 describe("a board from before sections", () => {
-  it("keeps every widget it had, in its order, with the numbers beside the work", () => {
+  it("keeps every widget it had, in its order, with the numbers and pull requests beside the work", () => {
     const board: HomeBoardPlacements = [
       { id: "usage", size: "small" },
       { id: "pull-requests", size: "wide" },
@@ -106,7 +106,7 @@ describe("a board from before sections", () => {
       },
     ];
     expect(drawn(homeSectionsOf({ ...neverArranged, board, customWidgets }))).toBe(
-      `pull-requests retired-widget needs-you finished computers ${pluginWidget} custom:read-1 | usage custom:plan`,
+      `retired-widget needs-you finished computers ${pluginWidget} custom:read-1 | usage pull-requests custom:plan`,
     );
   });
 

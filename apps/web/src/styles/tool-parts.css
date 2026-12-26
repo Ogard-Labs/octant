@@ -1,0 +1,169 @@
+/* A side panel tool's own parts, one recipe for every tool that is read:
+   its head, its named parts and its rows (ToolParts.tsx). */
+
+.tool-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--oct-space-6);
+  padding: var(--oct-space-5);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  container: tool-pane / inline-size;
+}
+
+.tool-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-3);
+}
+
+.tool-head__words {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+.tool-head__title,
+.tool-head__note {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tool-head__title {
+  justify-self: start;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
+}
+
+.tool-head__note {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.tool-head__note[data-tone="held"] {
+  color: var(--octant-warning-text);
+}
+
+.tool-head__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.tool-part {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+}
+
+.tool-part__head {
+  display: flex;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.tool-part__name {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
+}
+
+.tool-part__count {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-part__empty {
+  margin: 0;
+  padding-block: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+
+/* Rows of one height with a faint line between them. A row that opens
+   something is a button as wide as the row. */
+.tool-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-row {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-border-faint);
+}
+
+.tool-row__name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--oct-fg-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-row__meta + .tool-row__meta {
+  margin-inline-start: var(--oct-space-2);
+}
+
+.tool-row__meta {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What a program printed, or the two values a test compared: the ground a
+   step lower than the page, with no line round it. */
+.tool-well {
+  min-width: 0;
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  overflow: auto;
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  color: var(--oct-fg-2);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.progress-ring {
+  flex: none;
+  stroke-linecap: round;
+  stroke-width: 3.5;
+}
+
+.progress-ring__track {
+  stroke: var(--octant-control);
+}
+
+.progress-ring__done {
+  stroke: var(--oct-in-progress);
+}
+
+.progress-ring[data-done="true"] .progress-ring__done {
+  stroke: var(--octant-success-text);
+}

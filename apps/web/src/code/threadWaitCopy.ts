@@ -1,6 +1,7 @@
 import type { ThreadWakeup } from "@octant/contracts/thread-wakeups";
 import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import { projectPullRequestKey, pullRequestLabel } from "./projectPullRequestKey";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 const DOING = {
   watch: "Watching",
@@ -26,7 +27,7 @@ export function isMergeWatch(wakeup: ThreadWakeup): boolean {
 
 export function wakeupLabel(wakeup: ThreadWakeup): string {
   if (isMergeWatch(wakeup)) return wakeup.humanSchedule;
-  const time = new Date(wakeup.nextFireAt).toLocaleString(undefined, {
+  const time = new Date(wakeup.nextFireAt).toLocaleString(interfaceLocale, {
     weekday: "short",
     hour: "numeric",
     minute: "2-digit",
@@ -44,7 +45,7 @@ export function firstLineText(raw: string): string {
 }
 
 const endTime = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
+  new Date(iso).toLocaleString(interfaceLocale, {
     // A watch may run past a week, so a weekday alone could name the wrong day.
     month: "short",
     day: "numeric",

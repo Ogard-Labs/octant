@@ -3,7 +3,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { ChevronDown } from "../ui/icons";
 
 /**
- * A place among the Project page's setting rows, first under More settings,
+ * A place among the Project page's setting rows, first under Settings,
  * where the Project's mode draws a row of its own: a Code Project's planner
  * and workers. The page only offers the place; the mode's overview draws the
  * row, since it alone reads what the row says. Without a slot (the overview
@@ -12,6 +12,14 @@ import { ChevronDown } from "../ui/icons";
  */
 export const ProjectSettingRowSlotContext = createContext<HTMLElement | null | undefined>(
   undefined,
+);
+
+/**
+ * Tells the page how many decisions wait in the mode's own row, which stands
+ * on the Settings tab: the page says so on the tab it opens on.
+ */
+export const ProjectDecisionsWaitingContext = createContext<(waiting: number) => void>(
+  () => undefined,
 );
 
 /**

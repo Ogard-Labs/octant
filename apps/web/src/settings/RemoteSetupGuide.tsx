@@ -7,7 +7,7 @@ import { RemoteSetupChecks } from "./RemoteSetupChecks";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
+import { SettingRow, SettingsFold, SettingsSection, afterSettingsReveal } from "./primitives";
 
 export type RemoteSetupIntent = "control-host" | "server-command" | "server-folder";
 
@@ -50,9 +50,12 @@ export function RemoteSetupGuide(props: {
 }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (props.focusedSetting !== "remote-setup-checks") return;
-    root.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    root.current?.scrollIntoView?.({ block: "center" });
+    const guide = root.current;
+    if (props.focusedSetting !== "remote-setup-checks" || guide === null) return;
+    return afterSettingsReveal(guide, () => {
+      guide.querySelector<HTMLButtonElement>("button")?.focus();
+      guide.scrollIntoView?.({ block: "center" });
+    });
   }, [props.focusedSetting]);
   // A segmented control always shows one chosen segment; the first journey
   // is chosen until the person picks another. Choosing starts nothing.

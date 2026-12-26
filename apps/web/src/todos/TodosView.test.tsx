@@ -103,8 +103,9 @@ function startProps(overrides: Partial<TodoStartProps> = {}): TodoStartProps {
 const THREAD = "00000000-0000-4000-8000-0000000000d1";
 
 function rowTitles(): ReadonlyArray<string> {
-  return within(screen.getByRole("list", { name: "To-dos" }))
-    .getAllByRole("checkbox")
+  return screen
+    .queryAllByRole("list", { name: /to-dos$/ })
+    .flatMap((list) => within(list).getAllByRole("checkbox"))
     .map((check) => check.getAttribute("aria-label") ?? "");
 }
 
@@ -131,7 +132,7 @@ describe("the To-dos page", () => {
     expect(screen.getByText("2 open")).toBeVisible();
   });
 
-  it("ticks a to-do off out of the open list and finds it under Done", async () => {
+  it("ticks a to-do off into the folded Done part, and opens that part", async () => {
     const user = userEvent.setup();
     const host = fakeHost();
     host.apply({
@@ -142,8 +143,9 @@ describe("the To-dos page", () => {
     render(<Page client={host.client} />);
 
     await user.click(await screen.findByRole("checkbox", { name: "Book the venue" }));
-    expect(await screen.findByText("No to-do matches these filters.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /^Done/ }));
+    const done = await screen.findByRole("button", { name: "Done", expanded: false });
+    expect(screen.queryByRole("checkbox", { name: "Book the venue" })).toBeNull();
+    await user.click(done);
     expect(screen.getByRole("checkbox", { name: "Book the venue" })).toBeChecked();
   });
 
@@ -378,7 +380,6 @@ describe("the To-dos page layout", () => {
     expect(field).toBeVisible();
     // The add field is the way in: the empty state repeats it with no button.
     expect(screen.queryByRole("button", { name: "Write a to-do" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Show to-dos" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Filter/ })).toBeNull();
   });
 
@@ -392,7 +393,6 @@ describe("the To-dos page layout", () => {
     render(<Page client={client} />);
 
     expect(screen.getByText("Reading your to-dos…")).toBeVisible();
-    expect(screen.queryByRole("group", { name: "Show to-dos" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Filter/ })).toBeNull();
   });
 
@@ -410,31 +410,47 @@ describe("the To-dos page layout", () => {
     expect(await screen.findByText("Nothing is open.")).toBeVisible();
   });
 
-  it("keeps the toolbar and says nothing matches when to-dos exist but the filters hide them", async () => {
+  it("keeps Filter and says nothing matches when to-dos exist but the filters hide them", async () => {
     const user = userEvent.setup();
     const host = fakeHost();
-    host.apply({ kind: "add-todo", todoId: crypto.randomUUID(), title: "Book the venue" });
+    host.apply({
+      kind: "add-todo",
+      todoId: crypto.randomUUID(),
+      title: "Book the venue",
+      projects: [{ hostId: HOST, projectId: WEB, name: "Octant web" }],
+    });
     render(<Page client={host.client} />);
     await screen.findByRole("checkbox", { name: "Book the venue" });
 
-    await user.click(screen.getByRole("button", { name: "Done, 0" }));
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "No Project" }));
     expect(await screen.findByText("No to-do matches these filters.")).toBeVisible();
-    expect(screen.getByRole("group", { name: "Show to-dos" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Filter" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
     expect(screen.queryByText("No to-dos yet")).toBeNull();
   });
 
-  it("says each state's count in the button's name and draws only the word, so the switch keeps its width", async () => {
+  it("parts what is open from what an agent has, each with its count", async () => {
     const host = fakeHost();
+    const started = crypto.randomUUID();
+    host.apply({ kind: "add-todo", todoId: started, title: "Move the queue" });
     host.apply({ kind: "add-todo", todoId: crypto.randomUUID(), title: "One" });
     host.apply({ kind: "add-todo", todoId: crypto.randomUUID(), title: "Two" });
+    host.apply({
+      kind: "link-todo-thread",
+      todoId: started,
+      thread: { hostId: HOST, threadId: THREAD, mode: "code" },
+    });
     render(<Page client={host.client} />);
 
-    expect(await screen.findByRole("button", { name: "Open, 2" })).toHaveTextContent(/^Open$/);
-    expect(screen.getByRole("button", { name: "Done, 0" })).toHaveTextContent(/^Done$/);
+    const open = await screen.findByRole("region", { name: "Open" });
+    expect(open).toHaveTextContent(/^Open2/);
+    expect(within(open).queryByText("Move the queue")).toBeNull();
+    const withAgent = screen.getByRole("region", { name: "With an agent" });
+    expect(within(withAgent).getByRole("checkbox", { name: "Move the queue" })).toBeVisible();
+    expect(screen.getByText("2 open, 1 with an agent")).toBeVisible();
   });
 
-  it("filters by Project, tag and Show dropped from one Filter menu, counts them and resets them but not the state", async () => {
+  it("filters by Project, tag and Show dropped from one Filter menu, counts them and resets them", async () => {
     const user = userEvent.setup();
     const host = fakeHost();
     host.apply({
@@ -452,7 +468,6 @@ describe("the To-dos page layout", () => {
     render(<Page client={host.client} />);
     await screen.findByRole("checkbox", { name: "Plain" });
 
-    await user.click(screen.getByRole("button", { name: "All, 2" }));
     await user.click(screen.getByRole("button", { name: "Filter" }));
     const menu = await screen.findByRole("menu", { name: "Filter" });
     expect(within(menu).getByText("Project")).toBeVisible();
@@ -471,7 +486,6 @@ describe("the To-dos page layout", () => {
 
     expect(rowTitles()).toEqual(["In the web Project", "Plain"]);
     expect(screen.getByRole("button", { name: "Filter" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "All, 2" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -562,7 +576,7 @@ describe("starting from a to-do", () => {
       "Ship the fix",
     );
     await user.click(screen.getByRole("button", { name: "Tick off" }));
-    expect(await screen.findByText("No to-do matches these filters.")).toBeVisible();
+    expect(await screen.findByText("Nothing is open.")).toBeVisible();
     expect(host.view().todos[0]?.state).toBe("done");
   });
 
@@ -643,7 +657,6 @@ describe("a list host that cannot be reached", () => {
     expect(await screen.findByText("Studio Mac cannot be reached.")).toBeVisible();
     expect(screen.queryByText(/The list below is the last one read/)).toBeNull();
     expect(screen.getByText("No to-dos yet")).toBeVisible();
-    expect(screen.queryByRole("group", { name: "Show to-dos" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Filter/ })).toBeNull();
   });
 

@@ -60,6 +60,11 @@ export interface SidePanelPanesProps {
   readonly renderPane: (tabId: string) => SidePanelPaneContent | undefined;
   readonly onFocusPane: (tabId: string) => void;
   readonly onResizeSplit: (share: number) => void;
+  /**
+   * Given while the two panes are two of the Browser's pages: receives the
+   * element over both, where the page in front draws their one toolbar.
+   */
+  readonly headRef?: ((node: HTMLElement | null) => void) | undefined;
 }
 
 /**
@@ -75,6 +80,7 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
   const [stacked, setStacked] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const split = props.shownTabIds.length === 2;
+  const pages = split && props.headRef !== undefined;
 
   useLayoutEffect(() => {
     const node = area.current;
@@ -132,14 +138,21 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
 
   // A native page is placed by its element's rectangle, which no observer sees
   // change when a pane keeps its size and only moves.
-  const boxKey = `${stacked}|${boxes.map((box) => `${box.tabId}:${box.start.toFixed(4)}`).join(";")}`;
+  const boxKey = `${stacked}|${pages}|${boxes.map((box) => `${box.tabId}:${box.start.toFixed(4)}`).join(";")}`;
   useLayoutEffect(() => {
     signalNativeSurfaceLayoutChange();
   }, [boxKey]);
 
   return (
-    <div className="dock-tiles" data-stacked={stacked ? "true" : undefined} ref={area}>
-      <div className="dock-tiles__surface">
+    <div
+      className="dock-tiles"
+      data-pages={pages ? "true" : undefined}
+      data-stacked={stacked ? "true" : undefined}
+    >
+      {pages ? (
+        <div className="browser-workspace browser-workspace--head" ref={props.headRef} />
+      ) : null}
+      <div className="dock-tiles__surface" ref={area}>
         {panes.map(({ tabId, start, size: span, content }) => {
           if (content === undefined) return null;
           const pane = (

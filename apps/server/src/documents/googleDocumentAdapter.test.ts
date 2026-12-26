@@ -227,6 +227,66 @@ describe("Google document access", () => {
     expect(readOnly.posts()).toHaveLength(0);
   });
 
+  it("reads the whole text beside a selection, and leaves out what a text edit would lose", async () => {
+    const styled = (text: string, more: object) => ({
+      paragraph: { elements: [{ textRun: { content: text + "\n" } }], ...more },
+    });
+    const long = { ...doc(), body: { content: [...doc().body.content] } };
+    long.body.content.push(
+      { startIndex: 11, endIndex: 17, ...styled("Goals", { bullet: { listId: "kix.1" } }) },
+      {
+        startIndex: 17,
+        endIndex: 24,
+        ...styled("Budget", { paragraphStyle: { namedStyleType: "HEADING_1" } }),
+      },
+      {
+        startIndex: 24,
+        endIndex: 31,
+        paragraph: { elements: [{ inlineObjectElement: {} }, { textRun: { content: "Chart\n" } }] },
+      } as never,
+    );
+    const reads = fixture(
+      ({ path }) =>
+        path === docs + "/docs"
+          ? long
+          : path === slides + "/slides"
+            ? deck()
+            : file(path.endsWith("/slides") ? "slides" : "docs"),
+      ["docs", "slides"],
+    );
+    expect((await reads.adapter.read(grant("docs"), "2", signal))?.passages).toEqual([
+      { anchor: "1", text: "Tests" },
+      { anchor: "2", text: "Old" },
+      { anchor: "3", text: "Goals", style: "bullet" },
+      { anchor: "4", text: "Budget", style: "heading" },
+      // A picture stands in the paragraph, so its words are read and never opened.
+      { text: "Chart" },
+    ]);
+    expect((await reads.adapter.read(grant("slides"), undefined, signal))?.passages).toEqual([
+      { anchor: "title", text: "Old", slide: 1 },
+    ]);
+  });
+
+  it("sends no text beside the selection when the document is too long for all of it", async () => {
+    const word = "x".repeat(60_000);
+    let start = 1;
+    const content = Array.from({ length: 5 }, () => {
+      const block = {
+        startIndex: start,
+        endIndex: start + word.length + 1,
+        paragraph: { elements: [{ textRun: { content: word + "\n" } }] },
+      };
+      start = block.endIndex;
+      return block;
+    });
+    const { adapter } = fixture(({ path }) =>
+      path === docs + "/docs" ? { ...doc(), body: { content } } : file("docs"),
+    );
+    const read = await adapter.read(grant("docs"), "2", signal);
+    expect(read?.content).toMatchObject({ anchor: "2" });
+    expect(read?.passages).toBeUndefined();
+  });
+
   it("stops on a lost grant or a different native item before exposing any selection", async () => {
     const target = grant("docs");
     const revoked = fixture(() => file("docs"));

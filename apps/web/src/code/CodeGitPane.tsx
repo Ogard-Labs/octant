@@ -413,6 +413,23 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             </>
           )}
           <div className="code-git-pane__answers">
+            {/* With no remote there is nowhere to push: a greyed Push stood
+                under a clean folder with nothing it could ever do.
+                One answer leads at a time: Push does once all is committed. */}
+            {remote === undefined ? null : (
+              <OctantButton
+                disabled={busy || head.kind !== "branch"}
+                onClick={() => {
+                  const command = pushCommand();
+                  if (command === undefined) return;
+                  void execute("push", [remote], command);
+                }}
+                type="button"
+                variant={status.length === 0 ? "default" : "ghost"}
+              >
+                {`Push to ${remote}`}
+              </OctantButton>
+            )}
             {status.length === 0 ? null : (
               <OctantButton
                 disabled={busy || commitMessage.trim().length === 0 || staged.length === 0}
@@ -439,22 +456,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                   : staged.length === 1
                     ? "Commit 1 file"
                     : `Commit ${staged.length} files`}
-              </OctantButton>
-            )}
-            {/* With no remote there is nowhere to push: a greyed Push stood
-                under a clean folder with nothing it could ever do. */}
-            {remote === undefined ? null : (
-              <OctantButton
-                disabled={busy || head.kind !== "branch"}
-                onClick={() => {
-                  const command = pushCommand();
-                  if (command === undefined) return;
-                  void execute("push", [remote], command);
-                }}
-                type="button"
-                variant="outline"
-              >
-                {`Push to ${remote}`}
               </OctantButton>
             )}
           </div>

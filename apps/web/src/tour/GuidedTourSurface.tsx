@@ -286,7 +286,7 @@ export function GuidedTourSurface() {
         }
       >
         <div className="guided-tour__picture" key={step.id}>
-          <Suspense fallback={<svg className="guided-tour__picture-art" viewBox="0 0 300 112" />}>
+          <Suspense fallback={<svg className="guided-tour__picture-art" viewBox="0 0 312 136" />}>
             <GuidedTourPicture id={step.id} />
           </Suspense>
         </div>

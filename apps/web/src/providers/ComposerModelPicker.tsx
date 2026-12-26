@@ -21,13 +21,13 @@ import {
   ChevronDown,
   ChevronLeft,
   Clock,
-  Gauge,
   Lightning,
   Plus,
   Search,
   Star,
   X,
 } from "../ui/icons";
+import { EffortBars, effortBarsFilled } from "../ui/icons/EffortBars";
 import "./composer-model-picker.css";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isApplePlatform } from "../platform";
@@ -1782,7 +1782,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           type="button"
           variant="ghost"
         >
-          <Gauge aria-hidden="true" size={16} />
+          <EffortBars filled={effortBarsFilled(levelValue, levelOption?.values ?? [])} />
           {triggerLevel}
         </OctantButton>
       ) : null}

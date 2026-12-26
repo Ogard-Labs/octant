@@ -1,61 +1,12 @@
-.thread-background-work {
-  padding: 0.25rem 0.75rem;
-  font-size: var(--oct-text-xs);
-  color: var(--octant-text-secondary);
-}
-/* One quiet line above the composer: a glyph, what the thread is doing, a
-   muted list of what it runs or waits on, and the two plain-word actions. */
-.thread-background-work__row {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-height: 24px;
-}
-.thread-background-work__icon {
-  flex: none;
-  color: var(--octant-text-muted);
-}
-.thread-background-work__summary {
-  display: flex;
-  flex: 1;
-  align-items: baseline;
-  gap: var(--oct-space-2);
-  min-width: 0;
-  white-space: nowrap;
-}
+/* What an idle thread waits on is a pill above the composer (`.work-pill`,
+   octant.css). These rules draw the dialog its press opens. */
 .thread-background-work__state {
   flex: none;
   color: var(--octant-text-secondary);
   font-variant-numeric: tabular-nums;
 }
-/* The list stays on one line and ends in an ellipsis; Details names every entry. */
-.thread-background-work__list {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  list-style: none;
-  color: var(--octant-text-muted);
-}
-.thread-background-work__list li {
-  display: inline;
-}
-.thread-background-work__list li:not(:last-child)::after {
-  content: ", ";
-}
-.thread-background-work__list--one li::before {
-  content: "·";
-  margin-inline-end: var(--oct-space-1);
-}
 .thread-background-work__command {
   font-family: var(--oct-font-mono);
-}
-.thread-background-work__actions {
-  display: flex;
-  flex: none;
-  gap: var(--oct-space-2);
 }
 .thread-background-work__action {
   height: auto;

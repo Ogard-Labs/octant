@@ -56,10 +56,7 @@ describe("WindowControls", () => {
     const onNewCoordinator = vi.fn();
     const hidden = controls({ sidebarHidden: true, onNewCoordinator });
     render(hidden.element);
-    screen.getByRole("button", { name: "New thread options" }).focus();
-    await user.keyboard("{ArrowDown}");
-    const item = await screen.findByRole("menuitem", { name: "New coordinator" });
-    expect(item).toHaveFocus();
+    screen.getByRole("button", { name: "New coordinator" }).focus();
     await user.keyboard("{Enter}");
     expect(onNewCoordinator).toHaveBeenCalledOnce();
     expect(hidden.props.onNewThread).not.toHaveBeenCalled();
@@ -90,6 +87,16 @@ describe("WindowControls", () => {
     expect(cssRule(shellStyles, ".window-chrome__button")).toContain(
       "width: var(--oct-rail-button-h);",
     );
+  });
+
+  it("marks Show sidebar while a thread needs the person and nothing else in view says so", () => {
+    const { rerender } = render(controls({ sidebarHidden: true, needsYou: true }).element);
+    const show = screen.getByRole("button", { name: /^Show sidebar/ });
+    expect(show).toHaveAttribute("data-needs-you", "true");
+    expect(show).toHaveAttribute("title", "Show sidebar. Threads need you");
+    rerender(controls({ sidebarHidden: true }).element);
+    expect(show).not.toHaveAttribute("data-needs-you");
+    expect(show).not.toHaveAttribute("title", "Show sidebar. Threads need you");
   });
 
   it("lets Back and Forward give way in a window 840px or narrower while the sidebar is hidden and the side panel is open, and keeps every other control", () => {
@@ -222,7 +229,7 @@ describe("WindowControls", () => {
     const inset = 8;
     const button = token("--oct-rail-button-h");
     const back = inset + button + (token("--oct-rail-w") - button);
-    expect([back, back + button]).toEqual([54, 82]);
+    expect([back, back + button]).toEqual([60, 88]);
     // The stage's edge, right after the rail, lies between two controls and
     // under none of them.
     expect(inset + button).toBeLessThan(token("--oct-rail-w"));

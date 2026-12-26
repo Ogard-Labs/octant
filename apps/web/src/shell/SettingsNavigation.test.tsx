@@ -4,7 +4,12 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
-import { SettingsNavigation, type SettingsNavigationItem } from "./SettingsNavigation";
+import { SETTINGS_PAGE_GROUPS } from "../settings/settingsPages";
+import {
+  SettingsNavigation,
+  SettingsPageParts,
+  type SettingsNavigationItem,
+} from "./SettingsNavigation";
 
 const settingsStyles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
@@ -27,8 +32,8 @@ describe("SettingsNavigation", () => {
       "General",
       "Appearance",
       "Keybindings",
-      "Providers",
-      "Instructions",
+      "Models",
+      "Threads",
     ]);
     expect(screen.queryByRole("button", { name: /theme|typography|extensions/i })).toBeNull();
   });
@@ -47,7 +52,7 @@ describe("SettingsNavigation", () => {
       within(navigation)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Browser", "Limits", "Computers & devices", "Data & storage"]);
+    ).toEqual(["Agents & limits", "Browser & apps", "Computers & devices", "This computer"]);
   });
 
   it("marks the active section with aria-current and switches on click", () => {
@@ -94,44 +99,73 @@ describe("SettingsNavigation", () => {
 
   // docs/design/settings.md, Groups and pages: the table there is the page
   // list, and the rail is drawn from it and from nothing else.
-  it("lists the groups and pages the Settings specification lists, in its order", () => {
+  it("lists the groups, pages and tabs the Settings specification lists, in its order", () => {
     const specification = readFileSync(
       resolve(process.cwd(), "../../docs/design/settings.md"),
       "utf8",
     );
-    const table = /\| Group +\| Pages, in order[^\n]*\n\|[- |]+\n((?:\|[^\n]*\n)+)/.exec(
-      specification,
-    )?.[1];
-    const specified = (table ?? "")
-      .trim()
-      .split("\n")
-      .map((row) => row.split("|").map((cell) => cell.trim()))
-      .map(([, group, pages]) => ({
-        group,
-        // A page may have a comma in its own name, so a middle dot parts them.
-        pages: (pages ?? "").split("·").map((page) => page.trim()),
+    // A page may have a comma in its own name, so a middle dot parts them.
+    const table = (head: string) =>
+      (
+        new RegExp(`\\| ${head}[^\\n]*\\n\\|[- |]+\\n((?:\\|[^\\n]*\\n)+)`).exec(
+          specification,
+        )?.[1] ?? ""
+      )
+        .trim()
+        .split("\n")
+        .map((row) => row.split("|").map((cell) => cell.trim()))
+        .map(([, name = "", list = ""]) => ({
+          name,
+          list: list.split("·").map((each) => each.trim()),
+        }));
+    const sections = octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label }));
+    const onSelect = vi.fn();
+    render(<SettingsNavigation sections={sections} activeSection="general" onSelect={onSelect} />);
+    const drawn = within(screen.getByRole("navigation", { name: "Settings sections" }))
+      .getAllByRole("list")
+      .map((group) => ({
+        name: group.getAttribute("aria-label"),
+        list: within(group)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
       }));
-    expect(specified).toHaveLength(7);
-    expect(specified.flatMap(({ pages }) => pages)).toHaveLength(30);
-
-    render(
-      <SettingsNavigation
-        sections={octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label }))}
-        activeSection="general"
-        onSelect={vi.fn()}
-      />,
-    );
-    const drawn = [
-      ...screen
-        .getByRole("navigation", { name: "Settings sections" })
-        .querySelectorAll(".settings-navigation__group"),
-    ].map((group) => ({
-      group: group.querySelector("p")?.textContent,
-      pages: within(group as HTMLElement)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    }));
+    const specified = table("Group +\\| Pages, in order");
+    expect(specified.flatMap(({ list }) => list)).toHaveLength(15);
     expect(drawn).toEqual(specified);
+
+    const tabs = SETTINGS_PAGE_GROUPS.flatMap(({ pages }) => pages)
+      .filter(({ parts }) => parts.length > 1)
+      .map(({ label, parts }) => ({
+        name: label,
+        list: parts.map((part) => sections.find(({ id }) => id === part)?.label),
+      }));
+    expect(tabs).toEqual(table("Page +\\| Its tabs, in order"));
+    // Every section of the registry is read on exactly one page.
+    const parts = SETTINGS_PAGE_GROUPS.flatMap(({ pages }) => pages.flatMap((page) => page.parts));
+    expect([...parts].sort()).toEqual(sections.map(({ id }) => id).sort());
+  });
+
+  it("shows a page's parts as tabs in the page's order, only those this window can show", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const sections: SettingsNavigationItem[] = [
+      { id: "limits", label: "Limits" },
+      { id: "diagnostics", label: "Diagnostics" },
+      { id: "host", label: "This computer" },
+    ];
+    const { rerender } = render(
+      <SettingsPageParts sections={sections} activeSection="host" onSelect={onSelect} />,
+    );
+    const tabs = within(
+      screen.getByRole("tablist", { name: "Parts of This computer" }),
+    ).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["This computer", "Diagnostics"]);
+    await user.click(tabs[1]!);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("diagnostics");
+
+    // One part left is the page itself.
+    rerender(<SettingsPageParts sections={sections} activeSection="limits" onSelect={onSelect} />);
+    expect(screen.queryByRole("tablist")).toBeNull();
   });
 
   it("draws no row for a page that was folded into another", () => {
@@ -150,7 +184,7 @@ describe("SettingsNavigation", () => {
       within(screen.getByRole("navigation", { name: "Settings sections" }))
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Computer use"]);
+    ).toEqual(["Browser & apps"]);
   });
 
   it("is one Tab stop that the arrow keys walk and Enter opens", async () => {
@@ -163,6 +197,7 @@ describe("SettingsNavigation", () => {
             { id: "general", label: "General" },
             { id: "appearance", label: "Appearance" },
             { id: "text", label: "Text" },
+            { id: "notifications", label: "Notifications" },
             { id: "browser", label: "Browser" },
           ]}
           activeSection="appearance"
@@ -177,19 +212,19 @@ describe("SettingsNavigation", () => {
     await user.tab();
     expect(row("Appearance")).toHaveFocus();
     await user.keyboard("{ArrowDown}");
-    expect(row("Text")).toHaveFocus();
+    expect(row("Notifications")).toHaveFocus();
     await user.keyboard("{ArrowDown}");
-    expect(row("Browser")).toHaveFocus();
+    expect(row("Browser & apps")).toHaveFocus();
     await user.keyboard("{Home}");
     expect(row("General")).toHaveFocus();
     await user.keyboard("{End}");
-    expect(row("Browser")).toHaveFocus();
+    expect(row("Browser & apps")).toHaveFocus();
     await user.keyboard("{ArrowUp}");
-    expect(row("Text")).toHaveFocus();
+    expect(row("Notifications")).toHaveFocus();
     // Moving opens nothing; Enter does.
     expect(onSelect).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("text");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("notifications");
 
     await user.tab();
     expect(row("The page")).toHaveFocus();

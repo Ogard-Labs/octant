@@ -46,10 +46,10 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The grid's gap already stands between the notes and Close, so the footer
-   takes only what makes the pair the 16px every dialog leaves above it. */
+/* The grid's gap and the footer's own 12px stand between the notes and Close;
+   this takes them to the 16px every dialog leaves above its answers. */
 .whats-new__dialog > .octant-dialog__actions {
-  margin-top: var(--oct-space-1);
+  margin-top: calc(-1 * var(--oct-space-2));
 }
 
 /* An announcement is a poster, not a form: the picture runs to the dialog's

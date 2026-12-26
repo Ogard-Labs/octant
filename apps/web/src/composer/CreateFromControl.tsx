@@ -200,7 +200,6 @@ export function CreateFromControl(
   return (
     <>
       <ComposerPanelMark
-        about="draft"
         action="Create from…"
         align="start"
         disabled={props.creating}

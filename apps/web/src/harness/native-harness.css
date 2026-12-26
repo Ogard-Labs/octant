@@ -8,7 +8,6 @@
   color: var(--color-destructive);
 }
 
-.native-harness-card__head,
 .native-harness-panel__actions,
 .native-harness-chips {
   display: flex;
@@ -17,18 +16,19 @@
   gap: var(--oct-space-2);
 }
 
-/* A section of the Agents tool on the panel's own ground, on the 12px inset
-   its other rows use, with a hairline under it as the Environment tool parts
-   its groups. A grey box with a border here was a card style no other tool
-   in the panel used. */
-.native-harness-card {
+/* A thread's network rules, in the dialog the Agents tool opens for them. */
+.native-harness-egress {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
   min-width: 0;
-  margin-bottom: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.native-harness-egress h4 {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
 }
 
 /* A Work agent's own question in the stack above the composer, with the
@@ -37,6 +37,25 @@
   display: grid;
   gap: var(--oct-space-2);
   min-width: 0;
+}
+
+/* The Agents tool: what the session asks stands over the agents, one 12px step
+   apart, and what it decided under them, a line each. */
+.agents-session__asks {
+  display: grid;
+  gap: var(--oct-space-3);
+  min-width: 0;
+}
+
+.agents-session__log {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: var(--oct-space-1) 0 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 
 /* Inside the composer, above the box: the questionnaires already answered.
@@ -141,32 +160,6 @@
   overflow-y: auto;
 }
 
-/* The section caption, as the Environment tool's group captions read. */
-/* The state chip sits by the caption and Pause keeps the far end, so the
-   chip is not read as a second button beside it. */
-.native-harness-card__head h3,
-.native-harness-card h4 {
-  margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-type-meta);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-line-meta);
-}
-
-.native-harness-card__head > button {
-  margin-inline-start: auto;
-}
-
-/* In the side panel the tool already stands on the panel's 12px inset: the
-   card's own 12px on top of it put Agents' head 28px in from the edge. */
-.right-utility-dock__tool .native-harness-card {
-  padding-inline: 0;
-}
-
-.native-harness-card h4 {
-  margin-top: var(--oct-space-2);
-}
-
 /* The label column is at least 120px and keeps a 16px gutter, so the longest
    label ("Network access") stands as clear of its value as the short ones. */
 .native-harness-card__facts {
@@ -206,11 +199,6 @@
   text-underline-offset: 3px;
 }
 
-.native-harness-card__list {
-  margin: 0;
-  padding-left: 1rem;
-}
-
 .native-harness-route--failure-fallback,
 .native-harness-route--unconfigured-slot,
 .native-harness-route--unroutable {
@@ -224,7 +212,7 @@
   padding: 0.5rem 0.75rem;
   border: 1px solid color-mix(in srgb, var(--oct-fg) 18%, transparent);
   border-radius: var(--oct-radius-md);
-  background: color-mix(in srgb, var(--oct-fg) 5%, transparent);
+  background: color-mix(in srgb, var(--oct-wash-ink) 5%, transparent);
 }
 
 .native-harness-question__prompt {

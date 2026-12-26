@@ -31,7 +31,7 @@ export interface UsageCell {
 }
 
 /**
- * The Usage column. Only counts a provider reported appear as numbers; an
+ * What a run used. Only counts a provider reported appear as numbers; an
  * estimate says so in words, and anything else is blank, never zero.
  */
 export function usageCell(
@@ -46,4 +46,9 @@ export function usageCell(
   }
   if (summary.usageQuality === "estimated") return { primary: "Estimated", secondary: "" };
   return { primary: "", secondary: "" };
+}
+
+/** The same in a row's line: "15k tokens", "Usage estimated". */
+export function usageWords(usage: UsageCell): string {
+  return usage.secondary === "" ? "Usage estimated" : `${usage.primary} tokens`;
 }

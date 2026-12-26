@@ -50,7 +50,7 @@ describe("ZenThreadPicker", () => {
         />,
       );
 
-      expect(screen.getByText(/3h ago/)).toBeVisible();
+      expect(screen.getByText("3h", { selector: "time" })).toHaveAttribute("title", "3h ago");
       // The stored ISO string and the instance UUID were the first two things
       // the reader met in Zen, and neither says anything they can act on.
       expect(screen.queryByText(/2026-07-28T12:00:00\.000Z/)).not.toBeInTheDocument();
@@ -76,7 +76,7 @@ describe("ZenThreadPicker", () => {
     );
 
     expect(screen.getByText("Release blocker")).toBeInTheDocument();
-    expect(screen.getByText("This Mac · Chat · AuroraDocs")).toBeInTheDocument();
+    expect(screen.getByText(/^AuroraDocs · Chat/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "release" } });
     fireEvent.click(screen.getByRole("button", { name: "Pin Release blocker" }));
     expect(onQueryChange).toHaveBeenCalledWith("release");
@@ -104,12 +104,15 @@ describe("ZenThreadPicker", () => {
       />,
     );
 
-    expect(screen.getByText("This Mac · Chat · AuroraDocs")).toBeInTheDocument();
-    expect(screen.getByText("This Mac · Chat · AuroraDocs · Archived")).toBeInTheDocument();
+    const places = screen.getAllByText(/^AuroraDocs · Chat/).map((line) => line.textContent);
+    expect(places).toEqual([
+      "AuroraDocs · Chat · Model Local",
+      "AuroraDocs · Chat · Archived · Model Local",
+    ]);
     expect(screen.queryByText(/Active/)).not.toBeInTheDocument();
   });
 
-  it("names the host's computer the listed work is authorized on", () => {
+  it("names the computer the listed threads are on", () => {
     const picker = (
       <ZenThreadPicker
         entries={[entry]}
@@ -122,10 +125,10 @@ describe("ZenThreadPicker", () => {
     const { unmount } = render(
       <HostPlatformContext.Provider value="linux">{picker}</HostPlatformContext.Provider>,
     );
-    expect(screen.getByText(/^Authorized work on this computer\./)).toBeVisible();
+    expect(screen.getByText(/^Threads on this computer,/)).toBeVisible();
     unmount();
 
     render(<HostPlatformContext.Provider value="darwin">{picker}</HostPlatformContext.Provider>);
-    expect(screen.getByText(/^Authorized work on this Mac\./)).toBeVisible();
+    expect(screen.getByText(/^Threads on this Mac,/)).toBeVisible();
   });
 });

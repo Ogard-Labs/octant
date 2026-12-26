@@ -9,7 +9,7 @@
 }
 
 .status-mark[data-tone="held"] {
-  color: var(--octant-warning-text);
+  color: var(--oct-held-mark);
 }
 
 .status-mark[data-tone="progress"] {

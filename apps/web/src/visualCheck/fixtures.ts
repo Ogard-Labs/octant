@@ -43,6 +43,7 @@ import { buildModelPickerGroups } from "@octant/domain";
 import {
   AUTOMATION_UI_TEST_IDS,
   automationDefinitionFixture,
+  automationRunFixture,
   automationSummaryFixture,
   automationWorkDraftFixture,
 } from "../automation/automationTestFixtures";
@@ -252,7 +253,14 @@ export function automationClient(): AutomationClient {
   ];
   return {
     list: async () => ({ kind: "automation-list" as const, items }),
-    get: never,
+    get: async () => ({
+      kind: "automation-detail" as const,
+      automation: webhookRoutine(),
+      eventSource: WEBHOOK_ROUTINE_SOURCE,
+      eventSourceNotRun: 3,
+      runs: [automationRunFixture(webhookRoutine(), { lifecycle: "completed" })],
+    }),
+    webhookDeliveries: loadWebhookRoutineDeliveries,
     history: never,
     execute: never,
   } as unknown as AutomationClient;
@@ -1134,7 +1142,7 @@ export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
 
 const SUBAGENT_RUN_PREFIX = "0b9d3f40-5a52-4a1e-8c11-00000000000";
 
-function subagentEntry(
+export function subagentEntry(
   index: number,
   fields: {
     readonly role: string;
@@ -1407,8 +1415,8 @@ export function modelPickerCatalog(
   });
 }
 
-/** Two ready providers with a few models each, as the composer's model picker lists them. */
-export function modelPickerGroups() {
+/** Two ready providers and the models each one named. */
+export function providersWithModels() {
   const claude = claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Code");
   const codex = USAGE_LIMIT_ACCOUNTS[2] ?? claude;
   const observed = (instance: ProviderInstance, models: ReadonlyArray<object>) =>
@@ -1424,7 +1432,9 @@ export function modelPickerGroups() {
         lastSuccessfulProbeAt: VISUAL_NOW,
       }),
     ] as const;
-  return buildModelPickerGroups({
+  return {
+    claude,
+    codex,
     instances: [claude, codex],
     observedByInstance: new Map([
       observed(claude, [
@@ -1434,6 +1444,11 @@ export function modelPickerGroups() {
       ]),
       observed(codex, [pickerModel("gpt-5", "GPT-5"), pickerModel("gpt-5-mini", "GPT-5 mini")]),
     ]),
-    mode: "code",
-  });
+  };
+}
+
+/** Those providers as the composer's model picker lists them. */
+export function modelPickerGroups() {
+  const { instances, observedByInstance } = providersWithModels();
+  return buildModelPickerGroups({ instances, observedByInstance, mode: "code" });
 }

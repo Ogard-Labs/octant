@@ -1,6 +1,6 @@
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -107,14 +107,15 @@ describe("ProjectOverview renderer flows", () => {
     expect(page.getByText("Repository moved.")).toBeVisible();
     expect(page.getByRole("button", { name: "Choose new root" })).toBeVisible();
     expect(page.getByRole("button", { name: "More Project actions" })).toBeVisible();
+    expect(
+      page.getByText("Each thread’s access setting controls file changes and commands."),
+    ).toBeVisible();
+    fireEvent.click(page.getByRole("tab", { name: "Settings" }));
     const tools = page.getByRole("heading", { name: "Developer tools", level: 3 });
     expect(page.getByRole("switch", { name: "Show developer tools" })).toBeChecked();
     for (const heading of page.getAllByRole("heading")) {
       if (heading !== tools) expect(Number(heading.tagName.slice(1))).toBeLessThanOrEqual(2);
     }
-    expect(
-      page.getByText("Each thread’s access setting controls file changes and commands."),
-    ).toBeVisible();
     expect(overview).not.toHaveTextContent(/\b(?:threads|runtimes?)\b/i);
   });
 

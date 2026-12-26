@@ -13,9 +13,11 @@ import {
   SettingRow,
   SettingsEmptyRow,
   SettingsSection,
+  afterSettingsReveal,
   useRevealedFocus,
 } from "../settings/primitives";
 import { ServerAccess, type ServerAccessParts } from "../settings/ServerProjectsSettings";
+import { SettingsPageTabs } from "../settings/SettingsPageTabs";
 import { SHIELD_SERVERS_INTRO } from "../settings/ShieldServersSettings";
 import type {
   HubAdministrationBridge,
@@ -82,6 +84,7 @@ export interface ComputersSettingsProps {
 }
 
 const TITLE = "Your computers and devices";
+const TABS_LABEL = "Parts of Computers & devices";
 /** Being on a list is not being let in, so the page says what each row's word means. */
 const WORDS =
   "Paired means it may connect. Listed on Octant Connect means only that it is signed in to your account there. A server is one your agents reach over SSH.";
@@ -119,7 +122,11 @@ function OnThisComputer(
   const startPairing = (name: string | undefined) => {
     setPairingTargetName(name);
     if (name === undefined) setSearchRequests((before) => before + 1);
-    document.querySelector<HTMLElement>('[data-setting-id="paired-computers-code"] input')?.focus();
+    const code = document.querySelector<HTMLElement>(
+      '[data-setting-id="paired-computers-code"] input',
+    );
+    // The map it is asked from stands on another tab than the field.
+    if (code !== null) afterSettingsReveal(code, () => code.focus());
   };
   const page = (
     remote: RemoteAccessParts,
@@ -207,68 +214,112 @@ function Layout(
       className="settings-section settings-section-stack"
       id="settings-remote-access"
     >
-      {remote.pausedAlert}
-      {connect?.accept}
-      <SettingsSection description={WORDS} title={TITLE}>
-        {remote.newDevices}
-        <div className="setgroup" data-setting-id="computers-list" ref={list} tabIndex={-1}>
-          {remote.rows}
-          {computers?.rows((hostId) => connect?.list?.onConnect(hostId, nameOfPaired))}
-          {connect?.list?.rows(nameOfPaired)}
-          {servers.rows("Server")}
-          {remote.pairedDevices === undefined && remote.status?.enabled === false ? (
-            <SettingsEmptyRow>
-              Devices paired earlier show here once the remote listener is on.
-            </SettingsEmptyRow>
-          ) : known && paired + listed + (servers.count ?? 0) === 0 ? (
-            <SettingsEmptyRow>Nothing is paired with this computer yet.</SettingsEmptyRow>
-          ) : null}
-          {remote.revokeAll}
-        </div>
-        {remote.feedback}
-        {computers?.feedback}
-        {connect?.list?.problem}
-        {connect?.list?.question}
-      </SettingsSection>
-      {(known && paired + listed === 0) || GUIDE_LINKS.has(focusedSetting) ? props.guide : null}
-      {remote.pair}
-      {computers === undefined ? null : (
-        <SettingsSection title="Other computers">
-          <div className="setgroup">{computers.pairing}</div>
-          {computers.pairingFeedback}
-        </SettingsSection>
-      )}
-      <ServerSetUp servers={servers} />
-      {remote.listener}
-      {connect?.section}
-      <PublicEntrancePointer hub={hub} onOpen={props.onOpenExperimental} />
-      {props.publicLinks}
-      {hub === undefined && computers === undefined ? null : (
-        <MachineConnectionsMap
-          hub={hub}
-          hubRevision={hubRevision}
-          listenerStatus={remote.status}
-          onLinksChanged={() => setLinkRevision((before) => before + 1)}
-          onStartDirectPairing={
-            onStartPairing === undefined ? undefined : (node) => onStartPairing(node?.displayName)
-          }
-        />
-      )}
-      {hub === undefined ? null : (
-        <HubSettingsSection
-          hub={hub}
-          linkRevision={linkRevision}
-          onHubStatusChanged={() => setHubRevision((before) => before + 1)}
-          pairing={administration}
-          {...(props.ownerUnlock === undefined ? {} : { ownerUnlock: props.ownerUnlock })}
-          {...(props.projectNames === undefined ? {} : { projectNames: props.projectNames })}
-        />
-      )}
-      {props.sync}
-      <WhereWorkRuns choosesComputer={computers !== undefined} />
-      <AccessActivitySection accessActivity={props.accessActivity} />
-      <PhoneNotificationDevices hub={hub} />
-      {props.agentAccess}
+      <SettingsPageTabs
+        label={TABS_LABEL}
+        onEveryTab={
+          <>
+            {remote.pausedAlert}
+            {connect?.accept}
+          </>
+        }
+        tabs={[
+          {
+            id: "devices",
+            label: "Devices",
+            content: (
+              <>
+                <SettingsSection description={WORDS} title={TITLE}>
+                  {remote.newDevices}
+                  <div
+                    className="setgroup"
+                    data-setting-id="computers-list"
+                    ref={list}
+                    tabIndex={-1}
+                  >
+                    {remote.rows}
+                    {computers?.rows((hostId) => connect?.list?.onConnect(hostId, nameOfPaired))}
+                    {connect?.list?.rows(nameOfPaired)}
+                    {servers.rows("Server")}
+                    {remote.pairedDevices === undefined && remote.status?.enabled === false ? (
+                      <SettingsEmptyRow>
+                        Devices paired earlier show here once the remote listener is on.
+                      </SettingsEmptyRow>
+                    ) : known && paired + listed + (servers.count ?? 0) === 0 ? (
+                      <SettingsEmptyRow>Nothing is paired with this computer yet.</SettingsEmptyRow>
+                    ) : null}
+                    {remote.revokeAll}
+                  </div>
+                  {remote.feedback}
+                  {computers?.feedback}
+                  {connect?.list?.problem}
+                  {connect?.list?.question}
+                </SettingsSection>
+                {(known && paired + listed === 0) || GUIDE_LINKS.has(focusedSetting)
+                  ? props.guide
+                  : null}
+                {remote.pair}
+                {computers === undefined ? null : (
+                  <SettingsSection title="Other computers">
+                    <div className="setgroup">{computers.pairing}</div>
+                    {computers.pairingFeedback}
+                  </SettingsSection>
+                )}
+                <ServerSetUp servers={servers} />
+              </>
+            ),
+          },
+          {
+            id: "connections",
+            label: "Connections",
+            content: (
+              <>
+                {remote.listener}
+                {connect?.section}
+                <PublicEntrancePointer hub={hub} onOpen={props.onOpenExperimental} />
+                {props.publicLinks}
+                {hub === undefined && computers === undefined ? null : (
+                  <MachineConnectionsMap
+                    hub={hub}
+                    hubRevision={hubRevision}
+                    listenerStatus={remote.status}
+                    onLinksChanged={() => setLinkRevision((before) => before + 1)}
+                    onStartDirectPairing={
+                      onStartPairing === undefined
+                        ? undefined
+                        : (node) => onStartPairing(node?.displayName)
+                    }
+                  />
+                )}
+                {hub === undefined ? null : (
+                  <HubSettingsSection
+                    hub={hub}
+                    linkRevision={linkRevision}
+                    onHubStatusChanged={() => setHubRevision((before) => before + 1)}
+                    pairing={administration}
+                    {...(props.ownerUnlock === undefined ? {} : { ownerUnlock: props.ownerUnlock })}
+                    {...(props.projectNames === undefined
+                      ? {}
+                      : { projectNames: props.projectNames })}
+                  />
+                )}
+              </>
+            ),
+          },
+          {
+            id: "sync",
+            label: "Sync & activity",
+            content: (
+              <>
+                {props.sync}
+                <WhereWorkRuns choosesComputer={computers !== undefined} />
+                <AccessActivitySection accessActivity={props.accessActivity} />
+                <PhoneNotificationDevices hub={hub} />
+                {props.agentAccess}
+              </>
+            ),
+          },
+        ]}
+      />
     </section>
   );
 }
@@ -343,50 +394,86 @@ function FromElsewhere(props: PageProps) {
           the Octant app.
         </p>
       ) : null}
-      {connectedComputers !== undefined ? (
-        <FederatedHostsLifecyclePanel lifecycle={connectedComputers}>
-          {serverRows === null ? null : <div className="setgroup">{serverRows}</div>}
-        </FederatedHostsLifecyclePanel>
-      ) : (
-        <SettingsSection title={TITLE}>
-          <div className="setgroup">
-            {serverRows ?? <SettingsEmptyRow>No servers registered.</SettingsEmptyRow>}
-          </div>
-        </SettingsSection>
-      )}
-      {managedInOctant === true ? null : (
-        <>
-          {connectedComputers === undefined || GUIDE_LINKS.has(props.focusedSetting) ? (
-            props.guide
-          ) : (
-            <UntilPaired lifecycle={connectedComputers}>{props.guide}</UntilPaired>
-          )}
-          <BrowserHubSection hubAdministration={props.hub} />
-        </>
-      )}
-      <ServerSetUp servers={servers} />
-      {managedInOctant === true ? null : (
-        <>
-          <SettingAnchor focused={isListenerLink(props.focusedSetting)} settingId="remote-listener">
-            <SettingsSection title="Remote listener">
-              <p className="settings-section-line">
-                Turn on the remote listener and pair devices on the computer running Octant, in the
-                Octant desktop app or with the <code>octant pair</code> and <code>octant auth</code>{" "}
-                commands.
-              </p>
-            </SettingsSection>
-          </SettingAnchor>
-          <OctantConnectElsewhere />
-        </>
-      )}
-      {props.publicLinks}
-      {props.sync}
-      {managedInOctant === true ? null : (
-        <>
-          <AccessActivitySection accessActivity={props.accessActivity} />
-          {props.agentAccess}
-        </>
-      )}
+      <SettingsPageTabs
+        label={TABS_LABEL}
+        tabs={[
+          {
+            id: "devices",
+            label: "Devices",
+            content: (
+              <>
+                {connectedComputers !== undefined ? (
+                  <FederatedHostsLifecyclePanel lifecycle={connectedComputers}>
+                    {serverRows === null ? null : <div className="setgroup">{serverRows}</div>}
+                  </FederatedHostsLifecyclePanel>
+                ) : (
+                  <SettingsSection title={TITLE}>
+                    <div className="setgroup">
+                      {serverRows ?? <SettingsEmptyRow>No servers registered.</SettingsEmptyRow>}
+                    </div>
+                  </SettingsSection>
+                )}
+                {managedInOctant === true ? null : (
+                  <>
+                    {connectedComputers === undefined || GUIDE_LINKS.has(props.focusedSetting) ? (
+                      props.guide
+                    ) : (
+                      <UntilPaired lifecycle={connectedComputers}>{props.guide}</UntilPaired>
+                    )}
+                    <BrowserHubSection hubAdministration={props.hub} />
+                  </>
+                )}
+                <ServerSetUp servers={servers} />
+              </>
+            ),
+          },
+          ...(managedInOctant === true && (props.publicLinks ?? null) === null
+            ? []
+            : [
+                {
+                  id: "connections",
+                  label: "Connections",
+                  content: (
+                    <>
+                      {managedInOctant === true ? null : (
+                        <>
+                          <SettingAnchor
+                            focused={isListenerLink(props.focusedSetting)}
+                            settingId="remote-listener"
+                          >
+                            <SettingsSection title="Remote listener">
+                              <p className="settings-section-line">
+                                Turn on the remote listener and pair devices on the computer running
+                                Octant, in the Octant desktop app or with the{" "}
+                                <code>octant pair</code> and <code>octant auth</code> commands.
+                              </p>
+                            </SettingsSection>
+                          </SettingAnchor>
+                          <OctantConnectElsewhere />
+                        </>
+                      )}
+                      {props.publicLinks}
+                    </>
+                  ),
+                },
+              ]),
+          {
+            id: "sync",
+            label: managedInOctant === true ? "Sync" : "Sync & activity",
+            content: (
+              <>
+                {props.sync}
+                {managedInOctant === true ? null : (
+                  <>
+                    <AccessActivitySection accessActivity={props.accessActivity} />
+                    {props.agentAccess}
+                  </>
+                )}
+              </>
+            ),
+          },
+        ]}
+      />
     </section>
   );
 }

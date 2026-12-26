@@ -16,6 +16,7 @@ import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { McpServerSignInControl } from "./McpServerSignInControl";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 const LABEL: Record<McpServerConnectionState, string> = {
   connected: "Connected",
@@ -67,7 +68,7 @@ export function ConnectionStatus(props: {
 function checkedLabel(checkedAt: string | undefined): string | undefined {
   if (checkedAt === undefined) return undefined;
   const at = new Date(checkedAt);
-  return `Last checked ${at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+  return `Last checked ${at.toLocaleString(interfaceLocale, { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
 export function serverKey(server: Pick<McpServerConnection, "extensionId" | "componentId">) {

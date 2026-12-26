@@ -1,17 +1,19 @@
-/* The Agents tool is a list and a form in the dock's own rhythm: section
-   heads over a hairline, rows with a title line and a quiet fact line, and no
-   nested cards. It had two tinted boxes in system colours with rem spacing
-   that matched nothing around it. */
+/* The Agents tool: the thread's agents in parts, on the recipe every tool that
+   is read uses (tool-parts.css). */
 .agent-hierarchy {
   display: grid;
-  gap: var(--oct-space-3);
   min-width: 0;
+  gap: var(--oct-space-6);
 }
 
-/* With nothing to list, the panel is its pane's one state: it takes the pane's
-   height, so the state stands in the pane's middle like every other tool's. */
-:is(.right-utility-dock__tool, .bottom-utility-panel__content)
-  > .agent-hierarchy:has(> .surface-empty) {
+/* With nothing to list and no session under it, the panel is its pane's one
+   state: it takes the pane's height, so the state stands in the pane's middle
+   like every other tool's. */
+.agents-tool {
+  flex: 1 1 auto;
+}
+
+.agents-tool > .agent-hierarchy:only-child:has(> .surface-empty) {
   flex: 1 1 auto;
   align-content: center;
 }
@@ -20,108 +22,14 @@
   opacity: 0.8;
 }
 
-.agent-hierarchy__header {
-  display: flex;
-  min-height: 32px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-  margin: 0;
-  padding-bottom: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.agent-hierarchy__header h2 {
-  margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
 .agent-hierarchy__banner {
   margin: 0;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-}
-
-.agent-hierarchy__section {
-  display: grid;
-  gap: var(--oct-space-1);
-  min-width: 0;
-}
-
-.agent-hierarchy__section h3 {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  font-variant-numeric: tabular-nums;
-}
-
-.agent-hierarchy__list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .agent-hierarchy__row {
   min-width: 0;
-}
-
-/* The whole row is one control. The recipe's fixed height and centred
-   single line would clip a two-line task, so the row takes its own height
-   and starts its content at the left edge. */
-.agent-hierarchy__open {
-  display: flex;
-  width: 100%;
-  height: auto;
-  min-width: 0;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2);
-  text-align: start;
-  white-space: normal;
-}
-
-.agent-hierarchy__open > .subagent-status-icon {
-  margin-top: 2px;
-}
-
-.agent-hierarchy__row-text {
-  display: grid;
-  flex: 1 1 auto;
-  gap: 2px;
-  min-width: 0;
-}
-
-.agent-hierarchy__task {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-body);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.agent-hierarchy__meta {
-  overflow: hidden;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A word, not a badge: the monochrome theme carries no status hue. */
-.agent-hierarchy__flag {
-  flex: 0 0 auto;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-  font-weight: normal;
 }
 
 /* A worker's row and, in Graph, its subagents under it, set off from the next
@@ -131,13 +39,27 @@
   gap: var(--oct-space-1);
 }
 
-.agent-hierarchy__worker + .agent-hierarchy__worker {
+.agent-hierarchy__worker:has(> .agent-hierarchy__graph) + .agent-hierarchy__worker {
   margin-top: var(--oct-space-2);
 }
 
-.agent-hierarchy__worker-mark {
-  flex: 0 0 auto;
-  margin-top: 2px;
+.agent-hierarchy__meta {
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-hierarchy__task {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* The graph is the same list arranged by what waits for what. A row wider
@@ -398,212 +320,9 @@
   gap: var(--oct-space-2);
 }
 
-/* The attached tray participates in layout so it cannot cover the preceding
-   task list or transcript. Its height follows wrapped text and expansion. */
-.composer-subagents {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-  /* Edge to edge with the message surface below, so the two read as one stack;
-     the padding puts its words on the same inset as the message text. */
-  margin-inline: 0;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid var(--octant-border);
-  border-bottom: 0;
-  border-radius: var(--oct-radius-md) var(--oct-radius-md) 0 0;
-  background: var(--octant-floating);
-  animation: composer-notice-reveal var(--oct-motion-fast) ease-out;
-}
-
-/* The last status the host reported, while it cannot be reached. The thread's
-   connection notice says why; the tray only steps back. */
-.composer-subagents[data-stale="true"] {
-  opacity: 0.6;
-}
-
-.composer-subagents__head {
-  display: flex;
-  min-width: 0;
-  min-height: 24px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.composer-subagents__toggle {
-  flex: 1 1 auto;
-  min-width: 0;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  height: auto;
-  min-height: 24px;
-  padding-inline: var(--oct-space-1);
-  text-align: start;
-  text-decoration: none;
-  white-space: normal;
-}
-
-.composer-subagents__toggle:hover {
-  text-decoration: none;
-}
-
-.composer-subagents__label {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: normal;
-}
-
-.composer-subagents__count {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: normal;
-}
-
-.composer-subagents__all {
-  flex: 0 0 auto;
-}
-
-/* The folded head's waiting line: one line the head's height, names cut with
-   an ellipsis, so swapping it for the counts moves nothing. */
-.composer-subagents__head:has(.composer-subagents__waiting) .composer-subagents__toggle {
-  flex: 0 0 auto;
-}
-
-.composer-subagents__waiting {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  align-items: baseline;
-  overflow: hidden;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-  line-height: 24px;
-  white-space: nowrap;
-}
-
-.composer-subagents__waiting-text {
-  flex: 0 0 auto;
-}
-
-/* A name is cut in words before it is drawn (one long task cannot squeeze the
-   next to a few letters); the ellipsis here is only for a line narrower than
-   the cut names. The name is in the primary ink against the line's secondary
-   ink: an underline at rest made the head read as a web page, so only the
-   pointer draws one. */
-.composer-subagents__name {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--oct-fg);
-  text-overflow: ellipsis;
-}
-
-.composer-subagents__name--open {
-  display: block;
-  height: auto;
-  padding: 0;
-  font: inherit;
-  font-weight: normal;
-  text-align: start;
-  white-space: nowrap;
-  text-underline-offset: 2px;
-}
-
-.composer-subagents__name--open:hover {
-  text-decoration: underline;
-}
-
-.composer-subagents__body {
-  display: grid;
-  min-width: 0;
-  justify-items: start;
-  gap: var(--oct-space-1);
-}
-
-.composer-subagents__chevron {
-  color: var(--oct-muted);
-  transition: transform var(--oct-motion-fast) ease;
-}
-
-.composer-subagents[data-open="false"] .composer-subagents__chevron {
-  transform: rotate(180deg);
-}
-
-/* Bounded previews still scroll when long task text wraps at a narrow width. */
-.composer-subagents__list {
-  display: grid;
-  width: 100%;
-  max-height: 10rem;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  list-style: none;
-  scrollbar-width: thin;
-}
-
-.composer-subagents__row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.composer-subagents__open {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: auto;
-  min-height: 24px;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  padding-inline: var(--oct-space-1);
-  padding-block: var(--oct-space-1);
-  text-align: start;
-  white-space: normal;
-}
-
-.composer-subagents__content {
-  display: grid;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: 2px;
-  overflow-wrap: anywhere;
-}
-
-/* How long the subagent ran, at the row's trailing edge in a slot of fixed
-   width, so the digits ticking and a finished child never move the task. */
-.composer-subagents__time {
-  flex: none;
-  min-width: 48px;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: normal;
-  text-align: end;
-  white-space: nowrap;
-}
-
-.composer-subagents__task {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-xs);
-  font-weight: normal;
-}
-
-.composer-subagents__meta,
-.composer-subagents__reason {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: normal;
-}
-
-/* A message for a running subagent: one line, the field taking the room. */
-.composer-subagents__message {
+/* A message for a running agent a provider started: one line, the field taking
+   the room. */
+.agent-observation__message {
   display: flex;
   flex: 1 1 12rem;
   align-items: center;
@@ -611,43 +330,9 @@
   min-width: 0;
 }
 
-/* Stop appears on the row the pointer or focus is on. Hidden rather than
-   transparent, so the status words at rest end at one edge. Focusing the
-   row's button reveals it, so the next Tab reaches it. */
-.composer-subagents__action {
-  display: none;
-  flex: 0 0 auto;
-}
-
-.composer-subagents__row:hover .composer-subagents__action,
-.composer-subagents__row:focus-within .composer-subagents__action {
-  display: inline-flex;
-}
-
-.composer-subagents__notice,
-.composer-subagents__confirm p {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--oct-muted);
+.agent-observation__notice {
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-}
-
-.composer-subagents__confirm {
-  display: grid;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-}
-
-.composer-subagents__confirm p:first-child {
-  color: var(--oct-fg);
-}
-
-.composer-subagents__confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
 }
 
 .agent-result-preview,
@@ -720,20 +405,6 @@
 
 .agent-run-detail__fact {
   overflow-wrap: anywhere;
-}
-
-/* Touch has no hover, so the action is simply there. */
-@media (hover: none) {
-  .composer-subagents__action {
-    display: inline-flex;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .composer-subagents__chevron,
-  .composer-subagents {
-    animation: none;
-  }
 }
 
 /* A subagent's result inside its parent thread: a left-aligned card attributed
@@ -967,17 +638,6 @@
   color: var(--oct-meta);
 }
 
-/* With no coordination session the row stands alone, on the card's inset. */
-.agents-network-access__alone {
-  padding: var(--oct-space-2) var(--oct-space-3);
-}
-
 .agents-network-access__dialog {
   --octant-dialog-width: var(--oct-dialog-md);
-}
-
-.agents-network-access__dialog .native-harness-card {
-  margin: 0;
-  border: 0;
-  padding: 0;
 }

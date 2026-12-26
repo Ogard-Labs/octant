@@ -6,6 +6,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import type { ThreadSessionClient } from "./codeSessionClient";
 import { CodeNativeSessionImport } from "./CodeNativeSessionImport";
+import { interfaceLocale } from "../theme/interfaceLocale";
 import "./code-native-session.css";
 
 type Listed = Awaited<ReturnType<NonNullable<ThreadSessionClient<string>["nativeSessions"]>>>;
@@ -87,7 +88,7 @@ function ImportedSessionHistory(props: { readonly history: ImportedHistory }) {
 }
 
 const lastWritten = (milliseconds: number) =>
-  new Date(milliseconds).toLocaleString(undefined, {
+  new Date(milliseconds).toLocaleString(interfaceLocale, {
     month: "short",
     day: "numeric",
     hour: "numeric",

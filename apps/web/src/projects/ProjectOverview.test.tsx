@@ -1,18 +1,26 @@
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useContext, type ComponentProps } from "react";
+import { useContext, useEffect, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectIconContext, createProjectIconSource } from "./ProjectIcon";
 import { decodeProjectAction } from "@octant/contracts/projects";
 import { ProjectActionButtons } from "./ProjectActionButtons";
 import { ProjectOverview } from "./ProjectOverview";
-import { ProjectSettingRowSlotContext } from "./ProjectOverviewInspector";
+import {
+  ProjectDecisionsWaitingContext,
+  ProjectSettingRowSlotContext,
+} from "./ProjectOverviewInspector";
 import { ProjectsDirectory } from "./ProjectsDirectory";
 import { ProjectThreadsProvider, type ProjectThreadsAccess } from "./ProjectThreadsSection";
+
+/** The settings and the memory stand on tabs of their own. */
+function openTab(name: "Settings" | "Memory" | "Memory & instructions") {
+  fireEvent.click(screen.getByRole("tab", { name }));
+}
 
 describe("ProjectOverview", () => {
   it("shows every Project in one searchable collection and opens the chosen Project", async () => {
@@ -113,6 +121,7 @@ describe("ProjectOverview", () => {
     // A ceiling set before the switch existed must stay reachable, or nothing
     // on the page could raise or clear it.
     render(page({ project: { version: 1 } }));
+    openTab("Settings");
     expect(await screen.findByText("Spend ceiling")).toBeVisible();
   });
 
@@ -141,6 +150,7 @@ describe("ProjectOverview", () => {
       />,
     );
 
+    openTab("Settings");
     const toggle = screen.getByRole("switch", { name: "Keep a status file" });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription(/Off: Octant writes nothing to the folder/);
@@ -185,6 +195,7 @@ describe("ProjectOverview", () => {
       />,
     );
 
+    openTab("Settings");
     const toggle = screen.getByRole("switch", { name: "Use the Project's own toolchain" });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription(/runs code from the repository/);
@@ -242,6 +253,7 @@ describe("ProjectOverview", () => {
         project={codeProject}
       />,
     );
+    openTab("Settings");
     const keep = screen.getByRole("switch", { name: "Keep linked issues up to date" });
     expect(keep).not.toBeChecked();
     expect(screen.getByRole("switch", { name: "Agents may update linked issues" })).toBeChecked();
@@ -276,6 +288,7 @@ describe("ProjectOverview", () => {
     );
     const { rerender } = render(overview(chatProject));
 
+    openTab("Memory");
     const toggle = screen.getByRole("switch", {
       name: "Agents may write Project memory without asking",
     });
@@ -333,6 +346,7 @@ describe("ProjectOverview", () => {
       } as ProjectSummary),
     );
     expect(screen.getByText(/generate images with gpt-image-2 without asking/)).toBeInTheDocument();
+    openTab("Settings");
     const video = screen.getByRole("region", { name: "Video generation" });
     expect(video).toHaveTextContent("gemini-omni-1.2-flash");
     await user.click(within(video).getByRole("button", { name: "Ask again" }));
@@ -368,11 +382,13 @@ describe("ProjectOverview", () => {
       />
     );
     const { unmount } = render(overview);
+    openTab("Settings");
     const toggle = () => screen.getByRole("switch", { name: "Show developer tools" });
     expect(toggle()).toBeChecked();
     await user.click(toggle());
     unmount();
     render(overview);
+    openTab("Settings");
     expect(toggle()).not.toBeChecked();
     expect(screen.queryByRole("button", { name: "Manage Actions" })).toBeNull();
     await user.click(toggle());
@@ -408,6 +424,7 @@ describe("ProjectOverview", () => {
     );
     const { rerender } = render(overview(workProject));
 
+    openTab("Settings");
     const toggle = screen.getByRole("switch", { name: "Show developer tools" });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription(/only changes what you see/);
@@ -655,15 +672,10 @@ describe("ProjectOverview", () => {
       />,
     );
 
-    // Memory and Instructions, the rows people use most, stand open; the
-    // rest wait folded under More settings.
-    expect(screen.getByRole("button", { name: "Manage Memory" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    openTab("Memory");
     const memory = await screen.findByRole("region", { name: "Project memory" });
     expect(memory).toBeVisible();
-    // The row says Memory once; the panel under it does not say it again.
+    // The tab says Memory once; the panel under it does not say it again.
     expect(within(memory).queryByRole("heading", { name: "Memory" })).not.toBeInTheDocument();
     expect(screen.getByText("Keep this Project's memory on the Overview.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Add memory" })).toBeVisible();
@@ -700,7 +712,7 @@ describe("ProjectOverview", () => {
     );
   });
 
-  it("offers the Code overview a place for a row of its own under More settings", async () => {
+  it("offers the Code overview a place for a row of its own among the settings", async () => {
     function RowOfItsOwn() {
       const place = useContext(ProjectSettingRowSlotContext);
       return place === undefined || place === null
@@ -731,8 +743,43 @@ describe("ProjectOverview", () => {
       />,
     );
 
-    const group = await screen.findByRole("region", { name: "More settings" });
+    openTab("Settings");
+    const group = await screen.findByRole("region", { name: "Agents and models" });
     expect(within(group).getByText("Coordinator and workers")).toBeVisible();
+  });
+
+  it("says over the threads that a proposal waits, and Review opens the settings that hold it", async () => {
+    const Waiting = () => {
+      const say = useContext(ProjectDecisionsWaitingContext);
+      useEffect(() => say(2), [say]);
+      return null;
+    };
+    render(
+      <ProjectOverview
+        codeOverview={<Waiting />}
+        onArchive={vi.fn()}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={
+          {
+            id: "20000000-0000-4000-8000-000000000001",
+            name: "Octant",
+            lifecycle: "active",
+            pinned: true,
+            rank: "0/1",
+            version: 1,
+            createdAt: "2026-07-21T12:00:00.000Z",
+            updatedAt: "2026-07-21T12:00:00.000Z",
+            type: "code",
+            binding: { canonicalRoot: "/opaque/repository" },
+          } as never
+        }
+      />,
+    );
+
+    expect(await screen.findByText("2 coordinator proposals need your decision")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("gives a Code Project its Review flows choice under Models, read-only where its neighbours are, and no other Project one", async () => {
@@ -775,6 +822,7 @@ describe("ProjectOverview", () => {
       />
     );
     const openModels = async () => {
+      openTab("Settings");
       const models = screen.getByRole("button", { name: "Manage Models" });
       expect(models).toHaveAccessibleDescription(
         "Models and review flows this Project's coordinators and agents use",
@@ -1117,6 +1165,7 @@ describe("ProjectOverview", () => {
     const { rerender } = render(
       overview({ type: "code", binding: { canonicalRoot: "/opaque/code-root" } }),
     );
+    openTab("Settings");
     await user.click(screen.getByRole("button", { name: "Manage Highest access" }));
     await user.click(screen.getByRole("combobox", { name: "Highest access for this Project" }));
     await user.click(await screen.findByRole("option", { name: "Ask first" }));
@@ -1155,6 +1204,7 @@ describe("ProjectOverview", () => {
       />,
     );
 
+    openTab("Settings");
     const toggle = screen.getByRole("switch", {
       name: "Agents in other Projects may read and work with threads here",
     });
@@ -1218,6 +1268,7 @@ describe("ProjectOverview", () => {
         }
       />,
     );
+    openTab("Settings");
     expect(
       screen.getByRole("switch", {
         name: "Agents in other Projects may read and work with threads here",

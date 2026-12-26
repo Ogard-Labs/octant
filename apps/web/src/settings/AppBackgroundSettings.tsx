@@ -16,7 +16,7 @@ import {
   resolveAppBackground,
 } from "@octant/domain/theme-policy";
 import { Check, Image as ImageIcon, X } from "../ui/icons";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -42,6 +42,8 @@ export interface AppBackgroundSettingsProps {
   /** A deep link landed on this setting; the first control takes focus. */
   readonly focused?: boolean;
   readonly library?: BackgroundImageLibrary | undefined;
+  /** The window as the choices leave it, under the tiles that change it most. */
+  readonly preview?: ReactNode;
   readonly onChange: (next: AppBackground) => void;
   /**
    * Shows a change without saving it. The character controls preview each
@@ -600,6 +602,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
           {props.increasedContrast === true ? (
             <p className="settings-app-background__note">Hidden while Increased contrast is on.</p>
           ) : null}
+          {props.preview}
         </SettingRow>
         {showBuiltin ? (
           // The catalog folds into a row that names the picture in use: open

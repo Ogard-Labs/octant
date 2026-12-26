@@ -81,6 +81,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { clipboardHasImage } from "../../chat/composerImagePaste";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
+import { useStartPlaceholder } from "../../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { selectedModelReadsImages, useWorkComposerImages } from "./useWorkComposerImages";
 import { useSeesImages } from "../../harness/useSeesImages";
@@ -181,6 +182,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
   const drafts = useContext(NewTaskDraftsContext);
+  const placeholder = useStartPlaceholder(draftThreadModePresentation("work").composerPlaceholder);
   const draftScope = useContext(NewTaskDraftScopeContext);
   const storedMentionChips = mentionChipsFromDraft(
     draftScope === undefined || drafts === undefined ? [] : drafts.readMentionChips(draftScope),
@@ -803,7 +805,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 }}
                 onKeyDown={handleKeyDown}
                 onPaste={onDraftPaste}
-                placeholder={draftThreadModePresentation("work").composerPlaceholder}
+                placeholder={placeholder}
                 value={prompt}
               />
             }

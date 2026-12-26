@@ -17,6 +17,7 @@ import { copyText } from "./TurnActionMenu";
 import { ReplyDetailContext } from "./replyDetail";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import type { RunningCommand } from "./turnActivity";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 const CopyPromptLinkButton = lazy(() =>
   import("./CopyPromptLinkButton").then(({ CopyPromptLinkButton }) => ({
@@ -288,7 +289,7 @@ export function turnTimeLabel(
     date.getDate() === now.getDate();
   return sameDay
     ? time
-    : `${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${time}`;
+    : `${date.toLocaleDateString(interfaceLocale, { month: "short", day: "numeric" })} ${time}`;
 }
 
 export function turnTimeTitle(

@@ -443,13 +443,13 @@ describe("WindowChrome", () => {
     expect(cssRule(".workspace-pane__provider")).toContain("width: 16px;");
   });
 
-  it("names a Project in the primary ink and reserves status ink for active work", () => {
+  it("names a Project in the strong ink and reserves status ink for active work", () => {
     const projectName = cssRule(".project-row__copy > span");
     expect(projectName).toContain("font-family: var(--oct-font-display);");
-    // A Project's name is the text size at regular weight in the primary ink,
-    // the same weight as the thread titles filed under it.
-    expect(projectName).toContain("color: var(--oct-fg);");
-    expect(projectName).toContain("font-weight: var(--oct-weight-regular);");
+    // A Project's name heads the threads filed under it: the text size,
+    // semibold in the strong ink.
+    expect(projectName).toContain("color: var(--oct-fg-strong);");
+    expect(projectName).toContain("font-weight: var(--oct-weight-strong);");
     expect(projectName).not.toMatch(/text-transform|letter-spacing|mono/);
     // A thread row spends colour on its state mark and the Project's mark only:
     // a running turn's spinner and age take the in-progress blue, which the
@@ -472,11 +472,11 @@ describe("WindowChrome", () => {
     expect(
       cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
     ).toContain("color: var(--oct-fg);");
-    // In the default list a thread that is running, waiting or unread stands out
+    // A thread that is running, waiting or unread stands out
     // by weight, so an idle title stays regular.
     expect(
       cssRule(
-        '.project-nav[data-activity-feed] .sidebar-navigation__thread:not([data-idle="true"]) .sidebar-navigation__thread-title',
+        '.sidebar-navigation__thread:not([data-idle="true"]) .sidebar-navigation__thread-title',
       ),
     ).toContain("font-weight: var(--oct-weight-medium);");
     const selectedTitle = cssRule(
@@ -522,25 +522,23 @@ describe("WindowChrome", () => {
 
   it("keeps collapsed Projects in a compact folder list", () => {
     // Three levels, ordered: rows inside a Project, then Projects, then the
-    // sections a hairline divides. A folder row already has the navigation
-    // row height, so another block margin leaves collapsed folders floating
-    // apart and makes the sidebar feel like a sparse stack of cards.
+    // sections room divides. A folder row already has the navigation row
+    // height, so a small step is all that parts one folder from the next.
     const rows = cssRule(".project-threads");
     const projects = cssRule(".project-block + .project-block");
-    const sections = cssRule(".project-section + .project-section");
+    const sections = cssRule(".project-section + .project-section:has(> .project-section__header)");
 
-    // Rows and collapsed folder rows sit flush; the section boundary is what
-    // the eye finds when a larger separation is needed.
+    // Rows sit flush, folders a step apart, and a section stands clear.
     expect(rows).toContain("gap: 0;");
-    expect(projects).toContain("margin-top: 0;");
-    expect(sections).toContain("border-top: 1px solid var(--oct-hairline);");
+    expect(projects).toContain("margin-top: var(--oct-space-2);");
+    expect(sections).toContain("margin-top: var(--oct-space-4);");
 
-    // Every folder row keeps a crisp 28px rhythm on desktop and expands to a
+    // Every folder row keeps a crisp 32px rhythm on desktop and expands to a
     // 44px touch target on coarse pointers and narrow viewports.
     const projectRow = cssRule(".project-row");
-    expect(projectRow).toContain("min-height: 28px;");
+    expect(projectRow).toContain("min-height: 32px;");
     const projectSelect = cssRule(".project-row > .project-row__select");
-    expect(projectSelect).toContain("min-height: 28px;");
+    expect(projectSelect).toContain("min-height: 32px;");
     const touchFolderRules = atRuleBlock(
       "@media (pointer: coarse), (max-width: 560px)",
       projectStyles,
@@ -548,14 +546,14 @@ describe("WindowChrome", () => {
     expect(touchFolderRules).toContain(".project-row");
     expect(touchFolderRules).toContain("min-height: 44px;");
 
-    // The nested list is a folder child: a 1px quiet guide rail aligned under
-    // the 16px project mark anchors child rows without card chrome.
-    const nestedRows = cssRule(".project-block > .project-threads");
-    expect(nestedRows).toContain("padding-inline-start: var(--oct-space-2);");
-    expect(nestedRows).toContain(
-      "margin-inline-start: calc(var(--oct-nav-inset) + var(--oct-icon-md) / 2);",
+    // A thread's words start under its Project's mark, and no rule is drawn
+    // beside them: the step says whose thread it is.
+    expect(cssRule(".project-block > .project-threads .sidebar-navigation__thread")).toContain(
+      "padding-inline: var(--project-row-mark) var(--oct-nav-inset);",
     );
-    expect(nestedRows).toContain("border-inline-start: 1px solid var(--oct-hairline);");
+    expect(projectStyles).not.toMatch(
+      /\.project-block > \.project-threads[^{]*\{[^}]*border-inline/,
+    );
 
     // Folding is a navigation aid, so its control should recede below a
     // normal thread row while remaining keyboard reachable.
@@ -691,7 +689,7 @@ describe("WindowChrome", () => {
     // Project dialogs take the shared width: at 380px Add Project's
     // answers were cut off at the trailing edge.
     expect(cssRule(".project-dialog")).not.toContain("--octant-dialog-width");
-    expect(cssRule(".project-dialog")).toContain("padding: var(--oct-space-4)");
+    expect(cssRule(".project-dialog")).toContain("padding: var(--oct-dialog-inset)");
     expect(cssRule(".octant-dialog__title")).toContain("font-size: var(--oct-text-lg)");
   });
 
@@ -809,8 +807,8 @@ describe("WindowChrome", () => {
 
   it("keeps a thread row's trailing slots fixed while its actions show, and bounds the context menu", () => {
     // DESIGN.md principle 7: hovering a row moved the provider mark left and
-    // narrowed the title. The end of the row is [title] [age or actions, at least 50px]
-    // [provider mark] at rest and on hover, so no hover rule may add padding.
+    // narrowed the title. The time or the state ends the title's line at its own
+    // width, and the actions fade in over it, so no hover rule may add padding.
     const row = ".sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)";
     for (const shown of [
       ":hover",
@@ -820,25 +818,15 @@ describe("WindowChrome", () => {
     ]) {
       expect(styles).not.toContain(`${row}${shown}\n  > .sidebar-navigation__thread {`);
     }
-    expect(
-      cssRule(`${row} :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state)`),
-    ).toContain("inline-size: max(50px, 3.5ch);");
     expect(cssRule(".sidebar-navigation__thread-age")).toContain("inline-size: max(28px, 3.5ch);");
-    expect(cssRule(".sidebar-navigation__thread-actions")).toContain("right: 40px;");
-    // The default row's actions stand over its first line, so the mark after its
-    // title keeps no room for them and never leaves for them. In a saved layout
-    // and in the Projects tree they stand over that very mark, and it gives way.
-    const marks = shellStyles.match(
-      /\.sidebar-navigation__thread-context[^{}>]*> \.sidebar-navigation__thread-provider:last-child \{\s*(?:inline-size: 50px|opacity: 0);/g,
+    expect(cssRule(".sidebar-navigation__thread-actions")).toContain(
+      "right: var(--oct-nav-inset);",
     );
-    expect(marks).toHaveLength(2);
-    for (const rule of marks ?? []) {
-      expect(rule).toContain(
-        ".sidebar-navigation__thread-context:not(.project-nav[data-activity-feed] *)",
-      );
-    }
-    // At rest the only room kept is for the one always-visible overflow action
-    // on a coarse pointer.
+    // They stand over the title's line in every layout, so what the second line
+    // ends on never moves or leaves for them.
+    expect(shellStyles).not.toMatch(
+      /\.sidebar-navigation__thread-provider:last-child \{\s*(?:inline-size: 50px|opacity: 0);/,
+    );
     // At rest the only room kept is for the one always-visible overflow action
     // on a coarse pointer.
     expect(cssRule(`${row} > .sidebar-navigation__thread`)).not.toContain("56px");
@@ -872,12 +860,12 @@ describe("WindowChrome", () => {
     expect(coarse).toMatch(
       /\[data-has-lineage="true"\]:has\(\.sidebar-navigation__thread-actions\)\s*>\s*\.sidebar-navigation__thread\s*\{\s*padding-inline-end: 56px;/,
     );
-    expect(shellStyles.match(/data-has-lineage/g)).toHaveLength(3);
+    expect(shellStyles.match(/data-has-lineage/g)).toHaveLength(2);
     expect(shellStyles.match(/data-has-lineage[^{]*\{[^}]*padding/g)).toHaveLength(1);
     expect(shellStyles).not.toContain("thread-lineage)");
     // With a pointer it comes with the actions, and what it covers fades.
     expect(shellStyles).toMatch(
-      /\[data-has-lineage="true"\]:is\([^{]*\)\s*\.sidebar-navigation__thread-copy\s*\{\s*mask-image: linear-gradient\(to left, transparent 80px, black 96px\);\s*\}/,
+      /\[data-has-lineage="true"\]:is\([^{]*\)\s*\.sidebar-navigation__thread-main\s*\{\s*mask-image: linear-gradient\(to left, transparent 78px, black 98px\);\s*\}/,
     );
   });
 

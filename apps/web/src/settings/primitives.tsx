@@ -102,6 +102,16 @@ export function revealSettingsAncestors(element: HTMLElement): boolean {
   return waits;
 }
 
+/** Runs `land` once whatever holds `element` is open. Returns the clean-up. */
+export function afterSettingsReveal(element: HTMLElement, land: () => void): () => void {
+  if (!revealSettingsAncestors(element)) {
+    land();
+    return () => undefined;
+  }
+  const frame = requestAnimationFrame(land);
+  return () => cancelAnimationFrame(frame);
+}
+
 /**
  * Opens the collapsed sections inside `root`, for a deep link that names a
  * whole panel rather than one row. Like {@link revealSettingsAncestors}, it

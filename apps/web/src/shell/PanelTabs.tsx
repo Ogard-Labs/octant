@@ -68,6 +68,10 @@ export function PanelTab(props: {
   readonly preview?: boolean;
   /** Unsaved edits: a dot stands in the close slot until the tab is hovered. */
   readonly dirty?: boolean;
+  /** Shown beside the selected tab's content, so its tab is marked too. */
+  readonly beside?: boolean;
+  /** A state the tab's mark shows, in words for a screen reader. */
+  readonly note?: string;
   readonly roving: boolean;
   readonly title?: string;
   readonly closeLabel?: string;
@@ -93,6 +97,7 @@ export function PanelTab(props: {
   return (
     <span
       className="content-tab panel-tab window-no-drag"
+      data-beside={props.beside === true ? "true" : undefined}
       data-dirty={props.dirty === true ? "true" : undefined}
       data-preview={props.preview === true ? "true" : undefined}
       onAuxClick={onAuxClick}
@@ -120,6 +125,7 @@ export function PanelTab(props: {
         <span className="content-tab__label">{props.label}</span>
         {props.preview === true ? <span className="sr-only">, preview</span> : null}
         {props.dirty === true ? <span className="sr-only">, unsaved changes</span> : null}
+        {props.note === undefined ? null : <span className="sr-only">, {props.note}</span>}
       </OctantButton>
       {onClose === undefined ? null : (
         <>

@@ -1,7 +1,7 @@
 /* The add and remove tints are one strength of their own diff inks, so the
-   two read as a pair in either theme. They were the general success and
-   danger washes, and in the light theme the success wash is an opaque
-   surface: an added line read about twice as heavy as a removed one. */
+   two read as a pair in either theme. They lie under the code as a ground and
+   not as a band of colour: the sign, the numbers and the changed words say
+   what a line is, and at 20% in dark a new file was a green wall. */
 .unified-diff {
   container: unified-diff / inline-size;
   --unified-diff-added: color-mix(in oklab, var(--oct-success-fg) 13%, transparent);
@@ -10,14 +10,6 @@
   flex-direction: column;
   gap: var(--oct-space-4);
   padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-6);
-}
-
-/* In dark 13% of the ink sat hardly apart from the ground: an added line
-   measured 1.25:1 against it. Both tints take 20% there, so the pair keeps
-   one strength and an added line reads apart (about 1.45:1). */
-:root[data-octant-theme-mode="dark"] .unified-diff {
-  --unified-diff-added: color-mix(in oklab, var(--oct-success-fg) 20%, transparent);
-  --unified-diff-removed: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
 }
 
 .unified-diff--virtualized {
@@ -51,10 +43,26 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-2);
-  padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
+  padding: 0 var(--oct-space-4);
+  border-bottom: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+  background: var(--octant-sidebar-fill, var(--oct-bg));
   font-size: var(--oct-text-xs);
+}
+
+/* The file's own fold: its whole height is the target, its glyph on the
+   pane's left edge. */
+.unified-diff__fold {
+  display: inline-flex;
+  width: 24px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  margin-inline: -4px;
+  color: var(--oct-meta);
+}
+
+.unified-diff__fold:hover {
+  color: var(--oct-fg);
 }
 
 .unified-diff__path {
@@ -62,9 +70,8 @@
   flex: 1 1 20ch;
   margin: 0;
   overflow: hidden;
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -91,7 +98,25 @@
   display: inline-flex;
   flex: none;
   gap: var(--oct-space-1);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What a file offers waits behind the pointer or the keyboard on its header,
+   so a stack of files reads as paths and counts. */
+.unified-diff__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+@media (hover: hover) {
+  .unified-diff__file-header:not(:hover, :focus-within, :has([data-popup-open]))
+    .unified-diff__actions {
+    width: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
 }
 
 .unified-diff__additions {
@@ -181,11 +206,6 @@
 }
 
 @container unified-diff (max-width: 499px) {
-  .unified-diff__path {
-    flex-basis: 100%;
-    padding-top: var(--oct-space-1);
-  }
-
   .unified-diff__wide-only {
     display: none;
   }
@@ -233,9 +253,9 @@
 }
 
 .unified-diff__gap td {
-  padding: var(--oct-space-1) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-4);
   color: var(--oct-meta);
-  background: var(--oct-fg-soft);
+  background: var(--oct-surface);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
 }
@@ -257,12 +277,17 @@
   height: 0;
 }
 
-.unified-diff__file-header {
-  min-height: 28px;
-  background: var(--octant-sidebar-fill);
-}
-
 .unified-diff__line[aria-current="location"] {
   outline: 1px solid var(--octant-accent);
   outline-offset: -1px;
+}
+
+/* A panel's width has room for one column of numbers: the old number on a
+   line taken away, the new one on every other. The code gets the rest. */
+@container unified-diff (max-width: 719px) {
+  .unified-diff__line[data-kind="removed"] > .unified-diff__number[data-side="new"],
+  .unified-diff__line:not([data-kind="removed"]) > .unified-diff__number[data-side="old"],
+  .unified-diff__meta > .unified-diff__number[data-side="old"] {
+    display: none;
+  }
 }

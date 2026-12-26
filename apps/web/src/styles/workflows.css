@@ -85,9 +85,15 @@
 }
 
 .workflows__body[data-detail-open="true"] {
-  grid-template-columns: minmax(18rem, 1.2fr) minmax(0, 1fr);
-  /* A row's wash reaches 12px past its words, and the card stands clear of it. */
-  column-gap: calc(var(--oct-space-4) + var(--oct-space-3));
+  grid-template-columns: minmax(16rem, 0.8fr) minmax(0, 1fr);
+  column-gap: var(--oct-space-6);
+}
+
+/* The open run stands beside the list behind one plain line, as an open
+   automation does. */
+.workflows__body[data-detail-open="true"]:not([data-narrow="true"]) > .workflows__detail-pane {
+  padding-inline-start: var(--oct-space-6);
+  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 .workflows__body[data-narrow="true"] {

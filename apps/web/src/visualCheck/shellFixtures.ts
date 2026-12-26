@@ -229,6 +229,7 @@ export const SHELL_DOCKS = {
     active: BROWSER_TAB.id,
   },
   environment: { tabs: [ENVIRONMENT_TAB], active: ENVIRONMENT_TAB.id },
+  none: { tabs: [] },
   tabs: { tabs: [TERMINAL_TAB, REVIEW_TAB, FILES_TAB], active: TERMINAL_TAB.id },
   split: {
     tabs: [REVIEW_TAB, TERMINAL_TAB, FILES_TAB],
@@ -487,6 +488,15 @@ export const SHELL_NAVIGATOR: NavigatorAssistantController = {
   busy: false,
   open: async () => undefined,
   refresh: async () => undefined,
+};
+
+/** Navigator before a model is chosen, which is where a new window finds it. */
+export const SHELL_NAVIGATOR_UNSET: NavigatorAssistantController = {
+  ...SHELL_NAVIGATOR,
+  state: {
+    kind: "unconfigured",
+    settingsTarget: { section: "navigator", setting: "default-model" },
+  } as NavigatorAssistantController["state"],
 };
 
 /** What the window lends Navigator: a Chat host that holds its one conversation. */

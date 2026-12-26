@@ -9,7 +9,7 @@ import {
   type PendingRequestResponse,
 } from "./pendingRequests";
 
-/** One answer at a slot row's end: the way out has an edge, the answer that proceeds is the ink. */
+/** One answer at a slot row's end: the way out is quiet, the answer that proceeds is the accent. */
 export interface SlotAnswer {
   readonly words: string;
   readonly tone: "way-out" | "proceed";
@@ -51,7 +51,7 @@ export function requestSlotAnswers(
   if (!inThread && request.kind === "approval") {
     return [
       { words: "Deny", tone: "way-out", select: () => act.answer({ kind: "deny" }) },
-      { words: "Approve", tone: "proceed", select: () => act.answer({ kind: "approve" }) },
+      { words: "Allow once", tone: "proceed", select: () => act.answer({ kind: "approve" }) },
     ];
   }
   if (
@@ -130,7 +130,7 @@ export function PendingRequestSlot(props: {
                 : undefined
             }
             type="button"
-            variant={answer.tone === "proceed" ? "solid" : "outline"}
+            variant={answer.tone === "proceed" ? "solid" : "secondary"}
           >
             {answer.words}
           </OctantButton>
@@ -142,7 +142,7 @@ export function PendingRequestSlot(props: {
 
 /** What this row's own answer did, for the line once it is given. */
 export function answeredHereWords(response: PendingRequestResponse): string {
-  if (response.kind === "approve") return "Approved here";
+  if (response.kind === "approve") return "Allowed here";
   if (response.kind === "deny") return "Denied here";
   if (response.kind === "custom") return "Answered here";
   return `Answered here: ${response.label}`;

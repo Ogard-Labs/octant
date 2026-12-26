@@ -57,9 +57,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Bot,
+  ColumnsTwo,
   Camera,
   Globe,
-  History,
   ExternalLink,
   Ellipsis,
   TakeOver,
@@ -73,7 +73,6 @@ import {
   PanelRight,
   Pencil,
   Plus,
-  Radio,
   RefreshCw,
   Square,
   Terminal,
@@ -87,7 +86,8 @@ import {
   Video,
   X,
 } from "../ui/icons";
-import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { moveFocusOut } from "../lib/moveFocusOut";
 import { isApplePlatform } from "../platform";
@@ -235,6 +235,9 @@ function failedPageOf(snapshot: BrowserAutomationSnapshot | undefined): string {
   return JSON.stringify([snapshot?.observation?.revision, snapshot?.observation?.url]);
 }
 
+/** The page row holds Take over beside two page tabs and New page from this width. */
+const PAGE_ROW_ACTION_MIN_WIDTH = 380;
+
 function rememberFailedLoad(
   contextId: BrowserContextId | undefined,
   failed: boolean,
@@ -295,6 +298,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // page the person has already left.
   const markupRequest = useRef(0);
   const chrome = useRef<HTMLElement>(null);
+  const sideBySideButton = useRef<HTMLButtonElement>(null);
   const moreAnchor = useRef<HTMLSpanElement>(null);
   // Whether Shift was held as a More item was chosen: Shift on Screenshot
   // records instead. Read here, where the menu's events pass through, so the
@@ -2220,11 +2224,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     profile: nativeContext && activeContext ? storedProfile : undefined,
     refreshKey: snapshot?.context === undefined ? undefined : String(snapshot.context.contextId),
   });
-  const chromeWidth = useElementWidth(chrome);
+  const browserPages = useContext(BrowserPagesContext);
+  const pair = browserPages?.pair;
+  const toolbarPlace =
+    pair === undefined ? "own" : pair.inFront && pair.head !== null ? "shared" : "none";
+  const chromeWidth = useElementWidth(chrome, toolbarPlace);
   // The side panel's Browser draws its page row only with two pages or more,
   // so with one the toolbar holds the way to a second. A page still waiting
   // for an address is the new page already and offers none.
-  const browserPages = useContext(BrowserPagesContext);
   const newPage =
     browserPages !== undefined &&
     browserPages.pages.length < 2 &&
@@ -2239,6 +2246,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     keyboardInAddress.current = false;
     if (startPageInFront) addressInput.current?.focus();
   }, [keyboardInAddress, startPageInFront]);
+  // The toolbar moves between the page and the head two pages share, and the
+  // button that moved it goes with it: the keyboard follows it there.
+  const keyboardInSideBySide = browserPages?.keyboardInSideBySide;
+  useEffect(() => {
+    if (toolbarPlace === "none" || keyboardInSideBySide?.current !== true) return;
+    keyboardInSideBySide.current = false;
+    sideBySideButton.current?.focus();
+  }, [toolbarPlace, keyboardInSideBySide]);
+  // A click in a live page reaches the desktop, never this window: the page
+  // that took the keyboard says so, and comes to the front of the two.
+  const besideOther = pair !== undefined && !pair.inFront;
+  const comeToFront = useEffectEvent(() => {
+    if (besideOther && browserPages !== undefined) browserPages.onSelect(browserPages.front);
+  });
+  const pageFocused = nativeState?.focused === true;
+  useEffect(() => {
+    if (pageFocused) comeToFront();
+  }, [pageFocused]);
   // After the last hook, so a refusal that arrives or lifts keeps their order.
   if (refusedThread === String(activeThreadId)) {
     return (
@@ -2255,6 +2280,35 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       </section>
     );
   }
+  // An agent using the page is said once: by its mark on the page's own tab
+  // while the row stands, else by a line under the toolbar. Taking the page
+  // over stands beside whichever says it; a row too narrow for both leaves
+  // that to the toolbar.
+  const pageRowDrawn = browserPages !== undefined && browserPages.pages.length > 1;
+  const agentLine = agentDriving && !pageRowDrawn;
+  const agentProfile =
+    drivenProfile === undefined
+      ? ""
+      : ` with the ${browserProfileLabel(profileChoiceOf(drivenProfile), accounts)} profile`;
+  const agentSaid = agentDriving && recordingElapsed === undefined;
+  const canTakeOver = agentDriving && holdAction?.hold === "take-over";
+  const takeOverInRow =
+    canTakeOver &&
+    pageRowDrawn &&
+    (chromeWidth === undefined || chromeWidth >= PAGE_ROW_ACTION_MIN_WIDTH);
+  const takeOverButton = canTakeOver ? (
+    <OctantButton
+      className="browser-workspace__take-over"
+      onClick={() => void holdPage("take-over")}
+      size="sm"
+      title={holdAction.title}
+      type="button"
+      variant="secondary"
+    >
+      {holdAction.label}
+    </OctantButton>
+  ) : undefined;
+  const sideBySide = browserPages?.onSideBySide;
   // One predicate for the more menu's Login permission item and the control that
   // answers it: a live native page or a person-paired device holding a native
   // page in a Work or Code thread has a review to open. A headless page has no
@@ -2423,8 +2477,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     ...(personRecording && !recordingLost && props.client.takeCapture !== undefined
       ? [{ id: "recording" as const, width: BROWSER_BUTTON_WIDTH }]
       : []),
-    ...(showStatus ? [{ id: "status" as const, width: BROWSER_BUTTON_WIDTH }] : []),
-    ...(holdAction === undefined ? [] : [{ id: "hold" as const, width: BROWSER_BUTTON_WIDTH }]),
+    ...(showStatus && !agentSaid ? [{ id: "status" as const, width: BROWSER_BUTTON_WIDTH }] : []),
+    ...(holdAction === undefined || takeOverInRow || agentLine
+      ? []
+      : [{ id: "hold" as const, width: BROWSER_BUTTON_WIDTH }]),
     ...(extensions.length > 0 && storedProfile !== undefined
       ? [
           {
@@ -2434,6 +2490,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         ]
       : []),
     ...(newPage === undefined ? [] : [{ id: "new-page" as const, width: BROWSER_BUTTON_WIDTH }]),
+    ...(sideBySide === undefined
+      ? []
+      : [{ id: "side-by-side" as const, width: BROWSER_BUTTON_WIDTH }]),
     { id: "profile" as const, width: BROWSER_BUTTON_WIDTH },
   ];
   const folded = foldedTrailing({
@@ -2494,6 +2553,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const lastImport = rememberedCookieImport(pageProfile, cookieImportMemory);
   const importAgain = canImportCookies && lastImport?.whole === true ? lastImport : undefined;
   const activePageHost = webHostnameOf(committedAddress);
+  const sideBySideLabel = pair === undefined ? "Show two pages side by side" : "Show one page";
   const moreItems: ReadonlyArray<OctantMenuItem> = [
     ...(folded.has("status")
       ? [
@@ -2512,6 +2572,15 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     ...(folded.has("extensions") ? extensionMenuItems(extensions) : []),
     ...(newPage !== undefined && folded.has("new-page")
       ? [{ icon: <Plus aria-hidden="true" size={16} />, label: "New page", value: "new-page" }]
+      : []),
+    ...(sideBySide !== undefined && folded.has("side-by-side")
+      ? [
+          {
+            icon: <ColumnsTwo aria-hidden="true" size={16} />,
+            label: sideBySideLabel,
+            value: "side-by-side",
+          },
+        ]
       : []),
     ...(folded.has("profile")
       ? [
@@ -2631,6 +2700,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       return;
     }
     switch (value) {
+      case "side-by-side":
+        sideBySide?.();
+        return;
       case "new-page":
         newPage?.();
         return;
@@ -2702,60 +2774,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     }
   }
 
-  return (
-    <section
-      aria-label="Browser automation"
-      className="browser-workspace"
-      onKeyDown={(event) => {
-        // Find with focus in the pane is the page's find, never the thread's.
-        // A dialog or menu opened from the pane is portaled elsewhere; its
-        // keys still bubble here and are not the pane's.
-        if (
-          !(event.target instanceof Node) ||
-          !event.currentTarget.contains(event.target) ||
-          findTarget === undefined ||
-          !(event.metaKey || event.ctrlKey) ||
-          event.altKey ||
-          event.shiftKey ||
-          event.key.toLowerCase() !== "f"
-        )
-          return;
-        event.preventDefault();
-        openFind(document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      }}
-    >
-      <OctantDialogPresence>
-        {importingCookies && importInto !== undefined ? (
-          <BrowserCookieImportDialog
-            client={props.client}
-            {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-            fullDiskAccessFor={importAccessFor}
-            initialSite={activePageHost}
-            onClose={(outcome, imported) => {
-              setImportingCookies(false);
-              setImportAccessFor(undefined);
-              if (outcome !== undefined) sayImportOutcome(imported, outcome);
-            }}
-            profile={importInto}
-            profiles={importProfiles}
-          />
-        ) : null}
-      </OctantDialogPresence>
-      <OctantDialogPresence>
-        {pendingTaskProfile === undefined ? null : (
-          <OctantConfirmDialog
-            title="Change this thread’s default Browser profile?"
-            confirmLabel="Change profile"
-            pending={selectingTaskProfile}
-            onCancel={() => setPendingTaskProfile(undefined)}
-            onConfirm={() => void selectTaskProfile(pendingTaskProfile)}
-          >
-            The current address opens in a fresh page in the chosen profile. Unsaved form entries on
-            this page will be lost. Your thread, conversation, and message draft stay open. The
-            original page stays open if the switch fails.
-          </OctantConfirmDialog>
-        )}
-      </OctantDialogPresence>
+  // Two pages side by side share one toolbar and one row: the page in front
+  // draws both in the head over the two, and the other draws neither.
+  const toolbar = (
+    <>
       <header
         className="browser-workspace__chrome"
         ref={chrome}
@@ -2937,6 +2959,21 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             ? {}
             : { onSignOut: () => signOutOfProfile() })}
         />
+        {sideBySide === undefined || !showsTrailing("side-by-side") ? null : (
+          <OctantIconButton
+            aria-pressed={pair !== undefined}
+            label={sideBySideLabel}
+            onClick={() => {
+              if (keyboardInSideBySide !== undefined) keyboardInSideBySide.current = true;
+              sideBySide();
+            }}
+            ref={sideBySideButton}
+            size="icon-sm"
+            type="button"
+          >
+            <ColumnsTwo aria-hidden="true" size={16} />
+          </OctantIconButton>
+        )}
         {moreItems.length === 0 ? null : (
           <span
             className="browser-workspace__more"
@@ -2995,7 +3032,83 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {zoomAnnounced ? <span>Page zoom {zoomPercent}%</span> : null}
         </span>
       </header>
-      <BrowserPageRow focusAddress={() => addressInput.current?.focus()} />
+      <BrowserPageRow
+        agentHere={agentDriving ? `the agent is using it${agentProfile}` : undefined}
+        focusAddress={() => addressInput.current?.focus()}
+        {...(takeOverInRow ? { action: takeOverButton } : {})}
+      />
+      {agentLine ? (
+        <div className="browser-workspace__agent-line">
+          <OctantSpinner size={16} />
+          <p>
+            The agent is using this page
+            {agentProfile}
+          </p>
+          {takeOverButton}
+        </div>
+      ) : null}
+    </>
+  );
+
+  return (
+    <section
+      aria-label="Browser automation"
+      className="browser-workspace"
+      onKeyDown={(event) => {
+        // Find with focus in the pane is the page's find, never the thread's.
+        // A dialog or menu opened from the pane is portaled elsewhere; its
+        // keys still bubble here and are not the pane's.
+        if (
+          !(event.target instanceof Node) ||
+          !(event.currentTarget.contains(event.target) || pair?.head?.contains(event.target)) ||
+          findTarget === undefined ||
+          !(event.metaKey || event.ctrlKey) ||
+          event.altKey ||
+          event.shiftKey ||
+          event.key.toLowerCase() !== "f"
+        )
+          return;
+        event.preventDefault();
+        openFind(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      }}
+    >
+      <OctantDialogPresence>
+        {importingCookies && importInto !== undefined ? (
+          <BrowserCookieImportDialog
+            client={props.client}
+            {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+            fullDiskAccessFor={importAccessFor}
+            initialSite={activePageHost}
+            onClose={(outcome, imported) => {
+              setImportingCookies(false);
+              setImportAccessFor(undefined);
+              if (outcome !== undefined) sayImportOutcome(imported, outcome);
+            }}
+            profile={importInto}
+            profiles={importProfiles}
+          />
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {pendingTaskProfile === undefined ? null : (
+          <OctantConfirmDialog
+            title="Change this thread’s default Browser profile?"
+            confirmLabel="Change profile"
+            pending={selectingTaskProfile}
+            onCancel={() => setPendingTaskProfile(undefined)}
+            onConfirm={() => void selectTaskProfile(pendingTaskProfile)}
+          >
+            The current address opens in a fresh page in the chosen profile. Unsaved form entries on
+            this page will be lost. Your thread, conversation, and message draft stay open. The
+            original page stays open if the switch fails.
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+      {pair === undefined
+        ? toolbar
+        : pair.inFront && pair.head !== null
+          ? createPortal(toolbar, pair.head)
+          : null}
       {findShown ? (
         <BrowserFindRow
           contextId={findTarget.contextId}
@@ -3116,10 +3229,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               {recentSuggestions.length > 0 ? (
                 <section aria-label="Recent pages" className="browser-workspace__local">
                   <header className="browser-workspace__local-header">
-                    <h2>
-                      <History aria-hidden="true" size={16} />
-                      <span>Recently used</span>
-                    </h2>
+                    <h2>Recently used</h2>
                   </header>
                   <ul aria-label="Recently opened pages" className="browser-workspace__servers">
                     {recentSuggestions.map((page) => {
@@ -3178,10 +3288,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               {serverSuggestions.length > 0 ? (
                 <section aria-label="Local servers" className="browser-workspace__local">
                   <header className="browser-workspace__local-header">
-                    <h2>
-                      <Radio aria-hidden="true" size={16} />
-                      <span>Local servers</span>
-                    </h2>
+                    <h2>Local servers</h2>
                     <OctantButton
                       aria-label="Refresh local servers"
                       onClick={() => void localServers.refresh()}

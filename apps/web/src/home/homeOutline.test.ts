@@ -75,8 +75,13 @@ describe("what Home's outline promises", () => {
         { id: "needs-you", column: "side" as const },
       ],
     };
-    const settings = { homeCards } as unknown as Parameters<typeof homeOutline>[0]["settings"];
+    const settings = {
+      homeCards,
+      userProfile: { displayName: "Ada Lovelace" },
+    } as unknown as Parameters<typeof homeOutline>[0]["settings"];
     expect(outline({ counts, settings }).sections).toEqual([{ id: "working-now", rows: 1 }]);
+    // The outline greets by the name the page will.
+    expect(outline({ counts, settings }).displayName).toBe("Ada Lovelace");
   });
 });
 

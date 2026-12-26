@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import type { SettingsOutlineEntry } from "../settings/primitives";
-import { SettingsOutlineRow } from "./SettingsOutlineRow";
+import { SettingsOutline } from "./SettingsOutline";
 
 /** A page with its sections, in a window of the given height. */
 function page(input: {
@@ -23,21 +23,19 @@ function page(input: {
       element: document.createElement("section"),
     }),
   );
-  return render(<SettingsOutlineRow entries={entries} scrollRoot={scrollRoot} />);
+  return render(<SettingsOutline entries={entries} scrollRoot={scrollRoot} />);
 }
 
-describe("SettingsOutlineRow", () => {
+describe("SettingsOutline", () => {
   it("links every section of a page that runs past its window", () => {
     page({ sections: 5, page: 1800, window: 900 });
-    const row = screen.getByRole("navigation", { name: "On this page" });
-    expect(row.querySelectorAll("a")).toHaveLength(5);
+    const list = screen.getByRole("navigation", { name: "On this page" });
+    expect(list.querySelectorAll("a")).toHaveLength(5);
   });
 
-  it("draws no links on a page whose sections are all in view, and keeps their line", () => {
-    const { container } = page({ sections: 5, page: 700, window: 900 });
+  it("draws no links on a page whose sections are all in view", () => {
+    page({ sections: 5, page: 700, window: 900 });
     expect(screen.queryByRole("navigation", { name: "On this page" })).not.toBeInTheDocument();
-    // The slot stays, so a window made shorter does not move the page.
-    expect(container.querySelector(".settings-view__outline")).toBeInTheDocument();
   });
 
   it("draws no links on a tall page with fewer than four sections", () => {

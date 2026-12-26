@@ -1,24 +1,25 @@
-import "../styles/surface-table.css";
 import "../styles/projects-directory.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { Folder, FolderPlus, PanelLeft, Plus, Search } from "../ui/icons";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useId, useState } from "react";
 import { homeRelativePath, shortFolderPath } from "../lib/homeRelativePath";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { useMinuteTick } from "../polling/useMinuteTick";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { LeadingMark } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ProjectMark } from "./ProjectMark";
+import { NO_PROJECT_WORK, type ProjectWork } from "./projectThreadCounts";
 import { isScratchProject } from "./scratchProject";
 
 export interface ProjectsDirectoryProps {
   readonly availabilityByProject?: ReadonlyMap<ProjectId, ProjectAvailability>;
   /**
-   * Threads per Project, where the window knows them. Given, a Project absent
-   * here holds none and shows 0; not given, the column shows no counts.
+   * Each Project's work, where the window knows it. Given, a Project absent
+   * here holds no thread and says so; not given, the cards say nothing of it.
    */
-  readonly threadCountByProject?: ReadonlyMap<string, number>;
+  readonly workByProject?: ReadonlyMap<string, ProjectWork>;
   readonly onAddProject?: () => void;
   readonly onCloneRepositories?: () => void;
   readonly onDismiss?: () => void;
@@ -29,6 +30,7 @@ export interface ProjectsDirectoryProps {
 
 export function ProjectsDirectory(props: ProjectsDirectoryProps) {
   const [query, setQuery] = useState("");
+  const now = useMinuteTick().getTime();
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase());
   const visibleProjects = props.projects.filter(
     (project) =>
@@ -128,93 +130,112 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       ) : visibleProjects.length === 0 ? (
         <OctantEmpty layout="line" {...emptyProps} />
       ) : (
-        <div className="projects-table">
-          {/* The column names, drawn once. Each row says the same things in
-              its accessible name and description, so this line is for the eye. */}
-          <div aria-hidden="true" className="surface-table__head projects-table__head">
-            <span>Project</span>
-            <span className="projects-table__figure">Threads</span>
-          </div>
-          <ul aria-label="Projects" className="surface-table__rows">
-            {visibleProjects.map((project) => {
-              const selected = String(project.id) === String(props.selectedProjectId);
-              const status = projectStatus(project, props.availabilityByProject?.get(project.id));
-              const count =
-                props.threadCountByProject === undefined
+        <ul aria-label="Projects" className="project-cards">
+          {visibleProjects.map((project) => (
+            <ProjectCard
+              key={String(project.id)}
+              now={now}
+              onOpen={() => props.onOpenProject(project)}
+              project={project}
+              selected={String(project.id) === String(props.selectedProjectId)}
+              status={projectStatus(project, props.availabilityByProject?.get(project.id))}
+              work={
+                props.workByProject === undefined
                   ? undefined
-                  : (props.threadCountByProject.get(String(project.id)) ?? 0);
-              const rowId = `projects-row-${String(project.id)}`;
-              const root = project.type === "chat" ? undefined : project.binding.canonicalRoot;
-              // Where the Project lives, and a state only when it needs the
-              // person: a healthy Chat Project has no second line.
-              const where = root !== undefined || status !== "Available";
-              const describedBy = [
-                ...(where ? [`${rowId}-where`] : []),
-                ...(count === undefined ? [] : [`${rowId}-threads`]),
-              ].join(" ");
-              return (
-                <li
-                  className="surface-table__row projects-table__row"
-                  data-archived={project.lifecycle === "archived" ? "true" : undefined}
-                  data-selected={selected ? "true" : undefined}
-                  key={String(project.id)}
-                >
-                  <OctantButton
-                    aria-current={selected ? "page" : undefined}
-                    {...(describedBy === "" ? {} : { "aria-describedby": describedBy })}
-                    aria-label={`${project.name}, Project, ${status}`}
-                    className="surface-table__open surface-table__open--cells projects-table__open"
-                    onClick={() => props.onOpenProject(project)}
-                    type="button"
-                    variant="bare"
-                  >
-                    <span className="surface-table__lead">
-                      <LeadingMark>
-                        <ProjectMark name={project.name} projectId={String(project.id)} size={20} />
-                      </LeadingMark>
-                      <span className="surface-table__text projects-table__name">
-                        <span className="oct-row-label surface-table__label">{project.name}</span>
-                        {!where ? null : (
-                          <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
-                            {root === undefined ? null : (
-                              <span className="projects-table__path" title={root}>
-                                {/* The short form names the folder; the tooltip
-                                    and a screen reader keep the whole path. */}
-                                <span aria-hidden="true">{shortFolderPath(root)}</span>
-                                <span className="sr-only">{homeRelativePath(root)}</span>
-                              </span>
-                            )}
-                            {root === undefined || status === "Available" ? null : " · "}
-                            {status === "Available" ? null : (
-                              <span className="projects-table__state" data-status={status}>
-                                {status}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    <span
-                      className="surface-table__figure projects-table__figure"
-                      id={`${rowId}-threads`}
-                    >
-                      {count === undefined ? null : (
-                        <>
-                          <span aria-hidden="true">{String(count)}</span>
-                          <span className="sr-only">
-                            {`${String(count)} ${count === 1 ? "thread" : "threads"}`}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                  </OctantButton>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+                  : (props.workByProject.get(String(project.id)) ?? NO_PROJECT_WORK)
+              }
+            />
+          ))}
+        </ul>
       )}
     </Surface>
+  );
+}
+
+/**
+ * One Project as a card: its mark and name, where it lives, and what goes on
+ * in it. A state shows only when it needs the person.
+ */
+function ProjectCard(props: {
+  readonly project: ProjectSummary;
+  readonly status: string;
+  readonly work: ProjectWork | undefined;
+  readonly selected: boolean;
+  readonly now: number;
+  readonly onOpen: () => void;
+}) {
+  const { project, status, work } = props;
+  const describedBy = useId();
+  const root = project.type === "chat" ? undefined : project.binding.canonicalRoot;
+  return (
+    <li
+      className="project-card"
+      data-archived={project.lifecycle === "archived" ? "true" : undefined}
+    >
+      <OctantButton
+        aria-current={props.selected ? "page" : undefined}
+        aria-describedby={describedBy}
+        aria-label={`${project.name}, Project, ${status}`}
+        className="project-card__open"
+        onClick={props.onOpen}
+        type="button"
+        variant="bare"
+      >
+        <span className="project-card__top">
+          <ProjectMark name={project.name} projectId={String(project.id)} size={32} />
+          <span className="project-card__name">{project.name}</span>
+        </span>
+        <span className="project-card__facts" id={describedBy}>
+          <span className="project-card__where">
+            {status === "Available" ? null : (
+              <span className="project-card__state" data-status={status}>
+                {status}
+              </span>
+            )}{" "}
+            {root === undefined ? (
+              status === "Available" ? (
+                "Chat Project"
+              ) : null
+            ) : (
+              <span className="project-card__path" title={root}>
+                {/* The short form names the folder; the tooltip and a screen
+                    reader keep the whole path. */}
+                <span aria-hidden="true">{shortFolderPath(root)}</span>
+                <span className="sr-only">{homeRelativePath(root)}</span>
+              </span>
+            )}
+          </span>{" "}
+          {work === undefined ? null : (
+            <span className="project-card__work">
+              {work.needsYou === 0 ? null : (
+                <span className="project-card__live" data-tone="held">
+                  {`${String(work.needsYou)} ${work.needsYou === 1 ? "needs" : "need"} you`}
+                </span>
+              )}{" "}
+              {work.working === 0 ? null : (
+                <span className="project-card__live" data-tone="working">
+                  {`${String(work.working)} working`}
+                </span>
+              )}{" "}
+              <span>
+                {work.threads === 0
+                  ? "No threads yet"
+                  : `${String(work.threads)} ${work.threads === 1 ? "thread" : "threads"}`}
+              </span>{" "}
+              {work.lastActiveAt === undefined ? null : (
+                <time
+                  className="project-card__age"
+                  dateTime={work.lastActiveAt}
+                  title={`Last active ${absoluteTimeFormatter.format(new Date(work.lastActiveAt))}`}
+                >
+                  {relativeTimeLabel(work.lastActiveAt, props.now)}
+                </time>
+              )}
+            </span>
+          )}
+        </span>
+      </OctantButton>
+    </li>
   );
 }
 

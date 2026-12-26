@@ -23,6 +23,8 @@ import {
  */
 export function FilterMenu(props: {
   readonly label?: string;
+  /** In a page's header the button carries an edge, as the actions beside it do. */
+  readonly inHeader?: boolean;
   /** How many choices differ from their defaults. */
   readonly count: number;
   readonly onReset: () => void;
@@ -33,7 +35,10 @@ export function FilterMenu(props: {
     <OctantMenuRoot>
       <OctantMenuTrigger
         aria-label={props.count === 0 ? label : `${label}, ${String(props.count)} active`}
-        className={octantButtonClassName({ variant: "ghost", size: "default" })}
+        className={octantButtonClassName({
+          variant: props.inHeader === true ? "outline" : "ghost",
+          size: "default",
+        })}
       >
         <Filter aria-hidden="true" size={16} />
         {label}

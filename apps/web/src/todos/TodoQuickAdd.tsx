@@ -6,7 +6,7 @@ import {
   type TodoCommand,
 } from "@octant/contracts/todos";
 import { ProjectMark } from "../projects/ProjectMark";
-import { Hash, X } from "../ui/icons";
+import { Hash, Plus, X } from "../ui/icons";
 import { useId, useState, type RefObject } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -101,9 +101,6 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
   const reasonId = useId();
   const inDialog = props.onCancel !== undefined;
   const held = inDialog && !busy && draft.title === "";
-  // On the page, Add is the field's own end, edged like the field: held back
-  // as the solid primary it faded to a pale patch in light and all but
-  // vanished in dark. A dialog's footer keeps the solid primary.
   const submit = (
     <OctantButton
       className="todo-quick-add__submit"
@@ -111,13 +108,13 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
       disabled={busy || draft.title === ""}
       onClick={() => void add()}
       type="button"
-      variant={props.onCancel === undefined ? "outline" : "default"}
     >
       Add
     </OctantButton>
   );
   const row = (
-    <div className="todo-quick-add__row">
+    <div className="todo-quick-add__row" data-on-page={inDialog ? undefined : "true"}>
+      {inDialog ? null : <Plus aria-hidden="true" size={16} />}
       <OctantInput
         aria-describedby={problem === undefined ? undefined : problemId}
         aria-invalid={problem?.kind === "field" ? true : undefined}
@@ -137,11 +134,20 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
           event.preventDefault();
           void add();
         }}
-        placeholder="Add a to-do with #tag or @Project"
+        placeholder={inDialog ? "Add a to-do with #tag or @Project" : "Add a to-do"}
+        unstyled={!inDialog}
         {...(props.inputRef === undefined ? {} : { ref: props.inputRef })}
         value={text}
       />
-      {props.onCancel === undefined ? submit : null}
+      {/* The two words the line understands, until there is something to add. */}
+      {inDialog ? null : text === "" ? (
+        <span aria-hidden="true" className="todo-quick-add__hints">
+          <span># tag</span>
+          <span>@ Project</span>
+        </span>
+      ) : (
+        submit
+      )}
     </div>
   );
   return (

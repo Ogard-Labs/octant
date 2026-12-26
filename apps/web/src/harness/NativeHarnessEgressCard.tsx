@@ -257,7 +257,7 @@ export function NativeHarnessEgressCard(props: NativeHarnessEgressCardProps) {
     );
 
   return (
-    <section aria-label="Network access" className="native-harness-card native-harness-egress">
+    <section aria-label="Network access" className="native-harness-egress">
       <label className="native-harness-egress__learn">
         <span>Ask about blocked hosts</span>
         <OctantSwitch

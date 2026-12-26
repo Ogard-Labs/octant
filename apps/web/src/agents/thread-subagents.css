@@ -1,9 +1,9 @@
 /*
  * The subagents a turn started, one row each under the turn's activity. The
- * row shares a tool row's 16px lead column and detail text: the provider's logo, the task's
- * first line, its latest line, then the model, how long it ran, and its state
- * at the trailing edge. The trailing columns keep their width while a run
- * ticks and finishes, so nothing beside them moves.
+ * row shares a tool row's 16px lead column and detail text: its state, the
+ * task's first line, its latest line, then the model and how long it ran. Both
+ * ends keep their width while a run ticks and finishes, so nothing beside them
+ * moves.
  */
 .turn-subagents {
   display: flex;
@@ -19,8 +19,8 @@
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
-  min-height: 28px;
-  padding: 0 2px;
+  min-height: 34px;
+  padding: 0 var(--oct-space-2);
   font-size: var(--oct-text-detail);
 }
 
@@ -35,20 +35,10 @@
   gap: var(--oct-space-2);
   min-width: 0;
   height: auto;
-  min-height: 28px;
+  min-height: 34px;
   padding: 0;
   font: inherit;
   text-align: start;
-}
-
-.turn-subagents__mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  color: var(--oct-meta);
 }
 
 .turn-subagents__name {

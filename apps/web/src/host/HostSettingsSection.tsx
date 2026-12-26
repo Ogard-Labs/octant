@@ -63,6 +63,7 @@ import { HostValueRows } from "./HostValueRows";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMemoryNotice";
 import { copyToClipboard } from "./hubEntranceAction";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 /**
  * The Settings pages for one local or headless host: This computer holds the
@@ -158,7 +159,7 @@ export function capabilityLabel(capability: string): string {
   return idWords(capability.slice(capability.indexOf(":") + 1));
 }
 
-const policyUpdatedFormatter = new Intl.DateTimeFormat(undefined, {
+const policyUpdatedFormatter = new Intl.DateTimeFormat(interfaceLocale, {
   month: "short",
   day: "numeric",
 });

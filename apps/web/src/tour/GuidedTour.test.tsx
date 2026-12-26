@@ -34,7 +34,12 @@ function Window(props: GuidedTourProps & { readonly withTools?: boolean }) {
         </div>
       </nav>
       {withTools ? (
-        <div aria-label="Tools" ref={placed(box(700, 4, 196, 36))} role="toolbar" />
+        <button
+          aria-label="Show side panel"
+          data-panel-toggle="side"
+          ref={placed(box(868, 4, 28, 28))}
+          type="button"
+        />
       ) : null}
       <div className="composer" ref={placed(box(392, 600, 1024, 114))}>
         <div className="thread-composer__surface" ref={placed(box(392, 650, 1024, 64))} />
@@ -90,18 +95,14 @@ describe("GuidedTour", () => {
     rerender(<Window blocked={false} firstRunStatus="completed" />);
 
     await screen.findByRole("dialog");
-    // The Tools step has no control in this window, so four steps remain, in order.
-    expect(label()).toBe("1 of 4 · New thread");
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Choose a Project or start with No Project",
-    );
+    // No thread is open, so there is no side panel to point at: Settings is
+    // the third card instead.
+    expect(label()).toBe("1 of 3 · Start");
+    expect(screen.getByRole("dialog")).toHaveTextContent("what it may do");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("2 of 4 · Projects");
+    expect(label()).toBe("2 of 3 · Threads");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("3 of 4 · Composer");
-    expect(screen.getByRole("dialog")).toHaveTextContent("check what the agent can do");
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("4 of 4 · Settings");
+    expect(label()).toBe("3 of 3 · Settings");
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -110,45 +111,32 @@ describe("GuidedTour", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("rings only the box the person types in on the Composer step, not the queue above it", async () => {
+  it("rings only the box the person types in on the first card, not the queue above it", async () => {
     render(<Window blocked={false} firstRunStatus="completed" />);
     act(() => openGuidedTour());
     await screen.findByRole("dialog");
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("3 of 4 · Composer");
+    expect(label()).toBe("1 of 3 · Start");
 
     const ring = document.querySelector<HTMLElement>(".guided-tour__ring");
     expect(ring?.style.top).toBe("646px");
     expect(ring?.style.height).toBe("72px");
   });
 
-  it("rings the row of Project controls and sets the card beside it, level with the ring", async () => {
+  it("rings the head of the thread list and sets the card beside it, level with the ring", async () => {
     render(<Window blocked={false} firstRunStatus="completed" />);
     act(() => openGuidedTour());
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("2 of 4 · Projects");
+    expect(label()).toBe("2 of 3 · Threads");
 
     const ring = document.querySelector<HTMLElement>(".guided-tour__ring");
-    const card = screen.getByRole("dialog", { name: "Projects keep work together" });
+    const card = screen.getByRole("dialog", { name: "Every thread stays in the list" });
     // The ring stands 4px off the 312x32 row, not off the 600px-tall panel.
     expect(ring?.style.top).toBe("52px");
     expect(ring?.style.height).toBe("40px");
     // The card sits right of the sidebar, 16px clear of the ring, with its top on the ring's top.
     expect(card.style.left).toBe("384px");
     expect(card.style.top).toBe("52px");
-  });
-
-  it("sets the first card beside the sidebar clear of the rows under New thread", async () => {
-    render(<Window blocked={false} firstRunStatus="completed" />);
-    act(() => openGuidedTour());
-    await screen.findByRole("dialog");
-    const card = screen.getByRole("dialog", { name: "Start work in a new thread" });
-    // Right of the 28px New thread button, 16px clear of its ring, its top level
-    // with the ring and kept 12px inside the window.
-    expect(card.style.left).toBe("288px");
-    expect(card.style.top).toBe("12px");
   });
 
   it("moves clear of a notice that arrives over the card, and back when it leaves", async () => {
@@ -158,35 +146,36 @@ describe("GuidedTour", () => {
       <>
         <Window blocked={false} firstRunStatus="completed" />
         <div className="toast-stack">
-          {shown ? <div className="toast" ref={placed(box(280, 8, 360, 90))} /> : null}
+          {shown ? <div className="toast" ref={placed(box(700, 440, 360, 90))} /> : null}
         </div>
       </>
     );
     const { rerender } = render(notice(false));
     act(() => openGuidedTour());
-    const card = await screen.findByRole("dialog", { name: "Start work in a new thread" });
+    const card = await screen.findByRole("dialog", { name: "Say what you want done" });
     const spot = () => ({ left: parseFloat(card.style.left), top: parseFloat(card.style.top) });
     const alone = spot();
-    expect(alone.top).toBeLessThan(98);
+    expect(alone.top).toBeGreaterThan(260);
 
     rerender(notice(true));
     await vi.waitFor(() => {
       const { left, top } = spot();
-      const clear = left >= 640 || left + 320 <= 280 || top >= 98 || top + 180 <= 8;
+      const clear = left >= 1060 || left + 320 <= 700 || top >= 530 || top + 180 <= 440;
       expect(clear).toBe(true);
     });
     rerender(notice(false));
     await vi.waitFor(() => expect(spot()).toEqual(alone));
   });
 
-  it("includes the Tools step when its buttons are drawn", async () => {
+  it("ends on the tools once a thread's header has the side panel's button", async () => {
     render(<Window blocked={false} firstRunStatus="completed" withTools />);
     act(() => openGuidedTour());
     await screen.findByRole("dialog");
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("3 of 5 · Tools");
+    expect(label()).toBe("3 of 3 · Tools");
+    expect(screen.getByRole("button", { name: "Done" })).toBeVisible();
   });
 
   it("is never offered to an installation that answered first-run setup before the tour existed", async () => {
@@ -203,7 +192,7 @@ describe("GuidedTour", () => {
     expect(isGuidedTourOpen()).toBe(false);
     render(<NewThreadFoot needYou={0} working={0} onOpenHome={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Take the tour" }));
-    expect(await screen.findByRole("dialog", { name: "Start work in a new thread" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Say what you want done" })).toBeVisible();
   });
 
   it("opens from the menu beside popovers that stay mounted while closed, and gives way to one that opens", async () => {
@@ -216,11 +205,11 @@ describe("GuidedTour", () => {
       </>,
     );
     act(() => openGuidedTour());
-    const card = await screen.findByRole("dialog", { name: "Start work in a new thread" });
+    const card = await screen.findByRole("dialog", { name: "Say what you want done" });
     // Any change to the window makes the tour look again for a surface over it.
     await act(async () => void document.body.append(document.createElement("div")));
     expect(card).toBeInTheDocument();
-    expect(label()).toBe("1 of 4 · New thread");
+    expect(label()).toBe("1 of 3 · Start");
 
     const prompt = document.createElement("div");
     prompt.setAttribute("role", "alertdialog");
@@ -240,9 +229,9 @@ describe("GuidedTour", () => {
     expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
 
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
-    expect(label()).toBe("2 of 4 · Projects");
+    expect(label()).toBe("2 of 3 · Threads");
     fireEvent.keyDown(screen.getByRole("button", { name: "Next" }), { key: "ArrowLeft" });
-    expect(label()).toBe("1 of 4 · New thread");
+    expect(label()).toBe("1 of 3 · Start");
 
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

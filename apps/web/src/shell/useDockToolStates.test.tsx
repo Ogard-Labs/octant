@@ -102,6 +102,40 @@ describe("the launcher's live words", () => {
     expect(onOpenPullRequest).toHaveBeenCalledWith(identity, "Speed up the storefront");
   });
 
+  it("leads with the common tools and the live ones, and folds the rest behind More tools", async () => {
+    const user = userEvent.setup();
+    const onChoose = vi.fn();
+    const button = (id: DockToolButton["id"], label: string): DockToolButton => ({
+      ...tools[0]!,
+      id,
+      label,
+    });
+    render(
+      <SidePanelEmptyPicker
+        onChoose={onChoose}
+        states={{ tasks: "2 open" }}
+        tools={[
+          button("terminal", "Terminal"),
+          button("tasks", "Tasks"),
+          button("tests", "Tests"),
+          button("vitals", "Vitals"),
+          button("desktop", "Desktop"),
+        ]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Terminal" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Tasks 2 open" })).toBeVisible();
+    // Three tools have nothing going on, so they wait behind one row.
+    const more = screen.getByRole("button", { name: "More tools 3" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Tests" })).toBeNull();
+    await user.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Devices")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Tests" }));
+    expect(onChoose).toHaveBeenCalledWith("tests");
+  });
+
   it("counts changed files only while the launcher shows, and leaves out a count it cannot trust", async () => {
     const quiet = { threadId, changeRevision: 1, onOpenPullRequest: vi.fn() };
     const unread = board({ kind: "observed", freshness: "current", changedPathCount: 4 });

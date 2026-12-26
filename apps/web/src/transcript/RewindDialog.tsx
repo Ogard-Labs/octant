@@ -212,7 +212,7 @@ export function RewindDialog(props: RewindDialogProps) {
           disabled={props.busy || !ready}
           onClick={() => props.onRewind(chosen, wholeFolder ? "folder" : "thread")}
           type="button"
-          variant="destructive"
+          variant="danger"
         >
           {props.busy
             ? takesConversation

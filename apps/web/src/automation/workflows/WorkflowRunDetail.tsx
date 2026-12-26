@@ -359,7 +359,7 @@ function WorkflowPause(props: {
 function WorkflowConsole({ log }: { readonly log: ReadonlyArray<string> }) {
   return (
     <section aria-label="Console" className="workflow-detail__log">
-      <h3 className="oct-section-label">Console</h3>
+      <h3 className="workflow-detail__part">Console</h3>
       {log.length === 0 ? (
         <p className="oct-meta">Nothing printed since Octant last started.</p>
       ) : (
@@ -396,7 +396,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
   };
   return (
     <section aria-label="Steps" className="workflow-detail__steps">
-      <h3 className="oct-section-label">Steps</h3>
+      <h3 className="workflow-detail__part">Steps</h3>
       <ol className="workflow-steps">
         {props.answer.steps.items.map((step) => {
           const duration = workflowStepDuration(step, props.answer.run, props.now);
@@ -404,9 +404,10 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
           const state = workflowStepState(step, props.answer.run, props.threadsAwaitingPerson);
           const position =
             step.outcome === undefined ? POSITION_WORDS[step.agent?.position ?? ""] : undefined;
+          // Every row is a step; only another kind is worth a word.
           const facts = [
-            step.kind,
             position ?? state.label,
+            ...(step.kind === "step" ? [] : [step.kind]),
             ...(step.attempts > 1 ? [`attempt ${String(step.attempts)}`] : []),
           ];
           const expanded = open.has(step.seq);
@@ -417,7 +418,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
                 <StatusMark state={state} />
                 <span className="workflow-steps__text">
                   <span className="oct-row-label surface-table__label">{step.name}</span>
-                  <span className="oct-meta">{facts.join(" · ")}</span>
+                  <span className="oct-meta">{facts.join(", ")}</span>
                 </span>
                 {thread === undefined ? null : (
                   <OctantButton

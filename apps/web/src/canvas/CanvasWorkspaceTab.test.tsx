@@ -2119,9 +2119,8 @@ describe("CanvasWorkspaceTab", () => {
     // version history name blocks and versions by those titles.
     for (const grid of [
       ".canvas-comments",
+      ".canvas-comments__thread",
       ".canvas-comments__compose",
-      ".canvas-comments__field",
-      ".canvas-comments__parts",
       ".canvas-workspace-tab__versions",
     ]) {
       expect(cssDeclarations(grid)["grid-template-columns"], grid).toBe("minmax(0, 1fr)");
@@ -5398,11 +5397,19 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       /Earlier report.pptx · \d+ KB · 3 editable slides/,
     );
     const preview = dialog.getByRole("region", { name: "PowerPoint preview" });
-    expect(preview).toHaveTextContent("Quarterly review Highlights First slide");
-    expect(preview).toHaveTextContent("Volume 45% [redacted]");
-    expect(preview).toHaveTextContent(
-      "Budget Team · Cost Design · 150 [redacted] · 80 Operations 3 / 3",
-    );
+    // Each slide is drawn as the file holds it, its words in reading order.
+    const slide = (number: number) =>
+      within(preview).getByRole("listitem", { name: `Slide ${String(number)}` });
+    expect(slide(1)).toHaveTextContent(/^Quarterly review\s*Highlights\s*First slide/);
+    expect(slide(2)).toHaveTextContent(/Volume\s*45%\s*\[redacted\]/);
+    expect(slide(3)).toHaveTextContent(/Budget.*Operations\s*3 \/ 3$/);
+    expect(
+      within(slide(3))
+        .getAllByRole("row")
+        .map((row) => (row as HTMLTableRowElement).cells.length),
+    ).toEqual([2, 2, 2]);
+    expect(within(slide(3)).getByRole("columnheader", { name: "Cost" })).toBeInTheDocument();
+    expect(within(slide(3)).getByRole("row", { name: "[redacted] 80" })).toBeInTheDocument();
     expect(preview).not.toHaveTextContent(/private|My own notes|Last slide/);
     expect(dialog.getByText(/Speaker notes/)).toHaveTextContent(/discarded directions/);
     expect(dialog.getByText(/Print \/ Save PDF/)).toHaveTextContent("version 1");
@@ -5480,7 +5487,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     rerender(view());
     expect(await dialog.findByText(/A newer version is available/)).toHaveTextContent("Version 2");
     expect(dialog.getByRole("status")).toHaveTextContent("Earlier report.pptx");
-    expect(dialog.getByRole("region")).toHaveTextContent("Design · 150");
+    expect(dialog.getByRole("row", { name: "Design 150" })).toBeInTheDocument();
     const create = vi.fn((_blob: Blob) => "blob:pptx");
     const original = URL.createObjectURL;
     const revoke = URL.revokeObjectURL;
@@ -5638,7 +5645,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(preview).toHaveTextContent("3 of 4 data rows");
     expect(within(preview).getByRole("table", { name: "Inputs (2)" })).toHaveTextContent("50");
     expect(preview).not.toHaveTextContent(/Outside|Design|sk-|Inputs!|cached|Signed Q3/);
-    expect(dialog.getByText(/filtered rows/)).toHaveTextContent(/all rows/);
+    expect(dialog.getByText(/filtered rows/)).toHaveTextContent(/Every row/);
     expect(preview).toHaveTextContent("0 data rows");
     expect(preview).toHaveTextContent("redacted");
     expect(preview).not.toHaveTextContent("/private/");
@@ -5709,7 +5716,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(dialog.getByRole("status")).toHaveTextContent("2 data rows");
     const omissions = dialog.getByText(/Other worksheets/);
     expect(omissions).toHaveTextContent("formatting");
-    expect(omissions).toHaveTextContent("Detected paths and secrets are redacted");
+    expect(dialog.getByText("Detected paths and secrets are redacted.")).toBeInTheDocument();
     expect(dialog.getByText(/Design,120/)).toBeInTheDocument();
     const choose = async (field: HTMLElement, key: "Home" | "End", name: RegExp) => {
       await waitFor(() => expect(field).toHaveFocus());
@@ -5841,10 +5848,9 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       expect(await dialog.findByText(/A newer version is available/)).toHaveTextContent(
         `Version ${source.sequence}`,
       );
-      expect(dialog.getByRole("combobox", { name: "Workbook" })).toHaveTextContent("Budget");
-      expect(dialog.getByText("Costs")).toBeInTheDocument();
-      if (choice.xlsx)
-        expect(dialog.getByRole("region", { name: "Excel preview" })).toHaveTextContent("Design");
+      // One workbook of one worksheet is no choice, so nothing asks for it.
+      expect(dialog.queryByRole("combobox")).toBeNull();
+      expect(dialog.getByRole("region")).toHaveTextContent("Design");
       await user.click(dialog.getByRole("button", { name: action }));
       expect(htmlFile).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({

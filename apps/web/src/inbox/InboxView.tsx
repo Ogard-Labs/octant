@@ -89,6 +89,7 @@ import type { SettleListed } from "../threadBoard/SettleThread";
 import { StatusMark } from "../ui/StatusMark";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 /**
  * The window's pending-request reader, for the decisions finished turns asked
@@ -471,6 +472,23 @@ export function InboxView(props: InboxViewProps) {
       className="inbox-page"
       header={
         <SurfaceHeader
+          actions={
+            <OctantButton
+              aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
+              aria-expanded={filtersOpen}
+              aria-label="Inbox filters"
+              className="inbox-page__filter"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              type="button"
+              variant="outline"
+            >
+              <Filter aria-hidden="true" size={16} />
+              <span>Filter</span>
+              {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
+                <OctantStatusDot small tone="accent" className="work-list__active-dot" />
+              )}
+            </OctantButton>
+          }
           title="Inbox"
           {...(externalSectionsPresent || access !== undefined || finished.status !== "off"
             ? {
@@ -516,21 +534,6 @@ export function InboxView(props: InboxViewProps) {
               />
             )}
           </OctantTabsList>
-          <OctantButton
-            aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
-            aria-expanded={filtersOpen}
-            aria-label="Inbox filters"
-            className="inbox-page__filter"
-            onClick={() => setFiltersOpen(!filtersOpen)}
-            type="button"
-            variant="ghost"
-          >
-            <Filter aria-hidden="true" size={16} />
-            <span>Filter</span>
-            {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
-              <OctantStatusDot small tone="accent" className="work-list__active-dot" />
-            )}
-          </OctantButton>
         </div>
         <InboxCard
           actions={
@@ -580,11 +583,10 @@ export function InboxView(props: InboxViewProps) {
             finishedCount > 0 ? (
               // The page is not empty: the finished threads stand right below.
               filter === "all" ? (
-                <OctantEmpty
-                  detail={inboxFinishedSentence(finishedCount)}
-                  layout="line"
-                  title={NOTHING_ASKED}
-                />
+                <p className="page-list__empty" role="status">
+                  <span>{`${NOTHING_ASKED}.`}</span>{" "}
+                  <span>{inboxFinishedSentence(finishedCount)}</span>
+                </p>
               ) : null
             ) : (
               <div className="surface-page-empty">
@@ -649,7 +651,7 @@ export function InboxView(props: InboxViewProps) {
                     )}
                   </h3>
                 )}
-                <ul className="surface-list">
+                <ul className="page-list">
                   {group.items.map((item) =>
                     item.kind === "request" ? (
                       <li
@@ -735,23 +737,25 @@ export function InboxView(props: InboxViewProps) {
                       </li>
                     ) : (
                       <li className="surface-row inbox-row" key={item.key}>
-                        <OctantButton
-                          className="inbox-view__row"
-                          onClick={() => openThread(item.item.signal)}
-                          type="button"
-                          variant="bare"
-                        >
-                          <span className="surface-row__copy">
-                            <span className="oct-row-label">{item.item.signal.title}</span>
-                            <span className="oct-meta inbox-view__reason">
-                              <StatusMark state={inboxAttentionState(item.item)} />
-                              {inboxAttentionMeta(item.item)}
+                        <div className="page-row">
+                          <OctantButton
+                            className="page-row__open"
+                            onClick={() => openThread(item.item.signal)}
+                            type="button"
+                            variant="bare"
+                          >
+                            <span className="page-row__title">
+                              {item.item.signal.title}
+                              {item.item.signal.detail === undefined ? null : (
+                                <span className="oct-meta">{item.item.signal.detail}</span>
+                              )}
                             </span>
-                            {item.item.signal.detail === undefined ? null : (
-                              <span className="oct-row-detail">{item.item.signal.detail}</span>
-                            )}
-                          </span>
-                        </OctantButton>
+                            <span className="page-row__meta">
+                              <StatusMark state={inboxAttentionState(item.item)} />
+                              <span>{inboxAttentionMeta(item.item)}</span>
+                            </span>
+                          </OctantButton>
+                        </div>
                       </li>
                     ),
                   )}
@@ -816,7 +820,7 @@ export function InboxView(props: InboxViewProps) {
                       Nothing unseen.
                     </p>
                   ) : null}
-                  <ul className="surface-list" onKeyDown={moveRowFocus}>
+                  <ul className="page-list" onKeyDown={moveRowFocus}>
                     {github.page.items
                       .filter((item) => !unseenOnly || !seenKeys.has(assignedWorkSeenKey(item)))
                       .map((item) => {
@@ -923,7 +927,7 @@ export function InboxView(props: InboxViewProps) {
                       Nothing unseen.
                     </p>
                   ) : null}
-                  <ul className="surface-list" onKeyDown={moveRowFocus}>
+                  <ul className="page-list" onKeyDown={moveRowFocus}>
                     {linear.page.rows
                       .filter((row) => !unseenOnly || !seenKeys.has(linearIssueSeenKey(row)))
                       .map((row) => {
@@ -1100,7 +1104,7 @@ function InboxCard(props: {
  * waits: Needs you carries that one. An empty page has no such line.
  */
 export function inboxDateLine(urgent: number, now: number): string {
-  const date = new Intl.DateTimeFormat(undefined, {
+  const date = new Intl.DateTimeFormat(interfaceLocale, {
     weekday: "long",
     day: "numeric",
     month: "long",

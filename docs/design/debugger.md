@@ -811,6 +811,16 @@ the addendum left a choice open.
   **Open Skills & Extensions**, which opens that Settings section, beside
   **Check again**: the three-line sentence named the path to Settings, and
   Check again was the only thing to press.
+- **What it draws.** The panel is a tool that is read
+  ([DESIGN.md](../../DESIGN.md)). With nothing running its parts are the
+  configurations, each with **Start**, the running processes a person can
+  attach to, what a launch file proposes, and the breakpoints. A session's head
+  is the configuration's name over what the program does now, "Paused at
+  total.ts, line 14" in the warning ink while it waits on the person. The
+  controls stand in one bar under it, continue, pause and the three steps
+  first and **Stop** apart at the end in the danger ink, each with its name in
+  its tooltip. Then the variables, the call stack, the breakpoints and the
+  debug console, in the order a person asks for them at a stop.
 - **Breakpoints.** A line breakpoint is set from the editor's glyph gutter
   or with F9 on the cursor's line, so the pointer is never the only way.
   They are shared by the editor and panel and saved as configuration only.

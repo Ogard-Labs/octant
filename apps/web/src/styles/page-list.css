@@ -1,0 +1,277 @@
+/* A list page's parts and rows, one recipe for every page that is a list: a
+   name and a count over a line, then rows of one height with a fainter line
+   between them. Home draws its sections to the same measures. */
+
+.page-section {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  container: page-list / inline-size;
+}
+
+.page-section + .page-section {
+  margin-block-start: var(--oct-space-8);
+}
+
+.page-section__head {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 34px;
+  align-items: center;
+  gap: var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline-strong);
+}
+
+.page-section__name {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
+}
+
+.page-section__note {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What ends the heading ends on the rows' own end. */
+.page-section__head > :is(.page-section__actions, .page-section__count) {
+  margin-inline-start: auto;
+}
+
+.page-section__head > .page-section__actions + .page-section__count {
+  margin-inline-start: 0;
+}
+
+.page-section__count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-section__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* The whole heading opens a folded part; the words are what is named. */
+.page-section__fold {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+}
+
+.page-section__fold::after {
+  position: absolute;
+  inset: 0 calc(var(--oct-space-3) * -1);
+  border-radius: var(--oct-radius-sm);
+  content: "";
+}
+
+.page-section__fold:hover::after {
+  background: var(--oct-wash-hover);
+}
+
+.page-section__chevron {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+/* A folded part is a quiet line until it is opened. */
+.page-section[data-folded="true"] {
+  .page-section__head {
+    border-bottom-color: transparent;
+  }
+
+  .page-section__name {
+    color: var(--oct-fg-2);
+  }
+}
+
+/* The rows reach a little past the words, so the wash under the pointer does
+   not cut into them and the marks stay on the page's left edge. */
+.page-list {
+  margin: 0 calc(var(--oct-space-3) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.page-list > li {
+  position: relative;
+  min-width: 0;
+  padding-inline: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+}
+
+.page-list > li::after {
+  position: absolute;
+  inset: auto var(--oct-space-3) 0;
+  border-bottom: 1px solid var(--oct-border-faint);
+  content: "";
+  pointer-events: none;
+}
+
+.page-list > li:hover {
+  background: var(--oct-wash-hover);
+}
+
+.page-list > li[data-selected="true"] {
+  background: var(--oct-wash-selected);
+}
+
+.page-list > li:has(> .page-row > .page-row__open:active) {
+  background: var(--oct-wash-pressed);
+}
+
+.page-list__empty {
+  margin: 0;
+  padding-block: var(--oct-space-4);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+
+/* A row's line: what it is, then what places it, then what it offers. */
+.page-row {
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
+  align-items: center;
+  gap: var(--oct-space-3);
+}
+
+/* The whole row opens it: its button fills the line and reaches the wash's edges. */
+.page-row__open {
+  position: static;
+  display: flex;
+  min-width: 0;
+  height: auto;
+  min-height: 48px;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--oct-space-4);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
+.page-row__open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.page-row__title {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-snug);
+  overflow-wrap: anywhere;
+}
+
+.page-row__title > .oct-meta {
+  display: block;
+  margin-top: 2px;
+  font-weight: var(--oct-weight-regular);
+}
+
+/* A row of two lines keeps the room above and under them. */
+.page-row__open:has(> .page-row__title > .oct-meta) {
+  padding-block: var(--oct-space-2);
+}
+
+.page-row__meta {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 40%;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  white-space: nowrap;
+}
+
+.page-row__meta > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A state that every row has stands in a column, its marks under each other. */
+.page-row__meta--state {
+  width: 104px;
+}
+
+/* Ages stand in a column too, so what stands before them lines up. */
+.page-row__age {
+  min-width: 32px;
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* The row's own button stands over the row's. */
+.page-row > :is(button, .settle-thread, .page-row__actions):not(.page-row__open) {
+  position: relative;
+  z-index: 1;
+}
+
+.page-row__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* Actions a row offers only under the pointer or the keyboard take their room
+   only then, so at rest every row ends on what it says. */
+@media (hover: hover) {
+  .page-list
+    > li:not(:hover, :focus-within, [data-selected="true"])
+    > .page-row
+    > .page-row__actions--quiet {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@container page-list (width < 560px) {
+  .page-row__open {
+    flex-wrap: wrap;
+    gap: 0 var(--oct-space-3);
+    padding-block: var(--oct-space-2);
+  }
+
+  .page-row__title {
+    flex-basis: 100%;
+  }
+
+  .page-row__meta {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .page-row__age {
+    min-width: 0;
+  }
+}

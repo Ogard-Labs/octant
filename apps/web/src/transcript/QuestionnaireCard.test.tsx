@@ -652,8 +652,7 @@ describe("one question at a time or all at once", () => {
 
   it("shows three questions one at a time and two that fit all at once", () => {
     const { unmount } = render(card());
-    expect(screen.getByText("3 questions")).toBeVisible();
-    expect(screen.getByText("Question 1 of 3")).toBeVisible();
+    expect(document.querySelector(".questionnaire__count")).toHaveTextContent("Question 1 of 3");
     expect(screen.getByRole("group", { name: "Formats Which formats?" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "After After exporting?" })).not.toBeInTheDocument();
     expect(layoutToggle("One at a time")).toHaveAttribute("aria-pressed", "true");
@@ -677,7 +676,7 @@ describe("one question at a time or all at once", () => {
     render(
       card({ questionnaire: { allowComment: false, questions: [formatsQuestion, openQuestion] } }),
     );
-    expect(screen.getByText("Question 1 of 2")).toBeVisible();
+    expect(document.querySelector(".questionnaire__count")).toHaveTextContent("Question 1 of 2");
     expect(screen.queryByRole("group", { name: "After exporting?" })).not.toBeInTheDocument();
   });
 
@@ -695,7 +694,7 @@ describe("one question at a time or all at once", () => {
     render(
       card({ questionnaire: { allowComment: false, questions: [formatsQuestion, openQuestion] } }),
     );
-    expect(screen.getByText("Question 1 of 2")).toBeVisible();
+    expect(document.querySelector(".questionnaire__count")).toHaveTextContent("Question 1 of 2");
   });
 
   it("remembers the chosen way to answer on this device", async () => {
@@ -746,7 +745,7 @@ describe("one question at a time or all at once", () => {
     );
   });
 
-  it("sets its answers as a dialog does: Dismiss with an edge first, Back quiet, the one that moves on last in the ink", async () => {
+  it("sets its answers as every card does: Dismiss first and quietest, then Back, the one that moves on last in the accent", async () => {
     const user = userEvent.setup();
     render(card());
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -755,14 +754,14 @@ describe("one question at a time or all at once", () => {
         screen.getByRole("form", { name: "Questionnaire" }).querySelectorAll(".ask-card__answer"),
       ).map((answer) => [answer.textContent, answer.getAttribute("data-variant")]);
     expect(answers()).toEqual([
-      ["Dismiss", "outline"],
-      ["Back", "outline"],
+      ["Dismiss", "ghost"],
+      ["Back", "secondary"],
       ["Next", "solid"],
     ]);
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(answers()).toEqual([
-      ["Dismiss", "outline"],
-      ["Back", "outline"],
+      ["Dismiss", "ghost"],
+      ["Back", "secondary"],
       ["Send answers", "solid"],
     ]);
     expect(screen.getByRole("button", { name: "Send answers" })).toHaveAttribute("type", "submit");
@@ -804,15 +803,16 @@ describe("one question at a time or all at once", () => {
     const { container } = render(card());
     const count = () => container.querySelector(".questionnaire__count");
     expect(screen.queryByRole("group", { name: "Questions" })).not.toBeInTheDocument();
-    expect(count()).toHaveTextContent("1/3");
-    expect(count()).toHaveAttribute("aria-hidden", "true");
+    expect(count()).toHaveTextContent("Question 1 of 3");
+    // It opens the foot, at the answers' own line.
+    expect(count()?.parentElement).toHaveClass("ask-card__foot");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(count()).toHaveTextContent("3/3");
+    expect(count()).toHaveTextContent("Question 3 of 3");
     expect(screen.getByRole("group", { name: "Venue Where?" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(count()).toHaveTextContent("1/3");
+    expect(count()).toHaveTextContent("Question 1 of 3");
     expect(screen.getByRole("status")).toHaveTextContent("Question 1 of 3");
     expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
     await user.click(layoutToggle("All at once"));

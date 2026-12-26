@@ -88,7 +88,7 @@ describe("named command review", () => {
       ).toBeVisible();
     },
   );
-  it("sets its answers as every card that asks does: the ways out first, Approve one run last in the ink", async () => {
+  it("sets its answers as every card that asks does: the ways out first, Approve one run last in the accent", async () => {
     render(
       <CommandCredentialRequests
         threadId={id(4)}
@@ -102,8 +102,8 @@ describe("named command review", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Cancel command", "outline"],
-      ["Deny", "outline"],
+      ["Cancel command", "ghost"],
+      ["Deny", "ghost"],
       ["Approve one run", "solid"],
     ]);
   });

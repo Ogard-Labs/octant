@@ -1,4 +1,4 @@
-import { messageSenderFrom, messageSenderOf } from "@octant/client-runtime/message-sender-words";
+import { messageSenderOf } from "@octant/client-runtime/message-sender-words";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import {
   ArrowUp,
@@ -11,37 +11,46 @@ import {
   X,
 } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { useMessageSenderTitle } from "../transcript/messageSenders";
 import { SenderMessage } from "../transcript/SenderMessage";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
 import "./thread-message-queue.css";
 import { InCardFoot, useQueueInCard } from "../composer/cardFoot";
 import { useKeyboardHome } from "../composer/useKeyboardHome";
+import { WorkPill } from "../composer/WorkPill";
 
 const OptionalQuestion = lazy(() => import("./OptionalQuestion"));
 
 const holdMessage: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
   paused: "The queue is paused.",
-  "host-restart":
-    "Octant restarted. The queue continues when it safely can, or choose Resume queue.",
+  "host-restart": "Octant restarted. The queue continues when it safely can, or choose Resume.",
   "delivery-unknown": "Octant is checking whether the message started. It will not be sent twice.",
   "binding-changed":
-    "Settings changed since these were written. Change them back and choose Resume queue, or remove the messages and send them again.",
+    "Settings changed since these were written. Change them back and choose Resume, or remove the messages and send them again.",
   "authority-revoked": "This window no longer has permission to continue the queue.",
   cancelled: "Nothing is sent until you resume.",
-  failed: "The last turn failed. Check the messages, then choose Resume queue.",
+  failed: "The last turn failed. Check the messages, then choose Resume.",
   "thread-unavailable": "This thread is unavailable.",
   "content-unavailable": "A queued message cannot be read. Remove it and write it again.",
   "admission-refused":
-    "This computer refused to start the message. Check the thread, then choose Resume queue.",
+    "This computer refused to start the message. Check the thread, then choose Resume.",
 };
 
-/** The room between the pill and the popover above it, from the button inside the pill. */
-const PILL_POPOVER_OFFSET = 13;
+/** The same reasons in the pill's few words; its popover says them in full. */
+const holdWords: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
+  paused: "Paused",
+  "host-restart": "Octant restarted",
+  "delivery-unknown": "Checking the last one",
+  "binding-changed": "Settings changed",
+  "authority-revoked": "No permission here",
+  cancelled: "Stopped",
+  failed: "The last turn failed",
+  "thread-unavailable": "Thread unavailable",
+  "content-unavailable": "One cannot be read",
+  "admission-refused": "The start was refused",
+};
 
 const QUEUE_UNAVAILABLE = "The message queue is unavailable. Your draft stays here.";
 
@@ -127,7 +136,6 @@ export function ThreadMessageQueue({
     if (waiting === 0 || inCard) setOpened(false);
   }, [waiting, inCard]);
   const keyboard = useKeyboardHome(".thread-message-queue__open");
-  const senderTitle = useMessageSenderTitle();
   const focusEdit = useRef(false);
   const editLast = useRef<() => boolean>(() => false);
   editLast.current = () => {
@@ -189,7 +197,7 @@ export function ThreadMessageQueue({
   const folded = foldable && !unfolded;
   const reason =
     holdReason === "content-unavailable" && !missingContent
-      ? "A message was unreadable. Check the others, then choose Resume queue."
+      ? "A message was unreadable. Check the others, then choose Resume."
       : holdReason === undefined
         ? undefined
         : stoppedHold
@@ -216,9 +224,8 @@ export function ThreadMessageQueue({
     );
   const unconfirmed = (queue.uncertain || !queue.available) && !quiet;
   const pauses = !held && movable.length > 1;
-  const next = snapshot?.items[0];
-  const nextSender =
-    next === undefined ? undefined : messageSenderOf(next.sender, next.payload?.prompt);
+  const said = message ?? why;
+  const warning = (held && !stoppedHold) || unconfirmed;
   // While a card waits above the composer, the queue's line is the card's
   // last row; alone, the queue is a pill above the composer's box. Each waiting
   // message has its controls: in the pill's popover its own row,
@@ -534,7 +541,7 @@ export function ThreadMessageQueue({
                     disabled={disabled}
                     onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
                   >
-                    {stoppedHold ? "Resume" : held ? "Resume queue" : "Pause queue"}
+                    {held ? "Resume" : "Pause queue"}
                   </OctantButton>
                 ) : null}
                 {foldable ? (
@@ -577,69 +584,102 @@ export function ThreadMessageQueue({
             {list}
           </>
         ) : count === undefined && message === undefined ? null : (
-          <QueuePill
-            action={
-              unconfirmed ? (
-                <OctantButton
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={queue.busy}
-                  onClick={() => void queue.retry()}
-                >
-                  Check queue
-                </OctantButton>
-              ) : held ? (
-                dispatching || missingContent ? (
+          <>
+            {/* The pill's words are its button's name, so what changes is said here. */}
+            <span className="sr-only" role="status">
+              {count} {said}
+            </span>
+            <WorkPill
+              action={
+                unconfirmed ? (
                   <OctantButton
                     type="button"
-                    variant="outline"
                     size="sm"
-                    disabled={disabled}
-                    onClick={() => void queue.refresh()}
+                    variant="secondary"
+                    disabled={queue.busy}
+                    onClick={() => void queue.retry()}
                   >
                     Check queue
                   </OctantButton>
+                ) : held ? (
+                  dispatching || missingContent ? (
+                    <OctantButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={disabled}
+                      onClick={() => void queue.refresh()}
+                    >
+                      Check queue
+                    </OctantButton>
+                  ) : (
+                    <OctantButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={disabled}
+                      onClick={() => void queue.change({ kind: "resume" })}
+                    >
+                      Resume
+                    </OctantButton>
+                  )
+                ) : null
+              }
+              className="thread-message-queue__pill"
+              detail={
+                message ??
+                (stoppedHold
+                  ? holdWords.cancelled
+                  : reason === undefined || holdReason === undefined
+                    ? reason
+                    : holdWords[holdReason])
+              }
+              glyph={
+                warning ? (
+                  <TriangleAlert aria-hidden="true" size={16} />
                 ) : (
-                  <OctantButton
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={disabled}
-                    onClick={() => void queue.change({ kind: "resume" })}
-                  >
-                    {stoppedHold ? "Resume" : "Resume queue"}
-                  </OctantButton>
+                  <Clock aria-hidden="true" size={16} />
                 )
-              ) : null
-            }
-            count={count}
-            next={
-              nextSender === undefined
-                ? next?.payload?.prompt
-                : messageSenderFrom(nextSender, senderTitle(nextSender))
-            }
-            onOpenChange={setOpened}
-            open={opened}
-            said={message ?? why}
-            waiting={waiting > 0}
-            warning={(held && !stoppedHold) || unconfirmed}
-          >
-            {waiting === 0 ? null : list}
-            {pauses ? (
-              <div className="thread-message-queue__pause">
-                <OctantButton
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={disabled}
-                  onClick={() => void queue.change({ kind: "pause" })}
-                >
-                  Pause queue
-                </OctantButton>
+              }
+              onOpenChange={setOpened}
+              open={opened}
+              openLabel={
+                waiting === 0
+                  ? "Show the whole message"
+                  : opened
+                    ? "Hide queued messages"
+                    : "Show queued messages"
+              }
+              popoverClassName="thread-message-queue__popup"
+              popoverTitle="Message queue"
+              title={
+                held && !stoppedHold
+                  ? (count ?? "Message queue")
+                  : waiting === 0
+                    ? "Message queue"
+                    : `${String(waiting)} queued`
+              }
+              tone={warning ? "warning" : "info"}
+            >
+              <div className="thread-message-queue thread-message-queue--popup">
+                {said === null ? null : <p className="thread-message-queue__said">{said}</p>}
+                {waiting === 0 ? null : list}
+                {pauses ? (
+                  <div className="thread-message-queue__pause">
+                    <OctantButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={disabled}
+                      onClick={() => void queue.change({ kind: "pause" })}
+                    >
+                      Pause queue
+                    </OctantButton>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </QueuePill>
+            </WorkPill>
+          </>
         )}
       </section>
     </InCardFoot>
@@ -653,74 +693,5 @@ function hasFacts(item: QueueItem, attachments: number): boolean {
     item.status !== "queued" ||
     item.steering === true ||
     item.waitsForNextTurn === true
-  );
-}
-
-/**
- * The waiting messages as one line above the box, in the pill everything there
- * wears: how many wait and how the first begins, or why they are held with the
- * one control that goes on. Its chevron opens every message in full with all it
- * offers, over the page, so the box never moves for a queue of any length.
- */
-function QueuePill(props: {
-  readonly count: string | undefined;
-  /** Whether any message stands in the popover. */
-  readonly waiting: boolean;
-  /** Why they wait, or what the last change came to; it stands before `next`. */
-  readonly said: ReactNode;
-  readonly next: string | undefined;
-  readonly warning: boolean;
-  readonly action: ReactNode;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly children: ReactNode;
-}) {
-  const { said } = props;
-  const hasSaid = said !== null && said !== undefined;
-  const Icon = props.warning ? TriangleAlert : Clock;
-  // Towards where the messages open, and back while they stand there.
-  const Chevron = props.open ? ChevronDown : ChevronUp;
-  return (
-    <div
-      className="thread-pill composer-notice thread-message-queue__pill"
-      data-tone={props.warning ? "warning" : "info"}
-    >
-      <Icon aria-hidden="true" size={16} />
-      <div className="thread-pill__words">
-        <span role="status">
-          {props.count === undefined ? null : (
-            <strong className="thread-pill__title">{props.count}</strong>
-          )}{" "}
-          {said}
-        </span>
-        {hasSaid || props.next === undefined ? null : ` ${props.next}`}
-      </div>
-      {props.action}
-      <OctantPopover
-        align="end"
-        className="thread-message-queue__popup"
-        initialFocus="popup"
-        onOpenChange={props.onOpenChange}
-        open={props.open}
-        side="top"
-        sideOffset={PILL_POPOVER_OFFSET}
-        title="Message queue"
-        trigger={<Chevron aria-hidden="true" size={16} />}
-        triggerClassName="composer-notice__more thread-message-queue__open"
-        triggerLabel={
-          !props.waiting
-            ? "Show the whole message"
-            : props.open
-              ? "Hide queued messages"
-              : "Show queued messages"
-        }
-        triggerVariant="ghost"
-      >
-        <div className="thread-message-queue thread-message-queue--popup">
-          {hasSaid ? <p className="thread-message-queue__said">{said}</p> : null}
-          {props.children}
-        </div>
-      </OctantPopover>
-    </div>
   );
 }

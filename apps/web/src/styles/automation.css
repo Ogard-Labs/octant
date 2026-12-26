@@ -29,7 +29,8 @@
 }
 
 .automation-center__body[data-detail-open="true"] {
-  grid-template-columns: minmax(18rem, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(16rem, 0.9fr) minmax(0, 1fr);
+  gap: var(--oct-space-6);
 }
 
 .automation-center__body[data-narrow="true"] {
@@ -164,7 +165,7 @@
 .automation-center__group-heading {
   padding: var(--oct-space-2) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border-faint);
-  background: color-mix(in oklab, var(--octant-text-strong) 1.5%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 1.5%, transparent);
 }
 
 .automation-center__group:last-child .surface-table__row:last-child {
@@ -192,7 +193,7 @@
   width: 0.625rem;
   height: 1rem;
   border-radius: 2px;
-  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
 }
 
 .automation-row__run[data-tone="positive"] {
@@ -350,7 +351,7 @@
 }
 
 .routine-composer .octant-dialog__actions {
-  margin-top: var(--oct-space-1);
+  margin-top: calc(-1 * var(--oct-space-2));
 }
 
 /* The presets hug their labels and wrap in a row. Laid in even columns, a
@@ -419,37 +420,45 @@
   color: var(--oct-muted);
 }
 
+/* The open automation stands beside the list in the page's own column, behind
+   one plain line, as a side panel stands beside a thread. */
 .automation-detail {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  overflow: auto;
+  gap: var(--oct-space-4);
+  min-width: 0;
+}
+
+.automation-center__body[data-detail-open="true"]:not([data-narrow="true"])
+  > .automation-center__detail-pane {
+  padding-inline-start: var(--oct-space-6);
+  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 .automation-detail__header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--oct-space-2);
 }
 
 .automation-detail__title {
+  min-width: 0;
   margin: 0;
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
+  overflow-wrap: anywhere;
 }
 
 .automation-detail__state {
   display: flex;
-  gap: 0.75rem;
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-base);
+  flex-wrap: wrap;
+  gap: 0 var(--oct-space-3);
+  margin: calc(-1 * var(--oct-space-3)) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .automation-detail__blocked {
@@ -464,44 +473,85 @@
 .automation-detail__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: var(--oct-space-2);
 }
 
+/* What it is set to, as names and values in two columns that every part of
+   the detail shares. */
 .automation-detail__facts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
+  display: grid;
+  gap: var(--oct-space-2);
   margin: 0;
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-snug);
+}
+
+.automation-detail__facts > div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: var(--oct-space-3);
 }
 
 .automation-detail__facts dt {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 .automation-detail__facts dd {
-  margin: 0.1rem 0 0;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .automation-detail__confirmed {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 .automation-detail__advanced summary,
 .automation-detail__history summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
   cursor: default;
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
 }
 
-.automation-history {
+.automation-detail__advanced > .automation-detail__facts {
+  margin-block-start: var(--oct-space-2);
+}
+
+.automation-events {
+  display: grid;
+  gap: var(--oct-space-4);
+  min-width: 0;
+}
+
+.automation-events > * {
+  margin-block: 0;
+}
+
+.automation-events .automation-detail__facts {
+  padding-block-start: var(--oct-space-3);
+}
+
+.automation-events__source {
   display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin: 0.5rem 0 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--oct-space-3);
+}
+
+.automation-delivery {
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
+}
+
+.automation-delivery__open {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.automation-history {
+  margin: var(--oct-space-2) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -510,10 +560,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.75rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-sm);
+  gap: var(--oct-space-1) var(--oct-space-3);
+  padding-block: var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border-faint);
   font-size: var(--oct-text-xs);
 }
 
@@ -545,20 +594,16 @@
 .automation-editor {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  padding: 0.75rem;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  overflow: auto;
-  font-size: var(--oct-text-base);
+  gap: var(--oct-space-4);
+  max-width: 40rem;
+  font-size: var(--oct-text-detail);
 }
 
 .automation-editor__title {
   margin: 0;
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
 }
 
 .automation-editor__problems {
@@ -589,7 +634,7 @@
 .automation-editor__field .input,
 .automation-editor__field .select,
 .automation-editor__field .textarea {
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-detail);
 }
 
 .automation-editor__mode,
@@ -789,38 +834,6 @@
 .automation-file-source code {
   overflow-wrap: anywhere;
   white-space: normal;
-}
-
-.automation-event-refresh {
-  align-self: flex-start;
-}
-
-.automation-webhook-history {
-  margin-top: var(--oct-space-2);
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
-  font-size: var(--oct-type-row-label);
-}
-
-.automation-webhook-history > header,
-.automation-webhook-history li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1) var(--oct-space-3);
-  align-items: center;
-}
-
-.automation-webhook-history > header {
-  margin-bottom: var(--oct-space-2);
-}
-
-.automation-webhook-history li {
-  min-height: 2rem;
-}
-
-.automation-webhook-history time {
-  color: var(--oct-meta);
-  font-variant-numeric: tabular-nums;
 }
 
 .automation-webhook-delivery {

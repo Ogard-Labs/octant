@@ -7,6 +7,7 @@ import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { SnoozeRequest } from "../projects/ThreadSnooze";
 import { threadSnoozeChoices } from "@octant/domain";
+import { interfaceLocale } from "../theme/interfaceLocale";
 import { timestampFormatHour12 } from "../theme/timestampFormat";
 import { nextReplyDetailLevel } from "@octant/domain/reply-detail-policy";
 import {
@@ -27,6 +28,8 @@ export interface OctantCommandSources {
   readonly onNewCoordinator?: () => void;
   readonly onNewThread: () => void;
   readonly onOpenSearch: () => void;
+  /** Opens the full search on these words, which reads every message too. */
+  readonly onSearchMessages?: (query: string) => void;
   readonly onOpenSettings: () => void;
   readonly onTroubleshoot?: () => void;
   /**
@@ -262,7 +265,11 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     title: "Search threads",
     group: "Threads",
     keywords: ["find", "filter"],
-    action: { kind: "run", run: sources.onOpenSearch },
+    action: {
+      kind: "run",
+      run: sources.onOpenSearch,
+      ...(sources.onSearchMessages === undefined ? {} : { search: sources.onSearchMessages }),
+    },
   });
   if (sources.onJumpToNextWaiting !== undefined) {
     commands.push({
@@ -647,7 +654,11 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
   if (snoozed) {
     if (onWakeThread !== undefined) offer("wake", "Wake", () => onWakeThread(threadId));
   } else if (onSnoozeThread !== undefined) {
-    for (const preset of threadSnoozeChoices(new Date(), timestampFormatHour12())) {
+    for (const preset of threadSnoozeChoices(
+      new Date(),
+      timestampFormatHour12(),
+      interfaceLocale,
+    )) {
       offer(
         `snooze:${preset.id}`,
         `Snooze · ${preset.label}`,

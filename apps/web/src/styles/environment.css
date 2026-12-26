@@ -511,7 +511,7 @@ button.environment-link:active {
 /* Context: a thin bar between the name and the share, then the tokens and
    what fills the window under the row. */
 .environment-context {
-  --context-window-track: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  --context-window-track: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
 }
 
 .environment-context__bar,

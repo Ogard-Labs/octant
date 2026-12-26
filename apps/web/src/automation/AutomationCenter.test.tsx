@@ -572,7 +572,7 @@ describe("AutomationCenter detail disclosure", () => {
     const detail = await openDetail();
     const history = await within(detail).findByRole("region", { name: "Delivery history" });
     await within(history).findByRole("list", { name: "Recent deliveries" });
-    await userEvent.click(within(history).getByRole("button", { name: "Refresh event status" }));
+    await userEvent.click(within(detail).getByRole("button", { name: "Refresh event status" }));
     await waitFor(() => expect(webhookDeliveries).toHaveBeenCalledTimes(2));
     const deliveries = await screen.findByRole("list", { name: "Recent deliveries" });
     expect(within(deliveries).getByText(/Refused: bad signature/)).toBeVisible();

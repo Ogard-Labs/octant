@@ -23,6 +23,7 @@ import {
   type CanvasPlanTaskPreview,
 } from "@octant/domain";
 import { TimelineList, type TimelineEntry } from "./StructuredBlocks";
+import { interfaceLocale } from "../../theme/interfaceLocale";
 
 const STATUS_ORDER: ReadonlyArray<CanvasPlanTaskStatus> = ["todo", "doing", "blocked", "done"];
 
@@ -721,12 +722,12 @@ function formatCalendarDay(day: string): string {
   const date = new Date(`${day}T00:00:00.000Z`);
   return Number.isNaN(date.getTime())
     ? day
-    : date.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+    : date.toLocaleDateString(interfaceLocale, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 function formatDay(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? iso
-    : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    : date.toLocaleDateString(interfaceLocale, { month: "short", day: "numeric" });
 }

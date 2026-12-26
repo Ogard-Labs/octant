@@ -5,6 +5,14 @@
   margin: var(--oct-space-6);
 }
 
+/* One line of a notice, not a page's title. */
+.canvas-view__denied-title {
+  margin: 0;
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-leading-body);
+}
+
 .canvas-view__loading {
   color: var(--oct-muted);
   padding: var(--oct-space-4) var(--oct-space-5);
@@ -18,7 +26,7 @@
   > .canvas-share,
   > .canvas-compare
 ) {
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
 }
 
 .canvas-revise-form {
@@ -35,7 +43,7 @@
 .octant-dialog__popup.chat-workspace__canvas-dialog {
   --octant-dialog-width: var(--oct-dialog-lg);
   --octant-dialog-height: 820px;
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
 }
 
 .chat-workspace__canvas-dialog .chat-workspace__canvas {
@@ -122,7 +130,7 @@
   flex-direction: column;
   gap: var(--oct-space-3);
   overflow: hidden;
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
 }
 
 .canvas-start-dialog > * {
@@ -392,7 +400,7 @@
 }
 
 .octant-dialog__popup:has(> .canvas-export) {
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
 }
 
 /* The approval is the family's head, question and answers standing on the

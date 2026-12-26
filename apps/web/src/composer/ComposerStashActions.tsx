@@ -105,6 +105,7 @@ function BoundComposerStashActions(
       ? undefined
       : {
           about: "draft" as const,
+          destructive: true,
           label: "Discard draft",
           icon: <Trash2 size={16} />,
           disabled: stash.busy,

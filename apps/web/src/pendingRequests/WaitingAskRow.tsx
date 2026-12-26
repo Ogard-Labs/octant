@@ -26,6 +26,8 @@ export interface WaitingAskRowProps {
   readonly onOpenThread: (ask: WaitingAsk) => void;
   /** Drawn as one row of Home, as a waiting request's row is there. */
   readonly presentation?: "slot";
+  /** The row stands beside this thread, so its title is not repeated. */
+  readonly inThread?: boolean;
   /** What a slot draws as the thread's mark: its Project's, on Home. */
   readonly slotMark?: ReactNode;
   /** The host no longer lists this ask; a slot keeps the row and offers no answer. */
@@ -52,9 +54,9 @@ const ANSWER_LABELS: Readonly<
   >
 > = {
   "tool-approval": {
-    approve: "Approve",
+    approve: "Allow once",
     decline: "Deny",
-    approved: "Approved here",
+    approved: "Allowed here",
     declined: "Denied here",
   },
   "memory-proposal": {
@@ -169,16 +171,20 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
       role="group"
     >
       <div className="pending-request__head">
-        <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
-        <OctantButton
-          className="oct-row-label pending-request__title window-no-drag"
-          onClick={() => props.onOpenThread(ask)}
-          title={threadLabel}
-          type="button"
-          variant="bare"
-        >
-          {threadLabel}
-        </OctantButton>
+        {props.inThread === true ? null : (
+          <>
+            <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+            <OctantButton
+              className="oct-row-label pending-request__title window-no-drag"
+              onClick={() => props.onOpenThread(ask)}
+              title={threadLabel}
+              type="button"
+              variant="bare"
+            >
+              {threadLabel}
+            </OctantButton>
+          </>
+        )}
         <span className="oct-meta pending-request__wait">
           <CirclePause aria-hidden="true" size={12} />
           {`Waiting ${elapsedLabel(ask.requestedAt, props.now)}`}

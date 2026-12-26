@@ -25,11 +25,11 @@ export interface SideChatPanelProps {
     sidecarThreadId: ChatThreadId,
     sidecar: SideChatSidecar,
     /**
-     * What this Side Chat can read. The caller draws it only while the
-     * conversation has no message: once there is one, the answers show what it
-     * could read, and the notice would be a permanent line said twice.
+     * What this Side Chat can read, in one sentence. The caller draws it only
+     * while the conversation has no message: once there is one, the answers
+     * show what it could read.
      */
-    notice: ReactNode,
+    reach: string,
   ) => ReactNode;
   /** Called with the host's sidecar so the shell can persist the tab identity. */
   readonly onSidecarOpened?: (sidecar: SideChatSidecar) => void;
@@ -125,18 +125,14 @@ export function SideChatPanel(props: SideChatPanelProps) {
  * the source. A Chat thread has no files or checkout, so claiming them there
  * would promise answers the Side Chat cannot give.
  */
-function sideChatNotice(sourceMode: SideChatSidecar["sourceMode"]): string {
-  const limits = "It can read them but can\u2019t change, steer, or approve anything.";
-  if (sourceMode === "code") {
-    return `Ask about this thread: its conversation, changes, files, and agent results. ${limits}`;
-  }
-  if (sourceMode === "work") {
-    return `Ask about this thread: its conversation, folder, files, and agent results. ${limits}`;
-  }
-  if (sourceMode === "chat") {
-    return `Ask about this thread: its conversation and agent results. ${limits}`;
-  }
-  return `Ask about this thread. ${limits}`;
+function sideChatReach(sourceMode: SideChatSidecar["sourceMode"]): string {
+  const limits = "but can\u2019t change, steer, or approve anything.";
+  if (sourceMode === "code")
+    return `It can read the conversation, changes, files, and agent results, ${limits}`;
+  if (sourceMode === "work")
+    return `It can read the conversation, folder, files, and agent results, ${limits}`;
+  if (sourceMode === "chat") return `It can read the conversation and agent results, ${limits}`;
+  return `It can read the thread, ${limits}`;
 }
 
 function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () => void): ReactNode {
@@ -175,7 +171,7 @@ function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () =
   return props.renderSidecar(
     state.sidecar.sidecarThreadId,
     state.sidecar,
-    <p className="side-chat__notice">{sideChatNotice(state.sidecar.sourceMode)}</p>,
+    sideChatReach(state.sidecar.sourceMode),
   );
 }
 

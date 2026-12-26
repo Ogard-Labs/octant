@@ -194,7 +194,9 @@ describe("WorkspaceView welcome", () => {
     await act(() => vi.dynamicImportSettled());
     // The button appears only after the lazily loaded coordinator panel and its read
     // settle; under CI load that took longer than the default one second.
-    // No proposal waits, so the coordinator row is shut until it is pressed.
+    // No proposal waits, so the coordinator row, which stands in the page's
+    // settings, is shut until it is pressed.
+    await userEvent.click(await screen.findByRole("tab", { name: "Settings" }));
     await userEvent.click(
       await screen.findByRole(
         "button",

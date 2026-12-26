@@ -61,6 +61,9 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     fontWeight: typography.fontWeight,
     lineHeight: typography.lineHeight,
     minimumContrastRatio: colors.minimumContrastRatio,
+    // Read once, when the engine opens: a terminal that was open before
+    // Transparency came on keeps the page's own colour until it opens again.
+    allowTransparency: wellIsClear(element),
     scrollback: options.scrollback ?? DEFAULT_TERMINAL_SCROLLBACK_LINES,
     theme: terminalTheme(element, colors),
     // Replaces the engine's own handler, which asked with `confirm()` and then
@@ -602,9 +605,12 @@ function attachGpuRenderer(
  */
 function terminalTheme(element: HTMLElement, colors: TerminalColorProjection): ITheme {
   const ground = wellGround(element) ?? colors.palette.background;
+  const groundHex = asHex(ground);
   return {
     ...colors.palette,
-    background: ground,
+    // Clear, the ground keeps the page colour's red, green and blue: the engine
+    // measures its minimum contrast against them.
+    background: wellIsClear(element) && groundHex !== undefined ? `${groundHex}00` : ground,
     cursorAccent: ground,
     // The engine draws its own scrollbar, out of reach of the one scrollbar
     // rule in styles.css. Its stock thumb is the text colour at a fifth; a
@@ -869,9 +875,23 @@ function asHex(color: string): string | undefined {
  * among the tools; elsewhere it is the theme's page colour, as the palette's.
  */
 function wellGround(element: HTMLElement): string | undefined {
+  const well = wellColour(element);
+  return well === undefined || well === "transparent" ? undefined : asHex(well);
+}
+
+/**
+ * Under Transparency the pane's own ground lets the desktop through, and an
+ * opaque terminal stood on it as a slab of another grey. The well is clear
+ * there and the pane shows behind the text.
+ */
+function wellIsClear(element: HTMLElement): boolean {
+  return wellColour(element) === "transparent";
+}
+
+function wellColour(element: HTMLElement): string | undefined {
   if (typeof getComputedStyle !== "function") return undefined;
   const well = getComputedStyle(element).getPropertyValue("--octant-terminal-well").trim();
-  return well === "" ? undefined : asHex(well);
+  return well === "" ? undefined : well;
 }
 
 function mixHex(base: string, tint: string, amount: number): string | undefined {

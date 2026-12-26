@@ -54,7 +54,7 @@ interface AgentsRead {
     readonly lifecycleStatus: string;
     readonly resultDeliveryOutcome?: string;
   }>;
-  readonly onOpen?: (id: string) => void;
+  readonly onOpen?: (id?: string) => void;
 }
 
 function withAgents(agents: AgentsRead | undefined, children: ReactNode) {

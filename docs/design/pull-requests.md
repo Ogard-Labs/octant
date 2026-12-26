@@ -1401,7 +1401,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   `not-open`, `not-mergeable`, or `stale` (head moved), and passes
   `--match-head-commit` so GitHub also refuses a head that moves in between.
 - **Project login.** A local window can save one GitHub host and login for a
-  Code Project under **More settings → GitHub login**. Opening the picker
+  Code Project under **Settings → GitHub login** on the Project's page. Opening the picker
   checks the live binding and delivery repository. Only HTTPS, keyring-backed
   logins on that exact host that can read the repository qualify. Prefer the
   active login if it qualifies. Preselection leaves the Project unchanged

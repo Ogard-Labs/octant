@@ -103,7 +103,10 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
 }
 
 .shell.shell--material-translucent {
-  --octant-terminal-well: var(--octant-workspace);
+  /* The pane is the terminal's ground too (xtermRuntime.ts). */
+  --octant-terminal-well: transparent;
+  /* It is the ground of the side panel's bar and of a tool's own bar as well. */
+  --workspace-tool-chrome: transparent;
   --octant-instrument-well: var(--octant-workspace);
   --octant-window-surface: var(
     --octant-sidebar-ground-subtle,
@@ -122,7 +125,7 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
      (surface.css). Half of the denser ground would draw every picture fainter;
      a page's veil is the page's ground itself (below). */
   --octant-veil-surface: var(--octant-workspace-translucent);
-  --octant-card: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
+  --octant-card: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
 }
@@ -214,6 +217,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   :is(.shell, .shell[data-octant-sidebar-vibrancy]) {
   --octant-window-surface: var(--octant-ground-opaque);
   --octant-terminal-well: inherit;
+  --workspace-tool-chrome: inherit;
   --octant-instrument-well: inherit;
   --octant-panel-opaque: var(--octant-workspace-base);
   --octant-stage-ground: var(--octant-panel-opaque);
@@ -240,6 +244,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   ) {
     --octant-window-surface: var(--octant-ground-opaque);
     --octant-terminal-well: inherit;
+    --workspace-tool-chrome: inherit;
     --octant-instrument-well: inherit;
     --octant-panel-opaque: var(--octant-workspace-base);
     --octant-stage-ground: var(--octant-panel-opaque);
@@ -438,6 +443,24 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   }
 }
 
+/* With the sidebar and the rail away, the way back to them says that a thread
+   waits: the rail's own dot at the same corner. */
+.window-controls .window-chrome__button[data-needs-you="true"] {
+  position: relative;
+}
+
+.window-controls .window-chrome__button[data-needs-you="true"]::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-held-mark);
+  box-shadow: 0 0 0 2px var(--octant-workspace);
+}
+
 .window-controls__zen > .window-chrome__button {
   color: var(--octant-warning-text);
 }
@@ -627,20 +650,47 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg-strong);
 }
 
-/* Unread / waiting indicator on a rail destination: a crisp 6px accent dot
-   tucked cleanly inside the face's top-right corner with no ground ring, so
-   hovered, selected, and translucent faces never show a mismatched halo.
-   Exact counts stay in the hover tooltip and accessible name. */
+/* How many threads wait, on the glyph's upper corner: a 16px pill in the
+   accent with a ring of the rail's own ground, so it stands clear of the glyph
+   on a resting, hovered and selected face alike. */
 .sidebar-rail__badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  place-items: center;
+  padding-inline: 4px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--octant-sidebar, transparent);
+  color: var(--primary-foreground);
+  font-size: var(--oct-text-2xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-strong);
+  line-height: 1;
+}
+
+/* What a Project's threads come to, on its mark's corner: amber where one
+   asks, green where one is done and unread, the accent while one works. */
+.sidebar-rail__state {
   position: absolute;
   top: 4px;
   right: 4px;
-  width: 6px;
-  height: 6px;
-  padding: 0;
-  overflow: hidden;
+  width: 8px;
+  height: 8px;
   border-radius: var(--oct-radius-pill);
   background: var(--octant-accent);
+  box-shadow: 0 0 0 2px var(--octant-sidebar, transparent);
+}
+
+.sidebar-rail__state[data-state="asks"] {
+  background: var(--oct-held-mark);
+}
+
+.sidebar-rail__state[data-state="done"] {
+  background: var(--octant-success-text);
 }
 
 /* A round face for the round picture it holds: the hover and held fills draw
@@ -658,9 +708,16 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   top: 4px;
 }
 
-/* The account menu's Plan usage rows, in the same two steps as the rings. */
+/* What is left where a plan runs out first, at the end of the account menu's
+   Usage row, in the same two steps as the ring. */
 .rail-account__left {
+  display: flex;
+  min-width: 0;
+  margin-inline-start: auto;
+  gap: var(--oct-space-1);
   color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1043,6 +1100,18 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   font-weight: var(--oct-weight-regular);
 }
 
+/* Open, the field takes the word's room and the actions keep theirs. */
+.sidebar__primary-actions > .sidebar__head-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+}
+
+.sidebar__primary-actions > .sidebar__head-row ~ .sidebar__search-toggle {
+  flex: none;
+  margin-inline-end: 0;
+}
+
 .sidebar__head-mode .sidebar__search-toggle span {
   min-width: 0;
   overflow: hidden;
@@ -1131,7 +1200,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline-end: var(--oct-space-2);
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in srgb, var(--oct-fg) 4%, transparent);
+  background: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
   color: var(--octant-text-primary);
   text-overflow: ellipsis;
 }
@@ -1286,6 +1355,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg);
 }
 
+/* The same whole-pixel lines size the text, uniform layouts, the wrapping chip
+   track and where the row's actions stand. The virtual list measures their
+   sum plus the insets. */
+:is(.sidebar-navigation__thread-row, .sidebar-navigation__thread) {
+  --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px);
+  --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-meta)), 1px);
+  --thread-row-inset: var(--oct-space-2);
+}
+
 .sidebar-navigation__thread {
   /* Flex, not a two-column grid: a row can carry a title, a state, an unread
      dot, and a follow-up marker at once, and the grid wrapped the extras onto
@@ -1305,13 +1383,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
      "Inbox" and "Board" start. Measured before this, the sidebar had seven
      left edges: titles at 42px, destinations at 45px, feed rows at 14px. */
   gap: var(--oct-space-2);
-  /* The same whole-pixel lines size the text, uniform layouts and the
-     wrapping chip track. The virtual list measures their sum plus the insets. */
-  --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px);
-  --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-meta)), 1px);
   height: auto;
-  min-height: calc(var(--thread-line-title) + 2 * var(--oct-space-1));
-  padding-block: var(--oct-space-1);
+  min-height: calc(var(--thread-line-title) + 2 * var(--thread-row-inset));
+  padding-block: var(--thread-row-inset);
   padding-inline: var(--oct-nav-inset);
   color: var(--oct-muted);
   background: transparent;
@@ -1323,108 +1397,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   text-align: left;
 }
 
-/* A row's trailing end is built once and never changes on hover, focus or an
-   open menu: [title] [age or state, at least 50px], and beneath it the provider mark.
-   The slot fits the two actions or a large age, so the age or the state's mark
-   and age right-align inside it, the actions fade in over it, and neither the
-   title's truncation nor the mark moves. A row with neither keeps the same
-   room on the title line empty. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state) {
-  inline-size: max(50px, 3.5ch);
-  justify-content: flex-end;
-}
-
-/* Long wake times and "Indefinitely" can outgrow the action slot. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-when[data-wake]) {
-  inline-size: auto;
-  min-inline-size: 50px;
-}
-
+/* The time and the state end the title's line at their own width, and the
+   title runs up to them. Pointing at the row fades that end out under its
+   actions (below); nothing in the row moves. */
 .sidebar-navigation__thread-when[data-wake] .sidebar-navigation__thread-age {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-1);
   white-space: nowrap;
-  inline-size: auto;
-  min-inline-size: 28px;
-}
-
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-copy[data-custom-layout="true"]
-  :is(
-    .sidebar-navigation__thread-line:not([data-line="top"])
-      :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-    .sidebar-navigation__thread-main
-      > :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state):not(:last-child)
-  ) {
-  inline-size: auto;
-  min-inline-size: 0;
-  justify-content: flex-start;
-}
-
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-main:not(
-    :has(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state)
-  )::after {
-  flex: none;
-  inline-size: 50px;
-  content: "";
-}
-
-/* A two-line row's trailing column is one 50px slot on the row's right edge:
-   the age or state ends the title line, the provider mark ends the quiet line,
-   and the actions fade in over both. Measured before, the age ended 28px short of the
-   edge every other row's trailing mark ends on, and the mark stood 58px short
-   of it under the age. */
-@media not ((pointer: coarse) or (max-width: 560px)) {
-  /* When both facts move below, keep the title clear of the two hover
-     buttons. */
-  .sidebar-navigation__thread-row[data-has-actions="true"]
-    .sidebar-navigation__thread-copy[data-status-below]
-    > .sidebar-navigation__thread-main:only-child::after {
-    flex: none;
-    margin-inline-start: calc(-1 * var(--oct-space-2));
-    inline-size: 50px;
-    content: "";
-  }
-
-  /* Not in the list's default row: its actions stand over the first line, so on
-     the title's own line the slot cut the title 38px short and the mark left for
-     nothing. In every other layout they stand over the row's middle. */
-  .sidebar-navigation__thread-row[data-has-actions="true"]
-    .sidebar-navigation__thread-context:not(.project-nav[data-activity-feed] *)
-    > .sidebar-navigation__thread-provider:last-child {
-    inline-size: 50px;
-    justify-content: flex-end;
-    margin-inline-start: 0;
-  }
-
-  .sidebar-navigation__thread-row[data-has-actions="true"]
-    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-provider:last-child) {
-    --thread-provider-slot: 50px;
-  }
-
-  .sidebar-navigation__thread-row[data-has-actions="true"]:is(
-      :has(.sidebar-navigation__thread-context),
-      :has(.sidebar-navigation__thread-copy[data-custom-layout="true"])
-    )
-    .sidebar-navigation__thread-actions {
-    right: var(--oct-nav-inset);
-  }
-
-  .sidebar-navigation__thread-row[data-has-actions="true"]:is(
-      :hover,
-      :focus-within,
-      :has([aria-expanded="true"]),
-      :has([data-popup-open])
-    )
-    .sidebar-navigation__thread-context:not(.project-nav[data-activity-feed] *)
-    > .sidebar-navigation__thread-provider:last-child {
-    opacity: 0;
-  }
 }
 
 /* Secondary ink alone falls below 4.5:1 on the selected wash in Ember. */
@@ -1481,11 +1462,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg);
 }
 
-html[data-octant-density="compact"] .sidebar-navigation__thread {
+html[data-octant-density="compact"]
+  :is(.sidebar-navigation__thread-row, .sidebar-navigation__thread) {
   --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-tight)), 1px);
   --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-snug)), 1px);
-  min-height: calc(var(--thread-line-title) + 4px);
-  padding-block: 2px;
+  --thread-row-inset: var(--oct-space-1);
 }
 
 /* The Project's mark on a row is a 12px tile; the glyphs on the line are 16px.
@@ -1921,6 +1902,16 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   font-weight: var(--oct-weight-regular);
 }
 
+/* A running turn: a dot before its time. A border, so forced colours keep it. */
+.sidebar-navigation__thread-live {
+  width: 0;
+  height: 0;
+  flex: none;
+  margin-inline-end: 2px;
+  border: 4px solid var(--octant-accent);
+  border-radius: var(--oct-radius-pill);
+}
+
 .sidebar-navigation__thread-state-word[data-activity="working"],
 .sidebar-navigation__thread-word[data-activity="working"] {
   color: var(--oct-in-progress);
@@ -2015,57 +2006,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   direction: ltr;
 }
 
-/* The metadata already has one line. Reserve the measured word and mark
-   before its wrapping chips, leaving the age in its original trailing slot. */
-.sidebar-navigation__thread-copy[data-status-below] {
-  position: relative;
-}
-
-/* A snooze has its own trailing time. Leave no gap for the moved word,
-   and give it a line when a fitting row has no other metadata. */
-.sidebar-navigation__thread-copy[data-status-below]
-  .sidebar-navigation__thread-state:has(+ [data-wake]) {
-  display: contents;
-}
-
-/* Without project details, pair the wake time with the state below.
-   Keep the hover actions' slot clear beside the title. */
-.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-main:only-child {
-  padding-block-end: calc(max(16px, var(--thread-line-context)) + 2px);
-}
-
-.sidebar-navigation__thread-copy[data-status-below]
-  .sidebar-navigation__thread-main:only-child
-  [data-wake] {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: 0;
-  block-size: max(16px, var(--thread-line-context));
-}
-
-.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-state-word {
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-end: 0;
-  line-height: var(--thread-line-context);
-}
-
-/* Retain the folded mark's margin so its one-line fit measurement stays
-   the same before and after it moves. */
-.sidebar-navigation__thread-copy[data-provider-below]
-  .sidebar-navigation__thread-main:only-child
-  > .sidebar-navigation__thread-provider {
-  position: absolute;
-  inset-inline-start: calc(var(--thread-state-width) + var(--oct-space-2) - var(--oct-space-1));
-  inset-block-end: 0;
-  block-size: max(16px, var(--thread-line-context));
-}
-
-.sidebar-navigation__thread-copy[data-status-below] .sidebar-navigation__thread-context {
-  padding-inline-start: calc(var(--thread-state-width) + var(--oct-space-2));
-  min-block-size: var(--thread-line-context);
-}
-
 /* Idle thread titles stay in the crisp reading ink so the list remains
    scannable; the selected thread lifts to strong ink at medium weight. */
 .sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
@@ -2077,167 +2017,90 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   font-weight: var(--oct-weight-medium);
 }
 
-/* The list's default row keeps the project, title and execution details on
-   separate baselines. The Project tree and saved row layouts keep their own
-   rhythm. */
-.project-nav[data-activity-feed] {
-  --feed-inset: var(--oct-space-2);
-  --feed-caption-h: max(16px, round(calc(var(--oct-type-meta) * var(--oct-leading-meta)), 1px));
-  --feed-gap: 6px;
-}
-
-.project-nav[data-activity-feed] .sidebar-navigation__thread {
-  --oct-type-row-label: var(--oct-text-sm);
-  --thread-line-context: var(--feed-caption-h);
-  padding-block: var(--feed-inset);
-}
-
-.project-nav[data-activity-feed]
-  .sidebar-navigation__thread-state-word[data-activity="working"]
-  + .sidebar-navigation__thread-state-time {
-  color: var(--oct-in-progress);
-}
-
-.project-nav[data-activity-feed] .sidebar-navigation__thread-main {
-  container: feed-line / inline-size;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  line-height: var(--feed-caption-h);
-}
-
-/* Keep the project mark and state in the shelf at large text sizes. The
-   tooltip and accessible name still include the time. */
-@container feed-line (width < 11em) {
-  .sidebar-navigation__thread-state-time {
-    display: none;
-  }
-
-  .sidebar-navigation__thread-state {
-    max-width: calc(100% - 28px);
-  }
-
-  .sidebar-navigation__thread-state-word {
-    min-width: 0;
-  }
-
-  .sidebar-navigation__thread-state-word > span:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-.project-nav[data-activity-feed]
-  .sidebar-navigation__thread-main
-  :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-age) {
-  line-height: var(--feed-caption-h);
-}
-
-.project-nav[data-activity-feed] .sidebar-navigation__thread-project-icon {
-  --project-mark-size: 16;
-}
-
-.project-nav[data-activity-feed]
-  .sidebar-navigation__thread-project-icon
-  + .sidebar-navigation__thread-project {
-  margin-inline-start: 0;
-}
-
+/* The Project's name is what a person looks for on this line, so it keeps about
+   eight letters, and what the thread carries leaves the line from its end. */
 .project-nav[data-activity-feed] .sidebar-navigation__thread-project {
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-}
+  grid-template-columns: minmax(8ch, max-content);
 
-/* Let the computer name shorten before the row loses an entire reference. */
-.project-nav[data-activity-feed] .sidebar-navigation__thread-detail {
-  gap: var(--feed-gap);
+  &[data-floor="none"] {
+    grid-template-columns: max-content;
+  }
 }
 
 .project-nav[data-activity-feed]
-  .sidebar-navigation__thread-detail
-  > .sidebar-navigation__thread-spacer:not(:first-child) {
-  margin-inline-start: calc(-1 * var(--feed-gap));
+  .sidebar-navigation__thread-context
+  > .sidebar-navigation__thread-count {
+  flex: none;
 }
 
-/* In a crowded feed keep the local monitor and the issue's ticket, and wrap
-   the name, or the key with its "+N", out of sight as a unit when even its
-   short form cannot fit. A server keeps its name. */
+/* The issue the thread belongs to outlasts the size of its stack, so it stands
+   before it. Where not even a short key fits, the key and its "+N" go and the
+   ticket stays, as long as the glyph has room: the words wrap to a second line
+   inside a box one line tall. */
 .project-nav[data-activity-feed]
-  :is(
-    .sidebar-navigation__thread-environment[data-kind="local"][data-display="icon-and-name"],
-    .sidebar-navigation__thread-count[data-count="issue-key"]
-  ) {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  min-width: var(--oct-icon-md);
-  max-height: var(--thread-line-context);
-  overflow: hidden;
+  .sidebar-navigation__thread-context
+  > .sidebar-navigation__thread-count {
+  &[data-count="stack"] {
+    order: 1;
+  }
 
-  > svg {
+  &[data-count="issue-key"] {
+    display: inline-flex;
+    flex: 1500 1 0;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    min-width: var(--oct-icon-md);
+    max-height: var(--thread-line-context);
+    overflow: hidden;
+  }
+
+  &[data-count="issue-key"] > svg {
     margin-block: calc((var(--thread-line-context) - var(--oct-icon-md)) / 2);
   }
 
-  > :is(.sidebar-navigation__thread-environment-label, .sidebar-navigation__thread-issue) {
+  &[data-count="issue-key"] > .sidebar-navigation__thread-issue {
     flex: 1 1 0;
   }
 
-  > .sidebar-navigation__thread-environment-label {
-    min-width: 5ch;
-  }
-
-  &[data-floor="none"] > * {
+  &[data-count="issue-key"][data-floor="none"] > * {
     flex: none;
-    min-width: auto;
   }
 }
 
-/* The issue fills out before this computer's name. Its key and count ask for
-   more than a name's floor, so beside a server an even share would fold a key
-   that both floors have room for. */
-.project-nav[data-activity-feed] .sidebar-navigation__thread-detail {
-  > .sidebar-navigation__thread-environment[data-kind="local"] {
-    flex-grow: 100;
-  }
+/* In a list this narrow the Project's mark stands for its name once the thread
+   carries linked work, so the pull request and the issue keep their place. */
+.project-nav[data-activity-feed] .sidebar-navigation__thread-copy {
+  container: thread-row / inline-size;
+}
 
-  > .sidebar-navigation__thread-count[data-count="issue-key"] {
-    flex-grow: 1500;
+@container thread-row (max-width: 190px) {
+  .project-nav[data-activity-feed]
+    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr)
+    > .sidebar-navigation__thread-project-icon
+    + .sidebar-navigation__thread-project {
+    display: none;
   }
 }
 
 /* Only a thread with something to say takes the medium weight. With every title
    in it, a list of finished work read as bold as the one that is waiting. */
-.project-nav[data-activity-feed]
-  .sidebar-navigation__thread:not([data-idle="true"])
-  .sidebar-navigation__thread-title {
+.sidebar-navigation__thread:not([data-idle="true"]) .sidebar-navigation__thread-title {
+  color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
 }
 
-.project-nav[data-activity-feed]
-  :is(.sidebar-navigation__thread-project-label, .sidebar-navigation__thread-environment-label) {
-  color: var(--oct-fg-2);
-}
-
-/* The selected row sits on both a wash and the top edge of the depth finish. */
-.project-nav[data-activity-feed] .sidebar-navigation__thread[aria-current="page"] {
-  --oct-fg-2: color-mix(in srgb, var(--octant-text-secondary) 80%, var(--oct-fg));
+/* A row in the foot is running or put away: its heading says so, and the title
+   stays at the weight of a row with nothing to say until it is the open one. */
+.sidebar-live-dock
+  .sidebar-navigation__thread:not([aria-current="page"])
+  .sidebar-navigation__thread-title {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* Keep the PR and its +N together, separated from the independent stack size. */
 .sidebar-navigation__thread-pr + .sidebar-navigation__thread-count[data-count="stack"] {
   margin-inline-start: var(--oct-space-1);
-}
-
-/* The two hover targets replace the time on the first line, keeping
-   the entire width of the thread name readable beneath them. */
-@media (pointer: fine) and (min-width: 561px) {
-  .project-nav[data-activity-feed] .sidebar-navigation__thread-actions {
-    top: calc(var(--feed-inset) + var(--feed-caption-h) / 2);
-  }
-}
-
-html[data-octant-density="compact"] .project-nav[data-activity-feed] {
-  --feed-inset: var(--oct-space-1);
-  --feed-caption-h: max(16px, round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px));
 }
 
 /* Show more and Show less are one quiet row at the end of a folded list. */
@@ -2303,14 +2166,14 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   font-size: var(--oct-text-xs);
 }
 
-/* The actions sit over the end of the row and take no room of their own:
-   given a track, they widened the row under the pointer and the selected
+/* The actions sit over the end of the title's line and take no room of their
+   own: given a track, they widened the row under the pointer and the selected
    row's fill changed width as the pointer left it. They appear on row hover
-   or focus, over the age, and stay while any of their popups is open. */
+   or focus, and stay while any of their popups is open. */
 .sidebar-navigation__thread-actions {
   position: absolute;
-  top: 50%;
-  right: 40px;
+  top: calc(var(--thread-row-inset) + var(--thread-line-title) / 2);
+  right: var(--oct-nav-inset);
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -2327,13 +2190,18 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   pointer-events: auto;
 }
 
-/* A forked row lies as every other row does, and its fork mark leads its
-   actions: one 24px button more than the slot the row keeps for them. What
-   that button stands over fades while the actions show, so nothing moves and
-   nothing is drawn through. */
+/* What the actions stand over fades out while they show: the line's end, 50px
+   for two actions and one 24px button more on a forked row. The title keeps
+   its cut and the quiet line under it stays whole. */
 @media (pointer: fine) and (width > 560px) {
-  .sidebar-navigation__thread-row[data-has-lineage="true"] .sidebar-navigation__thread-actions {
-    right: var(--oct-nav-inset);
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
+      :hover,
+      :focus-within,
+      :has([aria-expanded="true"]),
+      :has([data-popup-open])
+    )
+    .sidebar-navigation__thread-main {
+    mask-image: linear-gradient(to left, transparent 52px, black 72px);
   }
 
   .sidebar-navigation__thread-row[data-has-lineage="true"]:is(
@@ -2342,56 +2210,8 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
       :has([aria-expanded="true"]),
       :has([data-popup-open])
     )
-    .sidebar-navigation__thread-copy {
-    mask-image: linear-gradient(to left, transparent 80px, black 96px);
-  }
-}
-
-/* The age and the status give their place to the actions, so neither is ever
-   drawn over the other. On custom layouts, only the trailing item on the top
-   line shares the hover-action slot so time/status moved left or onto another
-   line stays visible. */
-@media (pointer: fine) and (width > 560px) {
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
-      :hover,
-      :focus-within,
-      :has([aria-expanded="true"]),
-      :has([data-popup-open])
-    )
-    :is(
-      .sidebar-navigation__thread-copy:not([data-custom-layout="true"])
-        :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
-      .sidebar-navigation__thread-copy[data-status-below]
-        :is(.sidebar-navigation__thread-state-time, [data-wake]),
-      /* A folded provider follows the age, the state or the wake label in the
-         same action slot. Seen with only the wake label named here: the pin
-         drawn over "7h" and the tick over the provider's mark. */
-      .sidebar-navigation__thread-copy:not([data-status-below])
-        .sidebar-navigation__thread-main
-        > :is(
-          [data-wake],
-          .sidebar-navigation__thread-pinned-status,
-          .sidebar-navigation__thread-when,
-          .sidebar-navigation__thread-state
-        ):has(+ .sidebar-navigation__thread-provider:last-child),
-      .sidebar-navigation__thread-copy:not([data-status-below])
-        .sidebar-navigation__thread-main
-        > :is(
-          [data-wake],
-          .sidebar-navigation__thread-pinned-status,
-          .sidebar-navigation__thread-when,
-          .sidebar-navigation__thread-state
-        )
-        + .sidebar-navigation__thread-provider:last-child,
-      .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
-        .sidebar-navigation__thread-main
-        > :is(
-          .sidebar-navigation__thread-when,
-          .sidebar-navigation__thread-state,
-          .sidebar-navigation__thread-pinned-status
-        ):last-child
-    ) {
-    opacity: 0;
+    .sidebar-navigation__thread-main {
+    mask-image: linear-gradient(to left, transparent 78px, black 98px);
   }
 }
 
@@ -2593,16 +2413,15 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     --octant-window-surface: var(--octant-stage-ground);
   }
 
-  /* The first pane, or a page's title, starts after the floating controls.
-     Count the chevron only for Code, where the two faces share a one-pixel
-     seam. */
+  /* The first pane, or a page's title, starts after the floating controls,
+     New coordinator among them where it is offered. */
   .shell-frame.shell--sidebar-collapsed {
     --window-actions: calc(4 * var(--oct-rail-button-h));
     --window-leading: calc(var(--oct-rail-w) + var(--oct-space-4));
   }
 
-  .shell-frame:has(> .window-controls .octant-split-button) {
-    --window-actions: calc(5 * var(--oct-rail-button-h) - 1px);
+  .shell-frame:has(> .window-controls[data-coordinator="true"]) {
+    --window-actions: calc(5 * var(--oct-rail-button-h));
   }
 
   /* Back and Forward give their room to the title when they give way. */
@@ -3829,7 +3648,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   border: 0;
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 6%, transparent);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
 }
@@ -4103,8 +3922,8 @@ form > .attachment-strip.work-composer-adapter__attachments {
     ),
     linear-gradient(
       135deg,
-      color-mix(in oklab, var(--octant-text-strong) 6%, transparent),
-      color-mix(in oklab, var(--octant-text-strong) 2%, transparent)
+      color-mix(in oklab, var(--oct-wash-ink) 6%, transparent),
+      color-mix(in oklab, var(--oct-wash-ink) 2%, transparent)
     );
 }
 

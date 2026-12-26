@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { readTestOutput } from "./testOutputReading";
+
+describe("reading a test run's output", () => {
+  it("reads Vitest's counts, passed files and the two values a failure compared", () => {
+    const output = [
+      " ✓ src/cart/round.test.ts (6 tests) 14ms",
+      " ❯ src/cart/total.test.ts (14 tests | 1 failed) 31ms",
+      "",
+      "⎯⎯⎯ Failed Tests 1 ⎯⎯⎯",
+      "",
+      " FAIL  src/cart/total.test.ts > total > rounds seven lines once",
+      "AssertionError: expected '100.03' to be '100.00' // Object.is equality",
+      "",
+      "- Expected",
+      "+ Received",
+      "",
+      "- 100.00",
+      "+ 100.03",
+      "",
+      " ❯ src/cart/total.test.ts:31:24",
+      "",
+      " Test Files  1 failed | 1 passed (2)",
+      "      Tests  1 failed | 19 passed (20)",
+      "   Duration  1.42s (transform 50ms)",
+    ].join("\n");
+    expect(readTestOutput(output)).toEqual({
+      passed: 19,
+      failed: 1,
+      skipped: 0,
+      duration: "1.42s",
+      failures: [
+        {
+          name: "rounds seven lines once",
+          file: "src/cart/total.test.ts",
+          line: 31,
+          expected: "100.00",
+          received: "100.03",
+        },
+      ],
+      passedFiles: [{ file: "src/cart/round.test.ts", tests: 6, duration: "14ms" }],
+    });
+  });
+
+  it("reads Jest's labelled values and names a failure once", () => {
+    const output = [
+      "PASS src/round.test.ts",
+      "FAIL src/total.test.ts",
+      "  ● total › rounds once",
+      "    Expected: 100",
+      "    Received: 100.03",
+      "      at Object.<anonymous> (src/total.test.ts:12:9)",
+      "Summary of all failing tests",
+      "  ● total › rounds once",
+      "Tests:       1 failed, 1 skipped, 4 passed, 6 total",
+      "Time:        1.402 s",
+    ].join("\n");
+    const read = readTestOutput(output);
+    expect(read).toMatchObject({ passed: 4, failed: 1, skipped: 1, duration: "1.402 s" });
+    expect(read?.failures).toEqual([
+      {
+        name: "rounds once",
+        file: "src/total.test.ts",
+        line: 12,
+        expected: "100",
+        received: "100.03",
+      },
+    ]);
+    expect(read?.passedFiles).toEqual([{ file: "src/round.test.ts" }]);
+  });
+
+  it("reads Bun's counts through its colours", () => {
+    const green = `${String.fromCharCode(27)}[32m`;
+    const output = `${green} 3 pass\n 0 fail\nRan 3 tests across 1 file. [12.00ms]`;
+    expect(readTestOutput(output)).toMatchObject({ passed: 3, failed: 0, duration: "12.00ms" });
+  });
+
+  it("reads pytest's last line and keeps a failure's sentence", () => {
+    const output = [
+      "FAILED tests/test_total.py::test_rounds - AssertionError: assert 3 == 4",
+      "=== 1 failed, 2 passed in 0.12s ===",
+    ].join("\n");
+    expect(readTestOutput(output)).toMatchObject({
+      passed: 2,
+      failed: 1,
+      duration: "0.12s",
+      failures: [{ name: "test_rounds", file: "tests/test_total.py" }],
+    });
+  });
+
+  it("answers nothing for output it does not know", () => {
+    expect(
+      readTestOutput("Compiling octant v0.1.0\nerror[E0308]: mismatched types"),
+    ).toBeUndefined();
+    expect(readTestOutput("")).toBeUndefined();
+  });
+});

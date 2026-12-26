@@ -119,7 +119,7 @@ import { providerFamilyForThread } from "../../providers/providerFamily";
 import { ComposerServerPlace } from "../../composer/ComposerPlace";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
-import { ComposerOnHomeContext } from "../../home/homeComposerSlot";
+import { useStartPlaceholder } from "../../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { CodeDraftComputerContext } from "../../projects/addRepositoryToComputerContext";
 import { HostSelector } from "../../shell/HostSelector";
@@ -1668,8 +1668,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             (props.creating === true ? launch.blocked !== true : launch.blocked === true),
         );
   const computers = useContext(CodeDraftComputerContext);
-  // Home has the person's work under its composer instead of prompts to try.
-  const suggestions = useContext(ComposerOnHomeContext) ? undefined : props.suggestions;
+  const { suggestions } = props;
+  const placeholder = useStartPlaceholder(draftThreadModePresentation("code").composerPlaceholder);
   const environmentControl = (
     <HostSelector
       presentation="environment"
@@ -2002,7 +2002,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   if (props.creating === true) return;
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
-                placeholder={draftThreadModePresentation("code").composerPlaceholder}
+                placeholder={placeholder}
                 ref={textareaRef}
                 value={prompt}
               />

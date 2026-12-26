@@ -20,6 +20,12 @@ import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
+import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
+import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
+import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
+import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
+import { ZEN_RENDERERS } from "./zenScenes";
+import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
 import { WORKFLOW_SHEET_RENDERERS } from "./workflowSheetScenes";
@@ -279,11 +285,23 @@ function Stage(props: { readonly children: ReactNode }) {
 
 /** The commands the `/` scene lists: two groups, so each shows its label. */
 const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
-  { id: "mode:plan", title: "Plan", group: "Modes", action: { kind: "run", run: noop } },
-  { id: "mode:auto", title: "Auto", group: "Modes", action: { kind: "run", run: noop } },
-  { id: "go:inbox", title: "Inbox", group: "Go to", action: { kind: "run", run: noop } },
+  { id: "thread:new", title: "New thread", group: "Actions", action: { kind: "run", run: noop } },
   {
-    id: "go:settings",
+    id: "workspace:new-todo",
+    title: "New to-do",
+    group: "Actions",
+    action: { kind: "run", run: noop },
+  },
+  {
+    id: "thread:search",
+    title: "Search threads",
+    group: "Actions",
+    detail: "Find a thread by its title or messages",
+    action: { kind: "run", run: noop },
+  },
+  { id: "destination:inbox", title: "Inbox", group: "Go to", action: { kind: "run", run: noop } },
+  {
+    id: "settings:open",
     title: "Settings",
     group: "Go to",
     detail: "General",
@@ -816,12 +834,30 @@ function RailScene() {
           onOpenProjects={noop}
           onOpenSettings={noop}
           pinnedProjects={[
-            { id: String(CODE_PROJECT.id), name: "Octant", active: true, onOpen: noop },
-            { id: String(STOREFRONT.id), name: "Storefront", active: false, onOpen: noop },
+            {
+              id: String(CODE_PROJECT.id),
+              name: "Octant",
+              active: true,
+              state: "asks",
+              onOpen: noop,
+            },
+            {
+              id: String(STOREFRONT.id),
+              name: "Storefront",
+              active: false,
+              state: "working",
+              onOpen: noop,
+            },
           ]}
           placement="collapsed"
           projects={[
-            { id: String(FIELD_NOTES.id), name: "Field notes", active: false, onOpen: noop },
+            {
+              id: String(FIELD_NOTES.id),
+              name: "Field notes",
+              active: false,
+              state: "done",
+              onOpen: noop,
+            },
           ]}
         />
       </div>
@@ -1319,7 +1355,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "dock-artifacts",
     render: () => (
-      <div className="visual-check__dock visual-check__dock--flexible">
+      <div className="visual-check__dock visual-check__dock--flexible tool-pane">
         <ArtifactDockList
           entries={ARTIFACT_LISTING.entries}
           observedAt={VISUAL_NOW}
@@ -1331,7 +1367,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "dock-artifacts-tiled",
     render: () => (
-      <div className="visual-check__dock visual-check__dock--tiled">
+      <div className="visual-check__dock visual-check__dock--tiled tool-pane">
         <ArtifactDockList
           entries={ARTIFACT_LISTING.entries}
           observedAt={VISUAL_NOW}
@@ -1381,18 +1417,26 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    // A webhook automation opened beside the list: its events, its recent
+    // deliveries and what it is set to.
     id: "routine-webhook-detail",
     render: () => (
-      <Pane padded>
-        <AutomationEventSourceStatus
-          automation={webhookRoutine()}
-          source={WEBHOOK_ROUTINE_SOURCE}
-          notRun={3}
-          execute={async () => ({ kind: "unconfirmed" }) as never}
-          refresh={noop}
+      <Pane>
+        <AutomationCenter
+          catalog={automationCatalog()}
+          client={automationClient()}
+          displayTimeZone="UTC"
+          localHostId="local"
+          now={() => VISUAL_NOW}
         />
       </Pane>
     ),
+    settled: async () => {
+      await drawn(".automation-row__open")();
+      if (document.querySelector(".automation-detail") === null)
+        document.querySelector<HTMLElement>(".automation-row__open")?.click();
+      await drawn(".automation-detail .page-list .page-row")();
+    },
   },
   {
     // The detail's recent deliveries with one opened: the request as the
@@ -1420,8 +1464,18 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           onOpenProject={noop}
           projects={DIRECTORY_PROJECTS}
           selectedProjectId={CODE_PROJECT.id}
-          threadCountByProject={
-            new Map(DIRECTORY_PROJECTS.map((project, index) => [String(project.id), 3 - index]))
+          workByProject={
+            new Map(
+              DIRECTORY_PROJECTS.map((project, index) => [
+                String(project.id),
+                {
+                  threads: 3 - index,
+                  working: index === 0 ? 1 : 0,
+                  needsYou: index === 1 ? 1 : 0,
+                  lastActiveAt: `2026-08-1${String(8 - index)}T08:00:00.000Z`,
+                },
+              ]),
+            )
           }
         />
       </Pane>
@@ -1614,6 +1668,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...REVIEW_FLOWS_RENDERERS,
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
+  ...MENU_RENDERERS,
+  ...DAY_PAGE_RENDERERS,
+  ...THREAD_TOOL_RENDERERS,
+  ...ZEN_RENDERERS,
+  ...AGENT_TOOL_RENDERERS,
+  ...BROWSER_PANEL_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,
   ...CANVAS_DECK_RENDERERS,
   ...CANVAS_MAKING_RENDERERS,
@@ -1775,7 +1835,9 @@ function SubagentProgressScene() {
   return (
     <Pane padded>
       <ThreadSubagentsContext value={subagentsRead(SUBAGENT_ROW_ENTRIES)}>
-        <TurnSubagentRows window={{ from: SUBAGENT_TURN_STARTED_AT }} />
+        <div className="turn-activity__card">
+          <TurnSubagentRows window={{ from: SUBAGENT_TURN_STARTED_AT }} />
+        </div>
       </ThreadSubagentsContext>
       <ThreadSubagentsContext value={subagentsRead([SUBAGENT_RESULT_ENTRY])}>
         <ChildResultCards text={SUBAGENT_RESULT_DELIVERY} />

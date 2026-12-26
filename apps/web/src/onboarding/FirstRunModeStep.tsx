@@ -2,9 +2,10 @@ import type { PermissionMode } from "@octant/contracts/providers";
 import { AUTO_UNSUPPORTED_REASON } from "@octant/domain/guardrail-policy";
 import { useId } from "react";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
-import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
+import { PERMISSION_MODE_ICON, PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { Check } from "../ui/icons";
 
 export interface FirstRunModeStepProps {
   /** Whether the provider new tasks start with has a reviewer of its own. */
@@ -18,7 +19,8 @@ export interface FirstRunModeStepProps {
  * start in. Auto is pre-selected and marked Recommended where the provider
  * has a reviewer; elsewhere Ask first is, and Auto says why it is not
  * offered. Full access is a choice, never the default, and the first pick
- * of it warns.
+ * of it warns. The rows are the Access menu's: its icon, its words and a check
+ * on the one chosen, so the control in the composer is already familiar.
  */
 export function FirstRunModeStep(props: FirstRunModeStepProps) {
   const name = useId();
@@ -39,16 +41,18 @@ export function FirstRunModeStep(props: FirstRunModeStepProps) {
         {PERMISSION_MODE_OPTIONS.map((option) => {
           const unsupported = option.id === "auto" && !props.autoSupported;
           const id = `${name}-${option.id}`;
+          const Icon = PERMISSION_MODE_ICON[option.id];
           return (
             <OctantRadioGroupItem<PermissionMode>
               aria-describedby={`${id}-detail`}
               aria-labelledby={`${id}-label`}
               className="first-run__mode"
+              data-mode={option.id}
               disabled={unsupported}
               key={option.id}
               value={option.id}
             >
-              <span aria-hidden="true" className="first-run__mode-mark" />
+              <Icon aria-hidden="true" className="first-run__mode-icon" size={16} />
               <span className="first-run__mode-text">
                 <span className="first-run__mode-label" id={`${id}-label`}>
                   {option.label}
@@ -60,6 +64,9 @@ export function FirstRunModeStep(props: FirstRunModeStepProps) {
                   {unsupported ? AUTO_UNSUPPORTED_REASON : option.detail}
                 </span>
               </span>
+              {props.value === option.id ? (
+                <Check aria-hidden="true" className="first-run__mode-check" size={16} />
+              ) : null}
             </OctantRadioGroupItem>
           );
         })}

@@ -1,6 +1,6 @@
 import { createElement, useId, useMemo, useState, type KeyboardEvent } from "react";
 import type { ProviderInstanceId, ProviderSlashCommand } from "@octant/contracts";
-import type { PickerGroup } from "@octant/domain";
+import { describeChord, type PickerGroup } from "@octant/domain";
 import { readComposerArtifactCommand } from "@octant/domain/composer-artifact-command";
 import {
   applySlashCommandToken,
@@ -9,7 +9,12 @@ import {
   parseSlashCommandToken,
   type OctantCommand,
 } from "../palette/commandModel";
+import { useKeybindings } from "../keybindings/useKeybindings";
+import { commandIcon } from "../palette/commandIcon";
+import { keybindingActionForCommand } from "../palette/commandKeybinding";
 import { useOctantCommands } from "../palette/CommandRegistry";
+import { isApplePlatform } from "../platform";
+import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import { useComposerArtifactCommands } from "./artifactCommands";
 import type { ComposerInputElement } from "./ComposerInput";
@@ -206,7 +211,9 @@ export function ComposerSlashTypeahead(props: {
   readonly controller: ReturnType<typeof useComposerSlashCommands>;
 }) {
   const { controller } = props;
+  const { keybindings } = useKeybindings();
   if (!controller.open) return null;
+  const apple = isApplePlatform();
   const activeOptionId =
     controller.active === undefined ? undefined : `${controller.listId}-${controller.active.id}`;
   // Each group's name is its label, said once; a "/" glyph and the group's
@@ -243,6 +250,10 @@ export function ComposerSlashTypeahead(props: {
               ...group.commands.map((command) => {
                 const index = controller.matches.indexOf(command);
                 const active = index === controller.activeIndex;
+                const Icon = commandIcon(command);
+                const actionId = keybindingActionForCommand(command.id);
+                const chord =
+                  actionId === undefined ? undefined : keybindings.bindings.get(actionId);
                 return createElement(
                   OctantListboxOption,
                   {
@@ -255,14 +266,29 @@ export function ComposerSlashTypeahead(props: {
                     size: "sm",
                     variant: active ? "secondary" : "ghost",
                   },
-                  createElement("span", null, command.title),
-                  command.detail === undefined
+                  // The four columns stand on every row, empty or not, so the
+                  // names, what they do and the keys each share an edge.
+                  createElement(
+                    "span",
+                    { "aria-hidden": true, className: "chat-composer__command-icon" },
+                    Icon === undefined ? null : createElement(Icon, { size: 16 }),
+                  ),
+                  createElement(
+                    "span",
+                    { className: "chat-composer__command-title" },
+                    command.title,
+                  ),
+                  createElement(
+                    "span",
+                    { className: "chat-composer__command-meta" },
+                    command.detail,
+                  ),
+                  chord === undefined
                     ? null
-                    : createElement(
-                        "span",
-                        { className: "chat-composer__command-meta" },
-                        command.detail,
-                      ),
+                    : createElement(OctantKbd, {
+                        form: "bare",
+                        children: describeChord(chord, apple),
+                      }),
                 );
               }),
             ),

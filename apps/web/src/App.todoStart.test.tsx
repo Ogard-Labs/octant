@@ -297,7 +297,7 @@ describe("starting a thread from a to-do", () => {
         { name: "Discard draft" },
       ),
     );
-    await waitFor(() => expect(screen.queryByRole("region", { name: "New thread" })).toBeNull());
+    await waitFor(() => expect(screen.queryByText("From to-do")).toBeNull());
     await openUnfiledChatDraft(user);
     await act(() => vi.dynamicImportSettled());
     draft = await screen.findByRole("region", { name: "New thread" });

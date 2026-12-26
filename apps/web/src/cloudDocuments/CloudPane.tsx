@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PaneBar } from "../shell/PaneBar";
 import { OctantIconButton } from "../ui/base/OctantButton";
@@ -8,6 +8,9 @@ export function CloudPane(props: {
   readonly title: string;
   readonly onBack: () => void;
   readonly busy?: boolean;
+  /** What the whole item offers, at the bar's end. */
+  readonly actions?: ReactNode;
+  readonly page?: Ref<HTMLDivElement>;
   readonly children: ReactNode;
 }) {
   const title = useFileDisplay().text(props.title);
@@ -24,8 +27,12 @@ export function CloudPane(props: {
             </h3>
           </>
         }
-      />
-      <div className="cloud-document-body">{props.children}</div>
+      >
+        {props.actions}
+      </PaneBar>
+      <div className="cloud-document-body" ref={props.page}>
+        {props.children}
+      </div>
     </section>
   );
 }

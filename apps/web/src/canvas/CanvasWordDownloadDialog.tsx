@@ -4,6 +4,7 @@ import { canvasDocxPreview, type CanvasDocxPreview } from "@octant/domain";
 import { useState } from "react";
 import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { formatBytes } from "../ui/formatBytes";
+import { CanvasDownloadNotes } from "./CanvasDownloadNotes";
 
 export interface CanvasWordDownload {
   readonly versionId: CanvasVersionId;
@@ -55,19 +56,16 @@ export function CanvasWordDownloadDialog(props: {
         <div className="canvas-export__form">
           {preview.kind === "ready" ? (
             <>
-              <p className="canvas-export__note">
-                {preview.fileName} · {formatBytes(preview.byteLength)}
-              </p>
-              <pre
-                className="canvas-export__payload wrap-anywhere"
+              <div
+                className="canvas-export__pages canvas-export__pages--text wrap-anywhere"
                 aria-label="Word preview"
                 role="region"
                 tabIndex={0}
               >
                 {preview.text}
-              </pre>
-              <p className="canvas-export__note">
-                Text and tables stay editable. Detected paths and secrets appear as [redacted].
+              </div>
+              <p className="canvas-export__file">
+                {preview.fileName} · {formatBytes(preview.byteLength)}
               </p>
               {preview.captionOnly.length > 0 ? (
                 <p className="canvas-export__note">
@@ -77,17 +75,19 @@ export function CanvasWordDownloadDialog(props: {
               {preview.omitted.length > 0 ? (
                 <p className="canvas-export__note">Left out · {blockSummary(preview.omitted)}</p>
               ) : null}
-              {preview.discarded > 0 ? (
-                <p className="canvas-export__note">
-                  Blocks from discarded directions stay in Octant.
-                </p>
-              ) : null}
             </>
           ) : null}
-          <p className="canvas-export__note">
-            To keep the layout, open version {sequence} and choose Print / Save PDF from More Canvas
-            actions.
-          </p>
+          <CanvasDownloadNotes
+            more={[
+              "Detected paths and secrets appear as [redacted].",
+              ...(preview.kind === "ready" && preview.discarded > 0
+                ? ["Blocks from discarded directions stay in Octant."]
+                : []),
+              `To keep the layout, open version ${String(sequence)} and choose Print / Save PDF from More Canvas actions.`,
+            ]}
+          >
+            Text and tables stay editable.
+          </CanvasDownloadNotes>
         </div>
       }
     >

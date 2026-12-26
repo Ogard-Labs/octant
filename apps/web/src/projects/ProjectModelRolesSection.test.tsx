@@ -149,7 +149,7 @@ describe("ProjectModelRolesSection", () => {
     expect(within(builder).getByText("scribe-1")).toBeVisible();
     expect(within(builder).getByText("scribe-2")).toBeVisible();
     expect(within(builder).queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
-    expect(within(builder).getByRole("checkbox", { name: "Ask before using" })).toBeDisabled();
+    expect(within(builder).queryByRole("checkbox")).toBeNull();
     for (const role of ["Scout", "Quick edit", "Hard problems", "Reviewer"]) {
       expect(screen.getByRole("combobox", { name: `${role} for this Project` })).toHaveTextContent(
         "Use Settings",

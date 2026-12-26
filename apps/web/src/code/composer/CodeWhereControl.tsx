@@ -1,6 +1,15 @@
 import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
-import { Check, ChevronRight, GitBranch, Worktree } from "../../ui/icons";
+import {
+  Check,
+  ChevronRight,
+  Folder,
+  FolderInput,
+  GitBranch,
+  SlidersHorizontal,
+  Worktree,
+  type IconComponent,
+} from "../../ui/icons";
 import { createContext, useId, useRef, useState, type ReactNode } from "react";
 import { useComposerControl } from "../../composer/composerControl";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -54,9 +63,10 @@ export const CodeWhereStartFromRequest = createContext(0);
 const CHOICES: ReadonlyArray<{
   readonly id: CodeNewThreadWorkspace;
   readonly label: string;
+  readonly icon: IconComponent;
 }> = [
-  { id: "current-checkout", label: "This checkout" },
-  { id: "managed-worktree", label: "New worktree" },
+  { id: "current-checkout", label: "This checkout", icon: Folder },
+  { id: "managed-worktree", label: "New worktree", icon: Worktree },
 ];
 
 /**
@@ -148,27 +158,30 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           value={props.workspace}
         >
           {CHOICES.map((candidate) => {
-            const value = candidate.id === "current-checkout" ? `on ${props.branch}` : "own branch";
+            const value =
+              candidate.id === "current-checkout"
+                ? `On ${props.branch}`
+                : `Own branch, from ${props.branch}`;
+            const Icon = candidate.icon;
             return (
               <OctantRadioGroupItem
-                className="code-where__row code-where__row--radio"
+                className="code-where__row code-where__row--choice"
                 key={candidate.id}
                 {...(candidate.id === "current-checkout" && props.projectRoot !== undefined
                   ? { title: props.projectRoot }
                   : {})}
                 value={candidate.id}
               >
-                <span className="code-where__row-name">
-                  <span aria-hidden="true" className="code-where__dot" />
-                  {candidate.label}
-                </span>
+                <Icon aria-hidden="true" className="code-where__icon" size={16} />
                 {/* A long branch ends in an ellipsis; the whole of it stays in
-                    the row's accessible name and the value's tooltip. */}
-                <span className="code-where__row-value">
-                  <span className="code-where__row-value-text" title={value}>
+                    the row's accessible name and the line's tooltip. */}
+                <span className="code-where__choice-copy">
+                  <span>{candidate.label}</span>
+                  <span className="code-where__choice-place" title={value}>
                     {value}
                   </span>
                 </span>
+                {candidate.id === props.workspace ? <Check aria-hidden="true" size={16} /> : null}
               </OctantRadioGroupItem>
             );
           })}
@@ -184,7 +197,10 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           </CodeWhereStartFromRequest.Provider>
         ) : (
           <div className="code-where__row code-where__row--fact">
-            <span className="code-where__row-name">Branch</span>
+            <span className="code-where__row-name">
+              <GitBranch aria-hidden="true" className="code-where__icon" size={16} />
+              Branch
+            </span>
             <span className="code-where__row-value">
               <span className="code-where__row-value-text" title={props.branch}>
                 {props.branch}
@@ -206,7 +222,10 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
             title="Working subfolder"
             trigger={
               <>
-                <span className="code-where__row-name">Subfolder</span>
+                <span className="code-where__row-name">
+                  <FolderInput aria-hidden="true" className="code-where__icon" size={16} />
+                  Subfolder
+                </span>
                 <span className="code-where__row-value">
                   <span className="code-where__row-value-text">
                     {subfolderUsable ? subfolder || "Whole folder" : "Not usable"}
@@ -244,7 +263,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           >
             <span className="code-where__row-name">
               <span aria-hidden="true" className="code-where__tick">
-                {rememberedHere ? <Check size={12} /> : null}
+                {rememberedHere ? <Check size={16} /> : null}
               </span>
               Remember for this Project
             </span>
@@ -260,7 +279,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
             variant="bare"
           >
             <span className="code-where__row-name">
-              <span aria-hidden="true" className="code-where__tick" />
+              <SlidersHorizontal aria-hidden="true" className="code-where__icon" size={16} />
               Worktree options…
             </span>
           </OctantButton>
