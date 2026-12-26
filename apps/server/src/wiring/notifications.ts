@@ -27,6 +27,7 @@ import {
 } from "../coordinator/coordinatorEscalationJournal";
 import type { CoordinatorService } from "../coordinator/coordinatorService";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
+import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import {
   LiveStatusDeliveryService,
   type LiveStatusHostSnapshot,
@@ -511,6 +512,19 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           }
           return;
         }
+        case THREAD_MESSAGE_QUEUE_CHANGED: {
+          // Pausing, resuming or removing an answer changes who is waiting
+          // without a new escalation or turn event.
+          const threadId = stringField(event.payload, "threadId");
+          if (
+            threadId !== undefined &&
+            deps.coordinatorEscalations
+              .openFor(threadId)
+              .some((request) => request.asks === "person" && request.answers !== undefined)
+          )
+            liveStatusNotifications.refreshAll();
+          return;
+        }
         // The journal keeps a worker's request, so a restart loses none. It
         // stays open while its answer waits for a busy worker, and asks nobody.
         case COORDINATOR_ESCALATION_EVENT_NAMES.raised:
@@ -630,6 +644,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
                 ? "working"
                 : observedOutcomes.get(id)?.status;
           if (status === undefined) continue;
+          // Live status has no row for a wait on a coordinator or an answer in transit.
+          if (status === "done" && deps.coordinatorEscalations.openFor(id).length > 0) continue;
           const projectName = projectNames.get(String(thread.projectId));
           byThreadId.set(id, {
             threadId: id,

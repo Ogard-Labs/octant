@@ -14,7 +14,11 @@ import {
   type WorkRequestFrame,
 } from "@octant/contracts";
 import { defaultWindowWorkspace } from "@octant/domain";
-import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-policy";
+import {
+  LIVE_STATUS_LIMITS,
+  type CheckedPushMessageV2,
+} from "@octant/domain/push-notification-policy";
+import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createRecordingPushDeliveryTransport } from "../automation/pushDeliveryTransport.test-support";
 import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
@@ -54,6 +58,7 @@ function workRequestEvents(
 describe("wireThreadNotifications live-status precedence", () => {
   it("reports pending asks on Work and Code threads ahead of an active LiveTurnRegistry entry and restores working once settled", async () => {
     const dir = mkdtempSync(join(tmpdir(), "octant-notify-wiring-test-"));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
       const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
       const deviceId = "22222222-2222-4222-8222-222222222222";
@@ -289,11 +294,36 @@ describe("wireThreadNotifications live-status precedence", () => {
             expect(afterSettled.counts).toEqual({ needsYou: 0, failed: 0, working: 2, done: 0 });
             expect(afterSettled.rows.every((row) => row.status === "working")).toBe(true);
 
-            // A worker's own request asks too, until its answer waits for the running turn.
-            workerRequests = [{ asks: "person", raisedAt: nowIso }] as never;
+            // A queued answer can go on hold or resume without a new turn or escalation event.
+            const messageId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+            workerRequests = [
+              { asks: "person", raisedAt: nowIso, answers: [{ messageId, by: "person" }] },
+            ] as never;
             expect((yield* redraw()).counts).toMatchObject({ needsYou: 1, working: 1 });
-            answerWaits = true;
-            expect((yield* redraw()).counts).toMatchObject({ needsYou: 0, working: 2 });
+            const queueChanged = (paused: boolean, removed = false) =>
+              Effect.promise(async () => {
+                vi.setSystemTime(Date.now() + LIVE_STATUS_LIMITS.normalMinIntervalMs);
+                answerWaits = !paused && !removed;
+                const scope = { mode: "code", threadId: codeThreadId };
+                committedListener?.({
+                  events: [
+                    {
+                      eventName: THREAD_MESSAGE_QUEUE_CHANGED,
+                      aggregateId: "queue",
+                      payload: {
+                        threadId: codeThreadId,
+                        state: { scope, paused, items: removed ? [] : [{ messageId }] },
+                      },
+                    },
+                  ],
+                });
+                await notifications.liveStatusNotifications.flush();
+                return lastLive().counts;
+              });
+            expect(yield* queueChanged(false)).toMatchObject({ needsYou: 0, working: 2 });
+            expect(yield* queueChanged(true)).toMatchObject({ needsYou: 1, working: 1 });
+            expect(yield* queueChanged(false)).toMatchObject({ needsYou: 0, working: 2 });
+            expect(yield* queueChanged(false, true)).toMatchObject({ needsYou: 1, working: 1 });
             workerRequests = [];
 
             // 3. In-memory waiting ask on a running Code thread also takes precedence over working.
@@ -368,12 +398,23 @@ describe("wireThreadNotifications live-status precedence", () => {
               done: 2,
             });
 
+            // The phone has no Waiting status. A worker waiting on its coordinator
+            // must not count as finished just because its own turn ended.
+            workerRequests = [{ asks: "coordinator", raisedAt: nowIso }] as never;
+            expect((yield* redraw()).counts).toEqual({
+              needsYou: 0,
+              failed: 0,
+              working: 0,
+              done: 1,
+            });
+
             return true;
           }),
         ),
       );
       expect(wired).toBe(true);
     } finally {
+      vi.useRealTimers();
       rmSync(dir, { recursive: true, force: true });
     }
   });

@@ -51,6 +51,8 @@ const OTHER_WORKER = "20000000-0000-4000-8000-000000000003";
 const STRANGER = "20000000-0000-4000-8000-000000000004";
 const SUMMARY = "Which address format should the export use?";
 const OPTIONS = ["Street first", "Postcode first"];
+const FIRST_CHOICE = "I chose option 1 for your request 1 (needs-decision).";
+const SECOND_CHOICE = "I chose option 2 for your request 1 (needs-decision).";
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const queueScope = decodeThreadMessageQueueScope({ mode: "code", threadId: WORKER });
 
@@ -706,7 +708,7 @@ describe("a coordinator's message in the worker's queue", () => {
     expect(await host.answer(SUMMARY, "Postcode first")).toMatchObject({ status: "refused" });
     host.endTurn(WORKER);
     await host.deliver();
-    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.delivered).toEqual([FIRST_CHOICE]);
     expect(host.outcomes()).toEqual(["person-answered"]);
   });
 
@@ -743,9 +745,7 @@ describe("an answer on its way to the worker", () => {
     expect(await ask(after, "Third")).toMatchObject({ request: 3 });
     await after.answer("Second", "Postcode first");
     await after.deliver();
-    expect(after.delivered).toContain(
-      "Answer to your request 2 (needs-decision):\n\nPostcode first",
-    );
+    expect(after.delivered).toContain("I chose option 2 for your request 2 (needs-decision).");
   });
 
   it.each([
@@ -760,7 +760,7 @@ describe("an answer on its way to the worker", () => {
     if (state === "working") host.startTurn(WORKER);
     expect(await host.answer("First", "Street first")).toEqual({ status: "answered" });
     await host.deliver();
-    expect(host.delivered).toEqual(["Answer to your request 1 (needs-decision):\n\nStreet first"]);
+    expect(host.delivered).toEqual([FIRST_CHOICE]);
     expect(host.askedPerson()).toEqual(["Second"]);
     expect(host.outcomes()).toEqual(["person-answered"]);
   });
@@ -780,7 +780,7 @@ describe("an answer on its way to the worker", () => {
     expect(startHost(place).askedPerson()).toEqual([]);
     host.endTurn(WORKER);
     await host.deliver();
-    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.delivered).toEqual([FIRST_CHOICE]);
     expect(host.outcomes()).toEqual(["person-answered"]);
   });
 
@@ -798,7 +798,7 @@ describe("an answer on its way to the worker", () => {
     expect(await host.answer(SUMMARY, "Postcode first")).toEqual({ status: "answered" });
     host.endTurn(WORKER);
     await host.deliver();
-    expect(host.delivered).toEqual(["Postcode first"]);
+    expect(host.delivered).toEqual([SECOND_CHOICE]);
     expect(host.outcomes()).toEqual(["person-answered"]);
   });
 
@@ -829,7 +829,7 @@ describe("an answer on its way to the worker", () => {
     expect(host.askedPerson()).toEqual([]);
     host.endTurn(WORKER);
     await host.deliver();
-    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.delivered).toEqual([FIRST_CHOICE]);
     expect(host.outcomes()).toEqual(["person-answered"]);
   });
 
@@ -852,7 +852,7 @@ describe("an answer on its way to the worker", () => {
     expect(host.askedPerson()).toEqual([]);
     host.endTurn(WORKER);
     await host.deliver();
-    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.delivered).toEqual([FIRST_CHOICE]);
     expect(host.outcomes()).toEqual(["person-answered"]);
   });
 
@@ -865,7 +865,7 @@ describe("an answer on its way to the worker", () => {
     ]);
     expect(answers.map(({ status }) => status)).toEqual(["answered", "refused"]);
     await host.deliver();
-    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.delivered).toEqual([FIRST_CHOICE]);
   });
 
   it("closes the request after a restart when the host stopped as the worker got it", async () => {
@@ -874,7 +874,7 @@ describe("an answer on its way to the worker", () => {
     await before.escalate();
     await before.answer(SUMMARY, "Street first");
     await before.deliver();
-    expect(before.delivered).toEqual(["Street first"]);
+    expect(before.delivered).toEqual([FIRST_CHOICE]);
     expect(before.outcomes()).toEqual([]);
     const after = startHost(place);
     expect(after.askedPerson()).toEqual([]);

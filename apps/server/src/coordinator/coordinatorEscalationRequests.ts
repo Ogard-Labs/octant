@@ -33,6 +33,14 @@ export interface CoordinatorEscalationRequestPorts {
 
 const requestIdOf = Schema.decodeUnknownSync(ProviderRequestId);
 
+/** Cards return a label. Number the whole list if redaction left two choices alike. */
+function choiceLabels(escalation: OpenCoordinatorEscalation): ReadonlyArray<string> {
+  const labels = (escalation.options ?? []).map((option) => option.trim());
+  return new Set(labels).size === labels.length
+    ? labels
+    : labels.map((label, index) => `${String(index + 1)}. ${label}`);
+}
+
 /** The requests this window may answer, each as the question row a turn's own question takes. */
 export async function listEscalationsForWindow(
   ports: CoordinatorEscalationRequestPorts,
@@ -55,7 +63,7 @@ export async function listEscalationsForWindow(
       threadTitle: worker.title,
       requestedAt: escalation.raisedAt,
       text: escalation.summary,
-      options: (escalation.options ?? []).map((label) => ({ label })),
+      options: choiceLabels(escalation).map((label) => ({ label })),
       answer: {
         threadId: worker.id,
         checkoutId: worker.checkoutId,
@@ -96,6 +104,18 @@ export interface EscalationAnswerPorts {
   readonly uuid: () => string;
 }
 
+/** A card sends the label as text. Only the person's own words can go back as instructions. */
+function answerPrompt(
+  escalation: OpenCoordinatorEscalation,
+  answer: string,
+  several: boolean,
+): string {
+  const request = `your request ${String(escalation.number)} (${escalation.kind})`;
+  const option = choiceLabels(escalation).indexOf(answer);
+  if (option >= 0) return `I chose option ${String(option + 1)} for ${request}.`;
+  return several ? `Answer to ${request}:\n\n${answer}` : answer;
+}
+
 /**
  * Sends the person's answer into the worker's thread through its message
  * queue, under the window that gave it, so the queue's own rules decide what
@@ -115,21 +135,9 @@ export async function answerEscalation(
   },
 ): Promise<EscalationAnswerOutcome> {
   const { windowId, workerThreadId, escalationId } = input;
-  const open = ports.open(workerThreadId);
-  const escalation = open.find((candidate) => candidate.escalationId === escalationId);
-  if (escalation === undefined) return refused(CLOSED);
   const answer = input.answer.trim();
   if (answer.length === 0) return refused("Write an answer first.");
-  if (ports.answering.has(escalationId) || ports.answerWaits(workerThreadId, escalationId))
-    return refused("This request has an answer on its way already.");
-  if (ports.workerParked(workerThreadId)) return refused(PARKED);
-  // With one request waiting the answer speaks for itself. With several it
-  // names the one it is for by the number the worker was given: the summary is
-  // the worker's text, and must not come back to it as the person's message.
-  const prompt =
-    open.length === 1
-      ? answer
-      : `Answer to your request ${String(escalation.number)} (${escalation.kind}):\n\n${answer}`;
+  if (ports.answering.has(escalationId)) return refused(ON_THE_WAY);
   const scope = decodeThreadMessageQueueScope({ mode: "code", threadId: workerThreadId });
   const execute = (fields: Record<string, unknown>) =>
     ports.queue.execute(
@@ -143,6 +151,13 @@ export async function answerEscalation(
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const read = await ports.queue.read(windowId, scope);
       if (read.status !== "ready") return refused(refusalText(read.reason));
+      // A coordinator can answer while we read, or win a queue conflict.
+      // Check the request against each fresh version before changing the queue.
+      const open = ports.open(workerThreadId);
+      const escalation = open.find((candidate) => candidate.escalationId === escalationId);
+      if (escalation === undefined) return refused(CLOSED);
+      if (ports.answerWaits(workerThreadId, escalationId)) return refused(ON_THE_WAY);
+      if (ports.workerParked(workerThreadId)) return refused(PARKED);
       const { version: expectedVersion, items, paused, holdReason } = read.snapshot;
       if (paused || holdReason !== undefined) {
         // A hold protects the messages behind a stopped turn. With none
@@ -161,7 +176,7 @@ export async function answerEscalation(
         kind: "enqueue",
         expectedVersion,
         messageId,
-        payload: { mode: "code", prompt },
+        payload: { mode: "code", prompt: answerPrompt(escalation, answer, open.length > 1) },
       });
       if (sent.status === "conflict") continue;
       if (sent.status === "refused") return refused(sent.message ?? refusalText(sent.reason));
@@ -174,6 +189,7 @@ export async function answerEscalation(
 }
 
 const CLOSED = "This request is no longer waiting for an answer.";
+const ON_THE_WAY = "This request has an answer on its way already.";
 const PARKED =
   "This thread stopped halfway through its turn. Open it and set it going again, then answer.";
 const ON_HOLD = "This thread's messages are on hold. Open it and resume them, then answer.";

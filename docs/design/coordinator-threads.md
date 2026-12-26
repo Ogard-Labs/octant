@@ -773,7 +773,9 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
   window or device that lists the worker and could start its next turn. A
   phone is alerted as for any question, with the worker's name under the same
   title privacy, and never the request's own words. It is not alerted for a
-  request whose answer is already on its way.
+  request whose answer is already on its way. The phone's live status follows
+  the queue when an answer is paused, resumed or removed. It has no Waiting
+  row, so it leaves a worker waiting on its coordinator out of the finished count.
 - **What the worker reads as.** Never Finished. Between turns it needs the
   person while the person is asked, and is Waiting while only its coordinator
   is, and its newest Project report says so in place of Finished. Its ended turn
@@ -781,17 +783,23 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
   rule of its own (inactivity, a merged pull request) until the request closes.
 - **Answering.** The person's answer goes into the worker's message queue under
   the window or device that gave it, so it joins the running turn or starts the
-  next one by the queue's own rules, and outlives a restart. With several
-  requests open, the message names the one it answers by its number and kind.
-  The worker was given the number when it asked. Its summary is never quoted
-  back, since the worker's text must not return to it as the person's message.
-  While the answer is on its way nobody is asked again, and a second answer is
-  refused; so it is with a coordinator's message that waits in the worker's
-  queue. Removed from the queue, in one on hold, or behind a turn that stopped
-  halfway at a usage limit or a restart, an answer is not on its way and the
-  request asks again. A thread in either state takes no new answer from the
-  person and says why; only an empty queue on hold is resumed by it. An agent
-  and a routine are refused this answer: a coordinator answers with `send`.
+  next one by the queue's own rules, and outlives a restart. A choice names
+  the request and option by number, counting from one in the order offered.
+  The worker received the request number when it asked. The host treats an
+  exact label match as a choice because cards send the label as text. If two
+  labels look the same after redaction, the host numbers the whole list to
+  keep each choice distinct.
+  Other answers keep the person's words and identify the request by number
+  and kind when several are open. This keeps the worker's summary and options
+  out of the person's instructions.
+  While an answer from the person or coordinator is on its way, nobody is
+  asked again and the host refuses a second answer from the person. It checks
+  again after a queue conflict in case the coordinator has answered meanwhile.
+  The request asks again if the answer leaves the queue undelivered, the queue
+  goes on hold, or the turn stops halfway at a usage limit or a restart.
+  A held queue or a stopped turn takes no new answer from the person and
+  says why. Only an empty queue on hold is resumed by an answer. Agents and
+  routines cannot answer for the person. A coordinator answers with `send`.
 - **What closes it.** The person's answer, which closes the request it was for
   once the worker gets it; any other message the person writes in the worker's
   thread, or its coordinator sends it, which closes every request its writer
