@@ -694,6 +694,22 @@ describe("a coordinator's message in the worker's queue", () => {
     expect(host.outcomes()).toEqual(["coordinator-answered", "coordinator-answered"]);
   });
 
+  it("leaves the person's own answer on its way when it is taken back", async () => {
+    const host = startHost(world());
+    await host.escalate();
+    host.startTurn(COORDINATOR);
+    host.startTurn(WORKER);
+    await host.answer(SUMMARY, "Street first");
+    await host.send("Use the street first.");
+    await host.queueCommand({ kind: "remove", messageId: host.queued()[1]?.messageId });
+    expect(host.askedPerson()).toEqual([]);
+    expect(await host.answer(SUMMARY, "Postcode first")).toMatchObject({ status: "refused" });
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.outcomes()).toEqual(["person-answered"]);
+  });
+
   it("is on record as the coordinator's when the host stopped as the worker got it", async () => {
     const place = world();
     const before = startHost(place);

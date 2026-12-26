@@ -805,12 +805,13 @@ export class CoordinatorService {
    * the person sets the thread going.
    */
   answerWaits(workerThreadId: string, escalationId: string): boolean {
-    const answer = this.#openEscalation(workerThreadId, escalationId)?.answer;
+    const answers = this.#openEscalation(workerThreadId, escalationId)?.answers;
     return (
-      answer !== undefined &&
+      answers !== undefined &&
       !this.workerParked(workerThreadId) &&
       (this.#ports.queuedMessages?.(workerThreadId) ?? []).some(
-        (message) => message.messageId === answer.messageId && !message.held,
+        (message) =>
+          !message.held && answers.some(({ messageId }) => messageId === message.messageId),
       )
     );
   }
@@ -923,11 +924,11 @@ export class CoordinatorService {
         continue;
       }
       // The host stopped between the answer reaching the worker and this record.
-      if (
-        escalation.answer !== undefined &&
-        this.#ports.queuedMessageReached?.(escalation.answer.messageId) === true
-      ) {
-        this.#settleEscalation(escalation, `${escalation.answer.by}-answered`);
+      const reached = escalation.answers?.find(
+        ({ messageId }) => this.#ports.queuedMessageReached?.(messageId) === true,
+      );
+      if (reached !== undefined) {
+        this.#settleEscalation(escalation, `${reached.by}-answered`);
         continue;
       }
       // Answered already: nobody needs asking while the worker is about to hear.
@@ -1043,7 +1044,7 @@ export class CoordinatorService {
         }
       }
     }
-    if (escalations.openFor(workerThreadId).some(({ answer }) => answer !== undefined))
+    if (escalations.openFor(workerThreadId).some(({ answers }) => answers !== undefined))
       this.#ports.onAnswerMoved?.();
   }
 

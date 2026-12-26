@@ -46,7 +46,6 @@ import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
 import {
   browserToolTransport,
-  parkedStopReleased,
   threadReachesCheckout,
   threadToolStepLimit,
   usageLimitFromReading,
@@ -242,6 +241,7 @@ import {
   queuedMessageReached,
   readQueuedMessages,
 } from "../messageQueue/threadMessageQueuePersistence";
+import { codeTurnParked } from "../messageQueue/threadMessageQueuePorts";
 import {
   answerEscalation,
   listEscalationsForWindow,
@@ -4302,11 +4302,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   failed: latestTurn.work.state === "failed",
                   sequence: latestTurn.firstSequence,
                   running: latestTurn.work.state === "running",
-                  // A stop the thread has moved off no longer holds it.
                   parked:
-                    latestTurn.work.state === "waiting" &&
-                    (thread === undefined ||
-                      !parkedStopReleased(thread, String(latestTurn.work.id))),
+                    thread !== undefined &&
+                    codeTurnParked(persistence, thread, {
+                      id: String(latestTurn.work.id),
+                      state: latestTurn.work.state,
+                    }),
                 },
           latestVisibleTurn: () => {
             if (!latest) return undefined;

@@ -813,9 +813,9 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
 Each request is journaled on the worker's `coordinator-escalation` aggregate:
 `coordinator.escalation-raised@1`, `coordinator.escalation-passed-on@1` when it
 passes on, `coordinator.escalation-answer-sent@1` with the queued message that
-carries an answer and whose it is, and `coordinator.escalation-settled@1` with how it
-closed. A request with no last frame is open, so a restart finds it again, and
-purging the worker takes its requests
+carries an answer and whose it is, and `coordinator.escalation-settled@1` with
+how it closed. A request with no last frame is open, so a restart finds it
+again, and purging the worker takes its requests
 ([Journal](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 ## Host-checked done-when condition

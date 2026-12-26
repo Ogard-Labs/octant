@@ -870,7 +870,7 @@ describe("importing Octant's data into Nightly", () => {
       clock: () => now,
     }).openFor(workerThread);
     expect(open).toMatchObject({ escalationId, asks: "person", imported: true });
-    expect(open).not.toHaveProperty("answer");
+    expect(open).not.toHaveProperty("answers");
     merged.close();
   });
 

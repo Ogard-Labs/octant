@@ -47,6 +47,7 @@ import { makePersistenceLive, Persistence } from "../persistence/persistenceServ
 import { ThreadMessageQueueService } from "./threadMessageQueueService";
 import { createThreadMessageQueueAuthority } from "./threadMessageQueueAuthority";
 import {
+  codeTurnParked,
   createThreadMessageQueuePort,
   type ThreadMessageQueuePortDependencies,
 } from "./threadMessageQueuePorts";
@@ -1549,6 +1550,21 @@ describe("a Code turn parked because its saved session could not be resumed", ()
       expect(await port.reconcile(settlement)).toEqual({ status: "failed" });
     },
   );
+
+  it("tells other readers which stopped turns keep a message waiting", () => {
+    const keepsWaiting = (category?: string, releasedStopId?: string, state = "waiting") =>
+      codeTurnParked(
+        { journal: { replayAggregate: () => [started, parked(category)] } },
+        releasedStopId === undefined ? {} : { releasedStopId },
+        { id: operationId, state },
+      );
+    expect(keepsWaiting()).toBe(true);
+    // The thread takes a new turn after each of these.
+    expect(keepsWaiting("stale")).toBe(false);
+    expect(keepsWaiting("tools-changed")).toBe(false);
+    expect(keepsWaiting(undefined, operationId)).toBe(false);
+    expect(keepsWaiting(undefined, undefined, "running")).toBe(false);
+  });
 
   it("still reads a turn waiting on the person as running", async () => {
     const port = portWith([started, parked()]);

@@ -102,8 +102,8 @@ export interface OpenCoordinatorEscalation extends CoordinatorEscalationRaised {
   readonly workerThreadId: string;
   /** Where it stands in the journal, to tell which turns began after it. */
   readonly sequence: number;
-  /** The queued message that carries the latest answer, and whose it is. */
-  readonly answer?: Pick<CoordinatorEscalationAnswerSent, "messageId" | "by">;
+  /** The queued messages that carry an answer, and whose each is. */
+  readonly answers?: ReadonlyArray<Pick<CoordinatorEscalationAnswerSent, "messageId" | "by">>;
   /** It came with another host's data. */
   readonly imported?: true;
 }
@@ -213,11 +213,11 @@ export function createCoordinatorEscalationJournal(options: {
       if (escalation === undefined) return;
       // An import cancels every queued message, so an answer among them never
       // reached the worker.
-      const { answer, ...unanswered } = escalation;
+      const { answers, ...unanswered } = escalation;
       open?.set(escalationId, {
         ...unanswered,
         asks: "person",
-        ...(reason === "imported" ? { imported: true } : answer === undefined ? {} : { answer }),
+        ...(reason === "imported" ? { imported: true } : answers === undefined ? {} : { answers }),
       });
     } else if (frame.eventName === COORDINATOR_ESCALATION_EVENT_NAMES.answerSent) {
       const { escalationId, messageId, by } = decodeAnswerSent(frame.payload);
@@ -228,7 +228,10 @@ export function createCoordinatorEscalationJournal(options: {
       );
       const escalation = worker?.open.get(escalationId);
       if (escalation !== undefined)
-        worker?.open.set(escalationId, { ...escalation, answer: { messageId, by } });
+        worker?.open.set(escalationId, {
+          ...escalation,
+          answers: [...(escalation.answers ?? []), { messageId, by }],
+        });
     } else if (frame.eventName === COORDINATOR_ESCALATION_EVENT_NAMES.settled) {
       workers.get(workerThreadId)?.open.delete(decodeSettled(frame.payload).escalationId);
     }
