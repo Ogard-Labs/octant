@@ -1,10 +1,10 @@
-import { threadStats, threadStatsInputOf, type ThreadStat } from "@octant/domain";
+import type { ThreadStat } from "@octant/domain";
 import { ChevronRight } from "../ui/icons";
-import { useMemo } from "react";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useThreadStatsScope } from "./threadStatsScope";
+import { useVisibleThreadStats } from "./useVisibleThreadStats";
 import "./threadStats.css";
 
 function Figure({ stat, labelled }: { readonly stat: ThreadStat; readonly labelled?: boolean }) {
@@ -26,10 +26,7 @@ function Figure({ stat, labelled }: { readonly stat: ThreadStat; readonly labell
 export function ThreadStatsBlock() {
   const scope = useThreadStatsScope();
   const meter = useComposerContextMeterScope();
-  const stats = useMemo(
-    () => (scope.summary === undefined ? [] : threadStats(threadStatsInputOf(scope.summary))),
-    [scope.summary],
-  );
+  const stats = useVisibleThreadStats(scope.summary);
   if (!meter.visible || scope.summary === undefined) return null;
   const details = (
     <OctantButton

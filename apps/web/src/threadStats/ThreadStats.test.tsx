@@ -15,6 +15,7 @@ import {
 } from "../context/composerContextMeterScope";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ThreadStatsBlock } from "./ThreadStats";
 import { ThreadStatsDetailDialog, ThreadStatsProvider } from "./threadStatsScope";
 
@@ -240,6 +241,50 @@ describe("the thread stats block", () => {
 });
 
 describe("turn details", () => {
+  it("hides costs in Thread info and Turn details while keeping the selected turn", async () => {
+    const user = userEvent.setup();
+    const summary = summaryOf([
+      turn({ usage: { inputTokens: 1_000, outputTokens: 50, estimatedCostUsd: 1.23 } }),
+      turn({ usage: { inputTokens: 2_000, outputTokens: 80, costUsd: 7.68 } }),
+    ]);
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <Harness
+          limits={[{ window: "five_hour", status: "allowed", utilization: 0.12 }]}
+          summary={summary}
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    const stats = screen.getByTestId("thread-stats-block");
+    expect(stats).toHaveAccessibleName(/\$8\.91 estimated cost/);
+    await user.click(screen.getByRole("button", { name: /Show context usage/ }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Turn details" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Turn details" });
+    expect(dialog).toHaveTextContent("$7.68");
+    expect(dialog).toHaveTextContent("$8.91 estimated cost");
+
+    rerender(pane(true));
+    expect(document.body.innerHTML).not.toMatch(/\$|7\.68|8\.91|Reported by the provider/);
+    expect(stats).toHaveTextContent("41 tok/s");
+    expect(dialog).toHaveTextContent("2,000");
+    expect(within(dialog).getByRole("region", { name: "Whole thread" })).toHaveTextContent(
+      "2 turns",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Previous turn" }));
+    expect(dialog).toHaveTextContent("Turn 1 of 2");
+    expect(document.body.innerHTML).not.toMatch(/\$|1\.23|8\.91|Estimated at standard API rates/);
+
+    rerender(pane(false));
+    expect(dialog).toHaveTextContent("Turn 1 of 2");
+    expect(dialog).toHaveTextContent("$1.23 est.");
+    expect(dialog).toHaveTextContent("$8.91 estimated cost");
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(stats).toHaveAccessibleName(/\$8\.91 estimated cost/);
+  });
+
   it("opens from the line and shows the latest turn", async () => {
     const user = userEvent.setup();
     render(<Harness summary={summaryOf([turn()])} />);
