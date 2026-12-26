@@ -21,7 +21,7 @@ function fixture() {
   }));
   const runtime: ComputerDriverRuntime = {
     generation: "test",
-    version: "0.38.0",
+    version: "0.86.0",
     call,
     close: vi.fn(async () => {}),
   };
@@ -44,9 +44,25 @@ describe("Computer use setup diagnostic", () => {
       "click",
       "end_session",
     ]);
+    const session = call.mock.calls[0]?.[1].session;
+    expect(session).toEqual(expect.any(String));
+    expect(call).toHaveBeenCalledWith(
+      "get_window_state",
+      {
+        session,
+        pid: process.pid,
+        window_id: 42,
+        include_screenshot: true,
+        tree_format: "elements",
+        max_image_dimension: 640,
+        max_elements: 64,
+      },
+      expect.any(AbortSignal),
+    );
     expect(call).toHaveBeenCalledWith(
       "click",
       expect.objectContaining({
+        session,
         pid: process.pid,
         window_id: 42,
         element_token: "s01234567:1",

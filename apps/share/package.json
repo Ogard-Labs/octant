@@ -15,10 +15,10 @@
     "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@fontsource-variable/fraunces": "5.3.0",
-    "@fontsource-variable/geist": "5.3.0",
-    "@fontsource-variable/geist-mono": "5.3.0",
-    "@fontsource-variable/plus-jakarta-sans": "5.3.0",
+    "@fontsource-variable/fraunces": "6.0.0",
+    "@fontsource-variable/geist": "6.0.0",
+    "@fontsource-variable/geist-mono": "6.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "6.0.0",
     "@octant/contracts": "workspace:*",
     "@octant/domain": "workspace:*",
     "animejs": "5.1.0",
@@ -27,7 +27,7 @@
     "react-dom": "catalog:",
     "reveal.js": "6.0.2",
     "scheduler": "0.28.0",
-    "three": "0.187.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

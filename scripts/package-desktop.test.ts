@@ -1422,8 +1422,8 @@ describe("desktop packaging boundary", () => {
 
   it("pins the JavaScript SDK runtime without selecting its bundled executable", () => {
     expect(createServerRuntimeManifest().dependencies).toMatchObject({
-      "@anthropic-ai/claude-agent-sdk": "0.3.341",
-      "playwright-core": "1.62.0",
+      "@anthropic-ai/claude-agent-sdk": "0.3.358",
+      "playwright-core": "1.66.1",
     });
     expect(PACKAGED_RUNTIME_IMPORTS).toEqual([
       "@anthropic-ai/claude-agent-sdk",

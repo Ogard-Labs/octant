@@ -625,10 +625,10 @@ and [ptrace lifecycle contract](https://man7.org/linux/man-pages/man2/ptrace.2.h
 compatibility measurement. It returns `EPERM` or `ENOSYS` for all three io_uring
 syscalls and the Linux AIO context, submission, cancellation and completion
 syscalls. No filesystem policy is implemented. `async_compatibility.py` measures
-both errno choices against Bun 1.4.4, the runner's recorded Node version, the
-Claude Agent SDK native executable 0.3.211 and Codex 0.164.0. The first two pins
-match the repository's package manager and dependency; Codex is the documented
-observed protocol revision, not a claim that every installed revision works.
+both errno choices against Bun 1.5.0, the runner's recorded Node version, the
+Claude Agent SDK native executable 0.3.211 and Codex 0.164.0. Bun matches the
+repository's package manager. The two provider versions are fixed for this
+experiment and only describe the releases measured.
 
 The deterministic JavaScript fixture exercises real asynchronous file reads,
 writes, fsync, held descriptors, hard-link inode identity, persistent rename,

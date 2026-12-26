@@ -191,7 +191,7 @@ describe("mobile Android internal release configuration", () => {
 
   it("builds a signed APK for internal distribution from EAS-held credentials only", () => {
     expect(easConfig.build?.["android-internal"]).toEqual({
-      bun: "1.4.4",
+      bun: "1.5.0",
       autoIncrement: true,
       credentialsSource: "remote",
       distribution: "internal",

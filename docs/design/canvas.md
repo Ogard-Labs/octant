@@ -4634,7 +4634,7 @@ Canvas, Play, Present, the preview's stills, an HTML export's running frames,
 and a public link's running frame draw the same tokens; the public link's
 policy loads no font, so there a face falls back to its generic family.
 
-**Libraries.** `libraries` names one to five of `three` (three.js 0.187.0,
+**Libraries.** `libraries` names one to five of `three` (three.js 0.188.0,
 MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), `anime` (anime.js
 5.1.0, MIT, global `anime`), from version 44 `react` (React 19.3.1, MIT,
 globals `React` and `ReactDOM`), and from version 53 (share version 35, in
@@ -5041,7 +5041,7 @@ the app's main process by their IPC channel):
 - **The page's side.** The prototype host's scheme handler, the only thing
   that answers `octant-prototype:`, serves the page once as before and
   otherwise answers exactly `octant-prototype://network/<surface
-id>/<fetch, image, or font>?url=<one address>` for a surface it was told has
+  id>/<fetch, image, or font>?url=<one address>` for a surface it was told has
   a network (`canvasPrototypeRelayRequest`, a pure function): a `GET` of any
   of the three, a `POST` of `fetch` that declares `application/json` (its body
   read there and refused past 256 KiB), and the browser's preflight for that
@@ -5053,10 +5053,10 @@ id>/<fetch, image, or font>?url=<one address>` for a surface it was told has
   which of the three paths was asked, the address, and a script's JSON body;
   no header of the page's crosses. The main process makes one request to
   `<host>/api/canvas/network/<that surface's token>/<fetch, image, or
-font>?url=<address>` (`canvasNetworkRelayAddress`: the address is one encoded
+  font>?url=<address>` (`canvasNetworkRelayAddress`: the address is one encoded
   query value and can change neither the path nor the host): a `GET` with no
   header of its own, or for a body a `POST` with `Content-Type:
-application/json` and nothing else, with no cookie and no redirect followed,
+  application/json` and nothing else, with no cookie and no redirect followed,
   and hands back the status, the body, and the answer's fixed headers. The address is not judged in Electron: the host's
   route applies the destination rule, the bounds, and the switch, exactly as
   for a browser's page.
@@ -5164,7 +5164,7 @@ artifact format and copies no other product's identifiers.
 - **Tier.** The tier is read exactly as the design policy reads any design:
   a page that still holds an inline `<script>` or an event handler declares
   `runsScript` and is a running design, under the served page, `sandbox
-allow-scripts`, page policy, bridge, prototype host, and Run rules above;
+  allow-scripts`, page policy, bridge, prototype host, and Run rules above;
   every other page is a static frame. A page whose only script was a file
   is static once the file is taken out. No import chooses a looser tier, and
   the result is checked by `canvasDesignMarkupRefusal` and
@@ -5764,7 +5764,7 @@ Canvas follows the same rule through its read-only `describe` operation: the
 always-visible `octant_canvas` description says only what an agent needs before
 its first call, and `describe` answers per-block guidance, recipes, and schemas.
 The tool, recipes, presentation, preview, block catalogue, boards, comments, and
-the `design` block are specified in [Canvas](). Their boundaries:
+the `design` block are specified in [Canvas](#canvas). Their boundaries:
 `describe` reads no Project data and creates no artifact, and a recipe is a
 starting shape, not authority; every new block kind or field is gated by a Canvas
 schema version, so an older runtime refuses a document rather than misreading
@@ -5810,7 +5810,7 @@ delivers the result. The static frames' `document` size and workspace theme
 running frames (version 18) have shipped, as described with the
 [`design` block](#design-block). The rest is accepted
 direction: each rule below replaces the matching shipped rule in
-[Canvas]() when its slice ships, and until then the shipped
+[Canvas](#canvas) when its slice ships, and until then the shipped
 rule holds. Each tier is a Canvas schema bump, so an older runtime refuses the
 document as a future version. Frames follow the
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md).
@@ -5831,7 +5831,7 @@ document as a future version. Frames follow the
 - **Typed blocks carry data.** Metrics, tables, charts, plans, and the diagram
   family stay the catalog, because comments anchor to them, revision edits
   them, and shares keep their structure. Shipped at schema version 19 (see
-  [Canvas]()): `tabs` and `columns`, which name existing child
+  [Canvas](#canvas)): `tabs` and `columns`, which name existing child
   blocks, a dashboard among them; closed diagram node roles (process, decision,
   terminator), edge styles, and group tones drawn by the one deterministic
   layout; a Gantt view of `plan`; and import of a bounded Mermaid subset into
@@ -5933,7 +5933,7 @@ document as a future version. Frames follow the
   finished example of each, in-tree recipes cover an article, a design brief,
   a design system, and a clickable prototype, and `preview` draws frames and
   returns overflow, contrast, missing-asset, and script-error warnings. This
-  has shipped (see [Canvas]()).
+  has shipped (see [Canvas](#canvas)).
 - **Shares and exports carry what they can draw safely.** Typed blocks travel
   as today. A frame travels in an authenticated snapshot only when the viewer
   draws it under the same frame policy and the sharer acknowledges that markup

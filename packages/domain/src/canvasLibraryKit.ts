@@ -175,7 +175,7 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
     library: "three",
     name: "three.js",
     packageName: "three",
-    version: "0.187.0",
+    version: "0.188.0",
     licence: "MIT",
     global: "THREE",
     form: "module-pair",
@@ -183,14 +183,14 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
       {
         path: "build/three.core.js",
         copy: "three.core.js",
-        bytes: 1_474_799,
-        sha256: "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578",
+        bytes: 1_500_994,
+        sha256: "d1b39908842386771ba74ea324af1e0e9778f9c3667a95fb2e4bef07038519a7",
       },
       {
         path: "build/three.module.js",
         copy: "three.module.js",
-        bytes: 658_900,
-        sha256: "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
+        bytes: 675_006,
+        sha256: "39285d39d35cc2200d6f702a4ecdd72289ee905fdc47efee823b3b254221e25d",
       },
     ],
     notices: [

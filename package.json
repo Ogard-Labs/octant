@@ -8,29 +8,29 @@
       "scripts"
     ],
     "catalog": {
-      "@anthropic-ai/claude-agent-sdk": "0.3.341",
-      "@opencode-ai/sdk": "1.18.0",
+      "@anthropic-ai/claude-agent-sdk": "0.3.358",
+      "@opencode-ai/sdk": "1.19.6",
       "@xterm/addon-fit": "0.11.0",
       "@xterm/addon-search": "0.16.0",
       "@xterm/addon-unicode-graphemes": "0.4.0",
       "@xterm/addon-webgl": "0.19.0",
       "@xterm/xterm": "6.0.0",
-      "@types/bun": "1.4.4",
+      "@types/bun": "1.5.0",
       "@types/better-sqlite3": "9.6.0",
-      "@types/node": "26.1.1",
-      "@types/react": "19.2.17",
-      "@types/react-dom": "19.2.3",
+      "@types/node": "26.6.12",
+      "@types/react": "19.3.4",
+      "@types/react-dom": "19.3.0",
       "better-sqlite3": "13.2.0",
-      "effect": "4.1.7",
-      "monaco-editor": "0.56.0",
+      "effect": "4.2.2",
+      "monaco-editor": "0.58.0",
       "node-pty": "1.1.0",
-      "playwright-core": "1.62.0",
+      "playwright-core": "1.66.1",
       "react": "19.3.1",
       "react-dom": "19.3.1",
-      "typescript": "7.0.2",
-      "vite": "8.1.7",
-      "vitest": "4.1.12",
-      "yaml": "2.8.3"
+      "typescript": "7.1.2",
+      "vite": "8.4.6",
+      "vitest": "5.1.2",
+      "yaml": "2.9.1"
     }
   },
   "type": "module",
@@ -88,9 +88,9 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "oxfmt": "0.58.0",
-    "oxlint": "1.73.0",
-    "turbo": "2.10.4",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "turbo": "2.11.17",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
@@ -122,9 +122,10 @@
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "patchedDependencies": {
-    "@trycua/cua-driver@0.62.1": "patches/cua-driver-0.62.1.patch",
+    "@trycua/cua-driver@0.86.0": "patches/cua-driver-0.86.0.patch",
+    "@opentui/core@0.9.19": "patches/opentui-core-0.9.19.patch",
     "@electron-webauthn/macos@1.4.0": "patches/electron-webauthn-macos-1.4.0.patch"
   }
 }

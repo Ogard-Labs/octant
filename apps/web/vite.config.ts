@@ -3,8 +3,8 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { ciTestSequence } from "../../scripts/ci-test-shards";
-import { keepFontsAsFiles } from "./vite.fonts";
+import { ciTestSequence } from "../../scripts/ci-test-shards.ts";
+import { keepFontsAsFiles } from "./vite.fonts.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const workspacePackagesDir = path.resolve(rootDir, "../../packages");

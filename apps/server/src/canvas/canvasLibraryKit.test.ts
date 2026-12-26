@@ -45,7 +45,7 @@ describe("the offline library kit on this host", () => {
     expect(kit.scripts).toHaveLength(3);
     const [three = "", d3 = "", anime = ""] = kit.scripts;
     const THREE = globals(three).THREE as Record<string, unknown>;
-    expect(THREE.REVISION).toBe("187");
+    expect(THREE.REVISION).toBe("188");
     for (const name of ["Scene", "PerspectiveCamera", "WebGLRenderer", "Mesh", "BoxGeometry"]) {
       expect(typeof THREE[name]).toBe("function");
     }
@@ -121,7 +121,7 @@ describe("the offline library kit on this host", () => {
     expect(loadCanvasLibraryKit(["three", "d3"], () => altered)).toEqual({
       status: "refused",
       library: "three.js",
-      reason: "three.js on this computer is not the version Octant admits (0.187.0).",
+      reason: "three.js on this computer is not the version Octant admits (0.188.0).",
     });
     expect(loadCanvasLibraryKit(["d3"], () => altered)).toMatchObject({
       status: "refused",

@@ -197,12 +197,19 @@ provides a link to create it.
 Other errors fail the run. A person runs the live Computer use check before
 the pull request merges. In November 2026 the pin sat on 0.38.0 (contract 0.8)
 while upstream, and the driver Cua Spaces ships, moved to contract 0.9, and
-every in-app update was downloaded and then refused at the handshake. Octant
-addresses elements by the snapshot's `element_token` and requests the
-structured element list; the driver refuses any argument outside a tool's
-schema, so a new driver release is checked against the tools Octant calls
-before the bundled pin moves. A field the driver marks `is_password` is
-protected like one whose role or label says so. The driver
+every in-app update was downloaded and then refused at the handshake.
+
+Driver 0.86.0 introduced contract 0.10. Octant uses the same driver session
+for each window read and its input because the snapshot's `element_token`
+and screenshot coordinates belong to the session that captured them. A new
+window owner must take a fresh snapshot. The setup test has its own session.
+Both paths request structured elements and limit screenshots with
+`max_image_dimension`.
+Octant asks the driver to type text literally so it preserves trailing
+characters even when they look like closing tags. The driver refuses any
+argument outside a tool's schema, so a new release is checked against the
+tools Octant calls before the bundled pin moves. A field the driver marks
+`is_password` is protected like one whose role or label says so. The driver
 never uses a standalone CuaDriver installation; it runs beside one, such as
 the driver Cua Spaces ships, on its own socket and profile. Plan refuses
 computer-use control.

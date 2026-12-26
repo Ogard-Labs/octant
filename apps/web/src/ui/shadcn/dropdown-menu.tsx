@@ -268,7 +268,7 @@ export function DropdownMenuChoiceItem({
   );
 }
 
-export function DropdownMenuRadioGroup(props: ComponentProps<typeof MenuPrimitive.RadioGroup>) {
+export function DropdownMenuRadioGroup<Value>(props: MenuPrimitive.RadioGroup.Props<Value>) {
   return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />;
 }
 

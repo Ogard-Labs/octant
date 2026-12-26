@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { keepFontsAsFiles } from "./vite.fonts";
+import { keepFontsAsFiles } from "./vite.fonts.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
