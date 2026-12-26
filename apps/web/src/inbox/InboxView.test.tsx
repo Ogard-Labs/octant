@@ -1162,7 +1162,9 @@ describe("InboxView page", () => {
     const user = userEvent.setup();
     screen.getByRole("button", { name: "Account menu, Ada" }).focus();
     await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("menuitem", { name: "Claude Max, 5h 60% left" }));
+    const row = await screen.findByRole("menuitem", { name: "Usage" });
+    expect(row).toHaveAccessibleDescription(/60% left/);
+    await user.click(row);
     expect(onOpenSettings).toHaveBeenCalledWith({ section: "usage" });
     expect(list).toHaveBeenCalledTimes(1);
   });

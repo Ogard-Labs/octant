@@ -259,7 +259,7 @@ describe("the workflow run detail", () => {
     expect(within(dialog).getByText("Ends the run. Nothing more of it runs.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Stop run" })).toHaveAttribute(
       "data-variant",
-      "destructive",
+      "danger",
     );
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(props.onButton).not.toHaveBeenCalled();

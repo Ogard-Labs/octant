@@ -800,7 +800,7 @@ describe("message queue controls", () => {
     expect(show).toHaveAttribute("aria-expanded", "false");
     expect(show).toHaveTextContent("Show");
     // The answers' height, not the 24px of a caption, with the chevron that turns.
-    expect(show.className).toContain("h-[round(2rem,2px)]");
+    expect(show.className).toContain("h-(--octant-button-h,round(2rem,2px))");
     expect(show.querySelector("svg")?.getAttribute("class")).toContain(
       "[[aria-expanded=true]>&]:rotate-90",
     );
@@ -808,7 +808,7 @@ describe("message queue controls", () => {
     expect(screen.getByText("2 messages in queue")).toBeVisible();
     // Pause queue shares the line, so it shares the height.
     expect(screen.getByRole("button", { name: "Pause queue" }).className).toContain(
-      "h-[round(2rem,2px)]",
+      "h-(--octant-button-h,round(2rem,2px))",
     );
 
     await user.click(show);

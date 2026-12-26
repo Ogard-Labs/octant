@@ -7137,7 +7137,8 @@ describe("App", () => {
         ...screen
           .queryAllByRole("option")
           .map((option) => option.textContent ?? "")
-          .filter((text) => text.includes(name)),
+          // Searching the messages is offered for any words, whatever pane is active.
+          .filter((text) => text.includes(name) && !text.startsWith("Search messages")),
       );
     }
     await user.keyboard("{Escape}");
@@ -13782,11 +13783,14 @@ describe("prompt links", () => {
     await codeThreadReady();
     await act(async () => vi.dynamicImportSettled());
     const openMenu = async () => {
-      await user.click(
-        await screen.findByRole("button", {
-          name: /^(Add attachment or thread action|Draft actions)$/,
-        }),
-      );
+      const add = await screen.findByRole("button", {
+        name: /^(Add attachment or thread action|Draft actions)$/,
+      });
+      await user.click(add);
+      // Beside attachments the draft's own actions stand behind one row.
+      if (add.getAttribute("aria-label") !== "Draft actions") {
+        await user.click(await screen.findByRole("menuitem", { name: "Draft" }));
+      }
       return [
         await screen.findByRole("menuitem", { name: "Copy prompt link" }),
         screen.getByRole("menuitem", { name: "Copy prompt link with Project and model" }),
@@ -13988,7 +13992,8 @@ describe("prompt links", () => {
     await user.clear(query);
     await user.type(query, "Whole Project conversation");
     await waitFor(() => expect(screen.queryByRole("option", { name: /Draft brief/ })).toBeNull());
-    expect(screen.queryByRole("option", { name: /Whole Project conversation/ })).toBeNull();
+    // Only the offer to search the messages repeats the words.
+    expect(screen.queryByRole("option", { name: /^Whole Project conversation/ })).toBeNull();
   });
 
   it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {
