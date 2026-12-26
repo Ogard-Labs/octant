@@ -462,6 +462,7 @@ export const REQUIRED_DARWIN_MANAGED_TOOL_FILES = [
   "Octant.app/Contents/Resources/managed-tools/serve-sim/package.json",
   "Octant.app/Contents/Resources/managed-tools/serve-sim/LICENSE",
   "Octant.app/Contents/Resources/managed-tools/serve-sim/dist/serve-sim.js",
+  "Octant.app/Contents/Resources/managed-tools/serve-sim/dist/serve-sim-cli.js",
   "Octant.app/Contents/Resources/managed-tools/serve-avd/package.json",
   "Octant.app/Contents/Resources/managed-tools/serve-avd/LICENSE",
   "Octant.app/Contents/Resources/managed-tools/serve-avd/dist/serve-avd.js",

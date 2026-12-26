@@ -10,6 +10,7 @@ import {
   MANAGED_TOOLS,
   boundedRegistryDownload,
   commitManagedTool,
+  compareVersions,
   isInsideManagedToolLocation,
   latestManagedToolRelease,
   readInstalledManagedTool,
@@ -240,7 +241,8 @@ export function createManagedToolService(options: {
   }
 
   async function smokeNodeEntrypoint(tool: string, entrypoint: string): Promise<boolean> {
-    const spec = await deviceLaunch(tool, entrypoint, []);
+    // With no arguments serve-sim tries to open a Simulator preview.
+    const spec = await deviceLaunch(tool, entrypoint, tool === "serve-sim" ? ["--help"] : []);
     if (spec === undefined) return false;
     return await new Promise<boolean>((resolvePromise) => {
       let settled = false;
@@ -262,7 +264,8 @@ export function createManagedToolService(options: {
       });
       const timer = setTimeout(() => {
         child.kill("SIGTERM");
-        finish(true);
+        // A stream may stay alive. A help command must finish successfully.
+        finish(tool !== "serve-sim");
       }, options.smokeTimeoutMs ?? 3_000);
       timer.unref();
       child.once("exit", () => clearTimeout(timer));
@@ -287,7 +290,12 @@ export function createManagedToolService(options: {
       settingsAutomaticUpdates = await readSettings();
       for (const instance of instances) {
         const installed = await readInstalledManagedTool(instance.descriptor, instance.root);
-        if (installed !== undefined) {
+        // An app upgrade can ship a newer tool than the last managed update.
+        // The initial version is 0.0.0 when there is no bundled executable.
+        const useInstalled =
+          installed !== undefined &&
+          compareVersions(installed.version, instance.updates.state().currentVersion) >= 0;
+        if (useInstalled) {
           instance.state.active = installed;
           instance.updates.restoreVerifiedVersion(installed.version);
           if (instance.descriptor.runtime === "executable")
@@ -295,7 +303,7 @@ export function createManagedToolService(options: {
         }
         instance.updates.configure({
           enabled: supported,
-          automaticUpdates: automaticFor(instance.descriptor, installed !== undefined),
+          automaticUpdates: automaticFor(instance.descriptor, useInstalled),
         });
       }
     })();
