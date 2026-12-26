@@ -1136,7 +1136,7 @@ thread was open and moved every icon under it, so it is not a place (maintainer
 decision, 2026-12-23); a stored order that names it loads with the entry
 skipped. More holds the menu-only
 destinations and Customize sidebar. Plugins is not a destination on the rail,
-in More or in the account menu: it is the Skills & Extensions page in Settings,
+in More or in the account menu: it is MCP & Connectors and Skills in Settings,
 and the command palette still finds it by the name Plugins. Settings › Sidebar
 does not list it either; a stored order that names it keeps its place. A pinned Project shows its
 [mark](workspace.md#project-mark) at 20px on the rail's own 36px rounded face, with no

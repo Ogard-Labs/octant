@@ -502,31 +502,31 @@ describe("Run and debug panel", () => {
     expect(await screen.findByText("You stopped the session.")).toHaveFocus();
   });
 
-  it("says in one line that no adapter is on, and opens Skills & Extensions or checks again", async () => {
+  it("says in one line that no adapter is on, and opens Editor & terminal or checks again", async () => {
     const user = userEvent.setup();
     const { client } = fakeHost();
     vi.mocked(client.configurations).mockResolvedValue(listed(false, []));
-    const onOpenExtensions = vi.fn();
+    const onOpenAdapterSettings = vi.fn();
     render(
       <RunDebugPanel
         checkoutId={checkoutId}
         client={client}
-        onOpenExtensions={onOpenExtensions}
+        onOpenAdapterSettings={onOpenAdapterSettings}
         store={new CodeDebugWindowState()}
         threadId={threadId}
       />,
     );
-    const line = await screen.findByText(/^Switch one on in Skills & Extensions, then/);
+    const line = await screen.findByText(/^Add or switch one on in Editor & terminal, then/);
     const state = line.closest<HTMLElement>("[role=status]") ?? line;
-    expect(state).toHaveTextContent("Switch one on in Skills & Extensions, then check again.");
+    expect(state).toHaveTextContent("Add or switch one on in Editor & terminal, then check again.");
     // One button, the place the sentence names; Check again is the sentence's link.
     expect(
       within(state)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["check again", "Open Skills & Extensions"]);
-    await user.click(screen.getByRole("button", { name: "Open Skills & Extensions" }));
-    expect(onOpenExtensions).toHaveBeenCalledTimes(1);
+    ).toEqual(["check again", "Open Editor & terminal"]);
+    await user.click(screen.getByRole("button", { name: "Open Editor & terminal" }));
+    expect(onOpenAdapterSettings).toHaveBeenCalledTimes(1);
     const before = vi.mocked(client.configurations).mock.calls.length;
     await user.click(screen.getByRole("button", { name: "check again" }));
     await waitFor(() =>

@@ -1207,7 +1207,7 @@ cannot stand in for the person's answer.
 
 - **Bundled Boat.dev target (`octant.boat/cloud-machine`).** Octant ships a
   switchable first-party `cloud-machine-target` plugin for Boat.dev
-  (`boat-cloud-machine` in Settings › Skills & Extensions, on by default on macOS,
+  (`boat-cloud-machine`, switched in Settings › Experimental, on by default on macOS,
   Linux, and Windows when the credential broker is available, withheld
   immediately when switched off). It creates a Boat.dev Ubuntu cloud computer
   with `snapshots: true` (sizes `small`, `default`, `large`, `xlarge`; stock

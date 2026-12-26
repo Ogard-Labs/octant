@@ -411,7 +411,7 @@ export interface SettingsViewProps {
   readonly secretStoresClient?: SecretStoresClient;
   /** Settings › Computers & devices › Your servers; absent off this computer. */
   readonly shieldServersClient?: ShieldServersClient;
-  /** Settings › Skills & Extensions › Claude and Codex; absent off this computer. */
+  /** Settings › MCP & Connectors › Claude and Codex; absent off this computer. */
   readonly providerToolingClient?: ProviderToolingClient;
   /** Code Projects on a registered server; absent off this computer. */
   readonly serverProjectsClient?: ServerProjectsClient;
