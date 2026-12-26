@@ -21,6 +21,7 @@ import { SURFACE_OPTIONS } from "./lookOptions";
 import { ThemeSourceSection } from "./PairedTheme";
 import { ThemeBuilderSheet } from "./ThemeBuilderSheet";
 import { ThemeEditorSlot, type ThemeEditor } from "./themeEditor";
+import { TextSizeSection } from "./TextSizeSection";
 import { ThemeSection } from "./ThemeSection";
 import { persistWallpaperFile } from "./wallpaperFile";
 
@@ -311,6 +312,8 @@ export function AppearanceBackgroundPanel(props: { readonly sample?: boolean }) 
           />
         </View>
       </ListSection>
+
+      <TextSizeSection />
 
       {editing === undefined ? null : (
         <ThemeBuilderSheet

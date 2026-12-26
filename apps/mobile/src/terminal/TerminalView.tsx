@@ -24,8 +24,8 @@ import {
   type TerminalRow,
   type TerminalSnapshot,
 } from "./terminalScreen";
+import { TERMINAL_FONT_SIZE, useTextScale } from "../ui/textSizes";
 
-const FONT_SIZE = 12;
 /** Measured across this many cells, so a fraction of a point per cell is not lost. */
 const SAMPLE = "MMMMMMMMMMMMMMMMMMMM";
 /**
@@ -47,8 +47,6 @@ export interface TerminalViewProps {
   readonly testID?: string;
 }
 
-type Metrics = { readonly cellWidth: number; readonly lineHeight: number };
-
 /**
  * A shell's screen in the system's own text, one row per line in the mono
  * face, coloured from the theme's terminal palette. Tapping it brings up the
@@ -63,14 +61,15 @@ export function TerminalView(props: TerminalViewProps) {
   const { palette, minimumContrastRatio } = projection;
   // An estimate for the mono face until the sample is measured, so the rows
   // draw at once; only a measured size is reported to the host.
-  const [metrics, setMetrics] = useState<Metrics>();
-  const drawn: Metrics = metrics ?? {
-    cellWidth: FONT_SIZE * 0.6,
-    lineHeight: Math.ceil(FONT_SIZE * 1.4),
-  };
+  // The size is worked out here and the text drawn as it stands, so the rows,
+  // the cursor and the size the shell is told of all come from one number.
+  const fontSize = TERMINAL_FONT_SIZE * useTextScale("terminal");
+  const lineHeight = Math.ceil(fontSize * 1.4);
+  const [measuredCell, setMeasuredCell] = useState<number>();
+  const cellWidth = measuredCell ?? fontSize * 0.6;
   // Both layouts can arrive in one batch, before either state lands, so the
   // size is worked out from the latest of each kept here.
-  const latestMetrics = useRef<Metrics | undefined>(undefined);
+  const latestCell = useRef<number | undefined>(undefined);
   const latestFrame = useRef<{ width: number; height: number } | undefined>(undefined);
   const [control, setControl] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -82,11 +81,11 @@ export function TerminalView(props: TerminalViewProps) {
   const { onSize } = props;
 
   const report = () => {
-    const next = latestMetrics.current;
+    const cell = latestCell.current;
     const box = latestFrame.current;
-    if (next === undefined || box === undefined) return;
-    const columns = Math.max(2, Math.floor((box.width - space.sm * 2) / next.cellWidth));
-    const rows = Math.max(2, Math.floor((box.height - space.sm * 2) / next.lineHeight));
+    if (cell === undefined || box === undefined) return;
+    const columns = Math.max(2, Math.floor((box.width - space.sm * 2) / cell));
+    const rows = Math.max(2, Math.floor((box.height - space.sm * 2) / lineHeight));
     const key = `${String(columns)}x${String(rows)}`;
     if (key === reported.current) return;
     reported.current = key;
@@ -94,11 +93,10 @@ export function TerminalView(props: TerminalViewProps) {
   };
 
   const measured = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
+    const { width } = event.nativeEvent.layout;
     if (width === 0) return;
-    const next = { cellWidth: width / SAMPLE.length, lineHeight: Math.ceil(height) };
-    latestMetrics.current = next;
-    setMetrics(next);
+    latestCell.current = width / SAMPLE.length;
+    setMeasuredCell(latestCell.current);
     report();
   };
   const laidOut = (event: LayoutChangeEvent) => {
@@ -128,9 +126,9 @@ export function TerminalView(props: TerminalViewProps) {
 
   const textStyle = {
     fontFamily: fonts.mono,
-    fontSize: FONT_SIZE,
+    fontSize,
     letterSpacing: 0,
-    lineHeight: drawn.lineHeight,
+    lineHeight,
   } as const;
   const rows = props.snapshot.rows;
   const cursor = props.snapshot.cursor;
@@ -251,6 +249,7 @@ export function TerminalView(props: TerminalViewProps) {
       >
         <Text
           accessibilityElementsHidden
+          allowFontScaling={false}
           importantForAccessibility="no-hide-descendants"
           onLayout={measured}
           style={[textStyle, styles.sample]}
@@ -262,10 +261,12 @@ export function TerminalView(props: TerminalViewProps) {
             alignItemsAtEnd
             contentContainerStyle={styles.content}
             data={rows}
-            estimatedItemSize={drawn.lineHeight}
+            estimatedItemSize={lineHeight}
             // A row is one line of the grid; its height never changes.
-            getFixedItemSize={() => drawn.lineHeight}
+            getFixedItemSize={() => lineHeight}
             initialScrollAtEnd
+            // The list keeps the heights it has worked out, so another size is another list.
+            key={lineHeight}
             keyExtractor={(row) => String(row.id)}
             maintainScrollAtEnd
             recycleItems
@@ -273,7 +274,7 @@ export function TerminalView(props: TerminalViewProps) {
             renderItem={({ item, index }) => (
               <TerminalLine
                 activeMatch={activeMatchRowIndex === index}
-                cellWidth={drawn.cellWidth}
+                cellWidth={cellWidth}
                 cursorColumn={cursor?.row === index ? cursor.column : undefined}
                 matched={matchedRowIndices.includes(index)}
                 minimumContrast={minimumContrastRatio}
@@ -354,6 +355,7 @@ const TerminalLine = memo(
         }
       >
         <Text
+          allowFontScaling={false}
           numberOfLines={1}
           onPress={primaryLink === undefined ? undefined : () => props.onTapLink(primaryLink)}
           style={[props.textStyle, { color: palette.foreground }]}
@@ -363,6 +365,7 @@ const TerminalLine = memo(
             const runLink = run.style.link;
             return (
               <Text
+                allowFontScaling={false}
                 key={index}
                 onPress={
                   runLink === undefined

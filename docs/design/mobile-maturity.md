@@ -342,6 +342,19 @@ These rules hold for every phase and are not reopened by any slice:
   every background, effect and theme, saved ones included. The renderer holds
   the background inside the limit the colours were chosen for
   (`apps/mobile/design-system/README.md`), so no screen adds a veil of its own.
+- **Text size** (maintainer request, 2026-12-26). Settings › Appearance ends
+  with three sizes, **Interface text** (85% to 150%), **Code** and **Terminal**
+  (75% to 200%), each with a sample drawn at that size and **Reset**. They
+  multiply the system text size, belong to this device and are never sent to a
+  computer. `Text` and `TextInput` (`src/ui/Text.tsx`) apply them: text in the
+  monospace font, diffs and code blocks included, takes the code size, and
+  code inside a sentence the sentence's. A reply's own renderer is handed the
+  same sizes. An element that limits how far text may grow limits the two
+  sizes together. What is laid out by hand around text reads `useTextScale`,
+  never the window's `fontScale`. The terminal works out its rows and columns
+  from its size and tells the shell. Bars, menus and choice controls that the
+  system draws keep the system's size. There is no choice of code font: the
+  app holds one monospaced face.
 - **Following a computer's colours.**
   Appearance can also follow one directly paired computer's desktop
   palette. Remember only the pairing choice. Read `GET /api/theme/bootstrap`

@@ -1,13 +1,17 @@
 import { createContext, useContext, type ComponentProps } from "react";
 import {
   Platform,
+  StyleSheet,
   // The one place the system's own are named: everything else draws these.
   Text as SystemText,
   TextInput as SystemTextInput,
+  type StyleProp,
   type TextInputInstance,
   type TextProps,
+  type TextStyle,
 } from "react-native";
 import { fonts } from "../../design-system/tokens";
+import { sizedText, TextSizesContext } from "./textSizes";
 
 /**
  * The family the app's text is drawn in, where the app names one. Android has
@@ -17,32 +21,62 @@ import { fonts } from "../../design-system/tokens";
  */
 const family = Platform.OS === "android" ? ({ fontFamily: fonts.androidSans } as const) : undefined;
 
-/** Whether the text being drawn sits inside other text, whose typeface it takes. */
-const InsideText = createContext(false);
+/** The kind of the text this one sits inside, whose typeface and size it takes. */
+const InsideText = createContext<"interface" | "code" | undefined>(undefined);
 
 /**
- * The app's text: the system font on iOS and the web, DM Sans on Android. Only
- * the outermost text of a run names the family. Text inside text inherits its
- * parent's typeface, and naming DM Sans on each coloured token of a code block
- * took it out of the block's monospace font.
+ * The app's text: the system font on iOS and the web, DM Sans on Android, at
+ * the size the person chose for its kind. Text in the monospace font is code;
+ * all other text is the interface's. Only the outermost text of a run names the
+ * family and the kind. Text inside text inherits its parent's typeface, and
+ * naming DM Sans on each coloured token of a code block took it out of the
+ * block's monospace font.
  */
 export function Text(props: TextProps) {
   const inside = useContext(InsideText);
-  if (family === undefined) return <SystemText {...props} />;
+  const sizes = useContext(TextSizesContext);
+  const kind = inside ?? kindOf(props.style);
+  const sized =
+    // A text that ignores the system's size ignores this one too.
+    props.allowFontScaling === false
+      ? { style: props.style, limit: props.maxFontSizeMultiplier }
+      : sizedText({
+          style: props.style,
+          size: sizes[kind],
+          limit: props.maxFontSizeMultiplier,
+          inside: inside !== undefined,
+        });
   return (
-    <SystemText {...props} style={inside ? props.style : [family, props.style]}>
-      <InsideText.Provider value={true}>{props.children}</InsideText.Provider>
+    <SystemText
+      {...props}
+      {...(sized.limit === undefined ? {} : { maxFontSizeMultiplier: sized.limit })}
+      style={inside !== undefined || family === undefined ? sized.style : [family, sized.style]}
+    >
+      <InsideText.Provider value={kind}>{props.children}</InsideText.Provider>
     </SystemText>
   );
 }
 
-/** A text field in the same typeface as the text around it. */
+/** A text field in the same typeface and size as the text around it. */
 export function TextInput(props: ComponentProps<typeof SystemTextInput>) {
-  return family === undefined ? (
-    <SystemTextInput {...props} />
-  ) : (
-    <SystemTextInput {...props} style={[family, props.style]} />
+  const sizes = useContext(TextSizesContext);
+  const sized = sizedText({
+    style: props.style,
+    size: sizes[kindOf(props.style)],
+    limit: props.maxFontSizeMultiplier,
+    inside: false,
+  });
+  return (
+    <SystemTextInput
+      {...props}
+      {...(sized.limit === undefined ? {} : { maxFontSizeMultiplier: sized.limit })}
+      style={family === undefined ? sized.style : [family, sized.style]}
+    />
   );
+}
+
+function kindOf(style: StyleProp<TextStyle>): "interface" | "code" {
+  return StyleSheet.flatten(style)?.fontFamily === fonts.mono ? "code" : "interface";
 }
 
 /** What a ref to the app's text field holds: the system's field. */

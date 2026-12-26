@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useFrameSize } from "@react-navigation/elements";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -45,6 +45,7 @@ import { ActivityBriefing, ActivityPullRow } from "./ActivityBriefing";
 import { ActivityChoices } from "./ActivityChoices";
 import { ProjectOverview } from "./ProjectOverview";
 import { memberView, projectActivityId } from "./threadCollections";
+import { useTextScale } from "../ui/textSizes";
 
 const icons = {
   asking: "file-tray",
@@ -111,7 +112,7 @@ export function ActivityScreen(props: {
     [visible, status],
   );
   const width = useFrameSize((frame) => frame.width, true);
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextScale();
   const columns = Math.min(
     states.length,
     width / fontScale >= 520 ? 4 : width / fontScale >= 276 ? 2 : 1,

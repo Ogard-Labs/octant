@@ -18,6 +18,7 @@ import {
 import { diffSides, grammarForPath, type CodeToken } from "./codeHighlight";
 import { HighlightedCode } from "./HighlightedCode";
 import { useCodeHighlight } from "./useCodeHighlight";
+import { useTextScale } from "./textSizes";
 
 export interface DiffLineCommentTarget {
   readonly path: string;
@@ -64,9 +65,10 @@ export function UnifiedDiff(props: {
   readonly onPressDraftComment?: ((draft: DraftDiffLineComment) => void) | undefined;
 }) {
   const { colors } = useTheme();
-  // Line heights and the gutter follow the system text size, as the digits do,
+  // Line heights and the gutter follow the text size, as the digits do,
   // so a number never wraps and a line never clips at the largest size.
   const { fontScale } = useWindowDimensions();
+  const codeScale = useTextScale("code");
   const lines = useMemo(() => numberedDiffLines(props.file.lines), [props.file.lines]);
   // An index identifies one diff row for this file and commit, even when wrapping changes.
   const scroll = useKeptListScroll(props.position, () => lines.map((_, index) => String(index)));
@@ -123,7 +125,7 @@ export function UnifiedDiff(props: {
         selected: { borderLeftWidth: 3, borderLeftColor: colors.accent },
         gutter: {
           // Two columns of mono digits about 0.62 of the font size wide, with their padding.
-          width: Math.ceil(2 * (digits * 11 * 0.62 * fontScale + space.xs) + space.xs),
+          width: Math.ceil(2 * (digits * 11 * 0.62 * codeScale + space.xs) + space.xs),
           flexDirection: "row",
           paddingLeft: space.xs,
         },
@@ -171,7 +173,7 @@ export function UnifiedDiff(props: {
           fontSize: typography.detail.fontSize,
         },
       }),
-    [colors, digits, fontScale],
+    [codeScale, colors, digits, fontScale],
   );
   const extraData = useMemo(
     () => ({ oldColours, newColours, draftsByKey, selectedIndex }),
@@ -187,7 +189,7 @@ export function UnifiedDiff(props: {
         contentContainerStyle={{ paddingBottom: space.sm }}
         data={lines}
         {...(selectedIndex < 0 ? {} : { initialScrollIndex: selectedIndex })}
-        estimatedItemSize={Math.ceil(18 * fontScale)}
+        estimatedItemSize={Math.ceil(18 * codeScale)}
         // The colours arrive after the first draw; rows on screen draw again then.
         extraData={extraData}
         keyExtractor={(_line, index) => String(index)}

@@ -1,10 +1,11 @@
 import { useMemo, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
 import { SIDEBAR_ROW } from "./sidebarRow";
+import { useTextScale } from "./textSizes";
 
 /*
  * The phone's native chrome: the bars, titles, and grouped lists a person
@@ -170,7 +171,7 @@ const LIST_ROW_WRAPS = 1.35;
 /** One row of a grouped list; its separator starts where its text does. */
 export function ListRow(props: ListRowProps) {
   const { colors } = useTheme();
-  const lines = useWindowDimensions().fontScale >= LIST_ROW_WRAPS ? 3 : 1;
+  const lines = useTextScale() >= LIST_ROW_WRAPS ? 3 : 1;
   const hasBadge = props.icon !== undefined && props.iconTone !== undefined;
   const inset = props.inset === true;
   const android = Platform.OS === "android";

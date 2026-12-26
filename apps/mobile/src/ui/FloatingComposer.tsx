@@ -49,6 +49,7 @@ import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
 import { transcriptTarget } from "./transcriptLayout";
 import { WorkingPill } from "./WorkingPill";
 import type { ProviderSlashCommand } from "@octant/contracts";
+import { useTextScale } from "./textSizes";
 
 // The chip shares one line with the message, so its name stops growing before
 // it takes the message's room. The message itself follows the system size.
@@ -161,7 +162,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const { colors } = useTheme();
   // The system scales the line with the text but not a fixed height, so an
   // empty box at the largest accessibility sizes clipped its placeholder.
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const fontScale = useTextScale();
   const keyboard = useKeyboardHeight();
   const [focused, setFocused] = useState(false);
   const { onKeyboardChange } = props;

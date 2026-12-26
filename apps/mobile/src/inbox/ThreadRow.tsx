@@ -6,7 +6,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { Text } from "../ui/Text";
@@ -52,6 +51,7 @@ import {
   threadRowState,
   type ThreadRowState,
 } from "./threadRowState";
+import { useTextScale } from "../ui/textSizes";
 
 /** One hue per Project name, the same on every launch. */
 function projectHue(name: string, colors: ThemeColors): string {
@@ -207,7 +207,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const picture = useProjectIcon(transport, showProject ? row.projectId : undefined);
   const hue = project === undefined ? colors.textSecondary : projectHue(project, colors);
   // The glyphs stand for words, so they follow the text size as words would.
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextScale();
   const large = fontScale >= LARGE_TEXT;
   const centered = !expanded && !large && (slim || (compact && !named));
   const glyph = (size: number) => Math.round(size * Math.min(Math.max(fontScale, 1), 2));

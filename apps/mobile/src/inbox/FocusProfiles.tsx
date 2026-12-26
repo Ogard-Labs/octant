@@ -7,6 +7,7 @@ import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { memberView } from "./threadCollections";
 import { useThreadViews } from "./useThreadViews";
+import { useTextScale } from "../ui/textSizes";
 
 const choices = [
   { id: "personal", label: "Personal" },
@@ -17,7 +18,8 @@ const choices = [
 export function FocusProfiles() {
   const { focus, collections, byHost } = useThreadViews();
   const { hosts } = useMobileSession();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const fontScale = useTextScale();
   if (!focus.ready) {
     return focus.error ? (
       <ListRow label="Retry focus profiles" detail={focus.error} onPress={focus.retry} last />

@@ -645,3 +645,17 @@ it("keeps what Send does while a turn runs on this device, and steers unless tol
   await createAppearanceStore(storage).setGeneral({ whileTurnRuns: "steer" });
   expect((await createAppearanceStore(storage).load()).whileTurnRuns).toBeUndefined();
 });
+
+it("keeps the three text sizes on this device and drops one it does not offer", async () => {
+  const storage = memoryStorage();
+  await createAppearanceStore(storage).setGeneral({ interfaceTextSize: 1.2, codeTextSize: 0.85 });
+  const kept = await createAppearanceStore(storage).load();
+  expect(kept).toMatchObject({ interfaceTextSize: 1.2, codeTextSize: 0.85 });
+  expect(kept.terminalTextSize).toBeUndefined();
+  expect(
+    parseAppearancePreferences(JSON.stringify({ interfaceTextSize: 2, terminalTextSize: 2 })),
+  ).toMatchObject({ terminalTextSize: 2 });
+  expect(
+    parseAppearancePreferences(JSON.stringify({ interfaceTextSize: 2 })).interfaceTextSize,
+  ).toBeUndefined();
+});

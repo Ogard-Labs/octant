@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import { useFocusEffect } from "@react-navigation/native";
@@ -32,6 +32,7 @@ import { AddProjectSheet } from "../projects/AddProjectSheet";
 import { useProjectComputers } from "../projects/useProjectComputers";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
+import { useTextScale } from "../ui/textSizes";
 
 export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
@@ -74,7 +75,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
   // Where a thread row's state moves under its title, three tiles side by
   // side no longer hold their labels either.
-  const stacked = useWindowDimensions().fontScale >= LARGE_TEXT;
+  const stacked = useTextScale() >= LARGE_TEXT;
   const threads = useMemo(
     () => overviewThreads(rows, { besideSidebar: embedded, limit: OVERVIEW_THREAD_LIMIT, now }),
     [embedded, now, rows],

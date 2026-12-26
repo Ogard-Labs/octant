@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import {
   loadMobileThreadToolCallRecords,
   type MobileRemoteTransport,
@@ -27,6 +27,7 @@ import type {
   TurnConnectorApp,
   TurnReview,
 } from "./turnActivity";
+import { useTextScale } from "../../ui/textSizes";
 
 const TASK_ICON: Readonly<Record<PlanTask["state"], MobileIconName>> = {
   pending: "ellipse-outline",
@@ -584,7 +585,7 @@ export function TurnFilesView(props: {
 }) {
   const { files, total, truncated } = props.files;
   const { colors } = useTheme();
-  const large = useWindowDimensions().fontScale >= LARGE_TEXT;
+  const large = useTextScale() >= LARGE_TEXT;
   const [all, setAll] = useState(false);
   const styles = useMemo(
     () =>

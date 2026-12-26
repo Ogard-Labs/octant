@@ -107,6 +107,7 @@ import {
   pullRequestWorkThreadRefusalCopy,
 } from "./pullRequestPresentation";
 import { splitDescriptionWithTasks, toggleDescriptionTaskItem } from "./pullRequestTaskList";
+import { useTextScale } from "../ui/textSizes";
 
 function externalReviewSite(url: string): string | undefined {
   try {
@@ -271,7 +272,8 @@ export function PullRequestDetailScreen(props: PullRequestDetailProps) {
 
 function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: ReviewScope }) {
   const { colors } = useTheme();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const codeScale = useTextScale("code");
   const { health, transportForHost } = useMobileSession();
   const {
     rows: threadRows,
@@ -1680,7 +1682,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           <UnifiedDiff
             draftLineComments={currentHeadDraftLineComments}
             file={parsedFile}
-            key={JSON.stringify([reviewedHead, openedDiffPath, width, fontScale])}
+            key={JSON.stringify([reviewedHead, openedDiffPath, width, codeScale])}
             position={reviewDrafts.fileScroll(props.scope, reviewedHead, openedDiffPath)}
             onPressDraftComment={
               canReview && !editing && !actionBusy ? openDraftLineEditor : undefined

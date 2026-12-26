@@ -36,6 +36,7 @@ export const SETTINGS_TOPICS = {
       ["Effect", "pixelate dither halftone scanlines ascii characters"],
       ["Light or dark", "mode system night"],
       ["Surfaces", "glass flat solid contrast transparency"],
+      ["Text size", "font larger smaller bigger zoom interface code terminal"],
     ],
   },
   threads: {
