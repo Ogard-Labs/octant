@@ -377,6 +377,21 @@ describe("ordered integration recovery from host observations", () => {
     });
   });
 
+  it("rejects a stale resolution left over from a source outside the rechecked order", () => {
+    const current = recheck(sources.slice(0, 2));
+    const trees = new Map(current.trees);
+    trees.set(third.threadId, {
+      kind: "resolution",
+      revision,
+      parent: second.commit,
+      attempt: 2,
+      tree: third.tree,
+    });
+    const done = progress([first, second], second.commit);
+    expect(recover(current, done)).toEqual({ kind: "verified", head: second.commit });
+    expect(recover({ ...current, trees }, done)).toEqual({ kind: "refused", reason: "selection" });
+  });
+
   it("holds failed and interrupted checks and rejects stale, late or out-of-order results", () => {
     for (const field of ["kind", "parents", "commit"]) {
       const incomplete = { ...second };
@@ -508,6 +523,38 @@ describe("ordered integration recovery from host observations", () => {
         ),
       ),
     ).toEqual({ kind: "unchanged", head: preview.base.commit });
+  });
+
+  it("never resumes past an included ancestor carrying evidence of a separate merge", () => {
+    const [parser, formatter, examples] = sources;
+    if (!parser || !formatter || !examples) throw new Error("Missing fixture source");
+    const current = recheck([
+      { ...parser, dependsOn: [2] },
+      { ...formatter, state: "included" },
+      examples,
+    ]);
+    const included = { kind: "included", threadId: formatter.threadId } as const;
+    const last = { ...third, parents: [first.commit, examples.commit] };
+    expect(recover(current, progress([first, included, last], last.commit))).toEqual({
+      kind: "verified",
+      head: last.commit,
+    });
+    for (const leftover of [
+      { commit: second.commit },
+      { parents: second.parents },
+      { tree: second.tree },
+      { attempt: second.attempt },
+      { check: { ...second.check, result: "interrupted" } },
+      second,
+    ]) {
+      const ambiguous = { ...leftover, ...included };
+      for (const facts of [
+        progress([first, ambiguous]),
+        progress([first, ambiguous, last], last.commit),
+      ]) {
+        expect(recover(current, facts)).toEqual({ kind: "refused", reason: "evidence", step: 2 });
+      }
+    }
   });
 
   it("refuses an inconsistent plan even when the observed prefix and revision match", () => {
