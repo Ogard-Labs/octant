@@ -15,7 +15,7 @@ import {
   type TerminalColorProjection,
 } from "@octant/theme/terminal-colors";
 import type { XtermAdapterRuntime, XtermAdapterSession } from "./XtermTerminalAdapter";
-import type { TerminalDisplayMask } from "./terminalDisplayMask";
+import { followTerminalKeyBlocks, type TerminalDisplayMask } from "./terminalDisplayMask";
 import { maskTerminalView, type MaskedTerminalView } from "./xtermDisplayMask";
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
 import { followTerminalClipboard } from "./terminalClipboard";
@@ -141,6 +141,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   // Ligatures are set before the GPU renderer starts: it draws from a glyph
   // atlas built with the font features in force when it loads.
   const ligatures = followLigatures(terminal, element, typography.fontLigatures);
+  const keyBlocks = followTerminalKeyBlocks(terminal);
   let gpu: ReturnType<typeof claimGpuWhileVisible> | undefined;
   const setDisplayMask = (scope: TerminalDisplayMask | undefined) => {
     if (scope?.enabled !== true) {
@@ -154,10 +155,16 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       masked.update(scope);
       return;
     }
-    masked = maskTerminalView(terminal, element, scope, () => {
-      gpu?.dispose();
-      gpu = undefined;
-    });
+    masked = maskTerminalView(
+      terminal,
+      element,
+      scope,
+      () => {
+        gpu?.dispose();
+        gpu = undefined;
+      },
+      keyBlocks.active,
+    );
   };
   setDisplayMask(options.displayMask);
   applyTerminalTypography(terminal, element, typography);
@@ -228,6 +235,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       queries.dispose();
       answering.dispose();
       ligatures.dispose();
+      keyBlocks.dispose();
       gpu?.dispose();
       terminal.dispose();
     },
@@ -255,6 +263,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       output = nextOutput;
       clipboard.reset();
       keyboard.reset();
+      keyBlocks.reset();
       terminal.reset();
       if (nextOutput !== "") replay(nextOutput, opening === true);
     },
@@ -274,6 +283,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
         terminal.write(nextOutput.slice(output.length));
       } else {
         keyboard.reset();
+        keyBlocks.reset();
         terminal.reset();
         replay(nextOutput);
       }

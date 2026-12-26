@@ -413,7 +413,7 @@ export function ProviderUsageHistoryWorkspace(props: {
                   </p>
                   <ul className="provider-history__providers" aria-label="Usage by provider">
                     {data?.providers.map((provider, index) => {
-                      const name = display.text(historyProviderName(provider.key, provider.label));
+                      const name = display.label(historyProviderName(provider.key, provider.label));
                       return (
                         <li key={provider.key}>
                           <span className="provider-history__provider-label">
@@ -424,7 +424,7 @@ export function ProviderUsageHistoryWorkspace(props: {
                               aria-hidden="true"
                             />
                             <ProviderGlyph
-                              driverKind={display.text(historyProviderDriverKind(provider.key))}
+                              driverKind={display.label(historyProviderDriverKind(provider.key))}
                               displayName={name}
                               size={14}
                             />
@@ -576,9 +576,9 @@ export function ProviderUsageHistoryWorkspace(props: {
                         ? modelRows.map((row) => (
                             <HistoryRow
                               key={row.key}
-                              label={display.text(readableModelId(display.text(row.label)))}
+                              label={display.label(readableModelId(display.label(row.label)))}
                               {...(display.enabled ? {} : { id: row.label })}
-                              providerKey={display.text(row.providerKey)}
+                              providerKey={display.label(row.providerKey)}
                               tokens={row.totals.totalTokens}
                               cost={visibleBasis === undefined ? "hidden" : row.cost[visibleBasis]}
                               metric={metric}
@@ -786,7 +786,7 @@ function SourceCoverage(props: { readonly data: LocalUsageHistoryResponse }) {
       <ul>
         {data.coverage.map((source) => (
           <li key={`${historyProviderName(source.sourceKind)}/${source.sourceInstallationId}`}>
-            <strong>{display.text(historyProviderName(source.sourceKind))}</strong>
+            <strong>{display.label(historyProviderName(source.sourceKind))}</strong>
             <span>
               {source.status}
               {display.enabled ? null : ` · ${source.detail}`}

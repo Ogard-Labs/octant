@@ -36,6 +36,7 @@ function protectRows(
   terminal: Terminal,
   renderer: DomRenderer,
   initial: TerminalDisplayMask,
+  keyBlockOpen: () => boolean,
 ): MaskedTerminalView | undefined {
   const factory = renderer._rowFactory;
   if (
@@ -48,7 +49,10 @@ function protectRows(
   const createRow = factory.createRow;
   const renderRows = renderer.renderRows;
   let scope = initial;
-  const project = () => terminalMaskColumns(terminal.buffer.active, terminal.rows, scope);
+  const project = () =>
+    keyBlockOpen()
+      ? new Map<number, readonly number[]>()
+      : terminalMaskColumns(terminal.buffer.active, terminal.rows, scope);
   let frame: ReturnType<typeof project> | undefined;
   const withheld = () => {
     const mark = document.createElement("span");
@@ -115,6 +119,7 @@ export function maskTerminalView(
   element: HTMLElement,
   scope: TerminalDisplayMask,
   releaseGpu: () => void,
+  keyBlockOpen: () => boolean,
 ): MaskedTerminalView {
   let view: MaskedTerminalView | undefined;
   const withhold = () => {
@@ -142,7 +147,7 @@ export function maskTerminalView(
     const createRenderer = core._createRenderer;
     core._createRenderer = () => {
       const renderer = createRenderer.call(core);
-      view = protectRows(terminal, renderer, scope) ?? withhold();
+      view = protectRows(terminal, renderer, scope, keyBlockOpen) ?? withhold();
       return renderer;
     };
     try {
@@ -151,7 +156,7 @@ export function maskTerminalView(
       core._createRenderer = createRenderer;
     }
     const renderer = core._renderService?._renderer?.value;
-    if (!view && renderer) view = protectRows(terminal, renderer, scope);
+    if (!view && renderer) view = protectRows(terminal, renderer, scope, keyBlockOpen);
     if (!view || element.querySelector(".xterm-screen canvas")) return withhold();
     view.update(scope);
     return view;

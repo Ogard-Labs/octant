@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { IBuffer, IBufferLine } from "@xterm/xterm";
+import type { IBuffer, IBufferLine, Terminal } from "@xterm/xterm";
 import { displayMaskSpans, type DisplayMaskOptions } from "@octant/domain/display-masking-policy";
 
 // Only local identities. A terminal can opt in independently of other views.
@@ -28,6 +28,81 @@ function rowText(line: IBufferLine, next: IBufferLine | undefined): string {
   return line.translateToString(false, 0, padding ? line.length - 1 : line.length);
 }
 
+// A single write can scroll a key header out of the active buffer before
+// even the first paint. Keep only delimiter state, separately per screen,
+// across paints and scope changes. Never retain a copy of the stream.
+export function followTerminalKeyBlocks(terminal: Terminal) {
+  const open = new Map<IBuffer["type"], "pem" | "putty" | "uncertain">();
+  const screens = terminal.buffer.onBufferChange(() => open.delete("alternate"));
+  const inspect = (offset: number) => {
+    const buffer = terminal.buffer.active;
+    let row = buffer.baseY + buffer.cursorY + offset;
+    let line = buffer.getLine(row);
+    if (!line) {
+      open.set(buffer.type, "uncertain");
+      return;
+    }
+    const parts = [line.translateToString(true)];
+    let length = line.length;
+    while (line.isWrapped && row > 0) {
+      const next = line;
+      line = buffer.getLine(--row);
+      if (!line || length + line.length > MAX_TEXT) {
+        open.set(buffer.type, "uncertain");
+        return;
+      }
+      length += line.length;
+      parts.push(rowText(line, next));
+    }
+    // On a short screen even the beginning of the just-finished line
+    // may already be gone. Do not infer a boundary from its suffix.
+    if (line.isWrapped && !open.has(buffer.type)) open.set(buffer.type, "uncertain");
+    const text = parts.length === 1 ? parts[0] : parts.reverse().join("");
+    if (
+      !text ||
+      (!text.includes("-----BEGIN") &&
+        !text.includes("-----END") &&
+        !text.includes("PuTTY-") &&
+        !text.includes("Private-MAC:"))
+    )
+      return;
+    // Concealed characters are rendered as spaces. Treat a possible
+    // opening delimiter conservatively, but require an exact closing one.
+    const possibleKey = text.includes("PRIVATE") && text.includes("KEY-----");
+    for (const match of text.matchAll(
+      /-----BEGIN|-----END [A-Z0-9 ]*PRIVATE KEY-----|PuTTY-User-Key-File-|Private-MAC: /gu,
+    )) {
+      const current = open.get(buffer.type);
+      if (current === undefined) {
+        if (match[0] === "-----BEGIN" && possibleKey) open.set(buffer.type, "pem");
+        else if (match[0].startsWith("PuTTY-")) open.set(buffer.type, "putty");
+      } else if (
+        (current !== "putty" && match[0].startsWith("-----END")) ||
+        (current !== "pem" && match[0].startsWith("Private-MAC:"))
+      )
+        open.delete(buffer.type);
+    }
+  };
+  const lines = terminal.onLineFeed(() => inspect(-1));
+  // IND and NEL bypass the line-feed event. Inspect before moving and
+  // always leave the sequence to the terminal.
+  const escapes = ["D", "E"].map((final) =>
+    terminal.parser.registerEscHandler({ final }, () => {
+      inspect(0);
+      return false;
+    }),
+  );
+  return {
+    active: () => open.has(terminal.buffer.active.type),
+    reset: () => open.clear(),
+    dispose: () => {
+      lines.dispose();
+      screens.dispose();
+      for (const handler of escapes) handler.dispose();
+    },
+  };
+}
+
 /** Absolute buffer row to physical columns. A missing row must be withheld. */
 export function terminalMaskColumns(
   buffer: IBuffer,
@@ -35,6 +110,8 @@ export function terminalMaskColumns(
   scope: TerminalDisplayMask,
 ): ReadonlyMap<number, ReadonlyArray<number>> {
   const visible = new Map<number, ViewRow>();
+  const concealed = new Set<number>();
+  const scratch = buffer.getNullCell();
   let text = "";
   let cells = 0;
   let logicalStart = 0;
@@ -53,6 +130,14 @@ export function terminalMaskColumns(
     const start = text.length;
     text += rowText(line, row + 1 < buffer.length ? buffer.getLine(row + 1) : undefined);
     if (text.length > MAX_TEXT) return new Map();
+    // SGR 8 draws a space instead of the parsed character. It can create
+    // a token boundary that the source lacks, even on a preceding wrap.
+    for (let col = 0; col < Math.min(line.length, 2 * (text.length - start)); col++) {
+      if (line.getCell(col, scratch)?.isInvisible()) {
+        concealed.add(logicalStart);
+        break;
+      }
+    }
     if (row >= buffer.viewportY && row < buffer.viewportY + rows) {
       visible.set(row, { line, start, end: text.length, logicalStart });
     }
@@ -71,12 +156,14 @@ export function terminalMaskColumns(
     if (!match || match[0] > marker.index || match[1] < end) clippedThrough = end;
   }
   const result = new Map<number, number[]>();
-  const scratch = buffer.getNullCell();
   let span = 0;
   for (const [row, part] of visible) {
     // The next write may complete a harmless-looking prefix. A wrap whose
     // beginning has fallen out of scrollback has lost its context too.
-    const whole = part.logicalStart === unfinished || (clipped && part.logicalStart === 0);
+    const whole =
+      concealed.has(part.logicalStart) ||
+      part.logicalStart === unfinished ||
+      (clipped && part.logicalStart === 0);
     const columns: number[] = [];
     let offset = part.start;
     for (let column = 0; offset < part.end;) {

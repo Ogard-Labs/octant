@@ -141,6 +141,7 @@ vi.mock("@xterm/xterm", () => ({
       focus: mocks.terminalFocus,
       loadAddon: mocks.loadAddon,
       onData: mocks.onData,
+      onLineFeed: vi.fn(() => ({ dispose: vi.fn() })),
       onResize: vi.fn(() => ({ dispose: mocks.resizeDispose })),
       open: (host: HTMLElement) => host.append(textarea),
       textarea,

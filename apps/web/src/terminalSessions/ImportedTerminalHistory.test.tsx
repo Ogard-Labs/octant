@@ -2,7 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
-import { decodeImportedTerminalSession } from "@octant/contracts";
+import {
+  decodeImportedTerminalSession,
+  MAX_IMPORTED_TERMINAL_ENTRY_LENGTH,
+  MAX_TERMINAL_SESSION_TITLE_LENGTH,
+} from "@octant/contracts";
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { ImportedTerminalHistory } from "./ImportedTerminalHistory";
 
@@ -16,7 +20,7 @@ describe("ImportedTerminalHistory", () => {
     const imported = decodeImportedTerminalSession({
       provider: "codex",
       sessionId: "imported-session",
-      title: "Audit Demo   Person on build.internal",
+      title: "Audit Demo   Person on build.internal with ghp_abcdef**ghijkl**mnopqrst",
       workingDirectory: "/home/private-login/app",
       updatedAt: "2026-10-30T09:00:00.000Z",
       importedAt: "2026-10-31T09:00:00.000Z",
@@ -38,9 +42,11 @@ describe("ImportedTerminalHistory", () => {
       </TranscriptDisplayMaskContext>
     );
     const { container, rerender } = render(view(true));
-    const summary = await screen.findByText("Started from a Codex session: Audit •••• on ••••");
+    const summary = await screen.findByText(
+      "Started from a Codex session: Audit •••• on •••• with ••••",
+    );
     const hidden =
-      /Demo|Person|build\.internal|private-login|ops@|\*\*ild|12\.50|PRIVATE KEY|private material/;
+      /Demo|Person|build\.internal|private-login|ops@|\*\*ild|12\.50|PRIVATE KEY|private material|ghp_|mnopqr/;
     expect(container.innerHTML).not.toMatch(hidden);
     expect(screen.getByText("Ask •••• about ••••.")).not.toBeVisible();
     await user.click(summary);
@@ -57,6 +63,30 @@ describe("ImportedTerminalHistory", () => {
     expect(container.innerHTML).not.toMatch(hidden);
     expect(history).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(imported)).toBe(original);
+  });
+
+  it("withholds text clipped by the reader in the middle of a credential", async () => {
+    const clipped = (limit: number) => " ghp_abcdef…".padStart(limit, "x");
+    const imported = decodeImportedTerminalSession({
+      provider: "codex",
+      sessionId: "clipped-session",
+      title: clipped(MAX_TERMINAL_SESSION_TITLE_LENGTH),
+      updatedAt: "2026-10-30T09:00:00.000Z",
+      importedAt: "2026-10-31T09:00:00.000Z",
+      entries: [{ role: "user", text: clipped(MAX_IMPORTED_TERMINAL_ENTRY_LENGTH) }],
+      truncated: true,
+    });
+    const source = client(imported);
+    const pane = (enabled: boolean) => (
+      <TranscriptDisplayMaskContext value={{ enabled }}>
+        <ImportedTerminalHistory client={source} threadId="00000000-0000-4000-8000-000000000020" />
+      </TranscriptDisplayMaskContext>
+    );
+    const { container, rerender } = render(pane(true));
+    await screen.findByText("Started from a Codex session: ••••");
+    expect(container.innerHTML).not.toContain("ghp_");
+    rerender(pane(false));
+    expect(container.textContent).toContain(imported.entries[0]?.text);
   });
 
   it("shows the session a thread started from, folded and marked as outside content", async () => {

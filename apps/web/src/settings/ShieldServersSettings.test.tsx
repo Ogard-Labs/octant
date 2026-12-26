@@ -465,6 +465,39 @@ describe("ShieldServersSettings", () => {
     expect(await screen.findByText("No servers registered.")).toBeVisible();
   });
 
+  it("keeps private Project names out of server actions and sends the original Project ID", async () => {
+    const user = userEvent.setup();
+    const names = new Map([
+      [PROJECT_ID, "deploy@internal.example"],
+      [OTHER_PROJECT_ID, "ops@internal.example"],
+    ]);
+    const client = {
+      read: vi.fn(async (id?: string) => (id === undefined ? view() : projectView(id, [DB]))),
+      command: vi.fn(),
+    };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ShieldServersSettings client={client} projectNames={names} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(true));
+    await chooseProject(user, "Project 2");
+    const remove = await screen.findByRole("button", { name: "Remove Server 2 for Project 2" });
+    expect(client.read).toHaveBeenLastCalledWith(OTHER_PROJECT_ID);
+    expect(document.body.innerHTML).not.toContain("internal.example");
+    expect(document.body.innerHTML).not.toContain(OTHER_PROJECT_ID);
+    await user.click(remove);
+    expect(client.command).toHaveBeenCalledWith({
+      kind: "set-project-servers",
+      projectId: OTHER_PROJECT_ID,
+      servers: [],
+    });
+    rerender(pane(false));
+    expect(screen.getByRole("combobox", { name: "Project" })).toHaveTextContent(
+      "ops@internal.example",
+    );
+  });
+
   it("shows a Project's own list in place of the account list", async () => {
     setup({
       projectViews: { [PROJECT_ID]: projectView(PROJECT_ID, [DB]) },

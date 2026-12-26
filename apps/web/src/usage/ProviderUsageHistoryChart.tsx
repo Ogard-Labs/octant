@@ -67,7 +67,7 @@ export function ProviderUsageHistoryChart(props: {
     );
     return {
       key: provider.key,
-      name: display.text(historyProviderName(provider.key, provider.label)),
+      name: display.label(historyProviderName(provider.key, provider.label)),
       index,
       // No record and a record with no price both leave a gap. Only the latter
       // has a report for this provider when the person inspects the day.
@@ -289,7 +289,7 @@ export function ProviderUsageHistoryChart(props: {
                       <th scope="row">{formatDay(row.day)}</th>
                       <td>
                         {series.find((provider) => provider.key === row.providerKey)?.name ??
-                          display.text(historyProviderName(row.providerKey))}
+                          display.label(historyProviderName(row.providerKey))}
                       </td>
                       <td>{row.totals.totalTokens.toLocaleString("en")}</td>
                       {display.enabled ? null : (

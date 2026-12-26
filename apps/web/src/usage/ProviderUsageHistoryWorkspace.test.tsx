@@ -214,9 +214,9 @@ describe("Local provider usage history", () => {
         ...row,
         key: providerKey,
         providerKey,
-        label: "Custom $12.34",
+        label: "Custom USD\n12.34",
       })),
-      models: base.models.map((row) => ({ ...row, providerKey, label: "$45.67/first" })),
+      models: base.models.map((row) => ({ ...row, providerKey, label: "USD\n45.67/first" })),
       days: base.days.map((row) => ({ ...row, providerKey })),
       coverage: base.coverage.map((source) => ({ ...source, sourceKind: providerKey })),
     };

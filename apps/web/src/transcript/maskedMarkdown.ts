@@ -92,8 +92,13 @@ function combine(
 
 /** A prompt or tool record keeps its literal syntax. Check the policy budget
  * before looking for any formatting that could split a sensitive value. */
-export function maskedTranscriptSource(source: string, options: Scope): string {
-  const spans = displayMaskSpans(source, options);
+export function maskedTranscriptSource(
+  source: string,
+  options: Scope,
+  form: "literal" | "label" = "literal",
+): string {
+  const spans =
+    form === "label" ? displayLabelMaskSpans(source, options) : displayMaskSpans(source, options);
   const raw = coverage(source, spans);
   if (!raw) return MARK;
   if (/[*_~`[\\&<]/u.test(source)) return project(source, raw, options).source;

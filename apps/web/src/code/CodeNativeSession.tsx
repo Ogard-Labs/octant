@@ -69,13 +69,13 @@ function ImportedSessionHistory(props: { readonly history: ImportedHistory }) {
               </span>
               {message.text.length === 0 ? null : (
                 <p className="code-native-session__text">
-                  {mask?.(message.text) ?? message.text}
+                  {mask && message.clipped ? "••••" : (mask?.(message.text) ?? message.text)}
                   {message.clipped === true ? " … (cut short)" : ""}
                 </p>
               )}
               {message.tools === undefined ? null : (
                 <p className="code-native-session__tools">
-                  Used {message.tools.map(label).join(", ")}
+                  Used {message.tools.map((tool) => label(tool, "tool")).join(", ")}
                 </p>
               )}
             </li>
@@ -298,10 +298,12 @@ export function CodeNativeSession<Id extends string>(props: {
                   variant="ghost"
                 >
                   <span className="code-native-session__title">
-                    {label(session.title ?? session.nativeSessionId)}
+                    {label(session.title ?? session.nativeSessionId, "nativeTitle")}
                   </span>
                   <span className="code-native-session__meta">
-                    {session.gitBranch === undefined ? "" : `${label(session.gitBranch)} · `}
+                    {session.gitBranch === undefined
+                      ? ""
+                      : `${label(session.gitBranch, "branch")} · `}
                     {lastWritten(session.lastModified)}
                   </span>
                 </OctantRadioGroupItem>

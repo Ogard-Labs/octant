@@ -4,7 +4,10 @@ import {
   createTerminalSessionClient,
   type TerminalSessionClient,
 } from "@octant/client-runtime/terminal-session-client";
-import type { ImportedTerminalSession } from "@octant/contracts";
+import {
+  MAX_IMPORTED_TERMINAL_ENTRY_LENGTH,
+  type ImportedTerminalSession,
+} from "@octant/contracts";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { useTranscriptDisplayMask } from "../transcript/displayMask";
 import { TERMINAL_SESSION_TOOL_NAMES } from "./terminalSessionsReadAhead";
@@ -94,7 +97,14 @@ export function ImportedTerminalHistory(props: {
         {imported.entries.map((entry, index) => (
           <li className="imported-history__entry" data-role={entry.role} key={index}>
             <span className="imported-history__role">{entry.role === "user" ? "You" : tool}</span>
-            <p className="imported-history__text">{mask?.(entry.text) ?? entry.text}</p>
+            <p className="imported-history__text">
+              {mask &&
+              imported.truncated &&
+              entry.text.length === MAX_IMPORTED_TERMINAL_ENTRY_LENGTH &&
+              entry.text.endsWith("…")
+                ? "••••"
+                : (mask?.(entry.text) ?? entry.text)}
+            </p>
           </li>
         ))}
       </ol>

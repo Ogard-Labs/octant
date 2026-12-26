@@ -1,4 +1,5 @@
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
+import { AggregateId } from "@octant/contracts/events";
 import type {
   ServerProject,
   ServerProjectsCommand,
@@ -366,6 +367,43 @@ describe("ServerProjectsSettings", () => {
     const list = await screen.findByRole("list", { name: "Server Projects" });
     expect(within(list).getByText("Website")).toBeVisible();
     expect(within(list).getByText("General threads · web-1:/srv/website")).toBeVisible();
+  });
+
+  it("uses the registry's server numbers even when its Project overrides occupy other numbers", async () => {
+    const user = userEvent.setup();
+    const db = {
+      ...WEB,
+      alias: "db-1",
+      serverId: AggregateId.make("5e7e0000-0000-4000-8000-000000000002"),
+    };
+    const servers = {
+      read: vi.fn(async () => ({ servers: [db, WEB], sshAgent: "available" as const })),
+    };
+    const numbers = new Map([
+      [WEB.serverId, 1],
+      [db.serverId, 3],
+    ]);
+    const client = { read: vi.fn(async () => ({ projects: [SITE] })), command: vi.fn() };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ServerProjectsSettings client={client} servers={servers} serverNumbers={numbers} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(true));
+    expect(await screen.findByRole("list", { name: "Server Projects" })).toHaveTextContent(
+      "Server 1:/srv/website",
+    );
+    await user.click(
+      screen.getByText("Bind a folder on a server", { selector: ".setfold__title" }),
+    );
+    const picker = screen.getByRole("combobox", { name: "Server" });
+    expect(picker).toHaveTextContent("Server 3");
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: "Server 1" }));
+    expect(picker).toHaveTextContent("Server 1");
+    expect(document.body.innerHTML).not.toContain(WEB.serverId);
+    rerender(pane(false));
+    expect(picker).toHaveTextContent("deploy@web-1");
   });
 
   it("binds a folder on the chosen server and shows the host's refusal as it arrived", async () => {

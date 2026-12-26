@@ -239,6 +239,68 @@ describe("terminal display masking", () => {
     await vi.waitFor(() => expect(text()).toContain("tail"));
   });
 
+  it("withholds wrapped tokens whose boundary is an invisible character", async () => {
+    const { terminal, text, raw } = openTerminal();
+    terminal.resize(14, 5);
+    session.appendOutput?.("\x1b[8mX\x1b[28mghp_abcdefghijklmnopqrst\r\nsafe\r\n");
+    await vi.waitFor(() => expect(text()).toContain("safe"));
+    expect(text()).not.toMatch(/ghp_|abcd|mnop/u);
+    expect(raw()).toBe("Xghp_abcdefghijklmnopqrstsafe");
+  });
+
+  it.each([
+    ["normal", "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"],
+    ["alternate", "-----BEGIN OPENSSH PRIVATE KEY-----", "-----END OPENSSH PRIVATE KEY-----"],
+    ["normal", "PuTTY-User-Key-File-3: test", "Private-MAC: projected"],
+  ])(
+    "remembers unfinished key blocks after trimming on the %s screen (%s)",
+    async (screen, start, end) => {
+      const { terminal, text, raw } = openTerminal();
+      const mode = screen === "alternate" ? "\x1b[?1049h\x1b[H" : "";
+      if (!mode) {
+        terminal.resize(40, 4);
+        session.setScrollback?.(0);
+      }
+      session.appendOutput?.(
+        mode +
+          start +
+          "\r\n".repeat(terminal.rows - 3) +
+          "first payload\r\nsecond payload\r\nthird payload\r\n",
+        "live",
+      );
+      await vi.waitFor(() => expect(raw()).toBe("first payloadsecond payloadthird payload"));
+      await vi.waitFor(() => expect(text()).toContain("••••"));
+      expect(text()).not.toContain("payload");
+      session.setDisplayMask?.(undefined);
+      await vi.waitFor(() => expect(text()).toContain("first payload"));
+      session.setDisplayMask?.(enabled);
+      expect(text()).not.toContain("payload");
+      session.appendOutput?.(end + "\r\nafter\r\n", "live");
+      await vi.waitFor(() => expect(text()).toContain("after"));
+      expect(text()).not.toMatch(/payload|projected/);
+    },
+  );
+
+  it.each([
+    [12, "\r\n", "-----BEGIN PRIVATE KEY-----"],
+    [40, "\x1bE", "-----BEGIN PRIVATE KEY-----"],
+    [40, "\r\x1bD", "-----BEGIN PRIVATE KEY-----"],
+    [40, "\r\n", "-----BEGIN\x1b[8mX\x1b[28mPRIVATE KEY-----"],
+  ] as const)("tracks a key across a %i-column screen with %j", async (width, newline, header) => {
+    const { terminal, text, raw } = openTerminal();
+    terminal.resize(width, 3);
+    session.setScrollback?.(0);
+    session.appendOutput?.([header, "payload", "more", ""].join(newline), "live");
+    await vi.waitFor(() => expect(raw()).toBe("payloadmore"));
+    await vi.waitFor(() => expect(text()).toContain("••••"));
+    expect(text()).not.toMatch(/payload|more/);
+    // Expand so the entire closing delimiter can be read unambiguously.
+    if (width < 40) terminal.resize(40, 4);
+    session.appendOutput?.("-----END PRIVATE KEY-----\r\nafter\r\n");
+    await vi.waitFor(() => expect(text()).toContain("after"));
+    expect(text()).not.toContain("payload");
+  });
+
   it("keeps the tail of a private key hidden after its header scrolls out of retention", async () => {
     const { terminal, text, raw } = openTerminal();
     terminal.resize(40, 4);

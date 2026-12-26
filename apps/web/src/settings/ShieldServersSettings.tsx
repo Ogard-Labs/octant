@@ -693,6 +693,8 @@ type Problem = {
 
 /** The pieces of the servers a person registers, for the page that lays them out. */
 export interface ShieldServersParts {
+  /** One numbering for the registry, connection sheets and Project bindings. */
+  readonly serverNumbers: ReadonlyMap<string, number> | undefined;
   /** How many are registered; undefined until they were read, or where they cannot be. */
   readonly count: number | undefined;
   /** One row for each registered server. */
@@ -893,16 +895,23 @@ export function ShieldServers(
     void load(projectId);
   }, [load, projectId]);
 
+  const projectNumbers = useDisplayNumbers([...props.projectNames.keys()]);
   const projectOptions = useMemo(
     () => [
-      { id: "", label: "No Project chosen" },
+      { id: "", label: "No Project chosen", projectId: "" },
       ...[...props.projectNames.entries()]
-        .map(([id, name]) => ({ id, label: name }))
+        .map(([id, name]) => {
+          const number = projectNumbers?.get(id);
+          return number === undefined
+            ? { id, label: name, projectId: id }
+            : { id: String(number), label: `Project ${number}`, projectId: id };
+        })
         .sort((a, b) => a.label.localeCompare(b.label)),
     ],
-    [props.projectNames],
+    [props.projectNames, projectNumbers],
   );
-  const projectName = props.projectNames.get(projectId) ?? "this Project";
+  const selectedProject = projectOptions.find((option) => option.projectId === projectId);
+  const projectName = selectedProject?.label ?? "this Project";
 
   async function send(
     command: ShieldServersCommand,
@@ -974,8 +983,9 @@ export function ShieldServers(
     view?.project !== undefined &&
     String(view.project.projectId) === projectId;
 
-  function chooseProject(next: string) {
-    if (next === selected.current) return;
+  function chooseProject(value: string) {
+    const next = projectOptions.find((option) => option.id === value)?.projectId;
+    if (next === undefined || next === selected.current) return;
     selected.current = next;
     setProblem(undefined);
     setLoadedFor(undefined);
@@ -1073,6 +1083,7 @@ export function ShieldServers(
     >
       {({ add, rows }) =>
         props.children({
+          serverNumbers,
           count: view?.servers.length,
           state,
           rows,
@@ -1121,7 +1132,7 @@ export function ShieldServers(
                         aria-label="Project"
                         onValueChange={chooseProject}
                         options={projectOptions}
-                        value={projectId}
+                        value={selectedProject?.id ?? ""}
                       />
                     </SettingRow>
                   </div>
