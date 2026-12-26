@@ -865,45 +865,85 @@ describe("cloud documents in the Document tool", () => {
     },
   );
 
-  it("keeps unsent Sheet text after a refused copy check and an unrelated grant refresh", async () => {
-    const { user, client, documents, dock, copy } = setup();
-    const sheet = {
-      ...opened,
-      content: { kind: "formula", anchor: "Budget!A1", text: "Draft" },
-      canSave: false,
-      copyFormat: "sheets",
-      copyDestinationRef: "folder-1",
-    };
-    client.open.mockResolvedValue(sheet);
-    client.saveCopy.mockRejectedValueOnce(new Error("Request lost"));
-    client.reconcile.mockResolvedValueOnce({ outcome: "refused" });
-    const other = {
-      opaqueRef: "other",
-      label: "OneDrive",
-      account: "Other",
-      formats: ["docx"],
-    } as const;
-    const view = render(
-      dock({ ...documents, destinations: [...documents.destinations, other] }, "code"),
-    );
-    await user.click(button(/^Drive/));
-    await user.click(await screen.findByRole("button", { name: file.title }));
-    fireEvent.change(await screen.findByDisplayValue("Draft"), { target: { value: "=B1+B2" } });
-    view.rerender(dock(documents, "code"));
-    expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
-    expect(client.open).toHaveBeenCalledOnce();
-    await copy("Budget");
-    await user.click(await screen.findByRole("button", { name: "Check result" }));
-    expect(await screen.findByDisplayValue("=B1+B2")).toBeVisible();
-    expect(screen.getByText("Unsaved changes")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
-    expect(button("Save a copy…")).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(client.open).toHaveBeenCalledTimes(2);
-    expect(client.reconcile).toHaveBeenCalledOnce();
-    expect(client.saveCopy).toHaveBeenCalledOnce();
-    expect(client.save).not.toHaveBeenCalled();
-  });
+  it.each(["confirmed", "write-refused"] as const)(
+    "keeps a Sheet copy and its edit pending across a refused check until %s",
+    async (outcome) => {
+      const { user, client, documents, dock, copy } = setup();
+      const sheet = {
+        ...opened,
+        content: { kind: "formula", anchor: "Budget!A1", text: "Draft" },
+        canSave: false,
+        copyFormat: "sheets",
+        copyDestinationRef: "folder-1",
+      };
+      client.open.mockResolvedValueOnce(sheet).mockResolvedValue({
+        ...sheet,
+        revision: next,
+        content: { ...sheet.content, text: "Changed elsewhere" },
+      });
+      client.saveCopy
+        .mockRejectedValueOnce(new Error("Request lost"))
+        .mockResolvedValueOnce({ outcome: "conflict" });
+      client.reconcile
+        .mockResolvedValueOnce({ outcome: "refused" })
+        .mockResolvedValueOnce({ outcome, operation: "copy" });
+      const other = {
+        opaqueRef: "other",
+        label: "OneDrive",
+        account: "Other",
+        formats: ["docx"],
+      } as const;
+      const view = render(
+        dock({ ...documents, destinations: [...documents.destinations, other] }, "code"),
+      );
+      await user.click(button(/^Drive/));
+      await user.click(await screen.findByRole("button", { name: file.title }));
+      fireEvent.change(await screen.findByDisplayValue("Draft"), { target: { value: "=B1+B2" } });
+      view.rerender(dock(documents, "code"));
+      expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
+      expect(client.open).toHaveBeenCalledOnce();
+      await copy("Budget");
+      await user.click(await screen.findByRole("button", { name: "Check result" }));
+      expect(await screen.findByDisplayValue("=B1+B2")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      expect(client.open).toHaveBeenCalledTimes(2);
+      expect(client.reconcile).toHaveBeenCalledOnce();
+      expect(client.saveCopy).toHaveBeenCalledOnce();
+      expect(client.save).not.toHaveBeenCalled();
+
+      await user.click(button("Check result"));
+      const original = client.saveCopy.mock.calls[0]?.[0];
+      expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual([
+        original.operationId,
+        original.operationId,
+      ]);
+      if (outcome === "confirmed") {
+        expect(await screen.findByText("Copy saved")).toBeVisible();
+        expect(screen.getByDisplayValue("Changed elsewhere")).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+        expect(client.saveCopy).toHaveBeenCalledOnce();
+        expect(client.save).not.toHaveBeenCalled();
+        return;
+      }
+
+      // Even a proven refusal cannot accept a newer source on the person's behalf.
+      expect(await screen.findByText("Unsaved changes")).toBeVisible();
+      expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      await copy("Budget retry");
+      expect(await screen.findByText("Changed elsewhere")).toBeVisible();
+      expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
+      expect(client.saveCopy).toHaveBeenCalledTimes(2);
+      const retry = client.saveCopy.mock.calls[1]?.[0];
+      expect(retry).toMatchObject({
+        revision,
+        edit: { ...sheet.content, text: "=B1+B2" },
+      });
+      expect(retry.operationId).not.toBe(original.operationId);
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
 
   it("reports a recovered file copy conflict without guessing the cause after a restart", async () => {
     const { user, client, documents, dock } = setup();

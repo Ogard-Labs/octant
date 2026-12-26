@@ -117,10 +117,11 @@ function restoredDraft(opened: Opened, draft: Draft | undefined): Draft | undefi
   const pending = pendingOperation(opened);
   if (pending && pending !== draft.operationId) return opened.draft;
   if (draft.outcome === "unconfirmed" && draft.onCopyRefusal) {
-    if (pending || opened.draft?.operationId === draft.operationId) return opened.draft;
-    // The host may never have received this native copy. Keep the local
-    // edit and its revision without inventing a pending operation.
-    return { ...draft, outcome: draft.onCopyRefusal === "conflict" ? "conflict" : "copy-only" };
+    // A successful copy also leaves no draft. After a refused check, keep
+    // checking the same operation until the host reports its outcome.
+    return opened.draft?.operationId === draft.operationId && opened.draft.outcome !== "unconfirmed"
+      ? opened.draft
+      : draft;
   }
   // Only the host can compare the original version with this fresh read.
   if (
@@ -317,6 +318,9 @@ function Selection(
   const pendingId =
     opened.pendingOperationId ?? (outcome === "unconfirmed" ? draft?.operationId : undefined);
   const pending = pendingId !== undefined;
+  const checkingCopy =
+    copyTarget !== undefined ||
+    (draft?.operationId === pendingId && draft?.onCopyRefusal !== undefined);
   const matchingDraft = checked && draft && checked.operationId === draft.operationId;
   const describedByDraft =
     matchingDraft &&
@@ -460,14 +464,16 @@ function Selection(
                       result.outcome === "confirmed" || result.outcome === "write-refused";
                     if (
                       verified &&
-                      (result.operation === "create" || (copyTarget && result.operation !== "copy"))
+                      (result.operation === "create" ||
+                        (checkingCopy && result.operation !== "copy"))
                     )
                       return;
                     if (verified || opened.pendingOperationId || result.outcome === "refused") {
                       const proposal = draft?.operationId === pendingId ? draft : undefined;
                       // Native copies use the source grant. Only the host
                       // can restore bytes from an independent copy.
-                      const localSave = edit.kind !== "bytes" && !opened.pendingOperationId;
+                      const localSave =
+                        edit.kind !== "bytes" && (!opened.pendingOperationId || checkingCopy);
                       props.onReload({
                         ...checkedResult(result, opaqueRef, pendingId, edit.kind),
                         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
@@ -489,7 +495,7 @@ function Selection(
                       result,
                       pendingId,
                       draft?.revision ?? base.revision,
-                      copyTarget ? true : undefined,
+                      checkingCopy ? true : undefined,
                     );
                   },
                 )

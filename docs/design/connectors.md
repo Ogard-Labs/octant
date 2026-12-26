@@ -2121,6 +2121,18 @@ Do not expose unrestricted MCP calls under a document grant.
    the verified receipt to the current selections so either side can recover
    a lost confirmation.
 
+   On a grant refresh, hide a pending Office preview if the chosen
+   destination disappears. A reopened pending copy does not name its
+   destination. In that case, losing any Office destination present when
+   the read began hides the preview until the person chooses **Try again**.
+   A grant refresh alone must never fetch the document or repeat a write.
+   If a native Google copy loses its reply and a check is refused, keep
+   the edit, original revision and operation ID on the same authorized
+   selection. A successful copy can also leave no draft. Keep **Check
+   result** available and block another copy until the host establishes
+   the outcome. A refused check cannot accept a newer version or turn a
+   copy into a replacement.
+
 Journal the actor, operation ID, opaque source binding, expected revision
 reference and decision before dispatch, then the outcome and verified version
 reference. Deduplicate by operation ID. Replay rebuilds status only. Treat a
