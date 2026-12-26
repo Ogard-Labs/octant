@@ -164,7 +164,7 @@
 .automation-center__group-heading {
   padding: var(--oct-space-2) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border-faint);
-  background: color-mix(in oklab, var(--octant-text-strong) 1.5%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 1.5%, transparent);
 }
 
 .automation-center__group:last-child .surface-table__row:last-child {
@@ -192,7 +192,7 @@
   width: 0.625rem;
   height: 1rem;
   border-radius: 2px;
-  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
 }
 
 .automation-row__run[data-tone="positive"] {

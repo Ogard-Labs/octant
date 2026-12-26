@@ -22,7 +22,7 @@ import {
 } from "../ui/icons";
 import { dockToolIcon } from "../shell/dockToolIcons";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
-import { settingsPageIcon } from "../shell/SettingsNavigation";
+import { settingsPageOf } from "../settings/settingsPages";
 import { navigationIcon } from "../shell/SidebarNavigation";
 import type { SidebarNavigationDescriptorId } from "../shell/navigationModel";
 import type { OctantCommand } from "./commandModel";
@@ -63,7 +63,7 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
     case "destination":
       return destinationIcon(first);
     case "settings-page":
-      return settingsPageIcon(first);
+      return settingsPageOf(first)?.icon;
     case "settings":
       return Settings;
     case "dock-tool":

@@ -642,7 +642,7 @@ describe("window glass", () => {
       /html\[data-octant-desktop-window="true"\]:where\( :not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \) \.zen-surface:is\(\[data-glass-ground="picture"\], \[data-glass-ground="smooth"\]\) :is\( \.zen-el,[^{]*\{[^}]*var\(--zen-frost-image\);[^}]*backdrop-filter: none;/,
     );
     expect(read("styles/octant-bridge.css")).toMatch(
-      /--octant-control: color-mix\(in srgb, var\(--octant-text-strong\) 7%, transparent\);/,
+      /--octant-control: color-mix\(in srgb, var\(--oct-wash-ink\) 7%, transparent\);/,
     );
   });
 

@@ -51,7 +51,7 @@
 .guided-tour__picture {
   position: relative;
   border-radius: var(--oct-radius-md);
-  background-color: color-mix(in oklab, var(--oct-fg) 4%, transparent);
+  background-color: color-mix(in oklab, var(--oct-wash-ink) 4%, transparent);
   /* The illustration band is a faint dotted grid under a soft glow of the
      accent, about two fifths of the card's height. */
   background-image:
@@ -62,7 +62,7 @@
     ),
     radial-gradient(
       circle at center,
-      color-mix(in oklab, var(--oct-fg) 16%, transparent) 1px,
+      color-mix(in oklab, var(--oct-wash-ink) 16%, transparent) 1px,
       transparent 1.5px
     );
   background-size:
@@ -89,11 +89,11 @@
 }
 
 .guided-tour__picture-art .gt-fill.gt-soft {
-  fill: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  fill: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
 }
 
 .guided-tour__picture-art .gt-fill.gt-soft-2 {
-  fill: color-mix(in oklab, var(--oct-fg) 14%, transparent);
+  fill: color-mix(in oklab, var(--oct-wash-ink) 14%, transparent);
 }
 
 .guided-tour__picture-art .gt-fill.gt-strong {

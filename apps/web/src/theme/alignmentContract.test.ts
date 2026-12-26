@@ -434,7 +434,7 @@ describe("the shell's edges and gaps", () => {
   });
 
   it("draws Settings' two columns where they will be while it loads, and one at the same width", () => {
-    const columns = "grid-template-columns: max(224px, 16rem) minmax(0, 1fr);";
+    const columns = "grid-template-columns: max(236px, 16.875rem) minmax(0, 1fr);";
     expect(rule(settings, ".settings-view__columns")).toContain(columns);
     expect(rule(dock, ".settings-loading__columns")).toContain(columns);
     for (const frame of [rule(settings, ".settings-view"), rule(dock, ".settings-loading")]) {

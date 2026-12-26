@@ -50,7 +50,6 @@ import {
   code16,
   codeSquare16,
   codescan16,
-  commandPalette16,
   comment16,
   commentDiscussion16,
   compose16,
@@ -209,6 +208,7 @@ import {
   frame16,
   images16,
   images24,
+  keyboard16,
   listTree16,
   loader16,
   mic16,
@@ -378,7 +378,7 @@ export const Issue = /* @__PURE__ */ makeIcon("issue", {
   24: issueOpened24,
 });
 export const KeyRound = /* @__PURE__ */ makeIcon("key-round", { 12: key16, 16: key16 });
-export const Keyboard = /* @__PURE__ */ makeIcon("keyboard", { 16: commandPalette16 });
+export const Keyboard = /* @__PURE__ */ makeIcon("keyboard", { 16: keyboard16 });
 export const Layers = /* @__PURE__ */ makeIcon("layers", { 16: stack16, 24: stack24 });
 export const LayoutGrid = /* @__PURE__ */ makeIcon("layout-grid", { 16: apps16 });
 export const LayoutTemplate = /* @__PURE__ */ makeIcon("layout-template", {

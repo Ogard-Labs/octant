@@ -258,7 +258,7 @@
 }
 
 .preview-table tbody tr:nth-child(even) td {
-  background: color-mix(in oklab, var(--oct-fg) 3%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 3%, transparent);
 }
 
 /* Workbook viewer: OctantTabs/OctantTabsTab own the tab strip's color,

@@ -122,7 +122,7 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
      (surface.css). Half of the denser ground would draw every picture fainter;
      a page's veil is the page's ground itself (below). */
   --octant-veil-surface: var(--octant-workspace-translucent);
-  --octant-card: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
+  --octant-card: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
 }
@@ -1188,7 +1188,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline-end: var(--oct-space-2);
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in srgb, var(--oct-fg) 4%, transparent);
+  background: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
   color: var(--octant-text-primary);
   text-overflow: ellipsis;
 }
@@ -3636,7 +3636,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   border: 0;
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 6%, transparent);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
 }
@@ -3910,8 +3910,8 @@ form > .attachment-strip.work-composer-adapter__attachments {
     ),
     linear-gradient(
       135deg,
-      color-mix(in oklab, var(--octant-text-strong) 6%, transparent),
-      color-mix(in oklab, var(--octant-text-strong) 2%, transparent)
+      color-mix(in oklab, var(--oct-wash-ink) 6%, transparent),
+      color-mix(in oklab, var(--oct-wash-ink) 2%, transparent)
     );
 }
 

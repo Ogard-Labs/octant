@@ -102,7 +102,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
   ".project-overview[data-project-type] .project-overview__availability-dot",
-  ".settings-transparency__dots > span",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',
   ".inbox-view__unseen::after",

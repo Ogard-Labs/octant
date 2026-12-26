@@ -1764,7 +1764,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 .settings-loading__columns {
   display: grid;
   height: 100%;
-  grid-template-columns: max(224px, 16rem) minmax(0, 1fr);
+  grid-template-columns: max(236px, 16.875rem) minmax(0, 1fr);
 }
 
 .settings-loading__rail,
@@ -1777,7 +1777,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 .settings-loading__rail {
-  padding: var(--oct-space-4) var(--oct-space-5);
+  padding: var(--oct-space-4);
   border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
 }
 

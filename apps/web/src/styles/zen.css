@@ -539,6 +539,7 @@ html[data-octant-theme-mode="light"]
   --octant-text-secondary: var(--zen-night-ink);
   --octant-text-muted: color-mix(in srgb, var(--zen-night-ink) 72%, var(--zen-night-card));
   --oct-fg-strong: var(--zen-night-ink);
+  --oct-wash-ink: var(--zen-night-ink);
   --oct-fg: var(--zen-night-ink);
   --oct-fg-2: var(--zen-night-ink);
   --oct-muted: var(--zen-night-ink);

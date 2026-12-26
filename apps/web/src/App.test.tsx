@@ -4716,7 +4716,7 @@ describe("App", () => {
     await user.click(screen.getByRole("option", { name: "GPT-5" }));
 
     await openSettingsFromSidebar(user);
-    fireEvent.click(await screen.findByRole("button", { name: "Providers & Models" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Models" }));
     // An endpoint's Use switch is on its detail page; its row says Off.
     await user.click(await screen.findByRole("link", { name: /^Primary Gateway,/ }));
     await user.click(await screen.findByRole("switch", { name: "Use Primary Gateway" }));
@@ -5723,7 +5723,8 @@ describe("App", () => {
     expect(within(row).getByText("feature/sidebar")).toBeVisible();
 
     await openSettingsFromSidebar(user);
-    fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
+    await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
         name: "Project tree",
@@ -5756,7 +5757,8 @@ describe("App", () => {
     // The saved choice comes back with the page, so the layout is a persisted
     // setting rather than renderer state that dies with the surface.
     await openSettingsFromSidebar(user);
-    fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
+    await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
         name: "Project tree",
@@ -10478,7 +10480,7 @@ describe("App", () => {
     await openSettingsFromSidebar(user);
     await screen.findByRole("searchbox", { name: "Search settings" });
 
-    // Search "providers" and deep-link to the Providers & Models section.
+    // Search "providers" and deep-link to the Providers & Models tab.
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "providers");
     const providersListbox = await screen.findByRole("listbox", {
       name: "Settings search results",
@@ -10486,7 +10488,10 @@ describe("App", () => {
     providersListbox.focus();
     fireEvent.keyDown(providersListbox, { key: "Home" });
     fireEvent.keyDown(providersListbox, { key: "Enter" });
-    expect(await screen.findByRole("heading", { name: "Providers & Models" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "Providers & Models" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     expect(screen.getByLabelText("Permission persistence")).toHaveTextContent(
       "Current session only",
     );
@@ -10497,7 +10502,10 @@ describe("App", () => {
     openCodeListbox.focus();
     fireEvent.keyDown(openCodeListbox, { key: "Home" });
     fireEvent.keyDown(openCodeListbox, { key: "Enter" });
-    expect(await screen.findByRole("heading", { name: "Providers & Models" })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: "Providers & Models" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   }, 15_000);
 
   it("renders recovery-required separately from a disconnected shell", async () => {
@@ -13229,8 +13237,8 @@ describe("App", () => {
 
     // Zen covers the stage Settings stands in, so the two are never up at once.
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Navigator & background tasks" }),
-    ).toBeVisible();
+      await screen.findByRole("tab", { name: "Navigator & background tasks" }),
+    ).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("region", { name: "Zen workspace" })).toBeNull();
     expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
 

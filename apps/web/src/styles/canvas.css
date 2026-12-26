@@ -848,7 +848,7 @@
 .canvas-chart__grid {
   /* The shared grid token is tuned for the usage chart's flat ground; on the
      reply card it vanishes, so the rule is drawn from the ink instead. */
-  stroke: color-mix(in oklab, var(--oct-fg) 9%, transparent);
+  stroke: color-mix(in oklab, var(--oct-wash-ink) 9%, transparent);
   stroke-width: 1;
 }
 
@@ -926,7 +926,7 @@
   margin-left: auto;
   padding: 2px var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 6%, transparent);
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
@@ -1142,15 +1142,15 @@
    shape rather than colour. */
 
 .canvas-chart__bullet-band {
-  fill: color-mix(in oklab, var(--oct-fg) 16%, transparent);
+  fill: color-mix(in oklab, var(--oct-wash-ink) 16%, transparent);
 }
 
 .canvas-chart__bullet-band[data-level="1"] {
-  fill: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  fill: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
 }
 
 .canvas-chart__bullet-band[data-level="2"] {
-  fill: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  fill: color-mix(in oklab, var(--oct-wash-ink) 6%, transparent);
 }
 
 .canvas-chart__bullet-target {
@@ -1948,7 +1948,7 @@
   grid-column: 1 / -1;
   height: 6px;
   border-radius: 3px;
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   overflow: hidden;
 }
 
@@ -2605,7 +2605,7 @@
 .canvas-block__table-bar {
   height: 4px;
   border-radius: 2px;
-  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
   overflow: hidden;
 }
 
@@ -8799,7 +8799,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   height: var(--oct-space-2);
   overflow: hidden;
   border-radius: 2px;
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 6%, transparent);
   pointer-events: none;
 }
 

@@ -263,7 +263,7 @@ describe("surface language", () => {
       "oct-nav-name sidebar-navigation__thread-title",
     );
     expect(read("shell/SplitWorkspace.tsx")).toContain("oct-nav-name workspace-pane__title");
-    expect(read("shell/SettingsNavigation.tsx")).toContain("oct-nav-group setnav-section");
+    expect(read("shell/SettingsNavigation.tsx")).toContain("oct-nav-name setnav-item");
     expect(read("projects/ProjectSidebarSection.tsx")).toContain("oct-nav-group sidebar-section");
     expect(read("transcript/TurnActions.tsx")).toContain("oct-activity-line turn-actions__facts");
     expect(read("transcript/TurnHeader.tsx")).toContain("oct-activity-line turn-time");

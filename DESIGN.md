@@ -271,7 +271,12 @@ selected rows in either theme use secondary ink with 10% primary ink to keep
 captions at or above 4.5:1 across the built-in presets.
 
 **Washes.** Interior state is a share of the ink, so it lands at the same
-weight on any fill and on glass:
+weight on any fill and on glass. The ink is `--oct-wash-ink`: the strong text
+ink on a dark theme, and on a light one the same hue with about seven times its
+chroma. A near-black ink at 4 to 14% on white loses its hue, so search fields,
+quiet buttons, selected rows and hairlines came out plain grey beside the
+theme's cool controls; a neutral theme's ink has no chroma to raise and stays
+neutral. The dimming behind a dialog on a light theme carries the same hue.
 
 | Token                               | Value               | Use                                                       |
 | ----------------------------------- | ------------------- | --------------------------------------------------------- |
@@ -398,7 +403,8 @@ Window transparency is controlled by one **Transparency** scope (`Off`, `Sidebar
 or `Window` — reading and writing `sidebarMaterial` and `workspaceMaterial`) and
 an **Opacity** slider (`45%` to `90%`, stored as `glassTint`, shown whenever
 Transparency is not `Off`) under Settings › Appearance › Window (maintainer
-request, 2026-12-07). Choosing `Sidebar` renders the native material behind the
+request, 2026-12-07). The scope is one row of three words, whose sentence says
+what shows through now. Choosing `Sidebar` renders the native material behind the
 icon rail and sidebar only (`.shell--sidebar-translucent`: the painted sidebar
 colour at the density the chosen opacity gives a ground below, beside a page
 that stays solid); choosing `Window`
@@ -790,9 +796,8 @@ empty box's edge, since in dark the neutral control is a dialog's own ground
 and the tick stood alone beside outlined empty boxes. A switch that is on fills
 with the secondary ink under a page-coloured knob, as a switch that is on and
 cannot be changed does: on the neutral control it was paler than an off
-switch, so off read as the stronger state in both themes. An off switch's knob
-takes the muted ink there, because its near-black knob was then the heaviest
-mark in a row and still read as stronger than on. Rows, the thread and the
+switch, so off read as the stronger state in both themes. In dark an off
+switch's knob takes the muted ink there, so on stays the stronger state. Rows, the thread and the
 composer keep their ink. The change is
 immediate in both directions and nothing moves. The desktop host says which
 window is in front, because a page's own focus leaves whenever a Browser page
@@ -1037,7 +1042,7 @@ draws one in `ui/icons/ownDrawings.ts` to stand beside it: the same 16-unit box
 are the three panels, the agent's head (`Bot`), a compass, a microphone, the
 spinner's arc, a power mark, a slash, a square and a dashed one, a tree, two
 chevrons apart, a pause in a circle, braces, an open and a new folder, a page
-of text, several pictures, a tablet, a picture in a picture, a truck, a saved
+of text, several pictures, a keyboard, a tablet, a picture in a picture, a truck, a saved
 file, a move cross, a quieter speaker, and the reply and history arrows turned
 the other way. A new one is a design decision, and the icon contract test names
 each one.
@@ -1609,8 +1614,8 @@ folders) carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add Project controls
 directly. The heading and its controls share secondary ink at rest. The
 trailing glyphs of Search, New thread and Add Project line up. The Work and
-Code switch is 54px wide, with a 6% ink tray and a 12% selected face so the
-current mode stays distinct even over glass. While the sidebar is hidden,
+Code switch is 54px wide, on the tray and with the chosen segment of every
+segmented choice, so the current mode stays distinct even over glass. While the sidebar is hidden,
 the window controls reserve the width of all their buttons before the first pane title. The other header icon buttons have 28px
 faces. All use 16px drawings. While the person is using the search (a press on
 it, the thread-search key, or typing in it) or it holds text, the field takes a
@@ -1741,8 +1746,8 @@ its name in the secondary ink, a slash in the muted ink at 60%, then the
 thread's title at medium weight in the strong ink. A pane that shows a
 Project's own page or its conversation keeps the mark and the name in that
 place and puts no slash or title after them; on a Code or Work Project the
-Conversation and Overview switch (a 28px tray of 24px segments on the 4% fill,
-the chosen one in a tray's chosen wash) stands where the title would. The active thread's header
+Conversation and Overview switch (a 28px tray of 24px segments, the shared
+[segmented choice](#tabs-and-segmented-choices)) stands where the title would. The active thread's header
 goes on with the Project's actions, after the breadcrumb and the thread's
 own controls; a pane at rest in a split has none.
 
@@ -2394,8 +2399,10 @@ is costly to render mounts only while open.
 - **Anatomy.** `checked`, `onCheckedChange`, `label`, `describedBy`,
   `disabled`, `disabledReason`.
 - **Tokens.** A 38 by 22px round track with a 1px strong-divider edge.
-  Off mixes 28% of that edge into the control fill. The 16px round thumb
-  uses solid `--octant-text-strong` with no inner outline or shadow.
+  The 16px round thumb is solid, with no inner outline or shadow. Off, in dark
+  28% of that edge is mixed into the control fill under a thumb in
+  `--octant-text-strong`; in light 60% of it, under a white thumb, because a
+  near-black thumb made off the heaviest mark on a page.
   It travels over `--oct-motion-base`. On, the track and edge take `--oct-accent` (indigo
   by default under Colour style, or the person's chosen accent swatch; neutral
   primary ink under Mono and Increased contrast) with the thumb in
@@ -2406,9 +2413,8 @@ is costly to render mounts only while open.
   stands off the track whatever fills it: from the primary's foreground it was
   white on the light grey an on switch takes behind another window in dark. Unfocused desktop
   windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically,
-  and there an off switch's thumb takes `--octant-text-muted`, so on stays the
-  stronger state in both themes (its near-black thumb outweighed the stepped-back
-  on switch).
+  and there an off switch's thumb takes `--octant-text-muted` in dark, so on
+  stays the stronger state in both themes.
   Disabled switches dim once and keep their saved position. When checked,
   they use the theme's secondary text colour for the track and edge and
   the workspace colour for the thumb. Keep the reason in the accessible
@@ -3230,23 +3236,16 @@ The kit is `settings/primitives.tsx`; contents are in
   own. Content that loads reserves its space (`SettingsSkeletonRows`, rows at a
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
   collapsed, 160px tall and scrollable.
-- **On this page**: one rule. A page of four sections or more that is taller
-  than its window (the pages that can be are `SETTINGS_OUTLINE_PAGES`;
-  Keybindings links each shortcut area) carries
-  a row of quiet chips: 24px, 12px text, the shared chip's 8px sides,
-  `--oct-fill-4`, a hover wash, the section in view marked as the page
-  scrolls. A page whose sections are all in view has no row, since its links
-  led to what the person already saw. Every link shows,
-  and the row wraps onto a second line where the rows' controls end; it never
-  scrolls sideways (a **More** menu hid links whose chips still ran past the
-  column). The lines are balanced (`text-wrap: balance`), so no chip sits
-  alone under a full line: eight chips read four and four, not seven and
-  one. Its slot keeps at least 28px on those pages whether or not the row shows,
-  so neither chips arriving as sections mount nor a window made taller moves the
-  page. Other
-  pages, and any page whose sections change with a sub-tab, have no row; Skills &
-  Extensions' view chips stand in the same slot, so its row starts on the
-  same line.
+- **Parts**: a page read in several parts has them as `OctantTabs` under its
+  description, 12px from it, the first word on the text's edge
+  (`.settings-view__parts`). A long page's own tabs (`SettingsPageTabs`) stand in
+  the same place and look the same; every tab stays mounted and a link opens the
+  one that holds its row.
+- **On this page**: a page of four sections or more that is taller than its
+  window lists them in the margin beside the column, 13px in the secondary ink
+  with the section in view in the strong ink, drawn only where Settings is 1480px
+  wide or more. It has no fill, no line and no slot in the column, so it never
+  moves the page. A narrower Settings has none.
 - **Section**: a heading (15/600 primary, so it never reads as the 13px
   secondary description under it), an optional one-line note, one hairline, then
   rows on the page's own ground with their text on the heading's left edge and a
@@ -4091,13 +4090,17 @@ the pointer `--oct-wash-hover`, no border.
 enclosed track. A tray segment is 24px inside 2px of padding, so every tray is
 28px. Pane tabs are in [Workspace: Content tabs](docs/design/workspace-presentation.md#content-tabs).
 Feature CSS may size these but never restore a local track, underline or
-persistent active border. A tray, a chosen segment and a ghost or outline
+persistent active border. A tray and a ghost or outline
 button's hover, expanded and pressed states are washes of the theme's own ink
-over whatever they sit on (`--oct-fill-4` 4% for a tray and a hover,
-`--oct-fill-2` 8% for a chosen segment and a press), never the control colour: a
+over whatever they sit on (`--oct-tray`, `--oct-fill-4` 4% for a hover,
+`--oct-fill-2` 8% for a press), never the control colour: a
 tinted preset's control colour carries a hue its black or graphite surfaces do
-not, and read as a different background beside them. A chosen segment's words
-are the primary ink on that wash, never the accent: accent marks a choice (a
+not, and read as a different background beside them. On a dark theme the tray is
+the 6% wash and the chosen segment the 14% one (`--oct-tray-thumb`). On a light
+theme the tray is the 8% wash and the chosen segment a raised piece of the page:
+its own white with one short shadow, since a darker grey on a grey read as
+pressed and not as chosen. A chosen segment's words
+are the primary ink on it, never the accent: accent marks a choice (a
 check, a dot) and is not its text. _Why:_ the model picker's chosen reasoning
 level was the accent ink and measured 3.21:1 on its wash on a dark float
 (2026-11-28); the primary ink reads 8.36:1.

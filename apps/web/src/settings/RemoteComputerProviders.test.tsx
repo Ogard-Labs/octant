@@ -532,7 +532,7 @@ describe("SettingsView provider computer switching", () => {
       await user.click(access);
       await waitFor(() => expect(remoteSettings.disabledUsageHistoryDrivers).toEqual(["codex"]));
 
-      await user.click(screen.getByRole("button", { name: "Orchestration" }));
+      await user.click(screen.getByRole("button", { name: "Agents & limits" }));
       expect(await screen.findByText("Orchestration on devbox01.")).toBeInTheDocument();
       await waitFor(() =>
         expect(sent.map((url) => url.pathname)).toEqual(
@@ -551,14 +551,15 @@ describe("SettingsView provider computer switching", () => {
       await user.click(await screen.findByRole("option", { name: "4 hours" }));
       await waitFor(() => expect(remoteSettings.stalledTurnLimitMinutes).toBe(240));
 
-      await user.click(screen.getByRole("button", { name: "Compaction" }));
+      await user.click(screen.getByRole("button", { name: "Threads" }));
+      await user.click(screen.getByRole("tab", { name: "Compaction" }));
       const compact = await screen.findByRole("switch", { name: "Background compaction" });
       const previous = remoteSettings.backgroundCompaction === true;
       await user.click(compact);
       await waitFor(() => expect(remoteSettings.backgroundCompaction).toBe(!previous));
 
       const beforeThreads = sent.length;
-      await user.click(screen.getByRole("button", { name: "Threads" }));
+      await user.click(screen.getByRole("tab", { name: "Threads" }));
       expect(await screen.findByText("Thread rules on devbox01.")).toBeVisible();
       const mergeRule = await screen.findByRole("switch", { name: "When its pull request merges" });
       expect(mergeRule).not.toBeChecked();

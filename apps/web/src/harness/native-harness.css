@@ -224,7 +224,7 @@
   padding: 0.5rem 0.75rem;
   border: 1px solid color-mix(in srgb, var(--oct-fg) 18%, transparent);
   border-radius: var(--oct-radius-md);
-  background: color-mix(in srgb, var(--oct-fg) 5%, transparent);
+  background: color-mix(in srgb, var(--oct-wash-ink) 5%, transparent);
 }
 
 .native-harness-question__prompt {

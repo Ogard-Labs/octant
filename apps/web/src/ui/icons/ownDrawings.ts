@@ -99,6 +99,11 @@ export const mic16: IconDrawing = {
   box: 16,
   line: "M8 1.25A2.25 2.25 0 0 1 10.25 3.5v4a2.25 2.25 0 0 1-4.5 0v-4A2.25 2.25 0 0 1 8 1.25ZM3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2.5",
 };
+// A keyboard: the family has only the prompt a terminal shows.
+export const keyboard16: IconDrawing = {
+  box: 16,
+  line: "M2.75 3.25h10.5a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5H2.75a1.5 1.5 0 0 1-1.5-1.5v-6.5a1.5 1.5 0 0 1 1.5-1.5ZM4.75 6.75h.01M8 6.75h.01M11.25 6.75h.01M5.75 9.75h4.5",
+};
 export const move16: IconDrawing = {
   box: 16,
   line: "M8 1.25v13.5M1.25 8h13.5M6 3.25l2-2 2 2M6 12.75l2 2 2-2M3.25 6l-2 2 2 2M12.75 6l2 2-2 2",

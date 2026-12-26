@@ -32,6 +32,7 @@
   --oct-muted: light-dark(#4a4f5a, #b9bcc5);
   --oct-meta: light-dark(#646a76, #8d919c);
   --oct-border: light-dark(#dfe1e7, #2a2b32);
+  --oct-wash-ink: var(--oct-fg);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
      rows in palettes and pickers scroll under sticky chrome and a
@@ -91,8 +92,8 @@
     color-mix(in oklab, var(--oct-danger) 20%, transparent)
   );
   --oct-fg-soft: light-dark(
-    color-mix(in oklab, var(--oct-fg) 6%, transparent),
-    color-mix(in oklab, var(--oct-fg) 7%, transparent)
+    color-mix(in oklab, var(--oct-wash-ink) 6%, transparent),
+    color-mix(in oklab, var(--oct-wash-ink) 7%, transparent)
   );
 
   /* the hero canvas draws lines in this colour; JS resolves it rather
@@ -255,7 +256,7 @@
      float's own ink, drawn closer and shorter, so the box sits on the page
      rather than hovering over the transcript. */
   --oct-shadow-rest: 0 2px 12px -6px rgb(0 0 0 / 30%);
-  --oct-border-faint: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
+  --oct-border-faint: color-mix(in srgb, var(--oct-wash-ink) 5%, transparent);
   /* An object resting inside a 12px well: a board card in its column. One
      step under the well keeps the gap between the two corners even. */
   --oct-radius-inset: 8px;
@@ -1504,14 +1505,17 @@ input.switch:checked::after {
 /* The Base UI switch adapter (.octant-switch) is sized and coloured here
    rather than by its utility classes: the utility track and thumb left the
    "on" thumb flush with the track's edge under a drop shadow, which read as
-   a clipped half-moon. A page-coloured thumb looked hollow when off, so
-   the neutral track carries a solid thumb. On fills the track and edge with `--oct-accent`
+   a clipped half-moon. A page-coloured thumb looked hollow when off, so the
+   neutral track carries a solid thumb: the ink in dark, white in light, where
+   a black knob made off the heaviest mark on a page. On fills the track and edge with `--oct-accent`
    (Cobalt blue by default under Colour style, and the neutral primary ink
    under Mono and Increased contrast) with the knob in `--oct-accent-on`.
    Unfocused desktop windows step `--oct-accent` and `--oct-accent-on` back
    to neutral in `window-inactive.css`. Neither state carries a drop shadow on
    the thumb. */
 .octant-switch[data-slot="switch"] {
+  --oct-switch-knob: var(--octant-text-strong);
+  --oct-switch-off: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control));
   width: 38px;
   height: 22px;
   /* The off edge is the strong divider: the strong border measured 1.65:1 on
@@ -1521,7 +1525,7 @@ input.switch:checked::after {
      the knob's travel is the same; on paints it the fill colour. */
   border: 1px solid var(--octant-divider-strong);
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control));
+  background: var(--oct-switch-off);
   box-shadow: none;
   transition:
     background var(--oct-motion-base) var(--oct-ease-standard),
@@ -1545,6 +1549,14 @@ html[data-octant-window-inactive="true"] .octant-switch[data-checked],
   --oct-accent: var(--octant-text-secondary);
   --oct-accent-on: var(--octant-workspace);
 }
+/* White on a mid grey, so off is told by its knob's place as on is. */
+html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"] {
+  --oct-switch-knob: var(--octant-workspace-base);
+  --oct-switch-off: color-mix(in srgb, var(--octant-divider-strong) 60%, var(--octant-control));
+}
+html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unchecked] {
+  background: var(--oct-switch-off);
+}
 /* Its off knob takes the muted ink there, so on stays the stronger state. */
 [data-octant-window-inactive="true"] .octant-switch[data-unchecked] {
   --octant-text-strong: var(--octant-text-muted);
@@ -1553,7 +1565,7 @@ html[data-octant-window-inactive="true"] .octant-switch[data-checked],
   width: 16px;
   height: 16px;
   border-radius: var(--oct-radius-pill);
-  background: var(--octant-text-strong);
+  background: var(--oct-switch-knob);
   box-shadow: none;
   translate: 2px 0;
   transition: translate var(--oct-motion-base) var(--oct-ease-standard);
@@ -3322,7 +3334,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent
   .board-col {
-  --board-well: color-mix(in oklab, var(--octant-text-strong) 3%, transparent);
+  --board-well: color-mix(in oklab, var(--oct-wash-ink) 3%, transparent);
 }
 /* A see-through wash laid twice reads darker, so under Glass the head shows
    the lane's own wash instead of a band of its own over it. */
@@ -4373,7 +4385,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: 2px;
   padding: 2px;
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  background: var(--oct-tray);
 }
 /* A button in the tray sits 2px inside it: the control corner less the gap,
    never below 2px, so the tray's outline is the control's and the button is
@@ -4383,11 +4395,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   height: var(--oct-tray-segment-h);
   border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
 }
-/* The selection role is the tray's own tint, so the chosen segment drew as
-   the tray (1.01:1 in light). A 12% tint of the ink reads one step stronger
-   than the tray, in either mode, and stays translucent under Glass. */
+/* The chosen side is every segmented choice's: the selection role is the
+   tray's own tint, so with it the segment drew as the tray (1.01:1 in light). */
 .modeswitch__tray > .mode[aria-current="page"] {
-  background: color-mix(in srgb, var(--oct-fg) 12%, transparent);
+  background: var(--oct-tray-thumb);
+  box-shadow: var(--oct-tray-thumb-shadow);
 }
 .mode-switcher__solo {
   display: flex;
@@ -4874,7 +4886,7 @@ octant-composer-input.composer-input[disabled] {
     .composer-field__attach :is(button, [role="button"]),
     .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]
   ):is(:hover:not(:disabled), [aria-expanded="true"]) {
-  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
 }
 .composer-field
   :is(
@@ -4899,7 +4911,7 @@ octant-composer-input.composer-input[disabled] {
 .composer-field__actions
   button:is([data-variant="default"], [data-variant="ink"])[aria-disabled="true"],
 .composer-field__actions button:is([data-variant="default"], [data-variant="ink"]):disabled {
-  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   color: var(--octant-text-secondary);
   opacity: 1;
 }
@@ -5115,7 +5127,7 @@ html[data-octant-reduced-motion="true"]
   .composer-row:not([data-start])
     .composer-row__where
     > button[data-place][data-variant="bare"]:hover {
-    --composer-place-fill: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+    --composer-place-fill: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   }
   html:not([data-octant-input="pointer"])
     .composer-row:not([data-start])
@@ -5207,7 +5219,7 @@ html[data-octant-reduced-motion="true"]
     :hover:not(:disabled),
     [aria-expanded="true"]
   ) {
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   color: var(--oct-fg);
 }
 /* For a finger the strip is as tall as a target, so the fill stands inside it
@@ -7637,14 +7649,6 @@ html[data-octant-desktop-window="true"]
 }
 
 /* ─── settings ──────────────────────────────────────────────────────── */
-.setnav-section {
-  margin-top: var(--oct-space-4);
-  padding: var(--oct-space-1) var(--oct-space-2);
-  white-space: nowrap;
-}
-.setnav-section:first-child {
-  margin-top: 0;
-}
 .setnav-item {
   display: flex;
   align-items: center;
@@ -7678,7 +7682,7 @@ html[data-octant-desktop-window="true"]
    the workspace sidebar. The selection role carries the theme's hue, and on
    Onyx the open page read as a green slab on the glass. */
 .setnav-item[aria-current="page"] {
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 4%, transparent);
   color: var(--oct-fg);
 }
 

@@ -413,7 +413,7 @@
 .chat-rich-text code {
   padding: 1px var(--oct-space-1);
   color: var(--oct-fg);
-  background: color-mix(in oklab, var(--oct-fg) 7%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
   border: 0;
   border-radius: 4px;
   font-family: var(--oct-font-mono);

@@ -897,7 +897,7 @@ describe("the public-block visual language", () => {
     expect(block(controls)).toContain("background: transparent;");
     // The wash comes under the pointer and stays while what it opens is open.
     expect(system).toMatch(
-      /\.composer-row\s*:is\(button:not\(\[data-variant="default"\], \[data-variant="ink"\]\), \[role="combobox"\]\):is\(\s*:hover:not\(:disabled\),\s*\[aria-expanded="true"\]\s*\) \{\s*background: color-mix\(in oklab, var\(--oct-fg\) 8%, transparent\);\s*color: var\(--oct-fg\);/,
+      /\.composer-row\s*:is\(button:not\(\[data-variant="default"\], \[data-variant="ink"\]\), \[role="combobox"\]\):is\(\s*:hover:not\(:disabled\),\s*\[aria-expanded="true"\]\s*\) \{\s*background: color-mix\(in oklab, var\(--oct-wash-ink\) 8%, transparent\);\s*color: var\(--oct-fg\);/,
     );
     // Full access is the danger ink on the same rules: no fill at rest.
     const full = block('.composer-row .code-composer-choice__trigger[data-mode="full-access"]');
@@ -1289,7 +1289,7 @@ describe("the public-block visual language", () => {
     // No fill at rest, and the wash under the pointer and while open reaches the
     // plus as a menu's trigger too, which carries no variant.
     expect(css).toMatch(
-      /\.composer-field\s*:is\(\s*\.composer-field__attach :is\(button, \[role="button"\]\),\s*\.composer-field__actions :is\(button, \[role="button"\]\)\[data-variant="ghost"\]\s*\):is\(:hover:not\(:disabled\), \[aria-expanded="true"\]\)\s*\{\s*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 8%, transparent\)/,
+      /\.composer-field\s*:is\(\s*\.composer-field__attach :is\(button, \[role="button"\]\),\s*\.composer-field__actions :is\(button, \[role="button"\]\)\[data-variant="ghost"\]\s*\):is\(:hover:not\(:disabled\), \[aria-expanded="true"\]\)\s*\{\s*background:\s*color-mix\(in oklab, var\(--oct-wash-ink\) 8%, transparent\)/,
     );
     const send =
       /\.composer-field__actions button:is\(\[data-variant="default"\], \[data-variant="ink"\]\)\s*\{([^}]*)\}/.exec(
@@ -1307,7 +1307,7 @@ describe("the public-block visual language", () => {
     // Nothing to send: a quiet ink-8% disc with a secondary-ink arrow, which
     // reads as "not yet" and not as a broken control.
     expect(css).toMatch(
-      /\.composer-field__actions button:is\(\[data-variant="default"\], \[data-variant="ink"\]\):disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
+      /\.composer-field__actions button:is\(\[data-variant="default"\], \[data-variant="ink"\]\):disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--oct-wash-ink\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
     );
     expect(css).toMatch(
       /\.composer-field__actions\s+button\[data-size="icon"\]:is\(\s*\[data-variant="default"\],\s*\[data-variant="ink"\]\s*\)\s*\{\s*width:\s*var\(--oct-composer-send\)/,
@@ -1577,7 +1577,7 @@ describe("the public-block visual language", () => {
       system.match(
         /\.octant-switch\[data-slot="switch"\]\s*>\s*\[data-slot="switch-thumb"\]\s*\{[^}]+\}/,
       )?.[0] ?? "";
-    expect(thumb).toMatch(/background:\s*var\(--octant-text-strong\)/);
+    expect(thumb).toMatch(/background:\s*var\(--oct-switch-knob\)/);
     expect(thumb).toMatch(/box-shadow:\s*none/);
     expect(bridge).not.toMatch(/\[data-slot="switch-thumb"\]\s*\{[^}]*transparent/);
   });
@@ -1620,10 +1620,23 @@ describe("the public-block visual language", () => {
     const rule = (css: string, selector: string) =>
       css.match(new RegExp(`${selector}\\s*\\{[^}]+\\}`))?.[0] ?? "";
 
-    // The chosen segment is a stronger tint than its tray, not the tray itself.
-    expect(rule(system, '\\.modeswitch__tray > \\.mode\\[aria-current="page"\\]')).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--oct-fg\) 12%, transparent\)/,
-    );
+    // The chosen segment is every segmented choice's, not the tray's own tint.
+    const chosen = rule(system, '\\.modeswitch__tray > \\.mode\\[aria-current="page"\\]');
+    expect(chosen).toMatch(/background:\s*var\(--oct-tray-thumb\)/);
+    expect(chosen).toMatch(/box-shadow:\s*var\(--oct-tray-thumb-shadow\)/);
+    const bridge = readFileSync(join(webRoot, "styles/octant-bridge.css"), "utf8");
+    // On white the tray is the darker one and the chosen segment the page.
+    const light = rule(bridge, 'html\\[data-octant-theme-mode="light"\\]');
+    expect(light).toMatch(/--oct-tray:\s*var\(--oct-fill-2\)/);
+    expect(light).toMatch(/--oct-tray-thumb:\s*var\(--octant-workspace-base\)/);
+    // Washes on white keep the theme's hue. Named on the axes: the browser
+    // calls the hue of a near-black ink powerless and drew every wash pink.
+    expect(light).toMatch(/--oct-wash-ink:\s*oklab\(\s*from var\(--octant-text-strong\)/);
+    for (const wash of ["fill-1", "fill-4", "wash-hover", "wash-selected", "hairline"]) {
+      expect(bridge).toMatch(
+        new RegExp(`--oct-${wash}: color-mix\\(\\s*in oklab,\\s*var\\(--oct-wash-ink\\)`),
+      );
+    }
     // Dimming a muted role with opacity fell under 4.5:1 on the page.
     for (const selector of [
       "\\.project-threads__more",
@@ -1753,7 +1766,8 @@ describe("the public-block visual language", () => {
     expect(tabs).not.toContain("data-selected");
     expect(tabs).not.toContain("data-active:shadow-sm");
     // Two pixels of padding around a 24px segment make the tray 28px tall.
-    expect(toggles).toContain("rounded-lg bg-(--oct-fill-4) p-[2px]");
+    expect(toggles).toContain("rounded-lg bg-(--oct-tray) p-[2px]");
+    expect(toggles).toContain("data-pressed:bg-(--oct-tray-thumb)");
     // An item inside the padded track takes the control corner less the
     // padding, never below 2px.
     expect(toggles).toContain("gap-1 rounded-sm border");
@@ -1868,38 +1882,18 @@ describe("the public-block visual language", () => {
 
   it("keeps Settings navigation and explanatory text readable without shouting", () => {
     const settings = readFileSync(join(webRoot, "styles/settings.css"), "utf8");
-    const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    const navigation =
-      settings.match(/(?:^|\n)\.settings-navigation \.setnav-section\s*\{[^}]+\}/)?.[0] ?? "";
-    // A rail group label is the Navigation group label role: its type is
-    // defined once, in `oct-nav-group`, and neither rule here sets any.
-    const surface = readFileSync(join(webRoot, "styles/surface.css"), "utf8");
-    const groupRole = surface.match(/(?:^|\n)\.oct-nav-group\s*\{[^}]+\}/)?.[0] ?? "";
-    const sectionLabel = system.match(/(?:^|\n)\.setnav-section\s*\{[^}]+\}/)?.[0] ?? "";
-    const hint = settings.match(/\.setrow-hint\s*\{[^}]+\}/)?.[0] ?? "";
-
-    expect(groupRole).toMatch(/font-size:\s*var\(--oct-type-section-head\)/);
-    expect(groupRole).toMatch(/font-weight:\s*var\(--oct-weight-medium\)/);
-    expect(groupRole).not.toMatch(/letter-spacing/);
-    expect(sectionLabel).not.toMatch(/font-size|font-weight|letter-spacing/);
-    expect(readFileSync(join(webRoot, "shell/SettingsNavigation.tsx"), "utf8")).toContain(
-      "oct-nav-group setnav-section",
-    );
-    expect(navigation).not.toMatch(/font-size|font-weight|letter-spacing/);
-    expect(navigation).toMatch(/text-transform:\s*none/);
-    // The page list shows its group labels; a quiet label is what separates
-    // one group of pages from the next, not a hairline and not a hidden name.
-    // Any way of hiding them counts: the sr-only recipe, display, visibility.
-    const listLabelRules = settings.match(/[^{}]*\.setnav-section[^{]*\{[^}]*\}/g);
-    expect(listLabelRules).not.toBeNull();
-    for (const rule of listLabelRules ?? []) {
-      expect(rule).not.toMatch(
-        /clip-path|display:\s*none|visibility:\s*hidden|width:\s*1px|font-size:\s*0/,
-      );
-    }
+    const rule = (selector: string) =>
+      settings.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{[^}]+\\}`))?.[0] ?? "";
+    // A gap parts the groups of pages: no hairline, and their names are said
+    // to a screen reader on the lists themselves.
+    expect(rule("\\.settings-navigation")).toMatch(/gap:\s*var\(--oct-space-4\)/);
     expect(settings).not.toMatch(
       /\.settings-navigation__group \+ \.settings-navigation__group\s*\{[^}]*border-top/,
     );
+    expect(readFileSync(join(webRoot, "shell/SettingsNavigation.tsx"), "utf8")).toContain(
+      '<ul aria-label={label} className="settings-navigation__group"',
+    );
+    const hint = settings.match(/\.setrow-hint\s*\{[^}]+\}/)?.[0] ?? "";
     expect(hint).toMatch(/font-size:\s*var\(--oct-type-meta\)/);
     expect(hint).toMatch(/color:\s*var\(--oct-fg-2\)/);
   });
@@ -2426,7 +2420,6 @@ describe("the public-block visual language", () => {
         ".panel-tabs",
         ".pr-detail__tablist",
         ".setnav",
-        ".settings-view__outline ul",
         ".sidebar-rail__scroll",
         ".thread-activity-pip-stack:has(> :nth-child(2))",
         ".transcript-outline__marks",

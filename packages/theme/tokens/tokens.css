@@ -14,25 +14,25 @@
   color-scheme: dark;
   /* ── Surfaces: the page, cards, floating surfaces, controls and the chosen row ── */
   --oct-bg: var(--octant-workspace);
-  --oct-fg-soft: color-mix(in oklab, var(--octant-text-strong) 7%, transparent);
+  --oct-fg-soft: color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
   --oct-fill-1: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(14% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-2: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(8% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(8% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-3: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(6% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(6% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-4: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(4% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(4% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-selection: var(--octant-selection);
@@ -81,12 +81,12 @@
   --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
   --oct-hairline: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(8% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(8% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline-strong: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(13% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(13% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --octant-border: #2a2b32;
@@ -382,6 +382,7 @@
   --oct-line-chrome: round(calc(1.23 * 1em), 1px);
   --oct-type-meta: var(--oct-text-xs);
   --oct-type-row-label: var(--oct-text-detail);
+  --oct-wash-ink: var(--octant-text-strong);
   --octant-card-surface: color-mix(
     in srgb,
     var(--octant-workspace-base) 60%,
@@ -466,7 +467,11 @@
   --oct-glass-stroke: rgba(27, 27, 27, 0.1);
   --oct-glass-stroke-strong: rgba(27, 27, 27, 0.16);
   --oct-glass-thin: rgba(255, 255, 255, 0.28);
-  --oct-scrim: color-mix(in srgb, var(--octant-scrim) 38%, transparent);
+  --oct-scrim: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+    transparent
+  );
   --oct-sheen: rgba(27, 27, 27, 0.07);
   --octant-bevel: rgb(255 255 255 / 70%);
   --octant-bevel-strong: rgb(255 255 255 / 90%);
@@ -475,6 +480,9 @@
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
+  --oct-wash-ink: oklab(
+    from var(--octant-text-strong) 0.3 clamp(-0.07, a * 7, 0.07) clamp(-0.07, b * 7, 0.07)
+  );
   --octant-card-surface: color-mix(
     in srgb,
     var(--octant-workspace-base) 45%,
@@ -560,7 +568,11 @@
     --oct-glass-stroke: rgba(27, 27, 27, 0.1);
     --oct-glass-stroke-strong: rgba(27, 27, 27, 0.16);
     --oct-glass-thin: rgba(255, 255, 255, 0.28);
-    --oct-scrim: color-mix(in srgb, var(--octant-scrim) 38%, transparent);
+    --oct-scrim: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+      transparent
+    );
     --oct-sheen: rgba(27, 27, 27, 0.07);
     --octant-bevel: rgb(255 255 255 / 70%);
     --octant-bevel-strong: rgb(255 255 255 / 90%);
@@ -569,6 +581,9 @@
     --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
     --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
     --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
+    --oct-wash-ink: oklab(
+      from var(--octant-text-strong) 0.3 clamp(-0.07, a * 7, 0.07) clamp(-0.07, b * 7, 0.07)
+    );
     --octant-card-surface: color-mix(
       in srgb,
       var(--octant-workspace-base) 45%,

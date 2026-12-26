@@ -96,6 +96,7 @@ const OWN_DRAWINGS = [
   "frame16",
   "images16",
   "images24",
+  "keyboard16",
   "listTree16",
   "loader16",
   "mic16",

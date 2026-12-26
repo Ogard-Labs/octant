@@ -543,7 +543,7 @@
   display: block;
   height: 6px;
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
 }
 
 .home-meter__fill {

@@ -2411,10 +2411,6 @@ html[data-octant-native-host="true"]
   min-width: 150px;
 }
 
-.settings-view__field--search .settings-view__text-input {
-  width: 100%;
-}
-
 .settings-view__text-input[type="color"] {
   min-width: 46px;
   width: 46px;
@@ -2827,7 +2823,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   display: grid;
   padding: var(--oct-menu-inset);
   border-top: 1px solid var(--octant-float-line);
-  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 2%, transparent);
 }
 
 /* One setting is one 32px row: its name leading, its value and a chevron
