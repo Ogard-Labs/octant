@@ -312,6 +312,37 @@ describe("sending a message through the thread's queue", () => {
     expect(sent[1]?.body).toMatchObject({ kind: "send-now", messageId, expectedVersion: 5 });
   });
 
+  it("carries the Side Chat replies in a message's words, and names none where it has none", async () => {
+    const { sent, transport } = host((entry) =>
+      isCommand(entry)
+        ? Response.json({
+            status: "applied",
+            requestId: entry.body.requestId,
+            snapshot: snapshot(5, ["And the docs"]),
+          })
+        : ready(4),
+    );
+    const reference = {
+      sidecarThreadId: requestId,
+      sourceThreadId: threadId,
+      sourceMode: "code" as const,
+      turnId,
+      attemptId: checkoutId,
+      answerDigest: "a".repeat(64),
+    };
+    await queueMobileMessage({
+      transport,
+      scope,
+      messageId,
+      prompt: "And the docs",
+      sideChatReturns: [reference as never],
+    });
+    await sendTo(transport);
+    const posted = sent.filter(isCommand);
+    expect(posted[0]?.body).toMatchObject({ payload: { sideChatReturns: [reference] } });
+    expect(posted[1]?.body.payload).not.toHaveProperty("sideChatReturns");
+  });
+
   it("propagates fileMentionPaths on queued Work and Code messages and omits them on Chat", async () => {
     const { sent, transport } = host((entry) =>
       isCommand(entry)

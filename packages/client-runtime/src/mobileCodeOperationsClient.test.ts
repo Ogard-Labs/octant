@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  decodeSideChatDraftReturnReference,
   HELD_STREAM_MEDIA_TYPE,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
@@ -1532,6 +1533,26 @@ describe("mobile Code follow-through", () => {
       fileMentionPaths: ["src/index.ts"],
     });
     expect(commands[1]).not.toHaveProperty("fileMentionPaths");
+  });
+
+  it("sends where a Side Chat reply in the draft came from", async () => {
+    const requests: Array<{ method: string; path: string; body?: string }> = [];
+    const reference = {
+      sidecarThreadId: "00000000-0000-4000-8000-0000000000a1",
+      sourceThreadId: "00000000-0000-4000-8000-0000000000a2",
+      sourceMode: "code" as const,
+      turnId: "00000000-0000-4000-8000-0000000000a3",
+      attemptId: "00000000-0000-4000-8000-0000000000a4",
+      answerDigest: "a".repeat(64),
+    };
+    await sendMobileCodeTurn({
+      transport: transport(requests),
+      threadId,
+      prompt: "Use this",
+      sideChatReturns: [decodeSideChatDraftReturnReference(reference)],
+    });
+    const command = requests.find((request) => request.path === "/api/code/commands");
+    expect(JSON.parse(command?.body ?? "{}")).toMatchObject({ sideChatReturns: [reference] });
   });
 });
 

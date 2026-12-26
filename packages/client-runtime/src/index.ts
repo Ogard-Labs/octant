@@ -184,7 +184,9 @@ export * from "./threadReadOutbox";
 export * from "./threadReadPositionClient";
 export * from "./providerLimitWindow";
 export * from "./mobileUsageLimitsClient";
+export * from "./mobileGoalClient";
 export * from "./mobilePlanClient";
+export * from "./mobileSideChatClient";
 export { searchMobileTrackerMentions } from "./trackerMentionSearchClient";
 export {
   AndroidToolchainClientFailure,

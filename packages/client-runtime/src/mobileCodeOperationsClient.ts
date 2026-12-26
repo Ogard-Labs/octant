@@ -12,6 +12,7 @@ import {
   type ThreadRoutineReceipt,
   type CodeOperationCommand,
   type ComputerUseDestinationSelection,
+  type SideChatDraftReturnReference,
   CodeOperationResult,
   type CodePullRequestReview,
   CodeThread,
@@ -977,6 +978,8 @@ export async function sendMobileCodeTurn(input: {
   readonly attachmentIds?: ReadonlyArray<string>;
   /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  /** Side Chat replies in this draft; the host checks each again before it sends. */
+  readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
   /** Explicitly starts a fresh provider session after an external tool catalog change. */
   readonly toolCatalogHandoff?: boolean;
   /** Explicit per-turn computer-use destination (e.g. a ready disposable desktop lease). */
@@ -1023,6 +1026,9 @@ export async function sendMobileCodeTurn(input: {
     ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
       ? {}
       : { fileMentionPaths: [...input.fileMentionPaths] }),
+    ...(input.sideChatReturns === undefined || input.sideChatReturns.length === 0
+      ? {}
+      : { sideChatReturns: [...input.sideChatReturns] }),
     ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
     ...(input.computerUseDestination === undefined
       ? {}

@@ -1,6 +1,7 @@
 import {
   type CanvasContextSelection,
   type CodeOperationCommand,
+  type SideChatDraftReturnReference,
   decodeCancelWorkTurnCommand,
   decodeHostAnswer,
   decodeThreadMessageQueueCommand,
@@ -308,6 +309,8 @@ export async function queueMobileMessage(input: {
   readonly prompt: string;
   readonly attachmentIds?: ReadonlyArray<string>;
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  /** Side Chat replies in this draft; the host checks each again before it sends. */
+  readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
   readonly canvasSelections?: ReadonlyArray<CanvasContextSelection>;
   /** Keeps the message out of the turn that runs. */
   readonly timing?: "next-turn" | undefined;
@@ -327,6 +330,9 @@ export async function queueMobileMessage(input: {
     input.fileMentionPaths.length > 0
       ? { fileMentionPaths: [...input.fileMentionPaths] }
       : {}),
+    ...(input.sideChatReturns === undefined || input.sideChatReturns.length === 0
+      ? {}
+      : { sideChatReturns: [...input.sideChatReturns] }),
     ...(input.canvasSelections !== undefined && input.canvasSelections.length > 0
       ? { canvasSelections: [...input.canvasSelections] }
       : {}),

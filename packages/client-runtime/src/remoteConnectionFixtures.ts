@@ -610,6 +610,11 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path.startsWith("/api/android/") ||
         path === "/api/plans" ||
         path === "/api/plans/commands" ||
+        path === "/api/goals" ||
+        path === "/api/goals/commands" ||
+        path === "/api/goal-loops" ||
+        path === "/api/goal-loops/commands" ||
+        path === "/api/side-chats/commands" ||
         path === "/api/thread-mentions/trackers" ||
         path === "/api/thread-mentions/agents" ||
         path === "/api/usage/hub-members" ||
