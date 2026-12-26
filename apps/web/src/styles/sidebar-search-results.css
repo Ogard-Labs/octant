@@ -122,6 +122,10 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
    never the only signal. */
 .sidebar-search-result__state {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--oct-space-1);
   font-weight: var(--oct-weight-medium);
 }
 
@@ -133,7 +137,6 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-inline-end: var(--oct-space-1);
   border-radius: var(--oct-radius-pill);
   background: var(--octant-accent);
   content: "";

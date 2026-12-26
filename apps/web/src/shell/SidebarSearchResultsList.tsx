@@ -4,6 +4,7 @@ import { ProjectMark } from "../projects/ProjectMark";
 import { SHORT_STATE_WORD, type SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { highlightedSnippet } from "./highlightedSnippet";
 import type { ThreadSearchMatchRange } from "./threadSearchViewModel";
 import {
@@ -162,9 +163,9 @@ export function projectMarks(
 }
 
 /**
- * The state as the thread's own row in the list draws it: "Asks", "Done", or a
- * dot and the time while it works. The longer words stay in the tooltip and in
- * what a screen reader hears.
+ * The state as the thread's own row in the list draws it: its mark and "Asks",
+ * its mark and "Done", or a dot and the time while it works. The longer words
+ * stay in the tooltip and in what a screen reader hears.
  */
 function ResultState({ state }: { readonly state: SidebarThreadRowState }) {
   const word = SHORT_STATE_WORD[state.status] ?? (state.status === "working" ? "" : state.word);
@@ -173,6 +174,7 @@ function ResultState({ state }: { readonly state: SidebarThreadRowState }) {
     .join(" ");
   return (
     <span className="sidebar-search-result__state" data-status={state.status} title={state.text}>
+      {state.status === "working" ? null : <StatusGlyph glyph={state.glyph} size={16} />}
       <span aria-hidden="true">{drawn}</span>
       <span className="sr-only">{state.text}</span>
     </span>

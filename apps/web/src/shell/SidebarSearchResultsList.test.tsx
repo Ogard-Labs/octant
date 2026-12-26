@@ -48,6 +48,7 @@ describe("a search result's state", () => {
     drawn({ activity: "attention", awaitingKind: "approval", updatedAt: minutesAgo(5) });
     expect(screen.getByText("Asks").closest("[aria-hidden='true']")).not.toBeNull();
     expect(screen.getByTitle("Needs you: permission")).toBeVisible();
+    expect(screen.getByTitle("Needs you: permission").querySelector("svg")).not.toBeNull();
     expect(screen.getByRole("option", { name: /Needs you: permission/ })).toBeVisible();
   });
 
