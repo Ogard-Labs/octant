@@ -123,7 +123,6 @@ import {
   minimize16,
   mortarBoard16,
   noEntry16,
-  northStar16,
   note16,
   package16,
   paintbrush16,
@@ -214,6 +213,7 @@ import {
   loader16,
   mic16,
   move16,
+  navigatorBot16,
   panelBottom16,
   panelLeft16,
   panelLeftOpen16,
@@ -265,7 +265,7 @@ export const BellRing = /* @__PURE__ */ makeIcon("bell-ring", { 16: bellFill16 }
 export const BookOpen = /* @__PURE__ */ makeIcon("book-open", { 16: book16 });
 export const Bookmark = /* @__PURE__ */ makeIcon("bookmark", { 16: bookmark16, 24: bookmark24 });
 export const Bot = /* @__PURE__ */ makeIcon("bot", { 12: bot16, 16: bot16, 24: bot24 });
-export const BotSparkle = /* @__PURE__ */ makeIcon("bot-sparkle", { 16: northStar16 });
+export const BotSparkle = /* @__PURE__ */ makeIcon("bot-sparkle", { 16: navigatorBot16 });
 export const Box = /* @__PURE__ */ makeIcon("box", { 16: package16 });
 export const Braces = /* @__PURE__ */ makeIcon("braces", { 16: braces16 });
 export const Brain = /* @__PURE__ */ makeIcon("brain", { 16: lightBulb16 });
