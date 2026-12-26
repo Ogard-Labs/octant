@@ -998,7 +998,7 @@ describe("ComposerContextMeter", () => {
       expect(document.body.innerHTML).not.toMatch(/\$|12\.3456/);
       expect(popover).toHaveTextContent("Cost••••");
       expect(popover).toHaveTextContent("Used by this thread57.1K tokens55.2K in · 1.9K out");
-      expect(popover).toHaveTextContent("5-hour limit9%");
+      expect(popover).toHaveTextContent("5 hours9% left · Low");
       expect(popover).toHaveTextContent(
         contextWindow === undefined ? "In context now50K" : "50K / 200K (25%)",
       );
@@ -1362,30 +1362,30 @@ describe("ComposerContextMeter", () => {
       const plan = sharedPlan(account);
       const meter = (broadcast: boolean) => (
         <SettingsDisplayMaskContext value={{ enabled: broadcast }}>
-        <PlanUsageProvider
-          client={plan.client}
-          instances={[{ id: account, displayName: "Claude Max" } as ProviderInstance]}
-        >
-          <ComposerContextMeterProvider
-            fallback={{
-              limits: [
-                {
-                  window: "seven_day",
-                  status: "warning",
-                  utilization: 0.64,
-                  resetsAt: "2026-12-29T20:14:00.000Z" as never,
-                },
-              ],
-            }}
-            providerInstanceId={String(account)}
-            status="not-planned"
-            subjectKey="code-thread:a"
+          <PlanUsageProvider
+            client={plan.client}
+            instances={[{ id: account, displayName: "Claude Max" } as ProviderInstance]}
           >
-            <ComposerContextMeterGate enabled>
-              <ComposerContextMeter />
-            </ComposerContextMeterGate>
-          </ComposerContextMeterProvider>
-        </PlanUsageProvider>
+            <ComposerContextMeterProvider
+              fallback={{
+                limits: [
+                  {
+                    window: "seven_day",
+                    status: "warning",
+                    utilization: 0.64,
+                    resetsAt: "2026-12-29T20:14:00.000Z" as never,
+                  },
+                ],
+              }}
+              providerInstanceId={String(account)}
+              status="not-planned"
+              subjectKey="code-thread:a"
+            >
+              <ComposerContextMeterGate enabled>
+                <ComposerContextMeter />
+              </ComposerContextMeterGate>
+            </ComposerContextMeterProvider>
+          </PlanUsageProvider>
         </SettingsDisplayMaskContext>
       );
       const { rerender } = render(meter(false));
