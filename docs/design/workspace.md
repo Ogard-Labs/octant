@@ -2055,7 +2055,10 @@ quotes and edits. Prefer the original text when structure exceeds a budget.
 Show simple decimal and zero-padded decimal markers, single letters and
 Roman numerals through 3,999. Keep the case and simple punctuation around
 the current level's number. Use bullets for unresolved or ambiguous lists,
-composite labels, picture markers and unsupported values. Built-in styles
+composite labels, picture markers and unsupported values. An unsupported
+zero in a letter or Roman list still advances the counter. With file display
+masking enabled, replace explicit counters with bullets because the document
+can supply a private number. Keep the selection and quote intact. Built-in styles
 alone give an approximate list without a restart or continuation guarantee.
 Numbering and page layout may still differ from Word.
 

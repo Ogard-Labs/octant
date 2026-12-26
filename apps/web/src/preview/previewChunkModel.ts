@@ -220,7 +220,10 @@ export function buildDocumentViewModel(
     const text = slice ? slice(offset, offset + original.length) : original;
     offset += original.length + 1;
     if (structure?.kind === "list") {
-      const { level, id, ordered } = structure;
+      const { level, id } = structure;
+      // A document can put an identity in a counter. Keep it out of both
+      // the visible marker and the list's start and value attributes.
+      const ordered = structure.ordered && !(display.enabled && structure.marker);
       let list = lists.at(-1);
       while (
         list &&
@@ -236,7 +239,12 @@ export function buildDocumentViewModel(
         else blocks.push(list);
         lists.push(list);
       }
-      list.items.push({ index, text, marker: structure.marker, children: [] });
+      list.items.push({
+        index,
+        text,
+        marker: display.enabled ? undefined : structure.marker,
+        children: [],
+      });
       continue;
     }
     lists.length = 0;

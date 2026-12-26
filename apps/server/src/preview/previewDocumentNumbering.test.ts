@@ -101,6 +101,18 @@ describe("Word list numbering", () => {
     expect(parsed.structure.get(3)).toMatchObject({ marker: { value: 3 } });
   });
 
+  it.each(["lowerLetter", "upperRoman"])(
+    "counts past an unsupported zero start for %s",
+    (format) => {
+      const numbering =
+        definition.replace("decimal", format).replace('d:val="4"', 'd:val="0"') + instance;
+      const parsed = read(item(7).repeat(3), numbering);
+      expect(
+        [...parsed.structure.values()].map((entry) => entry.kind === "list" && entry.marker?.value),
+      ).toEqual([undefined, 1, 2]);
+    },
+  );
+
   it("resets a deeper counter only at the named level, even when that parent is a bullet", () => {
     const numbering = definition
       .replace("decimal", "bullet")

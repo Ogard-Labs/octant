@@ -7,7 +7,7 @@ import DocumentModule from "../dockModules/DocumentModule";
 import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { DocumentComposerContext } from "./documentComposer";
 import { PreviewShell } from "./PreviewShell";
-import { buildChunk, buildManifest } from "./previewViewTestModel";
+import { buildChunk, buildManifest, wordListPreview } from "./previewViewTestModel";
 
 const email = "owner@example.test";
 const origin = "disk.internal";
@@ -37,7 +37,7 @@ function dock(manifest: PreviewManifest, chunks: readonly PreviewChunk[]) {
   };
   const composer = { ...subject, checkoutId: undefined, append, canEditOffice: true };
   const view = (enabled: boolean) => (
-    <FileDisplayMaskContext value={{ enabled, identities: ["Ada", "Lin Chen"] }}>
+    <FileDisplayMaskContext value={{ enabled, identities: ["Ada", "Lin Chen", "123456789"] }}>
       <DocumentComposerContext value={composer}>
         <DocumentModule
           subject={subject}
@@ -112,6 +112,28 @@ it("keeps a Word selection and quotes the original paragraph across a key spanni
   toggle(false);
   expect(screen.getByText("private material")).toHaveAttribute("data-selected", "true");
   expect(screen.getByText("Contact " + email)).toBeVisible();
+});
+
+it("withholds explicit Word counters while preserving selection and the original quotation", async () => {
+  const { manifest, chunks } = wordListPreview();
+  const { toggle, append } = dock(manifest, chunks);
+  const item = await screen.findByText("Case reference");
+  expect(item.closest("li")).toHaveAttribute("value", "123456789");
+  fireEvent.click(item);
+  toggle(true);
+  expect(document.body.innerHTML).not.toContain("123456789");
+  const selected = screen.getByText("Case reference");
+  expect(selected.closest("ul")).not.toBeNull();
+  expect(selected).toHaveAttribute("data-selected", "true");
+  fireEvent.click(screen.getByRole("button", { name: /^Quote paragraph / }));
+  await waitFor(() =>
+    expect(append).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ text: "Case reference" }),
+    ),
+  );
+  toggle(false);
+  expect(screen.getByText("Case reference").closest("li")).toHaveAttribute("value", "123456789");
 });
 
 it("hides an open Office proposal without replacing it or saving a display copy", async () => {

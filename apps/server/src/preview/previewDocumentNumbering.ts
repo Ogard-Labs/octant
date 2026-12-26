@@ -187,8 +187,8 @@ export function documentNumbering(entries: ReadonlyMap<string, Uint8Array>, limi
     const previous = instance.counters.get(index);
     const value = previous ? previous.value + 1 : start;
     const marker = { value, format: level.format, punctuation: level.punctuation ?? "." };
-    if (!isMarker(marker)) return undefined;
+    // Zero has no letter or Roman glyph, but still consumes a counter.
     instance.counters.set(index, { value, restart });
-    return marker;
+    return isMarker(marker) ? marker : undefined;
   };
 }
