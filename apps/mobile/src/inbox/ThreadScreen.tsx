@@ -187,6 +187,7 @@ import {
   useTurnAnnouncements,
 } from "./thread/useTurnAnnouncements";
 import { workingPill } from "./thread/workingPillState";
+import { ThreadReplyDetailChoice } from "./ReplyDetailChoice";
 import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
 import { ThreadViewsContext } from "./useThreadViews";
@@ -1622,7 +1623,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     recording: voice?.state === "recording",
     onScreen: props.onScreen !== false,
   });
-  const replyDetail = useThreadReplyDetail({ transport, mode, threadId });
+  const replyDetail = useThreadReplyDetail({
+    transport,
+    mode,
+    threadId,
+    onScreen: props.onScreen !== false,
+  });
 
   // A file a Chat, Work, or Code reply cites opens where the host places it;
   // Code waits for its checkout and Work waits for its Project id.
@@ -1854,7 +1860,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(!historyOnly && citedFilesReady && saved.shown === undefined
       ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) }
       : {}),
-    replyDetail,
+    replyDetail: replyDetail.level,
     stopInPill: pillHidden ? undefined : usageLimitStop?.id,
     turnActionsFor:
       !historyOnly && saved.shown === undefined ? turnActions.actionsFor : NO_TURN_ACTIONS,
@@ -2865,132 +2871,135 @@ export function ThreadScreen(props: ThreadScreenProps) {
             }),
         }
       : undefined;
+  const detailsAction: ScreenHeaderAction = {
+    label: MOBILE_COPY.threadDetails,
+    icon: "ellipsis-horizontal",
+    onPress: () => setDetailsOpen(true),
+    testID: "mobile-thread-details-open",
+  };
   const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
-    historyOnly || offlineDemo || transport === undefined
+    historyOnly || transport === undefined
       ? []
-      : [
-          // What a thread is opened for leads, and stands in the bar itself.
-          ...(hasGitCheckout
-            ? [
-                {
-                  label: MOBILE_COPY.threadChanges,
-                  icon: "git-branch-outline" as const,
-                  onPress: () => openPanes("review"),
-                  testID: "mobile-thread-changes-open",
-                  bar: true,
-                  // Where the panes have no column of their own, Changes is a
-                  // Code thread's everyday one.
-                  prominent: !usesInspectorColumn,
-                },
-              ]
-            : []),
-          ...(selected.mode === "chat"
-            ? []
-            : [
-                {
-                  label: MOBILE_COPY.threadFiles,
-                  icon: "folder-outline" as const,
-                  onPress: () => openPanes("files"),
-                  testID: "mobile-thread-files-open",
-                  bar: true,
-                },
-              ]),
-          ...(reopenMarkedThread === undefined ? [] : [reopenMarkedThread]),
-          ...(continueOnDesktop === undefined
-            ? []
-            : [
-                {
-                  label: "Continue on desktop",
-                  icon: "desktop-outline" as const,
-                  testID: "mobile-continue-on-desktop",
-                  onPress: () => void continueOnDesktop(),
-                },
-              ]),
-          ...(standing.actsAsHostPerson &&
-          (standing.accessLevel === undefined || standing.accessLevel === "full") &&
-          staleGate.allowProductMutations
-            ? [
-                {
-                  label: "Request a move…",
-                  icon: "swap-horizontal-outline" as const,
-                  testID: "mobile-request-move",
-                  onPress: async () => {
-                    const response = await createMobileThreadMoveRequestClient(transport).answer({
-                      kind: "request-move",
-                      thread: { mode: selected.mode, threadId: selected.threadId },
-                    });
-                    if (response !== "unavailable" && response.status === "answered")
-                      Alert.alert(
-                        "Move requested",
-                        `Open this thread on ${hostLabel} to choose the destination and review the move. Nothing has moved yet.`,
-                      );
-                    else
-                      Alert.alert(
-                        "Move unavailable",
-                        "Open the thread on its computer and check the device’s direct pairing and Full access.",
-                      );
+      : offlineDemo
+        ? [detailsAction]
+        : [
+            // What a thread is opened for leads, and stands in the bar itself.
+            ...(hasGitCheckout
+              ? [
+                  {
+                    label: MOBILE_COPY.threadChanges,
+                    icon: "git-branch-outline" as const,
+                    onPress: () => openPanes("review"),
+                    testID: "mobile-thread-changes-open",
+                    bar: true,
+                    // Where the panes have no column of their own, Changes is a
+                    // Code thread's everyday one.
+                    prominent: !usesInspectorColumn,
                   },
-                },
-              ]
-            : []),
-          ...(canActAsHostPerson
-            ? [
-                {
-                  label: "Follow a task",
-                  icon: "notifications-outline" as const,
-                  testID: "mobile-thread-follow-open",
-                  onPress: () => setFollowOpen(true),
-                },
-              ]
-            : []),
-          ...(threadTools.includes("terminal")
-            ? [
-                {
-                  label: MOBILE_COPY.projectTerminalTitle,
-                  icon: "terminal-outline" as const,
-                  onPress: () => setOpenTool("terminal"),
-                  testID: "mobile-thread-terminal-open",
-                },
-              ]
-            : []),
-          ...(selected.mode === "code" && linkedPull !== undefined
-            ? [
-                {
-                  label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(linkedPull)}`,
-                  icon: "git-pull-request-outline" as const,
-                  onPress: openLinkedPull,
-                  testID: "mobile-thread-pull-request-open",
-                },
-              ]
-            : []),
-          ...(selected.mode === "code" && isCoordinator
-            ? [
-                {
-                  label: playbooks.summaryLabel ?? "Playbooks",
-                  icon: "play-outline" as const,
-                  onPress: () => setPlaybooksOpen(true),
-                  testID: "mobile-thread-playbooks-open",
-                },
-              ]
-            : []),
-          ...(usesInspectorColumn
-            ? [
-                {
-                  label: MOBILE_COPY.threadViewsAndPanes,
-                  icon: "grid-outline" as const,
-                  onPress: () => setPanesOpen(!panesOpen),
-                  testID: "mobile-thread-inspector-toggle",
-                  prominent: true,
-                },
-              ]
-            : []),
-          {
-            label: MOBILE_COPY.threadDetails,
-            icon: "ellipsis-horizontal",
-            onPress: () => setDetailsOpen(true),
-            testID: "mobile-thread-details-open",
-          },
-        ];
+                ]
+              : []),
+            ...(selected.mode === "chat"
+              ? []
+              : [
+                  {
+                    label: MOBILE_COPY.threadFiles,
+                    icon: "folder-outline" as const,
+                    onPress: () => openPanes("files"),
+                    testID: "mobile-thread-files-open",
+                    bar: true,
+                  },
+                ]),
+            ...(reopenMarkedThread === undefined ? [] : [reopenMarkedThread]),
+            ...(continueOnDesktop === undefined
+              ? []
+              : [
+                  {
+                    label: "Continue on desktop",
+                    icon: "desktop-outline" as const,
+                    testID: "mobile-continue-on-desktop",
+                    onPress: () => void continueOnDesktop(),
+                  },
+                ]),
+            ...(standing.actsAsHostPerson &&
+            (standing.accessLevel === undefined || standing.accessLevel === "full") &&
+            staleGate.allowProductMutations
+              ? [
+                  {
+                    label: "Request a move…",
+                    icon: "swap-horizontal-outline" as const,
+                    testID: "mobile-request-move",
+                    onPress: async () => {
+                      const response = await createMobileThreadMoveRequestClient(transport).answer({
+                        kind: "request-move",
+                        thread: { mode: selected.mode, threadId: selected.threadId },
+                      });
+                      if (response !== "unavailable" && response.status === "answered")
+                        Alert.alert(
+                          "Move requested",
+                          `Open this thread on ${hostLabel} to choose the destination and review the move. Nothing has moved yet.`,
+                        );
+                      else
+                        Alert.alert(
+                          "Move unavailable",
+                          "Open the thread on its computer and check the device’s direct pairing and Full access.",
+                        );
+                    },
+                  },
+                ]
+              : []),
+            ...(canActAsHostPerson
+              ? [
+                  {
+                    label: "Follow a task",
+                    icon: "notifications-outline" as const,
+                    testID: "mobile-thread-follow-open",
+                    onPress: () => setFollowOpen(true),
+                  },
+                ]
+              : []),
+            ...(threadTools.includes("terminal")
+              ? [
+                  {
+                    label: MOBILE_COPY.projectTerminalTitle,
+                    icon: "terminal-outline" as const,
+                    onPress: () => setOpenTool("terminal"),
+                    testID: "mobile-thread-terminal-open",
+                  },
+                ]
+              : []),
+            ...(selected.mode === "code" && linkedPull !== undefined
+              ? [
+                  {
+                    label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(linkedPull)}`,
+                    icon: "git-pull-request-outline" as const,
+                    onPress: openLinkedPull,
+                    testID: "mobile-thread-pull-request-open",
+                  },
+                ]
+              : []),
+            ...(selected.mode === "code" && isCoordinator
+              ? [
+                  {
+                    label: playbooks.summaryLabel ?? "Playbooks",
+                    icon: "play-outline" as const,
+                    onPress: () => setPlaybooksOpen(true),
+                    testID: "mobile-thread-playbooks-open",
+                  },
+                ]
+              : []),
+            ...(usesInspectorColumn
+              ? [
+                  {
+                    label: MOBILE_COPY.threadViewsAndPanes,
+                    icon: "grid-outline" as const,
+                    onPress: () => setPanesOpen(!panesOpen),
+                    testID: "mobile-thread-inspector-toggle",
+                    prominent: true,
+                  },
+                ]
+              : []),
+            detailsAction,
+          ];
   // A saved page offers no view that needs its computer. The linked pull
   // request has a saved page of its own, where the link names it whole.
   const headerActions = everyHeaderAction.filter(
@@ -4365,6 +4374,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
               </ListSection>
             )}
+            {offlineDemo || canActAsHostPerson ? (
+              <ThreadReplyDetailChoice replyDetail={replyDetail} />
+            ) : null}
             {!offlineDemo &&
             transport !== undefined &&
             standing.actsAsHostPerson &&
@@ -4466,7 +4478,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
               </ListSection>
             ) : null}
-            {threadHint === undefined ? null : (
+            {offlineDemo || threadHint === undefined ? null : (
               <Text style={styles.connectionStatus}>{threadHint}</Text>
             )}
             {offlineDemo || transport === undefined ? null : selected.mode === "code" &&

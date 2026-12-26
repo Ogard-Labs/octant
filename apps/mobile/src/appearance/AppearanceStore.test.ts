@@ -625,3 +625,14 @@ it("keeps the screen and vibration choices on this device, off and on until chos
   await createAppearanceStore(storage).setGeneral({ keepScreenOn: false });
   expect((await createAppearanceStore(storage).load()).keepScreenOn).toBeUndefined();
 });
+
+it("keeps the reading speed on this device and drops one it does not offer", async () => {
+  const storage = memoryStorage();
+  await createAppearanceStore(storage).setGeneral({ readingSpeed: 1.5 });
+  expect((await createAppearanceStore(storage).load()).readingSpeed).toBe(1.5);
+  await createAppearanceStore(storage).setGeneral({ readingSpeed: 1 });
+  expect((await createAppearanceStore(storage).load()).readingSpeed).toBeUndefined();
+  expect(
+    parseAppearancePreferences(JSON.stringify({ readingSpeed: 40 })).readingSpeed,
+  ).toBeUndefined();
+});

@@ -17,6 +17,7 @@ function fixture(
   options: {
     readonly synthesize?: (text: string, signal: AbortSignal) => Promise<MobileSynthesisResult>;
     readonly available?: boolean;
+    readonly speed?: () => number;
   } = {},
 ) {
   const plays: Play[] = [];
@@ -47,6 +48,7 @@ function fixture(
   const notices: Array<string | undefined> = [];
   const readAloud = new ReadAloud({
     player,
+    speed: options.speed ?? (() => 1),
     synthesize,
     onChange: (view, notice) => {
       views.push(view);
@@ -208,6 +210,19 @@ describe("reading a reply aloud on the phone", () => {
     plays[0]?.finish("failed");
     await tick();
     expect(asked[1]?.signal.aborted).toBe(true);
+  });
+
+  it("reads each piece at the speed chosen when it starts", async () => {
+    let speed = 1.25;
+    const { player, plays, readAloud } = fixture({ speed: () => speed });
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", longReply);
+    await tick();
+    speed = 2;
+    plays[0]?.started();
+    plays[0]?.finish("ended");
+    await tick();
+    expect(vi.mocked(player.play).mock.calls.map((call) => call[3])).toEqual([1.25, 2]);
   });
 
   it("offers nothing while the host does not report read-aloud ready", async () => {

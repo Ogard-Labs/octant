@@ -1,7 +1,11 @@
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
-import { createReplyDetailClient, readMobileReplyDetail } from "./replyDetailClient";
+import {
+  createReplyDetailClient,
+  readMobileReplyDetail,
+  saveMobileReplyDetail,
+} from "./replyDetailClient";
 
 type FetchInput = Parameters<MobileRemoteTransport["authenticatedFetch"]>[0];
 
@@ -94,5 +98,50 @@ describe("reading the host's reply detail from a paired client", () => {
       client.setThreadLevel({ mode: "code", threadId: "thread-2" }, "low"),
     ).resolves.toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a phone's choice and keeps a setting only a newer host knows", async () => {
+    const settings = {
+      ...defaultShellSettings(),
+      threadReplyDetail: reading.threads,
+      fromANewerHost: { kept: true },
+    };
+    const fetch = vi.fn(async (input: FetchInput) =>
+      input.method === "POST"
+        ? Response.json({
+            kind: "settings-replaced",
+            settings: JSON.parse(String(input.body)).settings,
+            version: 8,
+          })
+        : Response.json({ settings, version: 7 }),
+    );
+    const transport: MobileRemoteTransport = { hostId: "host", authenticatedFetch: fetch };
+    await expect(
+      saveMobileReplyDetail({ transport, change: { defaultLevel: "answers" } }),
+    ).resolves.toEqual({ defaultLevel: "answers", threads: reading.threads });
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[0].body))).toEqual({
+      expectedVersion: 7,
+      settings: { ...settings, replyDetail: "answers" },
+    });
+
+    // No level of its own puts the thread back on the default.
+    const thread = { mode: "work", threadId: "thread-1" } as const;
+    await expect(
+      saveMobileReplyDetail({ transport, change: { thread, level: undefined } }),
+    ).resolves.toEqual({ defaultLevel: settings.replyDetail, threads: [] });
+  });
+
+  it("says nothing was saved when the settings changed underneath the phone", async () => {
+    const fetch = vi.fn(async (input: FetchInput) =>
+      input.method === "POST"
+        ? new Response(null, { status: 409 })
+        : Response.json({ settings: defaultShellSettings(), version: 7 }),
+    );
+    await expect(
+      saveMobileReplyDetail({
+        transport: { hostId: "host", authenticatedFetch: fetch },
+        change: { defaultLevel: "high" },
+      }),
+    ).resolves.toBeUndefined();
   });
 });

@@ -39,7 +39,20 @@ export const SETTINGS_TOPICS = {
     holds: [
       ["Arrangement", "list projects group sort order"],
       ["Row density", "compact comfortable spacious spacing size"],
+      [
+        "Each thread shows",
+        "row details project icon computer provider branch pull request updated",
+      ],
+      ["Reply detail", "thinking tool calls steps answers only failures low medium high"],
       ["Activity shows", "briefing hide sections finished recent"],
+    ],
+  },
+  voice: {
+    label: "Voice",
+    holds: [
+      ["Dictation", "microphone speech transcription speak record"],
+      ["Read aloud", "listen speaker text to speech"],
+      ["Reading speed", "faster slower rate pace"],
     ],
   },
   navigation: {

@@ -42,6 +42,7 @@ import {
   type SettingsTopicId,
 } from "../settings/settingsTopics";
 import { ThreadSettings } from "../settings/ThreadSettings";
+import { VoiceSettings } from "../settings/VoiceSettings";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
 import { clearAllStagedShares } from "../share/shareStagingStore";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -79,6 +80,7 @@ export type SettingsPage =
         | "general"
         | "notifications"
         | "threads"
+        | "voice"
         | "navigation"
         | "keyboard"
         | "connect"
@@ -271,6 +273,11 @@ export function HostsScreen(props: {
       }),
     [deviceIdOf, hosts, transports],
   );
+  const voiceComputers = useMemo(
+    () =>
+      hosts.map(({ hostId, label }) => ({ hostId, label, transport: transportForHost(hostId) })),
+    [hosts, transportForHost],
+  );
   const unlockKey = useMemo(() => createExpoPhoneUnlockKey(), []);
   const deviceIntegrity = useMemo(() => createUnavailableDeviceIntegrityPort(), []);
   const healthTint = {
@@ -427,6 +434,13 @@ export function HostsScreen(props: {
       value: MOBILE_THREAD_ARRANGEMENTS.find(({ id }) => id === preferences.threadArrangement)
         ?.label,
       onPress: open({ kind: "threads" }),
+    },
+    {
+      id: "voice",
+      icon: "mic-outline",
+      tone: colors.paletteTeal,
+      onPress:
+        environment.kind === "live" && hosts.length > 0 ? open({ kind: "voice" }) : undefined,
     },
     {
       id: "navigation",
@@ -616,6 +630,8 @@ export function HostsScreen(props: {
           />
         ) : page?.kind === "threads" ? (
           <ThreadSettings />
+        ) : page?.kind === "voice" ? (
+          <VoiceSettings computers={voiceComputers} refreshKey={healthRefreshKey} />
         ) : page?.kind === "navigation" ? (
           <NavigationSettings />
         ) : page?.kind === "keyboard" ? (
