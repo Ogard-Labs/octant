@@ -1961,11 +1961,20 @@ account is numbered and its own name is revealed on the line under it.
 Changing the active pane, binding or grant retires the previous view. Cloud
 documents stay out of Canvas, artifacts and replicas.
 
-For Google Docs and Slides, show the opened paragraph number or shape ID
-with its text. Explain that page or slide layout and formatting are omitted.
-Keep the opened text in place while another address is typed. Only **Open
-selection** or Enter in the address field requests that selection. In the
-read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
+A Google Doc or Slides file opens as its own text, to read: every paragraph in
+order with its title, headings and list marks, or each slide's texts under the
+slide's number. Say that layout, pictures and formatting are omitted. The text
+comes with the selection from the same provider read, to the person's window
+only and never to an agent, and requests nothing more. Pressing a passage (or
+**Edit** at its end, one Tab stop that the arrows move through) opens it as the
+selection and puts its editor where it stood, with **Save**, **Save a copy…**
+and **Cancel**. The page keeps its place, and the other passages wait while an
+edit is unfinished. A passage holding a picture or a suggestion is read here and
+never opened, since a text edit would lose it. A text of more than 2,000
+passages or 262,144 characters is not sent. Then show the opened paragraph
+number or shape ID with its text, and keep the opened text in place while
+another address is typed. Only **Open selection** or Enter in the address field
+requests that selection. In the read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
 the selection without moving focus.
 
 For OneDrive files and mail attachments, show the byte count and read-only

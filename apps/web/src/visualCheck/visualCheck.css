@@ -165,11 +165,12 @@ body,
   width: 280px;
 }
 
-/* The Document tool four times, each at a narrow side panel's width. */
+/* The Document tool three or four times, each at a side panel's width. */
 .visual-check__cloud {
   display: grid;
   height: 100%;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
 }
 
 .visual-check__cloud-panel {

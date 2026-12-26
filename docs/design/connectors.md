@@ -1966,7 +1966,8 @@ supply an arbitrary request, endpoint or credential. Keep vendor payloads at
 the adapter. The optional `octant_document` tool uses the selected-document
 [platform tool port](../../packages/plugin-api/src/platformTools.ts).
 It can read the selected native region or propose an edit against its
-observed revision. Require a separate, verified agent grant for that
+observed revision. The document's other text, which the person's window shows
+beside the selection, is never part of its answer. Require a separate, verified agent grant for that
 account, file and operation. An open pane or MCP connection alone cannot
 supply this proof. The current Workspace tool listings lack a stable
 account binding for the selection, so keep the tool absent on that route.

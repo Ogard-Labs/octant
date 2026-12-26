@@ -131,6 +131,81 @@ describe("cloud documents in the Document tool", () => {
     },
   );
 
+  it("shows the document's own text, and edits a passage where it stands", async () => {
+    const { user, client, documents, dock } = setup();
+    const passages = [
+      { anchor: "1", text: "Forecast", style: "title" },
+      { anchor: "2", text: "Sales grew." },
+      { text: "A chart stands here" },
+      { anchor: "4", text: "Costs fell." },
+    ] as const;
+    client.open.mockImplementation(async ({ anchor = "1" }: { anchor?: string }) => ({
+      ...opened,
+      content: {
+        kind: "paragraph",
+        anchor,
+        text: passages.find((passage) => "anchor" in passage && passage.anchor === anchor)?.text,
+      },
+      passages,
+    }));
+    render(dock(documents));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    // It opens to be read: the whole text, no field and no address to type.
+    const text = await screen.findByRole("group", { name: "Document text" });
+    expect(text).toHaveTextContent("Sales grew.A chart stands hereCosts fell.");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(button("Save a copy…")).toBeVisible();
+    // A passage a text edit would damage has no editor, and the text is one Tab stop.
+    const edits = screen.getAllByRole("button", { name: /^Edit / });
+    expect(edits.map((edit) => edit.getAttribute("aria-label"))).toEqual([
+      "Edit paragraph 1",
+      "Edit paragraph 2",
+      "Edit paragraph 4",
+    ]);
+    expect(edits.map((edit) => edit.tabIndex)).toEqual([0, -1, -1]);
+    edits[0]?.focus();
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    expect(client.open.mock.calls.map(([input]) => input)).toEqual([
+      { opaqueRef: file.opaqueRef },
+      { opaqueRef: file.opaqueRef, anchor: "4" },
+    ]);
+    const field = await screen.findByRole("textbox", { name: "Paragraph 4" });
+    expect(field).toHaveFocus();
+    // An unfinished edit keeps the other passages closed until it is saved or cancelled.
+    await user.type(field, " Again.");
+    expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
+    await user.click(button("Cancel"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(button("Edit paragraph 4")).toHaveFocus();
+    await user.click(screen.getByText("Costs fell."));
+    await user.type(screen.getByRole("textbox", { name: "Paragraph 4" }), " Again.");
+    await user.click(button("Save"));
+    expect(client.save.mock.calls[0]?.[0]).toMatchObject({
+      edit: { kind: "paragraph", anchor: "4", text: "Costs fell. Again." },
+    });
+    expect(await screen.findByText("Saved")).toBeVisible();
+    await user.click(button("Done"));
+    expect(screen.getByText("Costs fell. Again.")).toBeVisible();
+  });
+
+  it("offers no editor in a document that can only be read", async () => {
+    const { user, client, documents, dock } = setup();
+    client.open.mockResolvedValue({
+      ...opened,
+      canSave: false,
+      canCopy: false,
+      passages: [{ anchor: "1", text: "Draft" }],
+    });
+    render(dock(documents));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    expect(await screen.findByText("Draft")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^(Edit|Save)/ })).toBeNull();
+    await user.click(screen.getByText("Draft"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("projects range metadata, accessible cells, the formula bar and draft without changing the opened selection", async () => {
     const title = "Forecast for owner@example.test";
     const { user, client, dock, documents } = setup([{ ...file, title }]);

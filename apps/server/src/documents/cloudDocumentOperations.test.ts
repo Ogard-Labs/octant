@@ -706,6 +706,18 @@ describe("bounded document proposals", () => {
     });
   });
 
+  it("gives the person's window the text beside the selection, and an agent only its selection", async () => {
+    const file = documentCase(formula);
+    const { opaqueRef } = await file.prepare();
+    const passages = [{ anchor: "1", text: "Beside the selection" }];
+    file.read.mockResolvedValue({ ...file.current(), passages });
+    expect(await file.service.open(file.scope, { opaqueRef })).toMatchObject({ passages });
+    const agent = { ...file.scope, actor: "agent" as const, turnId: randomUUID() };
+    const opened = await file.service.open(agent, { opaqueRef });
+    expect(opened.outcome).toBe("opened");
+    expect(opened).not.toHaveProperty("passages");
+  });
+
   it("admits a correction at capacity without evicting another selection or author", async () => {
     const file = documentCase(formula);
     const first = await file.prepare();

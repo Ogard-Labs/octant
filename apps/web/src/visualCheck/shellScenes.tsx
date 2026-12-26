@@ -1258,7 +1258,8 @@ export function shellRenderers(
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
-      if (window.dock === "none") await drawn(".side-panel-empty__tile:nth-child(8) .side-panel-empty__state")();
+      if (window.dock === "none")
+        await drawn(".side-panel-empty__tile:nth-child(8) .side-panel-empty__state")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();
       if (window.dock === "browser")
         await drawn(".browser-workspace__start .browser-workspace__empty")();
