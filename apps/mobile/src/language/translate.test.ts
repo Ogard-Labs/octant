@@ -167,15 +167,9 @@ describe("the phone's language", () => {
     expect(languageForPhone(["no_NO"])).toBe("nb");
     expect(languageForPhone(["nn-NO"])).toBe("nb");
     expect(languageForPhone(["pt-PT"])).toBe("pt-BR");
+    expect(languageForPhone(["ja-JP", "da-DK"])).toBe("da");
     expect(languageForPhone(["fi-FI"])).toBe("en");
     expect(languageForPhone([])).toBe("en");
-  });
-
-  it("does not answer Traditional Chinese with the simplified script", () => {
-    expect(languageForPhone(["zh-Hans-CN"])).toBe("zh-Hans");
-    expect(languageForPhone(["zh-CN"])).toBe("zh-Hans");
-    expect(languageForPhone(["zh-Hant-TW", "ja-JP"])).toBe("ja");
-    expect(languageForPhone(["zh-HK"])).toBe("en");
   });
 
   it("keeps the phone's own dates and clock while the app speaks its first language", () => {
@@ -203,7 +197,7 @@ describe("the phone's language", () => {
   it("is followed unless the person chose one the app has", () => {
     expect(parseLanguageChoice(null)).toBe("phone");
     expect(parseLanguageChoice("tlh")).toBe("phone");
-    expect(parseLanguageChoice("ja")).toBe("ja");
+    expect(parseLanguageChoice("da")).toBe("da");
   });
 
   it("counts by the rules of each language", () => {

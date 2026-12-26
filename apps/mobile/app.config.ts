@@ -71,18 +71,7 @@ const DICTATION_MICROPHONE_PERMISSION =
 // each language the app speaks; its own words are in `src/language/catalogs`.
 // Naming them here is also what lists the languages under Octant in the phone's
 // own Settings.
-const SYSTEM_TEXT_LANGUAGES = [
-  "nb",
-  "sv",
-  "de",
-  "es",
-  "fr",
-  "pt-BR",
-  "pl",
-  "ja",
-  "ko",
-  "zh-Hans",
-] as const;
+const SYSTEM_TEXT_LANGUAGES = ["nb", "sv", "da", "de", "es", "fr", "pt-BR", "pl"] as const;
 
 const config: ExpoConfig = {
   name: "Octant",

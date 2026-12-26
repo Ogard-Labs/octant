@@ -5,14 +5,12 @@ import type { Catalogue } from "./translate";
 const LOAD: Readonly<Record<Exclude<AppLanguage, "en">, () => Catalogue>> = {
   nb: () => require("./catalogs/nb.json") as Catalogue,
   sv: () => require("./catalogs/sv.json") as Catalogue,
+  da: () => require("./catalogs/da.json") as Catalogue,
   de: () => require("./catalogs/de.json") as Catalogue,
   es: () => require("./catalogs/es.json") as Catalogue,
   fr: () => require("./catalogs/fr.json") as Catalogue,
   "pt-BR": () => require("./catalogs/pt-BR.json") as Catalogue,
   pl: () => require("./catalogs/pl.json") as Catalogue,
-  ja: () => require("./catalogs/ja.json") as Catalogue,
-  ko: () => require("./catalogs/ko.json") as Catalogue,
-  "zh-Hans": () => require("./catalogs/zh-Hans.json") as Catalogue,
 };
 
 export function catalogueFor(language: AppLanguage): Catalogue | undefined {

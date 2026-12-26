@@ -7,14 +7,12 @@ export const APP_LANGUAGES = [
   { code: "en", name: "English" },
   { code: "nb", name: "Norsk bokmål" },
   { code: "sv", name: "Svenska" },
+  { code: "da", name: "Dansk" },
   { code: "de", name: "Deutsch" },
   { code: "es", name: "Español" },
   { code: "fr", name: "Français" },
   { code: "pt-BR", name: "Português (Brasil)" },
   { code: "pl", name: "Polski" },
-  { code: "ja", name: "日本語" },
-  { code: "ko", name: "한국어" },
-  { code: "zh-Hans", name: "简体中文" },
 ] as const;
 
 export type AppLanguage = (typeof APP_LANGUAGES)[number]["code"];
@@ -33,17 +31,10 @@ export function parseLanguageChoice(text: string | null): LanguageChoice {
 /** The first of the phone's languages, in the person's order, that the app has. */
 export function languageForPhone(tags: ReadonlyArray<string>): AppLanguage {
   for (const tag of tags) {
-    const [language = "", ...parts] = tag.replaceAll("_", "-").toLowerCase().split("-");
+    const [language = ""] = tag.replaceAll("_", "-").toLowerCase().split("-");
     // Norwegian Nynorsk readers get Bokmål before English.
     if (["nb", "nn", "no"].includes(language)) return "nb";
     if (language === "pt") return "pt-BR";
-    if (language === "zh") {
-      // Traditional Chinese is another script; the simplified one is no stand-in.
-      if (parts.includes("hant") || (!parts.includes("hans") && hasTraditionalRegion(parts))) {
-        continue;
-      }
-      return "zh-Hans";
-    }
     if (isAppLanguage(language)) return language;
   }
   return "en";
@@ -70,8 +61,4 @@ export function datesFor(spoken: AppLanguage, tags: ReadonlyArray<string>): stri
 /** English is also what a language without a catalogue gets, so it is asked for by name. */
 function speaks(tag: string, spoken: AppLanguage): boolean {
   return languageForPhone([tag]) === spoken && (spoken !== "en" || /^en(-|$)/i.test(tag));
-}
-
-function hasTraditionalRegion(parts: ReadonlyArray<string>): boolean {
-  return parts.some((part) => ["tw", "hk", "mo"].includes(part));
 }
