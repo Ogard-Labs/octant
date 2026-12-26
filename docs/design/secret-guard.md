@@ -552,6 +552,25 @@ policy, host authorization and saved data intact.
   ceilings, hide money amounts in summaries, controls and messages. Keep
   a pending dollar amount in memory while masked. Never submit a hidden
   amount or its placeholder. Restore the draft when masking ends.
+- Hide the [monthly desktop cap](../../apps/web/src/settings/DesktopSpendCapSettings.tsx),
+  spending, [hourly rate](../../apps/web/src/projects/ProjectDesktopRecipeSection.tsx)
+  and [start estimate](../../apps/web/src/desktop/DesktopPane.tsx), including
+  in an open confirmation. Preserve drafts. Require the person to see the
+  amounts before changing the cap or confirming a billed start.
+- Hide saved and typed item addresses in [secret stores](../../apps/web/src/settings/SecretStoresSettingsSection.tsx),
+  [provider keys](../../apps/web/src/providers/ProviderLinkedKeyEditor.tsx)
+  and [command bindings](../../apps/web/src/settings/CommandCredentialBindingsSettings.tsx).
+  Mask account identifiers and messages that could repeat the original
+  values. Keep pending input in memory without submitting it while hidden.
+- In [Thread secrets settings](../../apps/web/src/settings/ThreadSecretsSettings.tsx),
+  replace names and labels with stable numbers, hide thread titles and keep
+  source and lifetime visible. Close any pending revoke or forget dialog
+  and require a fresh choice once the names are visible again.
+- In [Network limits](../../apps/web/src/settings/SafeNetworksSettings.tsx),
+  hide trusted places, refused addresses, ports, Project names, drafts and
+  host errors, including in open menus and accessible names. Keep request
+  counts and runtime names visible. Make network settings read-only until
+  the person can see the targets again. Restore their drafts and selection.
 - In [Usage limits](../../apps/web/src/usage/ProviderUsageLimitsPanel.tsx),
   number accounts and computers consistently across refreshes. Hide names,
   plan details and billing information in the rows, pooled meters, accessible
