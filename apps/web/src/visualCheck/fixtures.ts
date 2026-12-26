@@ -867,9 +867,9 @@ export const USAGE_LIMIT_ACCOUNTS = [
   }),
 ];
 
-export function usageLimitsClient(): ProviderUsageLimitsClient {
+export function usageLimitsClient(observedAt: string = VISUAL_NOW): ProviderUsageLimitsClient {
   const after = (hours: number) =>
-    new Date(Date.parse(VISUAL_NOW) + hours * 3_600_000).toISOString();
+    new Date(Date.parse(observedAt) + hours * 3_600_000).toISOString();
   /** Used share and hours to reset, for the five-hour and the seven-day window. */
   const standings = [
     [0.34, 2.5, 0.2, 70],
@@ -878,7 +878,7 @@ export function usageLimitsClient(): ProviderUsageLimitsClient {
   ] as const;
   const snapshot = decodeProviderUsageLimitsSnapshot({
     version: 1,
-    refreshedAt: VISUAL_NOW,
+    refreshedAt: observedAt,
     entries: USAGE_LIMIT_ACCOUNTS.map((account, index) => {
       const [short, shortReset, week, weekReset] = standings[index] ?? standings[0];
       const window = (name: string, utilization: number, hours: number) => ({
@@ -886,13 +886,13 @@ export function usageLimitsClient(): ProviderUsageLimitsClient {
         status: "allowed",
         utilization,
         resetsAt: after(hours),
-        observedAt: VISUAL_NOW,
+        observedAt,
       });
       return {
         providerInstanceId: account.id,
         status: "available",
         source: "provider-runtime",
-        observedAt: VISUAL_NOW,
+        observedAt,
         limits: {
           providerInstanceId: account.id,
           scope: "account",
@@ -903,7 +903,7 @@ export function usageLimitsClient(): ProviderUsageLimitsClient {
           quota: "available",
           source: "observed-evidence",
           confidence: "high",
-          updatedAt: VISUAL_NOW,
+          updatedAt: observedAt,
           rateLimitWindows: [
             window("five_hour", short, shortReset),
             window("seven_day", week, weekReset),

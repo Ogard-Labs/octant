@@ -13,7 +13,7 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
   const probe = page.locator("[data-mask-probe]");
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const surface of ["history", "usage", "terminal", "ssh"] as const) {
+    for (const surface of ["history", "usage", "limits", "setup", "terminal", "ssh"] as const) {
       for (const state of ["original", "masked", "restored"]) {
         const masked = state === "masked";
         await page.evaluate(({ surface, masked }) => window.showDisplayMask(surface, masked), {
@@ -43,6 +43,59 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
               await probe.getByRole("button", { name: "About these costs" }).press("Enter");
               await page.getByText(/Costs are in USD/).waitFor();
             }
+          }
+        } else if (surface === "limits") {
+          const accounts = probe.locator(".provider-limits__accounts");
+          if (state === "original") await accounts.getByText("Each account").click();
+          const first = accounts.locator(".provider-limits__account").first();
+          await first.waitFor();
+          await first.scrollIntoViewIfNeeded();
+          await expect.poll(() => first.innerText()).toMatch(masked ? /Account 1/ : /Claude Max/);
+          const pool = probe.locator('[data-pooled-window="five_hour"]');
+          await expect
+            .poll(() =>
+              pool
+                .locator("meter")
+                .evaluateAll((meters) => meters.map((m) => m.getAttribute("value"))),
+            )
+            .toEqual(["66", "18"]);
+          await pool.locator("time").first().waitFor();
+          if (masked) {
+            expect(await probe.innerHTML()).not.toMatch(
+              /Claude Max|Claude Team|Private plan|20000000-0000-/,
+            );
+          } else {
+            await probe.getByText(/Private plan/).waitFor();
+          }
+        } else if (surface === "setup") {
+          const selector = probe.getByRole("combobox", { name: "Registered server to check" });
+          const folder = probe.getByRole("textbox", { name: "Directory to check on the server" });
+          if (state === "original") {
+            await selector.click();
+            await page.getByRole("option", { name: "privateuser@testbuilder" }).click();
+            await folder.fill("/srv/private-source");
+            await probe.getByRole("button", { name: "Run read-only checks" }).click();
+          }
+          await probe.getByText(/The read-only SSH check completed/).waitFor();
+          await expect
+            .poll(() => selector.innerText())
+            .toContain(masked ? "Server 1" : "privateuser@testbuilder");
+          if (masked) {
+            expect(await folder.inputValue()).toBe("••••");
+            expect(await folder.isEditable()).toBe(false);
+            await probe.getByText(/Server directory: ••••/).waitFor();
+            const privateDetails =
+              /testbuilder|privateuser|private-source|remoteuser|resolved|50000000-0000-/;
+            expect(await probe.innerHTML()).not.toMatch(privateDetails);
+            await selector.click();
+            const option = page.getByRole("option", { name: "Server 1", exact: true });
+            await option.waitFor();
+            expect(await page.getByRole("listbox").innerHTML()).not.toMatch(privateDetails);
+            await page.keyboard.press("Escape");
+            await option.waitFor({ state: "hidden" });
+          } else {
+            expect(await folder.inputValue()).toBe("/srv/private-source");
+            await probe.getByText(/\/home\/remoteuser\/resolved/).waitFor();
           }
         } else if (surface === "terminal") {
           await probe.locator(".xterm-screen").waitFor();

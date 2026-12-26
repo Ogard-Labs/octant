@@ -1342,6 +1342,28 @@ describe("Provider limits display masking", () => {
     }
   });
 
+  it("reports a capture that stayed disconnected without exposing the driver's hint", async () => {
+    const user = userEvent.setup();
+    const status = { ...capture, connected: false };
+    const client = {
+      list: async () => snapshot("unavailable"),
+      refresh: async () => snapshot("unavailable"),
+      listLimitsCaptures: async () => ({ [providerInstanceId]: status }),
+      connectLimitsCapture: async () => status,
+    };
+    const panel = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ProviderUsageLimitsPanel client={client} instances={[provider]} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(panel(true));
+    await user.click(await screen.findByRole("button", { name: "Connect status line" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Status line disconnected.");
+    expectPrivateFieldsHidden();
+    rerender(panel(false));
+    expect(screen.getByRole("status")).toHaveTextContent(status.disconnectedHint);
+  });
+
   it("uses local copy for unavailable accounts, status line controls and pending notices", async () => {
     const quiet = {
       ...provider,

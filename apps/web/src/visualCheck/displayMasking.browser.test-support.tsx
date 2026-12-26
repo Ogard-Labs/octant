@@ -6,6 +6,7 @@ import { XtermTerminalAdapter, type TerminalOutputSink } from "../code/XtermTerm
 import { TerminalDisplayMaskContext } from "../code/terminalDisplayMask";
 import "../code/code-terminal-pane.css";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
+import { RemoteSetupChecks } from "../settings/RemoteSetupChecks";
 import { SshHostSessionSheet } from "../settings/SshHostSessionSheet";
 import "../styles/extensions-settings.css";
 import { CreateFromTerminalSessionPicker } from "../terminalSessions/CreateFromTerminalSessionPicker";
@@ -13,7 +14,14 @@ import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHis
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { IconDefaults } from "../ui/IconDefaults";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
-import { CODE_PROJECT, VISUAL_NOW, localUsageHistoryFixture } from "./fixtures";
+import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
+import {
+  CODE_PROJECT,
+  USAGE_LIMIT_ACCOUNTS,
+  VISUAL_NOW,
+  localUsageHistoryFixture,
+  usageLimitsClient,
+} from "./fixtures";
 
 const session = decodeImportedTerminalSession({
   provider: "codex",
@@ -71,6 +79,47 @@ const surfaces = {
   ),
   usage: (
     <ProviderUsageHistoryWorkspace client={{ load: async () => localUsageHistoryFixture() }} />
+  ),
+  limits: (
+    <div className="visual-check__pane" style={{ container: "settings-content / inline-size" }}>
+      <ProviderUsageLimitsPanel
+        instances={USAGE_LIMIT_ACCOUNTS}
+        client={{
+          ...usageLimitsClient(new Date().toISOString()),
+          listLimitsCaptures: async () => ({
+            "20000000-0000-4000-8000-000000000003": {
+              connected: true,
+              planTier: "Private plan",
+              summary: "Local reading",
+              connectedHint: "Connected",
+              disconnectedHint: "Disconnected",
+              connectLabel: "Connect",
+            },
+          }),
+        }}
+      />
+    </div>
+  ),
+  setup: (
+    <div
+      className="visual-check__pane visual-check__pane--padded"
+      style={{ container: "settings-content / inline-size" }}
+    >
+      <div className="setgroup remote-setup">
+        <RemoteSetupChecks
+          intent="server-folder"
+          servers={{ read: async () => ({ sshAgent: "available", servers: [server] }) }}
+          client={{
+            check: async (input) => {
+              if (input.serverId !== server.serverId || input.folder !== "/srv/private-source") {
+                throw new Error("Unexpected check target");
+              }
+              return { status: "connected", reason: "ready", folder: "/home/remoteuser/resolved" };
+            },
+          }}
+        />
+      </div>
+    </div>
   ),
   terminal: (
     <div className="visual-check__tool">

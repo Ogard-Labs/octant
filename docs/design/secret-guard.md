@@ -541,8 +541,16 @@ policy, host authorization and saved data intact.
   tooltips, accessible names and table cells that disclose amounts. Sort
   models by tokens instead of spend. Keep the original readings, token
   chart and token shares. Restore the chosen cost source when masking ends.
-  This covers local history. Limits and separate remote setup checks still
-  need review.
+- In [Usage limits](../../apps/web/src/usage/ProviderUsageLimitsPanel.tsx),
+  number accounts and computers consistently across refreshes. Hide names,
+  plan details and billing information in the rows, pooled meters, accessible
+  labels and notices. Keep quota percentages, reset times and stale status
+  visible. Refresh the original account even after its row moves.
+- In [remote setup checks](../../apps/web/src/settings/RemoteSetupChecks.tsx),
+  show the server number in place of its SSH login and alias. Keep raw IDs
+  out of the rendered options. Hide both the entered directory and the one
+  returned by the check. Preserve the selection and the original draft when
+  switching the display scope. A check must never send the masked text.
 - In [Computers & devices](../../apps/web/src/host/ComputersSettings.tsx),
   number paired devices, paired computers, Octant Connect entries, pairing
   requests and found computers apart from each other and from the computers
@@ -625,8 +633,8 @@ source bytes, split matches and profile drafts. The
 [server tests](../../apps/web/src/settings/ServerProjectsSettings.test.tsx)
 check machine identity through refresh and confirmation. The
 [Chromium check](../../apps/web/src/visualCheck/displayMasking.test-support.ts)
-switches masking on and off in mounted terminal, import, Usage and SSH
-views at narrow and wide widths. This is partial
+switches masking on and off in mounted terminal, import, Usage history,
+Limits, SSH and remote setup views at narrow and wide widths. This is partial
 coverage. Other pages, dialogs and surfaces still need review before any
 window offers Broadcast.
 

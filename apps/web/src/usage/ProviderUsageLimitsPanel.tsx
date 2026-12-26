@@ -230,7 +230,9 @@ export function ProviderUsageLimitsPanel(props: {
         setCaptures((prev) => ({ ...prev, [instanceId]: status }));
         setCaptureNotices((prev) => ({
           ...prev,
-          [instanceId]: { message: status.connectedHint, fallback: "Status line connected." },
+          [instanceId]: status.connected
+            ? { message: status.connectedHint, fallback: "Status line connected." }
+            : { message: status.disconnectedHint, fallback: "Status line disconnected." },
         }));
         await load(true);
       } catch (error) {
