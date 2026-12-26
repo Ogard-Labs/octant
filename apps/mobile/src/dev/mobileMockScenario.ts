@@ -51,6 +51,7 @@ import {
 import { createMockIssues } from "./mobileMockIssues";
 import { createMockAutomations } from "./mobileMockAutomations";
 import { createMockProjects } from "./mobileMockProjects";
+import { createMockCodeCommit } from "./mobileMockCodeCommit";
 import { createMockPullRequests } from "./mobileMockPullRequests";
 import { createMockMessageQueue } from "./mobileMockSteering";
 import { createMockUsageHistory } from "./mobileMockUsageHistory";
@@ -473,6 +474,7 @@ function createCodeThread(
     readonly id?: string;
     readonly title?: string;
     readonly updatedAt?: string;
+    readonly executionPolicy?: CodeThread["executionPolicy"];
   } = {},
 ): CodeThread {
   const updatedAt = input.updatedAt ?? clock.now;
@@ -487,7 +489,7 @@ function createCodeThread(
     lifecycle,
     providerInstanceId: PROVIDER_ID,
     modelId: MODEL_ID,
-    executionPolicy: "approval-gated",
+    executionPolicy: input.executionPolicy ?? "approval-gated",
     permissionPersistence: "current-session",
     deliveryTarget: {
       branchIntent: SAMPLE_DELIVERIES[id]?.branch ?? REVIEW_BRANCH,
@@ -1176,6 +1178,20 @@ function createMockTransport(input: {
       readonly text: string;
     }
   >();
+  const codeGit = createMockCodeCommit({
+    repositoryId: REPOSITORY_ID,
+    branchOf: (threadId) => SAMPLE_DELIVERIES[threadId]?.branch ?? REVIEW_BRANCH,
+    titleOf: (threadId) =>
+      codeThreads.find((thread) => String(thread.id) === threadId)?.title ?? "Code",
+    changes: [
+      ...parseUnifiedDiff(MOCK_WORKING_TREE_DIFF).map(({ path }) => ({
+        path,
+        index: " ",
+        worktree: "M",
+      })),
+      { path: "docs/notes/mobile-panes.md", index: "?", worktree: "?" },
+    ],
+  });
   const codeCheckout = {
     id: CHECKOUT_ID,
     repositoryId: REPOSITORY_ID,
@@ -2062,6 +2078,10 @@ function createMockTransport(input: {
           ? new Response("missing", { status: 404 })
           : mockJsonResponse({ thread, checkout: codeCheckout, lastSequence: 0 });
       }
+      if (request.method === "POST") {
+        const git = codeGit.answer(request.path, String(request.body ?? "{}"));
+        if (git !== undefined) return mockJsonResponse(git);
+      }
       if (request.method === "POST" && request.path === "/api/code/commands") {
         const command = JSON.parse(String(request.body ?? "{}")) as {
           readonly kind?: string;
@@ -2247,15 +2267,14 @@ function createMockTransport(input: {
         }
         if (command.kind === "observe-git" && command.operationId !== undefined) {
           const diffId = globalThis.crypto.randomUUID();
-          const files = parseUnifiedDiff(MOCK_WORKING_TREE_DIFF, { retainSource: true });
+          const git = codeGit.checkout(command.threadId ?? CODE_THREAD_ID).observation();
+          const files = parseUnifiedDiff(MOCK_WORKING_TREE_DIFF, { retainSource: true }).filter(
+            (file) => git.changedPaths.includes(file.path),
+          );
           const text = files
             .filter((file) => !command.diffPaths || command.diffPaths.includes(file.path))
             .map(({ source }) => MOCK_WORKING_TREE_DIFF.slice(source?.start, source?.end))
             .join("");
-          const status = [
-            ...files.map(({ path }) => ({ path, index: " ", worktree: "M" })),
-            { path: "docs/notes/mobile-panes.md", index: "?", worktree: "?" },
-          ];
           const byteLength = new TextEncoder().encode(text).byteLength;
           codeEvidence.set(diffId, {
             contentId: diffId,
@@ -2267,14 +2286,10 @@ function createMockTransport(input: {
             kind: "git-observed",
             operationId: command.operationId,
             gitOperationId: command.gitOperationId,
-            head: codeCheckout.head,
-            stateToken: "9".repeat(64),
-            status,
-            changedPaths: status.map(({ path }) => path),
-            insertions: 6,
-            deletions: 2,
+            ...git,
+            insertions: files.reduce((sum, file) => sum + file.additions, 0),
+            deletions: files.reduce((sum, file) => sum + file.deletions, 0),
             diff: { contentId: diffId, digest: "8".repeat(64), byteLength, truncated: false },
-            remotes: [],
             upstream: null,
             worktrees: [],
           });
@@ -2536,9 +2551,14 @@ function createMockTransport(input: {
         request.path === `/api/projects/${CODE_PROJECT_ID}/environment`
       ) {
         const threadId = new URLSearchParams(request.query ?? "").get("threadId") ?? CODE_THREAD_ID;
-        return mockJsonResponse(
-          mockCodeEnvironment({ projectId: CODE_PROJECT_ID, threadId, checkoutId: CHECKOUT_ID }),
-        );
+        return mockJsonResponse({
+          ...mockCodeEnvironment({
+            projectId: CODE_PROJECT_ID,
+            threadId,
+            checkoutId: CHECKOUT_ID,
+          }),
+          ...codeGit.checkout(threadId).environment(),
+        });
       }
       if (request.method === "POST" && request.path === "/api/code/local-servers/commands") {
         const body = JSON.parse(String(request.body ?? "{}")) as {
@@ -2707,6 +2727,8 @@ export function createMobileMockScenario(
     id: CODE_RESUME_THREAD_ID,
     title: "Speed up the sync worker",
     updatedAt: hoursAgo(30),
+    // The one sample thread whose Git steps need no confirmation on the phone.
+    executionPolicy: "full-access",
   });
   const studioTransport = createMockTransport({
     hostId: STUDIO_HOST_ID,

@@ -29,6 +29,7 @@ import {
 } from "@octant/client-runtime";
 import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
+import { CodeGitActions, type CodeGitStanding } from "../git/CodeGitActions";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { subagentsPillLabel } from "../agents/subagentsPresentation";
 import type { ThreadSubagents } from "../agents/useThreadSubagents";
@@ -119,6 +120,8 @@ export interface ThreadPanesContentProps {
   /** True when this thread's Project lives on a registered remote Linux server. */
   readonly onServer?: boolean;
   readonly watchingOnly?: boolean | undefined;
+  /** The computer's own person paired this device at Full, so it may move the checkout's branch. */
+  readonly actsAsHostPerson?: boolean | undefined;
   readonly confirmCodeOperation?:
     | ((command: CodeOperationCommand) => Promise<string | undefined>)
     | undefined;
@@ -179,6 +182,12 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
           projectId: String(props.codeThread.projectId),
           checkoutId: String(props.codeThread.checkoutId),
         };
+  const git: CodeGitStanding = {
+    watchingOnly: props.watchingOnly === true,
+    actsAsHostPerson: props.actsAsHostPerson === true,
+    onServer: props.onServer === true,
+    confirmOperation: props.confirmCodeOperation,
+  };
 
   return (
     <View style={styles.fill}>
@@ -249,6 +258,8 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
           hostLabel={props.hostLabel}
           focus={props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff : undefined}
           scope={scope}
+          codeThread={props.codeThread}
+          git={git}
           transport={props.transport}
           onContinueOnDesktop={props.onContinueOnDesktop}
         />
@@ -261,6 +272,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
               <EnvironmentPane
                 codeThread={props.codeThread}
                 confirmCodeOperation={props.confirmCodeOperation}
+                git={git}
                 onOpenAgents={() => setPane("agents")}
                 onOpenPullRequest={props.onOpenPullRequest}
                 onOpenReview={() => setPane("review")}
@@ -411,6 +423,7 @@ function EnvironmentPane(props: {
   readonly codeThread: CodeThread | undefined;
   readonly onServer: boolean;
   readonly watchingOnly: boolean;
+  readonly git: CodeGitStanding;
   readonly confirmCodeOperation?:
     | ((command: CodeOperationCommand) => Promise<string | undefined>)
     | undefined;
@@ -497,6 +510,8 @@ function EnvironmentPane(props: {
             />
             {observation.commitsBehind !== undefined &&
             observation.commitsBehind > 0 &&
+            props.git.actsAsHostPerson &&
+            !props.onServer &&
             !props.watchingOnly &&
             props.codeThread !== undefined &&
             props.codeThread.executionPolicy !== "plan" ? (
@@ -588,6 +603,19 @@ function EnvironmentPane(props: {
           </>
         )}
       </ListSection>
+      {observation?.status === "ready" && props.codeThread !== undefined ? (
+        <CodeGitActions
+          commitsAhead={observation.commitsAhead}
+          onDone={(outcome) => {
+            setPullNotice(outcome === undefined ? undefined : { tone: "done", text: outcome });
+            setRefreshEpoch((n) => n + 1);
+          }}
+          place="environment"
+          standing={props.git}
+          thread={props.codeThread}
+          transport={props.transport}
+        />
+      ) : null}
 
       {!props.onServer ? null : (
         <ListSection title="Server vitals">
@@ -804,9 +832,12 @@ function ReviewPane(props: {
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
+  readonly codeThread: CodeThread | undefined;
+  readonly git: CodeGitStanding;
 }) {
   const { colors } = useTheme();
-  const key = `${props.transport.hostId}:${props.scope.threadId}:${props.scope.checkoutId}`;
+  const [refreshEpoch, setRefreshEpoch] = useState(0);
+  const key = `${props.transport.hostId}:${props.scope.threadId}:${props.scope.checkoutId}:${String(refreshEpoch)}`;
   const changes = usePaneRead(
     () => loadMobileWorkingTreeReview(props.transport, props.scope),
     `changes:${key}`,
@@ -974,6 +1005,15 @@ function ReviewPane(props: {
       <View testID="mobile-pane-review">
         {open && changes.status === "ready" ? (
           <ListNote text="This file no longer has a readable diff." tone={colors.textSecondary} />
+        ) : null}
+        {files.length > 0 && props.codeThread !== undefined ? (
+          <CodeGitActions
+            onDone={() => setRefreshEpoch((n) => n + 1)}
+            place="review"
+            standing={props.git}
+            thread={props.codeThread}
+            transport={props.transport}
+          />
         ) : null}
         <ListSection
           footer={

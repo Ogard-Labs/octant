@@ -140,6 +140,8 @@ export * from "./mobileCodeOperationsClient";
 export * from "./mobilePullRequestsClient";
 export * from "./coordinatorProposalApproval";
 export * from "./mobileThreadPanesClient";
+export * from "./mobileCodeCommitClient";
+export * from "./mobileCodeBranchesClient";
 export * from "./mobileSubagentsClient";
 export * from "./threadRoutineReceipts";
 export * from "./mobileThreadRoutinesClient";

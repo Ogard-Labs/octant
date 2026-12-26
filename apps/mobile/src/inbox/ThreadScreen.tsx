@@ -2706,6 +2706,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           onSelectPane={setActivePane}
           onServer={threadProject?.onServer === true}
           watchingOnly={watchingOnly}
+          actsAsHostPerson={standing.actsAsHostPerson}
           {...(confirmCodeOperation === undefined ? {} : { confirmCodeOperation })}
           threadId={selected.threadId}
           tools={threadTools}
@@ -4624,6 +4625,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             onSelectPane={setActivePane}
             onServer={threadProject?.onServer === true}
             watchingOnly={watchingOnly}
+            actsAsHostPerson={standing.actsAsHostPerson}
             {...(confirmCodeOperation === undefined ? {} : { confirmCodeOperation })}
             tools={threadTools}
             views={surfaces.filter((entry) => entry.id !== "chat")}
