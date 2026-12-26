@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { LocalUsageHistoryResponse } from "@octant/contracts";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   axisValue,
   historyProviderColor,
@@ -23,6 +24,7 @@ export function ProviderUsageHistoryChart(props: {
   readonly basis: HistoryCostBasis;
   readonly loading: boolean;
 }) {
+  const display = useSettingsDisplay();
   const chart = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(700);
   /** The day being read, by pointer or keyboard. */
@@ -42,6 +44,15 @@ export function ProviderUsageHistoryChart(props: {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  // Omit the whole plot, including point positions, ticks and the hidden day table.
+  if (display.enabled && props.metric === "cost") {
+    return (
+      <figure ref={chart} className="provider-history__chart">
+        <figcaption>Daily cost</figcaption>
+        <div className="provider-history__chart-empty">Costs hidden</div>
+      </figure>
+    );
+  }
   const plotEnd = Math.max(PLOT_START + 1, width - 36);
   const rows = props.data?.days ?? [];
   const days = props.data === undefined ? [] : calendarDays(props.data);
@@ -56,7 +67,7 @@ export function ProviderUsageHistoryChart(props: {
     );
     return {
       key: provider.key,
-      name: historyProviderName(provider.key, provider.label),
+      name: display.text(historyProviderName(provider.key, provider.label)),
       index,
       // No record and a record with no price both leave a gap. Only the latter
       // has a report for this provider when the person inspects the day.
@@ -267,24 +278,23 @@ export function ProviderUsageHistoryChart(props: {
                   <th scope="col">Day</th>
                   <th scope="col">Provider</th>
                   <th scope="col">Tokens</th>
-                  <th scope="col">Cost (USD)</th>
+                  {display.enabled ? null : <th scope="col">Cost (USD)</th>}
                 </tr>
               </thead>
               <tbody>
                 {props.data.days.map((row) => {
-                  const cost = row.cost[props.basis];
+                  const cost = display.enabled ? undefined : row.cost[props.basis];
                   return (
                     <tr key={`${row.day}/${row.providerKey}`}>
                       <th scope="row">{formatDay(row.day)}</th>
                       <td>
-                        {historyProviderName(
-                          row.providerKey,
-                          props.data?.providers.find((provider) => provider.key === row.providerKey)
-                            ?.label ?? row.providerKey,
-                        )}
+                        {series.find((provider) => provider.key === row.providerKey)?.name ??
+                          display.text(historyProviderName(row.providerKey))}
                       </td>
                       <td>{row.totals.totalTokens.toLocaleString("en")}</td>
-                      <td>{cost === undefined ? "Unavailable" : dollars(cost)}</td>
+                      {display.enabled ? null : (
+                        <td>{cost === undefined ? "Unavailable" : dollars(cost)}</td>
+                      )}
                     </tr>
                   );
                 })}

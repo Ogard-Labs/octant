@@ -7,6 +7,7 @@ import {
   type LocalUsageHistoryGroup,
 } from "@octant/contracts";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -56,6 +57,7 @@ export function ProviderUsageHistoryWorkspace(props: {
   /** Settings: where a provider is switched on, from a page with no source. */
   readonly onOpenProviders?: () => void;
 }) {
+  const display = useSettingsDisplay();
   const [range, setRange] = useState<Range>("30d");
   // Cost first: it is the question a person opens this page with, and it is
   // the one the Octant ledger structurally cannot answer, which is why that
@@ -63,6 +65,7 @@ export function ProviderUsageHistoryWorkspace(props: {
   const [view, setView] = useState<HistoryView>("cost");
   const activeView: HistoryView = view === "limits" && props.limits === undefined ? "cost" : view;
   const metric: HistoryMetric = activeView === "tokens" ? "tokens" : "cost";
+  const hideCostMeasure = display.enabled && metric === "cost";
   const [basis, setBasis] = useState<HistoryCostBasis>("apiEstimateUsd");
   const [breakdown, setBreakdown] = useState<"model" | "day">("model");
   const [revision, setRevision] = useState(0);
@@ -146,13 +149,15 @@ export function ProviderUsageHistoryWorkspace(props: {
   const current = result?.client === props.client && result.range === range ? result : undefined;
   const data = current?.data;
   const busy = current === undefined || current.busy;
+  const cost = display.enabled ? undefined : data?.cost;
   const costBasis =
-    data?.cost[basis] === undefined &&
-    data?.cost[basis === "apiEstimateUsd" ? "providerRecordedUsd" : "apiEstimateUsd"] !== undefined
+    cost?.[basis] === undefined &&
+    cost?.[basis === "apiEstimateUsd" ? "providerRecordedUsd" : "apiEstimateUsd"] !== undefined
       ? basis === "apiEstimateUsd"
         ? "providerRecordedUsd"
         : "apiEstimateUsd"
       : basis;
+  const visibleBasis = display.enabled ? undefined : costBasis;
   const hasHistorySource =
     data !== undefined &&
     (data.totals.requestCount > 0 ||
@@ -185,21 +190,23 @@ export function ProviderUsageHistoryWorkspace(props: {
       ? undefined
       : metric === "tokens"
         ? data.totals.totalTokens
-        : data.cost[costBasis];
+        : cost?.[costBasis];
   const selectedPricedCount =
-    data?.cost[
+    cost?.[
       costBasis === "apiEstimateUsd" ? "apiEstimateRecordCount" : "providerRecordedRecordCount"
     ];
+  // A ranking by hidden spend would still disclose which models cost the most.
+  const sortMetric = display.enabled ? "tokens" : metric;
   const modelRows = useMemo(
     () =>
       data === undefined
         ? []
         : [...data.models].sort(
             (a, b) =>
-              (metricValue(b, metric, costBasis) ?? -1) -
-                (metricValue(a, metric, costBasis) ?? -1) || a.key.localeCompare(b.key),
+              (metricValue(b, sortMetric, costBasis) ?? -1) -
+                (metricValue(a, sortMetric, costBasis) ?? -1) || a.key.localeCompare(b.key),
           ),
-    [data, metric, costBasis],
+    [data, sortMetric, costBasis],
   );
   const breakdownToggle = (
     <OctantToggleGroup<"model" | "day">
@@ -387,24 +394,26 @@ export function ProviderUsageHistoryWorkspace(props: {
                       : busy && data.fromLastRead !== true
                         ? `${data.totals.sessionCount.toLocaleString("en")} sessions so far`
                         : `${data.totals.sessionCount.toLocaleString("en")} sessions`}
-                    <span className="provider-history__basis">
-                      {metric === "cost"
-                        ? ` · ${costBasis === "apiEstimateUsd" ? "API-equivalent estimate" : "Provider-recorded cost"}`
-                        : " · processed tokens"}
-                      {metric === "cost" && data !== undefined ? (
-                        <UsageInfoMark label="About these costs">
-                          {`${
-                            selectedPricedCount === undefined
-                              ? ""
-                              : `${selectedPricedCount.toLocaleString("en")} of ${data.totals.requestCount.toLocaleString("en")} requests priced in this view. `
-                          }Costs are in USD and reflect the selected source, not a subscription invoice.`}
-                        </UsageInfoMark>
-                      ) : null}
-                    </span>
+                    {hideCostMeasure ? null : (
+                      <span className="provider-history__basis">
+                        {metric === "cost"
+                          ? ` · ${costBasis === "apiEstimateUsd" ? "API-equivalent estimate" : "Provider-recorded cost"}`
+                          : " · processed tokens"}
+                        {metric === "cost" && data !== undefined ? (
+                          <UsageInfoMark label="About these costs">
+                            {`${
+                              selectedPricedCount === undefined
+                                ? ""
+                                : `${selectedPricedCount.toLocaleString("en")} of ${data.totals.requestCount.toLocaleString("en")} requests priced in this view. `
+                            }Costs are in USD and reflect the selected source, not a subscription invoice.`}
+                          </UsageInfoMark>
+                        ) : null}
+                      </span>
+                    )}
                   </p>
                   <ul className="provider-history__providers" aria-label="Usage by provider">
                     {data?.providers.map((provider, index) => {
-                      const name = historyProviderName(provider.key, provider.label);
+                      const name = display.text(historyProviderName(provider.key, provider.label));
                       return (
                         <li key={provider.key}>
                           <span className="provider-history__provider-label">
@@ -415,28 +424,32 @@ export function ProviderUsageHistoryWorkspace(props: {
                               aria-hidden="true"
                             />
                             <ProviderGlyph
-                              driverKind={historyProviderDriverKind(provider.key)}
+                              driverKind={display.text(historyProviderDriverKind(provider.key))}
                               displayName={name}
                               size={14}
                             />
                             <span className="provider-history__provider-name">{name}</span>
                           </span>
                           <span className="provider-history__provider-value">
-                            {displayValue(metricValue(provider, metric, costBasis), metric)}
+                            {hideCostMeasure
+                              ? `${compactTokens(provider.totals.totalTokens)} tokens`
+                              : displayValue(metricValue(provider, metric, costBasis), metric)}
                           </span>
                           <small>
                             {provider.totals.sessionCount.toLocaleString("en")}{" "}
                             {provider.totals.sessionCount === 1 ? "session" : "sessions"}
                           </small>
-                          <small>{providerShare(provider, metric, costBasis, primary)}</small>
+                          {hideCostMeasure ? null : (
+                            <small>{providerShare(provider, metric, visibleBasis, primary)}</small>
+                          )}
                         </li>
                       );
                     })}
                   </ul>
-                  {metric === "cost" && data !== undefined ? (
+                  {metric === "cost" && cost !== undefined ? (
                     <div className="provider-history__cost-note">
-                      {data.cost.apiEstimateUsd !== undefined &&
-                      data.cost.providerRecordedUsd !== undefined ? (
+                      {cost.apiEstimateUsd !== undefined &&
+                      cost.providerRecordedUsd !== undefined ? (
                         <OctantToggleGroup<HistoryCostBasis>
                           aria-label="Cost source"
                           value={[costBasis]}
@@ -453,9 +466,9 @@ export function ProviderUsageHistoryWorkspace(props: {
                           </OctantToggleGroupItem>
                         </OctantToggleGroup>
                       ) : null}
-                      {data.cost.unpricedRecordCount > 0 ? (
+                      {cost.unpricedRecordCount > 0 ? (
                         <p>
-                          {`${data.cost.unpricedRecordCount.toLocaleString("en")} ${data.cost.unpricedRecordCount === 1 ? "request without pricing" : "requests without pricing"}.`}
+                          {`${cost.unpricedRecordCount.toLocaleString("en")} ${cost.unpricedRecordCount === 1 ? "request without pricing" : "requests without pricing"}.`}
                         </p>
                       ) : null}
                     </div>
@@ -509,21 +522,23 @@ export function ProviderUsageHistoryWorkspace(props: {
                   detail="Cache reads / total input"
                   loading={busy && data === undefined}
                 />
-                <Metric
-                  label="Cache savings"
-                  value={data?.cost.cacheSavingsUsd}
-                  format="money"
-                  detail="Estimate"
-                  coverage={
-                    data === undefined
-                      ? undefined
-                      : {
-                          measured: data.cost.cacheSavingsRecordCount ?? 0,
-                          total: data.totals.requestCount,
-                        }
-                  }
-                  loading={busy && data === undefined}
-                />
+                {display.enabled ? null : (
+                  <Metric
+                    label="Cache savings"
+                    value={cost?.cacheSavingsUsd}
+                    format="money"
+                    detail="Estimate"
+                    coverage={
+                      data === undefined
+                        ? undefined
+                        : {
+                            measured: data.cost.cacheSavingsRecordCount ?? 0,
+                            total: data.totals.requestCount,
+                          }
+                    }
+                    loading={busy && data === undefined}
+                  />
+                )}
                 {data === undefined || !hasHistorySource ? null : (
                   <UsageTokenBar totals={data.totals} />
                 )}
@@ -551,8 +566,8 @@ export function ProviderUsageHistoryWorkspace(props: {
                     <thead>
                       <tr>
                         <th scope="col">{breakdown === "model" ? "Model" : "Day"}</th>
-                        <th scope="col">Cost</th>
-                        <th scope="col">Share</th>
+                        {display.enabled ? null : <th scope="col">Cost</th>}
+                        {hideCostMeasure ? null : <th scope="col">Share</th>}
                         <th scope="col">Tokens</th>
                       </tr>
                     </thead>
@@ -561,11 +576,11 @@ export function ProviderUsageHistoryWorkspace(props: {
                         ? modelRows.map((row) => (
                             <HistoryRow
                               key={row.key}
-                              label={readableModelId(row.label)}
-                              id={row.label}
-                              providerKey={row.providerKey}
+                              label={display.text(readableModelId(display.text(row.label)))}
+                              {...(display.enabled ? {} : { id: row.label })}
+                              providerKey={display.text(row.providerKey)}
                               tokens={row.totals.totalTokens}
-                              cost={row.cost[costBasis]}
+                              cost={visibleBasis === undefined ? "hidden" : row.cost[visibleBasis]}
                               metric={metric}
                               total={primary}
                             />
@@ -575,7 +590,7 @@ export function ProviderUsageHistoryWorkspace(props: {
                               key={row.day}
                               label={formatDay(row.day)}
                               tokens={row.totals.totalTokens}
-                              cost={row.cost[costBasis]}
+                              cost={visibleBasis === undefined ? "hidden" : row.cost[visibleBasis]}
                               metric={metric}
                               total={primary}
                             />
@@ -654,11 +669,16 @@ function HistoryRow(props: {
   readonly id?: string;
   readonly providerKey?: string;
   readonly tokens: number;
-  readonly cost: number | undefined;
+  readonly cost: number | "hidden" | undefined;
   readonly metric: HistoryMetric;
   readonly total: number | undefined;
 }) {
-  const share = shareOf(props.metric === "tokens" ? props.tokens : props.cost, props.total);
+  const share =
+    props.metric === "tokens"
+      ? shareOf(props.tokens, props.total)
+      : props.cost === "hidden"
+        ? "hidden"
+        : shareOf(props.cost, props.total);
   // A model's share is its Share figure alone: a rank before the name and a
   // bar under it said the same thing twice, and a provider's colour can be too
   // dark to see on the dark ground.
@@ -682,16 +702,20 @@ function HistoryRow(props: {
           {props.label}
         </span>
       </th>
-      <td>{props.cost === undefined ? "—" : dollars(props.cost)}</td>
-      <td>
-        {share === undefined
-          ? "—"
-          : new Intl.NumberFormat("en", {
-              style: "percent",
-              maximumFractionDigits: 1,
-              minimumFractionDigits: 1,
-            }).format(share)}
-      </td>
+      {props.cost === "hidden" ? null : (
+        <td>{props.cost === undefined ? "—" : dollars(props.cost)}</td>
+      )}
+      {share === "hidden" ? null : (
+        <td>
+          {share === undefined
+            ? "—"
+            : new Intl.NumberFormat("en", {
+                style: "percent",
+                maximumFractionDigits: 1,
+                minimumFractionDigits: 1,
+              }).format(share)}
+        </td>
+      )}
       <td>{compactTokens(props.tokens)}</td>
     </tr>
   );
@@ -703,7 +727,7 @@ function shareOf(value: number | undefined, total: number | undefined): number |
 function providerShare(
   row: LocalUsageHistoryGroup,
   metric: HistoryMetric,
-  basis: HistoryCostBasis,
+  basis: HistoryCostBasis | undefined,
   total: number | undefined,
 ): string {
   const share = shareOf(metricValue(row, metric, basis), total);
@@ -711,6 +735,7 @@ function providerShare(
     share === undefined
       ? "Share unavailable"
       : `${Math.round(share * 100)}% of ${metric === "cost" ? "cost" : "tokens"}`;
+  if (basis === undefined) return lead;
   const cost = row.cost[basis];
   const other =
     metric === "cost"
@@ -727,9 +752,13 @@ function swatchStyle(providerKey: string): CSSProperties | undefined {
 function metricValue(
   row: LocalUsageHistoryGroup,
   metric: HistoryMetric,
-  basis: HistoryCostBasis,
+  basis: HistoryCostBasis | undefined,
 ): number | undefined {
-  return metric === "tokens" ? row.totals.totalTokens : row.cost[basis];
+  return metric === "tokens"
+    ? row.totals.totalTokens
+    : basis === undefined
+      ? undefined
+      : row.cost[basis];
 }
 function displayValue(value: number | undefined, metric: HistoryMetric): string {
   return value === undefined ? "—" : metric === "tokens" ? compactTokens(value) : dollars(value);
@@ -751,19 +780,21 @@ function pauseImport(signal: AbortSignal): Promise<void> {
 /** Where the period's numbers come from, and the rates behind its estimates. */
 function SourceCoverage(props: { readonly data: LocalUsageHistoryResponse }) {
   const data = props.data;
+  const display = useSettingsDisplay();
   return (
     <>
       <ul>
         {data.coverage.map((source) => (
           <li key={`${historyProviderName(source.sourceKind)}/${source.sourceInstallationId}`}>
-            <strong>{historyProviderName(source.sourceKind)}</strong>
+            <strong>{display.text(historyProviderName(source.sourceKind))}</strong>
             <span>
-              {source.status} · {source.detail}
+              {source.status}
+              {display.enabled ? null : ` · ${source.detail}`}
             </span>
           </li>
         ))}
       </ul>
-      {(data.cost.pricingReferences?.length ?? 0) === 0 ? null : (
+      {display.enabled || (data.cost.pricingReferences?.length ?? 0) === 0 ? null : (
         <ul>
           {data.cost.pricingReferences?.map((reference) => (
             <li key={`${reference.source}/${reference.revision}`}>
@@ -775,10 +806,12 @@ function SourceCoverage(props: { readonly data: LocalUsageHistoryResponse }) {
           ))}
         </ul>
       )}
-      <p>
-        API estimates use the recorded standard rates. Cache savings compare priced input with the
-        same input uncached; negative savings mean cache-write overhead.
-      </p>
+      {display.enabled ? null : (
+        <p>
+          API estimates use the recorded standard rates. Cache savings compare priced input with the
+          same input uncached; negative savings mean cache-write overhead.
+        </p>
+      )}
       <p>Read {absoluteTimeFormatter.format(new Date(data.queryAt))}.</p>
     </>
   );
