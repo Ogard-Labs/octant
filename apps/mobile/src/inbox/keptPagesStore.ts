@@ -227,9 +227,11 @@ export class KeptPagesStore implements KeptPages {
 
   /** The computer's answer about Leave no trace: pages it names go, and so do all if it will not say. */
   async noteUntraced(hostId: string, read: MobileUntracedThreadsRead): Promise<void> {
+    // It stands from now, not from its turn in the chain: a page saved while
+    // the index is still being read shares this answer and asks for no other.
+    if (read.status === "read") this.#untraced.set(hostId, { read, at: this.#ports.now() });
     await this.#loadedSignal;
     return this.#queue(async () => {
-      if (read.status === "read") this.#untraced.set(hostId, { read, at: this.#ports.now() });
       if (read.status === "unavailable") return;
       await this.#removeWhere(
         (entry) =>
