@@ -1057,6 +1057,21 @@ describe("the phone's navigation", () => {
     }
   });
 
+  it("stands the controls in iPhone Duo's side strip and gives the stage their column", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(951);
+    try {
+      await render({}, 84);
+      const controls = seen("mobile-pad-controls");
+      expect(controls && getComputedStyle(controls).width).toBe("84px");
+      expect(controls && getComputedStyle(controls).paddingRight).toBe("12px");
+      // Beside the strip, not beside a second column, a wider sidebar still fits.
+      expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuemax")).toBe("480");
+    } finally {
+      await resize(width);
+    }
+  });
+
   it("keeps an iPad's sidebar to the list and puts New, More, the places and Settings in the trailing column", async () => {
     const width = document.documentElement.clientWidth;
     await resize(1024);

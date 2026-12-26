@@ -618,14 +618,13 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           <PadControls
             activePlace={selected}
             backgroundVisible={hasPicture}
-            bottomInset={insets.bottom}
             inboxCount={counts.needsAttention}
+            insets={insets}
             moreSections={moreSections()}
             newDisabled={props.newDisabled}
             onNewThread={props.onNewThread}
             onSelectPlace={select}
             prominentAction={prominentAction}
-            rightInset={insets.right}
             settingsNotice={settingsNotice}
             rail={rail}
             topInset={topInset}

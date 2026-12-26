@@ -59,6 +59,28 @@ export function sidebarLayout(width: number, taken: number, preferred?: number) 
   return { overlays, max, width: Math.min(max, Math.max(SIDEBAR_MIN, Math.round(requested))) };
 }
 
+/** Width the workbench's trailing controls take: a 56-point capsule and its margins. */
+export const PAD_CONTROLS_WIDTH = 72;
+
+/**
+ * Where the trailing controls stand. iPhone Duo held sideways keeps its clock
+ * and battery in a strip down the right edge, with nothing at the top or on
+ * the left, and the system's own bars stand under them in that strip. The
+ * controls do the same, on the clock's own centre line 48 points in; beside
+ * the strip they made a second column and left the first one empty. A phone's
+ * cutout sideways insets both edges and stays clear of controls.
+ */
+export function controlsColumn(insets: {
+  readonly top: number;
+  readonly left: number;
+  readonly right: number;
+}): { readonly inStrip: boolean; readonly width: number; readonly paddingRight: number } {
+  const inStrip = insets.top === 0 && insets.left === 0 && insets.right >= PAD_CONTROLS_WIDTH;
+  return inStrip
+    ? { inStrip, width: insets.right, paddingRight: insets.right - PAD_CONTROLS_WIDTH }
+    : { inStrip, width: PAD_CONTROLS_WIDTH + insets.right, paddingRight: insets.right };
+}
+
 /** Narrowest stage that holds two threads side by side. */
 export const BESIDE_MIN_WIDTH = 760;
 

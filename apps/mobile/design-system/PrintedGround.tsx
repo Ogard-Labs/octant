@@ -574,7 +574,47 @@ function draw(
   gl.uniform1f(uniform("uGround"), ASCII_GROUND_SHADE);
   gl.uniform1fv(uniform("uGlyphs"), asciiGlyphRows());
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  gl.endFrameEXP();
+}
+
+/**
+ * Saves the print as a picture, drawn once more into a buffer of its own. The
+ * view's buffer goes to the screen with each frame and a phone hands back an
+ * empty one, so a picture taken from it came out plain white. A simulator
+ * keeps the old one, which hid that.
+ */
+async function savePrint(renderer: Renderer, print: () => void): Promise<string | undefined> {
+  const { gl } = renderer;
+  const width = gl.drawingBufferWidth;
+  const height = gl.drawingBufferHeight;
+  const page = gl.createTexture();
+  const framebuffer = gl.createFramebuffer();
+  try {
+    if (page === null || framebuffer === null) return undefined;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, page);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    // The shader reads the picture while it draws into the page.
+    gl.bindTexture(gl.TEXTURE_2D, renderer.texture);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, page, 0);
+    print();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.flushEXP();
+    const shot = await GLView.takeSnapshotAsync(gl, {
+      framebuffer,
+      rect: { x: 0, y: 0, width, height },
+      format: "jpeg",
+      compress: 0.85,
+    });
+    const uri = typeof shot.uri === "string" ? shot.uri : shot.localUri;
+    return typeof uri === "string" && uri.length > 0 ? uri : undefined;
+  } finally {
+    if (framebuffer !== null) gl.deleteFramebuffer(framebuffer);
+    if (page !== null) gl.deleteTexture(page);
+  }
 }
 
 /** A quiet wash in the theme's accent, until the shader draws or if it cannot. */
@@ -725,7 +765,7 @@ export function PrintedGround(props: PrintedGroundProps) {
     // patterns, or effects never lingers on a stale cached snapshot, then
     // debounce the snapshot capture so rapid taps do not backlog the GL queue.
     setSnapshotUri(undefined);
-    try {
+    const print = () =>
       draw(
         renderer,
         isProcedural ? undefined : picture,
@@ -734,6 +774,9 @@ export function PrintedGround(props: PrintedGroundProps) {
         { kind, cell, levels },
         layout.width,
       );
+    try {
+      print();
+      renderer.gl.endFrameEXP();
     } catch (cause) {
       failContext(cause);
       return;
@@ -742,12 +785,11 @@ export function PrintedGround(props: PrintedGroundProps) {
     if (Platform.OS !== "web" && typeof GLView.takeSnapshotAsync === "function") {
       snapshotTimer = setTimeout(() => {
         if (!current) return;
-        void GLView.takeSnapshotAsync(renderer.gl, { format: "jpeg", compress: 0.85 })
-          .then((shot) => {
-            const uri = typeof shot.uri === "string" ? shot.uri : shot.localUri;
-            if (!current && typeof uri === "string") discardSnapshot(uri);
-            if (!current) return;
-            if (typeof uri === "string" && uri.length > 0) setSnapshotUri(uri);
+        void savePrint(renderer, print)
+          .then((uri) => {
+            if (uri === undefined) return;
+            if (current) setSnapshotUri(uri);
+            else discardSnapshot(uri);
           })
           .catch(() => {
             if (!current) return;

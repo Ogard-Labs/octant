@@ -1,5 +1,6 @@
 // Native iOS Quick Look file previews, hardware keyboard shortcut discovery,
-// and the iPad pointer's hover effect on workbench controls and rows.
+// the iPad pointer's hover effect on workbench controls and rows, and the
+// room the system's status items take on iPhone Duo's inner screen.
 // Quick Look only opens files strictly inside the app's own Caches directory
 // whose name starts with `octant-preview-`, matching the cache confinement used
 // for video playback copies. Hardware keyboard shortcuts are exposed through
@@ -48,6 +49,45 @@ public final class OctantNativeUiModule: Module {
         view.radius = CGFloat(radius)
       }
     }
+
+    View(OctantStatusAreaView.self) {
+      Events("onHeight")
+    }
+  }
+}
+
+/// Says how far down the system's status items reach over this view. iPhone
+/// Duo stacks them in a strip down its side, taller under a Live Activity, and
+/// UIKit lays a view out again when the areas it asked about change.
+///
+/// The calls go by name because the areas came with iOS 27.1 and the module
+/// also builds with earlier SDKs. Where the system names no area over the
+/// view, it says nothing.
+public final class OctantStatusAreaView: ExpoView {
+  let onHeight = EventDispatcher()
+  private var told: CGFloat?
+
+  public override func layoutSubviews() {
+    super.layoutSubviews()
+    guard let height = coveredHeight(), height != told else { return }
+    told = height
+    onHeight(["height": Double(height)])
+  }
+
+  private func coveredHeight() -> CGFloat? {
+    let query = NSSelectorFromString("reservedRegionsOfKind:")
+    guard #available(iOS 27.1, *), responds(to: query),
+      let kinds = NSClassFromString("UIViewReservedRegionKind") as? NSObject.Type,
+      let covered = kinds.perform(NSSelectorFromString("occlusionRegionKind"))?
+        .takeUnretainedValue(),
+      let areas = perform(query, with: covered)?.takeUnretainedValue() as? [NSObject]
+    else { return nil }
+    return areas.compactMap { area -> CGFloat? in
+      guard area.value(forKey: "active") as? Bool == true,
+        let frame = area.value(forKey: "frame") as? CGRect, frame.intersects(bounds)
+      else { return nil }
+      return frame.maxY
+    }.max()
   }
 }
 
