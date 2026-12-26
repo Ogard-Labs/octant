@@ -587,6 +587,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The window's notice stack with two notices, and the centred ⌘Q hint, over
   // the thread with Environment's card open.
   { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },
+  // The guided tour's three cards, each beside the control it speaks of.
+  { id: "shell-tour-start", waitFor: ".guided-tour__picture-art .gt-accent" },
+  { id: "shell-tour-threads", waitFor: ".guided-tour__picture-art .gt-working" },
+  { id: "shell-tour-tools", waitFor: ".guided-tour__picture-art .gt-added" },
   { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
   // What a thread says about itself, in the pill at its composer: one message,
   // three with the most serious shown and the rest counted, and all three in

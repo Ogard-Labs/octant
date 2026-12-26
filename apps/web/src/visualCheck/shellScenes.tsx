@@ -5,7 +5,7 @@ import {
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { HostConnectionNotice } from "../host/HostConnectionNotice";
 import { QuitHint } from "../shell/windowNotice";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
@@ -115,6 +115,8 @@ import {
   TERMINAL_RESULT,
   terminalClient,
 } from "./surfaceFixtures";
+import { GuidedTour } from "../tour/GuidedTour";
+import { closeGuidedTour, openGuidedTour } from "../tour/guidedTourState";
 import { boardForThread, PROJECT_PAGE_LAYOUT } from "./projectPageFixtures";
 import { ProjectPageScene } from "./projectPageScene";
 import { drawn } from "./surfaceScenes";
@@ -189,6 +191,8 @@ interface ShellWindow {
    * draws them, with nothing left to fire a timer.
    */
   readonly notices?: "stack" | "quit";
+  /** The guided tour stands over the window, at this one of its cards. */
+  readonly tour?: 1 | 2 | 3;
 }
 
 /*
@@ -209,6 +213,36 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     desktop: true,
     dock: "both",
     projectAction: false,
+  },
+  {
+    id: "shell-tour-start",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "none",
+    panelHidden: true,
+    projectAction: false,
+    tour: 1,
+  },
+  {
+    id: "shell-tour-threads",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "none",
+    panelHidden: true,
+    projectAction: false,
+    tour: 2,
+  },
+  {
+    id: "shell-tour-tools",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "none",
+    panelHidden: true,
+    projectAction: false,
+    tour: 3,
   },
   {
     id: "shell-collapsed",
@@ -805,6 +839,31 @@ function useEnvironmentPin(pinned: boolean) {
 /** The account the scene's thread runs on, whose plan Environment shows. */
 const PLAN_ACCOUNT = RAIL_ACCOUNTS[0]?.id;
 
+/** The guided tour, stepped to one of its cards as the person steps it. */
+function TourAt(props: { readonly card: 1 | 2 | 3 }) {
+  useEffect(() => {
+    openGuidedTour();
+    let left = props.card - 1;
+    const step = setInterval(() => {
+      const next = document.querySelector<HTMLButtonElement>(
+        ".guided-tour__card[style*='left'] .guided-tour__actions button:last-child",
+      );
+      if (next === null) return;
+      if (left === 0) {
+        clearInterval(step);
+        return;
+      }
+      left -= 1;
+      next.click();
+    }, 50);
+    return () => {
+      clearInterval(step);
+      closeGuidedTour();
+    };
+  }, [props.card]);
+  return <GuidedTour blocked={false} firstRunStatus={undefined} />;
+}
+
 function ShellWindowScene(props: {
   readonly window: ShellWindow;
   readonly theme: ThemeSettings;
@@ -1156,6 +1215,7 @@ function ShellWindowScene(props: {
         ) : null}
       </PaneDockToolsContext.Provider>
       {props.window.notices === "quit" ? <QuitHint /> : null}
+      {props.window.tour === undefined ? null : <TourAt card={props.window.tour} />}
     </PlanUsageProvider>
   );
 }

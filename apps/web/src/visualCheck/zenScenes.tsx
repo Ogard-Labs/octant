@@ -86,7 +86,8 @@ const THREADS: ReadonlyArray<DeskThread> = [
 ];
 
 function sourceContext(index: number) {
-  const thread = THREADS[index]!;
+  const thread = THREADS[index];
+  if (thread === undefined) throw new Error(`The desk has no thread ${String(index)}.`);
   return {
     hostId: "local-host",
     mode: thread.mode,

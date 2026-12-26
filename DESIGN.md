@@ -4207,8 +4207,11 @@ A card beside the real control with a 2px accent ring around that control;
 nothing else dims. The card is the floating recipe (`--oct-radius-lg`, the
 float with its one hairline outline, `--octant-shadow-pop`) on the dialog's
 ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
-picture of the feature drawn from rows, chips and lines over a faint dot grid
-in ink and the accent; a label "n of N · Topic" in 12px accent text; a title in
+picture of the feature on a flat ground tinted with the accent (14%), drawn as
+the interface draws it at its real size: the box with a request in it, two rows
+of the thread list, a tool beside a thread. The earlier pictures were bars and
+chips over a dot grid, which said nothing a person could find again on the page.
+Under it stand a label "n of 3 · Topic" in 12px accent text; a title in
 the dialog-part role (15/600); one or two lines of detail; an outlined Back
 (absent on the first step) and a default Next (Done last) at the trailing
 edge, both at the default 28px step, and a 24px Close. The label is the one

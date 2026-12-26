@@ -3128,31 +3128,32 @@ request from the person.
 
 ## Guided tour
 
-A short tour points at the real controls. A card
+A short tour of three cards points at the real controls. A card
 stands beside the control with a 2px ring in the accent around it (with a soft
 glow of the accent outside it, the spotlight), and nothing else on the page is
 dimmed. The card has one 1px hairline and the 16px floating corner, and a
 title in the dialog-part role (15/600; at 20/500 it read lighter than a heading
-yet louder than the card); its picture band is about two fifths of its height, a faint dotted grid
-under a soft glow of the accent. The card is a floating surface (the shared recipe in
+yet louder than the card); its picture band is about two fifths of its height, on a
+flat ground tinted with the accent. The card is a floating surface (the shared recipe in
 `components.css`, 336px wide) at `--oct-z-floating`: over the page, under a
-notice or a menu. It holds a picture of the feature, a label ("2 of 5 · Projects"
+notice or a menu. It holds a picture of the feature, a label ("2 of 3 · Threads"
 in the accent text colour), a title, one or two short lines, then at the
 trailing edge an outlined Back (absent on the first step) and a filled Next (Done
 on the last); as a ghost, Back read as bare text beside the outlined Back of first run
 and every dialog. The label is the one place the step is said: a row of progress
 dots at the foot said it a second time. Both buttons are
 the shared button at its default 28px (the small step drew Next as a tight
-pill); a Close button stands in the card's corner. The picture is drawn from rows, chips and lines over a faint dotted
-grid, in ink and the accent, so it follows the theme in both schemes. The card
+pill); a Close button stands in the card's corner. The picture is a piece of the
+interface at its real size with its own words in it, so what it shows can be found on
+the page behind, and it follows the theme in both schemes. The card
 never covers the control it points at (with its ring), the account row, the
 start screen's question, the composer (at 900 the Projects card lay over the
 composer's top row) or the suggestions under it: on its
 side of the control it slides along until it clears, above or below the
 control it may also step out past a row that spans its side, and a side where
 nothing clears is passed over. It stands 16px clear of the ring (the composer's card
-sat 10px above it), and the first card stands beside the sidebar, its top level
-with New thread, because below that button it covered the thread rows. The
+sat 10px above it), and the list's card stands beside the sidebar, its top level
+with the list's head, because below it the card covered the rows it explains. The
 composer's card stands under the start screen's composer and its suggestions
 (it covered their row), where the window is empty (above it the card covered the composer's notice, and slid aside it
 covered the sidebar at 900), and above a thread's composer, which ends the pane.
@@ -3160,16 +3161,19 @@ A notice in the window's stack is kept clear the same way: the card moves off it
 and back when it goes. It takes the desktop's dense float fill, so no text shows
 through it.
 
-| Step | Points at                                               | Says                                                                    |
-| ---- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 1    | New thread                                              | Pick a Project or No Project, an agent and a model                      |
-| 2    | The Projects list in the sidebar (or the rail's button) | Each Project keeps its threads, files and settings together             |
-| 3    | The Tools buttons in the thread's header                | Environment, Terminal, Review, Browser and Files open beside the thread |
-| 4    | The composer's box, without the queue held over it      | Write a request and check what the agent can do                         |
-| 5    | The account face or row, whose menu holds Settings      | Providers, look and feel, and permissions                               |
+| Step | Points at                                            | Says                                                                        |
+| ---- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| 1    | The composer's box, without the queue held over it   | Write what you want done, then choose the Project, the agent and its access |
+| 2    | The head of the thread list (or the rail's button)   | Each thread names its Project, and those at work gather at the foot         |
+| 3    | The side panel's button in the thread's header       | Files, Review, Browser and Terminal open beside the thread                  |
+| 3    | The account face or row, where no thread is open yet | Settings holds providers, look and feel, and permissions                    |
+
+Three is enough: five cards introduced the New thread button and the Projects
+heading, which name themselves, and the tools' card pointed at a row of buttons
+the header no longer has.
 
 A step whose control is not drawn (a hidden sidebar, a narrow window, a Chat
-thread with no tool buttons, a hidden tool) is skipped, and the label counts
+thread with no side panel) is skipped, and the label counts
 only the steps shown, so it never points at nothing. The ring and card follow the
 control as the window is resized or the layout changes; a step that loses its
 control mid-tour drops out, and the tour ends when none is left.
