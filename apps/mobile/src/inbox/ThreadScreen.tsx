@@ -107,7 +107,6 @@ import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
 import { CommandCredentialCards, CredentialRequestCards } from "../surfaces/CredentialRequestCards";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
-import { createMobileThreadMoveRequestClient } from "@octant/client-runtime/thread-move-request-client";
 import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
@@ -236,6 +235,7 @@ import {
   type LiveRefreshOutcome,
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
+import { useThreadMoveAndShare } from "../threadMove/useThreadMoveAndShare";
 import { pollWhileActive } from "../runtime/pollWhileActive";
 import { nativeAppActivity, usePolledResource } from "../runtime/usePolledResource";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -1052,10 +1052,36 @@ export function ThreadScreen(props: ThreadScreenProps) {
     selected?.mode === "chat"
       ? `chat:${String(chat.view?.turns.length ?? 0)}:${String(newestChatAttempt?.id ?? "")}:${newestChatAttempt?.outcome ?? ""}`
       : conversationRefreshKey;
+  const moveAndShare = useThreadMoveAndShare({
+    transport:
+      !historyOnly &&
+      saved.shown === undefined &&
+      standing.actsAsHostPerson &&
+      (standing.accessLevel === undefined || standing.accessLevel === "full") &&
+      staleGate.allowProductMutations
+        ? transport
+        : undefined,
+    thread: selected && { mode: selected.mode, threadId: selected.threadId },
+    title: selected?.title ?? "",
+    host: hostLabel,
+    offlineDemo,
+    connectedTo: (id) =>
+      health.some((entry) => entry.hostId === id && entry.kind === "ready")
+        ? transportForHost(id)
+        : undefined,
+    onOpenThread: props.onOpenThread,
+    onOpenCanvas: (canvasId) => {
+      setOpeningCanvas({ canvasId });
+      setCanvasesOpen(true);
+    },
+  });
+  const heldByMove = moveAndShare.heldReason !== undefined;
   // A read-only pairing has no composer, so it has nothing to attach to either.
   const composerAccess = historyOnly
     ? { editable: false, reason: MOBILE_COPY.toolsOffReadOnly }
-    : conversationComposerAccess(surfaces);
+    : heldByMove
+      ? { editable: false, reason: moveAndShare.heldReason }
+      : conversationComposerAccess(surfaces);
   const attachProps =
     !offlineDemo &&
     composerAccess.editable &&
@@ -1084,6 +1110,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     hostHealth === "ready" &&
     !historyOnly &&
     !offlineDemo &&
+    !heldByMove &&
     !composerAccess.editable &&
     lastAccess?.editable === true;
   const waiting =
@@ -1474,7 +1501,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     iso !== undefined && Date.parse(iso) > Date.now() ? iso : undefined;
   // Only over an empty composer: a draft the person is writing is the next turn.
   const resumeOffer: ThreadNotice | undefined = (() => {
-    if (prompt.trim().length > 0 || !staleGate.allowProductMutations || offlineDemo)
+    if (prompt.trim().length > 0 || !staleGate.allowProductMutations || offlineDemo || heldByMove)
       return undefined;
     if (selected?.mode === "chat") {
       const chatThread = chat.view?.thread;
@@ -2903,7 +2930,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     historyOnly || transport === undefined
       ? []
       : offlineDemo
-        ? [detailsAction]
+        ? [...moveAndShare.actions, detailsAction]
         : [
             // What a thread is opened for leads, and stands in the bar itself.
             ...(hasGitCheckout
@@ -2942,33 +2969,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     onPress: () => void continueOnDesktop(),
                   },
                 ]),
-            ...(standing.actsAsHostPerson &&
-            (standing.accessLevel === undefined || standing.accessLevel === "full") &&
-            staleGate.allowProductMutations
-              ? [
-                  {
-                    label: "Request a move…",
-                    icon: "swap-horizontal-outline" as const,
-                    testID: "mobile-request-move",
-                    onPress: async () => {
-                      const response = await createMobileThreadMoveRequestClient(transport).answer({
-                        kind: "request-move",
-                        thread: { mode: selected.mode, threadId: selected.threadId },
-                      });
-                      if (response !== "unavailable" && response.status === "answered")
-                        Alert.alert(
-                          "Move requested",
-                          `Open this thread on ${hostLabel} to choose the destination and review the move. Nothing has moved yet.`,
-                        );
-                      else
-                        Alert.alert(
-                          "Move unavailable",
-                          "Open the thread on its computer and check the device’s direct pairing and Full access.",
-                        );
-                    },
-                  },
-                ]
-              : []),
+            ...moveAndShare.actions,
             ...(canActAsHostPerson
               ? [
                   {
@@ -3157,6 +3158,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
           testID="mobile-thread-connection-status"
           {...(savedWhen === undefined ? {} : { detailTestID: "mobile-thread-saved-page" })}
         />
+      )}
+      {moveAndShare.notice === undefined ? null : (
+        <ResumeBar {...moveAndShare.notice} testID="mobile-thread-move" />
       )}
     </View>
   );
@@ -4231,6 +4235,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             watchingOnly={watchingOnly}
           />
         ) : null}
+        {moveAndShare.sheets}
         {followOpen && canActAsHostPerson && transport ? (
           <TaskFollowSheet
             key={draftKey}
@@ -4628,7 +4633,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             workProjectId={routinesProjectId}
           />
         )}
-        {offlineDemo || transport === undefined ? null : (
+        {(offlineDemo && openingCanvas === undefined) || transport === undefined ? null : (
           <CanvasLibrarySheet
             actsAsHostPerson={standing.actsAsHostPerson}
             onClose={() => {

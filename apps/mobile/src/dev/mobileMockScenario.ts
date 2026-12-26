@@ -54,6 +54,8 @@ import { createMockProjects } from "./mobileMockProjects";
 import { createMockPullRequests } from "./mobileMockPullRequests";
 import { createMockMessageQueue } from "./mobileMockSteering";
 import { createMockUsageHistory } from "./mobileMockUsageHistory";
+import { createMockThreadMoves } from "./mobileMockMove";
+import { createMockThreadSharing } from "./mobileMockThreadSharing";
 import { sampleClock, type SampleClock } from "./sampleClock";
 import {
   resolveMobileMockScenario,
@@ -1517,6 +1519,21 @@ function createMockTransport(input: {
     },
     clock,
   );
+  const answerMove = createMockThreadMoves({
+    computers: [
+      { memberId: MACBOOK_HOST_ID, name: "Travel MacBook" },
+      { memberId: DEVBOX_HOST_ID, name: "Devbox" },
+    ],
+    reachable: MACBOOK_HOST_ID,
+    codeThreadIds: new Set(input.codeThreads.map((thread) => String(thread.id))),
+    workThreadIds: new Set(input.workThreads.map((thread) => String(thread.id))),
+    provider: { id: PROVIDER_ID, name: "Studio provider", model: "Balanced" },
+    project: { projectId: CODE_PROJECT_ID, bindingRevisionId: BINDING_ID },
+  });
+  const answerSharing = createMockThreadSharing({
+    clock,
+    provider: { id: PROVIDER_ID, model: MODEL_ID },
+  });
 
   let shellSettings: ShellSettingsReading = {
     settings: { ...defaultShellSettings(), ...mockReplyDetail() },
@@ -1548,6 +1565,8 @@ function createMockTransport(input: {
       // without its "?" reaches no route; the sample computer refuses it too.
       if (request.query !== undefined && request.query !== "" && !request.query.startsWith("?"))
         return new Response(null, { status: 404 });
+      const movedOrShared = answerMove(request) ?? answerSharing(request);
+      if (movedOrShared !== undefined) return mockJsonResponse(movedOrShared);
       if (request.method === "GET" && request.path === "/api/thread-next-messages") {
         const query = new URLSearchParams(request.query);
         const mode = query.get("mode");

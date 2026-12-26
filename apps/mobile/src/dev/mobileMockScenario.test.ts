@@ -4,6 +4,7 @@ import {
   decodeCodeBoardView,
   decodeCodeBootstrap,
   decodeProviderRegistrySnapshot,
+  decodeThreadExportRequest,
   decodeWorkThreadBootstrap,
   LOCAL_HOST_ID,
 } from "@octant/contracts";
@@ -15,6 +16,12 @@ import {
 import { addMobileProject } from "@octant/client-runtime/mobile-project-client";
 import { usageHistoryReadState } from "@octant/domain/usage-history-presentation";
 import {
+  decodePersonalMoveResult,
+  PERSONAL_MOVE_COMMAND_PATH,
+} from "@octant/contracts/thread-move-requests";
+import { shareMobileThreadSnapshot } from "@octant/client-runtime/thread-export-client";
+import { createMobileThreadVisitorLinksClient } from "@octant/client-runtime/thread-visitor-links-client";
+import {
   changeMobileChatProvider,
   createLocalUsageHistoryClient,
   createMobileChatWithFirstTurn,
@@ -25,8 +32,10 @@ import {
   fetchMobileCodeProjects,
   fetchMobileWorkProjects,
   listAllHostsMobileInbox,
+  listMobileCanvasPublicShares,
   listMobilePullRequests,
   listMobileWorkRequests,
+  loadMobileCanvas,
   loadMobileChatThread,
   loadMobileCodeConversation,
   mobileChatMessages,
@@ -639,5 +648,46 @@ describe("the sample workspace a store reviewer browses", () => {
     for (const word of [/mock/i, /listener/i, /host-authoritative/i, /\bhost\b/i]) {
       expect(text).not.toMatch(word);
     }
+  });
+});
+
+describe("moving and sharing in the offline demo", () => {
+  it("answers every step with what a real computer may say", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const travel = "22222222-2222-4222-8222-222222222222";
+    const threads = [
+      "40000000-0000-4000-8000-000000000001",
+      "50000000-0000-4000-8000-000000000001",
+      "60000000-0000-4000-8000-000000000001",
+    ];
+    for (const threadId of threads) {
+      const statuses: string[] = [];
+      for (const command of [
+        { kind: "inspect", threadId },
+        { kind: "preview", threadId, destination: travel },
+        { kind: "confirm", threadId, destination: travel, review: "7".repeat(64) },
+        { kind: "retry", threadId },
+      ] as const) {
+        const response = await transport.authenticatedFetch({
+          method: "POST",
+          path: PERSONAL_MOVE_COMMAND_PATH,
+          body: JSON.stringify(command),
+        });
+        statuses.push(decodePersonalMoveResult(await response.json()).status);
+      }
+      expect(statuses).toEqual(["available", "preview", "pending", "complete"]);
+    }
+    const thread = { mode: "chat", threadId: threads[0]! } as const;
+    const links = createMobileThreadVisitorLinksClient(transport);
+    const shared = await links.share({ ...thread, lifetimeMs: 3_600_000 });
+    if (typeof shared === "string" || shared.status !== "shared") throw new Error("not shared");
+    expect(await links.read(thread)).toMatchObject({ links: [{ linkId: shared.linkId }] });
+    expect(await links.stop({ ...thread, linkId: shared.linkId })).toEqual({ status: "stopped" });
+
+    const copy = await shareMobileThreadSnapshot(transport, decodeThreadExportRequest(thread));
+    if (typeof copy === "string" || copy.kind !== "accepted") throw new Error("not copied");
+    const canvasId = String(copy.card.canvasId);
+    expect(await loadMobileCanvas(transport, canvasId)).toMatchObject({ kind: "ready" });
+    expect(await listMobileCanvasPublicShares(transport, canvasId)).toMatchObject({ shares: [] });
   });
 });
