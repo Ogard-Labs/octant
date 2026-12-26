@@ -112,6 +112,14 @@ describe("saved thread pages", () => {
     expect(await kept.store.threadPage("host-1", "code", "t")).toBeUndefined();
   });
 
+  it("shares an answer that arrived while the index was still being read", async () => {
+    const kept = phone(() => ({ status: "unavailable" }));
+    const noted = kept.store.noteUntraced("host-1", { status: "read", threads: new Set() });
+    await kept.store.noteThreadPage("host-1", "code", "t", page("words"));
+    await noted;
+    expect((await kept.store.threadPage("host-1", "code", "t"))?.page).toEqual(page("words"));
+  });
+
   it("replaces secret-shaped text before a page is sealed", async () => {
     const key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH";
     const kept = phone();

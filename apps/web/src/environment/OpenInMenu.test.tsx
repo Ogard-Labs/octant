@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
@@ -90,6 +90,7 @@ describe("Open in", () => {
   });
 
   it("draws the icon the desktop app read, and Octant's glyph where it read none", async () => {
+    const user = userEvent.setup();
     const icon = "data:image/png;base64,iVBORw0KGgo=";
     render(
       <Environment
@@ -110,7 +111,9 @@ describe("Open in", () => {
     // Decoration only: the button's own name says which application it is.
     expect(finder.querySelector("img")).toHaveAttribute("src", icon);
     expect(finder.querySelector("img")).toHaveAttribute("alt", "");
-    fireEvent.click(screen.getByRole("button", { name: "Choose the application to open in" }));
+    // A pointer reaches the button a moment before it presses, by when the menu
+    // answers. A bare click in the turn that drew the button was lost.
+    await user.click(screen.getByRole("button", { name: "Choose the application to open in" }));
     const editor = await screen.findByRole("menuitem", { name: "VS Code" });
     expect(editor.querySelector("img")).toBeNull();
     expect(editor.querySelector("svg")).not.toBeNull();
