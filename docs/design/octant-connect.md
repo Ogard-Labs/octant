@@ -602,8 +602,9 @@ out.
   and Connect while they do not, and [moves between them by
   itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
   for an address that has gone silent. A refused key, or a failure after a
-  request may have left, is never retried through Connect. The window and
-  phone say **Through a relay** while it is in use.
+  request may have left, is never retried through Connect. The window says
+  **Through Octant Connect** while it is in use and draws it on its
+  [connections map](hub-and-spokes.md), and the phone says **Through a relay**.
 - **Recovery is per computer.** When a relay cannot open, the phone can
   retry the connection with the saved pairing. The relay cannot tell the
   phone whether the computer would accept it. If the computer refuses

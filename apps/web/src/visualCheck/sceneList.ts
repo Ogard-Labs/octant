@@ -217,6 +217,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "project-page-models", narrow: true },
   // What its agents remember, on the page's second tab.
   { id: "project-page-memory" },
+  // Which way each computer is reached, and then what one card opens to say.
+  { id: "settings-connections-map", narrow: true, waitFor: "path[data-line][d]" },
+  {
+    id: "settings-connections-map-details",
+    open: '[aria-label="Show details of Office Mac"]',
+    waitFor: ".connections-map__details",
+  },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",
