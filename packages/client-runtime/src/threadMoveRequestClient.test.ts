@@ -1,10 +1,17 @@
-import type { ComputerLinkRequestId } from "@octant/contracts/thread-move-requests";
+import type {
+  ComputerLinkRequestId,
+  PersonalMoveResult,
+} from "@octant/contracts/thread-move-requests";
 import { describe, expect, it, vi } from "vitest";
 import {
   createMobileThreadMoveRequestClient,
   createThreadMoveRequestClient,
+  movedFirstMessage,
+  movedMode,
   readReceivedMoves,
+  requestMobilePersonalMove,
   requestPersonalMove,
+  sendMovedMessage,
   submitMovedCodeMessage,
 } from "./threadMoveRequestClient";
 
@@ -192,3 +199,108 @@ it.each(["wrong text", "truncated", "unrelated operation", "provider refused"] a
     });
   },
 );
+
+describe("a move a paired phone asks its thread's computer for", () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const inspect = { kind: "inspect", threadId: thread.threadId } as const;
+  const confirm = {
+    kind: "confirm",
+    threadId: thread.threadId,
+    destination,
+    review: "a".repeat(64),
+  } as const;
+  const phone = (respond: (input: { readonly path: string }) => Promise<Response>) => ({
+    hostId: "host",
+    authenticatedFetch: vi.fn(respond),
+  });
+
+  it("sends the command over its own pairing and reads fields a newer computer adds", async () => {
+    const transport = phone(async () =>
+      Response.json({ status: "available", computers: [], addedLater: true }),
+    );
+    expect(await requestMobilePersonalMove(transport, inspect)).toEqual({
+      kind: "result",
+      result: { status: "available", computers: [] },
+    });
+    expect(transport.authenticatedFetch).toHaveBeenCalledWith({
+      method: "POST",
+      path: "/api/thread-move-requests/transfer",
+      body: JSON.stringify(inspect),
+      contentType: "application/json",
+    });
+  });
+
+  it.each([
+    [404, "update-host"],
+    [401, "not-allowed"],
+    [403, "not-allowed"],
+    [500, "unconfirmed"],
+  ] as const)("reads a %s as %s", async (status, kind) => {
+    const transport = phone(async () => new Response("", { status }));
+    expect(await requestMobilePersonalMove(transport, confirm)).toEqual({ kind });
+  });
+
+  it("leaves a lost confirmation open and retires a preview whose files were not checked", async () => {
+    const transport = phone(async () => {
+      throw new Error("offline");
+    });
+    expect(await requestMobilePersonalMove(transport, confirm)).toEqual({ kind: "unconfirmed" });
+    expect(
+      await requestMobilePersonalMove(transport, {
+        kind: "preview",
+        threadId: thread.threadId,
+        destination,
+        selectedUntracked: [],
+      }),
+    ).toMatchObject({ kind: "result", result: { status: "refused" } });
+  });
+
+  it("sends one Chat message only to the computer the thread moved to", async () => {
+    const preview: Extract<PersonalMoveResult, { status: "preview" }> = {
+      status: "preview",
+      review: "a".repeat(64),
+      name: "Devbox",
+      providerName: "Studio",
+      destination,
+      provider: destination,
+      model: "balanced",
+      turns: 1,
+      bytes: 10,
+    };
+    const next = { expectedVersion: 3, submissionId: "99999999-9999-4999-8999-999999999999" };
+    expect(movedMode(preview)).toBe("chat");
+    const complete = {
+      status: "complete",
+      name: "Devbox",
+      destination,
+      destinationThreadId: thread.threadId,
+      nextChat: next,
+    } as const;
+    expect(movedFirstMessage("chat", complete)).toEqual(next);
+    expect(movedFirstMessage("work", complete)).toBeUndefined();
+    const there = { hostId: destination, authenticatedFetch: vi.fn(async () => Response.json({})) };
+    const send = (hostId: string) =>
+      sendMovedMessage({
+        transport: () => ({ ...there, hostId }),
+        preview,
+        threadId: thread.threadId,
+        next,
+        instruction: "Carry on.",
+        signal: new AbortController().signal,
+      });
+    expect(await send("another")).toBe(false);
+    expect(there.authenticatedFetch).not.toHaveBeenCalled();
+    expect(await send(destination)).toBe(true);
+    expect(there.authenticatedFetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/api/chat/commands",
+        body: JSON.stringify({
+          kind: "send-chat-turn",
+          threadId: thread.threadId,
+          ...next,
+          prompt: "Carry on.",
+        }),
+      }),
+    );
+  });
+});
