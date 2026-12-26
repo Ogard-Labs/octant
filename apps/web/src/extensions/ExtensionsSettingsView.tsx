@@ -27,6 +27,7 @@ import {
   SettingsState,
 } from "../settings/primitives";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
+import { CreateSkillDialog } from "./CreateSkillDialog";
 import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
 import { LibraryView } from "./LibraryView";
 import { McpServerSignInControl } from "./McpServerSignInControl";
@@ -297,6 +298,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   const [busyPackageId, setBusyPackageId] = useState<string | undefined>();
   const [busySkillId, setBusySkillId] = useState<string | undefined>();
   const [addingServer, setAddingServer] = useState(false);
+  const [creatingSkill, setCreatingSkill] = useState(false);
   const [uninstallingPackage, setUninstallingPackage] =
     useState<ExtensionSnapshot["packages"][number]>();
   const serverName = useHostNames(
@@ -352,7 +354,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   }, [props.client, surface, connectorsView, discoveredRevision]);
 
   useEffect(() => {
-    if (surface !== "connectors" || !props.client.toolGrantsAvailable) return;
+    if ((surface !== "connectors" && surface !== "skills") || !props.client.toolGrantsAvailable) {
+      return;
+    }
     let cancelled = false;
     props.client
       .projectPins({ kind: "list" })
@@ -869,7 +873,22 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
       ) : (
         <>
           <div data-setting-id="skills-discovered">
-            <SettingsSection className="extensions-settings__section" title="Discovered skills">
+            <SettingsSection
+              actions={
+                props.client.toolGrantsAvailable && props.client.createSkill !== undefined ? (
+                  <OctantButton
+                    onClick={() => setCreatingSkill(true)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    New skill…
+                  </OctantButton>
+                ) : undefined
+              }
+              className="extensions-settings__section"
+              title="Discovered skills"
+            >
               <div className="extensions-settings__body">
                 {standaloneSkills.length === 0 ? (
                   <SettingsEmptyRow>No skills were discovered yet.</SettingsEmptyRow>
@@ -1051,6 +1070,21 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           ) : null}
 
           {props.sources}
+
+          {creatingSkill && props.client.createSkill !== undefined ? (
+            <CreateSkillDialog
+              client={props.client}
+              onClose={() => setCreatingSkill(false)}
+              onCreated={(nextSnapshot) => {
+                setCreatingSkill(false);
+                setSnapshot(nextSnapshot);
+                rootStatusCallback.current?.(nextSnapshot.skillRoots ?? []);
+                void reload();
+              }}
+              open
+              projects={projectPins?.projects ?? []}
+            />
+          ) : null}
         </>
       )}
 

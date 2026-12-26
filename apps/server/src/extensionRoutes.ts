@@ -22,6 +22,7 @@ import type {
 import {
   decodeExtensionCommand,
   decodeConnectorAccessRequest,
+  decodeCreateSkillRequest,
   decodeExtensionToolApprovalDecision,
   decodeExtensionToolGrantRequest,
   decodeDiscoveredAgentToolingRequest,
@@ -30,6 +31,8 @@ import {
   decodeMcpServerSignInRequest,
   decodeMcpServerConnectionRequest,
   decodeUserAddedMcpServerRequest,
+  type CreateSkillRequest,
+  type CreateSkillResult,
   type McpServerConnectionListing,
   type McpServerReconnectResult,
   type DiscoveredAgentToolingListing,
@@ -95,6 +98,8 @@ export function createExtensionRouteHandler(options: {
     add(request: UserAddedMcpServerRequest): Promise<{ readonly source: ExtensionSource }>;
     remove(sourceRef: string): Promise<void>;
   };
+  /** Creates a new `SKILL.md` package in `~/.agents/skills` or a bound local Project. */
+  readonly createSkill?: (request: CreateSkillRequest) => Promise<CreateSkillResult>;
   /**
    * The connectors marked to be offered in every new thread, shown to every
    * device that reads the snapshot. Only `connectorAccess` changes them.
@@ -656,6 +661,35 @@ export function createExtensionRouteHandler(options: {
           400,
           origin,
         );
+      }
+    }
+    if (url.pathname === "/api/extensions/skills/create") {
+      if (!principalActsAsHostPerson(principalContext.principal)) {
+        return response(
+          failure("unauthorized", "Creating a skill requires the Octant window on this host."),
+          401,
+          origin,
+        );
+      }
+      if (options.createSkill === undefined) {
+        return response(failure("unavailable", "Creating a skill is unavailable."), 503, origin);
+      }
+      const body = await readBody(request, maximumBodySize);
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let createRequest: CreateSkillRequest;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        createRequest = decodeCreateSkillRequest(body.value);
+      } catch {
+        return response(failure("invalid", "The skill details are invalid."), 400, origin);
+      }
+      try {
+        const created = await options.createSkill(createRequest);
+        return response(created, 200, origin);
+      } catch {
+        return response(failure("failed", "The skill could not be created."), 500, origin);
       }
     }
     if (url.pathname === "/api/extensions/user-servers") {
@@ -1294,7 +1328,8 @@ function response(
     | McpServerReconnectResult
     | ExtensionProjectPinListing
     | ConnectorAppToolCallOutcome
-    | ConnectorAppHostOutcome,
+    | ConnectorAppHostOutcome
+    | CreateSkillResult,
   status: number,
   origin: string | null,
 ) {

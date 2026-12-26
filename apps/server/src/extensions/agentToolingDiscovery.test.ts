@@ -127,12 +127,13 @@ describe("servers and plugins other agent tools know on this computer", () => {
     );
     const listing = await found.list();
     expect(listing.servers.map((server) => [server.name, server.origin, server.scope])).toEqual([
+      ["shared", "project-mcp-json", "project"],
       ["docs", "claude-code", "user"],
       ["remote", "claude-code", "user"],
       ["local", "claude-code", "project"],
-      ["shared", "claude-code", "project"],
     ]);
-    const docs = listing.servers[0];
+    expect(listing.servers[0]?.projectName).toBe("app");
+    const docs = listing.servers[1];
     expect(docs?.summary).toBe("npx -y docs-mcp");
     expect(docs?.secretNames).toEqual(["DOCS_TOKEN"]);
     expect(docs?.needsValues).toEqual([]);
@@ -782,5 +783,56 @@ describe("what the person's own runtime files say about compacting", () => {
       claude: { autoCompact: true },
       codex: {},
     });
+  });
+
+  it("discovers Project .mcp.json servers with the Project name and ignores symlink escapes", async () => {
+    const found = new AgentToolingDiscovery({
+      home: HOME,
+      projectRoots: () => ["/Users/ada/src/alpha", "/Users/ada/src/escaped"],
+      projectEntries: () => [
+        { id: "p-1", name: "Alpha Web", root: "/Users/ada/src/alpha" },
+        { id: "p-2", name: "Escaped", root: "/Users/ada/src/escaped" },
+      ],
+      env: { ALPHA_KEY: "secret-val" },
+      parseToml: (text) => Bun.TOML.parse(text),
+      fs: {
+        readFile: async (path) => {
+          if (path === "/Users/ada/src/alpha/.mcp.json") {
+            return JSON.stringify({
+              mcpServers: {
+                repoTools: {
+                  type: "stdio",
+                  command: "npx",
+                  args: ["-y", "@example/repo-mcp"],
+                  env: { ALPHA_KEY: "${ALPHA_KEY}" },
+                },
+              },
+            });
+          }
+          if (path === "/Users/ada/src/escaped/.mcp.json") {
+            return JSON.stringify({
+              mcpServers: { leak: { type: "stdio", command: "node", args: ["server.js"] } },
+            });
+          }
+          throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        },
+        realpath: async (path) => {
+          if (path === "/Users/ada/src/escaped/.mcp.json") return "/etc/secret.json";
+          return path;
+        },
+      },
+    });
+    const listing = await found.list();
+    expect(listing.servers).toHaveLength(1);
+    expect(listing.servers[0]).toMatchObject({
+      origin: "project-mcp-json",
+      scope: "project",
+      projectName: "Alpha Web",
+      name: "repoTools",
+      transport: "stdio",
+      summary: "npx -y @example/repo-mcp",
+      secretNames: ["ALPHA_KEY"],
+    });
+    expect(JSON.stringify(listing)).not.toContain("secret-val");
   });
 });

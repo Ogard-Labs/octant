@@ -146,4 +146,42 @@ describe("useCommandSkills", () => {
     rerender(<Scoped mode="chat" projectId={null} />);
     expect(screen.getByLabelText("skills")).toHaveTextContent(/^Shared notes$/);
   });
+
+  it("labels each skill by its origin so composer and palette rows identify Project, Personal, Bundled, and provider skills", async () => {
+    const snapshot = vi.fn(async () => ({
+      packages: [],
+      skills: [
+        {
+          ...skillRecord("repo-deploy", true),
+          source: { kind: "agents-skills-directory", sourceRef: "project:p1:root" },
+        },
+        {
+          ...skillRecord("my-notes", true),
+          source: { kind: "agents-skills-directory", sourceRef: "user-global" },
+        },
+        {
+          ...skillRecord("writing-workflows", true),
+          source: { kind: "bundled", sourceRef: "bundled" },
+        },
+        {
+          ...skillRecord("codex-helper", true),
+          source: { kind: "agents-skills-directory", sourceRef: "provider:codex" },
+        },
+      ],
+    }));
+    function Labels() {
+      const skills = useCommandSkills(stubClient(snapshot as never), { refreshMs: 10 });
+      return (
+        <output aria-label="labels">
+          {skills.map((skill) => `${skill.displayName}=${skill.sourceLabel ?? ""}`).join("|")}
+        </output>
+      );
+    }
+    render(<Labels />);
+    await waitFor(() =>
+      expect(screen.getByLabelText("labels")).toHaveTextContent(
+        "repo-deploy=Project skill|my-notes=Personal skill|writing-workflows=Bundled skill|codex-helper=Codex folder · Octant skill",
+      ),
+    );
+  });
 });

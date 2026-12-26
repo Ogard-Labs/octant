@@ -1,6 +1,8 @@
 import type {
   ConnectorAccessRequest,
   ConnectorAccessView,
+  CreateSkillRequest,
+  CreateSkillResult,
   DiscoveredAgentToolingListing,
   DiscoveredAgentToolingRequest,
   ExtensionCommand,
@@ -73,6 +75,8 @@ export interface ExtensionClient {
   importLocalPluginReceipt(receiptId: string): Promise<ExtensionCommandResult>;
   /** Adds an MCP server by hand; the host installs, trusts and enables its package. */
   addUserMcpServer(request: UserAddedMcpServerRequest): Promise<ExtensionCommandResult>;
+  /** Creates a new `SKILL.md` file in personal or Project skills; host person only. */
+  createSkill?(request: CreateSkillRequest): Promise<CreateSkillResult>;
   /** What other agent tools on this computer know: servers and plugins the person may add. */
   listDiscoveredTooling(): Promise<DiscoveredAgentToolingListing>;
   /** Adds a found server, or imports a found plugin for preview, by its listed id. */
@@ -144,6 +148,19 @@ export function createExtensionClient(options: ExtensionClientOptions): Extensio
                 ...(signal === undefined ? {} : { signal }),
               },
               decodeHostAnswer(ConnectorAccessView),
+            );
+          },
+          async createSkill(skill: CreateSkillRequest) {
+            const { CreateSkillResult } = await loadExtensionRpc();
+            return request(
+              fetch,
+              new URL("/api/extensions/skills/create", options.baseUrl).toString(),
+              {
+                method: "POST",
+                headers: { ...headers, "content-type": "application/json" },
+                body: JSON.stringify(skill),
+              },
+              decodeHostAnswer(CreateSkillResult),
             );
           },
         }

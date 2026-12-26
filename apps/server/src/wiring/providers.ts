@@ -276,6 +276,7 @@ import {
   type SkillDiscoveryRootProvider,
   SkillDiscoveryService,
 } from "../extensions/skillDiscoveryService";
+import { createSkillPackage, SkillCreatorError } from "../extensions/skillCreator";
 import { extraSkillRootsFromSettings } from "../extensions/skillFolderRoots";
 import { observeSkillFolderSettings } from "../extensions/skillFolderSettingsReconciliation";
 import { createThreadSkillDiscoveryRootProvider } from "../extensions/threadSkillDiscoveryRootProvider";
@@ -1258,22 +1259,26 @@ export function wireProviders(deps: ProvidersDependencies) {
             message: "Signing in needs the credential broker.",
           };
     };
-    // What Claude Code and Codex keep on this computer, read for a local
-    // window to pick from; Octant never writes to their files.
+    // What Claude Code, Codex, other tools, and local Projects' `.mcp.json`
+    // keep on this computer, read for a local window to pick from; Octant never
+    // writes to their files.
+    const activeLocalProjects = () =>
+      persistence
+        .readProjects({ lifecycle: "active" })
+        .flatMap((project) =>
+          (project.type === "work" || project.type === "code") &&
+          "binding" in project &&
+          typeof project.binding === "object" &&
+          project.binding !== null &&
+          "canonicalRoot" in project.binding &&
+          typeof project.binding.canonicalRoot === "string"
+            ? [{ id: String(project.id), name: project.name, root: project.binding.canonicalRoot }]
+            : [],
+        );
     const agentToolingDiscovery = new AgentToolingDiscovery({
       home: homedir(),
-      projectRoots: () =>
-        persistence
-          .readProjects({ lifecycle: "active" })
-          .flatMap((project) =>
-            "binding" in project &&
-            typeof project.binding === "object" &&
-            project.binding !== null &&
-            "canonicalRoot" in project.binding &&
-            typeof project.binding.canonicalRoot === "string"
-              ? [project.binding.canonicalRoot]
-              : [],
-          ),
+      projectRoots: () => activeLocalProjects().map((entry) => entry.root),
+      projectEntries: activeLocalProjects,
       env: process.env,
       parseToml: (text) => Bun.TOML.parse(text),
       claudeFolders: async () =>
@@ -1466,6 +1471,11 @@ export function wireProviders(deps: ProvidersDependencies) {
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
         isUserAddedSource: (sourceRef) => userAddedMcpServers.owns(sourceRef),
         addedByHandSource: (sourceRef) => userAddedMcpServers.addedByHand(sourceRef),
+        allowNetworkForSource: (sourceRef) => userAddedMcpServers.allowNetwork(sourceRef),
+        strictForScope: (scope) =>
+          scope.threadId === null
+            ? deps.resolveHostStrict()
+            : deps.resolveThreadStrict(String(scope.threadId)),
         egressHostsForSource: (sourceRef) => userAddedMcpServers.egressHosts(sourceRef),
         askEveryCallForSource: (sourceRef) => userAddedMcpServers.askEveryCall(sourceRef),
         exclusiveForSource: (sourceRef) => userAddedMcpServers.exclusive(sourceRef),
@@ -1577,6 +1587,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       materialLoader: createStoredExtensionMaterialLoader(extensionPackageStore, {
         mcpToolsForComponent: ({ packageId, componentId, scope }) =>
           agentPluginMcpSessionManager.toolDefinitionsFor(packageId, componentId, scope),
+        skillDirectoryContext: (skillId) => skillDiscoveryService.directoryContext(skillId),
       }),
       toolExecution:
         options.extensionToolExecution ?? agentPluginMcpSessionManager.createToolExecutionPort(),
@@ -1614,7 +1625,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           ? undefined
           : Schema.decodeUnknownSync(ExtensionProviderFamily)(instance.driverKind);
       },
-      materialLoader: createStoredExtensionMaterialLoader(extensionPackageStore),
+      materialLoader: createStoredExtensionMaterialLoader(extensionPackageStore, {
+        skillDirectoryContext: (skillId) => skillDiscoveryService.directoryContext(skillId),
+      }),
     });
     githubExtensionSnapshot.read = () => extensionApiService.snapshot();
     // One store for the host: the folder picker issues a receipt through the
@@ -1733,6 +1746,35 @@ export function wireProviders(deps: ProvidersDependencies) {
       localPluginFolderRegistry,
       localPluginImportReceipts,
       userAddedMcpServers,
+      createSkill: async (createRequest) => {
+        try {
+          const created = await createSkillPackage(createRequest, {
+            userGlobalSkillsRoot,
+            resolveProjectRoot: (projectId) =>
+              activeLocalProjects().find((entry) => entry.id === projectId)?.root,
+          });
+          await standaloneSkillService.reconcile();
+          return {
+            kind: "skill-created",
+            skillName: created.skillName,
+            snapshot: extensionApiService.snapshot(),
+          };
+        } catch (error) {
+          if (error instanceof SkillCreatorError) {
+            return {
+              kind: "extension-command-failed",
+              failure: {
+                category: error.category === "conflict" ? "invalid" : error.category,
+                message: error.message,
+              },
+            };
+          }
+          return {
+            kind: "extension-command-failed",
+            failure: { category: "failed", message: "The skill could not be created." },
+          };
+        }
+      },
       agentToolingDiscovery,
       newThreadOffers: newThreadOfferIds,
       extensionProjectPins: {

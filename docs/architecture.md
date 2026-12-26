@@ -559,14 +559,18 @@ inference and command egress.
 User extensibility in Octant centers on **Skills** (`SKILL.md` folders) and
 **MCP servers / Connectors** (plus Tier-1 providers running their own native
 plugins when _Run as itself_ is on). Trust and enablement remain separate
-permissions, and discovery never grants authority. User-added `stdio` MCP
-servers run confined under macOS Seatbelt, Linux Bubblewrap, or Windows
-AppContainer. Third-party Octant package formats (`octant-*.json`), external
-marketplaces, and the `octant plugin` CLI SDK are retired; existing SQLite
-journals decode historical records losslessly.
+permissions, and discovery never grants authority. Under **Strict**, `stdio`
+MCP servers run confined offline under macOS Seatbelt, Linux Bubblewrap, or
+Windows AppContainer (or through a catalog host allow-list proxy). Outside
+**Strict**, trusted hand-added `stdio` MCP servers may use standard local
+launchers (`npx`, `bunx`, `uvx`, `#!` scripts) and opt into outbound network
+access (marked network-capable for tainting and Shield Watcher). Third-party
+Octant package formats (`octant-*.json`), external marketplaces, and the
+`octant plugin` CLI SDK are retired; existing SQLite journals decode historical
+records losslessly.
 
 - [Extensions and skills](design/extensions.md#extensions-and-skills-1)
-- [Connectors and MCP session policy](design/connectors.md#marketplace-and-mcp-session-policy)
+- [Connectors and MCP session policy](design/connectors.md#mcp-session-policy)
 - [Cloud documents](design/connectors.md#cloud-document-access) stay with
   their provider. The host brokers direct access separately from agent
   grants. A selection in Work or Code confers no plugin authority and

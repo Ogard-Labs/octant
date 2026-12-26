@@ -171,4 +171,40 @@ describe("Found on the host's computer", () => {
       Reflect.deleteProperty(window.navigator, "platform");
     }
   });
+
+  it("labels servers found in a Project's .mcp.json with the Project's name", async () => {
+    const projectListing = {
+      servers: [
+        {
+          id: `project-${"d".repeat(32)}`,
+          origin: "project-mcp-json" as const,
+          scope: "project" as const,
+          projectName: "Octant Web",
+          alsoFound: [],
+          name: "repo-tools",
+          transport: "stdio" as const,
+          summary: "npx -y @example/repo-tools",
+          needsValues: [],
+          unsupportedPlaceholders: [],
+          secretNames: [],
+        },
+      ],
+      plugins: [],
+      notes: [],
+    };
+    render(
+      <DiscoveredToolingSection
+        client={{
+          listDiscoveredTooling: async () => projectListing,
+          applyDiscoveredTooling: vi.fn(),
+        }}
+        disabled={false}
+        onServerAdded={vi.fn()}
+        revision={0}
+      />,
+    );
+    expect(
+      await screen.findByText(/Project \.mcp\.json · Octant Web · npx -y @example\/repo-tools/),
+    ).toBeVisible();
+  });
 });

@@ -413,6 +413,7 @@ function connectorItem(entry: ConnectorCatalogEntry): LibraryItem {
 }
 
 const ORIGIN_NAME: Record<DiscoveredAgentToolingOrigin, string> = {
+  "project-mcp-json": "Project .mcp.json",
   "claude-code": "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",

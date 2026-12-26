@@ -1371,4 +1371,77 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
     expect(await readdir(fixture.leaseDirectory)).toEqual([]);
     expect(runRecovery).toHaveBeenCalledTimes(1);
   });
+
+  linuxBubblewrapOnly(
+    "runs a trusted-host-stdio shebang launcher with host PATH, stripped secrets, and optional network isolation",
+    async () => {
+      const tempDir = await mkdtemp(join(tmpdir(), "octant-trusted-stdio-"));
+      receiptDirectories.push(tempDir);
+      const binDir = join(tempDir, "bin");
+      const receiptDirectory = join(tempDir, "receipts");
+      await mkdir(binDir, { recursive: true });
+      const scriptPath = join(binDir, "fake-launcher");
+      await writeFile(
+        scriptPath,
+        [
+          "#!/bin/sh",
+          'printf "ENV_SECRET=%s DECLARED=%s\\n" "${UNRELATED_HOST_SECRET:-none}" "${DECLARED_TOKEN:-none}"',
+          'printf "OCTANT_EXTENSION_READY\\n"',
+          "sleep 30",
+        ].join("\n") + "\n",
+        { mode: 0o755 },
+      );
+
+      const port = createNodeExtensionProcessPort({
+        receiptDirectory,
+        shutdownTimeoutMs: 250,
+        environment: {
+          ...process.env,
+          UNRELATED_HOST_SECRET: "must-not-leak",
+        },
+      });
+
+      const handle = await port.start({
+        ...startInput,
+        command: scriptPath,
+        args: [],
+        cwd: tempDir,
+        env: { DECLARED_TOKEN: "expected-token" },
+        readiness: "spawn",
+        sandbox: {
+          kind: "trusted-host-stdio",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: null,
+            providerFamily: "codex",
+          },
+          allowNetwork: false,
+          hostPath: `${binDir}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+        },
+      });
+      try {
+        const line = await new Promise<string>((resolveLine, rejectLine) => {
+          let buf = "";
+          const timer = setTimeout(
+            () => rejectLine(new Error("timed out waiting for output")),
+            5_000,
+          );
+          handle.stdout?.on("data", (chunk: Buffer) => {
+            buf += chunk.toString("utf8");
+            if (buf.includes("OCTANT_EXTENSION_READY")) {
+              clearTimeout(timer);
+              resolveLine(buf);
+            }
+          });
+        });
+        expect(line).toContain("ENV_SECRET=none DECLARED=expected-token");
+        expect(await readdir(receiptDirectory)).toHaveLength(1);
+      } finally {
+        await handle.stop();
+      }
+      expect(await readdir(receiptDirectory)).toEqual([]);
+    },
+  );
 });

@@ -318,4 +318,50 @@ describe("Add MCP server", () => {
     );
     expect(narrow).toMatch(/\.mcp-server-values__row > input \{ min-width: 0; \}/);
   });
+
+  it("keeps outbound network access unchecked by default and sends allowNetwork when opted in", async () => {
+    const user = userEvent.setup();
+    const addUserMcpServer = vi.fn(async () => ({
+      kind: "extension-state-updated" as const,
+      snapshot: {
+        sequence: 1 as never,
+        snapshotAt: "2026-07-28T12:00:00.000Z" as never,
+        packages: [],
+        collisions: [],
+      },
+    }));
+
+    render(
+      <AddMcpServerDialog
+        client={{ addUserMcpServer }}
+        onAdded={vi.fn()}
+        onClose={vi.fn()}
+        open
+        secretsAvailable
+      />,
+    );
+
+    const form = screen.getByRole("form", { name: "Add an MCP server" });
+    const allowNet = within(form).getByRole("checkbox", {
+      name: /Allow outbound network access outside Strict/,
+    });
+    expect(allowNet).not.toBeChecked();
+
+    await user.type(within(form).getByLabelText("Name"), "Docs MCP");
+    await user.type(within(form).getByLabelText("Command"), "npx");
+    await user.type(within(form).getByLabelText("Arguments"), "-y\n@example/docs-mcp");
+    await user.click(allowNet);
+    await user.click(within(form).getByRole("button", { name: "Add server" }));
+
+    expect(addUserMcpServer).toHaveBeenCalledWith({
+      name: "Docs MCP",
+      server: {
+        type: "stdio",
+        command: "npx",
+        args: ["-y", "@example/docs-mcp"],
+        env: [],
+        allowNetwork: true,
+      },
+    });
+  });
 });

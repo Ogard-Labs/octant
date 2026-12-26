@@ -22,6 +22,7 @@ export interface DiscoveredToolingSectionProps {
 }
 
 const ORIGIN_LABEL: Record<DiscoveredAgentToolingOrigin, string> = {
+  "project-mcp-json": "Project .mcp.json",
   "claude-code": "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",
@@ -51,8 +52,14 @@ function blockedReason(server: DiscoveredMcpServer): string | undefined {
 }
 
 function sourceLabel(server: DiscoveredMcpServer): string {
+  const first =
+    server.origin === "project-mcp-json"
+      ? server.projectName !== undefined && server.projectName.length > 0
+        ? `Project .mcp.json · ${server.projectName}`
+        : "Project .mcp.json"
+      : originDetail(server.origin, server.scope);
   const parts = [
-    originDetail(server.origin, server.scope),
+    first,
     ...server.alsoFound.map((source) => originDetail(source.origin, source.scope)),
   ];
   return parts.join(", ");
@@ -62,6 +69,7 @@ function originDetail(
   origin: DiscoveredMcpServer["origin"],
   scope: DiscoveredMcpServer["scope"],
 ): string {
+  if (origin === "project-mcp-json") return ORIGIN_LABEL[origin];
   return `${ORIGIN_LABEL[origin]}${scope === "project" ? " · in a Project" : ""}`;
 }
 

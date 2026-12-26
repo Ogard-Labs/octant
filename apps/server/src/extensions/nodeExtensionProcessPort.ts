@@ -15,8 +15,8 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, win32 } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, delimiter, dirname, isAbsolute, join, relative, win32 } from "node:path";
 import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import { DEFAULT_BWRAP_PATH } from "../process/linuxConfinement";
 import { prepareLinuxExecOnlyHelper } from "../process/linuxPinnedLaunch";
@@ -49,6 +49,7 @@ import type {
   ExtensionProcessPort,
   ExtensionProcessReceipt,
   ExtensionProcessStartInput,
+  ExtensionTrustedHostStdioSandbox,
   ExtensionWindowsAppContainerSandbox,
   ScriptedWorkflowWorkerProcessSandbox,
 } from "./extensionSupervisor";
@@ -411,6 +412,16 @@ async function prepareProcessLaunch(
         hostEnvironment,
       );
     }
+    if (input.sandbox.kind === "trusted-host-stdio") {
+      return await prepareTrustedHostStdioLaunch(
+        input,
+        input.sandbox,
+        platform,
+        sandboxPath,
+        homeDirectory,
+        hostEnvironment,
+      );
+    }
     throw new Error("Extension process sandbox is unavailable on this host.");
   }
   if (input.sandbox === undefined) {
@@ -419,6 +430,16 @@ async function prepareProcessLaunch(
       args: [...input.args],
       env: { PATH: SAFE_PATH, ...input.env },
     };
+  }
+  if (input.sandbox.kind === "trusted-host-stdio") {
+    return await prepareTrustedHostStdioLaunch(
+      input,
+      input.sandbox,
+      platform,
+      sandboxPath,
+      homeDirectory,
+      hostEnvironment,
+    );
   }
   if (input.sandbox.kind === "scripted-workflow-worker") {
     const launch = await prepareScriptedWorkflowWorkerLaunch(
@@ -510,6 +531,164 @@ async function prepareProcessLaunch(
     args: ["-p", `${profile}\n`, "--", input.command, ...input.args],
     env: { PATH: SAFE_PATH, ...input.env },
   };
+}
+
+/**
+ * Runs a hand-added stdio MCP server outside Strict so standard user-installed
+ * launchers (`npx`, `bunx`, `uvx`, `#!` scripts, version-managed runtimes) work
+ * reliably while keeping supervisor lifecycle, receipts, process-group reaping,
+ * and a minimal host-toolchain environment (never inheriting unrelated secrets).
+ * Unless the person explicitly opted into outbound network access, network
+ * egress stays blocked on macOS (Seatbelt) and Linux (Bubblewrap `--unshare-net`).
+ */
+async function prepareTrustedHostStdioLaunch(
+  input: ExtensionProcessStartInput,
+  sandbox: ExtensionTrustedHostStdioSandbox,
+  platform: NodeJS.Platform,
+  sandboxPath: string,
+  homeDirectory: string | undefined,
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
+): Promise<PreparedExtensionLaunch> {
+  const env = trustedHostStdioEnvironment(
+    input.env,
+    sandbox.hostPath,
+    platform,
+    homeDirectory,
+    hostEnvironment,
+  );
+  if (platform === "win32") {
+    return {
+      command: input.command,
+      args: [...input.args],
+      env,
+    };
+  }
+  if (platform === "linux") {
+    if (sandbox.allowNetwork) {
+      return {
+        command: input.command,
+        args: [...input.args],
+        env,
+      };
+    }
+    if (!isAbsolute(sandboxPath)) {
+      throw new Error("Extension process sandbox path must be absolute.");
+    }
+    try {
+      await access(sandboxPath, constants.X_OK);
+    } catch {
+      throw new Error("Extension process network isolation is unavailable on this host.");
+    }
+    return {
+      command: sandboxPath,
+      args: [
+        "--unshare-user",
+        "--unshare-net",
+        "--dev-bind",
+        "/",
+        "/",
+        "--proc",
+        "/proc",
+        "--chdir",
+        input.cwd,
+        "--die-with-parent",
+        "--",
+        input.command,
+        ...input.args,
+      ],
+      env,
+    };
+  }
+  if (platform === "darwin") {
+    let canRunSandbox = isAbsolute(sandboxPath);
+    if (canRunSandbox) {
+      try {
+        await access(sandboxPath, constants.X_OK);
+      } catch {
+        canRunSandbox = false;
+      }
+    }
+    if (!sandbox.allowNetwork && !canRunSandbox) {
+      throw new Error("Extension process network isolation is unavailable on this host.");
+    }
+    if (canRunSandbox) {
+      const profile = [
+        "(version 1)",
+        "(allow default)",
+        ...(sandbox.allowNetwork ? [] : ["(deny network*)"]),
+        ...SEATBELT_DENY_SERVER_CONTROL_SOCKETS,
+      ].join("\n");
+      return {
+        command: sandboxPath,
+        args: ["-p", `${profile}\n`, "--", input.command, ...input.args],
+        env,
+      };
+    }
+  }
+  return {
+    command: input.command,
+    args: [...input.args],
+    env,
+  };
+}
+
+function trustedHostStdioEnvironment(
+  declaredEnv: Readonly<Record<string, string>>,
+  hostPath: string,
+  platform: NodeJS.Platform,
+  homeDirectory: string | undefined,
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
+): Readonly<Record<string, string>> {
+  const effectiveHome = homeDirectory ?? homedir();
+  const base: Record<string, string> = {};
+  if (platform === "win32") {
+    for (const key of [
+      "SystemRoot",
+      "ComSpec",
+      "PATHEXT",
+      "APPDATA",
+      "LOCALAPPDATA",
+      "USERPROFILE",
+      "TEMP",
+      "TMP",
+      "ProgramFiles",
+      "ProgramFiles(x86)",
+    ] as const) {
+      const match = Object.entries(hostEnvironment).find(
+        ([name, value]) =>
+          name.toUpperCase() === key.toUpperCase() && value !== undefined && value !== "",
+      );
+      if (match?.[1] !== undefined) base[key] = match[1];
+    }
+    if (hostPath.length > 0) base.PATH = hostPath;
+    if (base.USERPROFILE === undefined) base.USERPROFILE = effectiveHome;
+    return { ...base, ...declaredEnv };
+  }
+  base.HOME = effectiveHome;
+  base.TMPDIR = hostEnvironment.TMPDIR || tmpdir();
+  base.PATH = mergeSearchPath(hostPath, SAFE_PATH);
+  for (const key of [
+    "LANG",
+    "LC_ALL",
+    "USER",
+    "LOGNAME",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+  ] as const) {
+    const value = hostEnvironment[key];
+    if (value !== undefined && value !== "") base[key] = value;
+  }
+  return { ...base, ...declaredEnv };
+}
+
+function mergeSearchPath(primary: string, fallback: string): string {
+  const entries: string[] = [];
+  for (const part of `${primary}${delimiter}${fallback}`.split(delimiter)) {
+    const trimmed = part.trim();
+    if (trimmed.length > 0 && !entries.includes(trimmed)) entries.push(trimmed);
+  }
+  return entries.join(delimiter);
 }
 
 function resolveWindowsNativePath(path: string): string {

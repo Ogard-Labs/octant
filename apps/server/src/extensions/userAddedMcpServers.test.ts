@@ -751,4 +751,35 @@ describe("MCP servers added by hand", () => {
     expect(packageSlug("  Docs Search (v2) ")).toBe("docs-search-v2");
     expect(() => packageSlug("___")).toThrow(/at least one letter or digit/);
   });
+
+  it("persists opt-in allowNetwork beside hand-added stdio servers and removes it on uninstall", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-user-mcp-net-"));
+    directories.push(dir);
+    const registry = new LocalPluginFolderRegistry({
+      statePath: join(dir, "registry.json"),
+      sourceKind: "user-added",
+    });
+    const store = new UserAddedMcpServerStore({ directory: join(dir, "packages"), registry });
+
+    const offline = await store.add({
+      name: "Offline Tool",
+      server: { type: "stdio", command: "npx", args: ["-y", "local-mcp"], env: [] },
+    });
+    const online = await store.add({
+      name: "Online Tool",
+      server: {
+        type: "stdio",
+        command: "npx",
+        args: ["-y", "remote-mcp"],
+        env: [],
+        allowNetwork: true,
+      },
+    });
+
+    expect(store.allowNetwork(offline.source.sourceRef)).toBe(false);
+    expect(store.allowNetwork(online.source.sourceRef)).toBe(true);
+
+    await store.remove(online.source.sourceRef);
+    expect(store.allowNetwork(online.source.sourceRef)).toBe(false);
+  });
 });

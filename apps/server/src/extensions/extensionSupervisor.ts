@@ -58,7 +58,27 @@ export type ExtensionProcessSandbox =
   | ExtensionSeatbeltSandbox
   | ExtensionWindowsAppContainerSandbox
   | ExtensionBubblewrapSandbox
+  | ExtensionTrustedHostStdioSandbox
   | ScriptedWorkflowWorkerProcessSandbox;
+
+/**
+ * A hand-added stdio MCP server running outside Strict. Preserves supervisor
+ * lifecycle, receipts, process-group reaping, and a clean toolchain
+ * environment while allowing local launchers (`npx`, `bunx`, `uvx`, `#!` scripts)
+ * and optional explicit outbound network access. Never used under Strict.
+ */
+export interface ExtensionTrustedHostStdioSandbox {
+  readonly kind: "trusted-host-stdio";
+  readonly scope: {
+    readonly hostId: string;
+    readonly mode: "chat" | "work" | "code";
+    readonly projectId: string | null;
+    readonly threadId: string | null;
+    readonly providerFamily: string;
+  };
+  readonly allowNetwork: boolean;
+  readonly hostPath: string;
+}
 
 export interface ExtensionWindowsAppContainerSandbox {
   readonly kind: "windows-appcontainer";
