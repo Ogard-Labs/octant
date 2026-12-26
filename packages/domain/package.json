@@ -53,6 +53,7 @@
     "./pull-request-stack-policy": "./src/pullRequestStackPolicy.ts",
     "./thread-board-pull-request-policy": "./src/threadBoardPullRequestPolicy.ts",
     "./code-follow-up-policy": "./src/codeFollowUpPolicy.ts",
+    "./code-operation-end-policy": "./src/codeOperationEndPolicy.ts",
     "./code-planner-policy": "./src/codePlannerPolicy.ts",
     "./code-thread-activity-policy": "./src/codeThreadActivityPolicy.ts",
     "./code-worktree-cleanup-policy": "./src/codeWorktreeCleanupPolicy.ts",

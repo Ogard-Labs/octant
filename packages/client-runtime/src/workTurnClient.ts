@@ -25,13 +25,12 @@ import {
   WorkTurnCancelResult,
   WorkTurnLookupResult,
   type WorkTurnRequestId,
-  MAX_WORK_TURN_STREAM_FRAME_BYTES,
-  WorkTurnStreamFrame,
+  type WorkTurnStreamFrame,
   type StartWorkThreadTurnCommand,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
-import { iterateNdjsonLines } from "./ndjsonStream";
+import { iterateWorkTurnNdjson } from "./workTurnNdjsonStream";
 
 export interface WorkTurnClientOptions {
   readonly baseUrl: string;
@@ -362,31 +361,13 @@ async function* parseWorkTurnStream(
   }
   if (!response.ok)
     throw new WorkTurnClientFailure("Work turn stream is unavailable.", response.status);
-  if (response.headers.get("content-type")?.split(";", 1)[0] !== "application/x-ndjson") {
-    throw new WorkTurnClientFailure("Work turn stream response is invalid.", 0);
-  }
-  if (response.body === null) return;
-  let lastSequence = afterSequence;
-  const decodeFrame = decodeHostAnswer(WorkTurnStreamFrame);
-  for await (const line of iterateNdjsonLines(response.body, {
+  for await (const frames of iterateWorkTurnNdjson(response, {
+    threadId: String(threadId),
+    afterSequence,
     signal,
-    maxLineBytes: MAX_WORK_TURN_STREAM_FRAME_BYTES,
-    onLineTooLarge: () => new WorkTurnClientFailure("Work turn stream frame is too large.", 0),
+    invalid: (message) => new WorkTurnClientFailure(message, 0),
   })) {
-    if (line.trim() === "") continue;
-    let frame: WorkTurnStreamFrame;
-    try {
-      frame = decodeFrame(JSON.parse(line));
-    } catch {
-      throw new WorkTurnClientFailure("Work turn stream frame is invalid.", 0);
-    }
-    const cursorRegressed =
-      frame.kind === "snapshot-required" ? false : frame.sequence <= lastSequence;
-    if (String(frame.threadId) !== String(threadId) || cursorRegressed) {
-      throw new WorkTurnClientFailure("Work turn stream cursor is invalid.", 0);
-    }
-    lastSequence = frame.sequence;
-    yield frame;
+    for (const frame of frames) yield frame;
   }
 }
 

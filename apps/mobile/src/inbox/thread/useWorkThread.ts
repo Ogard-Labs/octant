@@ -1,26 +1,57 @@
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import {
   loadMobileWorkThread,
   loadMobileWorkTurns,
   MobileInboxFailure,
   sendMobileWorkTurn,
 } from "@octant/client-runtime";
-import type { ComputerUseDestinationSelection, WorkThread, WorkTurnState } from "@octant/contracts";
+import type {
+  ComputerUseDestinationSelection,
+  WorkThread,
+  WorkTurnState,
+  WorkTurnStreamFrame,
+} from "@octant/contracts";
 import { parkedStopReleased } from "@octant/domain";
 import type { LoadEarlierState } from "./LoadEarlier";
 import { runLoad, runMutation } from "./runMutation";
+import { SILENT_THREAD_READ_MS } from "./silence";
 import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useRecentThread } from "./useRecentThread";
 import { useThreadAttachments } from "./useThreadAttachments";
 import { workFollowUpTarget } from "./workFollowUpTarget";
-import { joinNewestWorkTurns, prependWorkTurns, type WorkTurnRun } from "./workTurnRun";
+import { runWorkTurnFollow } from "./workTurnFollow";
+import {
+  adoptsWorkRead,
+  appendSentWorkTurn,
+  endedWorkTurn,
+  growWorkTurnRun,
+  joinNewestWorkTurns,
+  prependWorkTurns,
+  reachesHeldTurns,
+  takeUnstreamed,
+  workTurnUnderWay,
+  type WorkFeedPlace,
+  type WorkTurnRun,
+} from "./workTurnRun";
 
-/** Maximum interval between Work thread metadata refreshes during live-turn polling. */
+/** Maximum interval between Work thread metadata refreshes while a turn is live. */
 export const WORK_METADATA_REFRESH_INTERVAL_MS = 6_000;
+/** How many turns are read again for what may have changed at the thread's end. */
+const NEWEST_WORK_TURNS = 3;
+/**
+ * How long after a turn settles its thread is read once more. The computer
+ * starts a queued message about a second after the turn before it ended, and
+ * no frame says so until the new turn has something to show.
+ */
+export const QUEUED_WORK_TURN_READ_MS = 2_000;
 
+// Both signatures are of the newest turns alone, so a read of those compares
+// with one of the whole window.
 function workTurnsStateSignature(turns: ReadonlyArray<WorkTurnState>): string {
   return turns
+    .slice(-NEWEST_WORK_TURNS)
     .map(
       (turn) =>
         `${String(turn.turnId)}:${turn.status}:${turn.failure?.usageLimit === undefined ? "" : "usage-limit"}`,
@@ -31,6 +62,7 @@ function workTurnsStateSignature(turns: ReadonlyArray<WorkTurnState>): string {
 /** Anything a person would see move in the turns, for the live loop's pace. */
 function workTurnsActivitySignature(turns: ReadonlyArray<WorkTurnState>): string {
   return turns
+    .slice(-NEWEST_WORK_TURNS)
     .map(
       (turn) =>
         `${String(turn.turnId)}:${turn.status}:${turn.updatedAt}:${turn.response?.length ?? 0}:${turn.toolSteps?.length ?? 0}`,
@@ -67,11 +99,32 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
   const lastMetadataReadAtRef = useRef(0);
   const lastTurnsSignatureRef = useRef<string | undefined>(undefined);
   const lastActivitySignatureRef = useRef<string | undefined>(undefined);
+  // The turns held now, ahead of the render, for the reads and frames that
+  // join onto them. A live run is set only where it changes: a render may still
+  // hold the turns from before the newest frame.
   const runRef = useRef(run);
-  runRef.current = run;
-  // A read that went silent may land after a newer one was shown.
+  if (liveRun === undefined) runRef.current = run;
+  // Each read is numbered as it starts. One that went silent may land after a
+  // newer one was shown.
   const readsStarted = useRef(0);
   const readShown = useRef(0);
+  const recordShown = useRef(0);
+  const reading = useRef<{
+    readonly read: number;
+    readonly startedAt: number;
+    readonly ended: Promise<unknown>;
+  }>(undefined);
+  // Where the held turns stand in the computer's live feed, and the last read
+  // that had started when frames last grew them or the feed was lost.
+  const feedPlace = useRef<WorkFeedPlace>("unknown");
+  const readsBeforeFrames = useRef(0);
+  // Whether the live frames are arriving, which stands in for the window reads
+  // that otherwise follow a running turn.
+  const [following, setFollowing] = useState(false);
+  // The computer went silent under the frames, until a read lands.
+  const [outOfReach, setOutOfReach] = useState(false);
+  // Wakes the follow loop while it waits on an idle thread.
+  const endRest = useRef<() => void>(undefined);
   const turns = run?.turns;
   const [earlier, setEarlier] = useState<LoadEarlierState>("idle");
   const [toolsChanged, setToolsChanged] = useState(false);
@@ -82,15 +135,48 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
     lastMetadataReadAtRef.current = 0;
     lastTurnsSignatureRef.current = undefined;
     lastActivitySignatureRef.current = undefined;
+    feedPlace.current = "unknown";
     runRef.current = held?.run;
     setRecord(undefined);
     setRun(undefined);
     setEarlier("idle");
     setToolsChanged(false);
+    setOutOfReach(false);
   }, [identity]);
 
-  const refresh = useCallback(
-    async (options?: RefreshOptions): Promise<LiveRefreshOutcome | undefined> => {
+  /** What the held turns are current to is no longer known; the next read says. */
+  const loseFeedPlace = useCallback(() => {
+    feedPlace.current = "unknown";
+    readsBeforeFrames.current = readsStarted.current;
+  }, []);
+  // A new connection may reach a computer that started again and counts anew.
+  useEffect(loseFeedPlace, [loseFeedPlace, transport]);
+
+  const showRecord = useCallback((read: number, of: string, loaded: WorkThread) => {
+    if (read < recordShown.current) return;
+    recordShown.current = read;
+    lastMetadataReadAtRef.current = Date.now();
+    setRecord({ identity: of, thread: loaded });
+  }, []);
+
+  // A queued message starts about a second after the turn before it ended,
+  // however the phone learnt that it did.
+  const queuedTurnRead = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const followWith = useRef<{
+    readonly growRun: (frames: ReadonlyArray<WorkTurnStreamFrame>) => boolean;
+    readonly refresh: (options?: RefreshOptions) => Promise<LiveRefreshOutcome | undefined>;
+  }>(undefined);
+  const readQueuedTurnSoon = useCallback(() => {
+    clearTimeout(queuedTurnRead.current);
+    queuedTurnRead.current = setTimeout(() => {
+      if (AppState.currentState !== "active") return;
+      void followWith.current?.refresh({ quiet: true, transcriptOnly: true, newestOnly: true });
+    }, QUEUED_WORK_TURN_READ_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(queuedTurnRead.current), [identity, transport]);
+
+  const read = useCallback(
+    async (number: number, options?: RefreshOptions): Promise<LiveRefreshOutcome | undefined> => {
       if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
         return undefined;
       }
@@ -104,8 +190,19 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
       const metadataDue =
         !reuseLoadedThread ||
         Date.now() - lastMetadataReadAtRef.current >= WORK_METADATA_REFRESH_INTERVAL_MS;
+      const loadTurns = async () => {
+        if (options?.newestOnly !== true || runRef.current === undefined) {
+          return loadMobileWorkTurns(transport, threadId);
+        }
+        const newest = await loadMobileWorkTurns(transport, threadId, {
+          limit: NEWEST_WORK_TURNS,
+        });
+        // So many turns came meanwhile that the few no longer touch the ones held.
+        return runRef.current === undefined || reachesHeldTurns(runRef.current, newest)
+          ? newest
+          : loadMobileWorkTurns(transport, threadId);
+      };
       let outcome: LiveRefreshOutcome = "unchanged";
-      const read = (readsStarted.current += 1);
       const result = await runLoad({
         guard,
         identity,
@@ -114,7 +211,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
         failure: "Could not load the Work thread.",
         load: async () => {
           if (!metadataDue) {
-            const transcript = await loadMobileWorkTurns(transport, threadId);
+            const transcript = await loadTurns();
             const signature = workTurnsStateSignature(transcript.turns);
             if (lastTurnsSignatureRef.current === signature) {
               return [undefined as WorkThread | undefined, transcript, signature] as const;
@@ -124,7 +221,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
           }
           const [loaded, transcript] = await Promise.all([
             loadMobileWorkThread(transport, threadId),
-            loadMobileWorkTurns(transport, threadId),
+            loadTurns(),
           ]);
           return [
             loaded as WorkThread | undefined,
@@ -133,22 +230,36 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
           ] as const;
         },
         onLoaded: ([loaded, transcript, signature]) => {
-          if (read < readShown.current) return "dropped";
-          readShown.current = read;
-          lastTurnsSignatureRef.current = signature;
-          if (loaded !== undefined) {
-            lastMetadataReadAtRef.current = Date.now();
-            setRecord({ identity, thread: loaded });
+          setOutOfReach(false);
+          if (number < readShown.current) return "dropped";
+          if (loaded !== undefined) showRecord(number, identity, loaded);
+          // Frames may have grown the turns while this was on its way.
+          const adopted = adoptsWorkRead({
+            startedAfterFrames: number > readsBeforeFrames.current,
+            held: feedPlace.current,
+            read: transcript.liveCursor,
+          });
+          if (runRef.current !== undefined && !adopted) {
+            const joined = takeUnstreamed(runRef.current, transcript);
+            runRef.current = joined;
+            setRun(joined);
+            return undefined;
           }
+          readShown.current = number;
+          feedPlace.current = transcript.liveCursor ?? "none";
+          lastTurnsSignatureRef.current = signature;
           const joined = joinNewestWorkTurns(runRef.current, transcript);
+          if (endedWorkTurn(runRef.current, joined)) readQueuedTurnSoon();
           runRef.current = joined;
           setRun(joined);
           const activity = workTurnsActivitySignature(transcript.turns);
           outcome = activity === lastActivitySignatureRef.current ? "unchanged" : "changed";
           lastActivitySignatureRef.current = activity;
+          return undefined;
         },
         onFailed: () => {
           threadRef.current = undefined;
+          feedPlace.current = "unknown";
           lastMetadataReadAtRef.current = 0;
           lastTurnsSignatureRef.current = undefined;
           lastActivitySignatureRef.current = undefined;
@@ -160,8 +271,143 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
       if (result === "failed") return "failed";
       return result === "stale" ? undefined : outcome;
     },
-    [enabled, guard, identity, threadId, transport, ui],
+    [enabled, guard, identity, readQueuedTurnSoon, showRecord, threadId, transport, ui],
   );
+  const refresh = useCallback(
+    (options?: RefreshOptions): Promise<LiveRefreshOutcome | undefined> => {
+      const number = (readsStarted.current += 1);
+      const ended = read(number, options);
+      reading.current = { read: number, startedAt: Date.now(), ended };
+      const done = () => {
+        if (reading.current?.read === number) reading.current = undefined;
+      };
+      void ended.then(done, done);
+      return ended;
+    },
+    [read],
+  );
+
+  /** Read the thread's record alone; the frames bring the turns meanwhile. */
+  const refreshRecord = useCallback(async () => {
+    if (transport === undefined || identity === undefined || threadId === undefined) return;
+    const number = (readsStarted.current += 1);
+    await runLoad({
+      guard,
+      identity,
+      quiet: true,
+      ui,
+      failure: "Could not load the Work thread.",
+      load: () => loadMobileWorkThread(transport, threadId),
+      onLoaded: (loaded) => showRecord(number, identity, loaded),
+      onFailed: () => undefined,
+    });
+  }, [guard, identity, showRecord, threadId, transport, ui]);
+
+  /** Put live frames on the held turns; false when the turns must be read again instead. */
+  const growRun = useCallback(
+    (frames: ReadonlyArray<WorkTurnStreamFrame>): boolean => {
+      const before = runRef.current;
+      const place = feedPlace.current;
+      if (before === undefined || typeof place !== "number") return false;
+      const grown = growWorkTurnRun(before, place, frames);
+      if (grown.place !== place) {
+        feedPlace.current = grown.place;
+        readsBeforeFrames.current = readsStarted.current;
+      }
+      if (grown.run !== before) {
+        runRef.current = grown.run;
+        setRun(grown.run);
+      }
+      // The frame brought the whole turn; the record says what it left behind.
+      if (grown.settled) {
+        void refresh({ quiet: true });
+        readQueuedTurnSoon();
+      } else if (
+        workTurnsStateSignature(grown.run.turns) !== workTurnsStateSignature(before.turns)
+      ) {
+        void refreshRecord();
+      }
+      return !grown.lost;
+    },
+    [readQueuedTurnSoon, refresh, refreshRecord],
+  );
+  followWith.current = { growRun, refresh };
+
+  // A running turn grows from the computer's live frames, over one stream it
+  // keeps open, instead of the window re-read every few hundred milliseconds.
+  // The reads take over on a computer without the feed and while it is out of
+  // reach (ThreadScreen, by `rereads`). The stream stays open between turns
+  // too, as a window's does: a turn can start from the queue or from another
+  // device, and only its first frame says so. A covered screen has none.
+  const streamed = enabled && input.shown !== false && liveRun !== undefined;
+  const underWay = streamed && liveRun.turns.some(workTurnUnderWay);
+  useEffect(() => {
+    if (!streamed || transport === undefined || identity === undefined || threadId === undefined) {
+      return;
+    }
+    const controller = new AbortController();
+    void runWorkTurnFollow({
+      transport,
+      threadId,
+      signal: controller.signal,
+      place: () => feedPlace.current,
+      grow: (frames) => followWith.current?.growRun(frames) ?? false,
+      underWay: () => runRef.current?.turns.some(workTurnUnderWay) === true,
+      onRest: (wake) => {
+        endRest.current = wake;
+        return () => {
+          endRest.current = undefined;
+        };
+      },
+      onLost: loseFeedPlace,
+      reread: async () => {
+        // The screen reads again on its own when the app returns to the front.
+        // One that took too long may never answer, and is not waited for again.
+        const other = reading.current;
+        const outcome =
+          other !== undefined &&
+          other.read > readsBeforeFrames.current &&
+          other.read > readShown.current &&
+          Date.now() - other.startedAt < SILENT_THREAD_READ_MS
+            ? await other.ended
+            : await followWith.current?.refresh({
+                quiet: true,
+                transcriptOnly: true,
+                newestOnly: true,
+              });
+        return outcome !== "failed";
+      },
+      onFollowing: (value, silent) => {
+        if (!guard.isSelected(identity)) return;
+        setFollowing(value);
+        setOutOfReach(silent);
+      },
+    });
+    return () => {
+      controller.abort();
+      loseFeedPlace();
+      setFollowing(false);
+    };
+  }, [guard, identity, loseFeedPlace, streamed, threadId, transport]);
+  useEffect(() => {
+    if (underWay) endRest.current?.();
+  }, [underWay]);
+  // No frame carries a running turn's subagents or what Strict kept from it.
+  const readsUnstreamed = following && underWay;
+  useEffect(() => {
+    if (!readsUnstreamed) return;
+    const timer = setInterval(() => {
+      const other = reading.current;
+      if (
+        AppState.currentState !== "active" ||
+        (other !== undefined && Date.now() - other.startedAt < SILENT_THREAD_READ_MS)
+      ) {
+        return;
+      }
+      void followWith.current?.refresh({ quiet: true, newestOnly: true });
+    }, WORK_METADATA_REFRESH_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [readsUnstreamed]);
 
   const sendFollowUp = async (options?: {
     readonly toolCatalogHandoff?: boolean;
@@ -210,10 +456,12 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
       },
       onDone: (turn) => {
         if (turn === undefined) return;
-        setRun((current) => ({
-          turns: [...(current?.turns ?? []), turn],
-          hasEarlier: current?.hasEarlier ?? false,
-        }));
+        const sent = appendSentWorkTurn(runRef.current, turn);
+        // A read that started before the send lacks the turn.
+        readShown.current = readsStarted.current += 1;
+        runRef.current = sent;
+        setRun(sent);
+        setOutOfReach(false);
         setPrompt("");
         setToolsChanged(false);
         attachments.sent();
@@ -278,6 +526,14 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
     void loadEarlierRef.current();
   }, [earlier, focusTurnId, held, run, threadId]);
 
+  const waits = (turns ?? []).some(
+    (turn) =>
+      turn.status === "waiting" &&
+      !(
+        turn.failure?.usageLimit !== undefined &&
+        parkedStopReleased(thread ?? {}, String(turn.turnId))
+      ),
+  );
   return {
     thread,
     fromMemory: held !== undefined,
@@ -286,18 +542,11 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
     earlier,
     loadEarlier,
     toolsChanged,
-    live:
-      !held &&
-      (turns ?? []).some(
-        (turn) =>
-          turn.status === "accepted" ||
-          turn.status === "running" ||
-          (turn.status === "waiting" &&
-            !(
-              turn.failure?.usageLimit !== undefined &&
-              parkedStopReleased(thread ?? {}, String(turn.turnId))
-            )),
-      ),
+    live: !held && ((turns ?? []).some(workTurnUnderWay) || waits),
+    // While the frames arrive, a running turn needs no window reads; a turn
+    // waiting for the person still does.
+    rereads: !held && (waits || (!following && (turns ?? []).some(workTurnUnderWay))),
+    outOfReach,
     refresh,
     sendFollowUp,
     pendingAttachments: attachments.pending,

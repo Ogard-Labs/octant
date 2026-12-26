@@ -24,7 +24,10 @@ import {
   testOnlyListenerTls,
 } from "@octant/client-runtime/remote-listener-tls-node";
 import {
+  KeptListenerConnections,
+  type ListenerConnection,
   ListenerTrustRefused,
+  ListenerUnreachable,
   createExchangeListenerFetch,
   createRelayFallbackFetch,
   createRelayedExchangePort,
@@ -37,7 +40,7 @@ import {
   type PairedHostEntrance,
 } from "@octant/client-runtime";
 import { decodeRelayAddress, type RelayAddress } from "@octant/contracts";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
 import { startPublicEntrance, type PublicEntrance } from "./publicEntrance";
 import { recordingFront } from "./recordingFront.test-support";
@@ -690,6 +693,8 @@ function harnessStreams(
         kill: () => void child.kill(),
       });
     },
+    write: (id, request) =>
+      running.get(id)?.write({ write: Buffer.from(request).toString("base64") }),
     push: (id, chunk) => running.get(id)?.write({ push: Buffer.from(chunk).toString("base64") }),
     pushEnd: (id) => running.get(id)?.write({ end: true }),
     pull: async (id) => (await running.get(id)?.next()) ?? { status: "end" },
@@ -719,12 +724,16 @@ const phoneStreams = [
 describe.each(phoneStreams)("a phone through the hub over $name", ({ runs, command }) => {
   async function phoneFetch(pinOverride?: string) {
     const scene = await setUp();
+    const stream = harnessStreams(command);
+    const opened = vi.spyOn(stream, "open");
+    const kept = new KeptListenerConnections<ListenerConnection>();
     const fetch = createExchangeListenerFetch({
       origin: scene.spoke.origin,
       trust: { current: { kind: "pinned", pin: pinOverride ?? scene.pin } },
       throughRelay: true,
+      kept,
       port: createRelayedExchangePort({
-        stream: harnessStreams(command),
+        stream,
         route: {
           url: `ws://127.0.0.1:${scene.front.port}/relay/v1`,
           targetMemberId: scene.spoke.hostId,
@@ -736,8 +745,86 @@ describe.each(phoneStreams)("a phone through the hub over $name", ({ runs, comma
         },
       }),
     });
-    return { ...scene, fetch };
+    return { ...scene, fetch, kept, opened };
   }
+
+  // The app keeps connections through Octant Connect alone. The native stream is
+  // the same on either way, so what it does with another request is shown here.
+  it.runIf(runs())(
+    "carries several requests on one connection, until its host is out of reach",
+    async () => {
+      const { fetch, kept, opened, pauseHub, pin, spoke } = await phoneFetch();
+      const hello = new URL("/api/remote/hello", spoke.origin);
+      hello.searchParams.set(
+        HOST_HELLO_CLIENT_NONCE_PARAMETER,
+        randomBytes(32).toString("base64url"),
+      );
+      expect((await (await fetch(hello.href)).json()) as object).toHaveProperty("hostId");
+      for (const method of ["GET", "POST"]) {
+        const refused = await fetch(`${spoke.origin}/api/projects`, {
+          method,
+          headers: { "content-type": "application/json" },
+          ...(method === "GET" ? {} : { body: "x".repeat(200_000) }),
+        });
+        expect(refused.status).toBe(401);
+        expect((await refused.text()).length).toBeGreaterThan(0);
+      }
+      expect(opened).toHaveBeenCalledOnce();
+
+      // The relay goes away without a word from the host's TLS.
+      pauseHub(true);
+      await vi.waitFor(() => expect(kept.waiting).toBe(0), 5_000);
+      await expect(fetch(`${spoke.origin}/api/projects`)).rejects.toBeInstanceOf(
+        ListenerUnreachable,
+      );
+      expect(kept.take([pin])).toBeUndefined();
+    },
+    60_000,
+  );
+
+  it.runIf(runs())(
+    "says at once that nothing was sent when the tunnel ends during the handshake",
+    async () => {
+      const streams = harnessStreams(command);
+      for (const passed of [0, 300]) {
+        const id = `cut-${passed}`;
+        const host = new Duplex({
+          read() {},
+          write(chunk: Buffer, _encoding, callback) {
+            if (passed > 0) streams.push(id, Uint8Array.from(chunk.subarray(0, passed)));
+            streams.pushEnd(id);
+            callback();
+          },
+        });
+        const server = createHttpsServer({
+          cert: PRIVATE_LISTENER_TEST_CERT,
+          key: PRIVATE_LISTENER_TEST_KEY,
+          minVersion: "TLSv1.3",
+        });
+        server.on("tlsClientError", () => host.destroy());
+        server.emit("connection", host);
+        cleanups.push(() => {
+          host.destroy();
+          server.close();
+        });
+        streams.open(id, {
+          serverName: undefined,
+          pins: [`sha256-${randomBytes(32).toString("base64url")}`],
+          request: Buffer.from("POST /api/projects HTTP/1.1\r\n\r\n"),
+        });
+        let began = performance.now();
+        let next = await streams.pull(id);
+        while (next.status === "send") {
+          began = performance.now();
+          host.push(Buffer.from(next.chunk));
+          next = await streams.pull(id);
+        }
+        expect(next).toEqual({ status: "failed", reason: "handshake-failed" });
+        expect(performance.now() - began).toBeLessThan(3_000);
+      }
+    },
+    60_000,
+  );
 
   it.runIf(runs())(
     "carries the phone's own pinned TLS to its host, and the hub sees only ciphertext",

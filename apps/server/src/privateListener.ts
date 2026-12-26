@@ -182,6 +182,9 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
   let state: PrivateListenerFacts["state"] = "disabled";
   let errorCode: PrivateListenerFailureCode | undefined;
   let waiting = false;
+  /** Connections a relay carries, which end with the listener as its own do. */
+  const relayed = new Set<Duplex>();
+  let stopping = false;
 
   const facts = (): PrivateListenerFacts => ({
     state,
@@ -199,12 +202,15 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
   const stop = async (): Promise<void> => {
     const server = activeServer;
     waiting = false;
+    for (const socket of relayed) socket.destroy();
     if (server === undefined) {
       state = "disabled";
       errorCode = undefined;
       if (ownsAdmission) admission.reset();
       return;
     }
+    // Devices whose connections just ended come back while this waits.
+    stopping = true;
     try {
       await server.stop(true);
       activeServer = undefined;
@@ -215,6 +221,8 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
       state = "failed";
       errorCode = "shutdown-failed";
       throw new PrivateListenerError("shutdown-failed");
+    } finally {
+      stopping = false;
     }
   };
 
@@ -288,7 +296,9 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
       await stop();
     },
     serveRelayed: (socket, facts) => {
-      if (state !== "ready") return false;
+      if (state !== "ready" || stopping) return false;
+      relayed.add(socket);
+      socket.once("close", () => relayed.delete(socket));
       serveRelayedConnection({
         socket,
         tls: config.tls,

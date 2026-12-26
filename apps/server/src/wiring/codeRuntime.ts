@@ -372,6 +372,9 @@ export function withCodeOperationRuntime(
       );
       yield* frames;
     },
+    ...(runtime.holdsRead === undefined
+      ? {}
+      : { holdsOperationRead: runtime.holdsRead.bind(runtime) }),
     conversation: (windowId, threadId, afterCursor, limit) =>
       runtime.conversation(windowId, threadId, afterCursor, limit),
     conversationWindow: (windowId, threadId, request) =>
@@ -503,6 +506,9 @@ export function withCodeBoard(
     ...(service.subscribeOperation === undefined
       ? {}
       : { subscribeOperation: service.subscribeOperation.bind(service) }),
+    ...(service.holdsOperationRead === undefined
+      ? {}
+      : { holdsOperationRead: service.holdsOperationRead.bind(service) }),
     ...(service.conversation === undefined
       ? {}
       : { conversation: service.conversation.bind(service) }),

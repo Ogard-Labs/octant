@@ -39,7 +39,7 @@ import {
   type ThreadListShelf,
 } from "@octant/contracts/thread-list";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
-import { ChatNdjsonFailure, iterateChatEventNdjson } from "./chatNdjsonStream";
+import { ChatNdjsonFailure, iterateChatEventNdjsonBatches } from "./chatNdjsonStream";
 import { refreshChatTail } from "./chatWindowJoin";
 import { ListReader } from "./listReader";
 import { remoteRefusalCopy } from "./remoteConnection";
@@ -1749,15 +1749,16 @@ export async function retryMobileChatTurn(input: {
 }
 
 /**
- * Subscribe to host Chat event NDJSON. Callers grow their view from each frame
- * with `applyChatAttemptFrame` and read the window again when it cannot.
+ * Subscribe to host Chat event NDJSON, the frames that arrived together at
+ * once. Callers grow their view from each frame with `applyChatAttemptFrame`
+ * and read the window again when it cannot.
  */
 export async function* subscribeMobileChatEvents(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly afterSequence: number;
   readonly signal: AbortSignal;
-}): AsyncGenerator<ChatEventFrame> {
+}): AsyncGenerator<ReadonlyArray<ChatEventFrame>> {
   const response = await input.transport.authenticatedFetch({
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
@@ -1775,7 +1776,7 @@ export async function* subscribeMobileChatEvents(input: {
     );
   }
   try {
-    yield* iterateChatEventNdjson(
+    yield* iterateChatEventNdjsonBatches(
       response,
       input.threadId as ChatThreadId,
       input.afterSequence,

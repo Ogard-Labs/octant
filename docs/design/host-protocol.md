@@ -197,3 +197,49 @@ eight-second link to a spoke and a paired computer's thirty-second request
 channel. A waiting read holds one of the window's connections to the host, as a
 Chat thread's event stream does for up to eight seconds when idle; it bypasses
 the window's request queue like every other long-lived read.
+
+A client that reads its answer as it arrives, as the phone does, asks for a
+[held stream](#held-streams). The host then keeps the answer open and sends each
+frame as it is journaled, with the same inline text and the same rule for which
+readers see an approval's answer and the messages a tool call sent. Everything
+that can refuse the read still answers with its status first, so the held answer
+starts only once the first read of the journal has succeeded. It ends when the operation has ended, when a
+later read of the journal refuses or the reader loses its access, and after
+1,000 frames or 4 MiB. The client then asks again from its last frame's cursor,
+and gets the status a refusal carries.
+
+## Work turn stream
+
+`GET /api/work/turns/stream/{threadId}?afterSequence=N` sends a Work thread's
+live frames (reply text, tool steps, tasks, notices and the settled turn) as
+NDJSON for as long as the client listens. The feed lives in the host process
+and counts from one each time the host starts; the transcript and its newest
+window name the frame they are current to as `liveCursor`, and a client listens
+from there. It keeps the last 256 frames of a thread, and as many may wait for
+one slow reader, so a phone that asks a round trip after its read is not already
+too far behind. A `snapshot-required` frame says the frames no longer follow
+what the client holds, and that it reads the transcript again. No frame says
+that a turn has started, which subagents a running turn waits on, or what Strict
+kept from it: a client reads the newest turns for those. The phone asks for a
+[held stream](#held-streams); a client that does not ask hears nothing while
+nothing happens. A paired device reads the stream through its remote session
+like any other response, each frame as it is sent.
+
+## Held streams
+
+A client that wants to know that a quiet host is still there names
+`application/vnd.octant.held-stream+x-ndjson` in `Accept`, beside
+`application/x-ndjson`. The operation events and the Work turn stream know the
+name. The answer then opens with a blank line, since the headers leave with the
+first bytes, and carries another about every five seconds while nothing else is
+sent. Readers of NDJSON skip blank lines: they tell a turn that thinks from a
+connection that died, and a client gives up one that says nothing for 15 seconds.
+
+The same lines would keep a connection open that the client lost without a word,
+so a held stream ends after 60 of them in a row, about five minutes, and a
+client that is still there opens it again. A device has at most two open on one
+thread or operation; a third ends its oldest, so a phone that keeps changing
+network cannot fill the places a thread has for readers. A host that predates
+the name ignores it and answers as it always did. A client that does not send it
+gets that answer from every host, and never a blank line: a desktop app that
+reads another computer's stream in batches would take one for the end of a batch.

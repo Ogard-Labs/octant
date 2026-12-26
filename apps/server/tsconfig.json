@@ -13,7 +13,7 @@
   // window smoke (which runs the window's federation stack), and the relay
   // smoke (which runs the desktop's client path through the hub), and the
   // gateway's served-address sign-in, the Octant Connect smoke, and the seeded list-read budget (which
-  // pairs a device as the history, update and first-send smokes do) run under
+  // pairs a device as the history, update, first-send and Code follow smokes do) run under
   // Vitest with their shared paired test host.
   "exclude": [
     "src/connect/connectReach.smoke.test.ts",
@@ -21,6 +21,7 @@
     "src/hub/hubAndSpokes.guest.smoke.test.ts",
     "src/hub/hubAndSpokes.owners.smoke.test.ts",
     "src/hub/hubAndSpokes.windowComputers.smoke.test.ts",
+    "src/remote/pairedCodeFollow.smoke.test.ts",
     "src/remote/pairedHistory.smoke.test.ts",
     "src/remote/pairedHostUpdate.smoke.test.ts",
     "src/remote/pairedTestHost.test-support.ts",

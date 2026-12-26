@@ -90,18 +90,25 @@ export function useChatThread(
     setHasEarlierState(next);
   }, []);
   const [earlier, setEarlier] = useState<"idle" | "loading" | "failed">("idle");
+  // The last event the view on the screen holds, once the computer has answered.
+  const liveSequence = useRef<number | undefined>(undefined);
   // The loop reads the view back through the ref, so a change sets it at once
   // instead of waiting for the next render.
   const showView = useCallback(
     (next: ChatThreadView) => {
       if (identity === undefined) return;
       viewRef.current = next;
+      liveSequence.current = next.lastSequence;
       setLoaded({ identity, view: next });
     },
     [identity],
   );
   const applyTail = useCallback(
     (tail: MobileChatTail) => {
+      // Frames that came while the window was on its way are already shown, and
+      // the stream will not bring them again. A window that lacks them is old.
+      const shown = liveSequence.current;
+      if (shown !== undefined && tail.view.lastSequence < shown) return;
       showView(tail.view);
       setHasEarlier(tail.hasEarlier);
     },
@@ -137,6 +144,7 @@ export function useChatThread(
   const usageLimitedAttempt = view === undefined ? undefined : latestUsageLimitedChatAttempt(view);
 
   useEffect(() => {
+    liveSequence.current = undefined;
     setLoaded(undefined);
     setHasEarlier(held?.hasEarlier ?? false);
     setEarlier("idle");
@@ -205,6 +213,17 @@ export function useChatThread(
     [applyTail, enabled, guard, identity, readTail, threadId, transport, ui],
   );
 
+  // A quiet thread's streams are opened ever less often, so a reply that starts
+  // during that wait ends it: its first words would otherwise wait it out.
+  const wakeLoop = useRef<() => void>(undefined);
+  const runningKey =
+    activeAttempt === undefined || activeAttempt.usageLimit !== undefined
+      ? undefined
+      : `${String(activeAttempt.id)}:${activeAttempt.outcome}`;
+  useEffect(() => {
+    if (runningKey !== undefined) wakeLoop.current?.();
+  }, [runningKey]);
+
   // The loop starts once the view exists, so it needs no polling timer to wait for it.
   useEffect(() => {
     const start = viewRef.current;
@@ -229,6 +248,12 @@ export function useChatThread(
       },
       onReconnecting: (value) => {
         if (guard.isSelected(identity)) setReconnecting(value);
+      },
+      onRest: (wake) => {
+        wakeLoop.current = wake;
+        return () => {
+          if (wakeLoop.current === wake) wakeLoop.current = undefined;
+        };
       },
     });
     return () => controller.abort();

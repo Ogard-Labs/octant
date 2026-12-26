@@ -35,6 +35,13 @@ export const INITIAL_LIVE_REFRESH_PACE: LiveRefreshPace = {
   reconnecting: false,
 };
 
+/** A loop that takes over from one that has already failed as often as the screen says so. */
+export const RECONNECTING_LIVE_REFRESH_PACE: LiveRefreshPace = {
+  delayMs: MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
+  failures: RECONNECTING_AFTER_FAILURES,
+  reconnecting: true,
+};
+
 /**
  * How soon a live Work or Code thread is read again. A fixed 750 ms read sent
  * up to 80 failing requests a minute from a phone on a train and showed stale

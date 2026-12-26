@@ -49,6 +49,12 @@ export interface ThreadHookInput {
   /** The draft the prompt belongs to, which says whose typing a send may claim. */
   readonly typedScope: string;
   readonly setPrompt: (prompt: string) => void;
+  /**
+   * False while another screen covers this one. Several screens may show the
+   * same thread, one on each tab, and the computer keeps two streams for a
+   * device on it, so only the one in front follows a running turn.
+   */
+  readonly shown?: boolean;
 }
 
 /** What a re-read of a Work or Code thread found, for the live loop's pace. */
@@ -58,4 +64,6 @@ export interface RefreshOptions {
   readonly quiet?: boolean;
   /** Re-read only the active transcript without re-downloading full thread inventory. */
   readonly transcriptOnly?: boolean;
+  /** Re-read the last few turns alone, for what may have changed at the thread's end. */
+  readonly newestOnly?: boolean;
 }
