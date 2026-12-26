@@ -21,7 +21,7 @@ import {
   buildPdfFixture,
   buildPptxFixture,
   buildReviewDocumentFixture,
-  buildDateWorkbookFixture,
+  buildStyledWorkbookFixture,
   buildReviewWorkbookFixture,
   buildReviewSlidesFixture,
   buildTableSlidesFixture,
@@ -558,13 +558,23 @@ describe("PreviewService.readChunks", () => {
     {
       fileName: "dates.xlsx",
       build: () =>
-        buildDateWorkbookFixture({
+        buildStyledWorkbookFixture({
           properties: '<workbookPr date1904="1"/>',
           styles: '<cellXfs><xf/><xf numFmtId="14"/></cellXfs>',
           rows: '<row><c s="1"><f>TODAY()</f><v>0</v></c></row>',
         }),
       field: "cellDetails",
       text: "1904-01-01",
+    },
+    {
+      fileName: "percentages.xlsx",
+      build: () =>
+        buildStyledWorkbookFixture({
+          styles: '<cellXfs><xf/><xf numFmtId="10"/></cellXfs>',
+          rows: '<row><c s="1"><f>1/8</f><v>0.125</v></c></row>',
+        }),
+      field: "cellDetails",
+      text: "12.50%",
     },
     {
       fileName: "review.pptx",
@@ -579,7 +589,7 @@ describe("PreviewService.readChunks", () => {
       text: '"headerRow":true',
     },
   ])(
-    "keeps $field local on repeated reads of a cached parse",
+    "keeps $field local on repeated reads of a cached $fileName parse",
     async ({ fileName, build, field, text }) => {
       writeFileSync(join(root, fileName), build());
       records.set("opaque-token-1", { relativePath: fileName, displayName: fileName });

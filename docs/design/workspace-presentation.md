@@ -191,8 +191,8 @@ Return focus to the composer only after a successful [copy to the draft](workspa
 
 In both Document and its full tab, keep the worksheet tabs and read-only
 formula bar above the scrolling grid. Show the selected address, value or
-formula and any stored result status. Keep a date or an uncertain serial and
-its explanation readable in both the grid and selected cell contents. Tell
+formula and any stored result status. Show the same percentage, date or
+uncertain value and its explanation in the grid and selected cell contents. Tell
 keyboard and screen reader users when a stored result may be out of date.
 Wrap long expressions within a bounded area. Keep lettered columns and
 numbered rows visible while scrolling. Frame the selected cell in the accent

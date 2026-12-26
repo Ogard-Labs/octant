@@ -350,7 +350,7 @@ export function buildNumberedDocumentFixture(body: string, numbering: string): U
   return writeWorkZip(Array.from(entries, ([name, data]) => ({ name, data })));
 }
 
-export function buildDateWorkbookFixture(options: {
+export function buildStyledWorkbookFixture(options: {
   readonly properties?: string;
   readonly styles: string;
   readonly rows: string;

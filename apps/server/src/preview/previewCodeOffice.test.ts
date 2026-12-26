@@ -833,6 +833,47 @@ async function workbookEditors(parts: Map<string, Uint8Array>) {
 }
 
 it.each(["Work", "Code"] as const)(
+  "shows percentages in %s while editing only the stored decimal and clearing stale results on save",
+  async (mode) => {
+    const parts = workbookParts();
+    const first = "xl/worksheets/sheet1.xml";
+    substitute(parts, "xl/styles.xml", 'numFmtId="14"', 'numFmtId="10"');
+    substitute(parts, first, "<v>45000</v>", "<v>0.1250</v>");
+    substitute(
+      parts,
+      first,
+      '<c r="E1"><f>B1*2</f><v>38</v>',
+      '<c r="E1" s="1"><f>D1*2</f><v>0.30</v>',
+    );
+    const cell = { worksheet: 1, sheetId: 1, worksheetName: "Sheet1", row: 1, column: 4 };
+    const editors = await workbookEditors(parts);
+    const { open, send, preview } = editors[mode];
+    const before = readFileSync(editors.path);
+    const { revision, text, fileKey } = await open(cell);
+    expect(text).toBe("Label,19,TRUE,0.1250,0.30");
+    expect((await preview(fileKey))[0]).toMatchObject({
+      rows: [["Label", 19, true, "12.50%", "30.00%"]],
+      cellDetails: [{ column: 5, formula: "D1*2", result: "cached" }],
+    });
+    expect(await send(cell, { revision, text: text.replace("0.1250", "25%") })).toEqual({
+      kind: "unsupported",
+    });
+    expect(readFileSync(editors.path)).toEqual(before);
+    const result = await send(cell, { revision, text: text.replace("0.1250", "0.25") });
+    const reopened = await open(cell);
+    expect(result).toEqual({ ...reopened, kind: "saved" });
+    expect(reopened.text).toBe("Label,19,TRUE,0.25,");
+    expect((await preview(reopened.fileKey))[0]).toMatchObject({
+      rows: [["Label", 19, true, "25.00%", ""]],
+      cellDetails: [{ column: 5, formula: "D1*2", result: "missing" }],
+    });
+    expect(readWorkZip(readFileSync(editors.path)).get("xl/styles.xml")).toEqual(
+      readWorkZip(before).get("xl/styles.xml"),
+    );
+  },
+);
+
+it.each(["Work", "Code"] as const)(
   "preserves both Excel tabs across successive %s saves and refuses stale edits from the other window",
   async (mode) => {
     const parts = sharedWorkbookParts();
