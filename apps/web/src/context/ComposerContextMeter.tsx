@@ -4,7 +4,15 @@ import { providerLimitWindowLabel, providerLimitWindowName } from "@octant/clien
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { ProviderUsageReporting } from "@octant/contracts";
 import { ChevronDown, ChevronRight } from "../ui/icons";
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
@@ -31,9 +39,9 @@ import {
 import {
   useComposerContextMeterScope,
   type ComposerCompaction,
+  type ComposerContextMeterScopeValue,
   type ComposerContextUsageFallback,
 } from "./composerContextMeterScope";
-import { resetCountdownLabel } from "../lib/relativeTime";
 import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
 import { useComposerPopupOffset } from "../composer/composerPopupOffset";
 import { readableModelId } from "../providers/providerModelLabel";
@@ -54,19 +62,69 @@ import {
   threadUsedTotal,
   useThreadUsed,
 } from "../usage/threadUsageReading";
+import { usePlanUsageInstances, usePlanUsageReading } from "../usage/PlanUsageContext";
+import {
+  accountRateLimitWindows,
+  limitWindowRowName,
+  resetPhrase,
+} from "../usage/railUsageReading";
+import { NEAR_LIMIT_PERCENT } from "./composerLimitWindows";
 import "./context.css";
 
 const RING_SIZE = 16;
 const RING_RADIUS = 7;
-/** The share at which the ring and a limit's bar take the warning ink. */
-const NEAR_LIMIT_PERCENT = 80;
+/** How the popover heads the account's limits when it cannot name the account. */
+const ACCOUNT_LIMITS = "Provider account limits";
 /** What the ring is, and so what its popover is called when no window shows. */
 const CONTEXT_AND_USAGE = "Context and usage";
 
+/**
+ * The thread's figures with its account's plan as the window's one reading has
+ * it, the reading the account menu, Environment and the start screen draw. What
+ * the thread's own last turn reported is older the longer the thread has
+ * rested, so it stood beside the menu's figure as a second answer to the same
+ * question. It still answers for an account the shared reading does not cover.
+ */
+function useAccountPlan(scope: ComposerContextMeterScopeValue) {
+  const { snapshot: plan, now } = usePlanUsageReading();
+  const instances = usePlanUsageInstances();
+  const account = scope.providerInstanceId;
+  const windows = useMemo(
+    () => accountRateLimitWindows(plan?.entries ?? [], account, now),
+    [account, now, plan],
+  );
+  const snapshot = useMemo(
+    () =>
+      scope.snapshot === undefined || windows === undefined
+        ? scope.snapshot
+        : {
+            ...scope.snapshot,
+            serviceLimits: {
+              ...scope.snapshot.serviceLimits,
+              rateLimitWindows: windows,
+              updatedAt: windows[0]?.observedAt ?? scope.snapshot.serviceLimits.updatedAt,
+            },
+          },
+    [scope.snapshot, windows],
+  );
+  const fallback = useMemo(
+    () =>
+      scope.fallback === undefined || windows === undefined
+        ? scope.fallback
+        : { ...scope.fallback, limits: windows },
+    [scope.fallback, windows],
+  );
+  const name = instances.find((instance) => String(instance.id) === account)?.displayName;
+  return {
+    snapshot,
+    fallback: snapshot === undefined ? fallback : undefined,
+    limitsTitle: name === undefined ? ACCOUNT_LIMITS : `${name} limits`,
+  };
+}
+
 export function ComposerContextMeter() {
   const scope = useComposerContextMeterScope();
-  const snapshot = scope.snapshot;
-  const fallback = snapshot === undefined ? scope.fallback : undefined;
+  const { snapshot, fallback, limitsTitle } = useAccountPlan(scope);
   const [open, setOpen] = useState(false);
   const meterElement = useRef<HTMLDivElement>(null);
   const composerOffset = useComposerPopupOffset(open, meterElement);
@@ -219,6 +277,7 @@ export function ComposerContextMeter() {
             <ContextUsageFallback
               compactControls={compactControls}
               fallback={fallback}
+              limitsTitle={limitsTitle}
               {...(scope.subjectKey === undefined ? {} : { subjectKey: scope.subjectKey })}
               {...(scope.usageReporting === undefined
                 ? {}
@@ -236,6 +295,7 @@ export function ComposerContextMeter() {
         ) : (
           <ContextUsagePopover
             compactControls={compactControls}
+            limitsTitle={limitsTitle}
             onInspect={() => {
               setOpen(false);
               setInspecting(true);
@@ -422,8 +482,9 @@ function limitAlertState(
 ): "exhausted" | "warning" | undefined {
   let state: "exhausted" | "warning" | undefined;
   for (const limit of fallback.limits) {
-    if (limit.status === "exhausted") return "exhausted";
-    if (limit.status === "warning") state = "warning";
+    const level = limitLevel(limit);
+    if (level === "spent") return "exhausted";
+    if (level === "near") state = "warning";
   }
   return state;
 }
@@ -444,6 +505,7 @@ function providerUsageLabel(fallback: ComposerContextUsageFallback): string {
 function ContextUsageFallback(props: {
   readonly compactControls: ReactNode;
   readonly fallback: ComposerContextUsageFallback;
+  readonly limitsTitle: string;
   readonly onOpenUsage?: () => void;
   readonly subjectKey?: string;
   readonly usageReporting?: ProviderUsageReporting;
@@ -522,7 +584,7 @@ function ContextUsageFallback(props: {
       {/* A section that would hold only "Not reported" is left out: the
           popover showed three sections for a thread with one fact to tell. */}
       {fallback.limits.length === 0 ? null : (
-        <LimitSection>
+        <LimitSection title={props.limitsTitle}>
           {fallback.limits.map((limit) => (
             <WindowLimitRow
               key={limit.window}
@@ -671,6 +733,7 @@ function ThreadTotals(props: {
 
 function ContextUsagePopover(props: {
   readonly compactControls: ReactNode;
+  readonly limitsTitle: string;
   readonly onInspect: () => void;
   readonly snapshot: ContextInspectorSnapshot;
   readonly usageReporting?: ProviderUsageReporting;
@@ -757,7 +820,7 @@ function ContextUsagePopover(props: {
           </div>
         </div>
       ) : null}
-      <LimitSection updatedAt={snapshot.serviceLimits.updatedAt}>
+      <LimitSection title={props.limitsTitle} updatedAt={snapshot.serviceLimits.updatedAt}>
         {missingLimits ? (
           <p className="context-window-popover__source">No account limits reported.</p>
         ) : (
@@ -925,12 +988,16 @@ function SegmentLegend(props: { readonly segments: ReadonlyArray<ContextWindowSe
   );
 }
 
-function LimitSection(props: { readonly children: ReactNode; readonly updatedAt?: string }) {
+function LimitSection(props: {
+  readonly children: ReactNode;
+  readonly title: string;
+  readonly updatedAt?: string;
+}) {
   const timestampFormat = useTimestampFormat();
   return (
-    <section aria-label="Provider account limits" className="context-window-popover__limits">
+    <section aria-label={props.title} className="context-window-popover__limits">
       <div className="context-window-popover__limits-heading">
-        <h3>Provider account limits</h3>
+        <h3>{props.title}</h3>
         {props.updatedAt === undefined ? null : (
           <time dateTime={props.updatedAt}>
             Updated {formatRelativeTime(props.updatedAt, timestampFormat)}
@@ -945,6 +1012,18 @@ function LimitSection(props: { readonly children: ReactNode; readonly updatedAt?
 type LimitLevel = "ok" | "near" | "spent";
 
 /**
+ * Where a window stands. A provider calls a window low early, at two thirds
+ * left for one of them, so its word counts only where it gave no figure; the
+ * rail and the start screen judge the figure the same way.
+ */
+function limitLevel(limit: Pick<CodeProviderLimit, "status" | "utilization">): LimitLevel {
+  const used = limit.utilization === undefined ? undefined : Math.round(limit.utilization * 100);
+  if (limit.status === "exhausted" || (used ?? 0) >= 100) return "spent";
+  if (used === undefined) return limit.status === "warning" ? "near" : "ok";
+  return used >= NEAR_LIMIT_PERCENT ? "near" : "ok";
+}
+
+/**
  * One limit as a line and a bar: its name, when it resets, and how much is
  * left, over a bar that ranks it against the others at a glance. The bar fills
  * with the share left. A limit near its cap is marked on the row itself
@@ -953,6 +1032,8 @@ type LimitLevel = "ok" | "near" | "spent";
  */
 function LimitRow(props: {
   readonly level: LimitLevel;
+  /** What the meter is called: the window's full name. */
+  readonly label?: string;
   readonly name: string;
   readonly percent?: number;
   readonly qualifier?: string;
@@ -981,7 +1062,7 @@ function LimitRow(props: {
       </p>
       {props.percent === undefined ? null : (
         <span
-          aria-label={`${props.name} left`}
+          aria-label={`${props.label ?? props.name} left`}
           aria-valuemax={100}
           aria-valuemin={0}
           aria-valuenow={props.percent}
@@ -1001,9 +1082,10 @@ function LimitRow(props: {
 }
 
 /**
- * A measured share still names a `near`/`spent` provider status next to the
- * percentage: a reader who only reads figures, not the row's warning ink,
- * must see the same word a screen reader announces via `aria-valuetext`.
+ * What is left, in the account menu's words: "82% left", or "Limit reached". A
+ * share close to its cap also says so: a reader who only reads figures, not
+ * the row's warning ink, must see the same word a screen reader announces via
+ * `aria-valuetext`.
  */
 function limitValueText(props: {
   readonly level: LimitLevel;
@@ -1011,9 +1093,8 @@ function limitValueText(props: {
   readonly value?: string;
 }): string {
   if (props.percent === undefined) return props.value ?? "";
-  const percentText = `${String(props.percent)}%`;
-  if (props.level === "ok" || props.value === undefined) return percentText;
-  return `${percentText} · ${props.value}`;
+  if (props.level === "spent") return "Limit reached";
+  return `${String(props.percent)}% left${props.level === "near" ? " · Low" : ""}`;
 }
 
 function WindowLimitRow(props: {
@@ -1023,21 +1104,20 @@ function WindowLimitRow(props: {
   const { limit } = props;
   const name = providerLimitWindowName(limit.window);
   const used = limit.utilization === undefined ? undefined : Math.round(limit.utilization * 100);
-  const level: LimitLevel =
-    limit.status === "exhausted"
-      ? "spent"
-      : limit.status === "warning" || (used ?? 0) >= NEAR_LIMIT_PERCENT
-        ? "near"
-        : "ok";
   return (
     <LimitRow
-      level={level}
-      name={name.label}
+      label={name.label}
+      level={limitLevel(limit)}
+      name={limitWindowRowName(limit.window)}
       {...(used === undefined ? {} : { percent: 100 - used })}
       {...(props.showScope && name.scope !== undefined ? { qualifier: name.scope } : {})}
       {...resetFact(limit.resetsAt, Date.now())}
       value={
-        limit.status === "exhausted" ? "Spent" : limit.status === "warning" ? "Low" : "Available"
+        limit.status === "exhausted"
+          ? "Limit reached"
+          : limit.status === "warning"
+            ? "Low"
+            : "Available"
       }
     />
   );
@@ -1075,8 +1155,8 @@ function resetFact(
   resetsAt: string | undefined,
   now: number,
 ): { readonly reset: string } | Record<string, never> {
-  if (resetsAt === undefined || new Date(resetsAt).getTime() <= now) return {};
-  return { reset: resetCountdownLabel(resetsAt, now) };
+  const reset = resetPhrase(resetsAt, now);
+  return reset === undefined ? {} : { reset };
 }
 
 /** Two windows of the same length on different scopes would read alike. */

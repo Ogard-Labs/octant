@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
+import {
+  decodeProviderInstanceId,
+  decodeProviderUsageLimitsSnapshot,
+  type ProviderInstance,
+  type ProviderInstanceId,
+} from "@octant/contracts";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -16,6 +23,8 @@ import {
 import { compactionStateFixture, contextFixture } from "./contextFixtures";
 import type { SessionCompactionController } from "./useSessionCompaction";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { accountUsageLines, usageWindowLines } from "../usage/accountUsage";
+import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { useComposerReturnCompaction } from "./returnCompaction";
 import type { ContextControllerStatus } from "./useContextController";
 import type {
@@ -56,6 +65,51 @@ function Harness(props: {
       </ComposerContextMeterGate>
     </ComposerContextMeterProvider>
   );
+}
+
+/** One account's plan as the window holds it, and the lines the account menu draws from it. */
+function sharedPlan(account: ProviderInstanceId) {
+  const observedAt = "2026-12-26T11:59:00.000Z";
+  const snapshot = decodeProviderUsageLimitsSnapshot({
+    version: 1,
+    refreshedAt: observedAt,
+    entries: [
+      {
+        providerInstanceId: account,
+        status: "available",
+        source: "provider-runtime",
+        observedAt,
+        limits: {
+          providerInstanceId: account,
+          scope: "account",
+          requests: { status: "unavailable" },
+          tokens: { status: "unavailable" },
+          concurrency: { status: "unavailable" },
+          retry: { status: "inactive" },
+          quota: "available",
+          source: "observed-evidence",
+          confidence: "high",
+          updatedAt: observedAt,
+          rateLimitWindows: [
+            {
+              window: "seven_day",
+              status: "allowed",
+              utilization: 0.18,
+              resetsAt: "2027-01-01T22:00:00.000Z",
+              observedAt,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const instance = { id: account, displayName: "Claude Max" } as ProviderInstance;
+  return {
+    client: { list: async () => snapshot } as unknown as ProviderUsageLimitsClient,
+    lines: accountUsageLines(snapshot.entries, Date.parse("2026-12-26T12:00:00.000Z"), [
+      instance,
+    ]).flatMap(usageWindowLines),
+  };
 }
 
 function ShortcutTrigger() {
@@ -151,7 +205,7 @@ describe("ComposerContextMeter", () => {
         }),
       );
       const popover = screen.getByRole("dialog", { name: "Context and usage" });
-      expect(popover).toHaveTextContent("5-hour limit9%");
+      expect(popover).toHaveTextContent("5 hours9% left");
       if (tokens === undefined) {
         expect(popover).toHaveTextContent("No usage has been reported for this thread.");
       } else {
@@ -877,7 +931,7 @@ describe("ComposerContextMeter", () => {
     expect(popover).not.toHaveTextContent("Context maximum");
     expect(popover).toHaveTextContent("Provider account limits");
     // The reset time has passed, so it belongs to an old reading and is not shown.
-    expect(popover).toHaveTextContent(/5-hour limit9%/);
+    expect(popover).toHaveTextContent(/5 hours9% left/);
   });
 
   it("moves the ring to its new share instead of snapping between renders", () => {
@@ -1139,10 +1193,10 @@ describe("ComposerContextMeter", () => {
       await user.click(screen.getByRole("button", { name: /Show context usage/i }));
       const popover = screen.getByRole("dialog", { name: "Context and usage" });
       // Two scopes are present, so each window keeps the provider's scope name.
-      expect(popover).toHaveTextContent("5-hour limitplan-aResets in 2 hr 18 min60%");
-      // Spent is a status, not a figure, so a reader relying on the visible
-      // text alone (not the row's warning ink) still sees the provider's word.
-      expect(popover).toHaveTextContent("7-day limitplan-b0% · Spent");
+      expect(popover).toHaveTextContent("5 hoursplan-aResets in 2h 18m60% left");
+      // At its limit is a status, not a figure, so a reader relying on the
+      // visible text alone (not the row's warning ink) sees it in words.
+      expect(popover).toHaveTextContent("Weekplan-bLimit reached");
       expect(popover).not.toHaveTextContent("primary");
       expect(screen.getByRole("meter", { name: "7-day limit left" })).toHaveAttribute(
         "aria-valuetext",
@@ -1172,7 +1226,81 @@ describe("ComposerContextMeter", () => {
     const popover = screen.getByRole("dialog", { name: "Context and usage" });
     // The provider reports both a percentage and a "running low" status; the
     // percentage must not push the status word off the row.
-    expect(popover).toHaveTextContent("5-hour limit9% · Low");
+    expect(popover).toHaveTextContent("5 hours9% left · Low");
+  });
+
+  it("shows the plan reading the account menu shows, in its words, over what the thread last reported", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-26T12:00:00.000Z"));
+    try {
+      const user = userEvent.setup();
+      const account = decodeProviderInstanceId("10000000-0000-4000-8000-000000000001");
+      const plan = sharedPlan(account);
+      render(
+        <PlanUsageProvider
+          client={plan.client}
+          instances={[{ id: account, displayName: "Claude Max" } as ProviderInstance]}
+        >
+          <ComposerContextMeterProvider
+            fallback={{
+              limits: [
+                {
+                  window: "seven_day",
+                  status: "warning",
+                  utilization: 0.64,
+                  resetsAt: "2026-12-29T20:14:00.000Z" as never,
+                },
+              ],
+            }}
+            providerInstanceId={String(account)}
+            status="not-planned"
+            subjectKey="code-thread:a"
+          >
+            <ComposerContextMeterGate enabled>
+              <ComposerContextMeter />
+            </ComposerContextMeterGate>
+          </ComposerContextMeterProvider>
+        </PlanUsageProvider>,
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await user.click(screen.getByRole("button", { name: /Show context usage/i }));
+      const limits = screen.getByRole("region", { name: "Claude Max limits" });
+      expect(plan.lines).toEqual(["Week · 82% left · resets in 6d 10h"]);
+      expect(limits).toHaveTextContent("WeekResets in 6d 10h82% left");
+      expect(limits).not.toHaveTextContent("36%");
+      // The thread's stale warning lights no dot over a plan with room.
+      expect(document.querySelector("[data-limit-alert]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the thread's own report where the shared reading has nothing for its account", async () => {
+    const user = userEvent.setup();
+    const account = decodeProviderInstanceId("10000000-0000-4000-8000-000000000001");
+    render(
+      <PlanUsageProvider client={sharedPlan(account).client}>
+        <ComposerContextMeterProvider
+          fallback={{ limits: [{ window: "seven_day", status: "allowed", utilization: 0.64 }] }}
+          providerInstanceId="10000000-0000-4000-8000-000000000002"
+          status="not-planned"
+          subjectKey="code-thread:a"
+        >
+          <ComposerContextMeterGate enabled>
+            <ComposerContextMeter />
+          </ComposerContextMeterGate>
+        </ComposerContextMeterProvider>
+      </PlanUsageProvider>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await user.click(screen.getByRole("button", { name: /Show context usage/i }));
+    expect(screen.getByRole("region", { name: "Provider account limits" })).toHaveTextContent(
+      "Week36% left",
+    );
   });
 
   it("opens the usage surface from a provider-reported panel and closes the panel", async () => {

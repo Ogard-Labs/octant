@@ -227,6 +227,8 @@ export interface ThreadPaneContainerProps {
   readonly activeThreadUsageReporting?: Parameters<
     typeof ComposerContextMeterProvider
   >[0]["usageReporting"];
+  /** The account the active thread runs on, whose plan its context popover shows. */
+  readonly activeThreadProviderInstanceId?: string;
   readonly activeProject: ProjectController["activeProject"];
   readonly activeMode: OctantMode;
   readonly agentProfiles: ReturnType<typeof useAgentProfiles>;
@@ -349,6 +351,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     activeCodeThreadUsageFallback,
     activeMode,
     activeProject,
+    activeThreadProviderInstanceId,
     activeThreadUsageReporting,
     agentProfiles,
     allProjects,
@@ -970,6 +973,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     {...(activeMode !== "code" || activeCodeThreadUsageFallback === undefined
                       ? {}
                       : { fallback: activeCodeThreadUsageFallback })}
+                    {...(activeThreadProviderInstanceId === undefined ||
+                    // Another computer's account is not one this window reads.
+                    workspace.contextByMode[activeMode].host !== "local"
+                      ? {}
+                      : { providerInstanceId: activeThreadProviderInstanceId })}
                     {...(activeThreadUsageReporting === undefined
                       ? {}
                       : { usageReporting: activeThreadUsageReporting })}

@@ -41,6 +41,8 @@ export interface ComposerContextMeterScopeValue {
   readonly snapshot?: ContextInspectorSnapshot;
   readonly fallback?: ComposerContextUsageFallback;
   readonly status: ContextControllerStatus;
+  /** The account the thread runs on, whose plan the popover shows. */
+  readonly providerInstanceId?: string;
   readonly subjectKey?: string;
   /**
    * Whether the thread's runtime reports usage at all, as the host's last
@@ -115,6 +117,7 @@ export interface ComposerContextMeterProviderProps {
   readonly snapshot?: ContextInspectorSnapshot;
   readonly fallback?: ComposerContextUsageFallback;
   readonly status: ContextControllerStatus;
+  readonly providerInstanceId?: string;
   readonly subjectKey?: string;
   readonly usageReporting?: ProviderUsageReporting;
 }
@@ -146,6 +149,9 @@ export function ComposerContextMeterProvider(props: ComposerContextMeterProvider
       ...(props.onOpenUsage === undefined ? {} : { openUsage: props.onOpenUsage }),
       ...(props.snapshot === undefined ? {} : { snapshot: props.snapshot }),
       ...(props.fallback === undefined ? {} : { fallback: props.fallback }),
+      ...(props.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: props.providerInstanceId }),
       ...(props.subjectKey === undefined ? {} : { subjectKey: props.subjectKey }),
       ...(props.usageReporting === undefined ? {} : { usageReporting: props.usageReporting }),
     }),
@@ -158,6 +164,7 @@ export function ComposerContextMeterProvider(props: ComposerContextMeterProvider
       requestModelPicker,
       props.snapshot,
       props.fallback,
+      props.providerInstanceId,
       props.status,
       props.subjectKey,
       props.usageReporting,

@@ -2384,13 +2384,23 @@ when reported and **Used by this thread**. It
 opens an opaque 320px popover, 8px above the composer's top edge: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
-provider's limits as a name, a reset countdown or weekday, the share left, and a thin
-bar each, and a footer action to the fuller surface (the context inspector, or
+account's plan limits under the account's name, each a name, when it resets, what is
+left and a thin bar, and a footer action to the fuller surface (the context inspector, or
 Usage for a provider the host does not plan). The footer's rows (that action,
 **Compact session** and **Turn details**) are one group under one rule: 28px
 ghost rows, each with a trailing chevron, since each opens something further. If all buckets and the quota
 are unknown or unavailable and there are no windows, one line says **No
 account limits reported.** A retry deadline still appears independently.
+
+The account's limits are the window's one plan reading, the one the account menu,
+Environment and the start screen draw, in the same words: **Week**, **82% left**,
+**Resets in 6d 10h**, or **Limit reached**. The ring's dot reads it too, from 80% used;
+a provider's early warning over a plan with room lights nothing. What the thread's own
+last turn reported answers only where the shared reading has nothing for the account,
+or the thread runs on another computer. _Why:_ a rested thread's own report grew old
+beside the menu's current figure, so one account had two shares and two reset times
+(maintainer report, 2026-12-26).
+
 Until a window size or an account reading has arrived at all, the popover is
 the header's used figure and its footer alone, with no empty bar or
 placeholder rows.
