@@ -7,6 +7,7 @@ import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   HarnessQuestionFile,
+  NativeHarnessInteractionSource,
   NativeHarnessSessionStatus,
   NativeHarnessSessionView,
 } from "@octant/contracts";
@@ -21,11 +22,12 @@ import {
   nativeHarnessSessionHeld,
   nativeHarnessStatusLabel,
   nativeHarnessTaskLabel,
-  readableModelId,
   sessionStatsInputOf,
   threadStats,
 } from "@octant/domain";
 import { AskAnswer } from "../ui/base/OctantApprovalCard";
+import { useSettingsDisplay } from "../privacy/displayMask";
+import { displayModelName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -73,6 +75,13 @@ function statusTone(status: NativeHarnessSessionStatus): StatusTone {
  * the thread's on every provider and show over its composer instead.
  */
 export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
+  const display = useSettingsDisplay();
+  const childAttribution = (source: NativeHarnessInteractionSource) => (
+    <span title={String(source.runId)}>
+      Child {String(source.runId).slice(0, 8)} · {display.label(source.providerName ?? "Provider")}{" "}
+      · {display.label(source.modelId)}
+    </span>
+  );
   const [view, setView] = useState<NativeHarnessSessionView | null>();
   const requestGeneration = useRef(0);
   const [error, setError] = useState<string>();
@@ -229,7 +238,8 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   // the facts, "Used by this thread", read as the composer's popover and the
   // Environment panel read it. Two token counts for one thread disagreed.
   const stats = threadStats(statsInput).filter(
-    (stat) => stat.key !== "input" && stat.key !== "output",
+    (stat) =>
+      stat.key !== "input" && stat.key !== "output" && !(display.enabled && stat.key === "cost"),
   );
   const paused = nativeHarnessSessionHeld(view.session.status);
   const restarts = nativeHarnessRestartsLabel(view.session.cutovers);
@@ -265,6 +275,11 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
       ) : (
         <HarnessApprovalPanel
           approval={pendingApproval}
+          where={
+            pendingApproval.source === undefined
+              ? undefined
+              : childAttribution(pendingApproval.source)
+          }
           busy={busy}
           onDecide={(decision, commandHosts) => void decideApproval(decision, commandHosts)}
         />
@@ -339,9 +354,8 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           }}
         >
           {pendingQuestion.source === undefined ? null : (
-            <p className="native-harness-card__detail" title={String(pendingQuestion.source.runId)}>
-              Child {String(pendingQuestion.source.runId).slice(0, 8)} ·{" "}
-              {pendingQuestion.source.providerName ?? "Provider"} · {pendingQuestion.source.modelId}
+            <p className="native-harness-card__detail">
+              {childAttribution(pendingQuestion.source)}
             </p>
           )}
           <p className="native-harness-question__prompt">{pendingQuestion.prompt}</p>
@@ -381,8 +395,8 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
       <dl className="native-harness-card__facts">
         <dt>Model</dt>
         {/* The id stays in the tooltip for a person who must copy it. */}
-        <dd title={String(view.session.lead.modelId)}>
-          {readableModelId(String(view.session.lead.modelId))}
+        <dd title={display.label(view.session.lead.modelId)}>
+          {displayModelName(view.session.lead.modelId, display.label)}
         </dd>
         <dt>Turns</dt>
         <dd>{view.session.turnsRun}</dd>
@@ -436,7 +450,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
                 className={`native-harness-route native-harness-route--${decision.kind}`}
                 key={index}
               >
-                {nativeHarnessRouteSentence(decision)}
+                {display.label(nativeHarnessRouteSentence(decision))}
               </li>
             ))}
           </ul>

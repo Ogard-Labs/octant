@@ -6,7 +6,7 @@ import {
   type CanvasChartBlock,
   type CanvasMetricBlock,
 } from "@octant/contracts/canvas";
-import { readableModelId } from "../providers/providerModelLabel";
+import { displayModelName } from "../providers/providerModelLabel";
 import { formatDay } from "./usageHistoryPresentation";
 
 /**
@@ -65,12 +65,14 @@ interface Figures {
   readonly likelyCacheMisses: number;
 }
 
-function figures(report: TurnDiagnosticsReport): Figures {
+function figures(report: TurnDiagnosticsReport, hideCosts: boolean): Figures {
   const { totals } = report;
   const finished = totals.stopReasons["end-of-turn"] + totals.stopReasons["max-tokens"];
   let cost: number | undefined;
-  for (const model of report.models) {
-    if (model.costUsd !== undefined) cost = (cost ?? 0) + model.costUsd;
+  if (!hideCosts) {
+    for (const model of report.models) {
+      if (model.costUsd !== undefined) cost = (cost ?? 0) + model.costUsd;
+    }
   }
   return {
     turns: report.turns,
@@ -98,9 +100,14 @@ export function diagnosticsDashboard(
   report: TurnDiagnosticsReport,
   previous: TurnDiagnosticsReport | undefined,
   previousLabel: string | undefined,
+  display: { readonly enabled: boolean; readonly label: (value: string) => string } = {
+    enabled: false,
+    label: (value) => value,
+  },
 ): DiagnosticsDashboard {
-  const now = figures(report);
-  const before = previous === undefined || previous.turns === 0 ? undefined : figures(previous);
+  const now = figures(report, display.enabled);
+  const before =
+    previous === undefined || previous.turns === 0 ? undefined : figures(previous, display.enabled);
   const trend = report.trend.slice(-SPARKLINE_POINTS);
   const caption = before === undefined ? undefined : previousLabel;
 
@@ -327,12 +334,12 @@ export function diagnosticsDashboard(
     .slice(0, MAX_MODELS_CHARTED);
   // A model is named in words, as the tables name it. Two ids that read alike
   // ("openai/gpt-5" and "azure/gpt-5") keep their ids, which tell them apart.
-  const modelNames = models.map((row) => readableModelId(String(row.modelId)));
+  const modelNames = models.map((row) => displayModelName(row.modelId, display.label));
   const modelLabel = (index: number): string => {
     const name = modelNames[index] ?? "";
     return modelNames.indexOf(name) === modelNames.lastIndexOf(name)
       ? name
-      : String(models[index]?.modelId ?? name);
+      : display.label(models[index]?.modelId ?? name);
   };
   const ttftModels = models.flatMap((row, index) =>
     row.timeToFirstTokenMs === undefined
@@ -363,7 +370,11 @@ export function diagnosticsDashboard(
   }));
   const toolRows = report.tools
     .filter((tool) => tool.failed > 0)
-    .map((tool) => ({ label: tool.toolName, value: tool.failed, secondaryValue: tool.calls }));
+    .map((tool) => ({
+      label: display.label(tool.toolName),
+      value: tool.failed,
+      secondaryValue: tool.calls,
+    }));
 
   return {
     headline,

@@ -1,4 +1,4 @@
-import type { SpendCeilingRemaining } from "@octant/contracts";
+import type { SpendCeilingRemaining, SpendCeilingState } from "@octant/contracts";
 import { compactTokenCount } from "../context/contextInspectorModel";
 import {
   formatSpendCeilingRunTime,
@@ -233,6 +233,23 @@ export function hasMoneyCeiling(
   >,
 ): boolean {
   return ceilings.some((ceiling) => ceiling?.policy?.costBudgetUsdCents !== undefined);
+}
+
+// Set and Raise send every filled field together. Clear removes every budget
+// on the target, even when the thread row also shows a tighter Project limit.
+export function spendCeilingControls(
+  masked: boolean,
+  dollars: string,
+  target: SpendCeilingState | undefined,
+) {
+  const hiddenDraft = masked && dollars !== "";
+  const hiddenCeiling = masked && hasMoneyCeiling([target]);
+  return {
+    submitDisabled: hiddenDraft,
+    clearDisabled: hiddenCeiling,
+    note:
+      hiddenDraft || hiddenCeiling ? "You can’t save or clear a hidden dollar amount." : undefined,
+  } as const;
 }
 
 export const MONEY_CEILING_NOTE =

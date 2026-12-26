@@ -2,6 +2,7 @@ import { decodeAggregateVersion, decodeProjectId } from "@octant/contracts";
 import type { SpendCeilingSnapshot } from "@octant/contracts";
 import type { SpendCeilingClient } from "@octant/client-runtime/spend-ceiling-client";
 import { useEffect, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -9,6 +10,7 @@ import {
   MONEY_CEILING_NOTE,
   hasMoneyCeiling,
   notMeasuredProvidersNote,
+  spendCeilingControls,
   spendCeilingLimits,
   spendCeilingRemainingPhrases,
 } from "./spendCeilingLimits";
@@ -32,6 +34,7 @@ export function ProjectSpendCeilingSection(props: {
   /** Inside a settings section, which already carries the heading. */
   readonly inSettings?: boolean;
 }) {
+  const display = useSettingsDisplay();
   const [snapshot, setSnapshot] = useState<SpendCeilingSnapshot | undefined>(undefined);
   const [budget, setBudget] = useState("");
   const [turns, setTurns] = useState("");
@@ -65,8 +68,10 @@ export function ProjectSpendCeilingSection(props: {
   const phrases = remaining === undefined ? [] : spendCeilingRemainingPhrases([remaining]);
   const refusal = snapshot?.refusal;
   const notMeasured = notMeasuredProvidersNote([remaining]);
+  const controls = spendCeilingControls(display.enabled, dollars, snapshot?.project);
 
   async function submit(kind: "set" | "raise" | "clear"): Promise<void> {
+    if (kind === "clear" ? controls.clearDisabled : controls.submitDisabled) return;
     const reading =
       kind === "clear" ? undefined : spendCeilingLimits({ tokens: budget, turns, hours, dollars });
     if (reading?.status === "refused") {
@@ -123,10 +128,14 @@ export function ProjectSpendCeilingSection(props: {
           each count over the calendar window you choose.
         </p>
       ) : phrases.length === 0 ? null : (
-        <p role="status">{phrases.map((phrase) => `${phrase} this ${windowPeriod}`).join(" · ")}</p>
+        <p role="status">
+          {display.label(phrases.map((phrase) => `${phrase} this ${windowPeriod}`).join(" · "))}
+        </p>
       )}
-      {notMeasured === undefined ? null : <p role="note">{notMeasured}</p>}
-      {refusal === undefined ? null : <OctantAlert tone="warning">{refusal.message}</OctantAlert>}
+      {notMeasured === undefined ? null : <p role="note">{display.label(notMeasured)}</p>}
+      {refusal === undefined ? null : (
+        <OctantAlert tone="warning">{display.label(refusal.message)}</OctantAlert>
+      )}
       {hasMoneyCeiling([snapshot?.project]) ? <p role="note">{MONEY_CEILING_NOTE}</p> : null}
       <form
         {...(props.inSettings === true ? { className: "grid gap-2" } : {})}
@@ -160,9 +169,8 @@ export function ProjectSpendCeilingSection(props: {
         <OctantInput
           aria-label="Project money ceiling in US dollars"
           inputMode="decimal"
-          onChange={(event) => setDollars(event.target.value)}
-          placeholder="US dollars"
-          value={dollars}
+          placeholder={display.enabled ? "Hidden" : "US dollars"}
+          {...display.field(dollars, setDollars, "billing")}
         />
         {ceilingSet ? null : (
           <OctantSelectField
@@ -174,16 +182,24 @@ export function ProjectSpendCeilingSection(props: {
             value={period}
           />
         )}
-        <OctantButton type="submit" variant="outline">
+        <OctantButton disabled={controls.submitDisabled} type="submit" variant="outline">
           {ceilingSet ? "Raise Project ceiling" : "Set Project ceiling"}
         </OctantButton>
         {ceilingSet ? (
-          <OctantButton onClick={() => void submit("clear")} type="button" variant="ghost">
+          <OctantButton
+            disabled={controls.clearDisabled}
+            onClick={() => void submit("clear")}
+            type="button"
+            variant="ghost"
+          >
             Clear Project ceiling
           </OctantButton>
         ) : null}
       </form>
-      {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
+      {controls.note === undefined ? null : <p role="note">{controls.note}</p>}
+      {message === undefined ? null : (
+        <OctantAlert tone="warning">{display.label(message)}</OctantAlert>
+      )}
     </section>
   );
 }

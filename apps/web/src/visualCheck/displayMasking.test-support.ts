@@ -13,7 +13,15 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
   const probe = page.locator("[data-mask-probe]");
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const surface of ["history", "usage", "limits", "setup", "terminal", "ssh"] as const) {
+    for (const surface of [
+      "history",
+      "usage",
+      "billing",
+      "limits",
+      "setup",
+      "terminal",
+      "ssh",
+    ] as const) {
       for (const state of ["original", "masked", "restored"]) {
         const masked = state === "masked";
         await page.evaluate(({ surface, masked }) => window.showDisplayMask(surface, masked), {
@@ -43,6 +51,28 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
               await probe.getByRole("button", { name: "About these costs" }).press("Enter");
               await page.getByText(/Costs are in USD/).waitFor();
             }
+          }
+        } else if (surface === "billing") {
+          const amount = probe.getByLabel("Project money ceiling in US dollars");
+          if (state === "original") {
+            await amount.fill("87.64");
+            await probe.getByRole("button", { name: /Show context usage/ }).click();
+          }
+          // Keep the portal open while the underlying draft changes display.
+          const meter = page.getByRole("dialog", { name: "Context and usage" });
+          await meter.getByText("328", { exact: true }).waitFor();
+          await expect
+            .poll(() => meter.innerHTML())
+            .toSatisfy((html: string) => html.includes("12.37") !== masked);
+          if (masked) {
+            expect(await probe.innerHTML()).not.toContain("87.64");
+            expect(
+              await probe.evaluate((el) =>
+                Array.from(el.querySelectorAll("input"), (field) => field.value),
+              ),
+            ).not.toContain("87.64");
+          } else {
+            expect(await amount.inputValue()).toBe("87.64");
           }
         } else if (surface === "limits") {
           const accounts = probe.locator(".provider-limits__accounts");

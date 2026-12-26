@@ -3,6 +3,11 @@ import { readableModelId } from "@octant/domain/readable-model-id";
 
 export { readableModelId };
 
+/** Check both the original label and the words formed by splitting an id. */
+export function displayModelName(id: string, label: (text: string) => string): string {
+  return label(readableModelId(label(id)));
+}
+
 /**
  * What a model is called wherever a person meets it: the name its provider
  * gives it, and for a model nobody named (or one that carries its own id as
