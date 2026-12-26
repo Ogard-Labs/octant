@@ -317,14 +317,17 @@ reports 0 and "Hidden"; the arrow that widens it shows the sidebar at its saved
 width, and Home and End show it at the minimum and maximum. No key hides it from
 the separator. At 960px and narrower, the phone drawer included, there is no
 edge to drag.
-The directory provides search and All, Chat, Work, and Code filters, and is the
-[page table](../../DESIGN.md#lists-and-rows): a row is the Project's
-[mark](workspace.md#project-mark), its name over its folder in a short form (read
+The directory provides search and All, Chat, Work, and Code filters, and draws
+each Project as a card, three across the page's 960px column: its
+[mark](workspace.md#project-mark) at 32px and its name, then its folder in a short form (read
 from home, a long one folded to its first and last folders, the whole path in
-a tooltip; a whole build path filled the line),
-with Relink required, Unverified or Archived after it and a healthy Project
-saying nothing more, its mode, and how many threads it holds, 0 included (a
-blank cell read as unknown). Canvases are not threads and are not counted. With no
+a tooltip and for a screen reader), then what goes on in it: how many threads need the person, in the
+warning ink, how many work, in the accent, how many it holds, and when one
+last moved. Relink required, Unverified or Archived stands before the folder
+and a healthy Project says nothing more. A Project with no threads says "No
+threads yet". Canvases are not threads and are not counted. A Project is
+found by its colour and name and opened for what goes on in it, and a table
+said neither at a glance. With no
 Projects the page is its empty state alone. A view or a search that matches
 no Project keeps the header, the search and the modes where they stand and
 says "No Projects match." in the rows' place, with **Clear search** (or
@@ -339,19 +342,10 @@ the whole list is back, and never shows the page of someone with no
 automations or agents in between. When the only automations left are
 completed ones, which the list hides, the line says "Only completed
 automations are left." with **Show completed** as its link, since clearing a
-search or a filter would bring none of them back. Every row is the height of a row with a second
-line, the rows' words stand on the content's edge under the search field's
-with their wash 12px past it, the Project being read is named to assistive
-technology rather than filled at rest (a grey first row on arrival read as a
-choice already made), and the header's buttons are 28px. The name column stops at 32rem, so
-the mode and the count stay beside the name and the room after them is empty.
-Until December 2026 it was a list
-of full-width rows whose name and thread count stood the window's width apart,
-the mode repeated under every name and the folder shown nowhere (maintainer
-request); as a table whose name column took all the room, they still did in a
-wide window. Project
-detail is thread-first, with memory, provider access, and canvases in compact
-expandable rows below the primary work; its layout is in
+search or a filter would bring none of them back. The Project being read is named to assistive
+technology rather than filled at rest (a grey first card on arrival read as a
+choice already made). Project
+detail is thread-first, with memory and settings on tabs of their own; its layout is in
 [Workspace](workspace.md#navigation-and-projects). A Work Project other than the default
 folder also has a **Status file** row whose switch sits in place of the expand
 control: off by default, its copy says what turning it on keeps in the folder. Threads without a listed Project appear once in **No Project**, a collapsible

@@ -1058,15 +1058,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-width: 0;
 }
 
-.project-overview__inspectors {
-  display: grid;
-  gap: var(--oct-space-8);
-}
-
-.project-overview__inspectors:empty {
-  display: none;
-}
-
 .project-overview__group {
   display: grid;
   min-width: 0;

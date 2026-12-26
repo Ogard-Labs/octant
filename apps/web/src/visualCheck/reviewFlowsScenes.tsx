@@ -382,7 +382,23 @@ function AdvisorScene() {
 }
 
 /** Models is shut until its row is pressed, and is far down the page. */
+/** Opens one of the Project page's tabs, as a person does. */
+async function projectPageTab(name: string): Promise<void> {
+  await drawn('.project-overview__parts [role="tab"]')();
+  for (const tab of document.querySelectorAll<HTMLElement>(
+    '.project-overview__parts [role="tab"]',
+  )) {
+    if (tab.textContent === name && tab.getAttribute("aria-selected") !== "true") tab.click();
+  }
+}
+
+async function projectMemoryInView(): Promise<void> {
+  await projectPageTab("Memory");
+  await drawn(".project-overview__memory .memory-row")();
+}
+
 async function projectModelsInView(): Promise<void> {
+  await projectPageTab("Settings");
   const row = 'button[aria-label="Manage Models"]';
   await drawn(row)();
   const toggle = document.querySelector<HTMLElement>(row);
@@ -438,5 +454,10 @@ export const REVIEW_FLOWS_RENDERERS = [
     id: "project-page-models",
     render: () => <ProjectModelsScene />,
     settled: projectModelsInView,
+  },
+  {
+    id: "project-page-memory",
+    render: () => <ProjectModelsScene />,
+    settled: projectMemoryInView,
   },
 ];

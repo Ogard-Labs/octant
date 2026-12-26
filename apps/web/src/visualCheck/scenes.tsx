@@ -1452,8 +1452,18 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           onOpenProject={noop}
           projects={DIRECTORY_PROJECTS}
           selectedProjectId={CODE_PROJECT.id}
-          threadCountByProject={
-            new Map(DIRECTORY_PROJECTS.map((project, index) => [String(project.id), 3 - index]))
+          workByProject={
+            new Map(
+              DIRECTORY_PROJECTS.map((project, index) => [
+                String(project.id),
+                {
+                  threads: 3 - index,
+                  working: index === 0 ? 1 : 0,
+                  needsYou: index === 1 ? 1 : 0,
+                  lastActiveAt: `2026-08-1${String(8 - index)}T08:00:00.000Z`,
+                },
+              ]),
+            )
           }
         />
       </Pane>

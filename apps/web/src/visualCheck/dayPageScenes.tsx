@@ -1,6 +1,8 @@
 import { decodeProjectId } from "@octant/contracts";
+import { decodeChatArchivedThreads } from "@octant/contracts/chat";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeTodoListView } from "@octant/contracts/todos";
+import { ArchiveView, type ArchiveViewProps } from "../shell/ArchiveView";
 import { TodosView, type TodoStartProps } from "../todos/TodosView";
 import type { TodoList } from "../todos/useTodoList";
 import { drawn } from "./surfaceScenes";
@@ -101,6 +103,58 @@ function TodosScene() {
   );
 }
 
+function archivedThread(n: number, title: string, updatedAt: string, project?: ProjectName) {
+  return {
+    id: threadId(n),
+    title,
+    lifecycle: "archived",
+    providerInstanceId: "00000000-0000-4000-8000-0000000003a1",
+    modelId: "claude-sonnet-4",
+    researchEnabled: false,
+    researchRouting: "automatic",
+    personalityInstructions: "Be brief.",
+    version: 1,
+    createdAt: updatedAt,
+    updatedAt,
+    ...(project === undefined ? {} : { projectId: PROJECTS[project].id }),
+  };
+}
+
+const ARCHIVED = decodeChatArchivedThreads({
+  threads: [
+    archivedThread(41, "Compare the three search libraries", "2026-08-17T15:10:00.000Z", "atlas"),
+    archivedThread(42, "Write the holiday opening hours", "2026-08-15T08:00:00.000Z", "handbook"),
+    archivedThread(
+      43,
+      "Fix the checkout total on refunds",
+      "2026-08-12T08:00:00.000Z",
+      "storefront",
+    ),
+    archivedThread(44, "Plan a weekend in Bergen", "2026-08-02T08:00:00.000Z"),
+    archivedThread(45, "Rename the pricing tiers", "2026-07-20T08:00:00.000Z", "storefront"),
+  ],
+});
+
+const ARCHIVE_CLIENT: NonNullable<ArchiveViewProps["chatClient"]> = {
+  archivedThreads: async () => ARCHIVED,
+};
+
+function ArchiveScene() {
+  return (
+    <ArchiveView
+      chatClient={ARCHIVE_CLIENT}
+      onOpenThread={noop}
+      onRestoreThread={async () => true}
+      projects={Object.values(PROJECTS)}
+    />
+  );
+}
+
 export const DAY_PAGE_RENDERERS = [
   { id: "todos-page", render: () => <TodosScene />, settled: drawn(".todo-row") },
+  {
+    id: "archive-page",
+    render: () => <ArchiveScene />,
+    settled: drawn(".archive-view__list .page-row"),
+  },
 ];

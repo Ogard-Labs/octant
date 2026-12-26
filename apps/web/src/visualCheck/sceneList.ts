@@ -212,6 +212,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // A Project's own Models opened: the roles it can choose for itself, then
   // whether its threads follow the review flows.
   { id: "project-page-models", narrow: true },
+  // What its agents remember, on the page's second tab.
+  { id: "project-page-memory" },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",

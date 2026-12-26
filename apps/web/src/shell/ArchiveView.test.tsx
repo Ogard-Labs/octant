@@ -107,7 +107,7 @@ describe("ArchiveView", () => {
       />,
     );
     const code = await screen.findByRole("button", { name: /Archived implementation/ });
-    expect(code).toHaveTextContent(/Octant · Archived .+ ago/);
+    expect(code).toHaveTextContent(/OctantArchived .+ ago/);
     expect(code.querySelector("time")).toHaveAttribute("title", expect.stringMatching(/2026/));
 
     const search = screen.getByRole("searchbox", { name: "Search archived threads" });

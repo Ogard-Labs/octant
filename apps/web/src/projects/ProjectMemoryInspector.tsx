@@ -10,6 +10,7 @@ import type {
   ProjectSummary,
 } from "@octant/contracts/projects";
 import { useEffect, useRef, useState } from "react";
+import { PageSection } from "../surface/PageSection";
 import { OctantButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -192,32 +193,36 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
       ) : null}
       {props.status === "ready" && memory !== undefined && holdsEntries ? (
         <div className="project-memory-scroll">
-          <MemorySection
-            title="Active memory"
-            count={active.length}
-            empty={filter === "all" ? "No approved entries." : "No approved entries of this kind."}
-          >
-            {active.map((entry) => (
-              <MemoryRow
-                entry={entry}
-                key={entry.id}
-                readOnly={!mutationsAvailable}
-                onRetract={(opener) => openDialog({ kind: "retract", entry }, opener)}
-                onSupersede={(opener) => openDialog({ kind: "supersede", entry }, opener)}
-                onTransfer={(opener) => openDialog({ kind: "transfer", entry }, opener)}
-              />
-            ))}
-          </MemorySection>
-          {memory.history.length === 0 ? null : (
-            <MemorySection
-              title="Audit history"
-              count={history.length}
-              empty="No superseded or retracted entries of this kind."
-            >
-              {history.map((entry) => (
-                <MemoryRow entry={entry} key={entry.id} readOnly />
+          <PageSection count={active.length} label="Active memory">
+            {active.length > 0 ? null : (
+              <p className="page-list__empty">
+                {filter === "all" ? "No approved entries." : "No approved entries of this kind."}
+              </p>
+            )}
+            <ul className="page-list">
+              {active.map((entry) => (
+                <MemoryRow
+                  entry={entry}
+                  key={entry.id}
+                  readOnly={!mutationsAvailable}
+                  onRetract={(opener) => openDialog({ kind: "retract", entry }, opener)}
+                  onSupersede={(opener) => openDialog({ kind: "supersede", entry }, opener)}
+                  onTransfer={(opener) => openDialog({ kind: "transfer", entry }, opener)}
+                />
               ))}
-            </MemorySection>
+            </ul>
+          </PageSection>
+          {memory.history.length === 0 ? null : (
+            <PageSection count={history.length} label="Audit history">
+              {history.length > 0 ? null : (
+                <p className="page-list__empty">No superseded or retracted entries of this kind.</p>
+              )}
+              <ul className="page-list">
+                {history.map((entry) => (
+                  <MemoryRow entry={entry} key={entry.id} readOnly />
+                ))}
+              </ul>
+            </PageSection>
           )}
         </div>
       ) : null}
@@ -249,23 +254,6 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
   );
 }
 
-function MemorySection(props: {
-  readonly children: React.ReactNode;
-  readonly count: number;
-  readonly empty: string;
-  readonly title: string;
-}) {
-  return (
-    <section className="memory-section" aria-label={props.title}>
-      <header>
-        <h3>{props.title}</h3>
-        <span>{props.count}</span>
-      </header>
-      {props.count === 0 ? <p className="memory-section__empty">{props.empty}</p> : props.children}
-    </section>
-  );
-}
-
 function MemoryRow(props: {
   readonly entry: MemoryEntry;
   readonly readOnly: boolean;
@@ -275,23 +263,53 @@ function MemoryRow(props: {
 }) {
   const entry = props.entry;
   return (
-    <article className="memory-row" data-status={entry.status}>
-      <div className="memory-row__meta">
-        <span data-kind={entry.kind}>{kindLabel(entry.kind)}</span>
-        <span>{statusLabel(entry.status)}</span>
-        <time dateTime={entry.updatedAt}>{formatTimestamp(entry.updatedAt)}</time>
+    <li className="memory-row" data-status={entry.status}>
+      <div className="page-row">
+        <div className="page-row__title">
+          <span className="memory-row__content">{entry.content}</span>
+          {/* Who wrote it, in words; the ids an audit needs stay in the
+              tooltip, where they do not stand among the facts. */}
+          <span className="oct-meta" title={sourceIds(entry)}>
+            {[
+              kindLabel(entry.kind),
+              ...(entry.status === "active" ? [] : [statusLabel(entry.status).toLowerCase()]),
+              sourceWords(entry),
+            ].join(", ")}{" "}
+            on <time dateTime={entry.updatedAt}>{formatTimestamp(entry.updatedAt)}</time>
+          </span>
+        </div>
+        {!props.readOnly && entry.status === "active" ? (
+          <div className="page-row__actions page-row__actions--quiet">
+            <OctantButton
+              aria-label={`Replace ${entry.content}`}
+              onClick={(event) => props.onSupersede?.(event.currentTarget)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Replace
+            </OctantButton>
+            <OctantButton
+              aria-label={`Retract ${entry.content}`}
+              onClick={(event) => props.onRetract?.(event.currentTarget)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Retract
+            </OctantButton>
+            <OctantButton
+              aria-label={`Transfer ${entry.content}`}
+              onClick={(event) => props.onTransfer?.(event.currentTarget)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Transfer
+            </OctantButton>
+          </div>
+        ) : null}
       </div>
-      <p className="memory-row__content">{entry.content}</p>
-      {entry.provenance.kind === "agent-authored" ? (
-        <p className="memory-row__source">
-          {agentProvenanceLabel(entry.provenance)}.{" "}
-          {entry.provenance.unconfirmed === true
-            ? "Nobody was asked"
-            : `Approved by ${formatActor(entry.author)}`}
-        </p>
-      ) : (
-        <p className="memory-row__source">Original author: {formatActor(entry.author)}</p>
-      )}
       {entry.provenance.kind === "transferred" ? (
         <OctantCollapsible className="memory-row__audit" summary="Transfer provenance">
           <dl>
@@ -335,35 +353,7 @@ function MemoryRow(props: {
           </dl>
         </div>
       ) : null}
-      {!props.readOnly && entry.status === "active" ? (
-        <div className="memory-row__actions">
-          <OctantButton
-            aria-label={`Replace ${entry.content}`}
-            onClick={(event) => props.onSupersede?.(event.currentTarget)}
-            type="button"
-            variant="ghost"
-          >
-            Replace
-          </OctantButton>
-          <OctantButton
-            aria-label={`Retract ${entry.content}`}
-            onClick={(event) => props.onRetract?.(event.currentTarget)}
-            type="button"
-            variant="ghost"
-          >
-            Retract
-          </OctantButton>
-          <OctantButton
-            aria-label={`Transfer ${entry.content}`}
-            onClick={(event) => props.onTransfer?.(event.currentTarget)}
-            type="button"
-            variant="ghost"
-          >
-            Transfer
-          </OctantButton>
-        </div>
-      ) : null}
-    </article>
+    </li>
   );
 }
 
@@ -388,6 +378,44 @@ const MODE_LABEL = { chat: "Chat", work: "Work", code: "Code" } as const;
 function agentProvenanceLabel(provenance: AgentAuthoredMemoryProvenance): string {
   const where = `Written by an agent in a ${MODE_LABEL[provenance.mode]} thread`;
   return provenance.threadId === undefined ? where : `${where} · ${provenance.threadId}`;
+}
+
+/** Where an entry came from, as the row says it before its date. */
+function sourceWords(entry: MemoryEntry): string {
+  if (entry.provenance.kind !== "agent-authored") return `added by ${actorWords(entry.author)}`;
+  const written = `written by an agent in a ${MODE_LABEL[entry.provenance.mode]} thread`;
+  return entry.provenance.unconfirmed === true
+    ? `${written} without asking`
+    : `${written}, approved by ${actorWords(entry.author)}`;
+}
+
+/** The same with every id, for the tooltip an audit reads. */
+function sourceIds(entry: MemoryEntry): string {
+  if (entry.provenance.kind !== "agent-authored")
+    return `Original author: ${formatActor(entry.author)}`;
+  const from = agentProvenanceLabel(entry.provenance);
+  return entry.provenance.unconfirmed === true
+    ? `${from}. Nobody was asked`
+    : `${from}. Approved by ${formatActor(entry.author)}`;
+}
+
+type MemoryActor = Parameters<typeof formatActor>[0];
+
+function actorWords(actor: MemoryActor): string {
+  switch (actor.kind) {
+    case "local-user":
+      return "you";
+    case "remote-device":
+      return "a paired device";
+    case "owner-unlock":
+      return "the owner's device";
+    case "agent":
+      return "an agent";
+    case "peer-agent":
+      return "an agent on another member";
+    case "system":
+      return "Octant";
+  }
 }
 
 /** Who retracted an entry an agent took out, with the same thread rule as its writes. */

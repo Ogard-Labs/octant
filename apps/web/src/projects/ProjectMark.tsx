@@ -24,8 +24,8 @@ export function projectMarkInitials(name: string): string {
 /** Letters so wide that a pair with one runs to the mark's edge at the common size. */
 const WIDE_LETTERS = /[MWÆŒЖШЩЮ\p{Lo}]/gu;
 
-/** What a mark is drawn at: 12 on a thread row, 16 beside a name, 20 on the rail and in a list, 24 on a card. */
-export type ProjectMarkSize = 12 | 16 | 20 | 24;
+/** What a mark is drawn at: 12 on a thread row, 16 beside a name, 20 on the rail and in a list, 24 on a card, 32 on its own card in Projects. */
+export type ProjectMarkSize = 12 | 16 | 20 | 24 | 32;
 
 /**
  * A Project's mark, the one drawing of it everywhere: its own icon when the

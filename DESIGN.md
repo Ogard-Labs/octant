@@ -3174,7 +3174,7 @@ Surface (measure 960px and centred, or wide)
   right edges in one window. Boards, and pages with a reader beside their list,
   take the pane's full width (`measure="wide"`): the Board, To review, Issues, Linear, Pull requests, the agents graph, workflow
   runs, and Agents and Automations while a detail is open.
-- **One list.** A list page's parts are `PageSection`: the part's name in 14px/600 at the
+- **One list.** A list page's parts are `PageSection`: the part's name in 15px/600 at the
   start, its count at the end, and the strong hairline under both. Its rows are a
   `page-list`: 48px, 60px with a second line, a faint hairline between them, the name on
   the page's left edge and what places it (Project, state, time) at the end. The wash
@@ -3231,9 +3231,9 @@ Surface (measure 960px and centred, or wide)
   - A card's label, its rows' glyphs and text, and its notes stand on one inset
     (16px), and its trailing items (counts, statuses, times, menus) end on the
     inset's other side, 16px in.
-  - The page tables (Agents, Artifacts, Automations, Projects) share one
+  - The pages with a search (Artifacts, Automations, Projects) share one
     toolbar: the search field 20rem wide on the left edge and the rest ending
-    on the right edge, so the search ends at one x on all four, and each view
+    on the right edge, so the search ends at one x on all three, and each view
     switch is in words. Workflows' tabs stand where the search does, so its
     search opens the group on the right. On hovered and selected table rows, mix secondary
     ink with 20% primary for metadata so it keeps at least 4.5∶1 contrast.
@@ -4042,15 +4042,14 @@ automation card) has the row label (14/400) over a detail or meta line (13
 secondary or 12 meta). A **list row** (the sidebar, the pull
 request list, the work lists) has a 13/400 title over a 12px meta line, a state
 glyph at its start, and sits under a group heading in the navigation group
-role (12px muted, the count at the right edge). A section's heading on a page
-or in a card (Settings, Inbox, Automations, a Project's Threads and its cards)
-is always the section label (14/600 secondary), never the primary ink or a
-lighter weight; Settings' own section heading is the exception (15/600 primary). An empty page or section is one line and at most one outline
+role (12px muted, the count at the right edge). A part of a page, Settings
+included, is headed in 15/600 strong ink ([One list](#page-shell)); a heading inside a
+card is the section label (14/600 secondary). An empty page or section is one line and at most one outline
 button. Chips above a composer are 24px; New thread's suggestions
 are the one borderless 28px chip (see Start screen).
 
-**Page table.** A page that lists things with several facts each (Agents,
-Artifacts, Automations, Projects, a Project's Workflows) draws them as one table, `surface-table` in
+**Page table.** A page that lists things with several facts to compare down a column
+(Artifacts, Automations, a Project's Workflows) draws them as one table, `surface-table` in
 `styles/surface-table.css`, which those pages import so the window's first
 paint does not carry it. A 32px head in the Meta role names the columns once, and
 each row is a hairline rail on the head's own columns. The table has no box,
@@ -4071,8 +4070,7 @@ Meta line, each cut to one line, and a row is as tall as those two lines with
 stand under the head's; where it spans several columns (`--cells`) it lays its
 cells on the row's columns, and `--top` starts cells of one line and of two on
 one line. In a narrow pane the page drops its least important columns first,
-so the name keeps the room: Agents lets run time and usage go at 840px and the
-start and Open thread at 560px, and Artifacts the edited time at 800px. A page names its columns and draws its
+so the name keeps the room: Artifacts lets the edited time go at 800px. A page names its columns and draws its
 cells; it never redraws the head, the rail, the hover or the open button.
 
 The cells tables have in common are components in

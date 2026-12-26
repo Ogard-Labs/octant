@@ -29,7 +29,7 @@
   padding-inline: var(--oct-space-4) var(--oct-space-3);
   border: 1px solid var(--octant-border);
   border-radius: var(--oct-radius-lg);
-  background: var(--oct-card);
+  background: var(--oct-surface);
 
   > svg {
     flex: none;
