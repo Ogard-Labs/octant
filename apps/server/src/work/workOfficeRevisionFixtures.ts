@@ -395,6 +395,8 @@ export function textBoxParts(): Parts {
   return parts;
 }
 
+const cellStyle = '<a:rPr lang="en-US" sz="1700"><a:latin typeface="Georgia"/></a:rPr>';
+
 /** Repeated values in two tables, other shapes and notes. Keep the blank
  * header cell in the grid and the styled bottom-right run distinguishable. */
 export function slideTableParts(): Parts {
@@ -406,7 +408,8 @@ export function slideTableParts(): Parts {
     '<a:tcPr anchor="ctr"><a:solidFill><a:srgbClr val="E6F3FD"/></a:solidFill></a:tcPr></a:tc>';
   const repeated = cell("<a:r><a:t>Revenue</a:t></a:r>");
   const last = cell(
-    '<a:pPr algn="r"/><a:r><a:rPr lang="en-US" sz="1700"><a:latin typeface="Georgia"/></a:rPr>' +
+    '<a:pPr algn="r"/><a:r>' +
+      cellStyle +
       '<a:t>Reve&#110;ue</a:t></a:r><a:endParaRPr lang="en-US"/>',
   );
   substitute(
@@ -421,6 +424,17 @@ export function slideTableParts(): Parts {
       '<a:tblGrid><a:gridCol w="800000"/><a:gridCol w="800000"/></a:tblGrid>' +
       `<a:tr h="350000">${repeated}${cell("")}</a:tr><a:tr h="350000">${repeated}${last}</a:tr>` +
       "</a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree>",
+  );
+  return parts;
+}
+
+export function splitSlideTableParts(): Parts {
+  const parts = slideTableParts();
+  substitute(
+    parts,
+    "ppt/slides/slide2.xml",
+    "<a:t>Reve&#110;ue</a:t>",
+    `<a:t>Re</a:t></a:r><a:r>${cellStyle}<a:t>ve</a:t></a:r><a:r>${cellStyle}<a:t>&#110;ue</a:t>`,
   );
   return parts;
 }
