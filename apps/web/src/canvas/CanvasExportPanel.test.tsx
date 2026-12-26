@@ -1003,18 +1003,21 @@ describe("CanvasExportPanel", () => {
       loadHistory.mockResolvedValueOnce(allHistory(entry));
       const { user, onPrepare } = await approvePdf(selection, onDecide, loadHistory);
       for (let check = 0; check < mismatches.length; check++) {
+        // The uncertain status also appears during the read. Wait until it
+        // has settled before checking that this particular row was rejected.
+        const retry = await screen.findByRole("button", { name: "Check history" });
         expect(screen.getByRole("status")).toHaveTextContent(
           /couldn’t confirm.*PDF · 2 selected frames/,
         );
         expect(
           screen.queryByRole("button", { name: /Copy path|Review export|Save a copy/ }),
         ).toBeNull();
-        await user.click(screen.getByRole("button", { name: "Check history" }));
+        await user.click(retry);
       }
+      expect(await screen.findByRole("button", { name: "Copy path" })).toBeVisible();
       expect(screen.getByRole("status")).toHaveTextContent(
         `Saved locally · Version 1 · PDF · 2 selected frames · ${path}`,
       );
-      expect(screen.getByRole("button", { name: "Copy path" })).toBeVisible();
       expect(loadHistory).toHaveBeenCalledTimes(mismatches.length + 2);
       expect(loadHistory).toHaveBeenLastCalledWith(canvasId, "all");
       expect(onPrepare).toHaveBeenCalledOnce();
@@ -1029,8 +1032,10 @@ describe("CanvasExportPanel", () => {
         .mockResolvedValueOnce(allHistory(entry))
         .mockResolvedValueOnce(allHistory(whole));
       const { user, onPrepare } = await approvePdf(undefined, onDecide, loadHistory);
+      const retry = await screen.findByRole("button", { name: "Check history" });
       expect(screen.getByRole("status")).toHaveTextContent("Check the folder");
-      await user.click(screen.getByRole("button", { name: "Check history" }));
+      await user.click(retry);
+      expect(await screen.findByRole("button", { name: "Copy path" })).toBeVisible();
       expect(screen.getByRole("status")).toHaveTextContent(
         `Saved locally · Version 1 · PDF · ${path}`,
       );
