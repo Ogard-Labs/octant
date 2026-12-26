@@ -36,6 +36,9 @@ export const LEFT_OPEN_CHECK_DELAY_MS = 3_000;
 /** How often that check is tried, each wait twice the last, while the host does not answer. */
 export const LEFT_OPEN_CHECK_ATTEMPTS = 5;
 
+/** How long one check may go unanswered. Opening the desk waits for a running check, never longer. */
+export const LEFT_OPEN_CHECK_ANSWER_MS = 2_000;
+
 export interface ZenPresentationStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -101,9 +104,31 @@ function writePresentationActive(
 /**
  * Records a desk the host still has open as closed, for a window that is not
  * showing it. Returns the space as the host now has it, or undefined when the
- * desk may still be open there.
+ * desk may still be open there, a host that does not answer in time included.
  */
 async function closeDeskLeftOpen(
+  client: ZenClient,
+  stillClosed: () => boolean,
+): Promise<ZenSpace | null | undefined> {
+  let expired = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const unanswered = new Promise<undefined>((resolve) => {
+    deadline = setTimeout(() => {
+      expired = true;
+      resolve(undefined);
+    }, LEFT_OPEN_CHECK_ANSWER_MS);
+  });
+  try {
+    return await Promise.race([
+      askToCloseDesk(client, () => !expired && stillClosed()),
+      unanswered,
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+async function askToCloseDesk(
   client: ZenClient,
   stillClosed: () => boolean,
 ): Promise<ZenSpace | null | undefined> {

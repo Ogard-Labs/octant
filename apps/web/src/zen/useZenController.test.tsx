@@ -28,6 +28,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useZenController,
+  LEFT_OPEN_CHECK_ANSWER_MS,
   LEFT_OPEN_CHECK_ATTEMPTS,
   LEFT_OPEN_CHECK_DELAY_MS,
   ZEN_PRESENTATION_STORAGE_PREFIX,
@@ -157,6 +158,8 @@ function deskHost(initial: { readonly active: boolean }) {
   let kept = makeSpace(initial);
   const host = {
     silent: false,
+    /** Requests sent while set never get an answer, as across a lost connection. */
+    hangs: false,
     answerAfterMs: 0,
     /** Another command on the host moves the desk on without this window. */
     moveOn: () => {
@@ -167,6 +170,7 @@ function deskHost(initial: { readonly active: boolean }) {
   const client = createClient({
     bootstrap: vi.fn(async () => {
       if (host.silent) throw new Error("This computer is not answering.");
+      if (host.hangs) return new Promise<never>(() => {});
       return { space: kept, focusZone: makeZone(kept), windowId };
     }),
     command: vi.fn(async (cmd: ZenCommand): Promise<ZenResult> => {
@@ -279,6 +283,29 @@ describe("a window in its workspace whose desk the host still has open", () => {
     expect(result.current.active).toBe(true);
     expect(host.showsDesk()).toBe(true);
     expect(client.command).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not hold up opening the desk when a check never gets its answer", async () => {
+    const { client, host } = deskHost({ active: false });
+    host.hangs = true;
+    const { result } = open(client);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS);
+    expect(client.bootstrap).toHaveBeenCalledTimes(1);
+    host.hangs = false;
+    act(() => void result.current.enterZen());
+    await wait(LEFT_OPEN_CHECK_ANSWER_MS);
+    expect(result.current.active).toBe(true);
+    expect(host.showsDesk()).toBe(true);
+  });
+
+  it("asks again after a check that never got its answer", async () => {
+    const { client, host } = deskHost({ active: true });
+    host.hangs = true;
+    open(client);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS);
+    host.hangs = false;
+    await wait(LEFT_OPEN_CHECK_ANSWER_MS + LEFT_OPEN_CHECK_DELAY_MS * 2);
+    expect(host.showsDesk()).toBe(false);
   });
 
   it("closes a first desk the host created when the answer was lost", async () => {
