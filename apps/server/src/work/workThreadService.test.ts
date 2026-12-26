@@ -3592,6 +3592,18 @@ describe("a Work Project's highest level", () => {
     ).resolves.toMatchObject({ thread: { access: "auto" } });
   });
 
+  it("holds a new thread to a limit set while its creation waited", async () => {
+    const fixture = serviceFixture({ threads: [] });
+    fixture.workingDirectories.resolve.mockImplementationOnce(async () => {
+      fixture.persistence.readProject.mockReturnValue(limited("ask-first"));
+      return "/private/tmp/knowledge";
+    });
+    await expect(
+      fixture.service.execute(ids.window, { ...create, access: "auto" }),
+    ).resolves.toMatchObject({ kind: "thread-created", thread: { access: "ask-first" } });
+    expect(fixture.projection.read(ids.thread)?.access).toBe("ask-first");
+  });
+
   it("holds the level a new thread starts at when none was asked for", async () => {
     const fixture = serviceFixture({
       threads: [],

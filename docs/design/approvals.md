@@ -884,7 +884,8 @@ is granted in place of what was taken away.
   refused with a sentence that names the limit and where to change it. A start
   nobody is at hand to choose again (a routine, a coordinator's worker) goes on
   at Ask first instead. A thread moved into the Project is lowered with the
-  move.
+  move. The limit is read again as a new or moved thread is written, so one set
+  while the request waited holds that thread too.
 - **Workflows are refused, never held.** A run keeps the one level its person
   reviewed, and its commands need Auto or Full access, so it has no lower level
   to go on at. Enable and Reauthorize refuse a level above the limit, and

@@ -1659,7 +1659,7 @@ export class WorkThreadService {
           if (prepared.status === "refused") throw this.#failure("invalid", prepared.message);
           terminalSession = prepared.prepared;
         }
-        const created = decodeWorkThread({
+        const requested = decodeWorkThread({
           id: command.threadId,
           projectId: command.projectId,
           title: command.title,
@@ -1699,6 +1699,7 @@ export class WorkThreadService {
           createdAt: decodeTimestamp(this.#clock()),
           updatedAt: decodeTimestamp(this.#clock()),
         });
+        const created = this.#heldToProjectLimit(requested);
         this.#requireInitialSandbox(created);
         // A follow-up from a marked thread carries text an agent wrote there,
         // so the thread starts marked, in one journal unit with its creation.
@@ -2672,14 +2673,16 @@ export class WorkThreadService {
     }
     // The destination's highest level holds the thread from its first turn
     // there, so a level above it is lowered with the move and recorded.
-    const updated = decodeWorkThread({
-      ...threadWithinProjectLimit(current, destination.accessLimit),
-      projectId: destination.id,
-      bindingRevisionId: destinationRevision.revisionId,
-      workingDirectory,
-      version: command.expectedVersion + 1,
-      updatedAt: decodeTimestamp(this.#clock()),
-    });
+    const updated = this.#heldToProjectLimit(
+      decodeWorkThread({
+        ...current,
+        projectId: destination.id,
+        bindingRevisionId: destinationRevision.revisionId,
+        workingDirectory,
+        version: command.expectedVersion + 1,
+        updatedAt: decodeTimestamp(this.#clock()),
+      }),
+    );
     this.#appendWithLevelChange(current, updated, actor);
     return { kind: "thread-updated", thread: updated };
   }
@@ -2691,6 +2694,18 @@ export class WorkThreadService {
   ): void {
     const refusal = projectLimitRefusal(workModeOfAccess(access), project.accessLimit);
     if (refusal !== undefined) throw this.#failure("unauthorized", refusal);
+  }
+
+  /**
+   * The thread as its Project's highest level leaves it. The limit is read as
+   * the thread is written: one set while the request waited holds it too, and
+   * setting it could not lower a thread that did not exist there yet.
+   */
+  #heldToProjectLimit(thread: WorkThread): WorkThread {
+    const project = this.#persistence.readProject(thread.projectId);
+    if (project?.type !== "work") return thread;
+    const held = threadWithinProjectLimit(thread, project.accessLimit);
+    return held === thread ? thread : decodeWorkThread(held);
   }
 
   /** Records a thread's update with the level change it makes, if it makes one. */
@@ -3490,7 +3505,7 @@ export class WorkThreadService {
     );
     const access = workProjectNewThreadAccess(project, settings.defaultAccess);
     const timestamp = decodeTimestamp(this.#clock());
-    const created = decodeWorkThread({
+    const requested = decodeWorkThread({
       id: decodeWorkThreadId(this.#uuid()),
       projectId: project.id,
       title: project.name,
@@ -3510,6 +3525,7 @@ export class WorkThreadService {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
+    const created = this.#heldToProjectLimit(requested);
     this.#requireInitialSandbox(created);
     // Called on the journal itself, whose transaction reads the journal's own state.
     const journal = this.#persistence.journal;
