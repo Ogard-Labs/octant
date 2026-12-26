@@ -4142,9 +4142,10 @@ A name taken after review needs a new approval. See
 [Canvas export destinations](#canvas-export-destinations).
 The Gist destination declares Markdown only and the sharehtml.org destination
 declares one HTML page, so neither is offered the picture forms. The sharehtml
-destination uploads the rendered HTML to sharehtml.org's anonymous API and
-returns the unlisted link plus the one-time manage URL as the receipt; it is
-offered on every host because it needs no local connection. Folder exports to a
+destination uploads the rendered HTML to sharehtml.org's anonymous API.
+Only the unlisted page URL and page ID enter the receipt. The adapter discards
+the one-time management URL. Octant never stores, displays or copies that
+credential. This destination needs no local connection. Folder exports to a
 synced folder (Google Drive, Dropbox, any client that watches a local folder)
 are the file-share path: Octant adds no cloud of its own. Pictures of design frames are as unreadable to the share filter as the
 markup, so their card sets `drawsDesignFrames` for the person to acknowledge,
@@ -6237,6 +6238,28 @@ receipt provides **Copy path** (the first image for a set). The path records
 where the copy was written. It says nothing about its present location or
 contents. History carries no exported body, digest, link or remote identifier.
 
+**Publishing receipts.** In Canvas and the Artifacts library, check the
+immediate publishing record against the approved Canvas, approval ID, version
+ID and number, format, destination ID and label, ordered frame selection and
+payload digest. A link publisher must return a page link for the reviewed
+destination. Require the reviewed host for a public link and the reviewed
+login for a Gist before offering approval or accepting the receipt.
+An update must return the exact URL on the card, including when
+the person started from **Export…**. If the reply contradicts the review,
+withhold the result and ask the person to check the destination. History
+lacks the digest, frame IDs and link and cannot resolve a contradiction.
+
+A verified link receipt shows the approved version, format, destination and
+address. **Copy link** copies only that address, on request, without opening
+it or changing access. If copying fails, keep the address selectable and let
+the person try copying again. The result stays with the approved version even
+if a newer version arrives during delivery. A different Canvas, link update
+or frame selection cannot inherit the receipt or late clipboard feedback.
+An unrecorded reply carries no record to verify. Show the destination’s
+reported link or refusal with the recording warning, without **Copy link**.
+Never show a conflicting link. Neither copying nor checking a result repeats
+delivery.
+
 **Confirming selected frames.** The approval card must name the requested
 design block and frame IDs in order. A returned record for that approval
 must match the card, including whether it names a selection at all. If the
@@ -6247,9 +6270,10 @@ only a count, so it cannot resolve a conflict between frame IDs.
 unconfirmed, even before restart. An outcome takes that intent’s place. If
 approval loses its reply, the window drops the card and checks history once.
 **Check history** repeats only that read. Match the Canvas, approval, version,
-sequence, destination, format, selected frame count and any saved path
+sequence, destination ID and label, format, selected frame count and any saved path
 against the reviewed copy. A missing count matches only a card without a
-frame selection.
+frame selection. A matching publishing entry can report the recorded outcome
+only. Never reconstruct a link from the review or offer **Copy link** from history.
 An absent, mismatched or uncertain result cannot confirm delivery. Ask the
 person to check the destination before making another copy. Another delivery
 requires a fresh review and approval. No read resends an export.
@@ -6309,7 +6333,9 @@ call happens at host start. A GitHub refusal other than a rejected credential
 as GitHub being unreachable. A remote destination can describe more than a file:
 `describeDestination` names the account the export acts as and the audience the
 result will have, and a destination's own note, which the approval card shows
-verbatim. The person chooses `secret` or `public` on the card, the choice
+verbatim. Before posting, the host requires the reviewed login to match its
+current connection. Approval to post under one account cannot authorize a
+post under another. The person chooses `secret` or `public` on the card, the choice
 travels back through the `canvas-export-decision` request into `exportDocument`,
 and the card states plainly that a public result is visible to anyone. A gist is
 Markdown only and one file named from the Canvas title with a `.md` extension;

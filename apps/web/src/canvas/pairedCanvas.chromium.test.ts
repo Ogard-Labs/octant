@@ -8,7 +8,7 @@ import { chromium, type BrowserServer, type Page } from "playwright-core";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
 
-async function checkOfficeDialog(page: Page, name: string, file: string) {
+async function checkDialogBounds(page: Page, name: string, file: string) {
   const dialog = page.getByRole("dialog", { name });
   await page.screenshot({ path: file });
   expect(
@@ -45,7 +45,7 @@ async function checkWordDownload(page: Page, origin: string, artifacts: string) 
       expect(await preview.innerText()).toContain("Approved text\n[redacted]");
       expect(await preview.innerText()).not.toMatch(/private|Discarded budget|Signed Q3/);
       const file = `word-${mode}-${width}`;
-      await checkOfficeDialog(page, "Save as Word", resolve(artifacts, `${file}.png`));
+      await checkDialogBounds(page, "Save as Word", resolve(artifacts, `${file}.png`));
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
       expect(
@@ -84,7 +84,7 @@ async function checkPowerPointDownload(page: Page, origin: string, artifacts: st
       expect(await dialog.innerText()).toContain("Slide 2 cannot be made editable");
       expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
       const file = `powerpoint-${mode}-${width}`;
-      await checkOfficeDialog(
+      await checkDialogBounds(
         page,
         "Save as PowerPoint",
         resolve(artifacts, `${file}-blocked.png`),
@@ -110,7 +110,7 @@ async function checkPowerPointDownload(page: Page, origin: string, artifacts: st
             element === document.activeElement && element.scrollWidth <= element.clientWidth + 1,
         ),
       ).toBe(true);
-      await checkOfficeDialog(page, "Save as PowerPoint", resolve(artifacts, `${file}.png`));
+      await checkDialogBounds(page, "Save as PowerPoint", resolve(artifacts, `${file}.png`));
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
       expect(await button.evaluate((element) => element === document.activeElement)).toBe(true);
@@ -172,7 +172,7 @@ async function checkExcelDownload(page: Page, origin: string, artifacts: string)
         ),
         file,
       ).toBe(true);
-      await checkOfficeDialog(page, "Save as Excel", resolve(artifacts, `${file}.png`));
+      await checkDialogBounds(page, "Save as Excel", resolve(artifacts, `${file}.png`));
       await page.keyboard.press("End");
       await page.waitForFunction(() => {
         const element = document.activeElement;
@@ -182,7 +182,7 @@ async function checkExcelDownload(page: Page, origin: string, artifacts: string)
           element.scrollTop + element.clientHeight >= element.scrollHeight - 1
         );
       });
-      await checkOfficeDialog(page, "Save as Excel", resolve(artifacts, `${file}-end.png`));
+      await checkDialogBounds(page, "Save as Excel", resolve(artifacts, `${file}-end.png`));
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
       expect(
@@ -237,7 +237,7 @@ async function checkCsvDownload(page: Page, artifacts: string, file: string) {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   expect(await preview.evaluate((element) => element === document.activeElement)).toBe(true);
-  await checkOfficeDialog(page, "Save as CSV", resolve(artifacts, `${file}.png`));
+  await checkDialogBounds(page, "Save as CSV", resolve(artifacts, `${file}.png`));
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   const button = dialog.getByRole("button", { name: "Download CSV" });
@@ -253,6 +253,42 @@ async function checkCsvDownload(page: Page, artifacts: string, file: string) {
       `42,${"Extra".repeat(12)},true,\r\n30,Outside sample,false,\r\n`,
   );
   await page.getByText("Download requested for Earlier report.csv.").waitFor();
+}
+
+async function checkPublishingReceipt(page: Page, origin: string, artifacts: string) {
+  const url = "https://shared-reports.example.test/s/-AAAAAAAAAAAAAAAAAAAAA";
+  for (const mode of ["light", "dark"]) {
+    for (const width of [340, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?publishing=${mode}`);
+      const dialog = page.getByRole("dialog", { name: "Export" });
+      const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+      await button("Review export").click();
+      await dialog.getByText(`Updates ${url}`).waitFor();
+      expect(await button("Copy link").count()).toBe(0);
+      await button("Approve export").press("Enter");
+      const description = dialog.getByText("Exported. Version 1 · Canvas page · Public link");
+      await description.waitFor();
+      expect(await description.evaluate((element) => element === document.activeElement)).toBe(
+        true,
+      );
+      await page.keyboard.press("Tab");
+      expect(
+        await button("Copy link").evaluate((element) => element === document.activeElement),
+      ).toBe(true);
+      await page.keyboard.press("Enter");
+      await dialog.getByText("Link copied.").waitFor();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+      expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
+      await checkDialogBounds(
+        page,
+        "Export",
+        resolve(artifacts, `publishing-${mode}-${width}.png`),
+      );
+      await button("Done").click();
+      await dialog.waitFor({ state: "hidden" });
+    }
+  }
 }
 
 async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
@@ -458,6 +494,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
       await checkPowerPointDownload(page, origin, artifacts);
       await checkExcelDownload(page, origin, artifacts);
       await checkFolderCopy(page, origin, artifacts);
+      await checkPublishingReceipt(page, origin, artifacts);
       expect(failures).toEqual([]);
       await context.close();
     } finally {

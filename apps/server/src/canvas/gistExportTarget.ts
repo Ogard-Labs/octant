@@ -181,7 +181,14 @@ export function createGistExportTarget(
       if (!isCanvasShareSafeText(output.body)) {
         return refused("refused", "The document contains text that cannot leave this computer.");
       }
-      const visibility = confirmed?.visibility === "public" ? "public" : "secret";
+      // A GitHub account change can leave this destination ready under a different login.
+      if (
+        !confirmed?.account ||
+        confirmed.account.toLowerCase() !== availability.account.toLowerCase()
+      ) {
+        return refused("refused", "Review the connected GitHub account before exporting again.");
+      }
+      const visibility = confirmed.visibility === "public" ? "public" : "secret";
       const fileName = canvasExportPlannedName(output.title, "markdown");
       const outcome = await dependencies.gists.create({
         fileName,
