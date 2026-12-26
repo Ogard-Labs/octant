@@ -190,14 +190,9 @@ const COLUMN_SOURCES: Readonly<Record<string, ReadonlyArray<ColumnSource>>> = {
       anchors: ["const initialCapabilities: ProviderCapabilities = {"],
     },
   ],
-  // An outside driver package ships no capability block Octant reads; its
-  // column is the host's ceiling clamp, which no driver claim can exceed.
-  "Outside harness endpoints": [
-    {
-      file: "outsideDriverCeiling.ts",
-      anchors: ["const outsideHarnessEndpointCeiling: ProviderCapabilities = {"],
-    },
-  ],
+  // Outside provider drivers are retired; the column remains in the matrix for
+  // historical provider-kind accounting with no active runtime ceiling module.
+  "Outside harness endpoints": [],
   "Oh My Pi": [{ file: "piDriver.ts", anchors: ["const capabilities = {"] }],
 };
 

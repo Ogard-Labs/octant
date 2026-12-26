@@ -1491,7 +1491,7 @@ describe("RemoteShellView", () => {
     await waitFor(() =>
       expect(seen.map((request) => request.path)).toContain("/api/providers/credentials/status"),
     );
-    await user.click(within(settings).getByRole("button", { name: "Extensions" }));
+    await user.click(within(settings).getByRole("button", { name: "MCP & Connectors" }));
     await waitFor(() =>
       expect(seen.map((request) => request.path)).toContain("/api/extensions/snapshot"),
     );
@@ -1569,7 +1569,7 @@ describe("RemoteShellView", () => {
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
     const settings = await screen.findByRole("region", { name: "Computer settings" });
-    await user.click(await within(settings).findByRole("button", { name: "Extensions" }));
+    await user.click(await within(settings).findByRole("button", { name: "MCP & Connectors" }));
     await user.click(await within(settings).findByRole("button", { name: "Claude and Codex" }));
     await act(async () => {
       await import("../shell/SettingsView");

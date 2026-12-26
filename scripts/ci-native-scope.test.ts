@@ -43,7 +43,7 @@ describe("native checks for pull requests", () => {
     ["apps/server/src/persistence/storeBackup.ts", ["host-owner"]],
     ["apps/server/src/persistence/dataLifecycleErrors.ts", ["host-owner"]],
     ["apps/server/src/hub/peerStateStore.ts", ["host-owner"]],
-    ["apps/server/src/providers/outsideDriverProcess.ts", ["confinement", "launcher"]],
+    ["apps/server/src/extensions/nodeExtensionProcessPort.ts", ["confinement", "launcher"]],
   ])("selects only affected native checks for %s", (path, jobs) => {
     expect(selectNativeJobs([path])).toEqual(jobs);
   });

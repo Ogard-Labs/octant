@@ -182,7 +182,7 @@ describe("host-owned extension package inspector", () => {
     expectRejected(packageFixture({ manifest: { unknownField: true } }), "manifest-invalid");
   });
 
-  it("installs a theme that meets the theme schema and refuses one whose text cannot be read", () => {
+  it("decodes historical theme component manifests without failing schema compatibility", () => {
     const themePackage = (tokens: Readonly<Record<string, string>>) =>
       packageFixture({
         entries: [{ path: "README.md", kind: "file", content: readme }],
@@ -204,10 +204,6 @@ describe("host-owned extension package inspector", () => {
     expect(
       inspectExtensionPackage(themePackage(DEFAULT_DARK_TOKENS)).manifest.components[0]?.kind,
     ).toBe("theme");
-    expectRejected(
-      themePackage({ ...DEFAULT_DARK_TOKENS, "text-primary": DEFAULT_DARK_TOKENS.workspace ?? "" }),
-      "theme-invalid",
-    );
   });
 
   it("rejects missing provenance/license metadata and incompatible hosts", () => {

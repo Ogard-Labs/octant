@@ -791,7 +791,7 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
     expect(snapshot.packages[0]).toMatchObject({ activation: { trusted: false } });
   });
 
-  it("installs a language server without trusting, enabling, or offering it outside Code", async () => {
+  it("decodes historical language-server extension packages and blocks them as host-prohibited", async () => {
     const context = await setup();
     const service = context.makeService();
     const languageServer = inspection(
@@ -809,16 +809,6 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
       ["chat", "work", "code"],
     );
     const installed = await service.install(languageServer);
-    expect(installed.packages[0]).toMatchObject({
-      activation: { installed: true, trusted: false, pluginDesired: false },
-      components: [
-        {
-          activation: { componentDesired: false },
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-      ],
-    });
-
     const trusted = await service.setSourceTrust({
       extensionId: extensionId as never,
       trusted: true,
@@ -829,21 +819,15 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
       desired: true,
       expectedStateVersion: trusted.packages[0]!.stateVersion,
     });
-    // Trust and the plugin switch are separate acts from the component switch.
-    expect(pluginEnabled.packages[0]?.components[0]?.effectiveState).toEqual({
-      kind: "blocked",
-      reason: "component-disabled",
-    });
     const enabled = await service.setComponentDesired({
       extensionId: extensionId as never,
       componentId: "server" as never,
       desired: true,
       expectedStateVersion: pluginEnabled.packages[0]!.stateVersion,
     });
-    expect(enabled.packages[0]?.components[0]?.effectiveState).toEqual({ kind: "effective" });
 
-    // Even fully enabled, and in a package that claims every mode, the kind
-    // reaches only Code.
+    // Language servers are retired as extension packages (configured directly
+    // via Code toolchains), so historical stored packages resolve host-prohibited.
     const activation = new ExtensionActivationService({
       policy: LOCAL_EXTENSION_ACTIVATION_POLICY,
       catalogStatus: () => "available",
@@ -858,9 +842,9 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
           providerFamily: "openai-compatible" as never,
         },
       }).packages[0]?.components[0]?.effectiveState;
-    expect(resolved("chat")).toEqual({ kind: "blocked", reason: "mode-prohibited" });
-    expect(resolved("work")).toEqual({ kind: "blocked", reason: "mode-prohibited" });
-    expect(resolved("code")).toEqual({ kind: "effective" });
+    expect(resolved("chat")).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(resolved("work")).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(resolved("code")).toEqual({ kind: "blocked", reason: "host-prohibited" });
   });
 
   it("asks for review again when an update widens a language server from static to repo-tooling", async () => {
@@ -895,22 +879,13 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
     });
   });
 
-  it("installs a debug adapter without trusting, enabling, or offering it outside Code", async () => {
+  it("decodes historical debug-adapter extension packages and blocks them as host-prohibited", async () => {
     const context = await setup();
-    const installed = await context
+    await context
       .makeService()
       .install(
         inspection("1.0.0", "debug adapter", [], debugAdapterComponent(), ["chat", "work", "code"]),
       );
-    expect(installed.packages[0]).toMatchObject({
-      activation: { installed: true, trusted: false, pluginDesired: false },
-      components: [
-        {
-          activation: { componentDesired: false },
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-      ],
-    });
     appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
     appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
     appendLifecycle(context, {
@@ -933,9 +908,9 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
           providerFamily: "openai-compatible" as never,
         },
       }).packages[0]?.components[0]?.effectiveState;
-    expect(resolved("chat")).toEqual({ kind: "blocked", reason: "mode-prohibited" });
-    expect(resolved("work")).toEqual({ kind: "blocked", reason: "mode-prohibited" });
-    expect(resolved("code")).toEqual({ kind: "effective" });
+    expect(resolved("chat")).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(resolved("work")).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(resolved("code")).toEqual({ kind: "blocked", reason: "host-prohibited" });
   });
 
   it("asks for review again when an update changes a debug adapter's launch body or raises its ports", async () => {

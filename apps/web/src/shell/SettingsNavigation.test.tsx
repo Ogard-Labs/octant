@@ -112,7 +112,7 @@ describe("SettingsNavigation", () => {
         pages: (pages ?? "").split("·").map((page) => page.trim()),
       }));
     expect(specified).toHaveLength(7);
-    expect(specified.flatMap(({ pages }) => pages)).toHaveLength(29);
+    expect(specified.flatMap(({ pages }) => pages)).toHaveLength(30);
 
     render(
       <SettingsNavigation
