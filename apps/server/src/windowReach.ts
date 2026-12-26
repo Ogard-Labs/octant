@@ -79,16 +79,11 @@ export function createWindowReachReader(sources: WindowReachSources): WindowReac
       // panes yet, and still shows the threads there.
       const shown = deskThreads(windowId);
       if (shown.length === 0) return undefined;
-      const { contextByMode, layouts } = defaultWindowWorkspace(windowId);
-      return { contextByMode, layouts, deskThreads: () => shown };
+      return { ...defaultWindowWorkspace(windowId), deskThreads: () => shown };
     }
     // Read at most once for each question, and only when a check gets that far.
     let read: ReadonlyArray<DeskThread> | undefined;
-    return {
-      contextByMode: workspace.contextByMode,
-      layouts: workspace.layouts,
-      deskThreads: () => (read ??= deskThreads(windowId)),
-    };
+    return { ...workspace, deskThreads: () => (read ??= deskThreads(windowId)) };
   };
 }
 
