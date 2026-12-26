@@ -147,7 +147,6 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .thread-info__panel,
 .floating-environment,
 .ask-card:not(.canvas-choice *),
-.home-gallery,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
 .code-board__view-popover,
@@ -191,7 +190,6 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .octant-preview-card,
 .guided-tour__card,
 .thread-info__panel,
-.home-gallery,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
 .palette,
@@ -244,7 +242,6 @@ html[data-octant-reduced-transparency="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -265,7 +262,6 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -315,7 +311,6 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -476,7 +471,6 @@ html[data-octant-input="pointer"] .oct-field[aria-invalid="true"]:focus,
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -517,7 +511,6 @@ html[data-octant-increased-contrast="true"]
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
-    .home-gallery,
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -1548,7 +1541,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   color: var(--oct-meta);
 }
 
-.turn-activity__status > .octant-spinner {
+.turn-activity__status-icon--running {
   color: var(--octant-accent-text);
 }
 

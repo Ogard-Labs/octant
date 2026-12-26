@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeDetail } from "./homeCounts";
+import { homeDetail, homeGreeting } from "./homeCounts";
 import { homeDateLabel } from "./homeDate";
 
 const NOW = Date.parse("2026-12-04T10:00:00.000Z");
@@ -26,38 +26,56 @@ describe("the line under Home's title", () => {
       "Two threads need you, one is working and three finished since you looked.",
     ],
   ])("says %j in one sentence that leaves out a count of none", (counts, requests, sentence) => {
-    expect(homeDetail(NOW, counts, requests)).toBe(`${DAY}. ${sentence}`);
+    expect(homeDetail(NOW, counts, requests)).toBe(sentence);
   });
 
   it("counts the requests themselves where no listed thread waits on one", () => {
     expect(homeDetail(NOW, { needYou: 0, working: 0, finished: 0 }, 1)).toBe(
-      `${DAY}. One request needs you.`,
+      "One request needs you.",
     );
     expect(homeDetail(NOW, { needYou: 0, working: 2, finished: 0 }, 3)).toBe(
-      `${DAY}. Three requests need you and two threads are working.`,
+      "Three requests need you and two threads are working.",
     );
     expect(homeDetail(NOW, { needYou: 0, working: 1, finished: 1 }, 2)).toBe(
-      `${DAY}. Two requests need you, one thread is working and one finished since you looked.`,
+      "Two requests need you, one thread is working and one finished since you looked.",
     );
   });
 
   it("says items in Inbox once the count holds more than threads", () => {
     const more = { includesNonThreads: true };
     expect(homeDetail(NOW, { needYou: 3, working: 1, finished: 2, ...more }, 1)).toBe(
-      `${DAY}. Three items are in Inbox, one thread is working and two finished since you looked.`,
+      "Three items are in Inbox, one thread is working and two finished since you looked.",
     );
     expect(homeDetail(NOW, { needYou: 1, working: 0, finished: 0, ...more }, undefined)).toBe(
-      `${DAY}. One item is in Inbox.`,
+      "One item is in Inbox.",
     );
   });
 
   it("claims nothing about what waits until the window's list has answered", () => {
     expect(homeDetail(NOW, { needYou: 0, working: 0, finished: 0 }, undefined)).toBe(DAY);
     expect(homeDetail(NOW, { needYou: 0, working: 1, finished: 0 }, undefined)).toBe(
-      `${DAY}. One thread is working.`,
+      "One thread is working.",
     );
     expect(homeDetail(NOW, { needYou: 1, working: 0, finished: 0 }, undefined)).toBe(
-      `${DAY}. One thread needs you.`,
+      "One thread needs you.",
     );
+  });
+});
+
+describe("Home's title", () => {
+  const at = (hour: number) => new Date(2026, 11, 4, hour, 30).getTime();
+
+  it("greets by the time of day where the window is", () => {
+    expect(homeGreeting(at(5), undefined)).toBe("Good morning");
+    expect(homeGreeting(at(11), undefined)).toBe("Good morning");
+    expect(homeGreeting(at(12), undefined)).toBe("Good afternoon");
+    expect(homeGreeting(at(18), undefined)).toBe("Good evening");
+    expect(homeGreeting(at(3), undefined)).toBe("Good evening");
+  });
+
+  it("takes the first name the person gave in their profile, and none they did not", () => {
+    expect(homeGreeting(at(9), "Ada Lovelace")).toBe("Good morning, Ada");
+    expect(homeGreeting(at(9), "  Grace ")).toBe("Good morning, Grace");
+    expect(homeGreeting(at(9), "   ")).toBe("Good morning");
   });
 });

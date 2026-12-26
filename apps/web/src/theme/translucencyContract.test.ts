@@ -551,7 +551,6 @@ describe("window glass", () => {
       '[data-slot="dropdown-menu-content"]',
       '[data-slot="popover-content"]',
       ".guided-tour__card",
-      ".home-gallery",
       ".palette",
       ".toast",
     ]) {
@@ -1331,24 +1330,6 @@ describe("the ground behind a thread and Home", () => {
     // A tile in the dock keeps the solid pane fill.
     expect(read("styles/dock.css")).toMatch(
       /\.dock-tile \{[^}]*background: var\(--octant-pane-fill\);/,
-    );
-  });
-
-  it("floats Home's widget gallery in Environment's place as the same float", () => {
-    const components = flat(read("styles/components.css"));
-    // Every selector list that floats Environment's card floats the gallery
-    // too. Other floats share these lists (the cards that ask stand right
-    // after Environment's card), so where the gallery stands in one says
-    // nothing. One rule joins two :is() lists, so each part between braces
-    // holds as many galleries as Environment cards.
-    const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
-    const parts = components
-      .split(/[{}]/)
-      .filter((part) => part.includes(".floating-environment, "));
-    const environments = (part: string) => count(part, /\.floating-environment, /g);
-    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(3);
-    expect(parts.filter((part) => count(part, /\.home-gallery,/g) !== environments(part))).toEqual(
-      [],
     );
   });
 });

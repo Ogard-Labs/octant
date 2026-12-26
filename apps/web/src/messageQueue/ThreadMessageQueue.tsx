@@ -14,7 +14,6 @@ import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { useMessageSenderTitle } from "../transcript/messageSenders";
 import { SenderMessage } from "../transcript/SenderMessage";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
 import "./thread-message-queue.css";
@@ -26,18 +25,17 @@ const OptionalQuestion = lazy(() => import("./OptionalQuestion"));
 
 const holdMessage: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
   paused: "The queue is paused.",
-  "host-restart":
-    "Octant restarted. The queue continues when it safely can, or choose Resume queue.",
+  "host-restart": "Octant restarted. The queue continues when it safely can, or choose Resume.",
   "delivery-unknown": "Octant is checking whether the message started. It will not be sent twice.",
   "binding-changed":
-    "Settings changed since these were written. Change them back and choose Resume queue, or remove the messages and send them again.",
+    "Settings changed since these were written. Change them back and choose Resume, or remove the messages and send them again.",
   "authority-revoked": "This window no longer has permission to continue the queue.",
   cancelled: "Nothing is sent until you resume.",
-  failed: "The last turn failed. Check the messages, then choose Resume queue.",
+  failed: "The last turn failed. Check the messages, then choose Resume.",
   "thread-unavailable": "This thread is unavailable.",
   "content-unavailable": "A queued message cannot be read. Remove it and write it again.",
   "admission-refused":
-    "This computer refused to start the message. Check the thread, then choose Resume queue.",
+    "This computer refused to start the message. Check the thread, then choose Resume.",
 };
 
 /** The same reasons in the pill's few words; its popover says them in full. */
@@ -138,7 +136,6 @@ export function ThreadMessageQueue({
     if (waiting === 0 || inCard) setOpened(false);
   }, [waiting, inCard]);
   const keyboard = useKeyboardHome(".thread-message-queue__open");
-  const senderTitle = useMessageSenderTitle();
   const focusEdit = useRef(false);
   const editLast = useRef<() => boolean>(() => false);
   editLast.current = () => {
@@ -200,7 +197,7 @@ export function ThreadMessageQueue({
   const folded = foldable && !unfolded;
   const reason =
     holdReason === "content-unavailable" && !missingContent
-      ? "A message was unreadable. Check the others, then choose Resume queue."
+      ? "A message was unreadable. Check the others, then choose Resume."
       : holdReason === undefined
         ? undefined
         : stoppedHold
@@ -544,7 +541,7 @@ export function ThreadMessageQueue({
                     disabled={disabled}
                     onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
                   >
-                    {stoppedHold ? "Resume" : held ? "Resume queue" : "Pause queue"}
+                    {held ? "Resume" : "Pause queue"}
                   </OctantButton>
                 ) : null}
                 {foldable ? (
@@ -631,7 +628,11 @@ export function ThreadMessageQueue({
               className="thread-message-queue__pill"
               detail={
                 message ??
-                (reason === undefined || holdReason === undefined ? reason : holdWords[holdReason])
+                (stoppedHold
+                  ? holdWords.cancelled
+                  : reason === undefined || holdReason === undefined
+                    ? reason
+                    : holdWords[holdReason])
               }
               glyph={
                 warning ? (

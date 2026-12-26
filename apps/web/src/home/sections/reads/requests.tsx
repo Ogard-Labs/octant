@@ -1,3 +1,4 @@
+import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useEffect, useRef, useState } from "react";
 import { inboxAttentionState, inboxThreadKey } from "../../../inbox/inboxModel";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -14,17 +15,19 @@ import { WorkflowQuestionRow } from "../../../pendingRequests/WorkflowQuestionRo
 import { workflowQuestionsForModes } from "../../../pendingRequests/workflowQuestionsForModes";
 import { workflowQuestionHeadline } from "../../../palette/workflowQuestionCommands";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
-import { ProjectMark } from "../../../projects/ProjectMark";
 import { OctantButton } from "../../../ui/base/OctantButton";
-import { homeRowProject, type HomeRowProject } from "../../homeListModel";
+import { StatusGlyph } from "../../../ui/StatusGlyph";
+import { homeRowProject } from "../../homeListModel";
 import { threadListId } from "../../homeListRows";
 import { LOADING, readyReading, type HomeRow, type HomeWidgetReading } from "../reading";
 import type { HomeReadSources, HomeSharedReads } from "./sources";
 
-/** The Project's mark where a waiting row's own mark stands, for a thread in a named Project. */
-function slotMark(project: HomeRowProject | undefined) {
-  return project === undefined ? undefined : (
-    <ProjectMark name={project.name} projectId={project.id} size={20} />
+/** What a waiting row asks for, as its mark: a permission or an answer. The line under its title says where. */
+function slotMark(asks: AskPresentationState) {
+  return (
+    <span aria-hidden="true" className="home-section__row-glyph" data-tone="held">
+      <StatusGlyph glyph={ASK_PRESENTATION[asks].glyph} size={16} />
+    </span>
   );
 }
 
@@ -35,7 +38,7 @@ function openButton(label: string, onOpen: () => void) {
       className="home-section__answer window-no-drag"
       onClick={onOpen}
       type="button"
-      variant="outline"
+      variant="secondary"
     >
       Open
     </OctantButton>
@@ -172,7 +175,7 @@ export function useWaitingRequestsReading(
           )}
           request={request}
           settled={unlisted || held}
-          slotMark={slotMark(project)}
+          slotMark={slotMark(request.kind === "approval" ? "approval" : "user-input")}
         />
       ),
     };
@@ -192,7 +195,7 @@ export function useWaitingRequestsReading(
           presentation="slot"
           projectName={source.projectNames.get(String(question.projectId))}
           question={question}
-          slotMark={slotMark(homeRowProject(String(question.projectId), source.projectNames))}
+          slotMark={slotMark("user-input")}
         />
       ),
     }),
@@ -218,10 +221,9 @@ export function useWaitingRequestsReading(
           }
           settled={held}
           slotMark={slotMark(
-            homeRowProject(
-              ask.projectId === undefined ? undefined : String(ask.projectId),
-              source.projectNames,
-            ),
+            ask.kind === "tool-approval" || ask.kind === "browser-approval"
+              ? "approval"
+              : "user-input",
           )}
         />
       ),
@@ -247,10 +249,10 @@ export function useWaitingRequestsReading(
       label: "Needs you",
       title: input.title,
       meta: [input.computer, input.fact],
-      ...(input.at === undefined ? {} : { at: input.at }),
       ...(openThere === undefined
         ? {}
         : {
+            ...(input.at === undefined ? {} : { at: input.at }),
             onOpen: openThere,
             controls: openButton(`Open ${input.title} on ${input.computer}`, openThere),
           }),

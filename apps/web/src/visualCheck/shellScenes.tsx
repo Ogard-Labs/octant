@@ -833,6 +833,7 @@ function ShellWindowScene(props: {
           windowControls={
             <WindowControlsContainer
               actions={CHROME_ACTIONS}
+              needsYou={sidebarHidden && !sidebarRail}
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
               sidePanelOpen={panelShown}

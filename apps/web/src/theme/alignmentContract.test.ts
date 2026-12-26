@@ -135,12 +135,8 @@ describe("the shell's edges and gaps", () => {
     expect(shell).toMatch(
       /padding-inline-end:\s*calc\(\s*var\(--thread-provider-slot, var\(--thread-provider-mark\)\) \+ var\(--feed-gap, var\(--oct-space-2\)\)/,
     );
-    const fold = shell.match(
-      /\.project-nav\[data-activity-feed\]\s*:is\([^{]*\[data-count="issue-key"\]\s*\)\s*\{([^}]*)/,
-    )?.[1];
-    expect(fold).toMatch(/flex-wrap:\s*wrap/);
-    expect(fold).toMatch(/min-width:\s*var\(--oct-icon-md\)/);
-    expect(fold).toMatch(/max-height:\s*var\(--thread-line-context\)/);
+    // What each place shows is one place's own; the ticket drops its key first.
+    expect(shell).not.toMatch(/\.project-nav\[data-activity-feed\][^{]*issue-key/);
   });
 
   it("collapses an empty place in the header's actions so it adds no second gap between controls", () => {
@@ -177,8 +173,8 @@ describe("the shell's edges and gaps", () => {
     expect(dock).not.toContain(".dock-tile__control > svg");
   });
 
-  it("draws a 46px rail of 36px faces aligned directly under the window row, on every host", () => {
-    expect(octant).toMatch(/--oct-rail-w:\s*46px;/);
+  it("draws a 52px rail of 36px faces aligned directly under the window row, on every host", () => {
+    expect(octant).toMatch(/--oct-rail-w:\s*52px;/);
     expect(octant).toMatch(/--oct-rail-face-h:\s*36px;/);
     const face = rule(shell, ".sidebar-rail__face");
     expect(face).toContain("width: var(--oct-rail-face-h);");
@@ -269,17 +265,21 @@ describe("the shell's edges and gaps", () => {
     expect(rule(projectThreads, ".move-thread__title")).toContain("var(--oct-line-label)");
   });
 
-  it("gives a thread row crisp compact padding (compact 2px) and 12px clearance between groups", () => {
-    expect(rule(shell, ".sidebar-navigation__thread")).toContain(
-      "padding-block: var(--oct-space-1);",
-    );
+  it("gives a thread row 8px over and under its words, 4px in compact, and 12px clearance between groups", () => {
     const row = rule(shell, ".sidebar-navigation__thread");
-    expect(row).toMatch(/--thread-line-context:[^;]+var\(--oct-type-meta\)/);
-    expect(row).toMatch(/--thread-line-title:[^;]+var\(--oct-type-row-label\)/);
-    const compact = rule(shell, 'html[data-octant-density="compact"] .sidebar-navigation__thread');
+    expect(row).toContain("padding-block: var(--thread-row-inset);");
+    // The row and what stands on it (its actions, its state) read one set.
+    const lines = ":is(.sidebar-navigation__thread-row, .sidebar-navigation__thread)";
+    const [set = "", compact = ""] = [...shell.matchAll(/\n[^\n{}]*\{([^{}]*)\}/g)]
+      .filter((match) => match[0].includes(`${lines} {`))
+      .map((match) => match[1] ?? "");
+    for (const each of [set, compact]) {
+      expect(each).toMatch(/--thread-line-context:[^;]+var\(--oct-type-meta\)/);
+      expect(each).toMatch(/--thread-line-title:[^;]+var\(--oct-type-row-label\)/);
+    }
+    expect(set).toContain("--thread-row-inset: var(--oct-space-2);");
     expect(compact).toContain("var(--oct-leading-snug)");
-    expect(compact).toContain("var(--oct-type-meta)");
-    expect(compact).toContain("padding-block: 2px;");
+    expect(compact).toContain("--thread-row-inset: var(--oct-space-1);");
     // The heading's clearance is the list's own 12px gap between groups.
     expect(root).not.toMatch(/\.activity-nav__group:not\(:first-child\) > h2 \{/);
     expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-3);");
@@ -457,8 +457,9 @@ describe("the shell's edges and gaps", () => {
     expect(body).toContain("line-height: var(--oct-line-detail)");
   });
 
-  it("draws a header's environment mark and the rail's divider in the one hairline", () => {
-    expect(rule(root, ".environment-mark")).toMatch(/border:\s*1px solid var\(--oct-hairline\)/);
+  it("draws a header's environment mark without a box and the rail's divider in the one hairline", () => {
+    // The mark is its glyph alone, in the quiet ink, with no box round it.
+    expect(rule(root, ".environment-mark")).not.toMatch(/border|background/);
     expect(rule(shell, ".sidebar-rail__divider::after")).toMatch(
       /background:\s*var\(--oct-hairline\)/,
     );
@@ -474,22 +475,25 @@ describe("the shell's edges and gaps", () => {
     expect(components).not.toMatch(/\.turn-activity[^{]*\{[^}]*border-(?:top|bottom):\s*1px/);
   });
 
-  it("draws a rail unread indicator as a 6px accent dot tucked inside the face's corner", () => {
+  it("counts what waits in a 16px accent pill on the rail face's corner, in the smallest text role", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
     expect(badge).not.toMatch(/border:|outline/);
     expect(badge).toContain("border-radius: var(--oct-radius-pill);");
-    expect(badge).toContain("background: var(--octant-accent);");
-    expect(badge).toContain("width: 6px;");
-    expect(badge).toContain("height: 6px;");
+    expect(badge).toContain("background: var(--primary);");
+    expect(badge).toContain("color: var(--primary-foreground);");
+    expect(badge).toContain("min-width: 16px;");
+    expect(badge).toContain("height: 16px;");
+    expect(badge).toContain("font-size: var(--oct-text-2xs);");
+    expect(badge).toContain("font-variant-numeric: tabular-nums;");
   });
 
-  it("seats a rail unread dot cleanly inside its face's top-right corner with no ground halo", () => {
+  it("seats the rail's count inside its face's top-right corner, parted from the glyph by the rail's own ground", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
-    expect(badge).toContain("top: 4px;");
-    expect(badge).toContain("right: 4px;");
-    expect(badge).not.toContain("box-shadow");
-    // The 36px face sits with 5px either side inside the 46px rail.
-    expect(5 + 36 + 5).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
+    expect(badge).toContain("top: 1px;");
+    expect(badge).toContain("right: 1px;");
+    expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-sidebar, transparent);");
+    // The 36px face sits with 8px either side inside the 52px rail.
+    expect(8 + 36 + 8).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
   it("draws a rail glyph at the size every control draws, never sized by the stylesheet", () => {
@@ -509,7 +513,7 @@ describe("the shell's edges and gaps", () => {
     expect(rows).toContain("margin: 0 calc(var(--oct-space-2) * -1);");
     const row = rule(surface, ".home-section__row");
     expect(row).toContain("padding: var(--oct-space-1) var(--oct-space-2);");
-    expect(row).toContain("grid-template-columns: 20px minmax(0, 1fr) auto;");
+    expect(row).toContain("grid-template-columns: 16px minmax(0, 1fr) auto;");
     // A row that opens is a bare button, and the button's own inline padding
     // stood its mark 8px inside the heading's edge.
     const face = rule(
@@ -567,9 +571,8 @@ describe("the shell's edges and gaps", () => {
     expect(rule(octant, ".thinking")).toMatch(
       /border-left:\s*1px solid var\(--octant-border-strong\)/,
     );
-    expect(rule(components, ".turn-activity__thinking-body")).toMatch(
-      /border-left:\s*1px solid var\(--octant-border-strong\)/,
-    );
+    // A step's reasoning is set in under its row's words instead, with no rule.
+    expect(rule(components, ".turn-activity__thinking-body")).not.toContain("border");
   });
 
   it("paints a slider's track in the strong divider role, which holds 3:1 on a card in dark and light", () => {
@@ -695,7 +698,7 @@ describe("the shell's edges and gaps", () => {
           (match) => `${file} ${match[1] ?? ""}`,
         ),
       );
-    expect(set).toEqual(["surface.css 1080px"]);
+    expect(set).toEqual(["surface.css 960px"]);
     // Nor by its own column: only the shell gives a page's column a width.
     for (const page of [inbox, todos, read("agents-center.css"), read("automation.css")]) {
       expect(page).not.toMatch(/> \.surface__inner \{[^}]*(?:width|margin-inline):/);

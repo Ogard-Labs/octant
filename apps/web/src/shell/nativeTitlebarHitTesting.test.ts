@@ -75,15 +75,15 @@ describe("native titlebar hit-test boundary", () => {
     ]);
   });
 
-  it("keeps the first pane clear of both New thread faces with or without the rail", () => {
+  it("keeps the first pane clear of every control with or without the rail", () => {
     const styles = shellStyles.replace(/\s+/g, " ");
     expect(cssRule(styles, ".shell-frame.shell--sidebar-collapsed")).toContain(
       "--window-actions: calc(4 * var(--oct-rail-button-h));",
     );
-    // The chevron adds one button width less the shared seam.
-    expect(cssRule(styles, ".shell-frame:has(> .window-controls .octant-split-button)")).toContain(
-      "--window-actions: calc(5 * var(--oct-rail-button-h) - 1px);",
-    );
+    // New coordinator adds one button's width where it is offered.
+    expect(
+      cssRule(styles, '.shell-frame:has(> .window-controls[data-coordinator="true"])'),
+    ).toContain("--window-actions: calc(5 * var(--oct-rail-button-h));");
     const header = cssRule(
       styles,
       '.shell-frame.shell--sidebar-collapsed .primary-workspace-layer .workspace-pane[data-top-left-pane="true"] > .workspace-pane__header:not([data-header-kind="tools"])',

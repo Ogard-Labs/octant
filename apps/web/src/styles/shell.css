@@ -438,6 +438,24 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   }
 }
 
+/* With the sidebar and the rail away, the way back to them says that a thread
+   waits: the rail's own dot at the same corner. */
+.window-controls .window-chrome__button[data-needs-you="true"] {
+  position: relative;
+}
+
+.window-controls .window-chrome__button[data-needs-you="true"]::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-held-mark);
+  box-shadow: 0 0 0 2px var(--octant-workspace);
+}
+
 .window-controls__zen > .window-chrome__button {
   color: var(--octant-warning-text);
 }
@@ -643,7 +661,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   background: var(--primary);
   box-shadow: 0 0 0 2px var(--octant-sidebar, transparent);
   color: var(--primary-foreground);
-  font-size: 11px;
+  font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
   line-height: 1;
@@ -663,7 +681,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar-rail__state[data-state="asks"] {
-  background: var(--octant-warning-text);
+  background: var(--oct-held-mark);
 }
 
 .sidebar-rail__state[data-state="done"] {
@@ -1989,14 +2007,67 @@ html[data-octant-density="compact"]
 
 /* The Project's name is what a person looks for on this line, so it keeps about
    eight letters, and what the thread carries leaves the line from its end. */
-.project-nav[data-activity-feed] .sidebar-navigation__thread-project:not([data-floor="none"]) {
+.project-nav[data-activity-feed] .sidebar-navigation__thread-project {
   grid-template-columns: minmax(8ch, max-content);
+
+  &[data-floor="none"] {
+    grid-template-columns: max-content;
+  }
 }
 
 .project-nav[data-activity-feed]
   .sidebar-navigation__thread-context
   > .sidebar-navigation__thread-count {
   flex: none;
+}
+
+/* The issue the thread belongs to outlasts the size of its stack, so it stands
+   before it. Where not even a short key fits, the key and its "+N" go and the
+   ticket stays, as long as the glyph has room: the words wrap to a second line
+   inside a box one line tall. */
+.project-nav[data-activity-feed]
+  .sidebar-navigation__thread-context
+  > .sidebar-navigation__thread-count {
+  &[data-count="stack"] {
+    order: 1;
+  }
+
+  &[data-count="issue-key"] {
+    display: inline-flex;
+    flex: 1500 1 0;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    min-width: var(--oct-icon-md);
+    max-height: var(--thread-line-context);
+    overflow: hidden;
+  }
+
+  &[data-count="issue-key"] > svg {
+    margin-block: calc((var(--thread-line-context) - var(--oct-icon-md)) / 2);
+  }
+
+  &[data-count="issue-key"] > .sidebar-navigation__thread-issue {
+    flex: 1 1 0;
+  }
+
+  &[data-count="issue-key"][data-floor="none"] > * {
+    flex: none;
+  }
+}
+
+/* In a list this narrow the Project's mark stands for its name once the thread
+   carries linked work, so the pull request and the issue keep their place. */
+.project-nav[data-activity-feed] .sidebar-navigation__thread-copy {
+  container: thread-row / inline-size;
+}
+
+@container thread-row (max-width: 190px) {
+  .project-nav[data-activity-feed]
+    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr)
+    > .sidebar-navigation__thread-project-icon
+    + .sidebar-navigation__thread-project {
+    display: none;
+  }
 }
 
 /* Only a thread with something to say takes the medium weight. With every title

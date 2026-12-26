@@ -2538,11 +2538,11 @@ describe("SettingsView", () => {
 
     fireEvent.click(
       within(screen.getByRole("group", { name: "Project view switcher" })).getByRole("button", {
-        name: "Buttons",
+        name: "Dropdown",
       }),
     );
     expect(props.onSettingsChange).toHaveBeenCalledWith({
-      projectViewSwitcherPresentation: "inline",
+      projectViewSwitcherPresentation: "dropdown",
     });
   });
 

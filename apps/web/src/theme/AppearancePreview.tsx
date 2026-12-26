@@ -18,7 +18,6 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import {
   ArrowUp,
   FileText,
-  Gauge,
   GitBranch,
   Maximize2,
   Minimize2,
@@ -26,6 +25,7 @@ import {
   Plus,
   Shield,
 } from "../ui/icons";
+import { EffortBars } from "../ui/icons/EffortBars";
 import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { upgradeLegacyAccent } from "./accentSwatches";
 import { AppBackdrop, type BackgroundImageFetcher } from "./AppBackdrop";
@@ -157,7 +157,7 @@ export function AppearancePreview(props: {
             <span>Claude Opus</span>
           </span>
           <span className="settings-appearance-preview__part" data-part="level">
-            <Gauge aria-hidden="true" size={16} />
+            <EffortBars filled={3} />
             <span>High</span>
           </span>
           <span className="settings-appearance-preview__part" data-part="access">

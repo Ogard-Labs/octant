@@ -45,6 +45,10 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/surface.css .oct-title--hero", "the hero title, 39px"],
   ["styles/surface.css .oct-page-title", "the page title, 22px"],
   [
+    "styles/surface.css .surface:not(.surface--wide) .surface-header .oct-page-title",
+    "the title of a page of its own column, 28px",
+  ],
+  [
     "styles/settings.css .settings-view__list-title",
     "the title of Settings' index in one column, the page title's 22px",
   ],

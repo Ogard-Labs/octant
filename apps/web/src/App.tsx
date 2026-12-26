@@ -10075,7 +10075,11 @@ function LaunchedShell(
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
-    closeWorkspaceReaders();
+    if (options?.coordinator || options?.startFrom || options?.prompt !== undefined) {
+      closeWorkspaceReaders();
+    } else {
+      showNewThreadPage(mode);
+    }
     // A draft opened from one of this computer's Projects (its row, New
     // coordinator, a just-created Project) is aimed at this computer. With a
     // paired computer left selected in the picker, the draft showed that
@@ -10141,6 +10145,31 @@ function LaunchedShell(
     });
   }
 
+  /**
+   * The page a new draft opens on: Home, whose composer holds this same draft.
+   * The draft keeps the start screen of its own pane where Home would hide the
+   * pane beside it, has no thread to list under its composer yet, or belongs
+   * to a paired computer.
+   */
+  function showNewThreadPage(mode: OctantMode) {
+    const alone = controller.workspace?.layouts[mode].kind === "pane";
+    const listed =
+      chatController.navigation.length +
+        codeController.navigation.length +
+        workNavigation.navigation.length >
+      0;
+    const here = String(createHostId) === String(LOCAL_HOST_ID);
+    if (!here || (!homeOpen && !(alone && listed))) {
+      closeWorkspaceReaders();
+      return;
+    }
+    // Over Home already the composer is in view and only needs the keyboard.
+    if (homeOpen) {
+      document.querySelector<HTMLElement>('.home-composer [role="textbox"]')?.focus();
+    }
+    openHome();
+  }
+
   // Global entry points share one picker. A restored draft keeps its original
   // kind, Project and access. Choosing a folder routes by that folder's binding.
   function startNewThreadDraft(mode: OctantMode, coordinator = false) {
@@ -10149,7 +10178,8 @@ function LaunchedShell(
       newThreadDraftHasContent(newTaskDrafts, mode) &&
       (mode !== "code" || asksForCoordinator === hasCoordinatorDraft)
     ) {
-      closeWorkspaceReaders();
+      if (asksForCoordinator) closeWorkspaceReaders();
+      else showNewThreadPage(mode);
       void controller.openDraftThread(mode, draftProjectSelection[mode]);
       return;
     }
@@ -10195,7 +10225,7 @@ function LaunchedShell(
     }
     const projectId = draftProjectSelection[mode];
     void afterDraftKept(resetNewTaskDraft(mode), () => {
-      closeWorkspaceReaders();
+      showNewThreadPage(mode);
       setDraftStartFrom(undefined);
       setDraftError(undefined);
       setDraftPendingMessage(undefined);
@@ -10265,7 +10295,7 @@ function LaunchedShell(
       return;
     }
     void afterDraftKept(resetNewTaskDraft(mode, undefined, "keep", takeIn), () => {
-      closeWorkspaceReaders();
+      showNewThreadPage(mode);
       if (takeIn || mode === "code") aimDraftAtThisComputer();
       else setDraftStartFrom(undefined);
       setDraftError(undefined);
@@ -12916,6 +12946,7 @@ function LaunchedShell(
           windowControls={
             <WindowControlsContainer
               actions={actions}
+              needsYou={presentedSidebarCollapsed && !sidebarRail && inboxCount > 0}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
               sidePanelOpen={dockColumnOpen}

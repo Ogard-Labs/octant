@@ -96,11 +96,12 @@ function subagentCountWords(count: number): string {
 
 /**
  * A name on a quiet line keeps a floor of about four characters and its
- * ellipsis when the line is short of room. A name that fits that floor whole,
- * or a chip drawn as its glyph alone, asks for none, so it leaves no gap.
+ * ellipsis when the line is short of room, and a Project's of about eight. A
+ * name that fits its floor whole, or a chip drawn as its glyph alone, asks for
+ * none, so it leaves no gap.
  */
-function nameFloor(name: string | undefined): { readonly "data-floor"?: "none" } {
-  return name === undefined || [...name].length <= 5 ? { "data-floor": "none" } : {};
+function nameFloor(name: string | undefined, letters = 5): { readonly "data-floor"?: "none" } {
+  return name === undefined || [...name].length <= letters ? { "data-floor": "none" } : {};
 }
 
 /** The longest branch a row writes out before it folds the middle away. */
@@ -848,7 +849,7 @@ export function SidebarThreadRowContent(props: {
               className="sidebar-navigation__thread-project"
               key={key}
               title={props.projectName}
-              {...nameFloor(props.projectName)}
+              {...nameFloor(props.projectName, 8)}
             >
               <span className="sidebar-navigation__thread-project-label">{props.projectName}</span>
             </span>
@@ -1089,7 +1090,7 @@ export function SidebarThreadRowContent(props: {
             <span
               className="sidebar-navigation__thread-project"
               title={props.projectName}
-              {...nameFloor(props.projectName)}
+              {...nameFloor(props.projectName, 8)}
             >
               <ProjectMark
                 name={props.projectName}

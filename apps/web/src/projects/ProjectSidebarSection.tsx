@@ -2286,7 +2286,7 @@ function ActivityThreadList(props: {
             foldedMarks={
               // A state heading says what is in it. Pinned and Earlier hold
               // threads in any state, so they say it as a folded Project does.
-              GROUP_TONE[group.id] === undefined ? (
+              GROUP_TONE[group.id] === undefined && group.id !== WORKING_GROUP_ID ? (
                 <ProjectStatusMarks threads={group.threads} />
               ) : null
             }

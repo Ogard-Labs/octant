@@ -486,9 +486,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                     {/* The space keeps the tag a separate word in the option's name; flex draws none. */}
                     {option.recommended === true ? " " : null}
                     {option.recommended === true ? (
-                      <OctantBadge className="questionnaire__recommended" variant="secondary">
-                        Recommended
-                      </OctantBadge>
+                      <OctantBadge variant="accent">Recommended</OctantBadge>
                     ) : null}
                   </span>
                   {option.description === undefined ? null : (

@@ -92,12 +92,13 @@ describe("the agent's approval card in a thread", () => {
     );
   });
 
-  it("names a permission, shows the call in a well, and sets Deny first and Allow once last in the ink", async () => {
+  it("shows the call in a well, and sets Deny first and Allow once last in the accent", async () => {
     const client = clientFor(async () => view());
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
 
     const card = await screen.findByRole("group", { name: "Approval requested" });
-    expect(card).toHaveTextContent(/^Permission/);
+    // The kind is its glyph; the question is the card's first line.
+    expect(card.querySelector(".ask-card__glyph")).toHaveAttribute("data-kind", "permission");
     expect(within(card).getByRole("group", { name: "The call it asks about" })).toHaveTextContent(
       "bun run test",
     );
@@ -106,8 +107,8 @@ describe("the agent's approval card in a thread", () => {
         (button) => [button.textContent, button.dataset.variant],
       ),
     ).toEqual([
-      ["Deny", "outline"],
-      ["Allow for this session", "outline"],
+      ["Deny", "ghost"],
+      ["Allow for this session", "secondary"],
       ["Allow once", "solid"],
     ]);
   });

@@ -54,7 +54,7 @@ export function SidebarRequestActions(props: {
               disabled={busy}
               onClick={() => void send(false)}
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Deny
             </OctantButton>

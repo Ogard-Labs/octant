@@ -152,65 +152,91 @@
 .pull-request-offers {
   margin-top: var(--oct-space-3);
   background: var(--octant-card, var(--octant-workspace));
-  border: 1px solid var(--octant-border);
   border-radius: var(--oct-radius-md);
 }
 
+/* The tool calls' own card: one ground without an edge, 34px rows in one
+   type, a 16px mark leading each and the chevron in the last column. */
 .code-turn-files {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
+  padding: var(--oct-space-1);
 }
 
 .code-turn-files__head {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline);
+  gap: var(--oct-space-2);
+  min-height: 34px;
+  padding: 0 var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+}
+
+.code-turn-files__mark,
+.code-turn-files__chevron {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.code-turn-files__chevron {
+  transition: transform var(--oct-motion-fast) ease;
+}
+
+.code-turn-files__chevron[data-open="true"] {
+  transform: rotate(90deg);
 }
 
 .code-turn-files__head-actions {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--oct-space-2);
+  pointer-events: none;
+}
+
+.code-turn-files__head-actions > button {
+  pointer-events: auto;
 }
 
 .code-turn-files__title {
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
 }
 
-.code-turn-files[data-summary] {
-  padding: var(--oct-space-2) var(--oct-space-3);
-  gap: var(--oct-space-3);
-}
 .code-turn-files[data-summary] .code-turn-files__head {
   flex-wrap: wrap;
-  padding: 0;
-  border: 0;
-  gap: var(--oct-space-2);
 }
+
+.code-turn-files[data-summary] .code-turn-files__head:hover {
+  background: var(--oct-wash-hover);
+}
+
+/* The whole row opens the card; Undo and Review stand over it. */
 .code-turn-files .code-turn-files__summary {
   display: flex;
   flex-wrap: wrap;
   height: auto;
-  min-height: 32px;
+  min-height: 34px;
   white-space: normal;
   text-align: left;
   justify-content: flex-start;
   gap: var(--oct-space-2);
-  padding-inline: var(--oct-space-1);
-  font-size: var(--oct-type-row-label);
+  padding: 0;
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
 }
-.code-turn-files__summary [data-open="false"] {
-  transform: rotate(-90deg);
+.code-turn-files .code-turn-files__summary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--oct-radius-sm);
 }
 .code-turn-files__verified {
   display: inline-flex;

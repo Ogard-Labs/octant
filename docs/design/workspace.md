@@ -220,7 +220,7 @@ half a window is not where a thread starts. Every other open keeps the rule
 under [Panes and content navigation](#panes-and-content-navigation): it
 replaces one pane.
 
-**New thread** is one control in the open sidebar: the compose button in its head,
+**New thread** is one control in the open sidebar: the compose button at the end of its head,
 whose tooltip names the `new-thread` key. The list holds no row for it: a row under
 the button said the same thing with the same icon (maintainer, 2026-12-03). The command palette
 (`command-palette`, Mod+K by default; thread search keeps its own key,
@@ -909,8 +909,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
 - **New coordinator.** In Code, **New thread** always starts or resumes an
-  ordinary draft. **New coordinator** has its own button beside it in the open
-  sidebar. With the sidebar hidden, use the window control’s chevron.
+  ordinary draft. **New coordinator** has its own button beside it, in the
+  sidebar's head and, with the sidebar hidden, among the window's controls.
   The palette and `Mod+Alt+C` also open the picker. Choose or add a Code Project. Escape
   cancels the coordinator picker. A Project’s own **New coordinator** menu
   item skips the picker. Each route opens the Code draft under a "New coordinator" heading and makes the
@@ -3044,10 +3044,16 @@ a cited file outside it.
 
 ## New thread and Home
 
-The desktop has two starting points. [Start screen](start-screen.md)
+The desktop has one starting point: Home, with the composer at its top (maintainer
+decision, 2026-12-26; New thread and Home were two pages with one composer between
+them). [Start screen](start-screen.md)
 specifies each widget's rows, wording and reads.
 
-- **New thread** holds the question, composer, a row of suggestions
+- **New thread** opens Home with the draft in its composer, or puts the keyboard
+  there when Home is showing. A draft keeps a start screen of its own in its pane
+  beside another pane, on a paired computer, for a coordinator, for work a row or an
+  issue hands over and while the host has no thread. That screen holds the question,
+  composer, a row of suggestions
   and a foot line ("2 threads need you · 3 working · Home"). No list, card,
   tile or activity panel stands on it. The column starts a fixed distance below
   the stage's top, so nothing under it can move it, and while the composer loads
@@ -3098,10 +3104,10 @@ specifies each widget's rows, wording and reads.
   prompt link and Copy prompt link with Project and model sit in every
   composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
-  Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
+  Home, New thread, the sidebar's head, Mod+Shift+H, the palette and a start screen's
+  foot line open it,
   and the window's Back returns to the workspace. Chat, Work and Code open the
-  same page. It opens on the New thread composer, with the draft that screen
-  holds. Needs you, Working, Finished since you looked and Recent work use the enabled
+  same page. Its composer holds the same draft as the start screen in the pane. Needs you, Working, Finished since you looked and Recent work use the enabled
   conversations this window may read, independent of the open pane and saved
   view. Match a thread by its kind and id on its own computer. A request on
   another computer opens there. See [Home](start-screen.md#home).
@@ -3111,7 +3117,7 @@ specifies each widget's rows, wording and reads.
   while the thread lists still load keeps what they are using.
 - **The page's order.** The composer, then Needs you, Working and Finished since
   you looked ([what Finished means](#what-finished-means)), each only while it
-  has rows, with pull requests under them and the plan's limits
+  has rows, with the plan's limits, the person's pull requests
   and the week's numbers in the side column. Nothing is shown at zero or as a
   dash (maintainer decision, 2026-12-23). A window with nothing waiting, working
   or finished shows the title, the composer and the drawn ground.
@@ -3133,7 +3139,7 @@ specifies each widget's rows, wording and reads.
 - **Customize Home** arranges the page in place: every section stands where it
   will be, with a grip to drag it or move it from its menu, in or between the
   main and side columns, Hide, and Add a widget, which opens the widget gallery
-  at the top-right of the stage. Each change is stored at once in
+  as a dialog. Each change is stored at once in
   the `homeCards` shell setting's `sections`; Reset brings back Octant's order. A
   board saved in the older tile shape is read as an order of sections that keeps
   every widget it held.

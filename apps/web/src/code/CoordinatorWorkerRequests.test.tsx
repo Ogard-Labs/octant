@@ -235,7 +235,7 @@ describe("a coordinator's thread view showing its workers' requests as rows", ()
       approvalId: "approval-1",
       decision: "approved",
     });
-    expect(await within(approvalRow).findByRole("status")).toHaveTextContent("Approved here");
+    expect(await within(approvalRow).findByRole("status")).toHaveTextContent("Allowed here");
     expect(within(approvalRow).queryByRole("button", { name: "Approve" })).toBeNull();
   });
 

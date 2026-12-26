@@ -17,7 +17,7 @@ const card: Card = {
   state: "pending",
 };
 describe("credential card", () => {
-  it("asks as a sign-in, with where it goes and Decline before its action, which comes last in the ink", () => {
+  it("asks as a sign-in, with where it goes and Decline before its action, which comes last in the accent", () => {
     render(<CredentialRequestCard card={card} answer={async () => true} />);
     const form = screen.getByRole("form", { name: "Linear API token" });
     expect(form).toHaveTextContent(/^Sign-in/);
@@ -26,7 +26,7 @@ describe("credential card", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "outline"],
+      ["Decline", "ghost"],
       ["Check access", "solid"],
     ]);
   });

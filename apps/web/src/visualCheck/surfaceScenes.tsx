@@ -1088,6 +1088,7 @@ export function BusyHome() {
       <HomePage
         counts={{ needYou: 1, working: 2, finished: 3 }}
         customization={{ order: [], visibility: [] }}
+        displayName="Grace"
         onCustomizationChange={noop}
         sources={homeSources()}
       />
@@ -1165,6 +1166,7 @@ export function QuietHome() {
       <HomePage
         counts={{ needYou: 0, working: 0, finished: 0 }}
         customization={{ order: [], visibility: [] }}
+        displayName="Grace"
         onCustomizationChange={noop}
         sources={homeEmptySources()}
       />
@@ -1209,6 +1211,7 @@ function HomeOutlineScene() {
     <div className="visual-check__pane">
       <SurfaceLoading
         counts={{ needYou: 1, working: 2, finished: 3 }}
+        displayName="Grace"
         requests={1}
         sections={[
           { id: "needs-you", rows: 1 },

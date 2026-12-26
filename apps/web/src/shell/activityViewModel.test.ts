@@ -418,7 +418,7 @@ describe("unread turn status", () => {
 });
 
 describe("buildSidebarStatusView", () => {
-  it("keeps a pinned thread when a different kind has the same ID under Working", () => {
+  it("keeps a pinned thread when a different kind has the same ID among the running ones", () => {
     const view = buildSidebarStatusView({
       projects: [],
       threads: [
@@ -427,14 +427,12 @@ describe("buildSidebarStatusView", () => {
       ],
     });
     expect(view.groups.map((group) => [group.label, group.threads.map((row) => row.mode)])).toEqual(
-      [
-        ["Pinned", ["code"]],
-        ["Working", ["work"]],
-      ],
+      [["Pinned", ["code"]]],
     );
+    expect(view.working.map((row) => row.mode)).toEqual(["work"]);
   });
 
-  it("groups threads by their state, pinned first: Needs you, Working, Finished, then Earlier for the rest", () => {
+  it("groups threads by their state, pinned first: Needs you, Finished, then Earlier for the rest, with what works in the foot", () => {
     const view = buildSidebarStatusView({
       projects: [{ id: projectId, name: "Octant" }],
       threads: [
@@ -473,7 +471,6 @@ describe("buildSidebarStatusView", () => {
     ).toEqual([
       ["Pinned", ["pinned"]],
       ["Needs you", ["asks"]],
-      ["Working", ["working"]],
       ["Finished", ["review", "watched-unread"]],
       ["Earlier", ["idle-new", "idle-old", "watching"]],
     ]);
@@ -500,7 +497,7 @@ describe("buildSidebarStatusView", () => {
     ).toEqual(expect.not.objectContaining({ unheaded: true }));
   });
 
-  it("keeps a coordinator with the pins and its worker under Working", () => {
+  it("keeps a coordinator with the pins and its worker among the running ones", () => {
     const view = buildSidebarStatusView({
       projects: [{ id: projectId, name: "Octant" }],
       threads: [
@@ -516,11 +513,10 @@ describe("buildSidebarStatusView", () => {
     });
     expect(
       view.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
-    ).toEqual([
-      ["Pinned", ["coordinator"]],
-      ["Working", ["worker"]],
+    ).toEqual([["Pinned", ["coordinator"]]]);
+    expect(view.working.map((row) => [row.threadId, row.coordinatorTitle])).toEqual([
+      ["worker", "Backlog"],
     ]);
-    expect(view.groups[1]?.threads[0]?.coordinatorTitle).toBe("Backlog");
   });
 });
 

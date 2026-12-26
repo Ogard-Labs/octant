@@ -370,7 +370,7 @@
   --oct-gutter: var(--oct-container-gutter-desktop);
   --oct-sidebar-w: 236px;
   --oct-surface-gutter: 24px;
-  --oct-surface-measure: 1080px;
+  --oct-surface-measure: 960px;
   --oct-z-base: 1;
   --oct-z-floating: 50;
   --oct-z-overlay: 40;

@@ -4883,32 +4883,35 @@ octant-composer-input.composer-input[disabled] {
   ):active:not(:disabled) {
   background: var(--oct-fill-1);
 }
-.composer-field__actions button[data-variant="default"] {
+.composer-field__actions button:is([data-variant="default"], [data-variant="ink"]) {
   transition:
     transform var(--oct-motion-fast) var(--oct-ease-standard),
     opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 .composer-field__actions
-  button[data-variant="default"]:hover:not(:disabled, [aria-disabled="true"]) {
+  button:is([data-variant="default"], [data-variant="ink"]):hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
   transform: scale(1.06);
 }
-.composer-field__actions .composer-stop[data-variant="default"] {
-  background: var(--octant-text-strong);
-  color: var(--octant-workspace);
-}
 /* Held while a dictation runs, it looks as it does with nothing to send. */
-.composer-field__actions button[data-variant="default"][aria-disabled="true"],
-.composer-field__actions button[data-variant="default"]:disabled {
+.composer-field__actions
+  button:is([data-variant="default"], [data-variant="ink"])[aria-disabled="true"],
+.composer-field__actions button:is([data-variant="default"], [data-variant="ink"]):disabled {
   background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
   color: var(--octant-text-secondary);
   opacity: 1;
 }
-html[data-octant-reduced-motion="true"] .composer-field__actions button[data-variant="default"] {
+html[data-octant-reduced-motion="true"]
+  .composer-field__actions
+  button:is([data-variant="default"], [data-variant="ink"]) {
   transform: none;
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .composer-field__actions button[data-variant="default"]:hover:not(:disabled) {
+  .composer-field__actions
+    button:is([data-variant="default"], [data-variant="ink"]):hover:not(:disabled) {
     transform: none;
   }
 }
@@ -4919,7 +4922,8 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   min-width: var(--oct-composer-cell);
   padding: 0;
 }
-.composer-field__actions button[data-size="icon"][data-variant="default"] {
+.composer-field__actions
+  button[data-size="icon"]:is([data-variant="default"], [data-variant="ink"]) {
   width: var(--oct-composer-send);
   min-width: var(--oct-composer-send);
   height: var(--oct-composer-send);
@@ -5190,7 +5194,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
    under the pointer and while what it opens is open. A surface may position
    them, never restyle them. A filled button in the strip (Set up a provider)
    is the one thing the person has to do, and keeps its fill. */
-.composer-row :is(button:not([data-variant="default"]), [role="combobox"]) {
+.composer-row :is(button:not([data-variant="default"], [data-variant="ink"]), [role="combobox"]) {
   gap: var(--oct-composer-mark-gap);
   padding-inline: var(--oct-space-2);
   background: transparent;
@@ -5199,7 +5203,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   font-weight: var(--oct-weight-regular);
 }
 .composer-row
-  :is(button:not([data-variant="default"]), [role="combobox"]):is(
+  :is(button:not([data-variant="default"], [data-variant="ink"]), [role="combobox"]):is(
     :hover:not(:disabled),
     [aria-expanded="true"]
   ) {
@@ -5209,12 +5213,12 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 /* For a finger the strip is as tall as a target, so the fill stands inside it
    and the target reaches past the fill to the strip's edges. */
 @media (pointer: coarse) {
-  .composer-row button[data-variant="default"] {
+  .composer-row button:is([data-variant="default"], [data-variant="ink"]) {
     position: relative;
     height: var(--oct-space-8);
     min-height: var(--oct-space-8);
   }
-  .composer-row button[data-variant="default"]::after {
+  .composer-row button:is([data-variant="default"], [data-variant="ink"])::after {
     position: absolute;
     inset: calc((var(--oct-composer-cell) - var(--oct-space-8)) / -2) 0;
     content: "";
@@ -5232,7 +5236,11 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   border-radius: var(--oct-radius-sm);
 }
 .composer-field__actions
-  > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"]) {
+  > button[data-size="icon"]:is(
+    [data-variant="default"],
+    [data-variant="ink"],
+    [data-variant="secondary"]
+  ) {
   border-radius: var(--oct-radius-pill);
 }
 .composer-row [role="combobox"] {
@@ -5535,7 +5543,7 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
   align-items: center;
   gap: var(--oct-space-2);
   margin-inline: auto;
-  padding-inline: 10px var(--oct-space-3);
+  padding-inline: var(--oct-space-2) var(--oct-space-3);
   color: var(--octant-text-secondary);
   background: var(--octant-decision-surface);
   border: 1px solid var(--oct-hairline);
@@ -5595,7 +5603,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   max-width: var(--oct-foot-width);
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
+  gap: var(--oct-space-2);
   min-width: 0;
   margin-inline: auto;
 }
@@ -5630,7 +5638,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   flex: 0 1 auto;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-inline: 10px var(--oct-space-3);
+  padding-inline: var(--oct-space-2) var(--oct-space-3);
   color: inherit;
   background: none;
   border: 0;

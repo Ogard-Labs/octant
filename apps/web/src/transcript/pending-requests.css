@@ -48,7 +48,7 @@
 }
 .ask-stack .questionnaire__body {
   min-height: 3lh;
-  margin: var(--oct-space-3) 14px 0;
+  margin: var(--oct-space-3) var(--oct-space-4) 0;
 }
 /* A child's name and connection may stand outside the actual card. */
 .ask-stack > :has(.ask-card[hidden]):not(:has(.ask-card:not([hidden]))) {

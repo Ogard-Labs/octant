@@ -207,13 +207,19 @@ describe("surface language", () => {
 
   it("lets no page draw its title at another size, weight or tracking", () => {
     // Home drew its title at 28px while the pages beside it drew 22px. A page
-    // may place its title; the role alone says how it reads.
+    // may place its title; the role alone says how it reads, and the page shell
+    // sets it at 28px for every page of its own column.
+    const shell = ".surface:not(.surface--wide) .surface-header .oct-page-title";
     const restyled: string[] = [];
     for (const sheet of stylesheets()) {
       const rules = read(sheet).replace(/\/\*[\s\S]*?\*\//g, "");
       for (const block of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const selectors = (block[1] ?? "").trim();
         if (!selectors.includes(".oct-page-title") || selectors === ".oct-page-title") continue;
+        if (sheet === "styles/surface.css" && selectors === shell) {
+          expect(block[2]).toContain("font-size: var(--oct-text-2xl);");
+          continue;
+        }
         if (/(?:^|[\s;])(?:font-size|font-weight|letter-spacing|font)\s*:/.test(block[2] ?? "")) {
           restyled.push(`${sheet} ${selectors}`);
         }

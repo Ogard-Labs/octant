@@ -289,7 +289,12 @@ function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "run
 function StatusMark(props: { readonly icon: IconComponent | "running" | undefined }) {
   if (props.icon === undefined) return null;
   if (props.icon === "running") {
-    return <OctantSpinner className="turn-activity__status-icon" size={16} />;
+    return (
+      <OctantSpinner
+        className="turn-activity__status-icon turn-activity__status-icon--running"
+        size={16}
+      />
+    );
   }
   const Icon = props.icon;
   return <Icon aria-hidden="true" className="turn-activity__status-icon" size={16} />;

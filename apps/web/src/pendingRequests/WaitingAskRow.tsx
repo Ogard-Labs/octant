@@ -52,9 +52,9 @@ const ANSWER_LABELS: Readonly<
   >
 > = {
   "tool-approval": {
-    approve: "Approve",
+    approve: "Allow once",
     decline: "Deny",
-    approved: "Approved here",
+    approved: "Allowed here",
     declined: "Denied here",
   },
   "memory-proposal": {

@@ -66,7 +66,7 @@
 
 .project-nav {
   /* Where a Project's mark starts in its row: past the chevron. */
-  --project-row-mark: 30px;
+  --project-row-mark: 28px;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -151,7 +151,7 @@
   + .project-section
   > .project-block:first-of-type,
 .project-section + .project-block {
-  margin-top: 6px;
+  margin-top: var(--oct-space-2);
 }
 
 /* A grouping's own heading stands clear of the group before it. */
@@ -405,7 +405,7 @@
   height: var(--oct-icon-md);
   grid-column: 1;
   grid-row: 1;
-  margin-inline: 0 6px;
+  margin-inline: 0 var(--oct-space-1);
 }
 
 .project-row > :not(.project-row__select) {
@@ -557,7 +557,6 @@
   max-height: 50%;
   padding-top: var(--oct-space-2);
   overflow-y: auto;
-  scrollbar-width: none;
 }
 
 /* The foot's headings are rows a person presses to open a group, so they take

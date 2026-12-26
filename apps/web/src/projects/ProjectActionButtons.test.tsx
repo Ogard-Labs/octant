@@ -115,7 +115,7 @@ describe("Project action buttons", () => {
       within(host)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Dev", "More"]);
+    ).toEqual(["Dev", ""]);
     await userEvent.click(within(host).getByRole("button", { name: "More Project actions" }));
     expect(await screen.findByRole("menuitemradio", { name: "Active checkout" })).toBeVisible();
     await userEvent.click(screen.getByRole("menuitem", { name: "Worktrees…" }));
@@ -238,36 +238,7 @@ describe("Project actions in a narrow header", () => {
     expect(inline(host)).toEqual(["Run", "Test", ""]);
   });
 
-  it("gives up the menu's word before any action or the title, and brings it back last", () => {
-    const host = header();
-    render(
-      <ProjectActionButtons actions={["Run", "Test", "Dev", "Lint"].map(action)} onRun={vi.fn()} />,
-    );
-    expect(inline(host)).toEqual(["Run", "Test", "Dev", "More"]);
-
-    truncated = true;
-    act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "Test", "Dev", ""]);
-    const more = within(host).getByRole("button", { name: "More Project actions" });
-    expect(more).toHaveAttribute("data-compact");
-    act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "Test", ""]);
-
-    // The action returns first; the word needs room for the difference it
-    // makes and the margin, so it never brings back the squeeze that took it.
-    truncated = false;
-    free = 200;
-    act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "Test", "Dev", ""]);
-    free = 80 - 28 + 8 - 1;
-    act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "Test", "Dev", ""]);
-    free = 80 - 28 + 8;
-    act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "Test", "Dev", "More"]);
-  });
-
-  it("keeps where the actions run within reach in a header too narrow for the menu's word", async () => {
+  it("keeps where the actions run within reach in a header too narrow for any action", async () => {
     const host = header();
     render(
       <ProjectActionButtons

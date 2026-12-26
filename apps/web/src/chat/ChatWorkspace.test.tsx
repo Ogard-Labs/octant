@@ -1258,7 +1258,11 @@ describe("Chat host queue", () => {
       expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
     );
     await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-    await screen.findByText(/This computer has not confirmed/);
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Message queue" })).toHaveTextContent(
+        /This computer has not confirmed/,
+      ),
+    );
     await user.click(screen.getByRole("button", { name: "Complete turn" }));
     await user.clear(screen.getByLabelText("Message"));
     await user.type(screen.getByLabelText("Message"), "New draft");
@@ -1321,7 +1325,11 @@ describe("Chat host queue", () => {
         expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeEnabled(),
       );
       await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-      await screen.findByText(/This computer has not confirmed/);
+      await waitFor(() =>
+        expect(screen.getByRole("region", { name: "Message queue" })).toHaveTextContent(
+          /This computer has not confirmed/,
+        ),
+      );
       await user.clear(screen.getByLabelText("Message"));
       await user.type(screen.getByLabelText("Message"), "New draft");
       await user.upload(
@@ -1359,7 +1367,9 @@ describe("Chat host queue", () => {
     );
     expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeDisabled();
     expect(screen.getByLabelText("Message")).toHaveValue("Keep this");
-    expect(screen.getByText(/message queue is unavailable.*draft/i)).toBeVisible();
+    expect(screen.getByRole("region", { name: "Message queue" })).toHaveTextContent(
+      /message queue is unavailable.*draft/i,
+    );
   });
 });
 

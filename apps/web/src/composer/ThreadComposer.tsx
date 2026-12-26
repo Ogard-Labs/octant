@@ -724,12 +724,11 @@ function ComposerSendCell(props: {
       {sending ? (
         <OctantButton
           aria-label={stop.ariaLabel}
-          className="composer-stop"
           disabled={stop.disabledReason !== undefined}
           onClick={stop.onStop}
           size="icon"
           type="button"
-          variant={stopInPlace ? "default" : "ghost"}
+          variant={stopInPlace ? "ink" : "ghost"}
         >
           <Stop aria-hidden="true" size={16} weight="fill" />
         </OctantButton>

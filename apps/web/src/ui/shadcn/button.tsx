@@ -42,6 +42,10 @@ const buttonVariants = cva(
           "octant-button-ink bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         solid:
           "octant-button-ink bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
+        // Work that is under way and can be ended: the composer's Stop, in Send's
+        // place and shape but in the strong ink, since it ends the work and does
+        // not send any.
+        ink: "octant-button-ink bg-(--octant-text-strong) text-(--octant-workspace) disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         // The one danger look: the outline button's ground and edge with the
         // label and glyph in the danger ink, the colour mixed into the ground
         // only while pointed at (10%) or pressed (20%), where the label takes

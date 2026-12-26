@@ -46,14 +46,15 @@ describe("a search result's state", () => {
 
   it("draws the row's own short word and keeps the longer words in its name and tooltip", () => {
     drawn({ activity: "attention", awaitingKind: "approval", updatedAt: minutesAgo(5) });
-    expect(screen.getByText("Permission")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Asks").closest("[aria-hidden='true']")).not.toBeNull();
     expect(screen.getByTitle("Needs you: permission")).toBeVisible();
     expect(screen.getByRole("option", { name: /Needs you: permission/ })).toBeVisible();
   });
 
   it("keeps the time beside a state that counts one", () => {
     drawn({ activity: "working", startedAt: minutesAgo(9) });
-    expect(screen.getByTitle("Working 9m")).toHaveTextContent(/^Working 9m$/);
+    // The moving dot and the time are drawn; the words are for a screen reader.
+    expect(screen.getByTitle("Working 9m")).toHaveTextContent(/^9mWorking 9m$/);
   });
 });
 

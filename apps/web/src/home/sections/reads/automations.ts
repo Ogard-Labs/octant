@@ -99,9 +99,9 @@ export function useRoutinesDueTodayReading(
           label: last === undefined ? "Scheduled today" : automationRunStatusLabel(last),
           title: routine.displayName,
           meta: [
-            clockInZone(dueMs, timeZone),
             projectName,
             last === undefined ? "" : `Last run: ${automationRunStatusLabel(last).toLowerCase()}`,
+            clockInZone(dueMs, timeZone),
           ],
           at: nextDueAt,
           onOpen: () => source.onOpen(String(routine.id)),

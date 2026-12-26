@@ -8,6 +8,8 @@ import { WindowHistoryButtons } from "./WindowHistoryButtons";
 
 export interface WindowControlsProps {
   readonly sidebarHidden: boolean;
+  /** Threads wait on the person and nothing else in view says so: the sidebar and the rail are away. */
+  readonly needsYou?: boolean;
   /**
    * The side panel is shown. With the sidebar hidden, Back and Forward give
    * way to it in a window 840px wide or narrower (shell.css).
@@ -49,8 +51,10 @@ export function WindowControls(props: WindowControlsProps) {
       <IconButton
         className="window-chrome__button"
         icon={props.sidebarHidden ? PanelLeftOpen : PanelLeft}
+        data-needs-you={props.needsYou === true ? "true" : undefined}
         label={props.sidebarHidden ? "Show sidebar" : "Hide sidebar"}
         onClick={props.onToggleSidebar}
+        {...(props.needsYou === true ? { title: "Show sidebar. Threads need you" } : {})}
       />
       <WindowHistoryButtons
         className="window-chrome__button window-controls__history"

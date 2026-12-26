@@ -3416,7 +3416,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Off, Pinned, Needs you, Working, Finished and Earlier are one list, with what waits on you first."
+              description="Off, Pinned, Needs you, Finished and Earlier are one list, with what waits on you first."
               focused={focusedSetting === settingId("sidebar-list-headings")}
               label="Headings in the thread list"
               scope="app"

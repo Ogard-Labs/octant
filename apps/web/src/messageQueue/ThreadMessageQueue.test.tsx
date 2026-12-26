@@ -104,11 +104,9 @@ describe("message queue controls", () => {
       );
     }
     render(<Harness />);
-    // The pill's one line names the thread; the message is the line it is in the
-    // transcript, and says the thread's own words.
-    expect(await screen.findByRole("region", { name: "Message queue" })).toHaveTextContent(
-      "1 message in queue Message from another thread",
-    );
+    // The pill counts it; the message is the line it is in the transcript, and
+    // says the thread's own words.
+    expect(await screen.findByRole("status")).toHaveTextContent("1 message in queue");
     await openQueue();
     expect(await screen.findByText("Stop after the commit.")).toBeVisible();
     expect(document.body).not.toHaveTextContent("grants no authority");
@@ -136,11 +134,11 @@ describe("message queue controls", () => {
       );
     }
     render(<Harness />);
-    // Closed, one line says how many wait and how the first begins.
+    // Closed, the pill says how many wait.
     const pill = (await screen.findByRole("region", { name: "Message queue" })).querySelector(
       ".thread-pill.composer-notice",
     );
-    expect(pill).toHaveTextContent("2 messages in queue First");
+    expect(pill).toHaveTextContent("2 queued");
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     screen.getByRole("button", { name: "Show queued messages" }).focus();
     await user.keyboard("{Enter}");
@@ -160,18 +158,18 @@ describe("message queue controls", () => {
     expect(await screen.findByText("Changed", { selector: "li *" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Pause queue" }));
     // A paused queue says so, on the pill and above its messages, and has one Resume.
-    await waitFor(() => expect(screen.getAllByText(/The queue is paused/)).toHaveLength(2));
-    expect(pill).toHaveTextContent("2 messages held The queue is paused.");
+    await waitFor(() => expect(pill).toHaveTextContent("2 messages held Paused"));
+    expect(screen.getByText(/The queue is paused/, { selector: "p" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Pause queue" })).not.toBeInTheDocument();
     // Resume stands on the pill, outside the popover, so its press closes that.
-    await user.click(screen.getByRole("button", { name: "Resume queue" }));
-    await waitFor(() => expect(pill).toHaveTextContent("2 messages in queue Changed"));
+    await user.click(screen.getByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(pill).toHaveTextContent("2 queued"));
     await openQueue();
     expect(await screen.findByRole("button", { name: "Pause queue" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Remove queued message 2" }));
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
     // One waiting message still has a count, but no order to change.
-    expect(screen.getByText("1 message in queue")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("1 message in queue");
     expect(screen.queryByRole("button", { name: /^Move queued message/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pause queue" })).not.toBeInTheDocument();
     expect(host.execute.mock.calls.map(([command]) => command.kind)).toEqual([
@@ -189,7 +187,7 @@ describe("message queue controls", () => {
     });
   });
 
-  it("points its arrow up to where the messages open, and down while they stand there", async () => {
+  it("opens the messages from the whole pill, and says when a press puts them away", async () => {
     const user = userEvent.setup();
     const host = queueTestHost();
     host.apply(
@@ -210,13 +208,13 @@ describe("message queue controls", () => {
       );
     }
     render(<Harness />);
-    const more = await screen.findByRole("button", { name: "Show queued messages" });
-    expect(more.querySelector(".octant-icon-chevron-up")).not.toBeNull();
-    await user.click(more);
-    expect(more.querySelector(".octant-icon-chevron-down")).not.toBeNull();
-    expect(more.querySelector(".octant-icon-chevron-up")).toBeNull();
+    const pill = await screen.findByRole("button", { name: "Show queued messages" });
+    expect(pill).toHaveTextContent("1 queued");
+    await user.click(pill);
+    expect(pill).toHaveAccessibleName("Hide queued messages");
+    expect(screen.getByRole("listitem", { name: "Queued message 1" })).toBeVisible();
     await user.keyboard("{Escape}");
-    expect(more.querySelector(".octant-icon-chevron-up")).not.toBeNull();
+    expect(pill).toHaveAccessibleName("Show queued messages");
   });
 
   it("steps back without repeating a lost connection the thread already reported", async () => {
@@ -246,7 +244,7 @@ describe("message queue controls", () => {
       retry: async () => {},
     };
     const { rerender } = render(<ThreadMessageQueue queue={lost} showUnavailable />);
-    expect(screen.getByText(/message queue is unavailable/i)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(/message queue is unavailable/i);
     expect(screen.getByRole("button", { name: "Check queue" })).toBeVisible();
 
     rerender(<ThreadMessageQueue connectionLost queue={lost} showUnavailable />);
@@ -510,8 +508,8 @@ describe("message queue controls", () => {
       );
     }
     render(<Harness />);
-    expect(await screen.findByText(/The queue is paused/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Resume queue" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/The queue is paused/);
+    await user.click(screen.getByRole("button", { name: "Resume" }));
     expect(host.execute.mock.calls.map(([command]) => command.kind)).toEqual(["resume"]);
     await waitFor(() => expect(screen.queryByText(/The queue is paused/)).not.toBeInTheDocument());
   });
@@ -547,6 +545,12 @@ describe("message queue controls", () => {
       "1 message in queue Nothing is sent until you resume.",
     );
     expect(screen.queryByText(/failed/)).not.toBeInTheDocument();
+    // The pill itself says why the message stands still, in one quiet word.
+    expect(screen.getByText("1 queued").parentElement).toHaveTextContent("1 queued Stopped");
+    expect(document.querySelector(".thread-message-queue__pill")).toHaveAttribute(
+      "data-tone",
+      "info",
+    );
     expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled();
     await openQueue();
     expect(screen.getByText("Waiting")).toBeVisible();
@@ -580,9 +584,9 @@ describe("message queue controls", () => {
     render(<Harness />);
     const reason = await screen.findByRole("status");
     expect(reason).toHaveTextContent(
-      /^2 messages held.*Interrupted.*Settings changed since these were written\. Change them back and choose Resume queue, or remove/i,
+      /^2 messages held.*Interrupted.*Settings changed since these were written\. Change them back and choose Resume, or remove/i,
     );
-    const resume = screen.getByRole("button", { name: "Resume queue" });
+    const resume = screen.getByRole("button", { name: "Resume" });
     expect(reason.compareDocumentPosition(resume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The line can cut the reason, so the popover leads with the whole of it.
     await openQueue();
@@ -622,11 +626,11 @@ describe("message queue controls", () => {
       );
     }
     render(<Harness />);
-    await screen.findByText(/A queued message cannot be read/);
-    expect(screen.queryByRole("button", { name: "Resume queue" })).toBeNull();
+    expect(await screen.findByRole("status")).toHaveTextContent(/A queued message cannot be read/);
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
     await openQueue();
     await userEvent.click(screen.getByRole("button", { name: "Remove queued message 1" }));
-    expect(await screen.findByRole("button", { name: "Resume queue" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Resume" })).toBeEnabled();
     expect(screen.queryByText(/Remove it and write it again/)).toBeNull();
   });
 
@@ -657,8 +661,8 @@ describe("message queue controls", () => {
       );
     }
     render(<Harness />);
-    await screen.findByText(/It will not be sent twice/);
-    expect(screen.queryByRole("button", { name: "Resume queue" })).toBeNull();
+    expect(await screen.findByRole("status")).toHaveTextContent(/It will not be sent twice/);
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
     host.read.mockClear();
     await userEvent.click(screen.getByRole("button", { name: "Check queue" }));
     expect(host.read).toHaveBeenCalled();
@@ -704,9 +708,9 @@ describe("message queue controls", () => {
       );
     }
     render(<Harness />);
-    expect(await screen.findByText(/Octant restarted/)).toBeVisible();
+    expect(await screen.findByRole("status")).toHaveTextContent(/Octant restarted/);
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resume queue" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeVisible();
   });
   it("Send now on a waiting Work message asks the host to send it into the running turn", async () => {
     const user = userEvent.setup();

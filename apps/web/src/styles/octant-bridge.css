@@ -168,6 +168,7 @@
   /* Held until the person acts (an ask, an approval, a reached limit) is the
      warning role's ink, read from the theme directly. Where it needs a ground,
      this is the whole of it: a tint of at most 10% and no amber border. */
+  --oct-held-mark: oklch(from var(--octant-warning-text) max(l, 0.6) calc(c * 1.25) h);
   --oct-held-wash: color-mix(in oklab, var(--octant-warning-text) 10%, transparent);
 
   --oct-success-soft: var(--octant-success-surface);

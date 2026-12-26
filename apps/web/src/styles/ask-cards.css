@@ -97,15 +97,15 @@
   display: flex;
   min-width: 0;
   align-items: flex-start;
-  gap: 10px;
-  padding: 14px 14px 0 var(--oct-space-4);
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-4) var(--oct-space-4) 0;
 }
 .ask-card__glyph {
   flex: none;
   color: var(--octant-accent-text);
 }
 .ask-card__glyph[data-kind="permission"] {
-  color: var(--octant-warning-text);
+  color: var(--oct-held-mark);
 }
 .ask-card__head > .ask-card__glyph {
   margin-top: 4px;
@@ -159,13 +159,13 @@
   grid-auto-rows: max-content;
   gap: var(--oct-space-3);
   min-width: 0;
-  padding: var(--oct-space-3) 14px 0;
+  padding: var(--oct-space-3) var(--oct-space-4) 0;
 }
 .ask-card__body:empty {
   display: none;
 }
 .ask-card:has(> .ask-card__body:last-child) {
-  padding-bottom: 14px;
+  padding-bottom: var(--oct-space-4);
 }
 .ask-card__question {
   display: grid;
@@ -195,8 +195,8 @@
   gap: var(--oct-space-2) var(--oct-space-3);
   min-width: 0;
   /* No rule and no band: a banded footer made the card two surfaces. */
-  margin-top: 14px;
-  padding: 0 14px 14px;
+  margin-top: var(--oct-space-4);
+  padding: 0 var(--oct-space-4) var(--oct-space-4);
 }
 .ask-card__where {
   display: flex;
@@ -279,17 +279,17 @@
   display: grid;
   gap: var(--oct-space-2);
   min-width: 0;
-  padding: 0 14px 14px;
+  padding: 0 var(--oct-space-4) var(--oct-space-4);
 }
 .ask-card__tail > :empty,
 .ask-card__tail:not(:has(> :not(:empty))) {
   display: none;
 }
 .ask-card:has(> .ask-card__body + .ask-card__tail:last-child) {
-  padding-bottom: 14px;
+  padding-bottom: var(--oct-space-4);
 }
 .ask-card > .ask-card__body + .ask-card__tail {
-  padding: var(--oct-space-3) 14px 0;
+  padding: var(--oct-space-3) var(--oct-space-4) 0;
 }
 .ask-card__tail .thread-harness-steering {
   margin-bottom: 0;
@@ -317,7 +317,7 @@
 }
 .ask-card__error {
   margin: 0;
-  padding: var(--oct-space-2) 14px var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
   color: var(--oct-danger-fg);
   font-size: var(--oct-text-xs);
 }
@@ -353,7 +353,7 @@
   justify-items: start;
   gap: var(--oct-space-1) var(--oct-space-2);
   min-width: 0;
-  padding: 10px var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
   background: var(--octant-well);
   color: var(--oct-fg);
@@ -438,9 +438,9 @@
   width: 100%;
   min-height: 36px;
   margin: 0;
-  padding: var(--oct-space-2) 10px;
+  padding: var(--oct-space-2);
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: calc(var(--oct-radius-md) - 2px);
   background: transparent;
   color: var(--oct-fg);
   font: inherit;
@@ -476,7 +476,7 @@
   place-content: center;
   inline-size: 20px;
   block-size: 20px;
-  border-radius: 6px;
+  border-radius: calc(var(--oct-radius-sm) - 2px);
   background: var(--oct-fill-2);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);
@@ -496,7 +496,7 @@
 [data-checked] > .questionnaire__check {
   visibility: visible;
 }
-/* The radio's mark, drawn as the checkbox's is: a 14px ring in the strong
+/* The radio's mark, drawn as the checkbox's is: a var(--oct-space-4) ring in the strong
    divider, filled with the accent and a dot in its foreground when chosen. */
 .questionnaire__mark {
   display: grid;
@@ -554,11 +554,6 @@
   min-width: 0;
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
-}
-.questionnaire__option .questionnaire__recommended {
-  flex: 0 0 auto;
-  background: color-mix(in oklab, var(--octant-accent) 20%, transparent);
-  color: var(--octant-accent-text);
 }
 /* The number is a quiet key cap at the row's trailing edge. */
 .questionnaire__option > .octant-tooltip__key {

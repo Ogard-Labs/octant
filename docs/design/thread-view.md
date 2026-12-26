@@ -521,9 +521,10 @@ shows its card with no answers. Follow-up composers use one compact
 hairline message surface across Chat, Work, and Code. What the composer has to
 say is one pill 8px above the box
 ([Draft continuity and the composer's pill](#draft-continuity-and-the-composers-pill));
-with nothing to say it takes no space. A held
-message queue is a pill too, with its count and reason beside its recovery action
-([Message queue and Stop](#message-queue-and-stop)). If a conversation link
+with nothing to say it takes no space. What the thread has in hand stands there too,
+one short pill for each kind, side by side: its working agents, its task list, what
+an idle thread waits on and the message queue
+([DESIGN.md: The composer's pill](../../DESIGN.md#the-composers-pill)). If a conversation link
 cannot open in Octant's Browser, the warning says the link went to the
 external browser and offers **Open in browser** again, with a cross. The access
 menu holds the optional provider
@@ -609,15 +610,17 @@ and nothing hidden is lost.
 
 ### Turn activity rows
 
-Every row of a turn's work leads with a 16px icon for its kind in the muted ink,
-in one column so the names line up: Thinking a brain, a tool call the mark of
-what it did (command, file read, edit, search, web, connector or subagent) and
-a generic wrench for a kind the transcript cannot read. The chevron stays at the
-start. A row ends in one 16px status slot that is reserved whether or not a mark
-shows, so a call that finishes swaps its mark and moves nothing: a spinner
-while it runs, a check when done, a cross in the danger ink when failed, a
-hollow circle when it never finished. The state word stays in the row's
-accessible name and in text only a screen reader reads.
+A run of a turn's work is one card (maintainer decision, 2026-12-26), so a stretch of
+tool calls reads as one thing between two paragraphs. Every row in it leads with a
+16px icon for its kind in the meta ink, in one column so the names line up: Thinking a
+brain, a tool call the mark of what it did (command, file read, edit, search,
+web, connector or subagent) and a generic wrench for a kind the transcript cannot
+read. That one mark is the spinner while the call runs, and a cross in the danger ink
+or a hollow circle when it failed or never finished, so a call that finishes
+swaps its mark and moves nothing and a finished one needs no check. The chevron
+keeps the last column and is drawn under the pointer, for the keyboard and while
+the row is open. The state word stays in the row's accessible name and in text only
+a screen reader reads.
 
 A tool's name is the tool's own display name. The host's internal kinds, which
 are kebab-case ("provider-tool"), read as words ("Provider tool"), and an
@@ -646,8 +649,7 @@ alone, since the count is already said, and none when it is the line's own. Its 
 total and the words ("11 tool calls: 5 reads, 4 commands, 2 edits"). Opened,
 each call is one row of fixed height: the kind icon, the name, a one-line
 preview in the meta ink (a command's first line, a file's name, a search's
-query) clipped with an ellipsis, the call's duration when the host recorded one,
-and the status slot. A call that paused on the person's approval carries both
+query) clipped with an ellipsis, and the call's duration when the host recorded one. A call that paused on the person's approval carries both
 halves instead ("waited 4m · ran 2s"): the wait is the journaled ask-to-answer
 span of the approval that gated that call alone, never time a neighbouring
 call waited. Chat and Work calls carry the same recorded bounds as Code's; a
@@ -1305,8 +1307,11 @@ sender's own words. The line's size and colour are in
 
 A thread's subagents live in the transcript (under the turn that started them,
 plus quiet delivered-result lines) and in Environment's **Running** part (and
-the Agents dock), not as a separate tray above the composer (maintainer
-decision, 2026-12-06). Waiting approvals or questions from a child stay in the
+the Agents dock). While a turn runs, one pill above the composer counts the agents at
+work with how long the first has run ("3 agents · 4m"); it opens them in a
+popover, each row opening its agent, with **Open in side panel** and **Stop all** at
+its foot, and leaves when they are done (maintainer decision, 2026-12-26). It is
+never a tray that takes a row for each. Waiting approvals or questions from a child stay in the
 ask stack above the composer. Each pending child request has its own place in
 the same Previous request and Next request sequence as the parent's requests.
 A child card keeps unsent answers when another request arrives or the person
@@ -2474,6 +2479,10 @@ dialog, with keyboard focus restored on cancellation. Submission records a
 proposed artifact and does not approve it or change execution access. The
 entry returns after withdrawal; the dock stays artifact-only.
 
+While a turn works through a provider's task list, a pill above the composer says how
+far it is ("2 of 5") and what it does now, and opens the whole list in a popover; it
+leaves with the turn or the last task (maintainer decision, 2026-12-26).
+
 The provider's recorded task list is a separate group, drawn inside the turn
 that recorded it in Chat, Work and Code alike (maintainer decision,
 2026-11-24): Chat draws it in the reply before its answer, Work and Code at the
@@ -2530,10 +2539,9 @@ sends normally when there are no pending messages or queue holds.
 Accepted messages are one pill above the composer in Chat, Work and Code, on
 the page and never inside the composer's box, which holds only the message
 being written ([DESIGN.md: The composer's
-pill](../../DESIGN.md#the-composers-pill)). The pill says how many wait and how
-the first begins, on one line however many there are. Its chevron, named "Show
-queued messages", opens them in a popover over the page, so the box never moves
-for them. There each message stands in full in the order it will be sent; under
+pill](../../DESIGN.md#the-composers-pill)). The pill says how many wait
+("2 queued"), whatever they say. Pressing it, "Show queued messages", opens them in a
+popover over the page, so the box never moves for them. There each message stands in full in the order it will be sent; under
 its words one line says what it waits on, offers **Send now** with the send
 arrow when the queue is free (Chat, Work and Code), and holds Move up, Move
 down (for multiple messages), Edit and Remove, icon buttons with labels and
@@ -2570,21 +2578,18 @@ decision, 2026-12-21: opening two messages took the card from 229px to 420px and
 moved the request up the thread). A held queue in the card never folds. When the
 person folds the card, the queue is the composer's pill again.
 
-A held queue leads with the held count,
-then the host's reason and recovery instructions beside **Resume queue**: on the
-pill's one line, and whole at the top of its popover. The
-instructions name that button, and where resuming alone would be refused (the
+A held queue leads with the held count, then the host's reason in a few words ("Settings
+changed") beside **Resume** on the pill, and the whole reason with its recovery
+instructions at the top of its popover. The instructions name that button, and where resuming alone would be refused (the
 thread's settings changed since the messages were written) they say what to
 change back first.
-A queue held because the person stopped the turn is not a fault: one quiet
-line reads "1 message in queue", then "Nothing is sent until
-you resume.", beside one outline **Resume**, with
+A queue held because the person stopped the turn is not a fault: the pill reads
+"1 queued Stopped" and its popover "Nothing is sent until
+you resume.", beside one quiet **Resume**, with
 no danger colour, and the transcript's "You stopped this turn" says why. It
 reads so from the press on, also while the turn is still ending; the queue
 calls the last turn failed only once the turn has said that it failed. The
-count reads the same in the card, in the pill and stopped (maintainer decision, 2026-12-21:
-the card's line said "in queue" and the stopped queue "waiting"
-for the same messages); only a hold that needs action says "held".
+count reads the same stopped or not; only a hold that needs action says "held".
 The interruption stays in the transcript and is also announced with the
 hold. **Send now** stays unavailable throughout the hold. While a delivery is being confirmed the
 person can **Check queue** instead. If the host cannot read a message, the
@@ -2762,14 +2767,13 @@ The rules are in
 ## Background work
 
 An idle Work or Code thread says everything it still runs or waits on in one
-quiet line above the message queue, on the page above the composer's box
-(maintainer decision, 2026-11-26; out of the box, 2026-11-30): a terminal mark,
-or the Agents mark when it waits on agents alone, what the thread is doing ("Waiting", "Waiting on
-1 wake-up, 1 agent", "Running 2 tasks"), then its entries as one muted,
-comma-separated list that ends in an ellipsis when it runs out of room (each
-entry's full text on hover), and **Details** plus a single inline action when
-that action is unambiguous. A single entry reads after the state as
-"Waiting · Watching pull request #372". Four kinds of entry show:
+pill above the composer's box (maintainer decisions, 2026-11-26 and 2026-12-26): a
+spinner while a task runs, the Agents mark when it waits on agents alone, else a
+clock, then what the thread is doing ("Waiting", "Waiting on 1 wake-up, 1 agent",
+"Running 2 tasks"). A single entry is named after the state, "Waiting Watching pull
+request #372"; several are only counted, and pressing the pill opens **Details**, which
+names each. One inline action ends the pill when it is unambiguous. Four kinds of
+entry show:
 
 - **Live tasks** (Work and Code): background work the thread's last turn
   started (a dev server, a watch) that still runs after it completed. Each
@@ -2789,7 +2793,7 @@ that action is unambiguous. A single entry reads after the state as
   managed runs still queued, starting, or running, provider-started children
   observed as working since the host started (an agent started from a side
   task is a managed run), and threads a side task started before side tasks
-  ran as agents whose turn is currently working. While this row shows, the folded
+  ran as agents whose turn is currently working. While this pill shows, the folded
   subagents card yields its "Waiting on…" head line to counts so the two never
   repeat each other.
 
@@ -2797,8 +2801,8 @@ When several kinds are active together, the lead text counts each
 ("Running 2 tasks, waiting on 1 pull request, 1 wake-up, 1 agent").
 
 With nothing running or waiting, while a turn holds the thread (the turn shows
-its own work), and on a settled or archived thread, the row takes no space.
-The row shows an inline **Stop** or **Cancel** only when it means one
+its own work), and on a settled or archived thread, there is no pill.
+The pill shows an inline **Stop** or **Cancel** only when it means one
 unambiguous thing: the sole live task or a group of live tasks that stop
 together with their session, the sole pull request, the sole pending wake-up,
 or the sole stoppable managed agent. Otherwise each item is acted on by name in
@@ -2829,15 +2833,15 @@ aligned columns:
   leaves out and the question counts: a run held for room would otherwise
   start as the others stop. The runs that wait are stopped first. A run that
   ended by itself meanwhile is no failure; one the host still lists as live is,
-  and the dialog says so. It stays out of the row, where one press would stop
+  and the dialog says so. It stays off the pill, where one press would stop
   every agent at once.
 
 When the last entry ends while the dialog is open it says so and stays until
-closed. Showing the row or the dialog vouches for nothing: a watch a restart
+closed. Showing the pill or the dialog vouches for nothing: a watch a restart
 left quiet stays paused until a window shows the pull request.
 
-A failed action shows a sentence under the row, or in the dialog while it is
-open. The row refreshes on the thread's follow-up notices (live tasks,
+A failed action shows a sentence by the pill, or in the dialog while it is
+open. The pill refreshes on the thread's follow-up notices (live tasks,
 pull-request switches and window vouches, wake-ups, side tasks, and subagent
 state changes each raise one), when the thread's turn ends or the thread is
 settled, and on a slow visible-page interval. It does not follow the Code
@@ -3225,7 +3229,9 @@ thread's authority, level or Done.
   Alt or Option with Up or Down cycles through them. The set is gone
   once the person sends anything. Turning off Suggest my next message
   removes both offers from the placeholder. A start screen's composer asks "Ask anything…" in every mode, because a
-  first-time person has not started a conversation to reply to. Neither
+  first-time person has not started a conversation to reply to. On Home, where no
+  question stands over the box, it asks the question itself ("What are we building
+  today?"). Neither
   changes while a response runs, and accessible input labels remain stable.
 
 ## Agent task display
