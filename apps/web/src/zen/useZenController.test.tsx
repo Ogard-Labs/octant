@@ -26,7 +26,11 @@ import { decodeWindowId } from "@octant/contracts/shell";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useZenController, ZEN_PRESENTATION_STORAGE_PREFIX } from "./useZenController";
+import {
+  useZenController,
+  LEFT_OPEN_CHECK_DELAY_MS,
+  ZEN_PRESENTATION_STORAGE_PREFIX,
+} from "./useZenController";
 import { catalogRef, entry } from "./ZenThreadPicker.test-fixture";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
@@ -586,6 +590,102 @@ describe("useZenController", () => {
       expect(result.current.active).toBe(true);
       expect(result.current.space?.spaceId).toBe(spaceId);
     });
+  });
+
+  it("draws no card until the host knows the desk is open", async () => {
+    const closed = makeSpace();
+    const opened = makeSpace({ version: 2 as AggregateVersion, active: true });
+    let answer: (result: ZenResult) => void = () => undefined;
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({ space: closed, focusZone: makeZone(closed), windowId })),
+      command: vi.fn(
+        () =>
+          new Promise<ZenResult>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    });
+    const { result } = renderHook(() =>
+      useZenController({ client, windowId, storage: window.sessionStorage }),
+    );
+
+    let entering: Promise<void> = Promise.resolve();
+    act(() => {
+      entering = result.current.enterZen();
+    });
+    await waitFor(() => expect(client.command).toHaveBeenCalledTimes(1));
+    expect(client.command).toHaveBeenCalledWith(
+      expect.objectContaining({ command: "set-presentation", active: true }),
+    );
+    expect(result.current.active).toBe(false);
+
+    await act(async () => {
+      answer({ result: "mutation", space: opened });
+      await entering;
+    });
+    expect(result.current.active).toBe(true);
+    expect(result.current.space).toEqual(opened);
+  });
+
+  it("stays in the workspace and says why when the host refuses to open the desk", async () => {
+    const closed = makeSpace();
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({ space: closed, focusZone: makeZone(closed), windowId })),
+      command: vi.fn(async () => {
+        throw new Error("This computer is not answering.");
+      }),
+    });
+    const { result } = renderHook(() =>
+      useZenController({ client, windowId, storage: window.sessionStorage }),
+    );
+    await act(async () => {
+      await result.current.enterZen();
+    });
+    expect(result.current.active).toBe(false);
+    expect(result.current.message).toBe("This computer is not answering.");
+  });
+
+  it("tells the host once that a desk left open when the window closed is no longer shown", async () => {
+    vi.useFakeTimers();
+    try {
+      const left = makeSpace({ active: true });
+      const client = createClient({
+        bootstrap: vi.fn(async () => ({ space: left, focusZone: makeZone(left), windowId })),
+      });
+      const { result } = renderHook(() =>
+        useZenController({ client, windowId, storage: window.sessionStorage }),
+      );
+      expect(client.bootstrap).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(LEFT_OPEN_CHECK_DELAY_MS));
+      expect(client.command).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ command: "set-presentation", active: false }),
+      );
+      expect(result.current.active).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(LEFT_OPEN_CHECK_DELAY_MS * 4));
+      expect(client.bootstrap).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves a desk the person opened first alone", async () => {
+    vi.useFakeTimers();
+    try {
+      const left = makeSpace({ active: true });
+      const client = createClient({
+        bootstrap: vi.fn(async () => ({ space: left, focusZone: makeZone(left), windowId })),
+      });
+      const { result } = renderHook(() =>
+        useZenController({ client, windowId, storage: window.sessionStorage }),
+      );
+      await act(() => result.current.enterZen());
+      expect(result.current.active).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(LEFT_OPEN_CHECK_DELAY_MS * 4));
+      expect(client.command).not.toHaveBeenCalled();
+      expect(result.current.active).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rejects oversized background selections before allocating bytes or calling the client", async () => {

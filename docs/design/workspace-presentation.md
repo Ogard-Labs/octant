@@ -2439,6 +2439,22 @@ browser in a Work or Code thread's browsing context, under that thread's
 authority. The browser is a window too; it moves by its bar and resizes from
 the edges away from its anchor, for the session.
 
+A thread on the desk works as it does in a pane, whichever Project it belongs
+to. While the desk is in front of a window, the host counts every thread on the
+space it shows as shown by that window: its thread cards, its terminal cards
+and the thread whose browser is docked beside them. A minimized card, and one
+paused out of view, still stands on the desk. The host reads each thread's
+Project from the thread's own record. Leaving the desk, removing the card,
+showing another space and switching Zen off each end that reach, and a space
+that is not in front reaches nothing. It reaches no further than a pane does: a
+turn still acts only on its own Project, a Project that is no longer active is
+refused, and a paired device gains nothing from a desk. Rationale: a Code
+card whose Project no pane showed said "Thread unavailable" on the one surface
+made for following threads of several Projects together. A window draws the
+desk only once the host has recorded it as open, because a card reads its
+thread at once. A window that closed with its desk open starts again in its
+workspace and tells the host that the desk is no longer in front.
+
 A card is a reading of one thread. Its head carries the thread's name in the
 interface face at the body size, and beside it how long ago that thread last
 moved; the editor face and the metadata ink are for code, paths, and

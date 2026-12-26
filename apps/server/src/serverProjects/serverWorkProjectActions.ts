@@ -1,5 +1,6 @@
 import { posix } from "node:path";
-import type { ProjectId, WindowId, WorkThreadId, WindowWorkspace } from "@octant/contracts";
+import type { ProjectId, WindowId, WorkThreadId } from "@octant/contracts";
+import type { WindowReach } from "@octant/domain/shell-policy";
 import type { WorkThread } from "@octant/contracts/work-threads";
 import { workThreadAccessOf } from "@octant/domain";
 import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
@@ -11,7 +12,7 @@ import type { ServerWorkActionTask } from "./serverProjectActions";
 export function createServerWorkActionTask(options: {
   readonly store: Pick<ServerProjectStore, "workProject">;
   readonly readThread: (id: WorkThreadId) => WorkThread | undefined;
-  readonly workspace: (id: WindowId) => WindowWorkspace | undefined;
+  readonly workspace: (id: WindowId) => WindowReach | undefined;
   readonly isWindowLive: (id: WindowId) => boolean;
   readonly isPersonPairedDevice?: (id: WindowId) => boolean;
   readonly workEnabled: () => boolean;

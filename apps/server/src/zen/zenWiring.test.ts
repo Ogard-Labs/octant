@@ -15,6 +15,7 @@ import {
 } from "@octant/contracts";
 import { createZenSpace, defaultShellSettings } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ZenDeskSlot } from "../windowReach";
 import { wireZen } from "../wiring/zen";
 
 const tempDirs: string[] = [];
@@ -170,9 +171,11 @@ function createHarness(
     }),
   };
 
+  const zenDeskSlot: ZenDeskSlot = {};
+  let extensions: unknown = { packages: [] };
   const wiring = wireZen({
     persistence,
-    githubExtensionSnapshot: { read: () => undefined },
+    githubExtensionSnapshot: { read: () => extensions },
     siblingThreadsService: {},
     windowAuthorityStore: {
       listWindowIds: () => [windowId],
@@ -208,6 +211,7 @@ function createHarness(
     hostSiblingThreadsSlot: { currentHost: () => undefined },
     navigatorStopSlot: { current: undefined },
     hubActScopeSlot: { current: undefined },
+    zenDeskSlot,
   } as never);
 
   return {
@@ -217,12 +221,40 @@ function createHarness(
     providerB,
     chatCommands,
     zenEventStore,
+    zenDeskSlot,
+    switchZenOff: () => {
+      extensions = {
+        packages: [
+          {
+            components: [
+              {
+                component: { id: "zen" },
+                activation: { desiredState: "disabled", trust: "trusted", health: "healthy" },
+              },
+            ],
+          },
+        ],
+      };
+    },
     getBoundThreadId: () => boundThreadId,
     setNavigatorSettings: (next: NavigatorAssistantSettings) => {
       navigatorSettings = next;
     },
   };
 }
+
+describe("the desk other areas may ask about", () => {
+  it("is the space in front of its own window, and nothing once Zen is switched off", () => {
+    const harness = createHarness({});
+    const { space } = harness.wiring.zenService.bootstrap(harness.windowId);
+    expect(harness.zenDeskSlot.current?.(harness.windowId)?.spaceId).toBe(space?.spaceId);
+    expect(
+      harness.zenDeskSlot.current?.(decodeWindowId("00000000-0000-4000-8000-000000000999")),
+    ).toBeUndefined();
+    harness.switchZenOff();
+    expect(harness.zenDeskSlot.current?.(harness.windowId)).toBeUndefined();
+  });
+});
 
 describe("Zen Navigator wiring", () => {
   it("refuses to mint or bind a Chat thread when Navigator has no default model configured", async () => {

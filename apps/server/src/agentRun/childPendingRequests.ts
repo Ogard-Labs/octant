@@ -1,3 +1,4 @@
+import type { WindowReach } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
@@ -14,7 +15,6 @@ import {
   type ProjectId,
   type Questionnaire,
   type UtcTimestamp,
-  type WindowWorkspace,
   WorkQuestionnaire,
 } from "@octant/contracts";
 import { recordHelperWordsIngestion } from "./agentRunDelegation";
@@ -64,7 +64,7 @@ export type ChildPendingReader =
  * the session route, which runs after Review request opens the thread.
  */
 export function windowMayListChildParent(input: {
-  readonly workspace: WindowWorkspace | undefined;
+  readonly workspace: WindowReach | undefined;
   readonly parent:
     | {
         readonly mode: "code" | "work";
@@ -98,7 +98,7 @@ export interface ChildParentReads {
   readonly workThread: (
     threadId: string,
   ) => { readonly projectId: ProjectId; readonly lifecycle: string } | undefined;
-  readonly workspace: (windowId: string) => WindowWorkspace | undefined;
+  readonly workspace: (windowId: string) => WindowReach | undefined;
   readonly hasActiveProject: (projectId: ProjectId, mode: "code" | "work") => boolean;
 }
 

@@ -264,6 +264,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<WorkRequestStateWiring, "runningWorkTurnAccess" | "runningWorkTurnSandbox"> &
   Pick<
     FoundationsWiring,
+    | "readWindowReach"
     | "externalLinkedWorktrees"
     | "codeRepository"
     | "hostDrain"
@@ -284,6 +285,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
 
 export function wireHarness(deps: HarnessDependencies) {
   const {
+    readWindowReach,
     hostDrain,
     threadSecrets,
     hubActScopeSlot,
@@ -823,7 +825,7 @@ export function wireHarness(deps: HarnessDependencies) {
       windowSeesProject(
         {
           readProject: (id) => persistence.readProject(id),
-          readWorkspace: (id) => persistence.readWindowWorkspace(id)?.workspace,
+          readWorkspace: readWindowReach,
         },
         windowId,
         projectId,
@@ -876,6 +878,7 @@ export function wireHarness(deps: HarnessDependencies) {
   }) =>
     authorizeAgentRunParentThread({
       persistence,
+      readWindowReach,
       workThreadProjection,
       parentThreadId: threadId as never,
       windowId,

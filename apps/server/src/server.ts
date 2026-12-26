@@ -398,6 +398,8 @@ export function startOctantServer(
     const {
       conversationInputTransfer,
       browserAuthority,
+      readWindowReach,
+      zenDeskSlot,
       codeBoardEventStore,
       codeRepository,
       codeSessionConversation,
@@ -593,6 +595,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       turnMetrics,
     } = wireAgentRuns({
+      readWindowReach,
       projectGithubAccounts: () => projectGithubAccounts,
       workCoordinatorProjection,
       threadRuntimeScratch,
@@ -813,6 +816,7 @@ export function startOctantServer(
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
+      readWindowReach,
       threadReadPositionService,
       agentRunPersistence,
       structuredOutputs,
@@ -922,6 +926,7 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      readWindowReach,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       runtimeScratch: threadRuntimeScratch,
       connectorAppReads,
@@ -1134,6 +1139,7 @@ export function startOctantServer(
       observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      readWindowReach,
       projectGithubAccounts,
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       managedWorktreeReceipts,
@@ -1250,6 +1256,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      readWindowReach,
       nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadFollowUpSuggestions,
@@ -1467,6 +1474,7 @@ export function startOctantServer(
       resolveFeedbackThread,
       windowHoldsProject,
     } = yield* wireBrowser({
+      readWindowReach,
       personDevices,
       browserAuthority,
       providerRuntimeRegistry,
@@ -1773,6 +1781,7 @@ export function startOctantServer(
     });
     workShieldHolder.port = hostShield;
     const { shipRoutes } = yield* wireShip({
+      readWindowReach,
       codeOperationRuntime,
       extensionApiService,
       gitObservationPort,
@@ -1801,6 +1810,7 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      readWindowReach,
       forgeAccounts,
       threadReadPositionService,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
@@ -2713,6 +2723,7 @@ export function startOctantServer(
     }
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
+        zenDeskSlot,
         connectorHistory,
         hubActScopeSlot,
         hostSiblingThreadsSlot,
@@ -2751,6 +2762,7 @@ export function startOctantServer(
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
+      readWindowReach,
       threadWakeups,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       hubActScopeSlot,
@@ -2980,6 +2992,7 @@ export function startOctantServer(
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
+      readWindowReach,
       decisionAttention,
       scriptedWorkflowQuestions: (reader) =>
         scriptedWorkflowEngine?.service.questions(reader) ?? [],
@@ -4198,6 +4211,7 @@ export function startOctantServer(
       remoteHost,
       stopBackgroundTimers: stopRemoteBackgroundTimers,
     } = wireRemote({
+      readWindowReach,
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),
       personalMoveActivity: (threadId) => {

@@ -12,7 +12,7 @@ import {
   type WindowWorkspace,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { defaultWindowWorkspace } from "@octant/domain";
+import { defaultWindowWorkspace, type WindowReach } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import { agentsHostAsks, createAgentRunRouteAuthority, helpersFollowModelRoles } from "./agentRuns";
 
@@ -26,15 +26,13 @@ const ids = {
 };
 
 function authority(input: {
-  readonly workspace?: WindowWorkspace;
+  readonly workspace?: WindowReach;
   readonly toolsOff?: true;
   readonly projectLifecycle?: "active" | "archived";
 }) {
   return createAgentRunRouteAuthority({
     persistence: {
       connection: { prepare: () => ({ get: () => undefined }) },
-      readWindowWorkspace: () =>
-        input.workspace === undefined ? undefined : { workspace: input.workspace },
       readChatThread: (threadId: unknown) =>
         String(threadId) === String(ids.chat)
           ? { id: ids.chat, projectId: undefined, toolsOff: input.toolsOff }
@@ -48,6 +46,7 @@ function authority(input: {
           ? { id: ids.project, type: "code", lifecycle: input.projectLifecycle ?? "active" }
           : undefined,
     } as never,
+    readWindowReach: () => input.workspace,
     workThreadProjection: { read: () => undefined } as never,
     isPairedDeviceScope: (scopeId) =>
       String(scopeId) === String(ids.fullDevice) ||
@@ -97,6 +96,38 @@ describe("AgentRun route authority", () => {
         }),
       ).toBe(false);
     }
+  });
+
+  it("answers for a thread on the Zen desk in front of the window, and for no other", async () => {
+    const reach: WindowReach = {
+      ...defaultWindowWorkspace(ids.window),
+      deskThreads: () => [
+        { mode: "code", threadId: String(ids.code), projectId: ids.project },
+        // Same Project and mode as an ordinary Chat, but another conversation.
+        {
+          mode: "chat",
+          threadId: "00000000-0000-4000-8000-00000000b011",
+          projectId: null,
+        },
+      ],
+    };
+    const routes = authority({ workspace: reach });
+    const mayRead = (threadId: string) =>
+      routes.authorizeParentThread({
+        parentThreadId: decodeAgentRunParentThreadId(threadId),
+        windowId: String(ids.window),
+      });
+    expect(await mayRead(String(ids.code))).toBe(true);
+    expect(await mayRead(String(ids.chat))).toBe(false);
+    expect(routes.authorizeCancellation({ run: codeRun(), windowId: String(ids.window) })).toBe(
+      true,
+    );
+    expect(
+      authority({ workspace: defaultWindowWorkspace(ids.window) }).authorizeCancellation({
+        run: codeRun(),
+        windowId: String(ids.window),
+      }),
+    ).toBe(false);
   });
 
   it("lets the person's Full device read and stop the subagents of a thread whose Project is active here", async () => {

@@ -1101,6 +1101,20 @@ export interface ZenLiveCardActivityInput {
 }
 
 /**
+ * The threads a space shows: the ones its thread cards and terminal cards
+ * stand for, and the one whose browser is docked beside them. A minimized card
+ * still stands on the desk. Notes, timers and other widgets show no thread.
+ */
+export function zenDeskThreads(space: ZenSpace): ReadonlyArray<ZenSourceContext> {
+  const sources = space.elements.flatMap((element) =>
+    element.kind === "thread" || element.kind === "terminal" ? [element.sourceContext] : [],
+  );
+  return space.research !== null && "sourceContext" in space.research
+    ? [...sources, space.research.sourceContext]
+    : sources;
+}
+
+/**
  * Decide which pinned thread cards stream and which hold still.
  *
  * A frozen card is not a degraded card: it keeps its identity and its metadata

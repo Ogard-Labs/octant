@@ -1,9 +1,5 @@
-import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type WindowWorkspace,
-} from "@octant/contracts";
+import type { WindowReach } from "@octant/domain/shell-policy";
+import { decodeChatThreadId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
 import type { ReceivedMoves } from "@octant/contracts/thread-move-requests";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
@@ -14,7 +10,7 @@ import type { WorkThreadProjection } from "../work/workThreadProjection";
 export function receivedMoves(input: {
   readonly persistence: PersistenceService;
   readonly work?: Pick<WorkThreadProjection, "read">;
-  readonly workspace: WindowWorkspace | undefined;
+  readonly workspace: WindowReach | undefined;
   readonly self: string;
   readonly sourceName: (id: string) => string | undefined;
   readonly listsChat: (threadId: string) => boolean;

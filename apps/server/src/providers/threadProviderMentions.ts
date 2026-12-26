@@ -18,13 +18,12 @@ import {
   type ThreadNativeSetupRequest,
   type ThreadWorkingDirectory,
   type WindowId,
-  type WindowWorkspace,
   type WorkThread,
   type WorkThreadId,
   type WorktreeReceiptId,
 } from "@octant/contracts";
 import { isProviderAllowedByProjectPolicy } from "@octant/domain";
-import { windowAdmitsProject } from "@octant/domain/shell-policy";
+import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { isProjectMainExistingWorktree } from "../code/codeCheckoutRootResolver";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
@@ -72,7 +71,7 @@ export type ThreadProviderMentionsOutcome =
 
 export interface ThreadProviderMentionsAccessOptions {
   readonly listLiveWindowIds: () => ReadonlyArray<WindowId>;
-  readonly readWorkspace: (windowId: WindowId) => WindowWorkspace | undefined;
+  readonly readWorkspace: (windowId: WindowId) => WindowReach | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readDevices: () => ReadonlyArray<{
     readonly device_id: string;

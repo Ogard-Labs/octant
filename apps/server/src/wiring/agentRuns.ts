@@ -70,7 +70,7 @@ import {
 import {
   authorizeAgentRunCreation,
   type CodeParentActiveTurn,
-  layoutContainsAgentRunThread,
+  windowShowsAgentRunThread,
   parentRunsAtFullAccess,
 } from "../agentRun/authorizeAgentRunCreation";
 import { AgentRunChildCodeThreads } from "../agentRun/agentRunChildCodeThreads";
@@ -203,6 +203,7 @@ import type { PersonMemoryTurnScope } from "../personMemory/personMemoryAccess";
 import { type ConfiguredProviderDriverOptions, makeConfiguredProviderDriver } from "./providers";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
+import type { WindowReachReader } from "../windowReach";
 import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
 import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
 import type { FoundationsWiring } from "./foundations";
@@ -317,14 +318,15 @@ function readAgentRunLeadPersonMemoryScope(
 
 export function authorizeAgentRunCancellation(input: {
   readonly persistence: PersistenceService;
+  readonly readWindowReach: WindowReachReader;
   readonly workThreadProjection: WorkThreadProjection;
   readonly run: AgentRun;
   readonly windowId: string;
 }): boolean {
-  const workspace = input.persistence.readWindowWorkspace(input.windowId as WindowId)?.workspace;
-  if (workspace === undefined) return false;
+  const reach = input.readWindowReach(input.windowId as WindowId);
+  if (reach === undefined) return false;
   const mode = input.run.routingReceipt.mode;
-  const context = workspace.contextByMode[mode];
+  const context = reach.contextByMode[mode];
   if (
     context.mode !== mode ||
     String(context.host) !== String(input.run.routingReceipt.hostId) ||
@@ -356,7 +358,7 @@ export function authorizeAgentRunCancellation(input: {
   } catch {
     return false;
   }
-  if (!windowAdmitsProject(workspace, mode, threadProjectId ?? null)) return false;
+  if (!windowAdmitsProject(reach, mode, threadProjectId ?? null)) return false;
   if (
     input.run.routingReceipt.projectId !== undefined &&
     String(input.run.routingReceipt.projectId) !== String(threadProjectId)
@@ -369,10 +371,11 @@ export function authorizeAgentRunCancellation(input: {
   ) {
     return false;
   }
-  return layoutContainsAgentRunThread(
-    workspace.layouts[mode],
+  return windowShowsAgentRunThread(
+    reach,
+    mode,
     String(input.run.parentThreadId),
-    String(input.run.routingReceipt.hostId),
+    String(context.host),
   );
 }
 
@@ -388,12 +391,13 @@ export function authorizeAgentRunCancellation(input: {
  */
 export function authorizeAgentRunParentThread(input: {
   readonly persistence: PersistenceService;
+  readonly readWindowReach: WindowReachReader;
   readonly workThreadProjection: WorkThreadProjection;
   readonly parentThreadId: AgentRunParentThreadId;
   readonly windowId: string;
 }): boolean {
-  const workspace = input.persistence.readWindowWorkspace(input.windowId as WindowId)?.workspace;
-  if (workspace === undefined) return false;
+  const reach = input.readWindowReach(input.windowId as WindowId);
+  if (reach === undefined) return false;
   const threadId = String(input.parentThreadId);
   if (
     input.persistence.connection
@@ -402,7 +406,7 @@ export function authorizeAgentRunParentThread(input: {
   )
     return false;
 
-  const chatContext = workspace.contextByMode.chat;
+  const chatContext = reach.contextByMode.chat;
   let chatThread;
   try {
     chatThread = readToolEnabledChatThread(input.persistence, decodeChatThreadId(threadId));
@@ -412,13 +416,13 @@ export function authorizeAgentRunParentThread(input: {
   if (
     chatThread !== undefined &&
     chatContext.mode === "chat" &&
-    windowAdmitsProject(workspace, "chat", chatThread.projectId ?? null) &&
-    layoutContainsAgentRunThread(workspace.layouts.chat, threadId, String(chatContext.host))
+    windowAdmitsProject(reach, "chat", chatThread.projectId ?? null) &&
+    windowShowsAgentRunThread(reach, "chat", threadId, String(chatContext.host))
   ) {
     return true;
   }
 
-  const workContext = workspace.contextByMode.work;
+  const workContext = reach.contextByMode.work;
   let workThread;
   try {
     workThread = input.workThreadProjection.read(threadId as never);
@@ -428,13 +432,13 @@ export function authorizeAgentRunParentThread(input: {
   if (
     workThread !== undefined &&
     workContext.mode === "work" &&
-    windowAdmitsProject(workspace, "work", workThread.projectId) &&
-    layoutContainsAgentRunThread(workspace.layouts.work, threadId, String(workContext.host))
+    windowAdmitsProject(reach, "work", workThread.projectId) &&
+    windowShowsAgentRunThread(reach, "work", threadId, String(workContext.host))
   ) {
     return true;
   }
 
-  const codeContext = workspace.contextByMode.code;
+  const codeContext = reach.contextByMode.code;
   let codeThread;
   try {
     codeThread = input.persistence.readCodeThread(decodeCodeThreadId(threadId));
@@ -444,8 +448,8 @@ export function authorizeAgentRunParentThread(input: {
   return (
     codeThread !== undefined &&
     codeContext.mode === "code" &&
-    windowAdmitsProject(workspace, "code", codeThread.projectId) &&
-    layoutContainsAgentRunThread(workspace.layouts.code, threadId, String(codeContext.host))
+    windowAdmitsProject(reach, "code", codeThread.projectId) &&
+    windowShowsAgentRunThread(reach, "code", threadId, String(codeContext.host))
   );
 }
 
@@ -519,11 +523,12 @@ export function authorizeScopedAgentRunCreation(
  */
 export function createAgentRunRouteAuthority(input: {
   readonly persistence: PersistenceService;
+  readonly readWindowReach: WindowReachReader;
   readonly workThreadProjection: WorkThreadProjection;
   readonly isPairedDeviceScope: (scopeId: WindowId) => boolean;
   readonly isRestrictedDeviceScope: (scopeId: WindowId) => boolean;
 }): Pick<AgentRunRouteDependencies, "authorizeCancellation" | "authorizeParentThread"> {
-  const { persistence, workThreadProjection } = input;
+  const { persistence, readWindowReach, workThreadProjection } = input;
   const fullDevice = (windowId: string): boolean | undefined => {
     const scopeId = windowId as WindowId;
     if (!input.isPairedDeviceScope(scopeId)) return undefined;
@@ -535,6 +540,7 @@ export function createAgentRunRouteAuthority(input: {
       if (device === undefined) {
         return authorizeAgentRunCancellation({
           persistence,
+          readWindowReach,
           workThreadProjection,
           run,
           windowId,
@@ -563,6 +569,7 @@ export function createAgentRunRouteAuthority(input: {
       if (device === undefined) {
         return authorizeAgentRunParentThread({
           persistence,
+          readWindowReach,
           workThreadProjection,
           parentThreadId,
           windowId,
@@ -994,6 +1001,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     FoundationsWiring,
+    | "readWindowReach"
     | "codeRepository"
     | "externalLinkedWorktrees"
     | "hostDrain"
@@ -1069,6 +1077,7 @@ export function agentsHostAsks(
 export function wireAgentRuns(deps: AgentRunsDependencies) {
   const inputSource = conversationInputSource(deps.persistence, deps.workThreadProjection);
   const {
+    readWindowReach,
     hostDrain,
     resolveThreadStrict,
     agentRunInteractions,
@@ -1941,6 +1950,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     authorizeCreation: ({ parentThreadId, windowId }) =>
       authorizeScopedAgentRunCreation({
         persistence,
+        readWindowReach,
         workThreadProjection,
         parentThreadId,
         windowId,
@@ -2122,12 +2132,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   } = {};
   const agentRunRouteAuthority = createAgentRunRouteAuthority({
     persistence,
+    readWindowReach,
     workThreadProjection,
     isPairedDeviceScope,
     isRestrictedDeviceScope,
   });
   const agentMentionSearch = createAgentMentionSearch({
     persistence,
+    readWindowReach,
     admission: agentRunAdmission,
     isPersonDevice: (scope) => isPairedDeviceScope(scope) && !isRestrictedDeviceScope(scope),
     modeEnabled: (mode) =>

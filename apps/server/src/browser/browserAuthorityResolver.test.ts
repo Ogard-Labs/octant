@@ -205,24 +205,22 @@ describe("ServerBrowserAuthorityResolver", () => {
         readCodeThread: () => undefined,
         readChatThread: () => undefined,
         readProviderInstance: () => provider as any,
-        readWindowWorkspace: (candidate) =>
-          candidate === windowId
-            ? ({ workspace } as any)
-            : candidate === otherWindowId
-              ? ({
-                  workspace: {
-                    ...workspace,
-                    contextByMode: {
-                      ...workspace.contextByMode,
-                      work: {
-                        ...workspace.contextByMode.work,
-                        host: decodeHostId("remote-host"),
-                      },
-                    },
-                  },
-                } as any)
-              : undefined,
       },
+      readWindowReach: (candidate) =>
+        candidate === windowId
+          ? (workspace as any)
+          : candidate === otherWindowId
+            ? ({
+                ...workspace,
+                contextByMode: {
+                  ...workspace.contextByMode,
+                  work: {
+                    ...workspace.contextByMode.work,
+                    host: decodeHostId("remote-host"),
+                  },
+                },
+              } as any)
+            : undefined,
       workThreads: {
         read: () =>
           ({
@@ -315,9 +313,8 @@ describe("ServerBrowserAuthorityResolver", () => {
         readCodeThread: () => undefined,
         readChatThread: () => undefined,
         readProviderInstance: () => provider as any,
-        readWindowWorkspace: (candidate: string) =>
-          candidate === windowId ? ({ workspace } as any) : undefined,
       } as any,
+      readWindowReach: (candidate) => (candidate === windowId ? (workspace as any) : undefined),
       workThreads: {
         read: (id: string) =>
           ({
@@ -453,9 +450,9 @@ describe("ServerBrowserAuthorityResolver", () => {
             providerInstanceId: providerId,
           }) as any,
         readProviderInstance: () => provider as any,
-        // Remote devices never have a stored desktop shell workspace.
-        readWindowWorkspace: () => undefined,
       },
+      // Remote devices never have a stored desktop shell workspace.
+      readWindowReach: () => undefined,
       workThreads: {
         read: () => undefined,
       },
