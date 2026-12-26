@@ -403,6 +403,8 @@ describe("local workbook merges", () => {
 
 describe("local workbook number formats", () => {
   const styles = '<cellXfs><xf/><xf numFmtId="14"/><xf numFmtId="22"/></cellXfs>';
+  const decimals = `<cellXfs><xf/><xf numFmtId="1"/><xf numFmtId="2"/>
+    <xf numFmtId="3"/><xf numFmtId="4"/></cellXfs>`;
   const percentages = '<cellXfs><xf/><xf numFmtId="9"/><xf numFmtId="10"/></cellXfs>';
   function chunks(
     options: Parameters<typeof buildStyledWorkbookFixture>[0],
@@ -420,6 +422,41 @@ describe("local workbook number formats", () => {
       }),
     ].map((chunk) => chunk.payload);
   }
+
+  it.each([
+    ["-0.0", "0", "0.00", "0", "0.00"],
+    ["-4.999e-3", "0", "0.00", "0", "0.00"],
+    ["-.005", "0", "-0.01", "0", "-0.01"],
+    ["1.005", "1", "1.01", "1", "1.01"],
+    ["+999.5", "1000", "999.50", "1,000", "999.50"],
+    ["-1234.5", "-1235", "-1234.50", "-1,235", "-1,234.50"],
+    ["999.499999999999999", "999", "999.50", "999", "999.50"],
+    ["999.994999999999999", "1000", "999.99", "1,000", "999.99"],
+    ["-999.995", "-1000", "-1000.00", "-1,000", "-1,000.00"],
+    ["1.234567895E+6", "1234568", "1234567.90", "1,234,568", "1,234,567.90"],
+  ])("rounds %s once at each built-in precision with and without grouping", (raw, ...expected) => {
+    const cells = [1, 2, 3, 4].map((style) => `<c s="${style}"><v>${raw}</v></c>`).join("");
+    const rows = `<row>${cells}</row>`;
+    expect(
+      chunks({ styles: decimals, rows, properties: '<workbookPr date1904="?"/>' })[0],
+    ).toMatchObject({ rows: [expected] });
+  });
+
+  it("keeps custom decimal patterns unformatted and flags ambiguous built-in overrides", () => {
+    const custom = `<numFmts>
+      <numFmt numFmtId="1" formatCode="0.00"/>
+      <numFmt numFmtId="2" formatCode="0.00"/>
+      <numFmt numFmtId="3" formatCode="yyyy"/>
+      <numFmt numFmtId="164" formatCode="#,##0.00"/>
+      </numFmts><cellXfs><xf/><xf numFmtId="1"/><xf numFmtId="2"/><xf numFmtId="3"/>
+      <xf numFmtId="4" applyNumberFormat="false"/><xf numFmtId="164"/>
+      <xf numFmtId="4" applyNumberFormat="?"/><xf numFmtId="+4"/></cellXfs>`;
+    const cells = Array.from({ length: 9 }, (_, i) => `<c s="${i}"><v>1234.500</v></c>`);
+    const unknown = "1234.500 (unknown format)";
+    expect(chunks({ styles: custom, rows: `<row>${cells.join("")}</row>` })[0]).toMatchObject({
+      rows: [[1234.5, unknown, unknown, unknown, "1,234.50", 1234.5, unknown, unknown, unknown]],
+    });
+  });
 
   it.each([
     ["0", "0%", "0.00%"],
@@ -471,7 +508,7 @@ describe("local workbook number formats", () => {
     ).toEqual(["", 0.25, 0, "", "#DIV/0!"]);
   });
 
-  it("keeps unsafe percentage values visible and charges the full display against the budget", () => {
+  it("keeps unsafe values visible and charges the full display against the budget", () => {
     for (const raw of [
       "NaN",
       "1,25",
@@ -485,10 +522,16 @@ describe("local workbook number formats", () => {
       expect(chunks({ styles: percentages, rows })[0]).toMatchObject({
         rows: [[raw + " (percentage unavailable)"]],
       });
+      expect(chunks({ styles: decimals, rows })[0]).toMatchObject({
+        rows: [[raw + " (number format unavailable)"]],
+      });
     }
     const rows = '<row><c s="2"><v>100</v></c></row>';
     expect(chunks({ styles: percentages, rows }, 9)).toEqual([]);
     expect(chunks({ styles: percentages, rows }, 10)[0]).toMatchObject({ rows: [["10000.00%"]] });
+    const grouped = { styles: decimals, rows: '<row><c s="4"><v>9999.995</v></c></row>' };
+    expect(chunks(grouped, 9)).toEqual([]);
+    expect(chunks(grouped, 10)[0]).toMatchObject({ rows: [["10,000.00"]] });
   });
 
   it("does not infer percentage styles from custom codes, literals, overrides or invalid references", () => {
