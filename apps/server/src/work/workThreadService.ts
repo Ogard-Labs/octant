@@ -40,6 +40,7 @@ import {
   type WorkThreadId,
   type Project,
   type BindingRevisionId,
+  type ProjectAccessLimit,
   type ProjectId,
   type WorkAccess,
   type WorkPlanReturnAccess,
@@ -85,9 +86,12 @@ import {
   fullAccessSandboxSupported,
   guardrailLowered,
   permissionModeOf,
+  projectLimitRefusal,
   threadAccessRaised,
   workAccessOfPermissionMode,
+  workAccessWithinProjectLimit,
   workLevelChangeTarget,
+  workProjectNewThreadAccess,
   workPlanReturnOf,
   workThreadAccessOf,
 } from "@octant/domain/guardrail-policy";
@@ -551,6 +555,7 @@ export class WorkThreadService {
       current.lifecycle !== "active"
     )
       throw this.#failure("unauthorized", "The Work thread or Project is unavailable.");
+    this.#requireWithinProjectLimit(project, input.access);
     if (
       current.bindingRevisionId !== undefined &&
       String(current.bindingRevisionId) !== String(project.bindingHistory.at(-1)?.revisionId)
@@ -1525,12 +1530,19 @@ export class WorkThreadService {
           command.projectId,
         );
         const settings = this.#currentSettings();
+        // A routine, a workflow or a coordinator starts its threads at a level
+        // fixed before, with nobody at hand to choose again, so its thread is
+        // held to the limit rather than refused by it.
+        if (
+          command.access !== undefined &&
+          !isRoutineHostScope(authenticatedWindowId) &&
+          executionContext?.coordinatorThreadId === undefined
+        )
+          this.#requireWithinProjectLimit(project, command.access);
         const access =
-          command.access ??
-          (project.defaultPermissionMode === undefined
-            ? undefined
-            : workAccessOfPermissionMode(project.defaultPermissionMode)) ??
-          settings.defaultAccess;
+          command.access === undefined
+            ? workProjectNewThreadAccess(project, settings.defaultAccess)
+            : workAccessWithinProjectLimit(command.access, project.accessLimit);
         this.#requireFullAccessRunFlag({
           authenticatedWindowId,
           actor,
@@ -1647,7 +1659,7 @@ export class WorkThreadService {
           if (prepared.status === "refused") throw this.#failure("invalid", prepared.message);
           terminalSession = prepared.prepared;
         }
-        const created = decodeWorkThread({
+        const requested = decodeWorkThread({
           id: command.threadId,
           projectId: command.projectId,
           title: command.title,
@@ -1687,6 +1699,7 @@ export class WorkThreadService {
           createdAt: decodeTimestamp(this.#clock()),
           updatedAt: decodeTimestamp(this.#clock()),
         });
+        const created = this.#heldToProjectLimit(requested);
         this.#requireInitialSandbox(created);
         // A follow-up from a marked thread carries text an agent wrote there,
         // so the thread starts marked, in one journal unit with its creation.
@@ -2244,6 +2257,11 @@ export class WorkThreadService {
         if (current.lifecycle !== "active") {
           throw this.#failure("invalid", "Only an active Work thread can change its access.");
         }
+        if (project?.type === "work") {
+          this.#requireWithinProjectLimit(project, command.access);
+          if (command.planReturnAccess !== undefined)
+            this.#requireWithinProjectLimit(project, command.planReturnAccess);
+        }
         // The level takes effect when the next turn starts: a turn fixes its
         // level at admission and journals it, so a running turn keeps the one
         // it started with.
@@ -2653,26 +2671,93 @@ export class WorkThreadService {
     } catch {
       throw this.#failure("invalid", "Work working directory is unavailable.");
     }
-    const updated = decodeWorkThread({
-      ...current,
-      projectId: destination.id,
-      bindingRevisionId: destinationRevision.revisionId,
-      workingDirectory,
-      version: command.expectedVersion + 1,
-      updatedAt: decodeTimestamp(this.#clock()),
-    });
-    this.#append(
-      current.id,
-      command.expectedVersion,
-      "work.thread-updated@1",
-      {
-        kind: "thread-updated",
-        thread: updated,
-      },
-      actor,
+    // The destination's highest level holds the thread from its first turn
+    // there, so a level above it is lowered with the move and recorded.
+    const updated = this.#heldToProjectLimit(
+      decodeWorkThread({
+        ...current,
+        projectId: destination.id,
+        bindingRevisionId: destinationRevision.revisionId,
+        workingDirectory,
+        version: command.expectedVersion + 1,
+        updatedAt: decodeTimestamp(this.#clock()),
+      }),
     );
-    this.#projection.apply({ kind: "thread-updated", thread: updated });
+    this.#appendWithLevelChange(current, updated, actor);
     return { kind: "thread-updated", thread: updated };
+  }
+
+  /** Refuses a level asked for above the Project's highest, before anything changes. */
+  #requireWithinProjectLimit(
+    project: { readonly accessLimit?: ProjectAccessLimit | undefined },
+    access: WorkAccess,
+  ): void {
+    const refusal = projectLimitRefusal(workModeOfAccess(access), project.accessLimit);
+    if (refusal !== undefined) throw this.#failure("unauthorized", refusal);
+  }
+
+  /**
+   * The thread as its Project's highest level leaves it. The limit is read as
+   * the thread is written: one set while the request waited holds it too, and
+   * setting it could not lower a thread that did not exist there yet.
+   */
+  #heldToProjectLimit(thread: WorkThread): WorkThread {
+    const project = this.#persistence.readProject(thread.projectId);
+    if (project?.type !== "work") return thread;
+    const held = threadWithinProjectLimit(thread, project.accessLimit);
+    return held === thread ? thread : decodeWorkThread(held);
+  }
+
+  /** Records a thread's update with the level change it makes, if it makes one. */
+  #appendWithLevelChange(current: WorkThread, updated: WorkThread, actor: EventActor): void {
+    this.#inUnit(() => {
+      this.#append(
+        current.id,
+        current.version,
+        "work.thread-updated@1",
+        { kind: "thread-updated", thread: updated },
+        actor,
+      );
+      this.#journalLevelChange(
+        {
+          scope: "thread",
+          from: workModeOfAccess(current.access),
+          to: workModeOfAccess(updated.access),
+          projectId: updated.projectId,
+          threadId: String(current.id),
+        },
+        actor,
+      );
+    });
+    this.#projection.apply({ kind: "thread-updated", thread: updated });
+  }
+
+  /**
+   * Brings the Project's threads down to a highest level the person just set,
+   * each as a recorded change of its own, as the level menu would. A thread
+   * that changed meanwhile is left: every turn is held to the limit as it
+   * starts. Lifting a limit gives no thread its earlier level back. The
+   * threads keep their place in every list: none of them moved.
+   */
+  lowerThreadsToProjectLimit(projectId: ProjectId, actor: EventActor | undefined): void {
+    const project = this.#persistence.readProject(projectId);
+    if (project?.type !== "work" || project.accessLimit === undefined) return;
+    for (const current of this.#projection.listByProject(projectId)) {
+      const held = threadWithinProjectLimit(current, project.accessLimit);
+      if (held === current) continue;
+      const updatedAt = decodeTimestamp(this.#clock());
+      const updated = decodeWorkThread({
+        ...held,
+        ...quietUpdate(current, updatedAt),
+        version: current.version + 1,
+        updatedAt,
+      });
+      try {
+        this.#appendWithLevelChange(current, updated, actor ?? localPerson());
+      } catch (error) {
+        if (!(error instanceof ConcurrencyConflict)) throw error;
+      }
+    }
   }
 
   #assertReady(): void {
@@ -3418,12 +3503,9 @@ export class WorkThreadService {
       },
       true,
     );
-    const access =
-      project.defaultPermissionMode === undefined
-        ? settings.defaultAccess
-        : workAccessOfPermissionMode(project.defaultPermissionMode);
+    const access = workProjectNewThreadAccess(project, settings.defaultAccess);
     const timestamp = decodeTimestamp(this.#clock());
-    const created = decodeWorkThread({
+    const requested = decodeWorkThread({
       id: decodeWorkThreadId(this.#uuid()),
       projectId: project.id,
       title: project.name,
@@ -3443,6 +3525,7 @@ export class WorkThreadService {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
+    const created = this.#heldToProjectLimit(requested);
     this.#requireInitialSandbox(created);
     // Called on the journal itself, whose transaction reads the journal's own state.
     const journal = this.#persistence.journal;
@@ -3959,6 +4042,29 @@ function threadAtAccess(
         (current.access === "plan" ? remembered : undefined) ??
         workPlanReturnOf(current.access));
   return { ...rest, access, ...(planReturnAccess === undefined ? {} : { planReturnAccess }) };
+}
+
+/**
+ * A thread as its Project's highest level leaves it: its level, and the one
+ * Plan returns to. The choices that only mean something at Full access go
+ * with it. The same thread when nothing is above the limit.
+ */
+function threadWithinProjectLimit(
+  thread: WorkThread,
+  limit: ProjectAccessLimit | undefined,
+): Omit<WorkThread, "fullAccessSandbox"> {
+  const access = workAccessWithinProjectLimit(thread.access, limit);
+  const returnsTo =
+    thread.planReturnAccess === undefined
+      ? undefined
+      : workAccessWithinProjectLimit(thread.planReturnAccess, limit);
+  if (access === thread.access && returnsTo === thread.planReturnAccess) return thread;
+  const { fullAccessSandbox: _sandbox, fullAccessRunFlag: _runFlag, ...rest } = thread;
+  return threadAtAccess(
+    rest,
+    access,
+    returnsTo === undefined ? undefined : workPlanReturnOf(returnsTo),
+  );
 }
 
 /** The picker's word for a Work thread's stored level. */

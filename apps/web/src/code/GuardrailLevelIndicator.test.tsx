@@ -53,6 +53,21 @@ describe("thread guardrail level", () => {
     expect(screen.getByText(/Set by this Project/)).toBeVisible();
   });
 
+  it("says a level comes from the Project when its highest level holds the person's default", () => {
+    const defaults = (accessLimit: "no-full-access" | "ask-first") =>
+      guardrailDefaultsOf({
+        codeSettings: { defaultExecutionPolicy: "approval-gated" },
+        workSettings: { defaultAccess: "auto" },
+        projects: [workProject({ accessLimit })],
+      });
+    renderLevel("ask-first", defaults("ask-first"));
+    expect(screen.getByText(/Set by this Project/)).toBeVisible();
+    cleanup();
+    // A default the Project allows is still the person's.
+    renderLevel("auto", defaults("no-full-access"));
+    expect(screen.getByText(/Set by your default/)).toBeVisible();
+  });
+
   it("says the level is the person's default when no Project sets one", () => {
     renderLevel(
       "auto",

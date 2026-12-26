@@ -789,6 +789,7 @@ export interface CodeOperationRuntimeOptions {
   readonly onPlanApproved?: (threadId: CodeThreadId) => Promise<void>;
   /** Refuses every new Code turn whose current Project policy no longer accepts its provider/model. */
   readonly isProviderModelAllowed?: (thread: CodeThread) => boolean;
+  readonly projectAccessLimit?: CodeOperationServiceOptions["projectAccessLimit"];
   /**
    * Read access to journaled subagent runs, for verifying the delivery mark a
    * `start-provider-turn` claims. Absent means delivery claims are refused.
@@ -2160,6 +2161,9 @@ export function createCodeOperationRuntime(
     ...(options.isProviderModelAllowed === undefined
       ? {}
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
+    ...(options.projectAccessLimit === undefined
+      ? {}
+      : { projectAccessLimit: options.projectAccessLimit }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
     ...(options.sideTaskReports === undefined ? {} : { sideTaskReports: options.sideTaskReports }),
     ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),

@@ -203,6 +203,24 @@ describe("the live authority facts", () => {
     expect(host.engine.policy.liveFacts(staleFacts)).toBe("authority");
   });
 
+  it("a run above the Project's highest level never holds, whatever its approval says", async () => {
+    const host = await realHost();
+    const runId = await startAgent(host, { level: "auto" });
+    await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
+    const heldUnder = (accessLimit: "no-full-access" | "ask-first") =>
+      createScriptedWorkflowLiveFacts({
+        ...host.factSources,
+        readProject: (projectId) => {
+          const project = host.factSources.readProject(projectId);
+          return project?.type === "work" ? { ...project, accessLimit } : project;
+        },
+        store: host.engine.store,
+      })(runOf(host, runId));
+
+    expect(heldUnder("no-full-access")).toBe("hold");
+    expect(heldUnder("ask-first")).toBe("authority");
+  });
+
   describe("on a continued thread", () => {
     async function withThread(thread: {
       readonly access: string;

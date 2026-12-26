@@ -72,12 +72,11 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
     );
   }
   const { project, defaults } = levels;
-  const choices = mobileDefaultLevelChoices();
   return (
     <View style={{ gap: mobileSpacing.md }} testID="mobile-default-levels">
       {project === undefined ? null : (
         <LevelChoices
-          choices={choices}
+          choices={mobileDefaultLevelChoices(project.accessLimit)}
           current={mobileProjectLevel(project)}
           hostId={transport.hostId}
           onChanged={() => void load()}
@@ -90,7 +89,7 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
       )}
       {defaults === undefined ? null : (
         <LevelChoices
-          choices={choices}
+          choices={mobileDefaultLevelChoices()}
           current={mobileDefaultLevel(defaults)}
           hostId={transport.hostId}
           onChanged={() => void load()}

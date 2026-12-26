@@ -608,6 +608,37 @@ describe("workflow definitions", () => {
     ).toMatchObject({ status: "refused", reason: "provider-refuses-unattended" });
   });
 
+  it("enable and validate refuse a level above the Project's highest, saying where to change it", async () => {
+    const f = newFixture();
+    f.project = { ...projectWithAction(f, "true"), accessLimit: "ask-first" } as Project;
+    const service = f.service();
+    const above = {
+      status: "refused",
+      reason: "invalid-choices",
+      message:
+        "Auto is above this Project's highest level, Ask first. Change it on the Project's page.",
+    };
+    const auto = { ...CHOICES, level: "auto" as const };
+
+    expect(
+      await service.enable(requestFor(await reviewed(service, auto), { choices: auto })),
+    ).toMatchObject(above);
+    expect(
+      await service.validate({
+        projectId: PROJECT_ID,
+        name: "triage",
+        principal: PERSON,
+        choices: auto,
+      }),
+    ).toMatchObject(above);
+    expect(f.harness.store.projection.definitionIdByName(PROJECT_ID, "triage")).toBeUndefined();
+
+    const asks = { ...CHOICES, level: "ask-first" as const };
+    expect(
+      await service.enable(requestFor(await reviewed(service, asks), { choices: asks })),
+    ).toMatchObject({ status: "enabled" });
+  });
+
   it("refuses choices that do not match the declared models", async () => {
     const f = newFixture();
     f.declaration = { models: { fast: { provider: "p", model: "m" } } };

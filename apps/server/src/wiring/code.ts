@@ -2094,6 +2094,11 @@ export function wireCode(deps: CodeDependencies) {
         });
       // Revocation is wired at construction, before any window can hold a watch.
       onWindowRevoked((windowId) => codeService.revokeWindow?.(windowId));
+      if (codeService instanceof CodeService) {
+        projectService.onAccessLimitChanged((project, actor) => {
+          if (project.type === "code") codeService.lowerThreadsToProjectLimit(project.id, actor);
+        });
+      }
       // What the Code service lends the host's completed-thread timer. Only the
       // in-process service can archive on the host's behalf; an injected route
       // service is a test double and lends nothing.

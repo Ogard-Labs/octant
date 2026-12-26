@@ -1,4 +1,5 @@
 import type { PermissionMode, ProjectId } from "@octant/contracts";
+import { clampToProjectLimit } from "@octant/domain/guardrail-policy";
 import type { GuardrailDefaults } from "../code/GuardrailLevelIndicator";
 
 /**
@@ -15,10 +16,17 @@ export function draftWorkMode(input: {
   readonly onServer: boolean;
 }): PermissionMode | undefined {
   const { defaults, picked } = input;
-  if (picked !== undefined || defaults === undefined) return picked;
-  if (input.projectId === undefined || input.onServer) return defaults.work;
+  if (defaults === undefined) return picked;
+  if (input.projectId === undefined || input.onServer) return picked ?? defaults.work;
   const project = String(input.projectId);
-  return defaults.projectModes.has(project)
-    ? (defaults.projectModes.get(project) ?? defaults.work)
-    : undefined;
+  const mode =
+    picked ??
+    (defaults.projectModes.has(project)
+      ? (defaults.projectModes.get(project) ?? defaults.work)
+      : undefined);
+  // A pick made for another Project, or before the limit was set, never
+  // stands above what this Project allows.
+  return mode === undefined
+    ? undefined
+    : clampToProjectLimit(mode, defaults.projectLimits?.get(project));
 }

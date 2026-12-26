@@ -42,6 +42,7 @@ import {
   changeCodeProjectOwnToolchain,
   changeCodeProjectAgentPullRequestComments,
   changeCodeProjectPullRequestBackgroundRefresh,
+  changeProjectAccessLimit,
   changeProjectAgentMemoryWrites,
   changeProjectCrossProjectThreadReads,
   changeProjectImageGenerationChoice,
@@ -50,6 +51,7 @@ import {
   changeProjectDesignSystem,
   changeProjectLifecycle,
   changeProjectNativeProviders,
+  changeWorkProjectPermissionMode,
   changeWorkProjectStatusFile,
   compareProjectOrder,
   createProject,
@@ -480,6 +482,85 @@ describe("Project creation and lifecycle", () => {
     expect(() => changeProjectCrossProjectThreadReads(chat, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
+  });
+
+  it("sets and lifts a Work or Code Project's highest level, and refuses Chat, archived and unchanged ones", () => {
+    for (const type of ["work", "code"] as const) {
+      const project = makeProject(ids[type], "0/1", { type });
+      const limited = changeProjectAccessLimit(project, "no-full-access", updatedAt);
+      expect(limited).toMatchObject({ type, accessLimit: "no-full-access", version: 2 });
+      expect(limited).not.toHaveProperty("defaultPermissionMode");
+      const lifted = changeProjectAccessLimit(limited, undefined, updatedAt);
+      expect(lifted).not.toHaveProperty("accessLimit");
+      expect(lifted.version).toBe(3);
+      for (const refused of [
+        () => changeProjectAccessLimit(limited, "no-full-access", updatedAt),
+        () => changeProjectAccessLimit(project, undefined, updatedAt),
+        () =>
+          changeProjectAccessLimit({ ...project, lifecycle: "archived" }, "ask-first", updatedAt),
+      ]) {
+        expect(refused).toThrow(ProjectPolicyRejected);
+      }
+    }
+    const chat = makeProject(ids.chat, "0/1", { type: "chat" });
+    expect(() => changeProjectAccessLimit(chat, "ask-first", updatedAt)).toThrow(
+      ProjectPolicyRejected,
+    );
+  });
+
+  it("moves a start level above the new highest to Ask first, forgets remembered Full access, and restores neither", () => {
+    const code = changeCodeProjectAccess(
+      makeProject(ids.code, "0/1", { type: "code" }),
+      "project-default",
+      updatedAt,
+    );
+    const limited = changeProjectAccessLimit(code, "no-full-access", updatedAt);
+    expect(limited).toMatchObject({ codeAccessPersistence: "current-session" });
+    expect(changeProjectAccessLimit(limited, undefined, updatedAt)).toMatchObject({
+      codeAccessPersistence: "current-session",
+    });
+
+    const work = changeWorkProjectPermissionMode(
+      makeProject(ids.work, "0/1", { type: "work" }),
+      "auto",
+      updatedAt,
+    );
+    expect(changeProjectAccessLimit(work, "no-full-access", updatedAt)).toMatchObject({
+      defaultPermissionMode: "auto",
+    });
+    expect(changeProjectAccessLimit(work, "ask-first", updatedAt)).toMatchObject({
+      defaultPermissionMode: "ask-first",
+    });
+  });
+
+  it("refuses a start level above the highest, in both kinds of Project, and takes one within it", () => {
+    const code = changeProjectAccessLimit(
+      makeProject(ids.code, "0/1", { type: "code" }),
+      "no-full-access",
+      updatedAt,
+    );
+    const work = changeProjectAccessLimit(
+      makeProject(ids.work, "0/1", { type: "work" }),
+      "ask-first",
+      updatedAt,
+    );
+    expect(() => changeCodeProjectPermissionMode(code, "full-access", updatedAt)).toThrow(
+      /above this Project's highest level/,
+    );
+    expect(() => changeCodeProjectAccess(code, "project-default", updatedAt)).toThrow(
+      /above this Project's highest level/,
+    );
+    expect(() => changeWorkProjectPermissionMode(work, "auto", updatedAt)).toThrow(
+      /above this Project's highest level/,
+    );
+    expect(changeCodeProjectPermissionMode(code, "auto", updatedAt)).toMatchObject({
+      defaultPermissionMode: "auto",
+      accessLimit: "no-full-access",
+    });
+    expect(changeWorkProjectPermissionMode(work, "plan", updatedAt)).toMatchObject({
+      defaultPermissionMode: "plan",
+      accessLimit: "ask-first",
+    });
   });
 
   it("lets agents comment on a Code Project's pull requests until the person turns it off, and push to its default branch only once chosen", () => {

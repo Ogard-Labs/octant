@@ -62,10 +62,12 @@ function fixture() {
   projection.apply({ kind: "thread-created", thread: work });
   const session = new CodeSessionAuthorityStore();
   let codeRecord = code;
+  let codeDefault: "approval-gated" | "full-access" = "approval-gated";
   let running: WorkAccess | undefined;
   let active = true;
   let allowed = true;
   let plan = false;
+  let project: object = { type: "work", defaultPermissionMode: "auto" };
   const read = createTaskAccessSubjectReader({
     code: () => codeRecord,
     work: (id) => projection.read(id),
@@ -73,13 +75,14 @@ function fixture() {
       id === work.projectId
         ? ({
             id,
-            type: "work",
+            ...project,
             lifecycle: active ? "active" : "archived",
-            defaultPermissionMode: "auto",
           } as unknown as Project)
         : undefined,
-    codeSettings: () => ({ defaultExecutionPolicy: "approval-gated" }),
-    workSettings: () => ({ defaultAccess: "ask-first" }),
+    codeSettings: () => ({ defaultExecutionPolicy: codeDefault }),
+    workSettings: () => ({
+      defaultAccess: codeDefault === "full-access" ? "full-access" : "ask-first",
+    }),
     canAccessCodeProject: () => allowed,
     session,
     activeCode: (thread) => (plan ? { ...thread, executionPolicy: "plan" } : thread),
@@ -96,6 +99,10 @@ function fixture() {
     session,
     setRunning: (value: WorkAccess | undefined) => {
       running = value;
+    },
+    setProject: (value: object, personDefault: "approval-gated" | "full-access") => {
+      project = value;
+      codeDefault = personDefault;
     },
     retireProject: () => {
       active = false;
@@ -134,6 +141,16 @@ describe("task access reads its owning live sources", () => {
         message: expect.stringContaining("marked Done"),
       }),
     );
+  });
+
+  it("names the Project as where the default comes from when its highest level holds the person's own", () => {
+    const f = fixture();
+    for (const type of ["work", "code"] as const) {
+      f.setProject({ type, accessLimit: "no-full-access" }, "full-access");
+      expect(f.read(type)?.default).toEqual({ mode: "ask-first", scope: "project" });
+      f.setProject({ type, accessLimit: "no-full-access" }, "approval-gated");
+      expect(f.read(type)?.default).toEqual({ mode: "ask-first", scope: "global" });
+    }
   });
 
   it("reads a real Work projection and running routine/turn ceiling instead of stored Full access", () => {

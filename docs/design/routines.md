@@ -560,7 +560,9 @@ host that could miss the handoff evidence.
   these limits ([Provider runtimes: Google Antigravity](runtime-acp.md#google-antigravity)).
   A routine runs at the level it was given, Full access included, in a thread
   or in new threads (maintainer decision, 2026-12-07): a Full access execution
-  profile is eligible, no trigger caps the level, and under Strict a run at
+  profile is eligible, no trigger caps the level, only its Project's
+  [highest level](approvals.md#a-projects-highest-level) holds it, at Ask first
+  and without failing the run, and under Strict a run at
   Full access is not refused, since its turn asks as Strict asks in any Full
   access turn. `full-access-ineligible` stays in the contract only so older
   runs decode. With no stored level a routine asks first by default: Code runs are

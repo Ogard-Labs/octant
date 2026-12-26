@@ -4,11 +4,13 @@ import {
   type CodeSettings,
   type CodeThread,
   type PermissionMode,
+  type ProjectAccessLimit,
   type ProjectSummary,
   type WorkSettings,
   type WorkThread,
 } from "@octant/contracts";
 import {
+  levelWithinProjectLimit,
   permissionModeOf,
   permissionModeOfWorkAccess,
   threadAccessOf,
@@ -47,17 +49,22 @@ const CODE_LEVELS: ReadonlyArray<PermissionMode> = [
   "full-access",
 ];
 
-/** The levels a thread can be moved to: every level, in Work as in Code. */
+/**
+ * The levels a thread can be moved to: every level, in Work as in Code. The
+ * host refuses one above its Project's highest and says why.
+ */
 export function mobileThreadLevelChoices(): ReadonlyArray<PermissionMode> {
   return CODE_LEVELS;
 }
 
 /**
  * The levels a Project or the host default can start new threads at: every
- * level, in Work as in Code, Plan included.
+ * level the Project allows, in Work as in Code, Plan included.
  */
-export function mobileDefaultLevelChoices(): ReadonlyArray<PermissionMode> {
-  return CODE_LEVELS;
+export function mobileDefaultLevelChoices(
+  accessLimit?: ProjectAccessLimit,
+): ReadonlyArray<PermissionMode> {
+  return CODE_LEVELS.filter((level) => levelWithinProjectLimit(level, accessLimit));
 }
 
 export function mobileThreadLevel(subject: MobileThreadLevelSubject): PermissionMode {
@@ -111,6 +118,19 @@ export async function changeMobileThreadLevel(input: {
   return sendLevelCommand(input.transport, path, command, ["thread-updated"], REFUSED);
 }
 
+/** The host's own reason where it gave one, so a Project's limit is named rather than guessed at. */
+function hostRefusal(answer: unknown, refused: MobileThreadLevelChange): MobileThreadLevelChange {
+  return typeof answer === "object" &&
+    answer !== null &&
+    "category" in answer &&
+    answer.category === "unauthorized" &&
+    "message" in answer &&
+    typeof answer.message === "string" &&
+    answer.message.length > 0
+    ? { status: "refused", message: answer.message.slice(0, 300) }
+    : refused;
+}
+
 async function sendLevelCommand(
   transport: MobileRemoteTransport,
   path: string,
@@ -124,7 +144,7 @@ async function sendLevelCommand(
       path,
       body: JSON.stringify(command),
     });
-    if (!response.ok) return refused;
+    if (!response.ok) return hostRefusal(await response.json(), refused);
     const answer: unknown = await response.json();
     return typeof answer === "object" &&
       answer !== null &&

@@ -126,7 +126,8 @@ import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { StartSuggestionChip } from "../../composer/StartSuggestionChip";
 import { CodeBranchSelector } from "./CodeBranchSelector";
-import { threadAccessOf } from "@octant/domain/guardrail-policy";
+import { clampToProjectLimit, threadAccessOf } from "@octant/domain/guardrail-policy";
+import { useProjectAccessLimit } from "../GuardrailLevelIndicator";
 import { PermissionModePicker } from "../PermissionModePicker";
 import { CodeWhereControl, type CodeWhereControlProps } from "./CodeWhereControl";
 import { CodeWorktreeSourceControl } from "./CodeWorktreeSourceControl";
@@ -584,12 +585,18 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   });
   // Only a level the person picked is the draft's own. Until then the draft
   // follows its Project's default, also when that is read late or changes. A
-  // remembered pick never reaches above the modes this creation offers.
+  // remembered pick never reaches above the modes this creation offers, nor
+  // above the highest level its Project allows.
   const [pickedMode, pickMode] = useNewTaskAccessMode();
-  const permissionMode =
+  const accessLimit = useProjectAccessLimit(
+    props.projectId === undefined ? undefined : String(props.projectId),
+  );
+  const chosenMode =
     pickedMode !== undefined && props.permissionModes?.includes(pickedMode) !== false
       ? pickedMode
       : props.defaultPermissionMode;
+  const permissionMode =
+    chosenMode === undefined ? undefined : clampToProjectLimit(chosenMode, accessLimit);
   const permissionPersistence = props.defaultPermissionPersistence;
   const access = permissionMode === undefined ? undefined : threadAccessOf(permissionMode);
   const executionPolicy = access?.executionPolicy;

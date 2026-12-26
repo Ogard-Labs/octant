@@ -396,6 +396,43 @@ describe("reauthorize through the workflow service", () => {
     expect(host.names(runId)).not.toContain("reauthorized");
   });
 
+  it("a highest level set below the run's stops it, and reauthorize is refused until it is lifted", async () => {
+    const { host, fx, runId } = await realRun();
+    const setLimit = (accessLimit: "ask-first" | null) =>
+      host.boot.json("/api/projects/commands", "POST", {
+        kind: "change-project-access-limit",
+        projectId: host.projectId,
+        expectedVersion: Number(
+          host.boot.persistence.readProject(host.projectId as never)?.version,
+        ),
+        accessLimit,
+      });
+    const reauthorize = (commandId: string) => {
+      const shown = sheet(fx, runId);
+      return fx.service.command(fx.window, {
+        kind: "reauthorize",
+        runId,
+        commandId,
+        revisionId: shown.revisionId,
+        factsDigest: shown.factsDigest,
+      });
+    };
+    await disable(fx, host.projectId);
+
+    await setLimit("ask-first");
+    expect(host.engine.policy.liveFacts(host.engine.store.readRun(runId) ?? fail())).toBe(
+      "authority",
+    );
+    expect(reauthorize("reauthorize-1")).toMatchObject({
+      status: "refused",
+      reason: "above-project-limit",
+    });
+    expect(host.names(runId)).not.toContain("reauthorized");
+
+    await setLimit(null);
+    expect(reauthorize("reauthorize-2").status).toBe("done");
+  });
+
   it("authority-changed offers reauthorize, which approves a new Project version", async () => {
     const { host, fx, runId } = await realRun();
     const work = host.engine.host.work;

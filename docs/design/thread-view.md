@@ -2327,7 +2327,8 @@ wider than the composer. The menu reads, from the top
   through, you approve commands"), **Plan** ("Reads only: no commands or
   edits") and **Full access** ("Nothing is asked. No sandbox, still recorded").
   A level the thread cannot use stays listed and disabled, with its reason in
-  place of its line (Auto where no reviewer can run, a level the host's
+  place of its line (Auto where no reviewer can run, one above the Project's
+  [highest level](approvals.md#a-projects-highest-level), a level the host's
   platform refuses). Where Auto is the one that cannot run, the row **Choose a
   reviewer for Auto…** under the cards opens the Access panel, the one place
   that changes it. On

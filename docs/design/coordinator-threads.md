@@ -244,7 +244,9 @@ checkout choices below apply to local workers.
   level is the one named, or the coordinator's level when none is named, and
   never higher than the coordinator's. Under Strict a worker started by a
   marked coordinator never starts at Full access; outside Strict it may, and
-  it starts marked (maintainer decision, 2026-11-25). The person picks the fixed level
+  it starts marked (maintainer decision, 2026-11-25). A worker whose level is above its
+  Project's [highest level](approvals.md#a-projects-highest-level) starts at
+  Ask first, and an approval offers none above it. The person picks the fixed level
   in the New coordinator draft (**Workers start at**); the host accepts it
   only on the command that makes the thread a coordinator, journals it on the
   thread (`coordinatorWorkerLevel`), refuses a later change to it, and drops

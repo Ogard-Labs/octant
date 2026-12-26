@@ -772,6 +772,20 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           origin,
         );
       }
+      // The highest level holds everything that runs in the Project, so
+      // nothing it holds may move it: only the host's own person does, at a
+      // window or on a device they paired, never an agent's session.
+      if (
+        command.kind === "change-project-access-limit" &&
+        principal !== undefined &&
+        (!principalActsAsHostPerson(principal) || isAgentGrantSession(principal))
+      ) {
+        return response(
+          { category: "unauthorized", message: "A Project's highest level is set on the host." },
+          403,
+          origin,
+        );
+      }
       // A kept image choice lets every later agent call in the Project spend at
       // the person's image provider without a card, so only the host's own
       // person sets or clears it: at a local window or on a device they paired.

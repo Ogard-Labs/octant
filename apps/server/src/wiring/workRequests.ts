@@ -267,6 +267,9 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   projectService.onWorkProjectArchived((project) => {
     workRequestService.interruptProject(project.id);
   });
+  projectService.onAccessLimitChanged((project, actor) => {
+    if (project.type === "work") workThreadService.lowerThreadsToProjectLimit(project.id, actor);
+  });
   const workRequestApplication = new WorkRequestApplicationService({
     requests: workRequestService,
     projects: projectService,

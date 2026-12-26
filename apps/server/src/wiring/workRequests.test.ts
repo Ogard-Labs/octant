@@ -249,6 +249,7 @@ describe("wireWorkRequests service offers", () => {
             projectMemoryAccess: { proposals: { list: emptyList } },
             projectService: {
               onWorkProjectArchived: () => () => undefined,
+              onAccessLimitChanged: () => () => undefined,
               hasActiveProject: () => false,
               bootstrap: async () => ({ active: [], archived: [] }),
             },
@@ -459,6 +460,7 @@ describe("wireWorkRequests active work", () => {
             },
             projectService: {
               onWorkProjectArchived: () => () => undefined,
+              onAccessLimitChanged: () => () => undefined,
               bootstrap: async () => ({
                 active: [
                   { id: projectId, type: "work", name: "Reports", bindingRevisionId },
@@ -607,7 +609,10 @@ describe("wireWorkRequests archived threads", () => {
             decisionReviewModelPort: {},
             workRequestService: { listForThread: emptyList },
             goalService: {},
-            projectService: { onWorkProjectArchived: () => () => undefined },
+            projectService: {
+              onWorkProjectArchived: () => () => undefined,
+              onAccessLimitChanged: () => () => undefined,
+            },
             workProjectStatusReader: {},
             codeActiveWorkForWindow: async () => [],
             activeWorkProjects: {},
@@ -669,7 +674,10 @@ describe("wireWorkRequests Work settings", () => {
             decisionReviewModelPort: {},
             workRequestService: { listForThread: emptyList },
             goalService: {},
-            projectService: { onWorkProjectArchived: () => () => undefined },
+            projectService: {
+              onWorkProjectArchived: () => () => undefined,
+              onAccessLimitChanged: () => () => undefined,
+            },
             workProjectStatusReader: {},
             codeActiveWorkForWindow: async () => [],
             activeWorkProjects: {},

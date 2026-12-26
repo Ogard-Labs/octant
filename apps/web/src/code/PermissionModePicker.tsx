@@ -8,6 +8,7 @@ import {
   AUTO_UNSUPPORTED_REASON,
   fullAccessSandboxSupported,
   hostProviderTurnRefusal,
+  levelWithinProjectLimit,
   threadAccessOf,
 } from "@octant/domain/guardrail-policy";
 import { accessLevelName, clampTurnAccessPosture, type PickerGroup } from "@octant/domain";
@@ -27,6 +28,7 @@ import type { SandboxRestrictionsSnapshot } from "@octant/contracts/sandbox-poli
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useReportOutsideContentFullAccess } from "../composer/OutsideContentNotice";
 import { useComposerControl } from "../composer/composerControl";
+import { useProjectAccessLimit } from "./GuardrailLevelIndicator";
 import { TaskAccessContext } from "./TaskAccessContext";
 import { useSandboxRestrictionsSnapshot } from "./useSandboxRestrictionsSnapshot";
 import { useHostPlatform } from "../platform";
@@ -52,6 +54,7 @@ import { composerPopupOffset } from "../composer/composerPopupOffset";
 // What happens next, in one line each: as sentences they wrapped and left one
 // word alone on Auto's last line.
 const PROVIDER_REVIEW_DETAIL = "The provider's own reviewer approves";
+const ABOVE_PROJECT_LIMIT_DETAIL = "Above this Project's highest level";
 const SHIELD_REVIEW_DETAIL = "Octant's reviewer approves, asks if unsure";
 
 /**
@@ -166,7 +169,10 @@ export interface PermissionModePickerProps {
    * own when Auto is supported.
    */
   readonly autoReview?: AutoReview | undefined;
-  /** Which first Full access pick the one-time warning is for. */
+  /**
+   * Which first Full access pick the one-time warning is for. The Project it
+   * names is also the one whose highest level this menu keeps to.
+   */
   readonly warningScope?: FullAccessWarningScope;
   readonly disabled?: boolean;
   readonly profileName?: string;
@@ -341,7 +347,11 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
   const unsupportedReason =
     props.autoReview?.status === "none" ? props.autoReview.reason : AUTO_UNSUPPORTED_REASON;
   const autoFallsBack = props.value === "auto" && !autoSupported;
-  const warning = useFullAccessWarning(props.warningScope ?? "machine");
+  const warningScope = props.warningScope ?? "machine";
+  const warning = useFullAccessWarning(warningScope);
+  const accessLimit = useProjectAccessLimit(
+    warningScope === "machine" ? undefined : warningScope.projectId,
+  );
   // On Windows outside Strict, levels below Full access run with the provider's
   // own approvals and claim no Octant sandbox. Under canonical Strict, phase 1
   // admits Codex at Full access (in Codex's own sandbox) and refuses every
@@ -481,7 +491,9 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                     still starts on the chosen mode. */}
                 <OctantMenuGroupLabel>Access</OctantMenuGroupLabel>
                 {options.map((option) => {
-                  const hostRefusal = hostRefusalOf(option.id);
+                  const hostRefusal = levelWithinProjectLimit(option.id, accessLimit)
+                    ? hostRefusalOf(option.id)
+                    : ABOVE_PROJECT_LIMIT_DETAIL;
                   const unsupported =
                     hostRefusal !== undefined || (option.id === "auto" && !autoSupported);
                   const note =

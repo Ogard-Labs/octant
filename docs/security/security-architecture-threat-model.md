@@ -667,7 +667,8 @@ service journals its own authority-relevant acts directly:
   `browser.session-granted@1` / `revoked@1` / `expired@1`, and owner approval audit records.
 - Thread and Project access or posture changes: `code.thread-updated@1`, `work.thread-updated@1`,
   `project.code-access-changed@1`, `project.code-permission-mode-changed@1`,
-  `project.work-permission-mode-changed@1`, and `remote-access.security-audit-recorded@1`.
+  `project.work-permission-mode-changed@1`, `project.access-limit-changed@1`, and
+  `remote-access.security-audit-recorded@1`.
 - Host-owned software updates: `host-update.requested@1` and `host-update.step@1` (recording actor,
   versions, ring, drain choice, step, and a closed failure reason — never URLs or raw command
   output; gated by `host.service.update` for local windows and person-paired Full devices only, with

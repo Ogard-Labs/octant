@@ -79,6 +79,7 @@ async function startIn(
     readonly unavailableProject?: string;
     readonly draft?: ReturnType<typeof createNewTaskDrafts>;
     readonly pickProject?: boolean;
+    readonly beforeStart?: (user: ReturnType<typeof userEvent.setup>) => Promise<void>;
   } = {},
 ): Promise<ReadonlyArray<CodeCommand>> {
   const sent: Array<CodeCommand> = [];
@@ -138,6 +139,7 @@ async function startIn(
         onCreated={() => undefined}
         projectClient={projectClient}
         providerGroups={groups}
+        {...(host.beforeStart === undefined ? {} : { workspace: { currentProjectId: summary.id } })}
         {...(host.draft
           ? {
               selectProjectRequest: {
@@ -154,6 +156,11 @@ async function startIn(
       />
     </NewTaskDraftsContext.Provider>,
   );
+  if (host.beforeStart !== undefined) {
+    const opener = await screen.findByRole("button", { name: "New thread" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await user.click(opener);
+  }
   const field = await screen.findByRole("textbox", { name: "First message" });
   if (host.pickProject) {
     await screen.findByRole("combobox", { name: "Project for the new thread" });
@@ -174,7 +181,8 @@ async function startIn(
     expect(execute).not.toHaveBeenCalled();
     return sent;
   }
-  await user.click(screen.getByRole("button", { name: "Start thread" }));
+  await host.beforeStart?.(user);
+  await user.click(screen.getByRole("button", { name: /^(Start thread|Send)$/ }));
   await waitFor(() => expect(sent).toHaveLength(1));
   return sent;
 }
@@ -293,6 +301,26 @@ describe("starting a Code thread from a browser the host's own person paired", (
     const thread = created[0]?.kind === "create-code-thread" ? created[0].thread : undefined;
     expect(thread?.executionPolicy).toBe("approval-gated");
     expect(thread?.autoApprove).toBeUndefined();
+  });
+
+  it("offers no level above the Project's highest, and starts at none", async () => {
+    const limited = {
+      ...project,
+      accessLimit: "ask-first",
+      defaultPermissionMode: "auto",
+    } as const;
+    let offered: ReadonlyArray<string | null> = [];
+    const sent = await startIn(limited, providerGroups, {
+      beforeStart: async (user) => {
+        await user.click(screen.getByRole("combobox", { name: "Access for the new thread" }));
+        offered = (await screen.findAllByRole("option")).map((option) => option.textContent);
+        await user.click(screen.getByRole("option", { name: "Default access" }));
+      },
+    });
+    expect(offered.toSorted()).toEqual(["Ask first", "Default access", "Plan"]);
+    const thread = sent[0]?.kind === "create-code-thread" ? sent[0].thread : undefined;
+    expect(thread?.executionPolicy).toBe("approval-gated");
+    expect(thread?.autoApprove).not.toBe(true);
   });
 
   it("binds the thread to the current checkout when that is the Project's default", async () => {

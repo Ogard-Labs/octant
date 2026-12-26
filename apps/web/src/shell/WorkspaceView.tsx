@@ -776,6 +776,10 @@ export interface WorkspaceViewProps {
   ) => Promise<boolean>;
   /** Work's Strict default in Settings, for Work threads and Projects that did not choose. */
   readonly workDefaultStrict?: boolean;
+  readonly onProjectAccessLimitChange?: (
+    projectId: ProjectId,
+    accessLimit: import("@octant/contracts/projects").ProjectAccessLimit | undefined,
+  ) => Promise<boolean>;
   readonly onProjectAutoReviewerChange?: (
     projectId: ProjectId,
     autoReviewer: import("@octant/contracts/shield").AutoReviewer | undefined,
@@ -3997,6 +4001,9 @@ function renderNonCodeTab(
           {...(props.onProjectPermissionModeChange === undefined
             ? {}
             : { onPermissionModeChange: props.onProjectPermissionModeChange })}
+          {...(props.onProjectAccessLimitChange === undefined
+            ? {}
+            : { onAccessLimitChange: props.onProjectAccessLimitChange })}
           {...(props.onProjectAutoReviewerChange === undefined
             ? {}
             : { onAutoReviewerChange: props.onProjectAutoReviewerChange })}
