@@ -1511,9 +1511,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // already in the transcript with its reason, so a second notice said the
   // same thing louder; the composer says it for a history the host cannot
   // read, where the retry offer lives, and for a send the host refused before
-  // any turn existed to carry the reason.
+  // any turn existed to carry the reason. Told there, it stays told, whatever
+  // a turn started elsewhere does next.
   const turnErrorToldInTranscript =
-    (props.controller.turnStatus === "failed" || props.controller.turnStatus === "interrupted") &&
+    props.controller.turnStatus !== "waiting" &&
     props.controller.turnErrorInTranscript &&
     props.controller.conversationHistory !== "unavailable";
   const turnErrorUnsaid =

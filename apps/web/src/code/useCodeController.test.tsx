@@ -3022,12 +3022,14 @@ describe("useCodeController", () => {
     /** Sends from the open thread's own composer, and tells whether the pill ever had the failure. */
     async function sendIn(client: CodeClient) {
       let pillHadIt = false;
+      let look = () => {};
       function Pane() {
         const controller = useCodeController({
           activeThreadId: ids.thread,
           client,
           reconnectDelayMs: 60_000,
         });
+        look = () => void controller.refreshConversation();
         pillHadIt ||= controller.turnError !== undefined && !controller.turnErrorInTranscript;
         return <CodeThreadWorkspace controller={controller} threadId={ids.thread} />;
       }
@@ -3038,7 +3040,7 @@ describe("useCodeController", () => {
       await user.type(composer, "Go on");
       await user.click(screen.getByRole("button", { name: "Send follow-up" }));
       await waitFor(() => expect(client.executeOperation).toHaveBeenCalledOnce());
-      return { composer, pillHadIt: () => pillHadIt };
+      return { composer, look: () => act(() => look()), pillHadIt: () => pillHadIt };
     }
 
     it("is told by the failed turn in the conversation, and no pill says it again", async () => {
@@ -3162,6 +3164,95 @@ describe("useCodeController", () => {
       });
       expect(result.current.turnStatus).toBe("running");
       expect(result.current.turnError).toBeUndefined();
+    });
+
+    it.each(["before", "while"])(
+      "leaves a turn started elsewhere running, when it is handed over %s that turn is read",
+      async (order) => {
+        const refusedTurn = "70000000-0000-4000-8000-0000000000aa";
+        const { client: host, threads } = windowedHost({
+          [ids.thread]: { turns: turnsOf("own", 1) },
+        });
+        const client = fakeClient({
+          ...host,
+          subscribeOperation: ((_thread, _operation, _cursor, signal) =>
+            idleStream(signal as AbortSignal)) as CodeClient["subscribeOperation"],
+        });
+        const { result } = renderHook(() =>
+          useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+        );
+        await waitFor(() => expect(result.current.conversation).toHaveLength(2));
+        let look: () => void = () => undefined;
+        if (order === "while")
+          vi.mocked(client.conversationWindow)?.mockReturnValueOnce(
+            new Promise((resolve) => {
+              look = () =>
+                resolve({
+                  version: 1,
+                  threadId: ids.thread,
+                  turns: [],
+                  hasEarlier: false,
+                } as never);
+            }),
+          );
+        act(() => result.current.showTurnRefusal(refusal, refusedTurn as never));
+        if (order === "before") await waitFor(() => expect(result.current.turnError).toBe(refusal));
+
+        threads[ids.thread]?.turns.push(
+          {
+            ...conversationTurn(refusedTurn, "71000000-0000-4000-8100-000000000009"),
+            status: "failed",
+            failure: { category: "failed", message: refusal },
+          },
+          {
+            ...conversationTurn(
+              "70000000-0000-4000-8000-0000000000bb",
+              "71000000-0000-4000-8100-000000000008",
+            ),
+            status: "incomplete",
+          },
+        );
+        act(() => {
+          result.current.refreshConversation();
+        });
+        await waitFor(() => expect(result.current.turnStatus).toBe("running"));
+        await act(async () => {
+          look();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(result.current).toMatchObject({
+          turnStatus: "running",
+          turnError: refusal,
+          turnErrorInTranscript: true,
+        });
+      },
+    );
+
+    it("stays out of the pill once told, when another turn starts elsewhere", async () => {
+      const client = refusingHost(true);
+      const sent = await sendIn(client);
+      expect((await screen.findAllByText(refusal)).length).toBeGreaterThan(0);
+      vi.mocked(client.subscribeOperation).mockImplementation(
+        (_thread, _operation, _cursor, signal) => idleStream(signal as AbortSignal),
+      );
+      const window = await client.conversationWindow!(ids.thread, { limit: 10 });
+      vi.mocked(client.conversationWindow!).mockResolvedValue({
+        ...window,
+        turns: [
+          ...window.turns,
+          {
+            ...conversationTurn(
+              "70000000-0000-4000-8000-0000000000bb",
+              "71000000-0000-4000-8100-000000000008",
+            ),
+            status: "incomplete",
+          },
+        ],
+      } as never);
+      sent.look();
+      expect(await screen.findByRole("button", { name: /^Stop/ })).toBeVisible();
+      expect(document.querySelector(".composer-notice")?.textContent ?? "").not.toContain(refusal);
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("is told by the turn alone in a thread opened after its first turn was refused", async () => {

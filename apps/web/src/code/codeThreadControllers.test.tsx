@@ -1340,47 +1340,6 @@ describe("switching between Code threads the window has loaded", () => {
     act(() => opened.registry.get(threadA)?.setPendingDraft(""));
   });
 
-  it("tells a refused send in the thread it was left in, when that thread is shown again", async () => {
-    const opened = await openBoth();
-    const { client: host } = opened.host;
-    const refusal = "This host has no such model.";
-    vi.mocked(host.putEvidence).mockImplementation(
-      async (_threadId, contentId) =>
-        ({ contentId, digest: "a".repeat(64), byteLength: 5 }) as never,
-    );
-    vi.mocked(host.executeOperation).mockImplementation(
-      async ({ operationId }) =>
-        ({
-          kind: "provider-turn-state",
-          operationId,
-          state: "failed",
-          failure: { category: "failed", message: refusal },
-        }) as never,
-    );
-    // The host is slow to say whether a turn began, and the person leaves meanwhile.
-    vi.mocked(host.conversationWindow)?.mockReturnValueOnce(new Promise(() => undefined));
-    act(() => void opened.registry.get(threadB)?.sendFollowUp("Go on"));
-    await waitFor(() => expect(host.executeOperation).toHaveBeenCalledOnce());
-    expect(screen.queryByText(refusal)).toBeNull();
-    opened.show(threadA);
-    await waitFor(() => expect(opened.registry.get(threadA)?.conversationHistory).toBe("loaded"));
-    expect(screen.queryByText(refusal)).toBeNull();
-
-    opened.show(threadB);
-    expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
-    expect(opened.registry.get(threadB)).toMatchObject({
-      pendingDraft: "Go on",
-      turnStatus: "failed",
-    });
-    // It is told once: the next visit starts clean.
-    opened.show(threadA);
-    await waitFor(() => expect(opened.registry.get(threadA)?.conversationHistory).toBe("loaded"));
-    opened.show(threadB);
-    await waitFor(() => expect(opened.registry.get(threadB)?.conversationHistory).toBe("loaded"));
-    expect(screen.queryByText(refusal)).toBeNull();
-    act(() => opened.registry.get(threadB)?.setPendingDraft(""));
-  });
-
   it("keeps the draft typed in each thread across a switch", async () => {
     const opened = await openBoth();
     act(() => opened.registry.get(threadB)?.setPendingDraft("Half a thought"));

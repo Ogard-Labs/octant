@@ -539,18 +539,6 @@ export interface CodeKeptThread {
   readonly earlierUsage: CodeConversationUsageTotals | undefined;
 }
 
-/** Why a send failed, by thread, until the thread has told it. */
-export type CodeUntoldFailures = Map<
-  string,
-  {
-    readonly message: string;
-    /** The turn the refused send named, which may tell it in the transcript. */
-    readonly refusedTurn: CodeOperationId | undefined;
-    /** The text to put back; absent where the thread's draft already has it. */
-    readonly prompt?: string;
-  }
->;
-
 /**
  * Add up what each turn reported.
  *
@@ -562,8 +550,6 @@ export type CodeUntoldFailures = Map<
  */
 export interface CodeControllerOptions {
   readonly activeThreadId?: CodeThreadId;
-  /** The window's own, since leaving a thread ends that thread's controller. */
-  readonly untoldFailures?: CodeUntoldFailures;
   /**
    * What this thread showed when the window last left it, read once on mount.
    * It is drawn until the journal answers the read every open starts; nothing
@@ -1108,7 +1094,14 @@ export function useCodeController(options: CodeControllerOptions) {
       return updated;
     });
   }, []);
-  const [untoldFailures] = useState<CodeUntoldFailures>(() => options.untoldFailures ?? new Map());
+  const firstTurnFailures = useRef(
+    new Map<
+      string,
+      Readonly<{ prompt: string; message: string; refusedTurn: CodeOperationId | undefined }>
+    >(),
+  );
+  /** The refusal handed over last, until a send, a switch or a newer one takes its place. */
+  const handedRefusal = useRef<symbol | undefined>(undefined);
   const activeTurnOperations = useRef(
     new Map<
       string,
@@ -1789,33 +1782,28 @@ export function useCodeController(options: CodeControllerOptions) {
    * A thread created from a draft starts its first turn on the window's create
    * controller, so the refusal has to be handed to the controller that renders
    * the open thread. It lands exactly where a refused steered send lands: in
-   * the turn it began, else in the composer's pill. Until then it is kept: a
-   * thread left meanwhile tells it when it opens again, and the next send there
-   * takes it away.
+   * the turn it began, else in the composer's pill. A turn started elsewhere
+   * meanwhile goes on running: the refusal is not that turn's failure.
    */
   const showTurnRefusal = useCallback(
     (message: string, refusedTurn?: CodeOperationId) => {
       const threadId = activeThreadId.current;
-      const tell = () => {
+      const refusal = Symbol();
+      handedRefusal.current = refusal;
+      if (threadId === undefined || refusedTurn === undefined) {
         setTurnStatus("failed");
-        setTurnError(message, { refusedTurn });
-      };
-      if (threadId === undefined || refusedTurn === undefined) return tell();
-      const key = String(threadId);
-      const failure = { message, refusedTurn };
-      untoldFailures.set(key, failure);
+        setTurnError(message);
+        return;
+      }
       void readRefusedTurn(threadId, refusedTurn, new AbortController().signal).then(() => {
-        if (
-          !mounted.current ||
-          String(activeThreadId.current) !== key ||
-          untoldFailures.get(key) !== failure
-        )
-          return;
-        untoldFailures.delete(key);
-        tell();
+        if (!mounted.current || handedRefusal.current !== refusal) return;
+        const active = activeTurnOperations.current.get(String(threadId));
+        if (active === undefined || String(active.operationId) === String(refusedTurn))
+          setTurnStatus("failed");
+        setTurnError(message, { refusedTurn });
       });
     },
-    [readRefusedTurn, setTurnError, untoldFailures],
+    [readRefusedTurn, setTurnError],
   );
 
   /**
@@ -2877,6 +2865,7 @@ export function useCodeController(options: CodeControllerOptions) {
         : (activeTurnOperations.current.get(String(options.activeThreadId))?.status ?? "idle"),
     );
     setTurnError(undefined);
+    handedRefusal.current = undefined;
     // Activation rehydrates the journal's own fact; nothing carried over from
     // the thread being left is allowed to speak for this one. Above all its
     // restore point: offered on another thread's checkout, it would overwrite
@@ -2892,13 +2881,13 @@ export function useCodeController(options: CodeControllerOptions) {
       return;
     }
     void activateThread(options.activeThreadId);
-    const untold = untoldFailures.get(String(options.activeThreadId));
-    if (untold !== undefined) {
-      untoldFailures.delete(String(options.activeThreadId));
-      if (untold.prompt !== undefined) setPendingDraft(untold.prompt);
-      showTurnRefusal(untold.message, untold.refusedTurn);
+    const firstTurnFailure = firstTurnFailures.current.get(String(options.activeThreadId));
+    if (firstTurnFailure !== undefined) {
+      firstTurnFailures.current.delete(String(options.activeThreadId));
+      setPendingDraft(firstTurnFailure.prompt);
+      showTurnRefusal(firstTurnFailure.message, firstTurnFailure.refusedTurn);
     }
-  }, [activateThread, client, kept, options.activeThreadId, showTurnRefusal, untoldFailures]);
+  }, [activateThread, client, kept, options.activeThreadId, showTurnRefusal]);
 
   const shownFacts = useRef({ activeView, conversationHistory, threadUsage, turnActivity });
   shownFacts.current = { activeView, conversationHistory, threadUsage, turnActivity };
@@ -3499,7 +3488,8 @@ export function useCodeController(options: CodeControllerOptions) {
     }): Promise<boolean> => {
       const prompt = input.prompt.trim();
       if (prompt.length === 0) return false;
-      untoldFailures.delete(String(input.threadId));
+      firstTurnFailures.current.delete(String(input.threadId));
+      handedRefusal.current = undefined;
       lastStartRefusal.current = undefined;
       lastRefusedTurn.current = undefined;
       clearFailure();
@@ -3516,7 +3506,7 @@ export function useCodeController(options: CodeControllerOptions) {
         setTurnError(message, { refusedTurn });
         // An unresolved first send stays private until its outcome is known.
         if (input.firstSend) return;
-        untoldFailures.set(String(input.threadId), { prompt, message, refusedTurn });
+        firstTurnFailures.current.set(String(input.threadId), { prompt, message, refusedTurn });
         // Activation is what usually restores this prompt, but a first turn can
         // fail on a thread that is already open — the New Code composer opens
         // the thread before starting — so put it back now or the composer stays
@@ -3526,7 +3516,7 @@ export function useCodeController(options: CodeControllerOptions) {
         }
         if (String(activeThreadId.current) === String(input.threadId)) {
           setPendingDraft(prompt);
-          untoldFailures.delete(String(input.threadId));
+          firstTurnFailures.current.delete(String(input.threadId));
         }
       };
       try {
@@ -3587,7 +3577,6 @@ export function useCodeController(options: CodeControllerOptions) {
       failCommand,
       readRefusedTurn,
       setPendingDraft,
-      untoldFailures,
     ],
   );
 
@@ -4291,7 +4280,7 @@ export function useCodeController(options: CodeControllerOptions) {
       setRestartCutOffTurnOperationId(undefined);
       setTurnStatus("sending");
       const sendingThreadId = String(view.thread.id);
-      untoldFailures.delete(sendingThreadId);
+      handedRefusal.current = undefined;
       const draftRevisionAtDispatch =
         expectedDraftRevision ?? composerDraftRef.current.revisionFor(sendingThreadId);
       const previousDraft = composerDraftRef.current.readFor(sendingThreadId);
@@ -4398,11 +4387,6 @@ export function useCodeController(options: CodeControllerOptions) {
           rollbackOptimisticUserMessage();
           if (started.kind !== "provider-turn-state" || started.state !== "running") {
             restoreFailedPrompt();
-            // Nobody has read why: the thread was left before it could say.
-            untoldFailures.set(sendingThreadId, {
-              message: startRefusal(started),
-              refusedTurn: operationId,
-            });
           }
           return false;
         }
@@ -4750,7 +4734,6 @@ export function useCodeController(options: CodeControllerOptions) {
       readRefusedTurn,
       readSteeredMessages,
       turnStatus,
-      untoldFailures,
     ],
   );
 

@@ -3837,11 +3837,10 @@ Where a message goes:
 A send that comes back refused often leaves a failed turn that carries the
 reason. Once that turn stands in the conversation the pill does not say it
 again, and a Code thread reads the turn first, so the pill does not show for a
-moment before it. Where no such turn stands (a refusal before a turn began, a
-lost connection, a turn not read yet) the pill says it, so a failure is never
-told nowhere (maintainer decision, 2026-12-25). A Code thread the person left
-before its refused send was told says it when it is shown again, and a newer send
-takes its place.
+moment before it. Told there it stays told, also when another turn starts or that
+turn is rewound. Where no such turn stands (a refusal before a turn began, a lost
+connection, a turn not read yet) the pill says it (maintainer decision,
+2026-12-25).
 
 ### A dictation in the pill's place
 

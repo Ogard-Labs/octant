@@ -13,7 +13,6 @@ import {
   type CodeController,
   type CodeKeptThread,
   type CodeReadCursorStore,
-  type CodeUntoldFailures,
 } from "./useCodeController";
 
 type CodeProviderRequestsByThreadId = Readonly<
@@ -87,8 +86,6 @@ export interface CodeThreadControllerRegistry extends CodeThreadControllers {
     /** The turn the refused start named, which may tell the refusal in the transcript. */
     refusedTurn?: CodeOperationId,
   ) => void;
-  /** Why sends failed in threads left before they could say it, for their next controllers. */
-  readonly untoldFailures: CodeUntoldFailures;
   readonly publish: (threadId: CodeThreadId, controller: CodeController) => void;
   /** What a recently left thread showed, for its next controller to start from. */
   readonly kept: (threadId: CodeThreadId) => CodeKeptThread | undefined;
@@ -158,7 +155,6 @@ export function createCodeThreadControllers(): CodeThreadControllerRegistry {
     for (const listener of listeners) listener();
   };
   return {
-    untoldFailures: new Map(),
     announceFirstPrompt: (threadId, prompt) => {
       const key = String(threadId);
       const controller = byThread.get(key);
@@ -553,7 +549,6 @@ const CodeThreadControllerSlot = memo(function CodeThreadControllerSlot(props: {
     followUpRevision: props.followUpRevision,
     messageQueueRevision: props.messageQueueRevision,
     readCursorStore: props.readCursorStore,
-    untoldFailures: props.registry.untoldFailures,
   });
   const { registry, threadId } = props;
   useEffect(() => {

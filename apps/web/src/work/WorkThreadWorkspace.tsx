@@ -1446,6 +1446,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const errorToldInTranscript =
     errorTurnId !== undefined &&
     turns.some((turn) => String(turn.turnId) === String(errorTurnId) && turn.status === "failed");
+  // Told there, it is not news again when that turn is later rewound away.
+  useEffect(() => {
+    if (errorToldInTranscript) setErrorMessage(undefined);
+  }, [errorToldInTranscript, setErrorMessage]);
   const officeOpen = useRef(false);
   // Other reads share errorMessage. Only a fresh transcript snapshot can
   // establish recovery for an open local document.
@@ -1719,8 +1723,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         fromRequestId: open.fromRequestId,
       });
       setRewind(undefined);
-      // The turn that told it may be the one that goes; it is not news again.
-      if (errorToldInTranscript) setErrorMessage(undefined);
       if (open.prompt !== undefined) {
         composerDraft.setDraft(
           composerAfterRewind(result.prompt, composerDraft.text),
