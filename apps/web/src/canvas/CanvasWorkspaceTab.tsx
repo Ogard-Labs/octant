@@ -1646,6 +1646,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const handleSelectVersion = useCallback(
     (versionId: string) => {
       versionPick.current += 1;
+      frameExportRequest.current++;
       void loadCanvas(versionId);
     },
     [loadCanvas],
