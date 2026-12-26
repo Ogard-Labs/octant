@@ -678,6 +678,8 @@ function QueuePill(props: {
   const { said } = props;
   const hasSaid = said !== null && said !== undefined;
   const Icon = props.warning ? TriangleAlert : Clock;
+  // Towards where the messages open, and back while they stand there.
+  const Chevron = props.open ? ChevronDown : ChevronUp;
   return (
     <div
       className="thread-pill composer-notice thread-message-queue__pill"
@@ -703,7 +705,7 @@ function QueuePill(props: {
         side="top"
         sideOffset={PILL_POPOVER_OFFSET}
         title="Message queue"
-        trigger={<ChevronUp aria-hidden="true" size={16} />}
+        trigger={<Chevron aria-hidden="true" size={16} />}
         triggerClassName="composer-notice__more thread-message-queue__open"
         triggerLabel={
           !props.waiting

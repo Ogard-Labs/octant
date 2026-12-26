@@ -4,6 +4,7 @@ import {
 } from "@octant/client-runtime/typed-composer-text";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeBootstrap, CodeThreadId } from "@octant/contracts/code";
+import type { CodeOperationId } from "@octant/contracts/code-operations";
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
 import { isDocumentPath } from "../shell/writtenDocuments";
@@ -82,6 +83,8 @@ export interface CodeThreadControllerRegistry extends CodeThreadControllers {
     refusal?: string,
     /** The person typed it: the claim moves to the draft of the thread that holds it. */
     typedByPerson?: boolean,
+    /** The turn the refused start named, which may tell the refusal in the transcript. */
+    refusedTurn?: CodeOperationId,
   ) => void;
   readonly publish: (threadId: CodeThreadId, controller: CodeController) => void;
   /** What a recently left thread showed, for its next controller to start from. */
@@ -139,7 +142,11 @@ export function createCodeThreadControllers(): CodeThreadControllerRegistry {
   const accessNoticeWhenPublished = new Map<string, string>();
   const draftWhenPublished = new Map<
     string,
-    { readonly prompt: string; readonly refusal: string | undefined }
+    {
+      readonly prompt: string;
+      readonly refusal: string | undefined;
+      readonly refusedTurn: CodeOperationId | undefined;
+    }
   >();
   const listeners = new Set<() => void>();
   const threadListeners = new Map<string, Set<() => void>>();
@@ -158,15 +165,15 @@ export function createCodeThreadControllers(): CodeThreadControllerRegistry {
       if (prompt === undefined) firstPromptWhenPublished.delete(key);
       else firstPromptWhenPublished.set(key, prompt);
     },
-    restoreDraft: (threadId, prompt, refusal, typedByPerson) => {
+    restoreDraft: (threadId, prompt, refusal, typedByPerson, refusedTurn) => {
       const key = String(threadId);
       if (typedByPerson === true) noteTypedComposerText(threadDraftScope("code", key), prompt);
       const controller = byThread.get(key);
       if (controller === undefined || controller.status !== "ready")
-        draftWhenPublished.set(key, { prompt, refusal });
+        draftWhenPublished.set(key, { prompt, refusal, refusedTurn });
       else {
         controller.setPendingDraft(prompt);
-        if (refusal !== undefined) controller.showTurnRefusal(refusal);
+        if (refusal !== undefined) controller.showTurnRefusal(refusal, refusedTurn);
       }
     },
     get: (threadId) => byThread.get(String(threadId)),
@@ -204,7 +211,8 @@ export function createCodeThreadControllers(): CodeThreadControllerRegistry {
       if (draft !== undefined && controller.status === "ready") {
         draftWhenPublished.delete(key);
         controller.setPendingDraft(draft.prompt);
-        if (draft.refusal !== undefined) controller.showTurnRefusal(draft.refusal);
+        if (draft.refusal !== undefined)
+          controller.showTurnRefusal(draft.refusal, draft.refusedTurn);
       }
       const accessNotice = accessNoticeWhenPublished.get(key);
       if (accessNotice !== undefined) {

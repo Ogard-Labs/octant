@@ -108,7 +108,8 @@ function Pill(props: {
   const behind = ordered.length - 1;
   const worse = ordered.find((notice) => moreSevere(notice.tone, shown.tone));
   const more = behind > 0 || shown.more !== undefined || cut || crowded || open;
-  const Chevron = props.start ? ChevronDown : ChevronUp;
+  // Towards where the messages open, and back while they stand there.
+  const Chevron = props.start === open ? ChevronUp : ChevronDown;
   const showAll =
     behind > 0 ? `Show all ${String(ordered.length)} messages` : "Show the whole message";
   return (

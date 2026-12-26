@@ -1295,7 +1295,7 @@ describe("Code routes", () => {
     expect(await refused?.json()).toMatchObject({
       category: "unauthorized",
       message:
-        "Only you, from a window or a device you paired, can link or unlink a task's issues.",
+        "Only you, from a window or a device you paired, can link or unlink a thread's issues.",
     });
     expect(execute).not.toHaveBeenCalled();
     expect((await route(link()))?.status).toBe(200);

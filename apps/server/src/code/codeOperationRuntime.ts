@@ -4771,25 +4771,25 @@ type ProviderSwitchHandoffRefusal =
  */
 const PROVIDER_SWITCH_HANDOFF_REFUSALS: Record<ProviderSwitchHandoffRefusal, string> = {
   unsupported:
-    "This host cannot hand a task's conversation to another provider. Restore the previous provider or start a new task.",
+    "This host cannot hand a thread's conversation to another provider. Restore the previous provider or start a new thread.",
   "thread-unavailable":
-    "This task is no longer available, so its conversation cannot be handed to the new provider.",
+    "This thread is no longer available, so its conversation cannot be handed to the new provider.",
   "foreign-thread":
-    "The conversation read for the handoff does not belong to this task, so nothing was handed over. Restore the previous provider or start a new task.",
+    "The conversation read for the handoff does not belong to this thread, so nothing was handed over. Restore the previous provider or start a new thread.",
   "foreign-project":
-    "The conversation read for the handoff does not belong to this task's Project, so nothing was handed over. Restore the previous provider or start a new task.",
+    "The conversation read for the handoff does not belong to this thread's Project, so nothing was handed over. Restore the previous provider or start a new thread.",
   "source-point-unavailable":
-    "This task has no recorded conversation to hand to the new provider. Restore the previous provider or start a new task.",
+    "This thread has no recorded conversation to hand to the new provider. Restore the previous provider or start a new thread.",
   "source-empty":
-    "This task has no readable messages to hand to the new provider; earlier messages may have been removed. Restore the previous provider or start a new task.",
+    "This thread has no readable messages to hand to the new provider; earlier messages may have been removed. Restore the previous provider or start a new thread.",
   "source-changed":
-    "This task's conversation changed while it was being read for the handoff. Send the message again.",
+    "This thread's conversation changed while it was being read for the handoff. Send the message again.",
   "source-unavailable":
-    "This task's conversation could not be read for the handoff. Send the message again, or restore the previous provider.",
+    "This thread's conversation could not be read for the handoff. Send the message again, or restore the previous provider.",
   "invalid-page":
-    "This task's conversation could not be read consistently for the handoff. Send the message again, or restore the previous provider.",
+    "This thread's conversation could not be read consistently for the handoff. Send the message again, or restore the previous provider.",
   "history-window-exceeded":
-    "This task's history is too long to choose recent messages to hand over. Restore the previous provider or start a new task.",
+    "This thread's history is too long to choose recent messages to hand over. Restore the previous provider or start a new thread.",
   "handoff-unreadable":
     "The handoff this message was prepared with can no longer be read. Send the message again.",
   "handoff-unsaved":
@@ -4806,17 +4806,17 @@ type InheritedHandoffRefusal = AgentRunParentContextUnavailableReason | "source-
  */
 const INHERITED_HANDOFF_REFUSALS: Record<InheritedHandoffRefusal, string> = {
   "thread-unavailable":
-    "The thread this was forked from is no longer available, so the conversation it carried cannot be handed to the new provider. Restore the previous provider or start a new task.",
+    "The thread this was forked from is no longer available, so the conversation it carried cannot be handed to the new provider. Restore the previous provider or start a new thread.",
   "source-unauthorized":
-    "This window cannot read the thread this was forked from, so nothing was handed to the new provider. Restore the previous provider or start a new task.",
+    "This window cannot read the thread this was forked from, so nothing was handed to the new provider. Restore the previous provider or start a new thread.",
   "foreign-thread":
-    "The conversation read for the handoff does not belong to the thread this was forked from, so nothing was handed over. Restore the previous provider or start a new task.",
+    "The conversation read for the handoff does not belong to the thread this was forked from, so nothing was handed over. Restore the previous provider or start a new thread.",
   "foreign-project":
-    "The thread this was forked from is not in this task's Project, so nothing was handed to the new provider. Restore the previous provider or start a new task.",
+    "The thread this was forked from is not in this thread's Project, so nothing was handed to the new provider. Restore the previous provider or start a new thread.",
   "source-point-unavailable":
-    "The reply this was forked from is no longer in its thread's recorded conversation, so nothing was handed to the new provider. Restore the previous provider or start a new task.",
+    "The reply this was forked from is no longer in its thread's recorded conversation, so nothing was handed to the new provider. Restore the previous provider or start a new thread.",
   "source-empty":
-    "The conversation this was forked from has no readable messages left to hand to the new provider; they may have been removed. Restore the previous provider or start a new task.",
+    "The conversation this was forked from has no readable messages left to hand to the new provider; they may have been removed. Restore the previous provider or start a new thread.",
   "source-changed":
     "The thread this was forked from changed while it was being read for the handoff. Send the message again.",
   "source-unavailable":
@@ -4824,7 +4824,7 @@ const INHERITED_HANDOFF_REFUSALS: Record<InheritedHandoffRefusal, string> = {
   "invalid-page":
     "The conversation this was forked from could not be read consistently for the handoff. Send the message again, or restore the previous provider.",
   "history-window-exceeded":
-    "The conversation up to the fork point is too long to choose recent messages to hand over. Restore the previous provider or start a new task.",
+    "The conversation up to the fork point is too long to choose recent messages to hand over. Restore the previous provider or start a new thread.",
 };
 
 /**
@@ -4834,25 +4834,25 @@ const INHERITED_HANDOFF_REFUSALS: Record<InheritedHandoffRefusal, string> = {
  */
 const REWIND_HANDOFF_REFUSALS: Record<ProviderSwitchHandoffRefusal, string> = {
   unsupported:
-    "This host cannot hand a rewound thread's kept turns to a fresh session. Rewind to the first message or start a new task.",
+    "This host cannot hand a rewound thread's kept turns to a fresh session. Rewind to the first message or start a new thread.",
   "thread-unavailable":
-    "This task is no longer available, so its kept turns cannot be handed to a fresh session.",
+    "This thread is no longer available, so its kept turns cannot be handed to a fresh session.",
   "foreign-thread":
-    "The conversation read for the handoff does not belong to this task, so nothing was handed over. Send the message again.",
+    "The conversation read for the handoff does not belong to this thread, so nothing was handed over. Send the message again.",
   "foreign-project":
-    "The conversation read for the handoff does not belong to this task's Project, so nothing was handed over. Send the message again.",
+    "The conversation read for the handoff does not belong to this thread's Project, so nothing was handed over. Send the message again.",
   "source-point-unavailable":
-    "This task has no recorded conversation left to hand to a fresh session. Rewind to the first message or start a new task.",
+    "This thread has no recorded conversation left to hand to a fresh session. Rewind to the first message or start a new thread.",
   "source-empty":
-    "The turns this task kept have no readable messages to hand to a fresh session. Rewind to the first message or start a new task.",
+    "The turns this thread kept have no readable messages to hand to a fresh session. Rewind to the first message or start a new thread.",
   "source-changed":
-    "This task's conversation changed while it was being read for the handoff. Send the message again.",
+    "This thread's conversation changed while it was being read for the handoff. Send the message again.",
   "source-unavailable":
-    "This task's kept turns could not be read for the handoff. Send the message again.",
+    "This thread's kept turns could not be read for the handoff. Send the message again.",
   "invalid-page":
-    "This task's kept turns could not be read consistently for the handoff. Send the message again.",
+    "This thread's kept turns could not be read consistently for the handoff. Send the message again.",
   "history-window-exceeded":
-    "This task's kept history is too long to choose recent messages to hand over. Rewind further back or start a new task.",
+    "This thread's kept history is too long to choose recent messages to hand over. Rewind further back or start a new thread.",
   "handoff-unreadable":
     "The conversation this message was prepared with after the rewind can no longer be read. Send the message again.",
   "handoff-unsaved":
@@ -5102,7 +5102,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const recovered = this.#events.providerSessionForThread(input.thread.id, command.operationId);
     if (recovered.status !== "ok")
       return failStart(
-        "The task's provider session could not be recovered. Retry after reloading the task.",
+        "The thread's provider session could not be recovered. Retry after reloading the thread.",
       );
     // A rewind journaled after the thread's session leaves that session
     // holding turns the thread no longer has, so it is never resumed as it
@@ -5175,7 +5175,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       !movedFromSession
     )
       return failStart(
-        "This task's provider session belongs to a different checkout. Restore that selection or start a new task.",
+        "This thread's provider session belongs to a different checkout. Restore that selection or start a new thread.",
       );
     // A turn the runtime started by itself attaches to the session the
     // thread's last turn left and sends nothing. It opens only on that
@@ -5275,12 +5275,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       previous.resumeCursor === undefined
     ) {
       return failStart(
-        "This task has no resumable provider session. Start a new task; Octant will not silently discard its conversation.",
+        "This thread can't pick up where its provider left off. Start a new thread to go on. This conversation stays here.",
       );
     }
     if (priorTurn && !priorTurnSettled && previous === undefined)
       return failStart(
-        "The task's previous turn stopped before the provider started. Retry that message, or start a new task.",
+        "The thread's previous turn stopped before the provider started. Retry that message, or start a new thread.",
       );
     const driver = resolvedDriver;
     // A `remote-root` thread runs only as a server Project's, with the
@@ -7311,10 +7311,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       continuationWithheld === undefined ? requestedContinuation : undefined;
     const shown =
       continuationPrompt === undefined
-        ? `Move this task into a new worktree${
+        ? `Move this thread into a new worktree${
             branchName === undefined ? "" : ` on branch ${branchName}`
           } when this turn ends? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn continues in the worktree.`
-        : `Move this task into a new worktree${
+        : `Move this thread into a new worktree${
             branchName === undefined ? "" : ` on branch ${branchName}`
           } when this turn ends, and automatically start a new turn in that worktree? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn starts automatically with these instructions:\n${continuationPrompt}`;
     const posture = activeTurnLevel(

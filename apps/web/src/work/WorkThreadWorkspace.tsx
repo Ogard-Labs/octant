@@ -141,6 +141,7 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import {
   applyComposerCaret,
@@ -843,6 +844,11 @@ function workTurnHeld(
     : undefined;
 }
 
+/** The turn a failed start named, where the host answered; a lost connection speaks for no turn. */
+function answeredTurn(error: unknown, turnId: WorkTurnId): WorkTurnId | undefined {
+  return error instanceof WorkTurnClientFailure && error.status !== 0 ? turnId : undefined;
+}
+
 function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
   switch (turn.status) {
     case "accepted":
@@ -1426,7 +1432,24 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     undefined,
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
-  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const [errorMessage, setErrorText] = useState<string | undefined>(undefined);
+  // The turn a failed send named. A turn the host accepted and then could not
+  // launch stands failed in the transcript, where its failure is told.
+  const [errorTurnId, setErrorTurnId] = useState<WorkTurnId>();
+  const setErrorMessage = useCallback(
+    (next: SetStateAction<string | undefined>, turnId?: WorkTurnId) => {
+      setErrorText(next);
+      if (typeof next !== "function") setErrorTurnId(turnId);
+    },
+    [],
+  );
+  const errorToldInTranscript =
+    errorTurnId !== undefined &&
+    turns.some((turn) => String(turn.turnId) === String(errorTurnId) && turn.status === "failed");
+  // Told there, it is not news again when that turn is later rewound away.
+  useEffect(() => {
+    if (errorToldInTranscript) setErrorMessage(undefined);
+  }, [errorToldInTranscript, setErrorMessage]);
   const officeOpen = useRef(false);
   // Other reads share errorMessage. Only a fresh transcript snapshot can
   // establish recovery for an open local document.
@@ -2905,6 +2928,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         return;
       }
       const threadKey = currentThreadKeyRef.current;
+      const turnId = decodeWorkTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
       try {
@@ -2915,7 +2939,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             : { extensionSelections: stopped.extensionSelections }),
           requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
           threadId: props.threadId,
-          turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
+          turnId,
           prompt: stopped.prompt,
           authority: {
             hostId: props.hostId ?? LOCAL_HOST_ID,
@@ -2946,6 +2970,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           error instanceof WorkTurnClientFailure
             ? error.message
             : "The Work turn could not be started.",
+          answeredTurn(error, turnId),
         );
       } finally {
         setCreating(false);
@@ -3163,6 +3188,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           error instanceof WorkTurnClientFailure
             ? error.message
             : "The Work turn could not be started.",
+          answeredTurn(error, pendingTurnId),
         );
         return false;
       } finally {
@@ -5030,6 +5056,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               }),
               ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(errorMessage === undefined ||
+              errorToldInTranscript ||
               connectionLost ||
               (!readOnly && toolCatalogHandoffRequired)
                 ? []

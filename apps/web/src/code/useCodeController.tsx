@@ -78,6 +78,7 @@ import {
   type CodeEvidenceContentId,
   type CodeOperationFailure,
   type CodeOperationId,
+  type CodeOperationResult,
   type CodeThreadCheckoutRebindOutcome,
   type CodeForkMergeBackOutcome,
   type CodeThreadFollowUpView,
@@ -477,6 +478,30 @@ function readsConversationWindow(
 /** How long an open view waits to look again after a look for a turn failed. */
 const FAILED_LOOK_RETRY_MS = 5_000;
 
+/** How long a refused send waits for its turn to be read before the pill says why. */
+const REFUSED_TURN_READ_MS = 2_000;
+
+/** Whether the host answered a send by ending its turn before the provider ran. */
+function startWasRefused(started: CodeOperationResult): boolean {
+  return (
+    started.kind === "operation-failed" ||
+    (started.kind === "provider-turn-state" &&
+      (started.state === "failed" || started.state === "interrupted"))
+  );
+}
+
+/**
+ * Why a start was refused. One that names its reason is worth more than the
+ * generic sentence: the host refused this turn for a specific cause.
+ */
+function startRefusal(started: CodeOperationResult): string {
+  const failure =
+    started.kind === "operation-failed" || started.kind === "provider-turn-state"
+      ? started.failure
+      : undefined;
+  return failure?.message ?? "The provider turn could not be started.";
+}
+
 /**
  * How far a thread's activity has reached in the thread list, and whether the
  * list says it is working; undefined for a thread the list reports neither
@@ -732,7 +757,23 @@ export function useCodeController(options: CodeControllerOptions) {
    * send the host refused before any turn existed adds no row at all, so the
    * callout above the transcript is the only place its reason is ever seen.
    */
-  const [turnErrorInTranscript, setTurnErrorInTranscript] = useState(false);
+  const [turnErrorInRow, setTurnErrorInRow] = useState(false);
+  // The turn a refused send names. The host journals most refused starts as
+  // that turn failing with this very reason, so once the transcript shows it
+  // ended the failure is told there, and it stays told if the turn is rewound.
+  const [refusedTurn, setRefusedTurn] = useState<CodeOperationId>();
+  const refusedTurnStands =
+    refusedTurn !== undefined &&
+    conversation.some(
+      (message) =>
+        message.role === "assistant" &&
+        String(message.operationId) === String(refusedTurn) &&
+        (message.status === "failed" || message.status === "interrupted"),
+    );
+  useEffect(() => {
+    if (refusedTurnStands) setTurnErrorInRow(true);
+  }, [refusedTurnStands]);
+  const turnErrorInTranscript = turnErrorInRow || refusedTurnStands;
   const setTurnError = useCallback(
     (
       next: string | undefined | ((current: string | undefined) => string | undefined),
@@ -740,6 +781,8 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly inTranscript?: boolean;
         /** The host's stated category for this failure, when it carried one. */
         readonly category?: CodeOperationFailure["category"];
+        /** The turn of the refused send this failure answers. */
+        readonly refusedTurn?: CodeOperationId | undefined;
       },
     ) => {
       setTurnErrorMessage(next);
@@ -747,7 +790,8 @@ export function useCodeController(options: CodeControllerOptions) {
       // that failure's provenance; a plain message is a new failure and is not
       // in the transcript unless its caller says so.
       if (typeof next !== "function") {
-        setTurnErrorInTranscript(options?.inTranscript === true);
+        setTurnErrorInRow(options?.inTranscript === true);
+        setRefusedTurn(options?.refusedTurn);
         setTurnErrorCategory(options?.category);
       }
     },
@@ -768,22 +812,6 @@ export function useCodeController(options: CodeControllerOptions) {
     providerRequests.some((request) => providerRequestKey(request) === refusedAnswer.requestKey)
       ? refusedAnswer.message
       : undefined;
-
-  /**
-   * Put a refusal this controller did not perform in front of the person.
-   *
-   * A thread created from a draft starts its first turn on the window's create
-   * controller, so the refusal has to be handed to the controller that renders
-   * the open thread. It lands exactly where a refused steered send lands: the
-   * turn callout above the composer.
-   */
-  const showTurnRefusal = useCallback(
-    (message: string) => {
-      setTurnStatus("failed");
-      setTurnError(message);
-    },
-    [setTurnError],
-  );
 
   /**
    * The prompt a newly created thread is about to run.
@@ -1067,8 +1095,13 @@ export function useCodeController(options: CodeControllerOptions) {
     });
   }, []);
   const firstTurnFailures = useRef(
-    new Map<string, Readonly<{ prompt: string; message: string }>>(),
+    new Map<
+      string,
+      Readonly<{ prompt: string; message: string; refusedTurn: CodeOperationId | undefined }>
+    >(),
   );
+  /** The refusal handed over last, until a send, a switch or a newer one takes its place. */
+  const handedRefusal = useRef<symbol | undefined>(undefined);
   const activeTurnOperations = useRef(
     new Map<
       string,
@@ -1154,6 +1187,8 @@ export function useCodeController(options: CodeControllerOptions) {
    * the person is actually looking at.
    */
   const lastStartRefusal = useRef<string | undefined>(undefined);
+  /** The turn that start named, when the host answered with the refusal. */
+  const lastRefusedTurn = useRef<CodeOperationId | undefined>(undefined);
 
   // Drafts are kept per thread so moving between threads never loses what was
   // typed and never carries one thread's prompt into another's composer. A
@@ -1706,6 +1741,69 @@ export function useCodeController(options: CodeControllerOptions) {
       return settleLatestTurn(threadId, window.turns.at(-1));
     },
     [client, hydrateWholeConversation, setEarlierConversation, settleLatestTurn, showConversation],
+  );
+
+  /**
+   * Put the turn a refused send began in the transcript before the refusal is
+   * told, so the pill never says it for a moment first. The host journals the
+   * turn before it answers, so it is the newest one now or there is none, and
+   * then the thread is not read. A read that fails, or takes too long, leaves
+   * the refusal to the pill until the turn is read some other way.
+   */
+  const readRefusedTurn = useCallback(
+    async (
+      threadId: CodeThreadId,
+      operationId: CodeOperationId,
+      signal: AbortSignal,
+    ): Promise<void> => {
+      if (
+        String(activeThreadId.current) !== String(threadId) ||
+        signal.aborted ||
+        !readsConversationWindow(client)
+      )
+        return;
+      const request = threadGeneration.current;
+      const read = async () => {
+        const { turns } = await client.conversationWindow(threadId, { limit: 1 }, signal);
+        if (String(turns.at(-1)?.operationId) === String(operationId))
+          await hydrateConversation(threadId, request, signal);
+      };
+      await Promise.race([
+        read().catch(() => undefined),
+        waitForReconnect(signal, REFUSED_TURN_READ_MS),
+      ]);
+    },
+    [client, hydrateConversation],
+  );
+
+  /**
+   * Put a refusal this controller did not perform in front of the person.
+   *
+   * A thread created from a draft starts its first turn on the window's create
+   * controller, so the refusal has to be handed to the controller that renders
+   * the open thread. It lands exactly where a refused steered send lands: in
+   * the turn it began, else in the composer's pill. A turn started elsewhere
+   * meanwhile goes on running: the refusal is not that turn's failure.
+   */
+  const showTurnRefusal = useCallback(
+    (message: string, refusedTurn?: CodeOperationId) => {
+      const threadId = activeThreadId.current;
+      const refusal = Symbol();
+      handedRefusal.current = refusal;
+      if (threadId === undefined || refusedTurn === undefined) {
+        setTurnStatus("failed");
+        setTurnError(message);
+        return;
+      }
+      void readRefusedTurn(threadId, refusedTurn, new AbortController().signal).then(() => {
+        if (!mounted.current || handedRefusal.current !== refusal) return;
+        const active = activeTurnOperations.current.get(String(threadId));
+        if (active === undefined || String(active.operationId) === String(refusedTurn))
+          setTurnStatus("failed");
+        setTurnError(message, { refusedTurn });
+      });
+    },
+    [readRefusedTurn, setTurnError],
   );
 
   /**
@@ -2766,11 +2864,8 @@ export function useCodeController(options: CodeControllerOptions) {
         ? "idle"
         : (activeTurnOperations.current.get(String(options.activeThreadId))?.status ?? "idle"),
     );
-    const firstTurnFailure =
-      options.activeThreadId === undefined
-        ? undefined
-        : firstTurnFailures.current.get(String(options.activeThreadId));
-    setTurnError(firstTurnFailure?.message);
+    setTurnError(undefined);
+    handedRefusal.current = undefined;
     // Activation rehydrates the journal's own fact; nothing carried over from
     // the thread being left is allowed to speak for this one. Above all its
     // restore point: offered on another thread's checkout, it would overwrite
@@ -2781,16 +2876,18 @@ export function useCodeController(options: CodeControllerOptions) {
     setTurnUsageLimit(undefined);
     setLatestProviderTurnOperationId(undefined);
     setRestartCutOffTurnOperationId(undefined);
-    if (firstTurnFailure !== undefined) {
-      setPendingDraft(firstTurnFailure.prompt);
-      firstTurnFailures.current.delete(String(options.activeThreadId));
-    }
     if (options.activeThreadId === undefined) {
       setActiveView(undefined);
       return;
     }
     void activateThread(options.activeThreadId);
-  }, [activateThread, client, kept, options.activeThreadId]);
+    const firstTurnFailure = firstTurnFailures.current.get(String(options.activeThreadId));
+    if (firstTurnFailure !== undefined) {
+      firstTurnFailures.current.delete(String(options.activeThreadId));
+      setPendingDraft(firstTurnFailure.prompt);
+      showTurnRefusal(firstTurnFailure.message, firstTurnFailure.refusedTurn);
+    }
+  }, [activateThread, client, kept, options.activeThreadId, showTurnRefusal]);
 
   const shownFacts = useRef({ activeView, conversationHistory, threadUsage, turnActivity });
   shownFacts.current = { activeView, conversationHistory, threadUsage, turnActivity };
@@ -3392,21 +3489,24 @@ export function useCodeController(options: CodeControllerOptions) {
       const prompt = input.prompt.trim();
       if (prompt.length === 0) return false;
       firstTurnFailures.current.delete(String(input.threadId));
+      handedRefusal.current = undefined;
       lastStartRefusal.current = undefined;
+      lastRefusedTurn.current = undefined;
       clearFailure();
       setTurnError(undefined);
       setTurnUsageLimit(undefined);
       setLatestProviderTurnOperationId(undefined);
       setRestartCutOffTurnOperationId(undefined);
       setTurnStatus("sending");
-      const failFirstTurn = (message: string) => {
+      const failFirstTurn = (message: string, refusedTurn?: CodeOperationId) => {
         lastStartRefusal.current = message;
+        lastRefusedTurn.current = refusedTurn;
         activeTurnOperations.current.delete(String(input.threadId));
         setTurnStatus("failed");
-        setTurnError(message);
+        setTurnError(message, { refusedTurn });
         // An unresolved first send stays private until its outcome is known.
         if (input.firstSend) return;
-        firstTurnFailures.current.set(String(input.threadId), { prompt, message });
+        firstTurnFailures.current.set(String(input.threadId), { prompt, message, refusedTurn });
         // Activation is what usually restores this prompt, but a first turn can
         // fail on a thread that is already open — the New Code composer opens
         // the thread before starting — so put it back now or the composer stays
@@ -3435,8 +3535,10 @@ export function useCodeController(options: CodeControllerOptions) {
           )
             await input.firstSend.refused();
         }
+        if (startWasRefused(started))
+          await readRefusedTurn(input.threadId, operationId, new AbortController().signal);
         if (started.kind === "operation-failed") {
-          failFirstTurn(started.failure.message);
+          failFirstTurn(started.failure.message, operationId);
           if (started.failure.usageLimit !== undefined) {
             setTurnUsageLimit(started.failure.usageLimit);
           }
@@ -3445,11 +3547,7 @@ export function useCodeController(options: CodeControllerOptions) {
           return false;
         }
         if (started.kind !== "provider-turn-state" || started.state !== "running") {
-          // A refused start that names its reason is worth more than the
-          // generic sentence: the host refused this turn for a specific cause.
-          const refusal =
-            started.kind === "provider-turn-state" ? started.failure?.message : undefined;
-          failFirstTurn(refusal ?? "The provider turn could not be started.");
+          failFirstTurn(startRefusal(started), operationId);
           return false;
         }
         activeTurnOperations.current.set(String(input.threadId), {
@@ -3472,7 +3570,14 @@ export function useCodeController(options: CodeControllerOptions) {
         return false;
       }
     },
-    [activateThread, beginProviderTurn, clearFailure, failCommand, setPendingDraft],
+    [
+      activateThread,
+      beginProviderTurn,
+      clearFailure,
+      failCommand,
+      readRefusedTurn,
+      setPendingDraft,
+    ],
   );
 
   const refreshConversation = useCallback((): boolean => {
@@ -4175,6 +4280,7 @@ export function useCodeController(options: CodeControllerOptions) {
       setRestartCutOffTurnOperationId(undefined);
       setTurnStatus("sending");
       const sendingThreadId = String(view.thread.id);
+      handedRefusal.current = undefined;
       const draftRevisionAtDispatch =
         expectedDraftRevision ?? composerDraftRef.current.revisionFor(sendingThreadId);
       const previousDraft = composerDraftRef.current.readFor(sendingThreadId);
@@ -4275,6 +4381,8 @@ export function useCodeController(options: CodeControllerOptions) {
           ...(executionPolicy === undefined ? {} : { executionPolicy }),
           signal: controller.signal,
         });
+        if (startWasRefused(started))
+          await readRefusedTurn(view.thread.id, operationId, controller.signal);
         if (controller.signal.aborted) {
           rollbackOptimisticUserMessage();
           if (started.kind !== "provider-turn-state" || started.state !== "running") {
@@ -4285,7 +4393,10 @@ export function useCodeController(options: CodeControllerOptions) {
         if (started.kind === "operation-failed") {
           rollbackOptimisticUserMessage();
           setTurnStatus("failed");
-          setTurnError(started.failure.message, { category: started.failure.category });
+          setTurnError(started.failure.message, {
+            category: started.failure.category,
+            refusedTurn: operationId,
+          });
           setTurnUsageLimit(started.failure.usageLimit);
           setLatestProviderTurnOperationId(undefined);
           restoreFailedPrompt();
@@ -4295,15 +4406,13 @@ export function useCodeController(options: CodeControllerOptions) {
         if (started.kind !== "provider-turn-state" || started.state !== "running") {
           rollbackOptimisticUserMessage();
           setTurnStatus("failed");
-          const refusal =
-            started.kind === "provider-turn-state" ? started.failure?.message : undefined;
-          const message = refusal ?? "The provider turn could not be started.";
-          setTurnError(
-            message,
-            started.kind === "provider-turn-state" && started.failure !== undefined
+          const message = startRefusal(started);
+          setTurnError(message, {
+            refusedTurn: operationId,
+            ...(started.kind === "provider-turn-state" && started.failure !== undefined
               ? { category: started.failure.category }
-              : undefined,
-          );
+              : {}),
+          });
           if (started.kind === "provider-turn-state") {
             setTurnUsageLimit(started.failure?.usageLimit);
             setLatestProviderTurnOperationId(
@@ -4622,6 +4731,7 @@ export function useCodeController(options: CodeControllerOptions) {
       clearFailure,
       client,
       failCommand,
+      readRefusedTurn,
       readSteeredMessages,
       turnStatus,
     ],
@@ -5009,6 +5119,7 @@ export function useCodeController(options: CodeControllerOptions) {
     mergeForkContext,
     lastExecuteError,
     lastStartRefusal,
+    lastRefusedTurn,
     editorDraftSlot,
     execute,
     markFollowUp,

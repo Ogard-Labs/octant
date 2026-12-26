@@ -1177,6 +1177,13 @@ describe("the public-block visual language", () => {
     expect(cards).toMatch(
       /\.ask-stack\[data-folded\] > :not\(\.thread-pill, \.visually-hidden\) \{\s*display: none;\s*\}/,
     );
+    // The line, and only the line, stands 8px above the composer and 24px under
+    // the transcript, as every pill there does (maintainer decision,
+    // 2026-12-25): 16px under it, the 32px the stack takes back and the
+    // composer's own 24px margin.
+    expect(cards).toMatch(
+      /\.ask-stack\.thread-pending-requests\[data-folded\]:has\(\+ \.composer\.thread-composer\) \{\s*padding-block: var\(--oct-space-6\) var\(--oct-space-4\);\s*\}/,
+    );
     const line = /function FoldedRequest\([\s\S]*?\n\}\n/.exec(card)?.[0] ?? "";
     expect(line).toContain('className="thread-pill ask-fold"');
     expect(line).toContain("Waiting for you");

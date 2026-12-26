@@ -40,22 +40,32 @@
 }
 
 /* Inside the composer, above the box: the questionnaires already answered.
-   They no longer ask, so they are not cards. */
+   They no longer ask, so they are not cards. The room under them holds the
+   line of passing progress. */
 .thread-harness-answers {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
   min-width: 0;
-  margin-bottom: var(--oct-space-2);
+  margin-bottom: var(--oct-space-3);
 }
 
-/* Notes for the lead of a running turn, inside the composer above the box. */
+/* Notes for the lead of a running turn, inside the composer above the box: 8px
+   clear of what follows, this margin and the composer's 4px gap, as every pill
+   is. While a card asks they are a row of it (ask-cards.css). */
 .thread-harness-steering {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
   min-width: 0;
-  margin-bottom: var(--oct-space-2);
+  margin-bottom: var(--oct-space-1);
+}
+.thread-harness-steering:not(.ask-card__tail *) > * {
+  max-width: var(--oct-foot-width);
+  margin-inline: auto;
+}
+.thread-harness-steering:not(.ask-card__tail *) > .native-harness-steering {
+  padding: 0;
 }
 
 .thread-harness-steering:empty {
@@ -66,6 +76,62 @@
   flex: 1 1 12rem;
   min-width: 0;
   text-overflow: ellipsis;
+}
+
+/* The note in the pill's shape (`.thread-pill`, octant.css): as wide as its
+   words, and as wide as a pill may be while the person writes, so the words
+   never slide under the caret. */
+.thread-harness-steering__pill:is(:focus-within, :has(input:not(:placeholder-shown))) {
+  width: var(--oct-foot-width);
+}
+/* The pill's line is the field's edge: it steps up while the field has focus,
+   as every text field's does, over the line a pill has at rest. */
+.thread-harness-steering__pill:has(input:focus) {
+  outline: 1px solid var(--oct-focus-edge);
+  outline-offset: -1px;
+}
+.thread-harness-steering__field {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  color: var(--oct-meta);
+}
+/* The pill's ends write in it too, up to Send note, which stands over them. */
+.thread-harness-steering__field::before {
+  position: absolute;
+  inset: 0 calc(-1 * var(--oct-space-3));
+  content: "";
+}
+.thread-harness-steering__pill > button {
+  position: relative;
+}
+.thread-harness-steering__field > input {
+  position: relative;
+  flex: 1 1 auto;
+  width: auto;
+  height: 100%;
+  font: inherit;
+  field-sizing: content;
+}
+/* A finger gets 44px of the 36px line, as of each control in it. */
+@media (pointer: coarse) {
+  .thread-harness-steering__field::before {
+    inset-block: -5px;
+  }
+}
+@media (forced-colors: active) {
+  .thread-harness-steering__pill:has(input:focus) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+/* Passing progress stands above this pill too, 8px over the frame and 36px tall. */
+.composer:has(> .thread-harness-steering > .thread-pill) .composer-progress {
+  bottom: calc(100% + 36px + var(--oct-space-2));
 }
 
 .native-harness-question__detail {

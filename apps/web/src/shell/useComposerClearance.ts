@@ -6,9 +6,11 @@ const SHEET_COMPOSER_GAP = 8;
 /**
  * What stands at a thread's foot: the composer with its pill, the cards that
  * ask over it or the line they are folded to, and the pill alone where a
- * thread is only read.
+ * thread is only read. A folded stack keeps the transcript's room over its
+ * line, so the line itself is what counts.
  */
-const THREAD_FOOT = ".thread-composer, .ask-stack, .composer-notices--alone";
+const THREAD_FOOT =
+  ".thread-composer, .ask-stack:not([data-folded]), .ask-fold, .composer-notices--alone";
 
 const parentLayer = (sheet: HTMLElement): Element | null => sheet.parentElement;
 

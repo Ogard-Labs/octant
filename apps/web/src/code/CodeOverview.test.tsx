@@ -1623,6 +1623,7 @@ function controller(): CodeController {
     followUps: new Map(),
     lastExecuteError: { current: undefined },
     lastStartRefusal: { current: undefined },
+    lastRefusedTurn: { current: undefined },
     markFollowUp: vi.fn(async () => true),
     markThreadRead: vi.fn(),
     markProjectReportsRead: vi.fn(),

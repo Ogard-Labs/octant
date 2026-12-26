@@ -48,17 +48,18 @@ jobs:
           const { execFileSync } = require("node:child_process");
           const fs = require("node:fs");
 
-          const makeAll = (swiftDesktop = true, swiftMobile = true) => [
-            { language: "actions", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
-            { language: "c-cpp", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
-            { language: "java-kotlin", runner: "ubuntu-24.04", build_mode: "manual", swift_desktop: false, swift_mobile: false },
-            { language: "javascript-typescript", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
-            { language: "python", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
-            { language: "swift", runner: "macos-26", build_mode: "manual", swift_desktop: swiftDesktop, swift_mobile: swiftMobile },
+          const makeAll = () => [
+            { label: "actions", language: "actions", category: "/language:actions", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
+            { label: "c-cpp", language: "c-cpp", category: "/language:c-cpp", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
+            { label: "java-kotlin", language: "java-kotlin", category: "/language:java-kotlin", runner: "ubuntu-24.04", build_mode: "manual", swift_desktop: false, swift_mobile: false },
+            { label: "javascript-typescript", language: "javascript-typescript", category: "/language:javascript-typescript", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
+            { label: "python", language: "python", category: "/language:python", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
+            { label: "swift-desktop", language: "swift", category: "/language:swift-desktop", runner: "macos-26", build_mode: "manual", swift_desktop: true, swift_mobile: false },
+            { label: "swift-mobile", language: "swift", category: "/language:swift-mobile", runner: "macos-26", build_mode: "manual", swift_desktop: false, swift_mobile: true },
           ];
 
           const event = process.env.EVENT_NAME ?? "";
-          let selected = makeAll(true, true);
+          let selected = makeAll();
 
           if (event === "pull_request" || event === "push") {
             const zeroSha = "0000000000000000000000000000000000000000";
@@ -116,12 +117,13 @@ jobs:
                   /^apps\/mobile\/(app\.config\.ts|plugins\/|modules\/[^/]+\/android\/)/.test(f),
                 "javascript-typescript": (f) => /\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/.test(f),
                 python: (f) => /\.py$/.test(f),
-                swift: () => runSwiftDesktop || runSwiftMobile,
+                "swift-desktop": () => runSwiftDesktop,
+                "swift-mobile": () => runSwiftMobile,
               };
-              selected = makeAll(runSwiftDesktop, runSwiftMobile).filter((entry) =>
-                entry.language === "swift"
-                  ? matchers.swift()
-                  : nonIgnored.some(matchers[entry.language]),
+              selected = makeAll().filter((entry) =>
+                entry.label === "swift-desktop" || entry.label === "swift-mobile"
+                  ? matchers[entry.label]()
+                  : nonIgnored.some(matchers[entry.label]),
               );
             } else if (!codeqlConfigChanged && files.length === 0) {
               selected = [];
@@ -136,7 +138,7 @@ jobs:
           JS
 
   analyze:
-    name: Analyze (${{ matrix.language }})
+    name: Analyze (${{ matrix.label }})
     needs: scope
     if: github.event.pull_request.draft != true && needs.scope.outputs.has_languages == 'true'
     runs-on: ${{ matrix.runner }}
@@ -217,12 +219,20 @@ jobs:
           path: ~/Library/Caches/CocoaPods
           key: ios-cocoapods-${{ runner.os }}-${{ hashFiles('bun.lock', 'apps/mobile/package.json', 'apps/mobile/app.config.ts') }}
           restore-keys: ios-cocoapods-${{ runner.os }}-
+      - if: matrix.language == 'swift' && matrix.swift_mobile
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ios-modules-ccache-${{ runner.os }}-${{ hashFiles('bun.lock', 'apps/mobile/package.json', 'apps/mobile/modules/**') }}
+          restore-keys: ios-modules-ccache-${{ runner.os }}-
       - name: Select release Xcode 26+ and prepare Swift dependencies
         if: matrix.language == 'swift'
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
           SWIFT_DESKTOP: ${{ matrix.swift_desktop }}
           SWIFT_MOBILE: ${{ matrix.swift_mobile }}
+          CCACHE_MAXSIZE: "2G"
+          USE_CCACHE: "1"
         run: |
           set -euo pipefail
           xcode=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -vi 'beta\|rc' | sort -V | tail -1)
@@ -244,8 +254,9 @@ jobs:
           if [[ "$SWIFT_DESKTOP" == "true" ]]; then
             # Emit a plain shell script from the repository's canonical helper
             # build definitions before CodeQL initializes `DYLD_INSERT_LIBRARIES`,
-            # avoiding injecting `libtrace.dylib` into Bun's JSC/Zig runtime or
-            # routing compiler launches through SIP-protected `/usr/bin` shims.
+            # switching `-O` to `-Onone` (skipping LLVM codegen optimization that
+            # CodeQL's Swift AST/SIL extractor discards) and running the remaining
+            # helpers across 3 workers once the first compile warms the SDK cache.
             bun - << 'TS'
             import { writeFileSync } from "node:fs";
             import { resolve } from "node:path";
@@ -285,32 +296,74 @@ jobs:
               ...workConfinementBuildCommands(root, `${outDir}/work-confinement`).map((c) => c.args),
             ];
             const quote = (arg: string) => `'${arg.replace(/'/g, `'\\''`)}'`;
+            const rendered = rawCommands.map((cmd) => {
+              if (cmd[0] !== "swiftc") throw new Error(`Unexpected compiler command: ${cmd[0]}`);
+              const rest = cmd
+                .slice(1)
+                .map((arg) => (arg === "-O" ? "-Onone" : arg))
+                .map(quote)
+                .join(" ");
+              return `"$SWIFTC_BIN" -sdk "$MACOS_SDK_PATH" -module-cache-path "$RUNNER_TEMP/codeql-swift-modules" ${rest}`;
+            });
+            const [first, ...remaining] = rendered;
+            if (!first) throw new Error("No desktop Swift commands generated");
+            const buckets: [string[], string[], string[]] = [[], [], []];
+            remaining.forEach((line, idx) => buckets[idx % 3]!.push(line));
             const lines = [
               "#!/usr/bin/env bash",
               "set -euo pipefail",
               `mkdir -p ${quote(outDir)} ${quote(`${outDir}/work-confinement`)} "$RUNNER_TEMP/codeql-swift-modules"`,
               'export CLANG_MODULE_CACHE_PATH="$RUNNER_TEMP/codeql-swift-modules"',
+              first,
+              ...buckets.map(
+                (bucket, i) => `(\n  set -euo pipefail\n  ${bucket.join("\n  ")}\n) &\np${i}=$!`,
+              ),
+              'wait "$p0" && wait "$p1" && wait "$p2"',
             ];
-            for (const cmd of rawCommands) {
-              if (cmd[0] !== "swiftc") throw new Error(`Unexpected compiler command: ${cmd[0]}`);
-              const rest = cmd.slice(1).map(quote).join(" ");
-              lines.push(`"$SWIFTC_BIN" -sdk "$MACOS_SDK_PATH" -module-cache-path "$RUNNER_TEMP/codeql-swift-modules" ${rest}`);
-            }
             writeFileSync(resolve(process.env.RUNNER_TEMP!, "compile-desktop-swift.sh"), lines.join("\n") + "\n", {
               mode: 0o755,
             });
           TS
           fi
           if [[ "$SWIFT_MOBILE" == "true" ]]; then
-            (cd apps/mobile && OCTANT_MOBILE_PUSH=1 bunx expo prebuild --platform ios --no-install)
-            (cd apps/mobile/ios && pod install)
+            command -v ccache >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ccache
+            (
+              cd apps/mobile
+              OCTANT_MOBILE_PUSH=1 bunx expo prebuild --platform ios --no-install
+              python3 -c 'import json, pathlib; p = pathlib.Path("ios/Podfile.properties.json"); d = json.loads(p.read_text()) if p.is_file() else {}; d["apple.ccacheEnabled"] = "true"; p.write_text(json.dumps(d, indent=2) + "\n")'
+            )
+            (
+              cd apps/mobile/ios
+              export CCACHE_DIR="$HOME/Library/Caches/ccache"
+              export CCACHE_BASEDIR="$GITHUB_WORKSPACE"
+              pod install
+              # Pre-build React Native + ExpoModulesCore C++/Obj-C dependencies
+              # before CodeQL initializes so Swift analysis traces only Octant's
+              # Swift targets instead of 600+ upstream Objective-C/C++ files.
+              derived="$RUNNER_TEMP/codeql-ios-derived-data"
+              "$XCODEBUILD_BIN" build \
+                -workspace Octant.xcworkspace \
+                -scheme OctantShare \
+                -sdk iphonesimulator \
+                -destination 'generic/platform=iOS Simulator' \
+                -configuration Debug \
+                -derivedDataPath "$derived" \
+                -quiet \
+                COMPILER_INDEX_STORE_ENABLE=NO \
+                CODE_SIGNING_ALLOWED=NO
+              rm -rf \
+                "$derived"/Build/Intermediates.noindex/Pods.build/*/OctantShare.build \
+                "$derived"/Build/Products/*/OctantShare \
+                "$derived"/Build/Products/*/OctantShare.framework
+            )
           fi
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build_mode }}
+          dependency-caching: true
           config-file: ./.github/codeql/codeql-config.yml
 
       - name: Compile Android Kotlin modules for CodeQL
@@ -367,6 +420,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
         with:
-          category: "/language:${{ matrix.language }}"
+          category: ${{ matrix.category }}

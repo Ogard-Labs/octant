@@ -61,11 +61,8 @@ describe("the composer's columns", () => {
     );
     const narrow = styles.slice(styles.indexOf("@container composer-under (max-width: 440px) {"));
     const one = narrow.slice(0, narrow.indexOf("\n}\n"));
-    // A thread's strip stays one line: the place keeps room for its first words
-    // and the level is in the model's menu. A start screen's is two lines.
-    expect(one).toMatch(
-      /\.composer-row:not\(\[data-start\]\)\s+\.composer-row__where:has\([^)]*\]\) \{\s*min-width: 6\.5rem;/,
-    );
+    // A thread's strip stays one line and the level is in the model's menu. A
+    // start screen's is two lines.
     expect(one).toContain(".composer-row:not([data-start]) .composer-model-picker__level");
     expect(one).toMatch(/\.composer-row\[data-start\] \{\s*flex-wrap: wrap;/);
     for (const [, prelude] of styles.matchAll(
@@ -73,6 +70,63 @@ describe("the composer's columns", () => {
     )) {
       expect(prelude).toBeUndefined();
     }
+  });
+
+  it("names a thread's place whole or by its glyph alone at a phone's width, before the model is cut", () => {
+    const narrow = styles.slice(styles.indexOf("@container composer-under (max-width: 440px) {"));
+    const one = narrow.slice(0, narrow.indexOf("\n}\n"));
+    const at = (selector: string) =>
+      one.split(`\n  .composer-row:not([data-start]) ${selector} {`)[1]?.split("}")[0] ?? "";
+    // The place shares the strip's one line with the model, and gives way first.
+    expect(at(".composer-row__where")).toContain("display: contents;");
+    const place = at(".composer-row__where > [data-place]");
+    expect(place).toContain("flex: 0 1000000000 auto;");
+    // The marks beside it follow, and then the model: a smaller weight took a
+    // twentieth of a pixel off the model, which cut its name.
+    expect(at(".composer-row__where .composer-mark")).toContain("flex-shrink: 1000000;");
+    // Its name wraps out of a box one line high; an ellipsis is never drawn.
+    expect(place).toContain("flex-wrap: wrap;");
+    // The gap keeps what falls outside off the cut, where it showed as a line.
+    expect(place).toContain("row-gap: var(--oct-space-1);");
+    // Its own leading, centred, so it stands on the model's baseline.
+    expect(at("[data-place] > .composer-mark__name")).toContain(
+      "padding-block: calc((var(--oct-composer-cell) - 1lh) / 2);",
+    );
+    expect(place).toContain("height: var(--oct-composer-cell);");
+    expect(place).toContain("overflow: hidden;");
+    // Alone, the glyph keeps its margins, and a finger its 44px.
+    expect(place).toMatch(
+      /--composer-place-cell: max\(\s*var\(--oct-composer-cell\),\s*var\(--oct-icon-md\) \+ 2 \* var\(--oct-space-2\)/,
+    );
+    expect(place).toContain("min-width: var(--composer-place-cell);");
+    expect(at(".composer-model-picker__trigger")).toContain("max-width: none;");
+    // "Tools off" is no place: it is read whole.
+    expect(at(".composer-row__where > .composer-place")).toContain("flex: none;");
+  });
+
+  it("answers the pointer and the keyboard where the place is drawn, never on the room its name left", () => {
+    const narrow = styles.slice(styles.indexOf("@container composer-under (max-width: 440px) {"));
+    const one = narrow.slice(0, narrow.indexOf("\n}\n")).replace(/\s+/g, " ");
+    const button = '> button[data-place][data-variant="bare"]';
+    expect(one).toMatch(
+      new RegExp(
+        `${button.replace(/[[\].]/g, "\\$&")} \\{[^}]*outline: none;[^}]*pointer-events: none;`,
+      ),
+    );
+    expect(one).toContain(`${button}:hover { --composer-place-fill: color-mix(`);
+    expect(one).toContain(
+      `${button}:focus-visible { --composer-place-edge: 2px solid var(--oct-focus-edge); }`,
+    );
+    const name = "button[data-place] > .composer-mark__name";
+    expect(one).toMatch(
+      /> \.composer-mark__name \{[^}]*overflow: visible;[^}]*pointer-events: auto;/,
+    );
+    // Round the glyph and its name where they share the line, and one line up
+    // from the name, round the glyph alone, where they do not.
+    expect(one).toContain(`${name}::before { inset-block: 0;`);
+    expect(one).toContain(
+      `${name}::after { inset-block: calc(-100% - var(--oct-space-1)) calc(100% + var(--oct-space-1));`,
+    );
   });
 
   it("lets the folder's details take only what the Project's name leaves", () => {

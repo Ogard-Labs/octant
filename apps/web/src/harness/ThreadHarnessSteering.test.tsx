@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   decodeThreadMessageQueueScope,
   decodeAggregateVersion,
@@ -10,6 +12,7 @@ import {
   type NativeHarnessSessionView,
 } from "@octant/contracts";
 import { NativeHarnessClientFailure } from "@octant/client-runtime/native-harness-client";
+import { CardFootProvider } from "../composer/cardFoot";
 import { ThreadHarnessCards } from "./ThreadHarnessCards.test-support";
 
 const threadId = "00000000-0000-4000-8000-000000000020";
@@ -82,7 +85,111 @@ describe("ThreadHarnessSteering", () => {
       takeSteering: vi.fn(async () => ({ taken: [] })),
     };
     render(<ThreadHarnessCards client={client as never} running threadId={threadId} />);
-    expect(await screen.findByRole("button", { name: "Send note" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Note for the agent" })).toBeInTheDocument();
+  });
+
+  it("is one line in the pill's shape, whose button comes with the words and leaves the keyboard in the field", async () => {
+    const user = userEvent.setup();
+    let release: (value: null) => void = () => undefined;
+    const steer = vi.fn(() => new Promise<null>((done) => (release = done)));
+    const client = {
+      takeSteering: vi.fn(async () => ({ taken: [] })),
+      session: vi.fn(async () => view()),
+      steer,
+    };
+    render(<ThreadHarnessCards client={client as never} running threadId={threadId} />);
+    const input = await screen.findByRole("textbox", { name: "Note for the agent" });
+    const pill = input.closest<HTMLElement>(".thread-pill.composer-notice");
+    expect(pill).toBe(screen.getByRole("form", { name: "Steer the running turn" }));
+    // The pill is the field's frame, so the input draws none.
+    expect(input).not.toHaveClass("oct-field");
+    const button = () => screen.queryByRole("button", { name: "Send note" });
+    expect(button()).toBeNull();
+    await user.type(input, "  ");
+    expect(button()).toBeNull();
+    await user.type(input, "Use the smaller change");
+    expect(pill).toContainElement(button());
+    await user.tab();
+    expect(button()).toHaveFocus();
+    await user.keyboard("{Enter}");
+    // It stays while the note is on its way, held.
+    await waitFor(() => expect(button()).toBeDisabled());
+    release(null);
+    await waitFor(() => expect(button()).toBeNull());
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveValue("");
+    // Enter sends as the button does.
+    await user.keyboard("And run the tests{Enter}");
+    expect(steer).toHaveBeenCalledTimes(2);
+    expect(steer).toHaveBeenLastCalledWith(
+      threadId,
+      expect.objectContaining({ kind: "queue", text: "And run the tests" }),
+    );
+    release(null);
+    await waitFor(() => expect(button()).toBeNull());
+    // A press with the pointer too, for the next note.
+    await user.type(input, "Then stop");
+    await user.click(screen.getByRole("button", { name: "Send note" }));
+    expect(steer).toHaveBeenCalledTimes(3);
+    expect(input).toHaveFocus();
+  });
+
+  it("keeps the framed field and its button, always there, as a row of the card that asks", async () => {
+    const note = document.createElement("div");
+    note.className = "ask-card__tail";
+    document.body.append(note);
+    onTestFinished(() => note.remove());
+    const client = {
+      takeSteering: vi.fn(async () => ({ taken: [] })),
+      session: vi.fn(async () => view()),
+      steer: vi.fn(),
+    };
+    render(
+      <CardFootProvider value={{ note }}>
+        <ThreadHarnessCards client={client as never} running threadId={threadId} />
+      </CardFootProvider>,
+    );
+    const input = await within(note).findByRole("textbox", { name: "Note for the agent" });
+    expect(input).toHaveClass("oct-field");
+    expect(input.closest(".thread-pill")).toBeNull();
+    expect(input.parentElement).toHaveClass("native-harness-panel__actions", { exact: true });
+    expect(within(note).getByRole("button", { name: "Send note" })).toBeDisabled();
+  });
+
+  it("stands 8px over what follows, as wide as its words until the person writes, with its focus on the pill", () => {
+    const css = readFileSync(resolve("src/harness/native-harness.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    // 4px here and the composer's 4px gap, as the queue's pill.
+    expect(css).toMatch(/\.thread-harness-steering \{[^}]*margin-bottom: var\(--oct-space-1\);/);
+    expect(css).toMatch(
+      /\.thread-harness-steering__pill:is\(:focus-within, :has\(input:not\(:placeholder-shown\)\)\) \{\s*width: var\(--oct-foot-width\);\s*\}/,
+    );
+    expect(css).toMatch(/__field > input \{[^}]*font: inherit;[^}]*field-sizing: content;/);
+    expect(css).toMatch(
+      /__pill:has\(input:focus\) \{\s*outline: 1px solid var\(--oct-focus-edge\);\s*outline-offset: -1px;/,
+    );
+    expect(css).toMatch(
+      /@media \(forced-colors: active\) \{\s*\.thread-harness-steering__pill:has\(input:focus\) \{\s*outline: 2px solid Highlight;/,
+    );
+    // The composer's passing progress stood on the field: it goes above the pill.
+    expect(css).toMatch(
+      /\.composer:has\(> \.thread-harness-steering > \.thread-pill\) \.composer-progress \{\s*bottom: calc\(100% \+ 36px \+ var\(--oct-space-2\)\);/,
+    );
+    // Answered questions stay for the life of the thread: over them the line is
+    // drawn, or a held Send would never say on screen why.
+    const composer = readFileSync(resolve("src/styles/octant.css"), "utf8");
+    expect(css).toMatch(/\.thread-harness-answers \{[^}]*margin-bottom: var\(--oct-space-3\);/);
+    expect(composer).toContain(
+      ".composer:has(> .composer-subagents, > .thread-harness-steering > :not(.thread-pill))",
+    );
+    // The field reaches into the pill's ends, and Send note stands over that.
+    expect(css).toMatch(/__pill > button \{\s*position: relative;\s*\}/);
+    // 34px inside the pill's line and 5px on each side: a finger's 44px.
+    expect(css).toMatch(
+      /@media \(pointer: coarse\) \{\s*\.thread-harness-steering__field::before \{\s*inset-block: -5px;/,
+    );
   });
 
   it.each(["idle", "failed"] as const)(

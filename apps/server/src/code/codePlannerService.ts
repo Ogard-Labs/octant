@@ -490,7 +490,7 @@ export class CodePlannerService {
         status: "refused",
         reason: "proposal-changed",
         message:
-          "This proposal is already creating its task. Inspect the submitted task and wait for its current state; no replacement was started.",
+          "This proposal is already creating its thread. Inspect the submitted thread and wait for its current state; no replacement was started.",
       };
     if (
       projected !== undefined &&
@@ -531,7 +531,7 @@ export class CodePlannerService {
         status: "refused",
         reason: "proposal-changed",
         message:
-          "The earlier creation outcome is unresolved. Inspect its submitted task; no replacement or decline was recorded.",
+          "The earlier creation outcome is unresolved. Inspect its submitted thread; no replacement or decline was recorded.",
       };
 
     if (command.kind === "decline-planner-work-proposal") {
@@ -625,7 +625,7 @@ export class CodePlannerService {
         status: "refused",
         reason: "proposal-changed",
         message:
-          "That submitted task id is already in use. Refresh the proposal before continuing.",
+          "That submitted thread id is already in use. Refresh the proposal before continuing.",
       };
     const admitted: CodePlannerWorkProposal = {
       ...decision.proposal,
@@ -672,7 +672,7 @@ export class CodePlannerService {
             status: "refused",
             reason: "proposal-changed",
             message:
-              "A submitted task exists. Inspect it; this approval did not start its first message.",
+              "A submitted thread exists. Inspect it; this approval did not start its first message.",
           };
         }
         this.#appendProposal(
@@ -702,7 +702,7 @@ export class CodePlannerService {
           status: "refused",
           reason: "proposal-changed",
           message:
-            "The host did not confirm the submitted task identity. Inspect the unresolved attempt before continuing.",
+            "The host did not confirm the submitted thread identity. Inspect the unresolved attempt before continuing.",
         };
       const confirmed: CodePlannerWorkProposal = {
         ...admitted,
@@ -762,7 +762,7 @@ export class CodePlannerService {
       return {
         status: "refused",
         reason: "proposal-changed",
-        message: "This proposal is already creating its task.",
+        message: "This proposal is already creating its thread.",
       };
     }
     if (
