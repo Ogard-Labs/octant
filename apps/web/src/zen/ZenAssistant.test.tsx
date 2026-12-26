@@ -64,7 +64,7 @@ describe("ZenAssistant", () => {
     }
     render(<Harness />);
 
-    expect(await screen.findByText(/Assistant actions unavailable/i)).toBeVisible();
+    expect(await screen.findByText(/Navigator can't change this desk/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Open Threads" }));
     expect(onOpenThreads).toHaveBeenCalledOnce();
   });
@@ -116,7 +116,7 @@ describe("ZenAssistant", () => {
     // A turn sent before the binding would be answered without Zen's actions.
     expect(await screen.findByText("Opening Navigator…")).toBeVisible();
     // While loading/binding, Zen must not flash the tool-capability unavailable warning.
-    expect(screen.queryByText(/Assistant actions unavailable/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Navigator can't change this desk/)).not.toBeInTheDocument();
     await waitFor(() => expect(commands).toEqual(["open-conversation"]));
     expect(requested).toEqual([]);
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
@@ -152,7 +152,7 @@ describe("ZenAssistant", () => {
     render(<Harness />);
 
     expect(await screen.findByText("Choose a model for Navigator")).toBeVisible();
-    expect(screen.queryByText(/Assistant actions unavailable/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Navigator can't change this desk/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Navigator default model" }));
     fireEvent.click(await screen.findByRole("option", { name: "Model A" }));

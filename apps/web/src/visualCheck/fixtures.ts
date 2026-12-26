@@ -1142,7 +1142,7 @@ export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
 
 const SUBAGENT_RUN_PREFIX = "0b9d3f40-5a52-4a1e-8c11-00000000000";
 
-function subagentEntry(
+export function subagentEntry(
   index: number,
   fields: {
     readonly role: string;

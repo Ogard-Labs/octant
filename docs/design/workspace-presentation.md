@@ -2479,17 +2479,14 @@ beside their terminals, a browser, a canvas and notes. No other surface mixes
 modes; a split tree holds one. The account menu, the command palette and
 Settings › Keybindings name it the Zen desk, and an empty space asks for
 threads to put side by side, on an opaque dark card rather than frost, so it
-reads over any picture. The card, the dock, the spaces pill and the Threads
-sheet are night chrome in both themes: the desk's ground is a night photo
-whichever theme the app wears, and in light a white card, pale frosted keys and
-a pale sheet were the brightest things on it. Night chrome draws the focus edge
-in its own light ink, where the theme's dark edge vanished on the dark pill.
-The Threads sheet names each thread's model in words, with the id in its
-tooltip, and its list scrolls under the sheet's head and fades where the sheet
-cuts it. That empty desk's sentence names **Threads** and **Add**, so
-those two carry their names on the Navigator bar, and so does **Exit Zen**,
-because the way out should never be a glyph to decode; the other three
-controls stay glyphs with tooltips. Its calm ground, pictures and timer are how the
+reads over any picture. Zen is dark in both themes: it wears the person's theme
+in its dark mode over a light window, menus and dialogs opened on it included,
+and gives the window its own theme back as it closes. The desk's ground is a
+night photo whichever theme the app wears, and in light, white windows and pale
+sheets were the brightest things on it. The empty desk's sentence names
+**Threads** and **Add**, so those two carry their names on the Navigator bar, as
+Navigator does, and so does **Exit Zen**, because the way out should never be a
+glyph to decode. Its calm ground, pictures and timer are how the
 desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
 corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
 and it stays exactly where it was left. There is no pan or zoom; everything is
@@ -2500,13 +2497,16 @@ area is too narrow for a readable measure. A space that has never been arranged
 is tiled once when it opens and that tiling is written down as each window's
 own geometry, so nothing jumps when a person first drags one.
 
-A window's title bar is one quiet line: a small mark for its kind, its name,
-how long ago it moved for a thread, and two icons, minimize and remove, that
-brighten on hover. The corner handle shows a small bracket on hover so a person
-can tell windows resize. Windows are glass panes: the regular step of the glass ladder over a lighter
-floor, so the ground's colour reads through the blur, with a one-pixel light
-edge along the top, a hairline stroke, and a long soft shadow; the window in
-front takes a brighter edge and a stronger lift, and reduced transparency or
+A window's title bar is one 42px line: a mark, its name, what places it, and one
+×. A thread's mark is its Project's, whose tooltip says the computer, the mode
+and the Project; any other window's is its kind. At the line's end a thread
+names the model that answers and how long ago it moved, and a checklist how far
+it has come ("2 of 4"). Minimize is offered beside the × under the pointer or
+the keyboard, and always on a window that is folded. The corner handle shows a
+small bracket on hover so a person can tell windows resize. A live thread and a
+terminal fill their window with no second inset. Windows are panes of the page's
+dark colour with a little of the blurred ground coming through
+([DESIGN.md](../../DESIGN.md)); reduced transparency or
 increased contrast turns them opaque. A new space stands on a first-party picture rather than
 a flat colour, and a space still carrying the old flat default is shown on that
 picture too. Add terminal and Add browser list the threads they can open in,
@@ -2536,43 +2536,55 @@ the host does not answer. The desk's thread list also offers a Code
 thread whose folder nobody has checked since the host started; opening the
 thread checks it. A thread whose folder is known to be gone stays off the list.
 
-A card is a reading of one thread. Its head carries the thread's name in the
-interface face at the body size, and beside it how long ago that thread last
-moved; the editor face and the metadata ink are for code, paths, and
-identifiers, not for the one label that says which thread this is. A card that is not streaming
-reads its host, mode, Project, and the model that answers, in that order. It
+A card is a reading of one thread. A card that is not streaming reads its
+computer, mode and Project, and why it is paused; its head has said the rest. It
 does not print a stored ISO timestamp or a provider instance id.
 
+The small windows say only what a person put in them. Notes are the note, and a
+checklist is its lines behind the to-do's round tick, a done one in the quiet
+ink, with the next line written under the last. Moving and removing a line are
+offered under the pointer or the keyboard, with Alt and the arrows as well.
+Neither says "Saved": only a save that failed is worth a line. A timer is its
+clock in large bold figures over Pause or Start, and Reset once it has run; it
+says its state in words when it is complete, and to a screen reader always.
+
 Zen's own chrome is one dock and one sheet. The dock is a row of keys, each
-named to assistive technology: Threads, Add, Navigator,
-Appearance, then Hide and Exit Zen after a divider. A glyph alone is named in a
+named to assistive technology: Threads, Add, Navigator, Appearance, Hide, and
+Exit Zen after a divider. Appearance and Hide are glyphs alone and are named in a
 tooltip too; a key that shows its name has none, since Threads' tooltip only
-said it again. The Threads sheet names a thread's lifecycle only when it is not
-active: "Active" on every row read beside the sidebar's "Working" as a claim
-about the turn. At most three of them are
-glyphs alone (Navigator, Appearance and Hide); the folded dock shows Show
-Navigator bar as a glyph and Exit Zen in words. Asking the Navigator lives
-in the Navigator panel, which shows the conversation as a thread under the
-same waiting and in-progress lines the popover shows. The panel docks at the
-desk's left edge, 400px wide, between the spaces bar and the dock. On a wall
-the cards stand beside it; in a window under 880px wide a card beside it would
-be narrower than the wall allows, so the wall keeps the whole width and the
-panel lies over it. Floating over the middle of the desk, the panel covered
-the windows a person was asking about. Putting
+said it again. The folded dock shows Show Navigator bar as a glyph and Exit Zen
+in words. **Tidy** and a space's name stand in the same material at the top; a
+space's × is offered over its name under the pointer or the keyboard.
+
+Threads, Add, Navigator and Appearance open in one place, at the desk's left
+edge between the spaces bar and the dock, 400px wide, under one head with one ×.
+One is open at a time: opening another takes its place, and pressing the key of
+the open one closes it. A sheet is as tall as what it holds up to that room and
+scrolls under its head. On a wall the cards stand beside it; in a window under
+880px wide a card beside it would be narrower than the wall allows, so the wall
+keeps the whole width and the sheet lies over it. In the middle of the desk, a
+sheet covered the windows it was opened for, and four sheets in three places
+each had to be looked for.
+
+The Threads sheet lists threads in the rows every list page uses: the Project's
+mark, the thread's name over its Project, mode and model (in words, with the id
+in its tooltip), and its age; the whole row pins it. It names a thread's
+lifecycle only when it is not active: "Active" on every row read beside the
+sidebar's "Working" as a claim about the turn. Asking the Navigator lives
+in the Navigator sheet, which shows the conversation as a thread under the
+same waiting and in-progress lines the popover shows, and says in one line
+whether it can change the desk. Putting
 something on the desk is one destination, not two: the Add sheet shows each
 kind of window as a tile (Thread, Terminal, Browser, Notes, Checklist) and the
-two that take a value, a timer's minutes and a link, as one line each. A panel
-is a page in a sheet, so its title is the page title and its close is an icon,
-and it stops above the dock. The dock, the bars, the sheets, and the empty
-space's guidance wear the windows' glass one step lighter and with a larger
-radius, the same step for every floating object. The Appearance sheet reads
+two that take a value, a timer's minutes and a link, as one line each. The
+Appearance sheet reads
 Look (one Dim dial that darkens every ground, window opacity, picture fit),
 Effect (Off, Pixelate, or Dither, with pixel size and tones), then Background
 as one grid of pictures that opens on App background and Your picture. Pixelate
 and Dither print a picture ground at one canvas pixel per cell and upscale it
 without smoothing; dither quantizes each cell through the same ordered
 threshold as the application ground. They print pictures only; the app ground
-keeps its own dither in Settings. Escape closes the open panel and only leaves
+keeps its own dither in Settings. Escape closes the open sheet and only leaves
 Zen when none is open. Pinning shows no notice: the card that arrives says the
 same thing, and the notice landed on top of it.
 

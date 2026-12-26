@@ -124,12 +124,25 @@ const IncreasedContrastContext = createContext<boolean | undefined>(undefined);
 // no reason to run again, so the window fell back to the stylesheet's dark
 // default until a reload. Each mounted provider registers how it paints the
 // root, and when one leaves, the most recent one still mounted paints again.
-const mountedPaints: Array<() => void> = [];
+//
+// A surface drawn over the whole window in a theme of its own (Zen, which is
+// dark whichever theme the window wears) paints over the window's provider for
+// as long as it is up. The two are siblings, so the window's own could
+// otherwise repaint last, on a system switch at dusk, and turn Zen light.
+interface MountedPaint {
+  readonly paint: () => void;
+  readonly overWindow: boolean;
+}
+const mountedPaints: MountedPaint[] = [];
 const mountedContrastSettings: boolean[] = [];
 
 function leave<T>(mounted: T[], entry: T): void {
   const index = mounted.lastIndexOf(entry);
   if (index !== -1) mounted.splice(index, 1);
+}
+
+function paintInFront(): void {
+  (mountedPaints.findLast((entry) => entry.overWindow) ?? mountedPaints.at(-1))?.paint();
 }
 
 /**
@@ -161,9 +174,12 @@ export function ThemeSettingsProvider(props: {
    * it cannot change what the next app window paints first.
    */
   readonly rememberMode?: boolean;
+  /** Set by a surface that covers the window and keeps its own theme there. */
+  readonly overWindow?: boolean;
   readonly children: ReactNode;
 }) {
   const rememberMode = props.rememberMode ?? true;
+  const overWindow = props.overWindow ?? false;
   const followsSystem = props.settings?.mode === "system";
   // Only a theme that follows the system listens, so a live light/dark switch
   // repaints without a reload while a fixed mode ignores the system entirely.
@@ -311,8 +327,9 @@ export function ThemeSettingsProvider(props: {
         void Promise.resolve(reportPalette(palette)).catch(() => undefined);
       }
     };
-    paint();
-    mountedPaints.push(paint);
+    const mounted: MountedPaint = { paint, overWindow };
+    mountedPaints.push(mounted);
+    paintInFront();
     return () => {
       for (const role of Object.keys(resolved.painted)) {
         root.style.removeProperty(`--octant-${role}`);
@@ -337,10 +354,10 @@ export function ThemeSettingsProvider(props: {
       delete root.dataset.octantReducedTransparency;
       delete root.dataset.octantStyle;
       root.style.removeProperty("color-scheme");
-      leave(mountedPaints, paint);
-      mountedPaints.at(-1)?.();
+      leave(mountedPaints, mounted);
+      paintInFront();
     };
-  }, [applied, increasedContrast, rememberMode, systemReducedTransparency]);
+  }, [applied, increasedContrast, overWindow, rememberMode, systemReducedTransparency]);
   const resolved = applied?.resolved;
   const editorColors = useMemo(
     () =>

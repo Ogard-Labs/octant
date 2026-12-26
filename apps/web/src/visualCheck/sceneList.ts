@@ -14,6 +14,7 @@ import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
 import { DAY_PAGE_SCENES } from "./dayPageSceneList";
 import { THREAD_TOOL_SCENES } from "./threadToolSceneList";
+import { ZEN_SCENES } from "./zenSceneList";
 import { MENU_SCENES } from "./menuSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
@@ -260,6 +261,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...MENU_SCENES,
   ...DAY_PAGE_SCENES,
   ...THREAD_TOOL_SCENES,
+  ...ZEN_SCENES,
   // Each look a Canvas can wear, its light and dark schemes side by side.
   ...CANVAS_LOOK_SCENES,
   // A deck's slides in its layouts, and Present open on one.

@@ -658,19 +658,19 @@ transparent desktop window can skip that blur.
   docks and Navigator with 5px blur at 92% opacity. Reduced transparency
   and increased contrast suppress the blur. Menus, popovers and toasts
   retain their own surface treatments.
-- **Zen's panes are clear glass that draws its own ground.** Every pane on
-  the desk (a window, the docked browser, a sheet, the dock, the collapsed bar,
-  the spaces bar, the empty desk's line) is one material: the ground reads
-  through it blurred, brighter (140%) and richer in colour (190%), under the
-  pane's own fill, a corner-to-corner sheen, one outline drawn as the in-page
-  card's is (no lit rim, glow or brighter border; the pane in front says so
-  with a stronger shadow alone) and a long soft shadow. The outline is the ink
-  at 20% (`--zen-glass-edge`), not the card's 8% hairline: a pane stands on a
-  picture, and there the hairline measured 1.00 to 1.06:1 against a bright
-  picture in light and was lost over a mid-tone one in dark, so the shadow
-  alone gave the pane its shape (maintainer decision, 2026-12-09). Menus, cards
-  and every other surface keep the hairline. Windows, sheets and bars take
-  the 20px radius, which at a bar's height is all but a capsule. In a browser the pane frosts what is
+- **Zen's panes are the page's own dark colour over their ground.** Every pane
+  on the desk (a window, the docked browser, a sheet, the dock, the collapsed bar,
+  the spaces bar, the empty desk's line) is one material: the theme's page
+  colour at 88% over the ground blurred 48px and a little richer in colour
+  (120%), one outline in the ink at 14% (`--zen-glass-edge`) and a long soft
+  shadow. The pane in front says so with a stronger shadow alone. The outline is
+  more than the card's 8% hairline because a pane stands on a picture, where the
+  hairline is lost over a mid-tone one. Windows, sheets and bars take the 16px
+  card radius. The earlier pane was a warm grey at two thirds over a frost 90%
+  richer and 40% brighter: over a green or gold picture the windows came out
+  olive, text needed an ink step up to be read, and the desk stopped looking
+  like the app. At 88% the app's own ink roles hold on a pane, so nothing steps
+  up there. In a browser the pane frosts what is
   behind it with a backdrop filter. The desktop app's window draws none, so
   there the pane paints the ground behind itself: over a picture, a small
   blurred copy of that picture the surface makes once per ground and window
@@ -680,27 +680,20 @@ transparent desktop window can skip that blur.
   A pane therefore shows the ground and never a pane under it: the fill alone
   over a gradient was tried and let one window's text read through the window
   in front. The application's ground is frosted the same way when it shows a
-  first-party picture or the person's photo: from its still frame, from the
-  light print in a light window, and for a photo at its strength over the
-  page colour. Shown pixelated or dithered, the picture is still frosted,
-  because cells of at most 16px blur 48px to the picture itself; shown in
-  ASCII it is not, because glyphs over half-strength cells blur darker and
-  flatter than their picture. Over an ASCII print, a drawn ground (the ASCII
-  field, the pixel ground, Flowing), the plain page, or a picture that cannot
-  be read, nothing here can blur it faithfully and the pane keeps the dense
-  96% float. The fill
-  is `--oct-glass-pane` for a pane that carries running text (dark: the page's
-  grey a step up at 67%; light: near white at 60%) and `--oct-glass-pane-clear`
-  for the bars (56% and 54%). The person's dimming is not applied inside a
-  pane, so glass gathers light instead of sitting darker than its ground. Ink
-  steps up one role on a pane: body copy takes the primary ink and metadata
-  the secondary. Computed over a pure white ground in the dark theme, the
-  fuller fill holds the primary ink at 4.6:1 and the secondary ink at 2.6:1;
-  over a pure black ground in the light theme the primary ink holds 6.0:1.
-  Metadata over a very bright picture is therefore under 4.5:1, which the
-  96% float it replaces in the desktop app was not; Reduced transparency and
-  Increased contrast make every pane opaque with a plain edge (maintainer
-  request, 2026-11-30: Zen should look like liquid glass).
+  first-party picture or the person's photo: from its still frame, and for a
+  photo at its strength over the page colour. Shown pixelated or dithered, the
+  picture is still frosted, because cells of at most 16px blur 48px to the
+  picture itself; shown in ASCII it is not, because glyphs over half-strength
+  cells blur darker and flatter than their picture. Over an ASCII print, a drawn
+  ground (the ASCII field, the pixel ground, Flowing), the plain page, or a
+  picture that cannot be read, nothing here can blur it faithfully and the pane
+  keeps the dense 96% float. The person's dimming is not applied inside a pane.
+  Reduced transparency and Increased contrast make every pane opaque with a
+  plain edge.
+- **Zen is dark in both themes.** It covers the window and wears the person's
+  theme in its dark mode, whichever mode the window is in: its ground is a night
+  photo, and white windows and pale sheets were the brightest things on it. The
+  window has its own theme back as Zen closes.
 - **Blur stays** where a surface has an opaque page under it: floats on an
   opaque window, the composer over the application ground in a browser, Zen's windows and bars in a browser, the activity
   picture-in-picture and the phone's glass. Each keeps the glass floor

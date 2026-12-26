@@ -107,14 +107,6 @@
   min-height: 100%;
 }
 
-/* The system strikes a done item's own text; here the text sits inside a
-   .check label, an atomic inline-flex box the li's text-decoration cannot
-   propagate into, so the done state is forwarded one level. */
-.zen-check li.is-done .check {
-  color: var(--oct-meta);
-  text-decoration: line-through;
-}
-
 /* One row of buttons and two text fields never fitted a 360px sheet, so the
    reference fields arrived cut to "Refe". The row wraps and every child may
    shrink, which is what a sheet this narrow needs. */
@@ -191,25 +183,75 @@
   max-width: 100%;
 }
 
-/* A panel is a page in a sheet, so its title is the page title (20px), not the
-   display heading the bare `h2` rule gives it. At 44px it was larger than any
-   title in Settings and the loudest thing on a focus surface. */
-.zen-panel .card-head h2 {
-  font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: var(--oct-tracking-tight);
+/* ─── sheets ──────────────────────────────────────────────────────────
+   Threads, Add, Appearance and Navigator open in one place, the desk's left
+   edge between the spaces bar and the dock, so a person never has to look for
+   where a sheet came out or how it closes. A sheet is as tall as what it
+   holds, up to that room, and its body scrolls under its head. Centred over
+   the desk, a sheet covered the very windows it was opened for. */
+.zen-surface__sheet {
+  position: absolute;
+  top: 56px;
+  bottom: 88px;
+  left: 16px;
+  z-index: 6;
+  display: flex;
+  width: min(400px, calc(100% - 32px));
+  min-width: 0;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.zen-surface__sheet > * {
+  width: 100%;
+  max-height: 100%;
+  pointer-events: auto;
+}
+
+/* The head Navigator's sheet has: the four are one kind of sheet. */
+.zen-sheet__head {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-space-4);
+}
+
+.zen-sheet__head h2 {
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
   line-height: var(--oct-leading-heading);
 }
 
-.zen-panel h2,
-.zen-panel p {
+.zen-panel > .zen-sheet__body {
+  display: grid;
+  min-height: 0;
+  flex: 0 1 auto;
+  align-content: start;
+  gap: var(--oct-space-3);
+  padding: 0 var(--oct-space-4) var(--oct-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.zen-panel.zen-sheet {
+  overflow: hidden;
+}
+
+.zen-sheet__lead {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-body);
+}
+
+/* Held low, so a line that sets its own room (Navigator's notices) keeps it. */
+:where(.zen-panel) :is(h2, p) {
   margin: 0;
 }
 
 /* The card's own lines, never the live thread's inside it: a reply's paragraphs
    stood at 13px in the quiet ink over its lists at the reading size. */
-.zen-panel .card-head p,
-.zen-thread-picker__entry p,
 .zen-thread-element > p,
 .zen-thread-element__unreachable p,
 .zen-assistant__capability p {
@@ -232,10 +274,10 @@
 }
 
 /* A live card is the thread, so its surface takes the height and scrolls
-   itself; the identity line above it stays fixed so the card never loses which
-   host, mode, and Project it is acting under. */
+   itself. Which host, mode and Project it acts under is the head's mark and
+   its tooltip. */
 .zen-thread-element--live {
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 
@@ -265,7 +307,6 @@
 .zen-appearance {
   display: grid;
   gap: var(--oct-space-5);
-  padding-block: var(--oct-space-2) var(--oct-space-4);
 }
 
 /* A slider row is its name and its value on one line, the track under
@@ -401,68 +442,50 @@ img.zen-appearance__thumb {
    it, and it stays where it was left. The bar is one quiet line (kind mark,
    name, age, two icons); the body is the thread itself, not a second box
    inside the card. */
-/* A window's corners follow the largest radius the desk has: on a picture
-   the floating panes read as objects, and a soft corner is what says so. */
+/* A window, a sheet and the bars share the app's card corner: one step of
+   radius for everything that floats on the desk. */
 .zen-el {
-  border-radius: var(--oct-radius-xl);
+  border-radius: var(--oct-radius-lg);
 }
 
 /* ─── the glass ────────────────────────────────────────────────────────
-   Every pane on the desk is one material: clear glass standing on the
-   ground. The ground reads through it blurred and a little richer in colour;
-   its edge is one outline, as the in-page card's is, drawn inside the edge
-   so it follows the corner; a sheen runs corner to corner; and a long soft
-   shadow lifts it off the picture. A rim lit along every side, with a glow
-   inside it and a brighter border, read as the glass the menus and cards had
-   dropped (maintainer request, 2026-12-09).
+   Every pane on the desk is one material: the page's own dark colour, dense
+   enough that a window reads as a window, with a little of the blurred ground
+   coming through it so it still stands in the picture. Its edge is one
+   outline drawn inside the corner, and a long soft shadow lifts it.
 
-   The outline is the ink at 20%, not the card's 8% hairline. A card stands on
-   the app's own surface; a pane stands on a picture, and there the hairline
-   measured 1.00 to 1.06:1 against a bright picture in light and was lost
-   over a mid-tone one in dark, so the pane's shape was its shadow alone
-   (maintainer decision, 2026-12-09).
+   It was a warm grey at two thirds over a frost made 90% richer and 40%
+   brighter: over a green or gold picture the windows came out olive, words
+   needed an ink step up to be read, and the desk no longer looked like the
+   app it belongs to. The colour is the theme's, so a theme with a colour of
+   its own keeps it here.
 
-   The pane's own body keeps a floor under its text whatever the picture is.
-   A window carries a transcript and takes the fuller pour; the dock and the
-   bars carry glyphs and a few names and take the clearer one. The ground
-   comes through brightened, and without the person's dimming, so a pane
-   gathers light instead of sitting darker than what it stands on (maintainer
-   request, 2026-11-30: Zen should look like liquid glass). */
+   The outline is the ink at 14%, not the card's 8% hairline. A card stands on
+   the app's own surface; a pane stands on a picture, where the hairline is
+   lost over a mid-tone one and the pane's shape would be its shadow alone. */
 .zen-surface {
-  --zen-glass-fill: var(--oct-glass-pane);
-  --zen-glass-fill-clear: var(--oct-glass-pane-clear);
-  --zen-glass-edge: color-mix(
-    in oklab,
-    var(--octant-text-strong) calc(20% * var(--oct-contrast-scale, 1)),
+  --zen-glass-fill: color-mix(
+    in srgb,
+    var(--octant-workspace-base, var(--oct-bg)) 88%,
     transparent
   );
-  --zen-glass-sheen: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--oct-glass-specular) 20%, transparent),
-    transparent 32%,
-    transparent 68%,
-    color-mix(in srgb, var(--oct-glass-specular) 8%, transparent)
+  --zen-glass-frost: saturate(120%);
+  --zen-glass-edge: color-mix(
+    in oklab,
+    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
+    transparent
   );
   --zen-glass-lift:
     0 30px 72px -30px color-mix(in srgb, var(--oct-scrim) 78%, transparent),
     0 6px 18px -8px color-mix(in srgb, var(--oct-scrim) 38%, transparent);
 }
 
-/* Ink steps up one role on glass. Over a pure white ground the fuller pour
-   holds the primary ink at 4.6:1 and the secondary ink at 2.6:1, so body
-   copy, which is the secondary ink everywhere else, takes the primary here,
-   and the metadata role takes the secondary. One step of hierarchy is the
-   price of a pane the picture shows through; the window's own coat pays the
-   same one where it is thin (shell.css). */
 .zen-surface .zen-el,
 .zen-surface .zen-research:not(.zen-research--collapsed),
 .zen-surface .zen-bar,
 .zen-surface .zen-pill,
 .zen-surface .zen-surface__empty,
 .zen-surface [data-slot="card"][data-variant="glass"] {
-  --oct-fg-2: var(--octant-text-primary);
-  --octant-text-muted: var(--octant-text-primary);
-  --oct-meta: var(--octant-text-primary);
   border: 0;
   box-shadow: var(--zen-glass-lift);
 }
@@ -492,25 +515,11 @@ img.zen-appearance__thumb {
     0 8px 22px -8px color-mix(in srgb, var(--oct-scrim) 46%, transparent);
 }
 
-/* The title bar is the top of the same pane: light pooling at its top and
-   fading into the body, over a divider that is almost not there. */
-.zen-surface .zen-el .zen-el-head {
-  border-bottom-color: color-mix(in srgb, var(--oct-glass-stroke) 45%, transparent);
-  background-color: transparent;
-  background-image: linear-gradient(
-    color-mix(in srgb, var(--oct-glass-specular) 12%, transparent),
-    transparent
-  );
-}
-
-/* A sheet, the empty desk's one line and the bars take the window's radius.
-   At a bar's height that is all but a capsule, a row of keys in one drop of
-   glass, without the pill token, which is kept for what is round. */
 .zen-surface [data-slot="card"][data-variant="glass"],
 .zen-surface .zen-surface__empty,
 .zen-surface .zen-bar,
 .zen-surface .zen-pill {
-  border-radius: var(--oct-radius-xl);
+  border-radius: var(--oct-radius-lg);
 }
 
 /* The empty space's one line of guidance sits on the picture on an opaque
@@ -523,83 +532,21 @@ img.zen-appearance__thumb {
   background-image: none;
 }
 
-/* The dock, the spaces pill, the empty desk's card and the Threads sheet are
-   night chrome in both themes. The desk's ground is a night photo whichever theme the app
-   wears, and in light a white card and pale frosted keys on it were the
-   brightest things on the screen (design review, 2026-12-18). The glass
-   tokens follow color-scheme; the bridged inks are set by the theme, so this
-   scope draws its own from the float surface and the scrim. */
-html[data-octant-theme-mode="light"]
-  .zen-surface
-  :is(.zen-bar, .zen-pill, .zen-surface__empty, .zen-thread-picker) {
-  --zen-night-ink: color-mix(in srgb, var(--octant-float) 90%, var(--octant-scrim));
-  --zen-night-card: color-mix(in srgb, var(--octant-scrim) 88%, var(--octant-float));
-  --octant-text-strong: var(--zen-night-ink);
-  --octant-text-primary: var(--zen-night-ink);
-  --octant-text-secondary: var(--zen-night-ink);
-  --octant-text-muted: color-mix(in srgb, var(--zen-night-ink) 72%, var(--zen-night-card));
-  --oct-fg-strong: var(--zen-night-ink);
-  --oct-wash-ink: var(--zen-night-ink);
-  --oct-fg: var(--zen-night-ink);
-  --oct-fg-2: var(--zen-night-ink);
-  --oct-muted: var(--zen-night-ink);
-  --oct-meta: var(--octant-text-muted);
-  --foreground: var(--zen-night-ink);
-  --secondary-foreground: var(--zen-night-ink);
-  --accent-foreground: var(--zen-night-ink);
-  --muted-foreground: var(--octant-text-muted);
-  --oct-fill-1: color-mix(in oklab, var(--zen-night-ink) 14%, transparent);
-  --oct-fill-2: color-mix(in oklab, var(--zen-night-ink) 8%, transparent);
-  --oct-fill-3: color-mix(in oklab, var(--zen-night-ink) 6%, transparent);
-  --oct-fill-4: color-mix(in oklab, var(--zen-night-ink) 4%, transparent);
-  --oct-wash-hover: var(--oct-fill-4);
-  --oct-wash-selected: color-mix(in oklab, var(--zen-night-ink) 10%, transparent);
-  --secondary: color-mix(in oklab, var(--zen-night-ink) 14%, transparent);
-  --muted: var(--oct-fill-2);
-  --accent: color-mix(in oklab, var(--zen-night-ink) 10%, transparent);
-  --oct-surface: var(--zen-night-card);
-  --oct-bg: var(--zen-night-card);
-  /* The glass pour, at the dark theme's strengths: the light pour over the
-     frosted night photo was the pale grey this replaces. */
-  --zen-glass-fill: color-mix(in srgb, var(--zen-night-card) 67%, transparent);
-  --zen-glass-fill-clear: color-mix(in srgb, var(--zen-night-card) 56%, transparent);
-  --oct-glass-stroke: color-mix(in srgb, var(--zen-night-ink) 14%, transparent);
-  /* The focus edge in the night ink: the theme's dark edge vanished on the
-     dark pill and keys. */
-  --oct-focus-edge: color-mix(in srgb, var(--zen-night-ink) 62%, transparent);
-  --zen-glass-edge: color-mix(
-    in oklab,
-    var(--zen-night-ink) calc(20% * var(--oct-contrast-scale, 1)),
-    transparent
-  );
-  /* The card recipe reads this ink; the sheet takes it through the token
-     rather than a color of its own. */
-  --card-foreground: var(--zen-night-ink);
-  color-scheme: dark;
-}
-
-html[data-octant-theme-mode="light"] .zen-surface :is(.zen-bar, .zen-pill, .zen-surface__empty) {
-  color: var(--zen-night-ink);
-}
-
 /* Where the window draws a backdrop filter (a browser), the pane frosts
    whatever is behind it, another window included. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .zen-surface .zen-el,
-  .zen-surface .zen-research:not(.zen-research--collapsed),
-  .zen-surface [data-slot="card"][data-variant="glass"] {
+  .zen-surface
+    :is(
+      .zen-el,
+      .zen-research:not(.zen-research--collapsed),
+      .zen-bar,
+      .zen-pill,
+      [data-slot="card"][data-variant="glass"]
+    ) {
     background-color: var(--zen-glass-fill);
-    background-image: var(--zen-glass-sheen);
-    backdrop-filter: blur(var(--oct-glass-blur-regular)) saturate(190%) brightness(140%);
-    -webkit-backdrop-filter: blur(var(--oct-glass-blur-regular)) saturate(190%) brightness(140%);
-  }
-
-  .zen-surface .zen-bar,
-  .zen-surface .zen-pill {
-    background-color: var(--zen-glass-fill-clear);
-    background-image: var(--zen-glass-sheen);
-    backdrop-filter: blur(var(--oct-glass-blur-thin)) saturate(190%) brightness(140%);
-    -webkit-backdrop-filter: blur(var(--oct-glass-blur-thin)) saturate(190%) brightness(140%);
+    background-image: none;
+    backdrop-filter: blur(var(--oct-glass-blur-regular)) var(--zen-glass-frost);
+    -webkit-backdrop-filter: blur(var(--oct-glass-blur-regular)) var(--zen-glass-frost);
   }
 }
 
@@ -608,8 +555,7 @@ html[data-octant-theme-mode="light"] .zen-surface :is(.zen-bar, .zen-pill, .zen-
    picture that is the surface's own blurred copy of it (zenFrost.ts); over a
    colour or a gradient it is the ground as it is, which is already smooth.
    Either way it is `--zen-frost-image` over `--zen-frost-color`, sized to
-   the surface and offset by where the pane stands, under the pane's fill and
-   its sheen. The application's ground frosts the same way when it is a
+   the surface and offset by where the pane stands, under the pane's fill. The application's ground frosts the same way when it is a
    picture or photo shown plain, pixelated or dithered; a drawn ground, an
    ASCII print, or a picture that cannot be read keeps the dense fill,
    because nothing here can blur it faithfully.
@@ -629,36 +575,24 @@ html[data-octant-theme-mode="light"] .zen-surface :is(.zen-bar, .zen-pill, .zen-
       .zen-pill,
       [data-slot="card"][data-variant="glass"]
     ) {
-    --zen-pane-fill: var(--zen-glass-fill);
     background-color: var(--zen-frost-color, var(--oct-bg));
     background-image:
-      var(--zen-glass-sheen), linear-gradient(var(--zen-pane-fill), var(--zen-pane-fill)),
-      var(--zen-frost-image);
+      linear-gradient(var(--zen-glass-fill), var(--zen-glass-fill)), var(--zen-frost-image);
     background-origin: border-box;
     background-repeat: no-repeat;
     background-position:
       0 0,
-      0 0,
       calc(0px - var(--zen-pane-x, 0px)) calc(0px - var(--zen-pane-y, 0px));
     background-size:
-      auto,
       auto,
       var(--zen-surface-width) var(--zen-surface-height);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-
-  html[data-octant-desktop-window="true"]:where(
-      :not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    )
-    .zen-surface:is([data-glass-ground="picture"], [data-glass-ground="smooth"])
-    :is(.zen-bar, .zen-pill) {
-    --zen-pane-fill: var(--zen-glass-fill-clear);
-  }
 }
 
 /* Reduced transparency, increased contrast: an opaque pane with a plain edge.
-   The sheen is light on glass, and there is no glass. Each of these settings
+   Each of these settings
    draws the outline in the strong line. */
 @media (prefers-reduced-transparency: reduce) {
   .zen-surface .zen-el,
@@ -795,7 +729,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 .zen-add {
   display: grid;
   gap: var(--oct-space-5);
-  padding-block: var(--oct-space-2) var(--oct-space-4);
 }
 
 /* The tile is the outline recipe, sized into a square-ish key; its mark

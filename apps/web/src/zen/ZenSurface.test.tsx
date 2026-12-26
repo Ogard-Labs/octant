@@ -459,7 +459,7 @@ describe("ZenSurface", () => {
       .map((name) => readFileSync(resolve(process.cwd(), "src/styles", name), "utf8"))
       .join("\n");
     expect(styles).toMatch(
-      /\.zen-surface__manual-panel\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*calc\(100% - 32px\);/s,
+      /\.zen-surface__sheet\s*\{[^}]*width:\s*min\(400px, calc\(100% - 32px\)\);[^}]*min-width:\s*0;/s,
     );
     // A background is chosen by its picture, so several fit across a narrow
     // sheet and the name under each wraps rather than truncating. Truncation
@@ -1224,6 +1224,8 @@ describe("ZenSurface", () => {
       />,
     );
 
+    // How far the list has come stands in the window's head.
+    expect(screen.getByText("0 of 2")).toBeVisible();
     fireEvent.click(screen.getByRole("checkbox", { name: "Run tests" }));
     expect(onSetChecklistItemCompleted).toHaveBeenCalledWith(elementId, firstId, true, 4);
 
@@ -2510,6 +2512,53 @@ describe("ZenSurface live thread cards", () => {
     expect(onCloseThreadPicker).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
     expect(onCloseThreadPicker).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens every sheet in one place with one way to close it, and closes it from its own key", () => {
+    const onCloseAssistant = vi.fn();
+    const onCloseThreadPicker = vi.fn();
+    const surface = (open: { readonly threads?: true; readonly navigator?: true }) => (
+      <ZenSurface
+        assistantOpen={open.navigator === true}
+        barCollapsed={false}
+        onCloseAssistant={onCloseAssistant}
+        onCloseThreadPicker={onCloseThreadPicker}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onOpenAssistant={() => undefined}
+        onOpenThreads={() => undefined}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        space={makeSpace()}
+        threadPickerOpen={open.threads === true}
+      />
+    );
+    const { container, rerender } = render(surface({ threads: true }));
+    const place = () => {
+      const sheets = [...container.querySelectorAll(".zen-surface__sheet")];
+      expect(sheets).toHaveLength(1);
+      return within(sheets[0] as HTMLElement);
+    };
+    const key = (name: string) =>
+      within(screen.getByRole("toolbar", { name: "Navigator Bar" })).getByRole("button", { name });
+
+    expect(place().getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    fireEvent.click(key("Threads"));
+    expect(onCloseThreadPicker).toHaveBeenCalledTimes(1);
+
+    rerender(surface({ navigator: true }));
+    expect(place().getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    fireEvent.click(key("Navigator"));
+    expect(onCloseAssistant).toHaveBeenCalledTimes(1);
+
+    // Add opened over Navigator asks Navigator to close, and is the one sheet.
+    fireEvent.click(key("Add"));
+    expect(onCloseAssistant).toHaveBeenCalledTimes(2);
+    expect(place().getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    rerender(surface({}));
+    fireEvent.click(key("Add"));
+    expect(container.querySelector(".zen-surface__sheet")).toBeNull();
   });
 
   it("gives project-terminal cards a terminal icon and browser kinds a globe icon instead of falling back to Sparkles", () => {

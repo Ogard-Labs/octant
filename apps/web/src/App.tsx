@@ -12930,6 +12930,7 @@ function LaunchedShell(
       onChooseNavigatorModel={chooseNavigatorModel}
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
+      theme={themeController.draft}
       windowCapability={props.projectWindowCapability}
       workspace={controller.workspace}
       zen={zen}

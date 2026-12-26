@@ -24,6 +24,7 @@ import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
 import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
 import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
 import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
+import { ZEN_RENDERERS } from "./zenScenes";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
@@ -1670,6 +1671,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...MENU_RENDERERS,
   ...DAY_PAGE_RENDERERS,
   ...THREAD_TOOL_RENDERERS,
+  ...ZEN_RENDERERS,
   ...AGENT_TOOL_RENDERERS,
   ...BROWSER_PANEL_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,

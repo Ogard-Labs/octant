@@ -96,7 +96,6 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
     "styles/project-threads.css .project-overview:has(.chat-project-overview--home) .project-overview__name",
     "a Project's name heading its page, 22px",
   ],
-  ["styles/zen.css .zen-panel .card-head h2", "a panel's heading, 22px"],
   // Large figures.
   ["styles/octant.css .stat .stat-num", "a figure of 56px and up"],
   ["styles/canvas.css .canvas-block__metric .cmetric-value", "a metric's figure, 28px"],

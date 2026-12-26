@@ -119,6 +119,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".provider-catalog__step-marker",
   ".library__step-mark",
   ".add-provider-wizard__steps li > span",
+  // The round tick a to-do wears, on a list pinned to the Zen desk.
+  '.zen-check .zen-checklist__label > [data-slot="checkbox"]',
   ".canvas-flow-board__callout",
   ".canvas-mockup__callout-mark",
   // Map route legend dots and numbered pin/stop marks.

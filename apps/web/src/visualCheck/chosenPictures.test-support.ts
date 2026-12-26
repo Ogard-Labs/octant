@@ -18,7 +18,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "shell-collapsed-light-760",
   "shell-hidden-no-rail-light-1280",
   "shell-sidebar-rows-light-1280",
-  "shell-sidebar-rows-light-760",
   "shell-sidebar-headings-light-1280",
   "shell-navigator-light-1600",
   "shell-search-light-1280",
@@ -96,6 +95,8 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "harness-approval-long-thread-light-1280",
   // The tools beside a thread.
   "code-side-panel-light-1280",
+  // Zen stays dark over a light window.
+  "zen-desk-light-1600",
   "tools-working-light-1280",
   "tools-vitals-dark-1280",
   "terminal-pane-light-1280",
