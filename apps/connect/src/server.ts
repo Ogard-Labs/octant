@@ -3,13 +3,14 @@ import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
 import { handleApi, type ApiContext } from "./api.ts";
 import { Circles } from "./circles.ts";
 import type { ConnectConfig } from "./config.ts";
-import { clientAddress, NetworkLimits, type Clock } from "./limits.ts";
+import { carrierLimits, type CarrierLimits } from "./carrier.ts";
+import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.ts";
 import { sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
 import { handlePasskeys, PASSKEY_BUCKETS } from "./passkeys.ts";
 import { Proofs } from "./proofs.ts";
 import { SignInProvider } from "./provider.ts";
-import { ConnectRelay, isRelayPath, type SocketState } from "./relay.ts";
+import { ConnectRelay, isRelayPath, type RelayLimits, type SocketState } from "./relay.ts";
 import { SignIn } from "./signIn.ts";
 import { ConnectStore } from "./store.ts";
 
@@ -24,6 +25,7 @@ export interface ConnectServiceDependencies {
   readonly sendMail?: SendMail;
   readonly fetch?: (input: string, init?: RequestInit) => Promise<Response>;
   readonly beatMs?: number;
+  readonly relayLimits?: Partial<RelayLimits & CarrierLimits>;
 }
 
 export interface ConnectService {
@@ -66,6 +68,8 @@ export function startConnectService(
     store,
     proofs,
     clock,
+    carrier: { ...carrierLimits(config.accountMegabits), ...dependencies.relayLimits },
+    limits: { known: config.maxSockets, ...dependencies.relayLimits },
     ...(dependencies.beatMs === undefined ? {} : { beatMs: dependencies.beatMs }),
   });
   const circles = new Circles({
@@ -117,9 +121,11 @@ export function startConnectService(
         if (isRelayPath(url.pathname) && url.search === "") {
           const wait = network.take("socket", client);
           if (wait > 0) return refusal("too-many", wait);
-          if (relay.full) return refusal("unavailable");
+          const from = networkKey(client);
+          if (!relay.hasRoomFor(from)) return refusal("too-many", 1_000);
           const data: SocketState = {
             path: url.pathname,
+            network: from,
             stage: "hello",
             isKnown: () => network.giveBack("socket", client),
           };

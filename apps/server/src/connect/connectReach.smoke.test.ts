@@ -507,7 +507,8 @@ describe("a real host through Octant Connect", () => {
       const kept = new KeptListenerConnections<ListenerConnection>();
       const fetch = scene.connectFetch({ kept });
       expect((await (await fetch(hello(scene.host.origin))).text()).length).toBeGreaterThan(0);
-      expect(kept.waiting).toBe(1);
+      // Its own, and those opened beside it for what follows.
+      await vi.waitFor(() => expect(kept.waiting).toBe(3));
       await change(scene);
       await vi.waitFor(() => expect(kept.waiting).toBe(0), 1_000);
       await expect(fetch(new URL("/health", scene.host.origin))).rejects.toThrow();
@@ -541,7 +542,8 @@ describe("a real host through Octant Connect", () => {
     const fetch = connectFetch({ kept });
     // Each hello opens a connection of its own and leaves it waiting, also once
     // the computer answers that these are too many hellos.
-    await Promise.all(Array.from({ length: 32 }, async () => await fetch(hello(host.origin))));
+    // Beside them two more open for what follows, however many hellos there are.
+    await Promise.all(Array.from({ length: 30 }, async () => await fetch(hello(host.origin))));
     await vi.waitFor(() => expect(kept.waiting).toBe(32), { interval: 5 });
     await expect(connectFetch()(hello(host.origin))).rejects.toThrow();
     // The computer lets go only once the app would ask first, so no request

@@ -129,6 +129,34 @@ Someone you add can publish pages under your domain, and Connect carries their
 connections. They see nothing of yours. You are the one answering for their
 data here: see [What the service keeps](../../docs/design/octant-connect.md#what-the-service-keeps).
 
+## What one person can take
+
+Everyone you add shares one server, so each has a share of it. One account may
+have 128 connections and carry 200 megabits a second. What it sends faster waits
+a little, and nobody else notices. When every place is taken, the account that
+has most gives one up. The rules are in [Reaching a computer when
+away](../../docs/design/octant-connect.md#reaching-a-computer-when-away).
+
+You can change these in `.env`, and run `up -d` again:
+
+```sh
+ACCOUNT_MEGABITS=200    # for each account; 0 for no limit
+MAX_SOCKETS=6000        # a computer that is on takes one, each open connection two
+PROXY_MEMORY=1536m      # the most each service may use
+CONNECT_MEMORY=1g
+SHARE_MEMORY=512m
+```
+
+These fit a server with 4 GB, and should leave it at least half a gigabyte. The
+proxy needs about 160 KB for each of `MAX_SOCKETS` and for 2,000 more, so change
+the two together. A server with 2 GB has room for `MAX_SOCKETS=1000`,
+`PROXY_MEMORY=640m`, `CONNECT_MEMORY=512m` and `SHARE_MEMORY=256m`.
+
+The services run with no rights on the server, on files they cannot change, and
+with a bound on processes and logs. Leave the names without an IPv6 (`AAAA`)
+record unless you turn on IPv6 for the Docker network too. Without that every
+IPv6 caller looks like the same one, and they share one caller's limits.
+
 ## Thread settings
 
 Turn on **Sync thread settings** in **Settings › Computers & devices** on each
@@ -156,6 +184,37 @@ and starting sync again from the computer whose choices you want to share.
 ```sh
 connect backup /data/backup.sqlite
 docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
+```
+
+To take one every night, install the timer in [`backup/`](backup) on a server
+with systemd. It copies Connect's data and the published pages while both run,
+reads the copy back, and deletes those older than 14 days:
+
+```sh
+cd apps/connect/backup
+sudo install -m 755 octant-connect-backup /usr/local/sbin/
+sudo install -m 644 octant-connect-backup.service octant-connect-backup.timer /etc/systemd/system/
+sudo systemctl enable --now octant-connect-backup.timer
+sudo systemctl start octant-connect-backup.service   # one now, in /var/backups/octant-connect
+```
+
+It looks for `compose.yaml` under `/opt/octant-connect/current/apps/connect`.
+For another place, run `sudo systemctl edit octant-connect-backup.service` and
+add `Environment=COMPOSE_FILE=<path>` under `[Service]`. `KEEP_DAYS` and
+`BACKUP_DIR` are set the same way, and a `BACKUP_DIR` outside `/var/backups`
+needs `ReadWritePaths=<path>` beside it. The backups are on the same server, so
+copy them to another place too. They leave out `.env`, which holds your mail
+password, so keep that where you keep passwords.
+
+To put one back, hand its `connect.sqlite` to the `connect` service and restore
+it. Published pages are put back only on an empty share service, because one that
+was withdrawn since the backup would be public again:
+
+```sh
+docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > /data/restore.sqlite' < connect.sqlite
+connect restore /data/restore.sqlite
+docker compose -f apps/connect/compose.yaml exec connect rm /data/restore.sqlite
+docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < share.tar.gz
 ```
 
 A backup holds email addresses, computer names, profiles and shared thread
@@ -204,6 +263,8 @@ work.
 | `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                   | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key. |
 | `OCTANT_CONNECT_SERVER_CODES`           | unset                   | `1` starts it with neither mail nor a provider.                                             |
 | `OCTANT_CONNECT_TRUST_PROXY`            | unset                   | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.        |
+| `OCTANT_CONNECT_ACCOUNT_MEGABITS`       | `200`                   | What one account's connections may carry in a second. `0` for no limit.                     |
+| `OCTANT_CONNECT_MAX_SOCKETS`            | `6000`                  | How many sockets of signed-in apps and computers may be open.                               |
 
 It writes no access log, network address or user agent.
 

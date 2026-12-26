@@ -16,7 +16,12 @@ import {
 } from "node:http";
 import { Duplex } from "node:stream";
 import { TLSSocket } from "node:tls";
-import { OCTANT_TLS_KEY_EXCHANGE_GROUPS, RELAYED_ADMIN_REFUSED } from "@octant/contracts";
+import {
+  OCTANT_TLS_KEY_EXCHANGE_GROUPS,
+  RELAYED_ADMIN_REFUSED,
+  RELAYED_PACKING_HEADER,
+} from "@octant/contracts";
+import { mayPack, packAnswer, type RelayedBody } from "./relayedPacking";
 import type { RequestTransportFacts } from "./server";
 import {
   WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
@@ -179,6 +184,8 @@ async function answer(
         if (typeof value === "string") headers.set(name, value);
         else if (Array.isArray(value)) headers.set(name, value.join(", "));
       }
+      // Between the device and this connection, and no route's business.
+      headers.delete(RELAYED_PACKING_HEADER);
       const controller = new AbortController();
       outgoing.once("close", () => controller.abort());
       response = await options.fetch(
@@ -201,13 +208,20 @@ async function answer(
   // Each cookie is its own header line; joined with commas they would break.
   const cookies = response.headers.getSetCookie();
   if (cookies.length > 0) headers["set-cookie"] = cookies;
-  if (bodyLeft || isDraining()) headers.connection = "close";
-  outgoing.writeHead(response.status, headers);
+  const start = () => {
+    if (bodyLeft || isDraining()) headers.connection = "close";
+    outgoing.writeHead(response.status, headers);
+  };
   if (response.body === null || method === "HEAD") {
+    start();
     await response.body?.cancel().catch(() => undefined);
     outgoing.end();
     return;
   }
+  const packs = mayPack(
+    { method, path, accepts: incoming.headers[RELAYED_PACKING_HEADER] },
+    response,
+  );
   const reader = response.body.getReader();
   // A device that goes away mid-answer never drains its side again: its close
   // wakes a write waiting on drain and cancels the response, so neither the
@@ -229,8 +243,18 @@ async function answer(
       outgoing.on("drain", finish);
       outgoing.on("close", finish);
     });
+  let ready: RelayedBody = { headers: {}, parts: [], more: true };
+  if (packs) {
+    ready = await packAnswer(reader);
+    Object.assign(headers, ready.headers);
+  }
+  start();
   try {
-    while (!gone) {
+    for (const part of ready.parts) {
+      if (gone) break;
+      if (!outgoing.write(part) && !gone) await drainedOrGone();
+    }
+    while (ready.more && !gone) {
       const next = await reader.read();
       if (next.done) break;
       if (!outgoing.write(next.value) && !gone) await drainedOrGone();
@@ -466,14 +490,15 @@ export function drainRelayedConnection(socket: Duplex): boolean {
  * that by the time the two are under way.
  */
 export const RELAYED_ROOM_AFTER_MS = 5_000;
-/** How often an answer that is said to be finished is looked at until it is out. */
-const RELAYED_OUT_LOOK_MS = 100;
+/** How often a connection is looked at until it is open, or until its answer is out. */
+const RELAYED_LOOK_MS = 100;
 
 /**
  * The relayed connections that share one limit. Once more than `most` are open,
- * those that only wait for another request end, the longest waiting first, so
- * what one device keeps never takes the place another needs. One that answers,
- * or was asked nothing yet, stays.
+ * those that only wait for a request end, the longest waiting first, so what
+ * one device keeps never takes the place another needs. One that was opened
+ * ahead of its first request waits from when the device proved the computer's
+ * key. One that answers stays, and so does one that is still being opened.
  */
 export class RelayedConnectionRoom {
   readonly #most: number;
@@ -494,7 +519,7 @@ export class RelayedConnectionRoom {
     this.#makeRoomSoon();
   }
 
-  /** The connection answered, and waits for another request. */
+  /** The connection is open or answered, and waits for a request. */
   waits(socket: Duplex): void {
     if (!this.#open.has(socket)) return;
     this.#open.set(socket, Date.now());
@@ -568,12 +593,26 @@ export function serveRelayedConnection(options: RelayedConnectionOptions): Serve
   const waitOnceOut = () => {
     if (options.socket.destroyed) return;
     if (secured.writableLength + options.socket.writableLength > 0) {
-      outTimer = setTimeout(waitOnceOut, RELAYED_OUT_LOOK_MS);
+      outTimer = setTimeout(waitOnceOut, RELAYED_LOOK_MS);
       outTimer.unref?.();
       return;
     }
     room?.waits(options.socket);
     waitForRequest();
+  };
+  // One that a device opened ahead has its place only while nobody else needs
+  // it. When the handshake is through, Node says so, and Bun only takes back
+  // that it is under way, so it is looked at.
+  let handshakeSaidDone = false;
+  const waitOnceOpen = () => {
+    if (options.socket.destroyed) return;
+    const { secureConnecting } = secured as { readonly secureConnecting?: boolean };
+    if (!handshakeSaidDone && secureConnecting !== false) {
+      outTimer = setTimeout(waitOnceOpen, RELAYED_LOOK_MS);
+      outTimer.unref?.();
+      return;
+    }
+    room?.waits(options.socket);
   };
   const finishDrainSoon = () => {
     if (options.socket.destroyed) return;
@@ -666,6 +705,12 @@ export function serveRelayedConnection(options: RelayedConnectionOptions): Serve
     server.close();
   });
   waitForRequest();
+  if (room !== undefined) {
+    secured.once("secure", () => {
+      handshakeSaidDone = true;
+    });
+    waitOnceOpen();
+  }
   server.emit("connection", secured);
   return server;
 }

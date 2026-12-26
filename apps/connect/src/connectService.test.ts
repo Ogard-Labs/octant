@@ -2,6 +2,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { connect as connectTcp, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
@@ -29,7 +30,12 @@ import { type ConnectConfig, readConnectConfig } from "./config.ts";
 import { sha256Hex } from "./keys.ts";
 import { AddressLimits, networkKey } from "./limits.ts";
 import type { Mail } from "./mail.ts";
-import { type ConnectService, ConnectStartRefused, startConnectService } from "./server.ts";
+import {
+  type ConnectService,
+  type ConnectServiceDependencies,
+  ConnectStartRefused,
+  startConnectService,
+} from "./server.ts";
 import { ConnectStore } from "./store.ts";
 import {
   computerClaim,
@@ -66,9 +72,11 @@ let provider: FakeProvider | undefined;
 let now = START;
 let mails: Mail[] = [];
 const sockets: WebSocket[] = [];
+const wires: Socket[] = [];
 
 afterEach(() => {
   for (const socket of sockets.splice(0)) socket.close();
+  for (const wire of wires.splice(0)) wire.destroy();
   service?.stop();
   service = undefined;
   provider?.stop();
@@ -84,7 +92,10 @@ function folder(): string {
   return dataDir;
 }
 
-function start(overrides: Partial<ConnectConfig> = {}): ConnectService {
+function start(
+  overrides: Partial<ConnectConfig> = {},
+  relayLimits: ConnectServiceDependencies["relayLimits"] = {},
+): ConnectService {
   service = startConnectService(
     {
       host: "127.0.0.1",
@@ -96,6 +107,8 @@ function start(overrides: Partial<ConnectConfig> = {}): ConnectService {
       provider: undefined,
       share: undefined,
       trustProxy: true,
+      accountMegabits: 200,
+      maxSockets: 6_000,
       ...overrides,
     },
     {
@@ -103,6 +116,7 @@ function start(overrides: Partial<ConnectConfig> = {}): ConnectService {
       sendMail: async (mail) => {
         mails.push(mail);
       },
+      relayLimits,
     },
   );
   return service;
@@ -252,14 +266,77 @@ function open(path: string, key: TestKey, value: unknown): TestSocket {
   };
 }
 
+/** Opens a socket from one network and says nothing on it. */
+function silentFrom(network: string) {
+  const socket = new WebSocket(`${(service?.address ?? "").replace("http", "ws")}/v1/relay/open`, {
+    headers: { "x-forwarded-for": network },
+  } as never);
+  sockets.push(socket);
+  return {
+    socket,
+    opened: new Promise<boolean>((resolve) => {
+      socket.onopen = () => resolve(true);
+      socket.onerror = () => resolve(false);
+    }),
+    closed: new Promise<number>((resolve) => {
+      socket.onclose = ({ code }) => resolve(code);
+    }),
+  };
+}
+
+/** What a socket that never opens is answered. */
+async function refusedFrom(network: string): Promise<number> {
+  const response = await fetch(`${service?.address ?? ""}/v1/relay/open`, {
+    headers: {
+      "x-forwarded-for": network,
+      connection: "Upgrade",
+      upgrade: "websocket",
+      "sec-websocket-version": "13",
+      "sec-websocket-key": randomBytes(16).toString("base64"),
+    },
+  });
+  return response.status;
+}
+
+/** A device that starts a connection and then takes nothing more off its wire. */
+async function stalledDevice(key: TestKey, hostId = HOST_ID): Promise<Socket> {
+  const { address = "", listening = "" } = service ?? {};
+  const path = "/v1/relay/open";
+  const body = JSON.stringify({
+    hostId,
+    identityFingerprint: IDENTITY,
+    pairingKeyFingerprint: PAIRING,
+  });
+  const wire = connectTcp(Number(new URL(listening).port), "127.0.0.1");
+  wires.push(wire);
+  wire.on("error", () => undefined);
+  wire.write(
+    `GET ${path} HTTP/1.1\r\nHost: connect\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+      `Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${randomBytes(16).toString("base64")}\r\n\r\n`,
+  );
+  await new Promise((resolve) => wire.once("data", resolve));
+  wire.pause();
+  const proof = proofFor(key, { method: "GET", path, body }, { address, at: now });
+  const hello = Buffer.from(JSON.stringify({ proof, body }));
+  // One text frame, masked with zeros.
+  wire.write(
+    Buffer.concat([
+      Buffer.from([0x81, 0xfe, hello.length >> 8, hello.length & 255]),
+      Buffer.alloc(4),
+      hello,
+    ]),
+  );
+  return wire;
+}
+
 const contact = (key: TestKey, fingerprints: ReadonlyArray<string> = [PAIRING], reachable = true) =>
   open("/v1/computer/contact", key, { fingerprints, reachable });
 const reachFor = (key: TestKey, pairingKeyFingerprint = PAIRING, hostId = HOST_ID) =>
   open("/v1/relay/open", key, { hostId, identityFingerprint: IDENTITY, pairingKeyFingerprint });
 
-async function joined(device: TestKey, computer: TestKey) {
-  const waiting = contact(computer);
-  expect(await waiting.next()).toEqual({ kind: "ready" });
+async function joined(device: TestKey, computer: TestKey, already?: TestSocket) {
+  const waiting = already ?? contact(computer);
+  if (already === undefined) expect(await waiting.next()).toEqual({ kind: "ready" });
   const deviceEnd = reachFor(device);
   const asked = (await waiting.next()) as { readonly connectionId: string };
   const computerEnd = open("/v1/relay/serve", computer, { connectionId: asked.connectionId });
@@ -277,6 +354,16 @@ describe("starting", () => {
 
   test("refuses without a sign-in method, a usable address or a data folder", () => {
     expect(readConnectConfig(env).status).toBe("ok");
+    const speed = (OCTANT_CONNECT_ACCOUNT_MEGABITS: string) =>
+      readConnectConfig({ ...env, OCTANT_CONNECT_ACCOUNT_MEGABITS });
+    expect(speed("")).toMatchObject({ config: { accountMegabits: 200 } });
+    expect(speed("0")).toMatchObject({ config: { accountMegabits: 0 } });
+    for (const wrong of ["fast", "-1", "1.5"]) expect(speed(wrong).status).toBe("refused");
+    const room = (OCTANT_CONNECT_MAX_SOCKETS: string) =>
+      readConnectConfig({ ...env, OCTANT_CONNECT_MAX_SOCKETS });
+    expect(room("")).toMatchObject({ config: { maxSockets: 6_000 } });
+    expect(room("24000")).toMatchObject({ config: { maxSockets: 24_000 } });
+    for (const wrong of ["0", "24001", "many", "1.5"]) expect(room(wrong).status).toBe("refused");
     for (const wrong of [
       { ...env, OCTANT_CONNECT_SERVER_CODES: undefined },
       { ...env, OCTANT_CONNECT_ADDRESS: "http://octant.example.com" },
@@ -1571,6 +1658,197 @@ describe("the relay", () => {
     expect(full.status).toBe(429);
     now += MINUTE;
     expect(await codes(testKey(), 1)).toEqual([4401]);
+  });
+});
+
+describe("what keeps one from taking the place of others", () => {
+  const from = (index: number) => `192.0.2.${String(index)}`;
+
+  test("a flood of silent sockets keeps nobody out that says who they are", async () => {
+    start({}, { silent: 5 });
+    const device = await signIn();
+    const flood = Array.from({ length: 5 }, (_, index) => silentFrom(from(index)));
+    for (const { opened } of flood) expect(await opened).toBe(true);
+    // Nothing is listed: the answer shows that the sign-in was heard.
+    expect(await reachFor(device).closed).toBe(4404);
+    expect(await flood[0]?.closed).toBe(4503);
+    const late = Array.from({ length: 3 }, (_, index) => silentFrom(from(100 + index)));
+    for (const { opened } of late) expect(await opened).toBe(true);
+    expect(await reachFor(device).closed).toBe(4404);
+  });
+
+  test("one network holds only so many silent sockets, and gets the place of each that ends", async () => {
+    start({}, { silentPerNetwork: 3 });
+    const held = Array.from({ length: 3 }, () => silentFrom(from(1)));
+    for (const { opened } of held) expect(await opened).toBe(true);
+    expect(await refusedFrom(from(1))).toBe(429);
+    const elsewhere = silentFrom(from(2));
+    expect(await elsewhere.opened).toBe(true);
+    held[0]?.socket.close();
+    await held[0]?.closed;
+    await settled();
+    expect(await silentFrom(from(1)).opened).toBe(true);
+  });
+
+  test("when there is no more room, the account with most gives up a place", async () => {
+    // Room for one contact and two connections, which are two sockets each.
+    start({ maxSockets: 5 });
+    const greedy = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const first = await joined(greedy, computer);
+    const second = await joined(greedy, computer, first.waiting);
+    expect(await reachFor(greedy).closed).toBe(4503);
+    expect(second.deviceEnd.socket.readyState).toBe(WebSocket.OPEN);
+
+    admin("add", "friend@example.com");
+    const other = await signIn("computer", "friend@example.com");
+    await listComputer(other);
+    const modest = contact(other);
+    expect(await modest.next()).toEqual({ kind: "ready" });
+    // Its oldest connection goes, and its computer can still be reached.
+    expect(await first.deviceEnd.closed).toBe(4503);
+    expect(await first.computerEnd.closed).toBe(4503);
+    for (const { socket } of [modest, first.waiting, second.deviceEnd, second.computerEnd]) {
+      expect(socket.readyState).toBe(WebSocket.OPEN);
+    }
+  });
+
+  test("one that is not let in, or takes its own old place, costs nobody theirs", async () => {
+    start({ maxSockets: 3 });
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const { computerEnd, deviceEnd, waiting } = await joined(device, computer);
+    admin("add", "friend@example.com");
+    const other = await signIn("computer", "friend@example.com");
+    const connectionId = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a13";
+    expect(await open("/v1/relay/serve", other, { connectionId }).closed).toBe(4404);
+    expect(await reachFor(await signIn("device", "friend@example.com")).closed).toBe(4404);
+
+    const again = contact(computer);
+    expect(await again.next()).toEqual({ kind: "ready" });
+    expect(await waiting.closed).toBe(4409);
+    for (const { socket } of [again, computerEnd, deviceEnd]) {
+      expect(socket.readyState).toBe(WebSocket.OPEN);
+    }
+
+    // Its second computer is worth more to it than the connection.
+    const second = await signIn("computer");
+    const update = {
+      name: "Laptop",
+      computer: { hostId: connectionId, identityFingerprint: IDENTITY },
+    };
+    expect((await ask("PUT", "/v1/account/this", update, second)).body.status).toBe("done");
+    expect(await contact(second).next()).toEqual({ kind: "ready" });
+    expect(await deviceEnd.closed).toBe(4503);
+    expect(again.socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  test("an account has a number of connections, whichever of its computers they go to", async () => {
+    start({}, { connectionsPerAccount: 3 });
+    const other = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12";
+    const device = await signIn();
+    const waiting = [];
+    for (const hostId of [HOST_ID, other]) {
+      const computer = await signIn("computer");
+      const update = { name: "Studio", computer: { hostId, identityFingerprint: IDENTITY } };
+      expect((await ask("PUT", "/v1/account/this", update, computer)).body.status).toBe("done");
+      const each = contact(computer);
+      await each.next();
+      waiting.push(each);
+    }
+    const first = reachFor(device);
+    await waiting[0]?.next();
+    for (let opened = 0; opened < 2; opened += 1) {
+      reachFor(device, PAIRING, other);
+      await waiting[1]?.next();
+    }
+    expect(await reachFor(device).closed).toBe(4429);
+    expect(await reachFor(device, PAIRING, other).closed).toBe(4429);
+    first.socket.close();
+    await settled();
+    reachFor(device);
+    expect(await waiting[0]?.next()).toMatchObject({ kind: "connection" });
+  });
+
+  test("a computer that never stops talking loses its contact", async () => {
+    start();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const waiting = contact(computer);
+    await waiting.next();
+    const reach = JSON.stringify({ fingerprints: [PAIRING], reachable: true });
+    for (let said = 0; said < 600; said += 1) waiting.socket.send(reach);
+    await settled();
+    expect(waiting.socket.readyState).toBe(WebSocket.OPEN);
+    waiting.socket.send(reach);
+    expect(await waiting.closed).toBe(4429);
+  });
+
+  test("a device that stopped reading ends its own connection and no other", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const waiting = contact(computer);
+    await waiting.next();
+    const serve = async () => {
+      const { connectionId } = (await waiting.next()) as { readonly connectionId: string };
+      const end = open("/v1/relay/serve", computer, { connectionId });
+      await end.next();
+      return end;
+    };
+    await stalledDevice(device);
+    const stalled = await serve();
+    const reader = reachFor(device);
+    const read = await serve();
+    await reader.next();
+    const part = new Uint8Array(64 * 1024);
+    let ended = false;
+    void stalled.closed.then(() => (ended = true));
+    for (let sent = 0; sent < 400 && !ended; sent += 1) {
+      stalled.socket.send(part);
+      if (sent % 10 === 0) await settled();
+    }
+    expect(await stalled.closed).toBe(4503);
+    read.socket.send(new Uint8Array([7]));
+    expect(await reader.next()).toEqual(new Uint8Array([7]));
+  });
+
+  test("an account that sends too much is slowed, and loses nothing", async () => {
+    // Half a megabyte at once, then one a second.
+    start({ accountMegabits: 8 });
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const { deviceEnd, computerEnd } = await joined(device, computer);
+    const began = performance.now();
+    const parts = 16;
+    for (let index = 0; index < parts; index += 1) {
+      computerEnd.socket.send(new Uint8Array(64 * 1024).fill(index));
+    }
+    for (let index = 0; index < parts; index += 1) {
+      const part = (await deviceEnd.next()) as Uint8Array;
+      expect([part.length, part[0], part.at(-1)]).toEqual([64 * 1024, index, index]);
+    }
+    expect(performance.now() - began).toBeGreaterThan(300);
+  });
+
+  test("what was held back still arrives when the other end closes", async () => {
+    start({ accountMegabits: 1 });
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const { deviceEnd, computerEnd } = await joined(device, computer);
+    for (let index = 0; index < 6; index += 1) {
+      computerEnd.socket.send(new Uint8Array(64 * 1024).fill(index));
+    }
+    computerEnd.socket.close(1000);
+    for (let index = 0; index < 6; index += 1) {
+      expect(((await deviceEnd.next()) as Uint8Array)[0]).toBe(index);
+    }
+    expect(await deviceEnd.closed).toBe(1000);
   });
 });
 

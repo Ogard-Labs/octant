@@ -129,6 +129,15 @@ export function signInSockets(clock: Clock): WindowCounter {
   return new WindowCounter({ clock, windowMs: 60_000, limit: 1_200, capacity: STRANGERS });
 }
 
+/**
+ * Messages one computer may send while it is in contact: who may reach it, and
+ * its answers to devices that ask it something. It says the first only when
+ * that changes, and answers sixteen at a time.
+ */
+export function contactMessages(clock: Clock): WindowCounter {
+  return new WindowCounter({ clock, windowMs: 60_000, limit: 600, capacity: STRANGERS });
+}
+
 /** An IPv6 caller usually holds a whole /64, so that is what is counted. */
 export function networkKey(address: string): string {
   const bare = address.replace(/%.*$/, "").toLowerCase();

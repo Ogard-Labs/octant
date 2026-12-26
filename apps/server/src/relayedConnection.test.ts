@@ -4,6 +4,7 @@ import { request, type RequestOptions } from "node:https";
 import { checkServerIdentity, connect as connectTls, type TLSSocket } from "node:tls";
 import { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import {
   PRIVATE_LISTENER_TEST_CERT,
@@ -387,6 +388,14 @@ async function openRelayed(
   return {
     serverRaw,
     ask: askOver(tlsSocket),
+    /** Everything that is answered until the connection ends. */
+    raw: async (lines: ReadonlyArray<string>): Promise<Buffer> => {
+      const chunks: Buffer[] = [];
+      tlsSocket.on("data", (chunk: Buffer) => chunks.push(chunk));
+      tlsSocket.write([...lines, "Host: 100.101.102.103:8443", "", ""].join("\r\n"));
+      await once(tlsSocket, "end");
+      return Buffer.concat(chunks);
+    },
     end: () => {
       tlsSocket.destroy();
       serverRaw.destroy();
@@ -512,9 +521,10 @@ describe("a relayed connection that waits for another request", () => {
       await wait(1_200);
       expect(open()).toEqual([true, false, true]);
 
-      // Two that were asked nothing yet are not waiting for another request.
+      // Those opened ahead of a request wait as well, from when they were open.
       all.push(await openRelayed({ room }), await openRelayed({ room }));
       await vi.waitFor(() => expect(open()).toEqual([true, false, false, true, true]), 3_000);
+      await vi.waitFor(() => expect(open()).toEqual([true, false, false, false, true]), 3_000);
       finish();
       expect(await late).toContain("late");
     } finally {
@@ -571,6 +581,105 @@ describe("a relayed connection that waits for another request", () => {
 });
 
 /** A headless host runs on Bun, whose HTTPS server takes no stream it did not accept itself. */
+describe("an answer packed for the way through a relay", () => {
+  const PACKING = "octant-relay-packing: gzip";
+  const text = JSON.stringify({ lines: Array.from({ length: 400 }, (_, at) => `line ${at}`) });
+  const json = (body = text, headers: Readonly<Record<string, string>> = {}) =>
+    new Response(body, { headers: { "content-type": "application/json", ...headers } });
+  /** The answer to one request, with its head apart from its body. */
+  const answerTo = async (
+    lines: ReadonlyArray<string>,
+    response: () => Response,
+    seen: (request: Request) => void = () => undefined,
+  ) => {
+    const connection = await openRelayed({
+      fetch: async (asked) => {
+        seen(asked);
+        return response();
+      },
+    });
+    try {
+      const [first = "", ...more] = lines;
+      const received = await connection.raw([first, ...more, "Connection: close"]);
+      const split = received.indexOf("\r\n\r\n");
+      const head = received.subarray(0, split).toString("latin1").toLowerCase();
+      return {
+        head,
+        body: received.subarray(split + 4),
+        isPacked: head.includes("\r\noctant-relay-packing: gzip"),
+      };
+    } finally {
+      connection.end();
+    }
+  };
+
+  it("is shorter, comes to the same, and tells the route nothing of it", async () => {
+    let asked: Headers | undefined;
+    const { body, head, isPacked } = await answerTo(
+      ["GET /api/thread-list HTTP/1.1", PACKING],
+      () => json(),
+      (request) => (asked = request.headers),
+    );
+    expect(isPacked).toBe(true);
+    expect(body.byteLength).toBeLessThan(text.length / 3);
+    expect(head).toContain(`content-length: ${body.byteLength}`);
+    expect(Buffer.from(gunzipSync(body)).toString()).toBe(text);
+    expect(asked?.has("octant-relay-packing")).toBe(false);
+  });
+
+  it("is not always as long, so its length says little about what is in it", async () => {
+    const lengths = new Set<number>();
+    for (let round = 0; round < 8; round += 1) {
+      const { head } = await answerTo(["GET /api/thread-list HTTP/1.1", PACKING], () => json());
+      lengths.add(/octant-relay-padding: ?([0-9a-f]*)/.exec(head)?.[1]?.length ?? -1);
+    }
+    expect(lengths.has(-1)).toBe(false);
+    expect(lengths.size).toBeGreaterThan(1);
+  });
+
+  it.each<readonly [string, ReadonlyArray<string>, () => Response]>([
+    ["a device that did not ask for it", ["GET /api/thread-list HTTP/1.1"], () => json()],
+    [
+      "a route that hands out a sign-in",
+      ["GET /api/remote/session HTTP/1.1", PACKING],
+      () => json(),
+    ],
+    [
+      "an answer that sets a cookie",
+      ["GET /api/thread-list HTTP/1.1", PACKING],
+      () => json(text, { "set-cookie": "session=1" }),
+    ],
+    [
+      "the answer to a change",
+      ["POST /api/chat/commands HTTP/1.1", PACKING, "Content-Length: 0"],
+      () => json(),
+    ],
+    [
+      "a stream of events",
+      ["GET /api/chat/events HTTP/1.1", PACKING],
+      () => new Response(text, { headers: { "content-type": "text/event-stream" } }),
+    ],
+    [
+      "content with an encoding of its own",
+      ["GET /api/thread-list HTTP/1.1", PACKING],
+      () => json(text, { "content-encoding": "br" }),
+    ],
+    ["a short one", ["GET /api/thread-list HTTP/1.1", PACKING], () => json('{"ok":true}')],
+    [
+      "one too large to hold",
+      ["GET /api/thread-list HTTP/1.1", PACKING],
+      () => json(`"${"x".repeat(4 * 1024 * 1024)}"`),
+    ],
+  ])("is not %s", async (_name, lines, response) => {
+    const { body, isPacked } = await answerTo(lines, response);
+    expect(isPacked).toBe(false);
+    const sent = await response().text();
+    // It may come in chunks, so its own bytes are looked for and not all there are.
+    expect(body.includes(Buffer.from(sent.slice(0, 1_000)))).toBe(true);
+    expect(body.byteLength).toBeGreaterThanOrEqual(sent.length);
+  });
+});
+
 describe("a relayed connection to a headless host", () => {
   it("answers requests and carries a WebSocket", async () => {
     const host = spawn("bun", [
@@ -599,6 +708,18 @@ describe("a relayed connection to a headless host", () => {
         text: "POST hello",
       });
       expect((await ask("GET", "/large")).text).toHaveLength(2_000_000);
+      const outgoing = request({
+        ...to,
+        path: "/listing",
+        headers: { "octant-relay-packing": "gzip" },
+      });
+      outgoing.end();
+      const [packed] = await once(outgoing, "response");
+      expect(packed.headers["octant-relay-packing"]).toBe("gzip");
+      const parts: Buffer[] = [];
+      for await (const part of packed) parts.push(part as Buffer);
+      const listing = Buffer.from(gunzipSync(Buffer.concat(parts))).toString();
+      expect(JSON.parse(listing)).toHaveLength(1_000);
       expect((await ask("POST", "/api/remote/pairing")).status).toBe(403);
 
       const key = newWebSocketKey();
@@ -657,6 +778,38 @@ describe("a relayed connection to a headless host", () => {
       for await (const chunk of response) bytes += (chunk as Buffer).length;
       expect(bytes).toBe(2_000_000);
       expect(performance.now() - began).toBeGreaterThan(600);
+    } finally {
+      host.kill();
+    }
+  }, 20_000);
+
+  it("makes room also by ending one that was opened ahead and asked nothing", async () => {
+    const host = spawn("bun", [
+      fileURLToPath(new URL("./relayedConnection.integration-fixture.ts", import.meta.url)),
+      "60000",
+      "crowded",
+    ]);
+    try {
+      const [line] = (await once(host.stdout, "data")) as [Buffer];
+      const open = async () => {
+        const tlsSocket = connectTls({
+          host: "127.0.0.1",
+          port: Number(line.toString()),
+          ca: PRIVATE_LISTENER_TEST_CERT,
+          checkServerIdentity: (_host, cert) => checkServerIdentity("192.168.1.20", cert),
+          minVersion: "TLSv1.3",
+        });
+        tlsSocket.on("error", () => undefined);
+        await once(tlsSocket, "secureConnect");
+        return tlsSocket;
+      };
+      const ahead = await open();
+      const closed = once(ahead, "close");
+      await wait(50);
+      const other = await open();
+      await closed;
+      expect(other.destroyed).toBe(false);
+      other.destroy();
     } finally {
       host.kill();
     }
