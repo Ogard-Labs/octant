@@ -1007,7 +1007,10 @@ The macOS checks run on up to three Macs. The first runs tab recording
 and desktop tests. The second runs the Nightly client alongside the native
 file helper checks, then the scripts suite. The third runs desktop typecheck,
 native Browser and export checks, then Canvas containment alongside the
-macOS server probes. The required check compares all three with the plan.
+macOS server probes. Before timing the full nine-second observation, the
+Canvas containment check allows up to 15 seconds for the page to send a
+heartbeat and paint a frame. Missing either signal or closing during
+observation fails the check. The required check compares all three with the plan.
 Nightly and the scripts suite run whenever macOS checks run. Desktop changes
 add typecheck, desktop tests and native Browser checks. Server changes add
 the upload, file helper, export and macOS server probes. Either runs Canvas
