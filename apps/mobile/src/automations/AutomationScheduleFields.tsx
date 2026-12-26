@@ -406,7 +406,7 @@ function EventFields(props: {
               ...previous,
               eventFilters: { ...previous.eventFilters, [field.id]: next },
             }));
-          const note = routineEventFieldNote(field, trigger.eventFilters);
+          const note = tShared(routineEventFieldNote(field, trigger.eventFilters));
           return (
             <Fragment key={field.id}>
               <TextField
@@ -457,7 +457,7 @@ function EventFields(props: {
         label={AUTOMATIONS_COPY.pendingLimit}
         note={AUTOMATIONS_COPY.pendingNote}
         onChangeText={(pendingLimit) => set({ pendingLimit })}
-        placeholder={routineWaitingEventsPlaceholder(source)}
+        placeholder={tShared(routineWaitingEventsPlaceholder(source))}
         value={trigger.pendingLimit}
       />
     </>

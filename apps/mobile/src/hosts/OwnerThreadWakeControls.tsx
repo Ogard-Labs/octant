@@ -51,8 +51,8 @@ export function OwnerThreadWakeControls(props: {
       ownerThreadWakeNotice(
         result,
         next
-          ? t`${OWNER_THREAD_WAKE_LABELS[wakeSwitch]} is on. Read the switches again to see the current state.`
-          : t`${OWNER_THREAD_WAKE_LABELS[wakeSwitch]} is off. Read the switches again to see the current state.`,
+          ? t`${tShared(OWNER_THREAD_WAKE_LABELS[wakeSwitch])} is on. Read the switches again to see the current state.`
+          : t`${tShared(OWNER_THREAD_WAKE_LABELS[wakeSwitch])} is off. Read the switches again to see the current state.`,
       ).message,
     );
     inFlight.current = false;
@@ -79,11 +79,11 @@ export function OwnerThreadWakeControls(props: {
   const row = (wakeSwitch: OwnerThreadWakeSwitch, on: boolean) => (
     <View key={wakeSwitch} style={{ gap: mobileSpacing.sm }}>
       <Text style={{ color: colors.textPrimary }}>
-        {OWNER_THREAD_WAKE_LABELS[wakeSwitch]}: {on ? t("On") : t("Off")}
+        {tShared(OWNER_THREAD_WAKE_LABELS[wakeSwitch])}: {on ? t("On") : t("Off")}
       </Text>
       {button(
         `wake:${wakeSwitch}`,
-        `${on ? t("Turn off") : t("Turn on")} ${OWNER_THREAD_WAKE_LABELS[wakeSwitch]}`,
+        `${on ? t("Turn off") : t("Turn on")} ${tShared(OWNER_THREAD_WAKE_LABELS[wakeSwitch])}`,
         () => void change(wakeSwitch, !on),
       )}
     </View>

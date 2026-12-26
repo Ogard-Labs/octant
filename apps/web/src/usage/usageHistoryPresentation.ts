@@ -1,4 +1,7 @@
-import { formatUsageDay, usageHistoryProviderDriverKind } from "@octant/domain/usage-history-presentation";
+import {
+  formatUsageDay,
+  usageHistoryProviderDriverKind,
+} from "@octant/domain/usage-history-presentation";
 import { providerUsageColorForKind } from "@octant/theme";
 import { hasProviderLogo } from "../providers/ProviderGlyph";
 import { interfaceLocale } from "../theme/interfaceLocale";

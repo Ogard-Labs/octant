@@ -38,7 +38,10 @@ export const AutomationRow = memo(function AutomationRow(props: {
   const { automation, now, place } = props;
   const words = automationRowText(automation.summary, now);
   const title = formatScreenshotSafeLabel(words.title);
-  const notes = [...(words.state === undefined ? [] : [words.state.label]), ...words.notes];
+  const notes = [
+    ...(words.state === undefined ? [] : [tShared(words.state.label)]),
+    ...words.notes,
+  ];
   const styles = useMemo(
     () =>
       StyleSheet.create({

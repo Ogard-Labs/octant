@@ -2938,7 +2938,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const levelLabel =
     levelSubject === undefined || offlineDemo || !standing.actsAsHostPerson
       ? undefined
-      : accessLevelName(mobileThreadLevel(levelSubject));
+      : tShared(accessLevelName(mobileThreadLevel(levelSubject)));
   // Outside content holds nothing back at Full access, so it is told in the
   // thread's details there and takes no room over the composer.
   const atFullAccess =

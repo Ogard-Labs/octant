@@ -12,7 +12,7 @@ import { ListRow } from "../ui/NativeChrome";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { threadPullRequestStatus } from "./threadRowState";
 import { threadRowInk } from "./threadRowPresentation";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 const title = t("Since you were away");
 const groups = [
@@ -99,7 +99,7 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
               detail={formatScreenshotSafeLabel(
                 [
                   hostLabel(row.hostId),
-                  row.waitingAsk?.label ??
+                  tShared(row.waitingAsk?.label) ??
                     (row.reviewState === "changes-requested" ? t("Changes requested") : undefined),
                   row.pullRequests ? threadPullRequestStatus(row.pullRequests) : undefined,
                 ]

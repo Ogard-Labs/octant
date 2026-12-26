@@ -127,16 +127,18 @@ export function CoordinatorWorkerAsksBar(props: {
         const workerTitle = formatScreenshotSafeLabel(worker.title);
         const detail =
           worker.waitingAsk !== undefined
-            ? mobileWaitingAskLine(worker.waitingAsk)
-            : WORKER_STATE_PRESENTATION[
-                worker.live === "needs-input"
-                  ? "needs-you"
-                  : worker.live === "working"
-                    ? "working"
-                    : worker.completedAt !== undefined
-                      ? "settled"
-                      : "idle"
-              ].label;
+            ? tShared(mobileWaitingAskLine(worker.waitingAsk))
+            : tShared(
+                WORKER_STATE_PRESENTATION[
+                  worker.live === "needs-input"
+                    ? "needs-you"
+                    : worker.live === "working"
+                      ? "working"
+                      : worker.completedAt !== undefined
+                        ? "settled"
+                        : "idle"
+                ].label,
+              );
         return (
           <View
             key={worker.threadId}

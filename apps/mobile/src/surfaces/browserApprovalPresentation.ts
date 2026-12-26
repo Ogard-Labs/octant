@@ -177,12 +177,14 @@ function browserApprovalViewOf(
     return {
       kind: "download",
       label: t("Browser download approval"),
-      summary: browserDownloadQuestion(site, {
-        name: approval.download.name,
-        sizeBytes: approval.download.sizeBytes,
-        mediaType: approval.download.mediaType,
-        ...(approval.download.source === undefined ? {} : { source: approval.download.source }),
-      }),
+      summary: tShared(
+        browserDownloadQuestion(site, {
+          name: approval.download.name,
+          sizeBytes: approval.download.sizeBytes,
+          mediaType: approval.download.mediaType,
+          ...(approval.download.source === undefined ? {} : { source: approval.download.source }),
+        }),
+      ),
       detail: t`The file comes from the page and is checked first. Save once covers this file${coversLater("download")}`,
       site,
       profile,

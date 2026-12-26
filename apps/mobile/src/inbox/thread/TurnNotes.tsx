@@ -62,12 +62,12 @@ export function TurnNotices(props: {
     <>
       {props.loopNotice === undefined ? null : (
         <TurnNote testID={`${props.testID}-loop`}>
-          {turnLoopNoticeSentence(props.loopNotice)}
+          {tShared(turnLoopNoticeSentence(props.loopNotice))}
         </TurnNote>
       )}
       {props.stallNotice === undefined ? null : (
         <TurnNote testID={`${props.testID}-stall`}>
-          {turnStallNoticeSentence(props.stallNotice)}
+          {tShared(turnStallNoticeSentence(props.stallNotice))}
         </TurnNote>
       )}
     </>

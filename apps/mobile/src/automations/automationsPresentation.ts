@@ -18,7 +18,7 @@ import {
 } from "@octant/domain/routine-presentation";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
-import { spokenLabels, t, tSpan } from "../language/translate";
+import { spokenLabels, t, tShared, tSpan } from "../language/translate";
 
 export const AUTOMATION_GROUPS = [
   "needs-you",
@@ -128,8 +128,8 @@ export function automationRowText(summary: AutomationSummary, now: string): Auto
       : state === last
         ? age
         : age === undefined
-          ? last.label
-          : `${last.label} ${age}`;
+          ? tShared(last.label)
+          : `${tShared(last.label)} ${age}`;
   const next =
     summary.lifecycle === "enabled" && summary.nextDueAt !== null
       ? routineNextRunLabel(summary.nextDueAt, now, spokenLabels())

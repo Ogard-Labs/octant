@@ -13,7 +13,7 @@ import type {
 } from "@octant/contracts";
 import { displayLabelText } from "@octant/domain/display-masking-policy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 function skipLabel(value: string): string {
   return formatScreenshotSafeLabel(displayLabelText(value, { enabled: true }), 72);
@@ -117,7 +117,7 @@ export function mergeOutcomeCopy(
     return t`GitLab added !${outcome.number} to its merge train. It lands when the train reaches it.`;
   }
   if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
-    return ownerMergeUnlockCopy(outcome);
+    return tShared(ownerMergeUnlockCopy(outcome));
   }
   if (outcome.status === "unavailable") {
     return outcome.reason === "unauthenticated"
@@ -147,7 +147,7 @@ export function mergeWhenReadyOutcomeCopy(
   const provider = forge ? "GitLab" : "GitHub";
   const noun = forge ? t("merge request") : t("pull request");
   if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
-    return ownerMergeUnlockCopy(outcome);
+    return tShared(ownerMergeUnlockCopy(outcome));
   }
   if (outcome.status === "applied") {
     if (forge && outcome.view.mergeWhenReady.status === "merged")
@@ -344,6 +344,6 @@ export function stackMergeOutcomeCopy(
     }
     case "owner-unlock-required":
     case "owner-unlock-not-given":
-      return ownerMergeUnlockCopy(outcome);
+      return tShared(ownerMergeUnlockCopy(outcome));
   }
 }

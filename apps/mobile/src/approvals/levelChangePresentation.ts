@@ -1,6 +1,6 @@
 import type { WorkRequest } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 /**
  * What the phone shows for an agent's ask to plan first or to leave Plan with
@@ -33,7 +33,7 @@ export function levelChangePresentation(request: WorkRequest): LevelChangePresen
       keepLabel: t("Keep working"),
     };
   }
-  const level = accessLevelName(change.to);
+  const level = tShared(accessLevelName(change.to));
   return {
     entering: false,
     label: t("Approve the plan"),

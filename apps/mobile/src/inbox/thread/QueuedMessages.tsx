@@ -22,6 +22,7 @@ import { queueControl, queuedMessageRows } from "./queuedMessageRows";
 import type { SenderThreads } from "./senderThreads";
 import { STEERING_COPY } from "./steeringCopy";
 import { waitingBubble } from "./waitingBubble";
+import { t } from "../../language/translate";
 
 function editScope(messageId: string): string {
   return `queue-edit:${messageId}`;
@@ -253,7 +254,8 @@ export function QueuedMessages(props: {
                   <Text style={styles.state}>
                     {messageSenderFrom(
                       sender,
-                      messageSenderTitle(sender, props.senderPlace(sender)),
+                      messageSenderTitle(sender, props.senderPlace(sender), t),
+                      t,
                     )}
                   </Text>
                 )}

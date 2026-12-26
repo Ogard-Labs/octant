@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { connectRefusalWords } from "@octant/client-runtime/connect-words";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
+import { tShared } from "../language/translate";
 
 /** One request at a time, and why the last one did not do what was asked. */
 export function useStep() {
@@ -18,4 +19,4 @@ export function useStep() {
 }
 
 export const refusalWords = (kind: ConnectHostRefusalKind | undefined): string | undefined =>
-  kind === undefined ? undefined : connectRefusalWords(kind);
+  kind === undefined ? undefined : tShared(connectRefusalWords(kind));

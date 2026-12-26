@@ -85,7 +85,7 @@ export function ConnectPanel(props: ConnectPanelProps) {
   if (status === undefined) return <SkeletonRows plain rows={2} />;
   if (problem !== undefined) {
     return (
-      <ListSection footer={connectRefusalWords(problem)}>
+      <ListSection footer={tShared(connectRefusalWords(problem))}>
         <ListRow label={t("This phone could not read its sign-in")} last />
       </ListSection>
     );
@@ -147,7 +147,7 @@ function Entries(props: ConnectPanelProps) {
   const refresh = useCallback(async () => {
     const reply = await connect.account();
     if (reply.status === "ok") setAccount(reply.value);
-    setProblem(reply.status === "ok" ? undefined : connectRefusalWords(reply.kind));
+    setProblem(reply.status === "ok" ? undefined : tShared(connectRefusalWords(reply.kind)));
   }, [connect, setProblem]);
   useEffect(() => {
     void refresh();
@@ -304,7 +304,7 @@ function Entries(props: ConnectPanelProps) {
           {devices.map((entry, index) => (
             <ListRow
               accessory="none"
-              detail={`${PLATFORM_NAMES[entry.platform]} · ${
+              detail={`${tShared(PLATFORM_NAMES[entry.platform])} · ${
                 entry.current
                   ? t("This phone")
                   : t`Last used ${messageTime(entry.lastUsedAt, new Date())}`
@@ -338,5 +338,7 @@ const hereWords = ({ here, online, reachable, refusal }: ConnectComputerHere): s
       ? [t("Not reached through Connect")]
       : []),
     // Said only where it is news: the row says already that it is offline.
-    ...(refusal === undefined || refusal === "offline" ? [] : [connectAddRefusalWords(refusal)]),
+    ...(refusal === undefined || refusal === "offline"
+      ? []
+      : [tShared(connectAddRefusalWords(refusal))]),
   ].join(" · ");

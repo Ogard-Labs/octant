@@ -29,6 +29,7 @@ import {
   type MobileIssueRef,
 } from "./issuePresentation";
 import { ISSUES_COPY } from "./issuesCopy";
+import { tShared } from "../language/translate";
 
 /** Issues of one repository or team a page holds, and of each repository in a merged list. */
 const PAGE_SIZE = 30;
@@ -91,11 +92,11 @@ function githubUnread(response: GithubCatalogueUnavailable): IssueRead<never> {
   const base =
     response.remediation === undefined
       ? ISSUES_COPY.githubUnavailable[response.reason]
-      : describeGithubRemediation(response.remediation);
+      : tShared(describeGithubRemediation(response.remediation));
   return unread(
     response.retryAfterSeconds === undefined
       ? base
-      : `${base} ${retryAfterWords(response.retryAfterSeconds)}`,
+      : `${base} ${tShared(retryAfterWords(response.retryAfterSeconds))}`,
     response.reason !== "unauthorized",
   );
 }

@@ -1,3 +1,4 @@
+import { inEnglish, type Say } from "./say";
 import { subagentRoleWord, subagentStatusWord } from "./subagentWords";
 
 /**
@@ -94,13 +95,13 @@ export function parseChildResultDelivery(text: string): ReadonlyArray<ChildResul
  * One delivered result's heading: "Research agent finished", "Review agent
  * failed", or "Agent result" for a block that could not be read.
  */
-export function childResultTitle(block: ChildResultBlock): string {
-  if (block.kind === "raw") return "Agent result";
+export function childResultTitle(block: ChildResultBlock, say: Say = inEnglish): string {
+  if (block.kind === "raw") return say`Agent result`;
   const state =
     block.outcome === "finished"
       ? "finished"
       : subagentStatusWord(block.status ?? "failed").toLowerCase();
-  return `${subagentRoleWord(block.role)} agent ${state}`;
+  return say`${subagentRoleWord(block.role)} agent ${state}`;
 }
 
 /**

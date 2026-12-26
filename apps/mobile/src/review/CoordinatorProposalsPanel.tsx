@@ -200,10 +200,10 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
           item.mode === "work"
             ? item.entry.proposal.workerOptions === undefined
               ? undefined
-              : accessLevelName(item.entry.proposal.workerOptions.access)
+              : tShared(accessLevelName(item.entry.proposal.workerOptions.access))
             : item.entry.proposal.workerOptions === undefined
               ? undefined
-              : accessLevelName(item.entry.proposal.workerOptions.executionPolicy);
+              : tShared(accessLevelName(item.entry.proposal.workerOptions.executionPolicy));
         return (
           <AskSlot key={String(proposal.id)}>
             <AskCard accessibilityLabel={t`Proposed worker: ${proposal.title}`}>

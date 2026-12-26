@@ -109,7 +109,7 @@ export function LevelChoices(props: LevelChoicesProps) {
       </Text>
       {props.choices
         .filter((level) => level !== props.current)
-        .map((level) => button(level, accessLevelName(level), () => void choose(level)))}
+        .map((level) => button(level, tShared(accessLevelName(level)), () => void choose(level)))}
       {props.withoutLevelLabel === undefined || props.current === undefined
         ? null
         : button("without-level", props.withoutLevelLabel, () => void apply(undefined))}

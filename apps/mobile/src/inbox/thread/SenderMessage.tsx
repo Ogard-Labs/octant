@@ -214,13 +214,13 @@ export function SenderMessage(props: {
 }) {
   const { sender } = props;
   const { place } = useSenderThreads();
-  const title = messageSenderTitle(sender, place(sender));
+  const title = messageSenderTitle(sender, place(sender), t);
   const text = messageSenderText(sender, props.prompt);
   const words = messageSenderFirstWords(sender, text);
-  const note = messageHostNote(sender, props.prompt);
+  const note = tShared(messageHostNote(sender, props.prompt));
   const time = props.at === undefined ? undefined : messageTime(props.at, new Date());
-  const meta = messageSenderMeta(sender, time);
-  const label = messageSenderLabel(sender, title, words);
+  const meta = messageSenderMeta(sender, time, t);
+  const label = messageSenderLabel(sender, title, words, t);
   return (
     <Line
       icon={KIND_ICONS[sender.kind]}
@@ -232,7 +232,7 @@ export function SenderMessage(props: {
     >
       {text === undefined || text.trim() === "" ? (
         <TurnNote>
-          {sender.textNotKept === true ? SENDER_TEXT_NOT_KEPT : MOBILE_COPY.promptMissing}
+          {sender.textNotKept === true ? tShared(SENDER_TEXT_NOT_KEPT) : MOBILE_COPY.promptMissing}
         </TurnNote>
       ) : messageSenderIsAgent(sender) ? (
         <MessageBlocks text={text} tone="assistant" />
@@ -262,7 +262,7 @@ export function SenderRun(props: {
   const { sender } = props;
   const { place } = useSenderThreads();
   const outside = messageSenderIsAgent(sender);
-  const name = MOBILE_COPY.senderRun(props.count, messageSenderTitle(sender, place(sender)));
+  const name = MOBILE_COPY.senderRun(props.count, messageSenderTitle(sender, place(sender), t));
   return (
     <Line
       icon={KIND_ICONS[sender.kind]}
@@ -288,8 +288,8 @@ export function SentMessage(props: {
     kind: "thread",
     threadId: receipt.computer === undefined ? receipt.threadId : undefined,
   };
-  const title = sentMessageTitle(receipt, place(thread));
-  const state = sentMessageState(receipt);
+  const title = sentMessageTitle(receipt, place(thread), t);
+  const state = sentMessageState(receipt, t);
   const { reason, firstWords } = receipt;
   return (
     <Line

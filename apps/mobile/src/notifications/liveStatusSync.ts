@@ -15,7 +15,7 @@ import {
   liveStatusProgress,
 } from "@octant/domain/push-notification-policy";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 const MAX_ROWS = 5;
 const MAX_TITLE_BYTES = 80;

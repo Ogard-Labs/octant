@@ -428,7 +428,7 @@ function strictNote(
   previous: WorkTurnState["strictKept"],
 ): string | undefined {
   return kept !== undefined && showsStrictNotice(kept, previous)
-    ? strictKeptSentence(kept)
+    ? tShared(strictKeptSentence(kept))
     : undefined;
 }
 
@@ -494,7 +494,7 @@ const WorkTurnRow = memo(function WorkTurnRow(
         testID={`mobile-work-activity-${id}`}
         toolRecords={toolRecordsFor(shared, "work", String(turn.threadId), String(turn.requestId))}
         waiting={turn.status === "waiting"}
-        workedFor={turnWorkedFor(turn.status, turn.acceptedAt, turn.updatedAt)}
+        workedFor={tShared(turnWorkedFor(turn.status, turn.acceptedAt, turn.updatedAt))}
       />
       <SentMessages sent={activity.sent} testID={`mobile-work-sent-${id}`} />
       {props.strict === undefined ? null : (
@@ -607,7 +607,7 @@ const CodeTurnRow = memo(function CodeTurnRow(
         replyDetail={replyDetail}
         testID={`mobile-code-activity-${id}`}
         waiting={turn.status === "waiting"}
-        workedFor={turnWorkedFor(turn.status, turn.startedAt, turn.updatedAt)}
+        workedFor={tShared(turnWorkedFor(turn.status, turn.startedAt, turn.updatedAt))}
       />
       <SentMessages sent={activity.sent} testID={`mobile-code-sent-${id}`} />
       {props.strict === undefined ? null : (
@@ -746,7 +746,7 @@ function ChatAttemptEnd(props: {
 }
 
 const chatWorkedFor = (attempt: ChatAttempt) =>
-  turnWorkedFor(attempt.outcome, attempt.createdAt, attempt.updatedAt);
+  tShared(turnWorkedFor(attempt.outcome, attempt.createdAt, attempt.updatedAt));
 
 /** Whether a Chat attempt has thinking, calls or a plan to show, or is at work with none yet. */
 function drawsActivity(attempt: ChatAttempt): boolean {

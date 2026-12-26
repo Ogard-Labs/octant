@@ -234,7 +234,7 @@ export function TurnActivityView(props: {
   const nothingYet = activity.calls.length === 0 && activity.reviews.length === 0;
   const thinking =
     activity.reasoningMs !== undefined
-      ? thinkingDurationLabel(activity.reasoningMs)
+      ? tShared(thinkingDurationLabel(activity.reasoningMs))
       : props.live && props.waiting !== true && nothingYet
         ? MOBILE_COPY.thinking
         : undefined;
@@ -391,7 +391,7 @@ function ReviewLine(props: { readonly review: TurnReview; readonly testID: strin
       }),
     [colors],
   );
-  const verdict = reviewVerdictWords(decision);
+  const verdict = tShared(reviewVerdictWords(decision));
   const call = shortenHomeFolder(props.review.summary);
   const reason = decision.reason === undefined ? undefined : shortenHomeFolder(decision.reason);
   return (

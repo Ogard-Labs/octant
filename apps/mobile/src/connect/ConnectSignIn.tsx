@@ -71,7 +71,7 @@ export function ConnectSignIn(props: {
           // Read again when the app was closed since the service was last asked.
           const found = about ?? (await connect.look(signIn.address));
           if ("status" in found && found.status === "refused") {
-            return connectRefusalWords(found.kind);
+            return tShared(connectRefusalWords(found.kind));
           }
           const service = "status" in found ? found.value : found;
           setAbout(service);
@@ -86,7 +86,9 @@ export function ConnectSignIn(props: {
   }
   // The browser is gone by the time its answer was refused, so it is said here.
   const refused =
-    failed === undefined ? undefined : connectCodeRefusalWords(failed.refusal, failed.signIn);
+    failed === undefined
+      ? undefined
+      : tShared(connectCodeRefusalWords(failed.refusal, failed.signIn));
   if (about === undefined) {
     return (
       <AddressStep
@@ -152,7 +154,7 @@ function AddressStep(props: {
             const origin = connectAddressFromTyped(address);
             if (origin === undefined) return t("Enter the name alone, such as octant.example.com.");
             const found = await connect.look(origin);
-            if (found.status === "refused") return connectRefusalWords(found.kind);
+            if (found.status === "refused") return tShared(connectRefusalWords(found.kind));
             props.onFound(found.value);
             return undefined;
           })
@@ -329,7 +331,7 @@ function CodeStep(props: {
   const enter = (typed: string): void =>
     void run(async () => {
       const refusal = await connect.enterCode(typed.trim());
-      return refusal === undefined ? undefined : connectCodeRefusalWords(refusal, signIn);
+      return refusal === undefined ? undefined : tShared(connectCodeRefusalWords(refusal, signIn));
     });
   // A whole code is sent as it is finished, typed, pasted or filled in from the
   // mail, and never the same one twice.

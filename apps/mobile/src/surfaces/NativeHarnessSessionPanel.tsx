@@ -117,7 +117,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
   const retrying = sessionView?.retrying;
   useEffect(() => {
     if (retrying === undefined || onRetryStatus === undefined) return;
-    const say = () => onRetryStatus(harnessRetryStatusText(retrying, Date.now()));
+    const say = () => onRetryStatus(tShared(harnessRetryStatusText(retrying, Date.now())));
     say();
     const timer = setInterval(say, 1_000);
     return () => {

@@ -2,7 +2,7 @@ import { decodeAppVersion } from "@octant/contracts/app-updates";
 import type { HostUpdateManagementSnapshot, HostUpdateStatus } from "@octant/contracts/host-update";
 import { compareAppVersions, fleetUpdateSkipMessage } from "@octant/domain";
 import type { ActiveHostUpdateRecord } from "./hostUpdateRequestStore";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 export function inProgress(status: HostUpdateStatus) {
   return (
@@ -25,7 +25,7 @@ export function updateBlock(snapshot: HostUpdateManagementSnapshot, target: stri
     );
   }
   if (policy.mode === "pinned" || policy.pinnedVersion !== undefined)
-    return fleetUpdateSkipMessage("pinned");
+    return tShared(fleetUpdateSkipMessage("pinned"));
   if (target !== undefined) {
     try {
       if (
@@ -41,7 +41,7 @@ export function updateBlock(snapshot: HostUpdateManagementSnapshot, target: stri
     return t("This version is quarantined. Review recovery on the computer first.");
   }
   if (!capabilities.supportedChannels.includes(policy.ring))
-    return fleetUpdateSkipMessage("ring-no-headless-build");
+    return tShared(fleetUpdateSkipMessage("ring-no-headless-build"));
   return undefined;
 }
 

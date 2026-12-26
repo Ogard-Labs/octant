@@ -11,7 +11,7 @@ import type { MobileIconName } from "../ui/symbols";
 import { activeThreadState, lifecycleNeedsPerson } from "./threadRowState";
 import { SNOOZE_COPY } from "./snoozeCopy";
 import { mobileThreadShelf } from "./threadShelf";
-import { t } from "../language/translate";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 const REFUSAL: Readonly<Record<string, string>> = {
   archived: t("This thread is archived."),
@@ -261,10 +261,10 @@ export function settleableRows(
 
 function snoozeTimes(now: Date): ReadonlyArray<ThreadRowAction> {
   return [
-    ...resolveSnoozePresets(now).map(
+    ...resolveSnoozePresets(now, undefined, spokenLocale()).map(
       (preset): ThreadRowAction => ({
         id: `snooze-${preset.id}`,
-        label: preset.label,
+        label: tShared(preset.label),
         icon: "time-outline",
         value: preset.whenLabel,
         run: { kind: "snooze", until: preset.until },

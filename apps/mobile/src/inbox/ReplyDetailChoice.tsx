@@ -14,10 +14,10 @@ import {
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import type { ThreadReplyDetail } from "./thread/useThreadReplyDetail";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 const TITLE = t("Reply detail");
-const LEVELS = REPLY_DETAIL_LEVELS.map((id) => ({ id, label: REPLY_DETAIL_LABELS[id] }));
+const LEVELS = REPLY_DETAIL_LEVELS.map((id) => ({ id, label: tShared(REPLY_DETAIL_LABELS[id]) }));
 
 function sayNotSaved() {
   Alert.alert(
@@ -31,7 +31,7 @@ export function ThreadReplyDetailChoice(props: { readonly replyDetail: ThreadRep
   const { choose, defaultLevel, level, own } = props.replyDetail;
   if (defaultLevel === undefined) return null;
   return (
-    <ListSection footer={REPLY_DETAIL_DESCRIPTIONS[level]}>
+    <ListSection footer={tShared(REPLY_DETAIL_DESCRIPTIONS[level])}>
       <ChoiceRow<ReplyDetailLevel | "default">
         label={TITLE}
         onSelect={(id) => {
@@ -40,7 +40,7 @@ export function ThreadReplyDetailChoice(props: { readonly replyDetail: ThreadRep
           });
         }}
         options={[
-          { id: "default", label: t`Default (${REPLY_DETAIL_LABELS[defaultLevel]})` },
+          { id: "default", label: t`Default (${tShared(REPLY_DETAIL_LABELS[defaultLevel])})` },
           ...LEVELS,
         ]}
         selected={own ?? "default"}

@@ -4,7 +4,7 @@ import {
   type MobileSubagent,
 } from "@octant/client-runtime";
 import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
-import { t, tSpan } from "../language/translate";
+import { t, tShared, tSpan } from "../language/translate";
 
 export type SubagentTone = "working" | "done" | "failed" | "stopped";
 
@@ -15,21 +15,21 @@ export function subagentStatus(status: string): {
 } {
   switch (status) {
     case "queued":
-      return { label: RUN_STATUS_PRESENTATION.queued.label, tone: "working" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.queued.label), tone: "working" };
     case "starting":
-      return { label: RUN_STATUS_PRESENTATION.starting.label, tone: "working" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.starting.label), tone: "working" };
     case "running":
-      return { label: RUN_STATUS_PRESENTATION.running.label, tone: "working" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.running.label), tone: "working" };
     case "waiting":
-      return { label: RUN_STATUS_PRESENTATION.waiting.label, tone: "working" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.waiting.label), tone: "working" };
     case "completed":
-      return { label: RUN_STATUS_PRESENTATION.completed.label, tone: "done" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.completed.label), tone: "done" };
     case "failed":
-      return { label: RUN_STATUS_PRESENTATION.failed.label, tone: "failed" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.failed.label), tone: "failed" };
     case "cancelled":
-      return { label: RUN_STATUS_PRESENTATION.cancelled.label, tone: "stopped" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.cancelled.label), tone: "stopped" };
     case "interrupted":
-      return { label: RUN_STATUS_PRESENTATION.interrupted.label, tone: "failed" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.interrupted.label), tone: "failed" };
     default:
       return { label: t("Unknown"), tone: "stopped" };
   }

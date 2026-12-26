@@ -7,7 +7,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { shortenHomeFolder } from "../security/homeFolder";
 import { pressFeedback, transcriptTarget } from "./transcriptLayout";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 /**
  * "stopped" is a call the person's Stop ended and "unfinished" one its turn
@@ -234,7 +234,7 @@ function CallRow(props: {
   const showRecord =
     (!collapsible || open) && (call.record !== undefined || props.recordsLoading === true);
   const kind = toolKind(call.name);
-  const name = toolDisplayName(call.name);
+  const name = tShared(toolDisplayName(call.name));
   // What the row already shows in full below is not said twice.
   const previewLine =
     showArgument || (showSummary && call.argument === undefined)

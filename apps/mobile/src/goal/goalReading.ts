@@ -2,6 +2,7 @@ import type { GoalLoop, ThreadGoal } from "@octant/contracts";
 import { goalCriteriaSummary, goalLoopBurnDown } from "@octant/domain";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { GOAL_COPY } from "./goalCopy";
+import { tShared } from "../language/translate";
 
 const MS_PER_MINUTE = 60_000;
 
@@ -15,7 +16,7 @@ export function goalRowDetail(goal: ThreadGoal | null): string {
 export function goalStanding(goal: ThreadGoal): string {
   const criteria = goal.criteria ?? [];
   const status = GOAL_COPY.status[goal.status];
-  return criteria.length === 0 ? status : `${status} · ${goalCriteriaSummary(criteria)}`;
+  return criteria.length === 0 ? status : `${status} · ${tShared(goalCriteriaSummary(criteria))}`;
 }
 
 /**
@@ -30,7 +31,7 @@ export function goalLine(goal: ThreadGoal): string | undefined {
   const criteria = goal.criteria ?? [];
   return criteria.length === 0
     ? `${GOAL_COPY.title} · ${objective}`
-    : `${GOAL_COPY.title} · ${goalCriteriaSummary(criteria)} · ${objective}`;
+    : `${GOAL_COPY.title} · ${tShared(goalCriteriaSummary(criteria))} · ${objective}`;
 }
 
 export function goalUsed(goal: ThreadGoal): string {

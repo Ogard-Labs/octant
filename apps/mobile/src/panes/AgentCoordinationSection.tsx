@@ -84,7 +84,7 @@ export function AgentCoordinationSection(props: {
     }
   };
 
-  const restarts = nativeHarnessRestartsLabel(session.cutovers);
+  const restarts = tShared(nativeHarnessRestartsLabel(session.cutovers));
   const rows: ReadonlyArray<(last: boolean) => ReactElement> = [
     (last) => (
       <ListRow
@@ -169,7 +169,7 @@ export function AgentCoordinationSection(props: {
         <ListNote
           key={`advisor:${String(index)}`}
           last={last}
-          text={MOBILE_COPY.harnessAdvisor(nativeHarnessInterventionText(intervention))}
+          text={MOBILE_COPY.harnessAdvisor(tShared(nativeHarnessInterventionText(intervention)))}
           tone={colors.textSecondary}
         />
       )),

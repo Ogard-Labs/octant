@@ -12,6 +12,7 @@ import { callTimingLabel } from "@octant/domain/tool-kinds";
 import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
 import { toolCallStopped } from "@octant/domain/turn-outcome-words";
 import type { ToolCall, ToolCallStatus } from "../../ui/ToolActivity";
+import { tShared } from "../../language/translate";
 
 export interface PlanTask {
   readonly id: string;
@@ -156,7 +157,9 @@ function callsAndReviews(
       status: callStatus(entry, live),
       summary: entry.summary ?? "",
       ...(entry.argument === undefined ? {} : { argument: entry.argument }),
-      ...(ran === undefined ? {} : { timing: callTimingLabel(ran.durationMs, ran.waitedMs) }),
+      ...(ran === undefined
+        ? {}
+        : { timing: tShared(callTimingLabel(ran.durationMs, ran.waitedMs)) }),
     });
   }
   return { calls, reviews };

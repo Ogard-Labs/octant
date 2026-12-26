@@ -64,21 +64,33 @@ export function tShared(sentence: string): string;
 export function tShared(sentence: string | undefined): string | undefined;
 export function tShared(sentence: string | undefined): string | undefined {
   if (catalogue === undefined || sentence === undefined) return sentence;
-  const exact = catalogue[sentence];
+  const whole = sharedWords(catalogue, sentence);
+  if (whole !== undefined) return whole;
+  // A message made of several sentences, each of them known by itself.
+  const sentences = sentence.split(/(?<=[.!?]) (?=\p{Lu})/u);
+  if (sentences.length === 1) return sentence;
+  const known = catalogue;
+  return sentences.map((part) => sharedWords(known, part) ?? part).join(" ");
+}
+
+function sharedWords(words: Catalogue, sentence: string): string | undefined {
+  const exact = words[sentence];
   if (typeof exact === "string") return exact;
-  sharedPatterns ??= patternsOf(catalogue);
+  sharedPatterns ??= patternsOf(words);
   for (const bucket of [firstWord(sentence), ""]) {
     for (const pattern of sharedPatterns.get(bucket) ?? []) {
       const match = pattern.shape.exec(sentence);
       if (match === null) continue;
-      const values = match.slice(1).map((value) => tShared(value));
+      const values = match
+        .slice(1)
+        .map((value) => (SPAN.test(value) ? tSpan(value) : tShared(value)));
       return fill(
         typeof pattern.words === "string" ? pattern.words : wordingFor(pattern.words, values),
         values,
       );
     }
   }
-  return sentence;
+  return undefined;
 }
 
 /** A whole number with the separators the app's language uses. */
@@ -171,6 +183,11 @@ interface SharedPattern {
 }
 
 const SLOT = /\{\d+\}/;
+/** "3", "1,204", "41.2K", "~38", "92%" or "$0.12". */
+const FIGURE = "[~<$]*\\d[\\d.,]*[KMB%]?";
+/** "9m", "2h 5m" or "340ms". */
+const SPAN_WORDS = "\\d+(?:\\.\\d+)?(?:ms|[smhdwy])(?: \\d+[smh])*";
+const SPAN = /^\d+[smhdwy](?: \d+[smh])*$/;
 
 function patternsOf(words: Catalogue): ReadonlyMap<string, ReadonlyArray<SharedPattern>> {
   const buckets = new Map<string, Array<SharedPattern>>();
@@ -182,9 +199,12 @@ function patternsOf(words: Catalogue): ReadonlyMap<string, ReadonlyArray<SharedP
     const translation = words[phrase];
     if (translation === undefined) continue;
     const literal = phrase.split(SLOT);
-    // With little wording, only figures can fill it: "{0} minutes", never "{0} at {1}".
+    // With little wording, only a figure or a span can fill it: "{0} minutes" or
+    // "Worked for {0}", never "{0} at {1}".
     const slot =
-      literal.join("").replace(/\P{L}/gu, "").length < 12 ? "(\\d[\\d.,]*)" : "([\\s\\S]+?)";
+      literal.join("").replace(/\P{L}/gu, "").length < 12
+        ? `(${FIGURE}|${SPAN_WORDS})`
+        : "([\\s\\S]+?)";
     const shape = new RegExp(
       `^${literal.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(slot)}$`,
     );

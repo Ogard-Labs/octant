@@ -76,7 +76,8 @@ describe("child result delivery", () => {
   });
 
   it("titles a result by who ran and how it ended", () => {
-    const titles = (text: string) => parseChildResultDelivery(text).map(childResultTitle);
+    const titles = (text: string) =>
+      parseChildResultDelivery(text).map((block) => childResultTitle(block));
     expect(titles(finished)).toEqual(["Research agent finished"]);
     expect(titles(ended)).toEqual(["Implement agent failed"]);
     expect(childResultTitle({ kind: "raw", text: "cut short" })).toBe("Agent result");
@@ -113,9 +114,9 @@ describe("child result delivery", () => {
         truncated: false,
       },
     ]);
-    expect(parseChildResultDelivery(sideTaskFinished).map(childResultTitle)).toEqual([
-      "Research agent finished",
-    ]);
+    expect(
+      parseChildResultDelivery(sideTaskFinished).map((block) => childResultTitle(block)),
+    ).toEqual(["Research agent finished"]);
   });
 
   it("reads a side-task agent that ended and one whose task is the prompt alone", () => {
@@ -138,9 +139,9 @@ describe("child result delivery", () => {
         text: "The person stopped it.",
       }),
     ]);
-    expect(parseChildResultDelivery(sideTaskEnded).map(childResultTitle)).toEqual([
-      "Research agent cancelled",
-    ]);
+    expect(parseChildResultDelivery(sideTaskEnded).map((block) => childResultTitle(block))).toEqual(
+      ["Research agent cancelled"],
+    );
   });
 
   it("splits a batch that holds a side-task agent and keeps an unreadable block raw", () => {

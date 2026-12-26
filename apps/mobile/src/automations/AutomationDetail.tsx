@@ -495,7 +495,7 @@ function settingsFacts(
       : []),
     {
       label: AUTOMATIONS_COPY.missedRuns,
-      value: automationMissedRunPolicyLabel(automation.missedRunPolicy),
+      value: tShared(automationMissedRunPolicyLabel(automation.missedRunPolicy)),
     },
     {
       label: AUTOMATIONS_COPY.confirmation,
@@ -523,7 +523,7 @@ function RunRow(props: {
     run.reportedResult === undefined
       ? undefined
       : AUTOMATIONS_COPY.runResult(
-          automationRunResultLabel(run.reportedResult.outcome),
+          tShared(automationRunResultLabel(run.reportedResult.outcome)),
           run.reportedResult.summary,
         ),
   ].filter((part): part is string => part !== undefined);

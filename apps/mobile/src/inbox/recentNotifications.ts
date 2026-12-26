@@ -7,7 +7,7 @@ import {
 import type { RemotePushDeliveryItemV1, RemotePushNotificationKind } from "@octant/contracts";
 import { TASK_UPDATE_TITLE } from "@octant/domain/push-notification-policy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 export interface RecentNotificationHostNotice {
   readonly hostId: string;
@@ -109,7 +109,7 @@ export function buildRecentNotificationsSnapshot(input: {
         threadId: delivery.threadId,
         kind: delivery.kind,
         kindLabel: delivery.taskUpdate
-          ? TASK_UPDATE_TITLE[delivery.taskUpdate]
+          ? tShared(TASK_UPDATE_TITLE[delivery.taskUpdate])
           : recentNotificationKindLabel(delivery.kind),
         title:
           matched === undefined

@@ -9,7 +9,7 @@ import {
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
 import { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
-import { t, tSpan } from "../language/translate";
+import { t, tShared, tSpan, withinSentence } from "../language/translate";
 
 /**
  * A Code thread whose own lifecycle the host records as `waiting` or
@@ -105,7 +105,7 @@ export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string 
   return [
     // Under a minute reads "just now", as the desktop's notice does.
     settled === "" || settled === "now" ? t("Settled just now") : t`Settled ${tSpan(settled)} ago`,
-    settledCauseText(row.settledBy),
+    tShared(settledCauseText(row.settledBy)),
   ]
     .filter((part) => part !== undefined)
     .join(" · ");
@@ -129,7 +129,7 @@ function readRowState(row: MobileInboxRow, now: Date, showAge: boolean): ThreadR
   }
   if (row.completedAt !== undefined) {
     const settled = showAge ? ageFigure(row.completedAt, now) : "";
-    const cause = settledCauseText(row.settledBy);
+    const cause = tShared(settledCauseText(row.settledBy));
     return {
       kind: "settled",
       word: settled,
@@ -182,7 +182,7 @@ function stateInPlay(
       age,
     };
   }
-  if (row.waitingAsk !== undefined) return said("asking", row.waitingAsk.label);
+  if (row.waitingAsk !== undefined) return said("asking", tShared(row.waitingAsk.label));
   if (row.live === "needs-input") return said("asking", t("Needs you"));
   if (row.reviewState === "changes-requested")
     return said("changes-requested", t("Changes requested"));
@@ -281,7 +281,7 @@ export function pullRequestChip(pullRequests: MobileRowPullRequests): string {
   if (pullRequests.count !== 1) return `+${pullRequests.count}`;
   const { state } = pullRequests;
   return state === "draft" || state === "closed"
-    ? `${pullRequests.number} ${PULL_REQUEST_PRESENTATION[state].label.toLowerCase()}`
+    ? `${pullRequests.number} ${withinSentence(tShared(PULL_REQUEST_PRESENTATION[state].label))}`
     : String(pullRequests.number);
 }
 
@@ -291,7 +291,7 @@ export function pullRequestSpoken(pullRequests: MobileRowPullRequests): string {
   const { state } = pullRequests;
   return state === "unknown"
     ? t`Pull request ${pullRequests.number}`
-    : t`Pull request ${pullRequests.number}, ${PULL_REQUEST_PRESENTATION[state].label.toLowerCase()}`;
+    : t`Pull request ${pullRequests.number}, ${withinSentence(tShared(PULL_REQUEST_PRESENTATION[state].label))}`;
 }
 
 /**

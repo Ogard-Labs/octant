@@ -1,7 +1,7 @@
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { MOVE_COPY } from "./moveCopy";
 import type { MovePreview } from "./moveState";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 export interface MoveReviewItem {
   readonly label: string;
@@ -57,7 +57,7 @@ export function moveReview(preview: MovePreview, host: string): MoveReview {
     ),
   });
   if (work !== undefined) {
-    const access = accessLevelName(work.source.plan ? "plan" : "ask-first");
+    const access = tShared(accessLevelName(work.source.plan ? "plan" : "ask-first"));
     moves.push({
       id: "work",
       text: work.source.scratch
@@ -79,7 +79,9 @@ export function moveReview(preview: MovePreview, host: string): MoveReview {
       ),
       items: [
         {
-          label: MOVE_COPY.worktree(accessLevelName(code.checkout.plan ? "plan" : "ask-first")),
+          label: MOVE_COPY.worktree(
+            tShared(accessLevelName(code.checkout.plan ? "plan" : "ask-first")),
+          ),
         },
       ],
     });

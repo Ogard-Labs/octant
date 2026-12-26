@@ -1,6 +1,6 @@
 import { catalogueFor } from "./catalogues";
 import { loadLanguageChoice } from "./languageChoice";
-import { languageForPhone } from "./languages";
+import { datesFor, languageForPhone } from "./languages";
 import { phoneLanguages } from "./phoneLanguages";
 import { speak } from "./translate";
 
@@ -9,8 +9,4 @@ import { speak } from "./translate";
 const phones = phoneLanguages();
 const choice = loadLanguageChoice();
 const language = choice === "phone" ? languageForPhone(phones) : choice;
-speak(
-  language,
-  catalogueFor(language),
-  choice === "phone" || languageForPhone(phones.slice(0, 1)) === language ? undefined : language,
-);
+speak(language, catalogueFor(language), datesFor(language, phones));

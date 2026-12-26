@@ -13,6 +13,7 @@ import { MessageBlocks } from "../../ui/MessageBlocks";
 import { Text } from "../../ui/Text";
 import { pressFeedback, transcriptTarget } from "../../ui/transcriptLayout";
 import { TurnNote } from "./TurnNotes";
+import { t, tShared } from "../../language/translate";
 
 /**
  * The message of a turn the computer started to hand the thread a report. The
@@ -67,7 +68,10 @@ function agentResults(text: string): ReadonlyArray<ChildResultBlock> {
 
 function AgentResult(props: { readonly block: ChildResultBlock }) {
   const { block } = props;
-  const title = childResultTitle(block);
+  const title = childResultTitle(block, (heading, ...words) =>
+    // The role and the outcome are words of their own.
+    t(heading, ...words.map((word) => tShared(String(word)))),
+  );
   if (block.kind === "raw") {
     return (
       <Folded title={title}>

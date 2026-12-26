@@ -141,7 +141,7 @@ export function OwnerPosturePanel({ spokes }: { readonly spokes: ReadonlyArray<O
           {ownerPostureLevels(selected.posture).map((policy) =>
             button(
               `policy:${policy}`,
-              ownerPostureLabel(selected.posture, policy),
+              tShared(ownerPostureLabel(selected.posture, policy)),
               () => setRequested(policy),
               requested === policy,
             ),

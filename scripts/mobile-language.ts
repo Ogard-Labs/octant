@@ -55,8 +55,8 @@ function sources(directory: string): ReadonlyArray<string> {
 function main(): void {
   // A shared label that takes the client's words marks its phrases with `say`.
   const inPhone = new Set(
-    [join(phone, "src"), join(repository, "packages/domain/src")]
-      .flatMap(sources)
+    ["apps/mobile/src", "packages/domain/src", "packages/client-runtime/src"]
+      .flatMap((directory) => sources(join(repository, directory)))
       .flatMap((path) => phrasesIn(readFileSync(path, "utf8"), path)),
   );
   const shared = ["packages/client-runtime/src", "packages/domain/src", "packages/theme/src"]

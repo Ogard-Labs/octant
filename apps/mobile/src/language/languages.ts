@@ -50,6 +50,29 @@ export function languageForPhone(tags: ReadonlyArray<string>): AppLanguage {
   return "en";
 }
 
+/**
+ * What dates and clock times are written in beside words in `spoken`. Nothing
+ * while the phone's own first language is the one spoken: its region and clock
+ * are the person's. Otherwise the spoken language as the phone's region writes
+ * it, so an English sentence holds an English month and keeps a 24-hour clock.
+ */
+export function datesFor(spoken: AppLanguage, tags: ReadonlyArray<string>): string | undefined {
+  const first = tags[0]?.replaceAll("_", "-") ?? "";
+  if (first === "" || speaks(first, spoken)) return undefined;
+  if (spoken.includes("-")) return spoken;
+  const region = first
+    .split("-")
+    .slice(1)
+    .find((part) => /^[A-Za-z]{2}$/.test(part));
+  if (region !== undefined) return `${spoken}-${region.toUpperCase()}`;
+  return spoken === "en" ? "en-GB" : spoken;
+}
+
+/** English is also what a language without a catalogue gets, so it is asked for by name. */
+function speaks(tag: string, spoken: AppLanguage): boolean {
+  return languageForPhone([tag]) === spoken && (spoken !== "en" || /^en(-|$)/i.test(tag));
+}
+
 function hasTraditionalRegion(parts: ReadonlyArray<string>): boolean {
   return parts.some((part) => ["tw", "hk", "mo"].includes(part));
 }

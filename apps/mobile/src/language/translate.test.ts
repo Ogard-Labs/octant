@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { languageForPhone, parseLanguageChoice } from "./languages";
+import { datesFor, languageForPhone, parseLanguageChoice } from "./languages";
 import { routineScheduleLabel } from "@octant/domain/routine-presentation";
 import { pluralForm, speak, spokenLabels, t, tNumber, tParts, tShared, tSpan } from "./translate";
 
@@ -71,6 +71,26 @@ describe("a sentence a shared package wrote", () => {
     expect(tShared("3 of 5")).toBe("3 av 5");
   });
 
+  it("takes a figure or a span where a short phrase holds one, and nothing else", () => {
+    speak("nb", { "Worked for {0}": "Jobbet i {0}", "↑ {0} in": "↑ {0} inn", "{0}m": "{0} min" });
+    expect(tShared("Worked for 5m")).toBe("Jobbet i 5 min");
+    expect(tShared("↑ 41.2K in")).toBe("↑ 41.2K inn");
+    expect(tShared("Worked for Ada")).toBe("Worked for Ada");
+  });
+
+  it("is translated sentence by sentence where it is made of several", () => {
+    speak("nb", {
+      "The thread could not be forked.": "Tråden kunne ikke forgrenes.",
+      "The host returned an invalid response.": "Datamaskinen svarte noe ugyldig.",
+    });
+    expect(tShared("The thread could not be forked. The host returned an invalid response.")).toBe(
+      "Tråden kunne ikke forgrenes. Datamaskinen svarte noe ugyldig.",
+    );
+    expect(tShared("The thread could not be forked. exit 128")).toBe(
+      "The thread could not be forked. exit 128",
+    );
+  });
+
   it("has the shared words inside it translated too", () => {
     speak("nb", {
       "1 minute": "1 minutt",
@@ -136,6 +156,28 @@ describe("the phone's language", () => {
     expect(languageForPhone(["zh-CN"])).toBe("zh-Hans");
     expect(languageForPhone(["zh-Hant-TW", "ja-JP"])).toBe("ja");
     expect(languageForPhone(["zh-HK"])).toBe("en");
+  });
+
+  it("keeps the phone's own dates and clock while the app speaks its first language", () => {
+    expect(datesFor("nb", ["nn-NO", "en-NO"])).toBeUndefined();
+    expect(datesFor("en", ["en-NO"])).toBeUndefined();
+    expect(datesFor("en", [])).toBeUndefined();
+  });
+
+  it("writes dates in the language spoken, in the phone's region, when that is another", () => {
+    expect(datesFor("en", ["fi-FI"])).toBe("en-FI");
+    expect(datesFor("en", ["nb-NO"])).toBe("en-NO");
+    expect(datesFor("en", ["zh-Hant-TW"])).toBe("en-TW");
+    expect(datesFor("sv", ["fi-FI", "sv-FI"])).toBe("sv-FI");
+    expect(datesFor("pt-BR", ["en-US"])).toBe("pt-BR");
+    expect(datesFor("en", ["fi"])).toBe("en-GB");
+    for (const [tag, clock] of [
+      ["en-NO", "13:00"],
+      ["en-US", "1:00 PM"],
+    ] as const) {
+      const at = new Date(2026, 11, 28, 13).toLocaleTimeString(tag, { timeStyle: "short" });
+      expect(at.replace(/\s/g, " ")).toBe(clock);
+    }
   });
 
   it("is followed unless the person chose one the app has", () => {

@@ -20,6 +20,7 @@
     "./automation-editor-catalog": "./src/automationEditorCatalog.ts",
     "./automation-table": "./src/automationTable.ts",
     "./routine-presentation": "./src/routinePresentation.ts",
+    "./say": "./src/say.ts",
     "./routine-request-draft": "./src/routineRequestDraft.ts",
     "./routine-file-source-presentation": "./src/routineFileSourcePresentation.ts",
     "./automation-fixtures": "./src/automationFixtures.ts",

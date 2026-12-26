@@ -140,7 +140,7 @@ export function CanvasDeckView(props: {
       </View>
     );
   }
-  const name = canvasDeckSlideTitle(entry, position + 1);
+  const name = tShared(canvasDeckSlideTitle(entry, position + 1));
   const picture = pictures.get(pictureKey) ?? { kind: "loading" as const };
   return (
     <View style={styles.deck} testID={`mobile-canvas-deck-${deckId}`}>
