@@ -806,6 +806,34 @@ describe("cloud documents in the Document tool", () => {
     },
   );
 
+  it("retries a failed open with the current Office destinations", async () => {
+    const { user, client, documents, dock } = setup();
+    const other = {
+      opaqueRef: "other",
+      label: "Reports",
+      account: "Sam",
+      formats: ["docx"] as const,
+    };
+    client.open.mockResolvedValueOnce({ outcome: "refused" }).mockResolvedValueOnce({
+      outcome: "opened",
+      revision,
+      content: { kind: "bytes", base64: btoa("Current source") },
+      canSave: false,
+      canCopy: false,
+      pendingOperationId: next,
+    });
+    const view = render(dock({ ...documents, destinations: [...documents.destinations, other] }));
+    await user.click(button(/^OneDrive/));
+    await user.click(await screen.findByRole("button", { name: file.title }));
+    expect(await screen.findByText("Couldn't open this item")).toBeVisible();
+    view.rerender(dock(documents));
+    expect(client.open).toHaveBeenCalledOnce();
+    await user.click(button("Try again"));
+    expect(await screen.findByRole("button", { name: "Check result" })).toBeEnabled();
+    expect(client.open).toHaveBeenCalledTimes(2);
+    expect(client.saveCopy).not.toHaveBeenCalled();
+  });
+
   it.each(["shown", "opening", "saving"] as const)(
     "withdraws a pending OneDrive copy when a destination retires while %s",
     async (phase) => {

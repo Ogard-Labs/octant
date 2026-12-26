@@ -2003,7 +2003,8 @@ URLs in host memory only. An unrecognized destination fails closed.
 Discard late Graph replies before acting on their status. A 401 on a live
 Graph request retires that grant. A 401 after timeout or loss of authority
 cannot disconnect a still-active account. Recheck both grants throughout
-a copy, including the source read before upload and destination read-back.
+a copy, including the first destination lookup, the source read before
+upload and the destination read-back.
 
 ### Operation authority and handoff
 
@@ -2126,6 +2127,7 @@ Do not expose unrestricted MCP calls under a document grant.
    destination disappears. A reopened pending copy does not name its
    destination. In that case, losing any Office destination present when
    the read began hides the preview until the person chooses **Try again**.
+   Retry with the destinations available at that moment.
    A grant refresh alone must never fetch the document or repeat a write.
 
    If a copy loses its reply and a check is refused, a missing draft
@@ -2135,7 +2137,8 @@ Do not expose unrestricted MCP calls under a document grant.
    from the old file contents. Only the host may restore those bytes.
    If the source no longer has an Office format, a reopen after a refused
    check can name the copy operation. Restore the check only for a saved
-   receipt matching that source, scope and both live grants. This creates
+   receipt matching that source, scope and both live grants. An older
+   conflict in a different format cannot replace that check. This creates
    no write claim.
    For a native Google edit, keep the text and original revision on the
    same authorized selection. A refused check cannot accept a newer version

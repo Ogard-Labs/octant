@@ -263,7 +263,7 @@ export function createCloudDocumentService(options: Options) {
     return { roots, destinations };
   }
   // A restored location is an opaque choice. Enumerating the pane must never start provider I/O.
-  async function prepare(ref: string, signal: AbortSignal) {
+  async function prepare(ref: string, signal: AbortSignal, sourceLive?: () => boolean) {
     const handle = handleFor(ref);
     if (!handle) return false;
     if (
@@ -272,8 +272,9 @@ export function createCloudDocumentService(options: Options) {
       handle.access.source.item !== "root"
     )
       return true;
-    const [root] = await graph.roots(handle.access, lifetime(handle.access, signal));
-    if (!root || handleFor(ref) !== handle) return false;
+    const authorized = () => handleFor(ref) === handle && (sourceLive?.() ?? true);
+    const [root] = await graph.roots(handle.access, lifetime(handle.access, signal), authorized);
+    if (!root || !authorized()) return false;
     handles.set(ref, { ...handle, access: root });
     return true;
   }
@@ -350,9 +351,25 @@ export function createCloudDocumentService(options: Options) {
       };
       return requests.run(request, async () => {
         if (command.kind === "roots") return locations(request);
-        if ("opaqueRef" in command && !(await prepare(command.opaqueRef, signal))) return refused;
-        if ("destinationRef" in command && !(await prepare(command.destinationRef, signal)))
-          return refused;
+        if (command.kind === "save-copy") {
+          // A destination may need its first Graph request before saveCopy
+          // takes over. That request already depends on the source grant.
+          const source = handleFor(command.opaqueRef);
+          if (
+            !source ||
+            source.root ||
+            !(await prepare(
+              command.destinationRef,
+              signal,
+              () => handleFor(command.opaqueRef) === source,
+            ))
+          )
+            return refused;
+        } else {
+          if ("opaqueRef" in command && !(await prepare(command.opaqueRef, signal))) return refused;
+          if ("destinationRef" in command && !(await prepare(command.destinationRef, signal)))
+            return refused;
+        }
         switch (command.kind) {
           case "browse":
             return operations.browse(scope, {

@@ -227,7 +227,7 @@ export function CloudDocumentReader(props: ReaderProps) {
   function reload(next: ReadRequest) {
     setRead(undefined);
     setCopyTarget(undefined);
-    setRequest({ destinations, ...next });
+    setRequest({ ...next, destinations });
   }
   if (request && read?.outcome === "opened" && read.content.kind !== "message") {
     const check = unresolvedCheck(read, request);

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { buildXlsxFixture } from "../preview/previewTestFixtures";
+import { buildDocxFixture, buildXlsxFixture } from "../preview/previewTestFixtures";
 import { sourceKey } from "./cloudDocumentAuthority";
 import { withJournal } from "./cloudDocumentJournal.test-support";
 import { createCloudDocumentOperations } from "./cloudDocumentOperations";
@@ -26,6 +26,7 @@ it.each([
   ["work", "before save"],
   ["code", "before upload"],
   ["work", "destination collision"],
+  ["code", "destination collision with a later format change"],
 ] as const)("handles a OneDrive conflict in %s (%s) without replay", async (mode, timing) => {
   const directory = await mkdtemp(join(tmpdir(), "octant-onedrive-copy-"));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -46,7 +47,7 @@ it.each([
     ["original", source],
     ["destination", files],
   ]);
-  const collision = timing === "destination collision";
+  const collision = timing.startsWith("destination collision");
   const updated = buildXlsxFixture([["Collaborator", "26"]]);
   let bytes = book;
   let version = item.eTag;
@@ -126,21 +127,30 @@ it.each([
     expect(JSON.stringify(reopened)).not.toMatch(/private-|fixture-|book!1/);
     expect(uploads()).toHaveLength(collision ? 1 : 0);
 
-    copyName = "Another.xlsx";
+    const changedFormat = timing === "destination collision with a later format change";
+    if (changedFormat) {
+      bytes = buildDocxFixture(["Later document"]);
+      version = '"word"';
+    }
+    const latest = changedFormat ? await service.open(scope, check) : reopened;
+    if (latest.outcome !== "opened") throw new Error("Expected the current document.");
+    const format = changedFormat ? "docx" : "xlsx";
+    copyName = "Another." + format;
     const checkCopyId = randomUUID();
     expect(
       await service.saveCopy(scope, {
         ...command,
         operationId: checkCopyId,
         name: copyName,
-        revision: reopened.revision,
+        revision: latest.revision,
+        format,
         edit: { kind: "bytes", bytes },
       }),
     ).toMatchObject({ outcome: "saved", opaqueRef: "created" });
     expect(uploads()).toHaveLength(collision ? 2 : 1);
     const uploaded = uploads().at(-1);
     expect(uploaded?.url).toContain(
-      ":/Another.xlsx:/content?@microsoft.graph.conflictBehavior=fail",
+      ":/" + copyName + ":/content?@microsoft.graph.conflictBehavior=fail",
     );
     expect(await uploaded?.arrayBuffer()).toEqual(new Uint8Array(bytes).buffer);
 
@@ -150,9 +160,10 @@ it.each([
       bytes = book.slice(0, 1);
       version = '"different"';
       const checking = { opaqueRef: "original", checkCopyId };
-      expect(await service.open(scope, { opaqueRef: "original" })).not.toHaveProperty(
-        "pendingOperationId",
-      );
+      const ordinary = await service.open(scope, { opaqueRef: "original" });
+      expect(ordinary).not.toHaveProperty("pendingOperationId");
+      if (changedFormat)
+        expect(ordinary).toMatchObject({ draft: { operationId, outcome: "conflict" } });
       const result = await service.open(scope, checking);
       expect(result).toMatchObject({
         outcome: "opened",

@@ -362,11 +362,25 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     const showPending = current
       ? owns(current.change) && canRevealDraft(scope, opaqueRef, current)
       : pending && authorizedRecord(scope, opaqueRef, pending, access)?.outcome === "unconfirmed";
-    const retained = Array.from(drafts.values()).findLast(
-      ({ change }) =>
-        (pending ? showPending && change.operationId === pending : owns(change)) &&
-        anchorOf(change.edit) === anchorOf(content),
-    );
+    // A saved copy can outlive the source format. Only its own scoped
+    // receipt can restore a check, never a draft for an older format.
+    const receipt =
+      checkCopyId &&
+      isGuid(checkCopyId) &&
+      scope.actor === "person" &&
+      !pending &&
+      content.kind === "bytes" &&
+      !format
+        ? authorizedRecord(scope, opaqueRef, checkCopyId, access)
+        : undefined;
+    const checkingSavedCopy = receipt?.kind === "copy" && receipt.outcome === "saved";
+    const retained = checkingSavedCopy
+      ? undefined
+      : Array.from(drafts.values()).findLast(
+          ({ change }) =>
+            (pending ? showPending && change.operationId === pending : owns(change)) &&
+            anchorOf(change.edit) === anchorOf(content),
+        );
     let proposal = retained && asDraft(retained);
     if (retained && proposal?.outcome === "conflict" && proposal.edit.kind === "bytes") {
       // Compare host versions, even when a metadata-only change left the bytes identical.
@@ -405,25 +419,8 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       replacementSupported(access, version) &&
       stillAllowed(options, scope, opaqueRef, "replace", access) &&
       pending === undefined;
-    // A copy may have completed before the source changed format. The
-    // reader still needs to check that receipt. Never expose another
-    // operation or infer destination access from the source alone.
-    const receipt =
-      checkCopyId &&
-      isGuid(checkCopyId) &&
-      scope.actor === "person" &&
-      !pending &&
-      !proposal &&
-      content.kind === "bytes" &&
-      !format
-        ? authorizedRecord(scope, opaqueRef, checkCopyId, access)
-        : undefined;
     const pendingOperationId =
-      showPending && pending
-        ? pending
-        : receipt?.kind === "copy" && receipt.outcome === "saved"
-          ? checkCopyId
-          : undefined;
+      showPending && pending ? pending : checkingSavedCopy ? checkCopyId : undefined;
     return {
       outcome: "opened",
       content,
