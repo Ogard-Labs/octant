@@ -194,7 +194,14 @@ export function CloudDocumentReader(props: ReaderProps) {
     const signal = controller.signal;
     const { anchor, draft } = request;
     void client
-      .open({ opaqueRef, ...(anchor ? { anchor } : {}) }, signal)
+      .open(
+        {
+          opaqueRef,
+          ...(anchor ? { anchor } : {}),
+          ...(request.refusedCheck && !anchor && { checkCopyId: request.refusedCheck.operationId }),
+        },
+        signal,
+      )
       .then((opened) => {
         if (signal.aborted) return;
         if (opened.outcome === "refused") return setRead(opened);

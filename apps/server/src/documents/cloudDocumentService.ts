@@ -204,7 +204,8 @@ export function createCloudDocumentService(options: Options) {
       return remember({ ...parent, access, root: false });
     },
     adapter: {
-      read: (a, anchor, signal) => adapter(a).read(a, anchor, lifetime(a, signal)),
+      read: (a, anchor, signal, authorized) =>
+        adapter(a).read(a, anchor, lifetime(a, signal), authorized),
       write: (mutation, signal) =>
         adapter(mutation.target).write(mutation, lifetime(mutation.target, signal)),
       browse: async (a, q, c, s) => adapter(a).browse?.(a, q, c, lifetime(a, s)),
@@ -365,6 +366,7 @@ export function createCloudDocumentService(options: Options) {
             const result = await operations.open(scope, {
               opaqueRef: command.opaqueRef,
               ...(command.anchor !== undefined && { anchor: command.anchor }),
+              ...(command.checkCopyId !== undefined && { checkCopyId: command.checkCopyId }),
             });
             const handle = handleFor(command.opaqueRef);
             if (result.outcome !== "opened" || !handle) return refused;

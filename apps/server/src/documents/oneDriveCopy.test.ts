@@ -127,10 +127,11 @@ it.each([
     expect(uploads()).toHaveLength(collision ? 1 : 0);
 
     copyName = "Another.xlsx";
+    const checkCopyId = randomUUID();
     expect(
       await service.saveCopy(scope, {
         ...command,
-        operationId: randomUUID(),
+        operationId: checkCopyId,
         name: copyName,
         revision: reopened.revision,
         edit: { kind: "bytes", bytes },
@@ -142,6 +143,36 @@ it.each([
       ":/Another.xlsx:/content?@microsoft.graph.conflictBehavior=fail",
     );
     expect(await uploaded?.arrayBuffer()).toEqual(new Uint8Array(bytes).buffer);
+
+    if (collision) {
+      // The upload succeeded but its reply was lost. The same item now holds
+      // an unsupported file, and opening it alone must not reveal a receipt.
+      bytes = book.slice(0, 1);
+      version = '"different"';
+      const checking = { opaqueRef: "original", checkCopyId };
+      expect(await service.open(scope, { opaqueRef: "original" })).not.toHaveProperty(
+        "pendingOperationId",
+      );
+      const result = await service.open(scope, checking);
+      expect(result).toMatchObject({
+        outcome: "opened",
+        canCopy: false,
+        pendingOperationId: checkCopyId,
+        content: { kind: "bytes", bytes },
+      });
+      expect(result).not.toHaveProperty("draft");
+      expect(
+        await service.reconcile(scope, { opaqueRef: "original", operationId: checkCopyId }),
+      ).toMatchObject({ outcome: "saved" });
+      expect(journal.pending(sourceKey(source.source))).toBeUndefined();
+      expect(await service.open({ ...scope, threadId: randomUUID() }, checking)).not.toHaveProperty(
+        "pendingOperationId",
+      );
+      grants.delete("destination");
+      expect(await service.open(scope, checking)).not.toHaveProperty("pendingOperationId");
+      grants.set("destination", files);
+      expect(uploads()).toHaveLength(2);
+    }
   });
   const count = calls.length;
   await withJournal(directory, async (journal, records) => {
@@ -158,6 +189,73 @@ it.each([
   });
   expect(calls).toHaveLength(count);
 });
+
+it.each(["baseline", "read-back"] as const)(
+  "ignores a late OneDrive 401 after the other grant retires during the %s",
+  async (stage) => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-onedrive-grants-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const scope: CloudDocumentScope = {
+      mode: "work",
+      actor: "person",
+      principalId: randomUUID(),
+      projectId: randomUUID(),
+      threadId: randomUUID(),
+      bindingId: randomUUID(),
+    };
+    const original = { ...selected, connectionId: randomUUID(), permission: "read-only" } as const;
+    const grants = new Map<string, CloudDocumentAccess>([
+      ["original", original],
+      ["destination", files],
+    ]);
+    const operationId = randomUUID();
+    const sent = stage === "read-back";
+    const started = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<Response>();
+    let copying = false;
+    const { adapter, calls, retired } = graph((request) => {
+      if (request.method === "PUT")
+        return Response.json({ ...item, id: "created", eTag: '"new"' }, { status: 201 });
+      if (copying && (!sent || request.url.includes("/items/created?"))) {
+        started.resolve();
+        return response.promise;
+      }
+      return request.url.endsWith("/content") ? content() : Response.json(item);
+    });
+    await withJournal(directory, async (journal) => {
+      const service = createCloudDocumentOperations({
+        adapter,
+        journal,
+        authorize: (_scope, ref) => grants.get(ref),
+        copyRefs: () => grants,
+        issueRef: (_scope, _ref, child) => {
+          grants.set("created", { ...files, source: child.source });
+          return "created";
+        },
+      });
+      const opened = await service.open(scope, { opaqueRef: "original" });
+      if (opened.outcome !== "opened") throw new Error("Expected the original workbook.");
+      copying = true;
+      const saving = service.saveCopy(scope, {
+        operationId,
+        opaqueRef: "original",
+        revision: opened.revision,
+        destinationRef: "destination",
+        name: item.name,
+        format: "xlsx",
+        edit: { kind: "bytes", bytes: book },
+      });
+      await started.promise;
+      grants.delete(sent ? "original" : "destination");
+      response.resolve(new Response(null, { status: 401 }));
+      expect(await saving).toEqual({ outcome: sent ? "unconfirmed" : "refused" });
+      expect(retired).toEqual([]);
+      expect(calls.filter((call) => call.method === "PUT")).toHaveLength(sent ? 1 : 0);
+      for (const access of [original, files])
+        expect(journal.pending(sourceKey(access.source))).toBe(sent ? operationId : undefined);
+    });
+  },
+);
 
 it.each([
   ["GET", "original"],

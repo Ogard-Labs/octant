@@ -121,10 +121,10 @@ export function createGraphDocumentAdapter(options: GraphDocumentOptions): Graph
         return undefined;
       }
     },
-    async read(access, anchor, signal) {
+    async read(access, anchor, signal, authorized) {
       if (anchor !== undefined) return undefined;
       try {
-        const graph = graphOperation(options, access, signal);
+        const graph = graphOperation(options, access, signal, false, authorized);
         return access.source.service === "outlook"
           ? await readMail(graph)
           : await readDriveFile(graph);

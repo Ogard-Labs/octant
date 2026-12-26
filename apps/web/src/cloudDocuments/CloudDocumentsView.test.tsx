@@ -865,7 +865,7 @@ describe("cloud documents in the Document tool", () => {
     },
   );
 
-  it.each(["new", "reopened", "journal"] as const)(
+  it.each(["new", "reopened", "journal", "changed format"] as const)(
     "checks a %s OneDrive copy again without showing old bytes or allowing a duplicate",
     async (state) => {
       const { user, client, documents, dock, copy } = setup();
@@ -891,6 +891,18 @@ describe("cloud documents in the Document tool", () => {
                 }),
               },
         )
+        .mockResolvedValueOnce(
+          state === "changed format"
+            ? {
+                outcome: "opened",
+                revision,
+                canCopy: false,
+                canSave: false,
+                content: current.content,
+                pendingOperationId: next,
+              }
+            : current,
+        )
         .mockResolvedValue(current);
       client.saveCopy.mockResolvedValueOnce({ outcome: "unconfirmed" });
       client.reconcile
@@ -907,6 +919,10 @@ describe("cloud documents in the Document tool", () => {
       await user.click(button("Check result"));
       expect(await screen.findByText("Copy saved")).toBeVisible();
       const id = state === "new" ? client.saveCopy.mock.calls[0]?.[0].operationId : next;
+      expect(client.open.mock.calls[1]?.[0]).toEqual({
+        opaqueRef: file.opaqueRef,
+        checkCopyId: id,
+      });
       expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual([id, id]);
       expect(client.saveCopy).toHaveBeenCalledTimes(state === "new" ? 1 : 0);
       expect(client.save).not.toHaveBeenCalled();

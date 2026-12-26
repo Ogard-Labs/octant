@@ -2002,7 +2002,8 @@ and credential checks to any temporary upload destination. Keep temporary
 URLs in host memory only. An unrecognized destination fails closed.
 Discard late Graph replies before acting on their status. A 401 on a live
 Graph request retires that grant. A 401 after timeout or loss of authority
-cannot disconnect a still-active account.
+cannot disconnect a still-active account. Recheck both grants throughout
+a copy, including the source read before upload and destination read-back.
 
 ### Operation authority and handoff
 
@@ -2132,6 +2133,10 @@ Do not expose unrestricted MCP calls under a document grant.
    **Check result** on the same operation and block another copy until
    the host establishes the outcome. For Office, keep the check separate
    from the old file contents. Only the host may restore those bytes.
+   If the source no longer has an Office format, a reopen after a refused
+   check can name the copy operation. Restore the check only for a saved
+   receipt matching that source, scope and both live grants. This creates
+   no write claim.
    For a native Google edit, keep the text and original revision on the
    same authorized selection. A refused check cannot accept a newer version
    or turn a copy into a replacement.

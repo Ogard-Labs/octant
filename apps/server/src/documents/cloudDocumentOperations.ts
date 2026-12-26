@@ -41,7 +41,7 @@ const unconfirmed = { outcome: "unconfirmed" } as const;
 const conflict = { outcome: "conflict" } as const;
 const isGuid = Schema.is(Schema.String.check(Schema.isGUID()));
 type Format = CloudDocumentDestination["format"];
-type Open = { readonly opaqueRef: string; readonly anchor?: string };
+type Open = { readonly opaqueRef: string; readonly anchor?: string; readonly checkCopyId?: string };
 type Recover = { readonly opaqueRef: string; readonly operationId: string };
 type Create = CloudDocumentDestination & Pick<CloudDocumentSave, "operationId" | "edit">;
 
@@ -187,7 +187,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     ref: string,
     access: CloudDocumentAccess,
     anchor: string | undefined,
-    allowDefault?: () => boolean,
+    guards: { readonly allowDefault?: () => boolean; readonly authorized?: () => boolean } = {},
   ) {
     const { source } = access;
     if (
@@ -198,7 +198,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     )
       return undefined;
     const result = await boundedOperation(async (signal) => {
-      const selected = await adapter.read(access, anchor, signal);
+      const selected = await adapter.read(access, anchor, signal, guards.authorized);
       if (selected)
         return anchor === undefined || anchorOf(selected.content) === anchor ? selected : undefined;
       // Only an inferred pending region can fall back to the same item's default.
@@ -206,11 +206,11 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       if (
         anchor === undefined ||
         signal.aborted ||
-        !allowDefault?.() ||
+        !guards.allowDefault?.() ||
         !stillAllowed(options, scope, ref, "read", access)
       )
         return undefined;
-      return adapter.read(access, undefined, signal);
+      return adapter.read(access, undefined, signal, guards.authorized);
     });
     if (
       !result ||
@@ -321,7 +321,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
 
   async function open(
     caller: CloudDocumentScope,
-    { opaqueRef, anchor }: Open,
+    { opaqueRef, anchor, checkCopyId }: Open,
   ): Promise<CloudDocumentOpenResult> {
     const scope = { ...caller };
     const access = resolve(options, scope, opaqueRef, "read");
@@ -349,8 +349,10 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       opaqueRef,
       access,
       interrupted ? anchorOf(interrupted.change.edit) : anchor,
-      interrupted &&
-        (() => owns(interrupted.change) && journal.pending(key) === interrupted.change.operationId),
+      interrupted && {
+        allowDefault: () =>
+          owns(interrupted.change) && journal.pending(key) === interrupted.change.operationId,
+      },
     );
     if (!snapshot || !stillAllowed(options, scope, opaqueRef, "read", access)) return refused;
     const { version, content, format } = snapshot;
@@ -403,6 +405,25 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       replacementSupported(access, version) &&
       stillAllowed(options, scope, opaqueRef, "replace", access) &&
       pending === undefined;
+    // A copy may have completed before the source changed format. The
+    // reader still needs to check that receipt. Never expose another
+    // operation or infer destination access from the source alone.
+    const receipt =
+      checkCopyId &&
+      isGuid(checkCopyId) &&
+      scope.actor === "person" &&
+      !pending &&
+      !proposal &&
+      content.kind === "bytes" &&
+      !format
+        ? authorizedRecord(scope, opaqueRef, checkCopyId, access)
+        : undefined;
+    const pendingOperationId =
+      showPending && pending
+        ? pending
+        : receipt?.kind === "copy" && receipt.outcome === "saved"
+          ? checkCopyId
+          : undefined;
     return {
       outcome: "opened",
       content,
@@ -410,7 +431,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       canSave,
       canCopy,
       ...(canCopy && format !== undefined ? { copyFormat: format } : {}),
-      ...(showPending && pending ? { pendingOperationId: pending } : {}),
+      ...(pendingOperationId ? { pendingOperationId } : {}),
       ...(proposal ? { draft: proposal } : {}),
     };
   }
@@ -485,7 +506,9 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       opaqueRef = issued.opaqueRef;
       access = child;
     }
-    const observed = await read(scope, opaqueRef, access, anchorOf(change.edit));
+    const observed = await read(scope, opaqueRef, access, anchorOf(change.edit), {
+      authorized: active,
+    });
     if (
       !observed ||
       observed.version !== receipt.version ||
@@ -686,7 +709,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
           return refused;
         return retain(change, "copy-only") ? { outcome: "copy-only" } : refused;
       }
-      const baseline = await read(scope, opaqueRef, original, selection.anchor);
+      const baseline = await read(scope, opaqueRef, original, selection.anchor, { authorized });
       if (!baseline || !authorized() || (destination ? !baseline.canCopy : !baseline.canSave))
         return refused;
       if (baseline.version !== selection.version) {
