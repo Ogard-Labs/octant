@@ -495,7 +495,7 @@ describe("InboxView triage", () => {
     );
     expect(screen.queryByText(decision.threadTitle)).toBeNull();
     expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("1");
-    await user.click(screen.getByRole("button", { name: "Current title" }));
+    await user.click(screen.getByRole("button", { name: /^Current title/ }));
     expect(paired.onOpen).toHaveBeenCalledExactlyOnceWith("lab", decision.threadId);
   });
 

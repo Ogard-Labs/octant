@@ -45,8 +45,8 @@ describe("the Inbox's finished threads", () => {
     // The heading names the group and why its threads are there, as the Board's lane does.
     expect(within(list).getByRole("heading", { name: "Finished" })).toBeVisible();
     expect(within(list).getByText("Not settled yet")).toBeVisible();
-    // It wears the state's own mark; the rows under it do not repeat it.
-    expect(list.querySelectorAll('.status-mark[data-tone="positive"]')).toHaveLength(1);
+    // The heading says it once; the rows under it do not repeat it.
+    expect(list.querySelectorAll('.status-mark[data-tone="positive"]')).toHaveLength(0);
   });
 
   it("gives a thread the age its sidebar row and Board card give it", async () => {

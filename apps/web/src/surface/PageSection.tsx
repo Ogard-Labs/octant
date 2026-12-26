@@ -10,6 +10,10 @@ import "../styles/page-list.css";
  */
 export function PageSection(props: {
   readonly label: string;
+  /** Names the part where its heading alone says too little: "Finished (3)". */
+  readonly ariaLabel?: string;
+  /** Why its rows are here, once for all of them, after the name. */
+  readonly note?: string | undefined;
   readonly count?: number;
   /** What acts on the whole part, before its count. */
   readonly actions?: ReactNode;
@@ -25,7 +29,7 @@ export function PageSection(props: {
     );
   return (
     <section
-      aria-label={props.label}
+      aria-label={props.ariaLabel ?? props.label}
       className="page-section"
       data-folded={fold?.open === false ? "true" : undefined}
     >
@@ -45,6 +49,9 @@ export function PageSection(props: {
             </OctantButton>
           )}
         </h2>
+        {props.note === undefined ? null : (
+          <span className="oct-meta page-section__note">{props.note}</span>
+        )}
         {props.actions === undefined ? null : (
           <div className="page-section__actions">{props.actions}</div>
         )}

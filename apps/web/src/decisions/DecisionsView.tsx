@@ -27,13 +27,14 @@ import {
   usePendingRequestRows,
   type PendingRequestRowEntry,
 } from "../pendingRequests/usePendingRequestRows";
+import { PageSection } from "../surface/PageSection";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { ArrowUpRight, Clock, Ellipsis, X } from "../ui/icons";
+import { ArrowUpRight, Clock, Ellipsis, TriangleAlert, X } from "../ui/icons";
 import { StatusMark } from "../ui/StatusMark";
 import "../styles/inbox.css";
 import "./decisions.css";
@@ -150,36 +151,54 @@ export function PairedDecisionCards({
 }) {
   const { retry } = paired;
   return (
-    <section aria-label="Other computers" className="decisions-view__group">
-      <h2 className="oct-section-label">Other computers</h2>
-      {paired.failures?.map(({ hostId, computer }) => (
-        <OctantEmpty
-          key={hostId}
-          state="warning"
-          title={`Couldn't load requests from ${computer}`}
-          {...(retry ? { action: { label: "Try again", onClick: () => retry(hostId) } } : {})}
-        />
-      ))}
-      {paired.waiting?.map(({ hostId, computer, threadId, title, awaitingKind }) => {
-        const state =
-          awaitingKind === undefined
-            ? WORK_GROUP_PRESENTATION["needs-you"]
-            : ASK_PRESENTATION[awaitingKind];
-        return (
-          <OctantCard key={hostId + ":" + threadId} className="inbox-card decisions-view__card">
-            <div className="decisions-view__origin oct-meta">
-              <DecisionThreadLabel title={title} onOpen={() => paired.onOpen(hostId, threadId)} />
-              <span className="decisions-view__context" title={computer}>
-                {computer}
-              </span>
+    <PageSection label="Other computers">
+      <ul className="page-list">
+        {paired.failures?.map(({ hostId, computer }) => (
+          <li key={hostId}>
+            <div className="page-row" role="alert">
+              <TriangleAlert aria-hidden="true" className="decisions-view__failed" size={16} />
+              <span className="page-row__title">{`Couldn't load requests from ${computer}`}</span>
+              {retry ? (
+                <OctantButton
+                  onClick={() => retry(hostId)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  Try again
+                </OctantButton>
+              ) : null}
             </div>
-            <p className="oct-meta inbox-view__reason">
-              <StatusMark state={state} />
-              {state.label}
-            </p>
-          </OctantCard>
-        );
-      })}
+          </li>
+        ))}
+        {paired.waiting?.map(({ hostId, computer, threadId, title, awaitingKind }) => {
+          const state =
+            awaitingKind === undefined
+              ? WORK_GROUP_PRESENTATION["needs-you"]
+              : ASK_PRESENTATION[awaitingKind];
+          return (
+            <li key={hostId + ":" + threadId}>
+              <div className="page-row">
+                <OctantButton
+                  className="page-row__open"
+                  onClick={() => paired.onOpen(hostId, threadId)}
+                  type="button"
+                  variant="bare"
+                >
+                  <span className="page-row__title">{title}</span>
+                  <span className="page-row__meta page-row__meta--state">
+                    <StatusMark state={state} />
+                    <span>{state.label}</span>
+                  </span>
+                  <span className="page-row__meta decisions-view__computer" title={computer}>
+                    <span>{computer}</span>
+                  </span>
+                </OctantButton>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
       {paired.asks.map(({ hostId, computer, request, readOnly, unavailable }) => {
         if (
           readOnly &&
@@ -218,7 +237,7 @@ export function PairedDecisionCards({
           </OctantCard>
         );
       })}
-    </section>
+    </PageSection>
   );
 }
 
@@ -234,19 +253,22 @@ export function DecisionSections({
   readonly groups: ReturnType<typeof decisionGroups>;
 }) {
   return groups.map(({ title, items }) => (
-    <section aria-label={title} className="decisions-view__group" key={title}>
-      <h2 className="oct-section-label">
-        {title} <span className="oct-meta">{items.length}</span>
-        {title === "Suggested" ? <span className="oct-meta"> · From replies</span> : null}
-      </h2>
-      {items
-        .toSorted((a, b) => a.at.localeCompare(b.at))
-        .map((item) => (
-          <OctantCard key={item.key} className="inbox-card decisions-view__card">
-            <DecisionItem item={item} {...props} />
-          </OctantCard>
-        ))}
-    </section>
+    <PageSection
+      count={items.length}
+      key={title}
+      label={title}
+      note={title === "Suggested" ? "From replies" : undefined}
+    >
+      <div className="decisions-view__group">
+        {items
+          .toSorted((a, b) => a.at.localeCompare(b.at))
+          .map((item) => (
+            <OctantCard key={item.key} className="inbox-card decisions-view__card">
+              <DecisionItem item={item} {...props} />
+            </OctantCard>
+          ))}
+      </div>
+    </PageSection>
   ));
 }
 

@@ -14,7 +14,28 @@
 
 .decisions-view {
   container: inbox-cards / inline-size;
-  gap: var(--oct-space-4);
+  gap: 0;
+}
+
+.page-section > .decisions-view__group {
+  padding-block-start: var(--oct-space-3);
+}
+
+.decisions-view__failed {
+  flex: none;
+  color: var(--octant-warning-text);
+}
+
+/* The computers stand in one column, however long the states before them are. */
+.decisions-view__computer {
+  width: 128px;
+  justify-content: flex-end;
+}
+
+@container page-list (width < 560px) {
+  .decisions-view__computer {
+    width: auto;
+  }
 }
 
 .decisions-view__group :is(h2, h3, p) {

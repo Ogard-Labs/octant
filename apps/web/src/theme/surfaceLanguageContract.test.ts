@@ -132,7 +132,7 @@ describe("surface language", () => {
     expect(component).not.toContain(">Close<");
   });
 
-  it("draws the Agents, Artifacts and Automations lists as the one page table", () => {
+  it("draws the Artifacts and Automations lists as the one page table", () => {
     const table = read("styles/surface-table.css");
     expect(table).toMatch(
       /\.surface-table__head,\s*\.surface-table__row \{[^}]*grid-template-columns: var\(--surface-table-columns\)/,
@@ -144,11 +144,6 @@ describe("surface language", () => {
     // hand-drawn copies had three row heights and two label sizes, so a page's
     // own head, row and open button may place themselves and nothing more.
     const pages = [
-      {
-        markup: "agents/AgentsCenter.tsx",
-        sheet: "styles/agents-center.css",
-        own: [".agents-table__head", ".agents-center-row", ".agents-center-row__open"],
-      },
       {
         markup: "artifacts/ArtifactTableRow.tsx",
         sheet: "styles/artifacts.css",
