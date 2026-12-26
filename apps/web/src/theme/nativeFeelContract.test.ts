@@ -154,8 +154,16 @@ describe("native feel", () => {
     expect(inMarkup).toEqual([]);
   });
 
-  it("smooths text by default at the plain weights, so Smooth text switches smoothing and nothing else", () => {
+  it("thins text only where the display is dense, at the plain weights, so Smooth text switches smoothing and nothing else", () => {
     const bridge = read("styles/octant-bridge.css");
+    // At one pixel per point a thinned stem falls between pixels and 14px text
+    // reads grey and broken, so nothing outside the query may ask for it.
+    const dense = bridge.split("@media (min-resolution: 1.5dppx) {");
+    expect(dense).toHaveLength(2);
+    expect(dense[0]).not.toContain("font-smoothing:");
+    for (const name of stylesheets.filter((each) => !each.endsWith("octant-bridge.css"))) {
+      expect(read(name), name).not.toMatch(/font-smoothing:/);
+    }
     const smooth = rule(bridge, 'html:not([data-octant-font-smoothing="off"])');
     expect(smooth).toContain("-webkit-font-smoothing: antialiased");
     expect(smooth).not.toContain("--oct-weight-");

@@ -1,7 +1,6 @@
 import {
   contrastRatio,
   hexToOklch,
-  moveWithGround,
   oklchToHex,
   parseHexColor,
   relativeLuminance,
@@ -46,42 +45,41 @@ export function mixHex(base: string, toward: string, amount: number): string {
   });
 }
 
-/** The opaque fills behind workspace labels, including the fallback when glass is off. */
+/**
+ * The fills a window paints, all steps of one page: a card and a float in dark
+ * stand between the page and the theme's own control fill, so every preset gets
+ * the ladder in its own hue, and in light a card steps down from the page the
+ * same way while a float is lifted to white. A control colour the person set
+ * says nothing about cards, so there the steps are plain white or black.
+ */
 export function workspaceSurfaces(
   tokens: Readonly<Record<string, string>>,
   mode: "light" | "dark",
   options: {
-    readonly presetId?: string | undefined;
     readonly increasedContrast?: boolean;
     readonly overrides?: ReadonlySet<string>;
   } = {},
 ) {
   const light = mode === "light";
-  const workspace = tokens.workspace ?? getDefaultToken("workspace", mode);
+  const base = tokens.workspace ?? getDefaultToken("workspace", mode);
   const ink = tokens["text-primary"] ?? getDefaultToken("text-primary", mode);
-  const oled = !light && ["ink", "obsidian", "onyx"].includes(options.presetId ?? "");
-  let base = workspace;
-  if (!options.increasedContrast && !oled && !options.overrides?.has("workspace")) {
-    if (workspace === getDefaultToken("workspace", mode)) {
-      base = light ? "#fcfcfb" : "#232322";
-    } else if (!light) {
-      base = mixHex(workspace, "#ffffff", 0.045);
-    }
-  }
-  const cardOverride = options.overrides?.has("floating") ? tokens.floating : undefined;
-  const popup = cardOverride ?? mixHex(base, "#ffffff", light ? 0.75 : 0.04);
+  const control = options.overrides?.has("control") ? undefined : tokens.control;
+  const step = (share: number): string =>
+    control === undefined
+      ? mixHex(base, light ? "#000000" : "#ffffff", share * 0.08)
+      : mixHex(base, control, share);
+  // A floating colour the person set is the colour of every raised surface.
+  const raised = options.overrides?.has("floating") ? tokens.floating : undefined;
+  const popup = raised ?? (light ? mixHex(base, "#ffffff", 0.75) : step(0.72));
   return {
     base,
-    cardOverride,
     popup,
-    // The desktop can show through 4% of a menu. Score the least favourable backdrop.
-    popupLimit: mixHex(popup, light ? "#000000" : "#ffffff", 0.04),
+    /** A pointed-at row on a float, where a secondary label must still read. */
+    popupRow: mixHex(popup, tokens["text-strong"] ?? ink, 0.04),
     selected: options.increasedContrast ? (tokens.selection ?? base) : mixHex(base, ink, 0.11),
-    // The page is the lightest thing in light, so a card there is a step of
-    // the ground down, and a step up in dark.
-    card: cardOverride ?? (light ? mixHex(base, "#000000", 0.03) : mixHex(base, "#ffffff", 0.035)),
-    decision: cardOverride ?? mixHex(base, "#ffffff", light ? 0.76 : 0.035),
-    composer: mixHex(base, "#ffffff", light ? 0.9 : 0.062),
+    card: raised ?? step(light ? 0.55 : 0.4),
+    decision: popup,
+    composer: light ? mixHex(base, "#ffffff", 0.9) : step(0.4),
   } as const;
 }
 
@@ -89,18 +87,6 @@ export type WorkspaceSurfaces = ReturnType<typeof workspaceSurfaces>;
 
 /** The roles that are the page itself, wherever a page is painted. */
 const PAGE_ROLES = ["app-background", "chrome", "workspace"] as const;
-
-/** Fills and lines chosen as a step from the workspace colour. */
-const STEP_ROLES = [
-  "sidebar",
-  "floating",
-  "control",
-  "control-hover",
-  "control-pressed",
-  "selection",
-  "border",
-  "border-strong",
-] as const;
 
 /** Inks that speak in words, with the hue they must keep while they deepen. */
 const HUED_TEXT_ROLES = [
@@ -117,7 +103,7 @@ const HUED_TEXT_ROLES = [
  * two have only their tones and one line to part them, and a preset that drew
  * them closer read as a single sheet.
  */
-const SIDEBAR_STEP = 0.03;
+const SIDEBAR_STEP = 0.026;
 
 /** `sidebar` at least `SIDEBAR_STEP` darker than the page, in its own hue. */
 function sidebarBeside(sidebar: string, page: string): string {
@@ -127,12 +113,10 @@ function sidebarBeside(sidebar: string, page: string): string {
 }
 
 /**
- * The colours the window paints. A theme's roles are chosen against its
- * workspace colour, and the page is painted a step off that colour
- * (`workspaceSurfaces`), so each fill and line moves with the page and keeps
- * the step it was drawn with. Painted as written they stood on the wrong
- * ground: a dark control measured 1.01:1 against the page under it. A role the
- * person set themselves is painted as they set it.
+ * The colours the window paints: the theme's own, with the standalone pages in
+ * the workspace colour, the sidebar held a step darker than the page, and each
+ * ink deepened or lifted until it reads on every surface it stands on. A role
+ * the person set themselves is painted as they set it.
  */
 export function paintedRoles(
   tokens: Readonly<Record<string, string>>,
@@ -141,16 +125,8 @@ export function paintedRoles(
   overrides?: ReadonlySet<string>,
 ): Record<string, string> {
   const painted: Record<string, string> = { ...tokens };
-  const workspace = tokens.workspace ?? surfaces.base;
   for (const role of PAGE_ROLES) {
     if (!overrides?.has(role)) painted[role] = surfaces.base;
-  }
-  if (surfaces.base !== workspace) {
-    for (const role of STEP_ROLES) {
-      const color = tokens[role];
-      if (color === undefined || overrides?.has(role)) continue;
-      painted[role] = moveWithGround(color, workspace, surfaces.base);
-    }
   }
   if (painted.sidebar !== undefined && !overrides?.has("sidebar")) {
     painted.sidebar = sidebarBeside(painted.sidebar, surfaces.base);
@@ -184,25 +160,6 @@ export function paintedRoles(
   return painted;
 }
 
-/**
- * The two colours window glass is tinted with: the theme's own, where the
- * opaque window paints a step off them. They are darker than the painted page
- * in dark and lighter in light, so text keeps the contrast it is held to over
- * the worst desktop.
- */
-export function glassGrounds(
-  tokens: Readonly<Record<string, string>>,
-  mode: "light" | "dark",
-  overrides?: ReadonlySet<string>,
-): { readonly workspace: string; readonly sidebar: string } {
-  const workspace = tokens.workspace ?? getDefaultToken("workspace", mode);
-  const sidebar = tokens.sidebar ?? getDefaultToken("sidebar", mode);
-  return {
-    workspace,
-    sidebar: overrides?.has("sidebar") === true ? sidebar : sidebarBeside(sidebar, workspace),
-  };
-}
-
 export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
   return [
     paint.base,
@@ -211,7 +168,7 @@ export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
     paint.composer,
     paint.selected,
     paint.popup,
-    paint.popupLimit,
+    paint.popupRow,
   ];
 }
 

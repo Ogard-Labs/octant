@@ -472,6 +472,13 @@ describe("WindowChrome", () => {
     expect(
       cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
     ).toContain("color: var(--oct-fg);");
+    // In the default list a thread that is running, waiting or unread stands out
+    // by weight, so an idle title stays regular.
+    expect(
+      cssRule(
+        '.project-nav[data-activity-feed] .sidebar-navigation__thread:not([data-idle="true"]) .sidebar-navigation__thread-title',
+      ),
+    ).toContain("font-weight: var(--oct-weight-medium);");
     const selectedTitle = cssRule(
       '.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title',
     );
@@ -593,8 +600,8 @@ describe("WindowChrome", () => {
   });
 
   it("keeps semantic shell borders and controls restrained", () => {
-    expect(cssRule(":root")).toContain("--octant-border: #3b3b3d;");
-    expect(cssRule(":root")).toContain("--octant-border-strong: #57575b;");
+    expect(cssRule(":root")).toContain("--octant-border: #2a2b32;");
+    expect(cssRule(":root")).toContain("--octant-border-strong: #44464f;");
     // The window's controls stand on the sidebar's ground over the rail and the
     // list: the top row's inset down and one header tall, so they centre where
     // the stage's headers do, with nothing drawn round them.
@@ -998,7 +1005,7 @@ describe("WindowChrome", () => {
           .replace(/\s+/g, " "),
       )?.[1] ?? "";
     expect(opaque).toContain(
-      "--turn-bubble: color-mix(in srgb, var(--octant-text-strong) 6%, var(--octant-workspace));",
+      "--turn-bubble: color-mix(in srgb, var(--octant-surface-muted) 75%, var(--octant-workspace));",
     );
     expect(opaque).toContain("background: var(--turn-bubble);");
     const asked =

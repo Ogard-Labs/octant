@@ -24,7 +24,7 @@ import {
   Minimize2,
   PanelRight,
   Plus,
-  ShieldQuestionMark,
+  Shield,
 } from "../ui/icons";
 import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { upgradeLegacyAccent } from "./accentSwatches";
@@ -99,11 +99,7 @@ export function AppearancePreview(props: {
   // A background behind the start screens alone is seen on that screen, so the
   // preview opens on it.
   const view = chosenView ?? (drawn && ground.scope === "welcome" ? "start" : "thread");
-  const {
-    painted,
-    glass: glassGrounds,
-    surfaces,
-  } = resolveEffectiveTokens(
+  const { painted, surfaces } = resolveEffectiveTokens(
     {
       ...draft,
       mode,
@@ -117,9 +113,7 @@ export function AppearancePreview(props: {
     colorScheme: mode,
     "--octant-workspace-base": surfaces.base,
     "--octant-workspace": painted.workspace,
-    "--octant-glass-workspace": glassGrounds.workspace,
     "--octant-sidebar": painted.sidebar,
-    "--preview-glass-sidebar": glassGrounds.sidebar,
     "--octant-decision-surface": surfaces.decision,
     "--oct-composer-tint": surfaces.composer,
     "--workspace-tool-selected": surfaces.selected,
@@ -167,7 +161,7 @@ export function AppearancePreview(props: {
             <span>High</span>
           </span>
           <span className="settings-appearance-preview__part" data-part="access">
-            <ShieldQuestionMark aria-hidden="true" size={16} />
+            <Shield aria-hidden="true" size={16} />
             <span>Ask first</span>
           </span>
           {view === "start" ? null : (
@@ -247,7 +241,7 @@ export function AppearancePreview(props: {
                 The tests passed. I’ll check the app on a smaller screen next.
               </p>
               <div className="settings-appearance-preview__request">
-                <ShieldQuestionMark aria-hidden="true" size={16} />
+                <Shield aria-hidden="true" size={16} />
                 Run device tests?
               </div>
               {composer}

@@ -121,7 +121,7 @@ describe("applying a window material", () => {
     expect(calls).toEqual([
       "material mica",
       "background #00000000",
-      "background #232322",
+      "background #141519",
       "material none",
     ]);
   });

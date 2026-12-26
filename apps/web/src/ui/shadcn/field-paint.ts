@@ -11,8 +11,8 @@
  * took the control fill and read as a heavier grey block than the fields under
  * it. The placeholder is a hint: 4.5:1 to about 5:1 on its wash, at rest and
  * in focus. The faint ink measured 1.9:1 (dark) and 2.4:1 (light), and a
- * light float's meta ink (the text secondary, 7:1) read as a typed value
- * ("Untitled Project"), so in light a field keeps the page's muted ink
+ * float's meta ink (the text secondary, 7:1) read as a typed value
+ * ("Untitled Project"), so a field keeps the page's muted ink
  * (`--oct-field-hint` in components.css, resolved on the root) in a dialog too.
  */
 export const fieldHint = "placeholder:text-(--oct-field-hint,var(--octant-text-muted))";

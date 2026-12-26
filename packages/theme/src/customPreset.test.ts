@@ -30,7 +30,7 @@ describe("a Custom preset built from seeds", () => {
         "light",
       );
       if (result.status !== "built") throw new Error(result.reason);
-      const surfaces = workspaceSurfaces(result.tokens, "light", { presetId: "custom" });
+      const surfaces = workspaceSurfaces(result.tokens, "light");
       const painted = paintedRoles(result.tokens, surfaces, "light");
       for (const surface of [surfaces.base, surfaces.card, painted.sidebar, painted.floating]) {
         expect(contrastRatio(painted["text-muted"] ?? "", surface ?? "")).toBeGreaterThanOrEqual(

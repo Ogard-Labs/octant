@@ -105,42 +105,35 @@ leading gives messages a 24px line at that size.
 
 ### Theme roles and painted roles
 
-A theme's roles are written once and painted in two materials, so a role can have
-three values. `resolveEffectiveTokens` (`packages/theme/src/fallback.ts`) returns
-them side by side:
+A theme's roles are written once, and the window paints them as written with a few
+exceptions, so a role can have two values. `resolveEffectiveTokens`
+(`packages/theme/src/fallback.ts`) returns them side by side:
 
-| Value       | What it is                                     | Who reads it                                                                                                                                                                                        |
-| ----------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| As written  | What the preset or the person supplied         | The theme editor and Custom's seeds; a theme file and a token file exported from the app (`exportThemeTokens`); the phone; the desktop's approval window; the answers and lines of a card that asks |
-| Painted     | The role as an opaque window paints it         | Every `--octant-*` role in the renderer's stylesheets, the code editor and the terminal                                                                                                             |
-| Under Glass | The workspace and sidebar colours of the glass | The window's two grounds ([Translucency](../../DESIGN.md#translucency))                                                                                                                             |
+| Value      | What it is                             | Who reads it                                                                                                                                                                                        |
+| ---------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| As written | What the preset or the person supplied | The theme editor and Custom's seeds; a theme file and a token file exported from the app (`exportThemeTokens`); the phone; the desktop's approval window; the answers and lines of a card that asks |
+| Painted    | The role as the window paints it       | Every `--octant-*` role in the renderer's stylesheets, the code editor and the terminal, and the window's two grounds under Glass ([Translucency](../../DESIGN.md#translucency))                    |
 
 A person therefore edits, saves and shares the colours they chose, and the window
 moves them only by the rules here (`paintedRoles`, `packages/theme/src/contrast.ts`):
 
-1. **The page.** `app-background`, `chrome` and `workspace` are the page's colour,
-   which stands a step off the theme's workspace colour in most dark themes and in
-   the default light one
-   ([The page and what is painted](../../DESIGN.md#colour-roles-and-surfaces)).
-2. **Steps from the page.** `sidebar`, `floating`, the three `control` roles,
-   `selection`, `border` and `border-strong` move by the same distance in OKLab as the
-   page did, lightness and tint alike, so each keeps the step it was drawn with.
-3. **The sidebar beside the page.** It is at least 0.03 of OKLab lightness darker than
+1. **The page.** `app-background` and `chrome` are painted in the workspace colour, so
+   every page is one sheet.
+2. **The sidebar beside the page.** It is at least 0.026 of OKLab lightness darker than
    the page, in its own hue, with black as the floor.
-4. **Words.** `text-muted`, `text-secondary` and the hued text roles (accent, success,
+3. **Words.** `text-muted`, `text-secondary` and the hued text roles (accent, success,
    danger, warning, addition, deletion) are deepened only where they would miss 4.5:1
    on a surface they are read on: the first two toward the reading ink, the hued ones
    in lightness with their hue kept.
-5. **What a person set stays set.** A role with an override of its own is painted as
+4. **What a person set stays set.** A role with an override of its own is painted as
    written, whatever the rules above would do to it.
 
-Every other role is painted as written: the strong, reading and faint inks, the
-accent, the strong divider, the status surfaces and the palette.
+Every other role is painted as written: the workspace, the fills, the borders, the
+strong, reading and faint inks, the accent, the status surfaces and the palette.
 
-_Why._ A theme's fills and lines are chosen against its workspace colour. With the page
-a step off that and the rest left behind, a dark control stood at 1.01:1 on the page
-under it. Moving the stored values instead would have rewritten every saved theme and
-every override in it.
+_Why._ A theme's fills and lines are chosen against its workspace colour, so that is
+the colour they stand on, in every Transparency setting
+([The page and what is painted](../../DESIGN.md#colour-roles-and-surfaces)).
 
 The stylesheet fallback holds the painted values of the default theme, so `tokens.css`
 and `tokens.json` carry them too, and a page built on them stands beside the app's in
@@ -207,7 +200,7 @@ the face's own spacing, and meta-mono's size is one step under the meta line
 (`--oct-text-2xs`). The hero exports size, tracking and leading only, so a consumer takes
 its family and weight from the title role. A title is never the size and weight of the text it heads. Weights are
 one ladder: regular for reading, medium for labels and names, strong for
-emphasis (400, 500 and 600, with smoothing on or off), and `--oct-weight-title` for the large title alone. Nothing is set
+emphasis (400, 500 and 600, on every display), and `--oct-weight-title` for the large title alone. Nothing is set
 between steps (no 11.5 or 12.5px), and every step is drawn on a whole pixel.
 
 **Spacing** ([Spacing](../../DESIGN.md#spacing)).
@@ -297,17 +290,16 @@ decision card paint are independent of this setting.
 - **A card is for one object a person acts on as a whole**, not for a plain list,
   an empty state or a header.
 - **Popups follow the workspace.** The theme derives the opaque base for
-  menus, pickers, dialogs and sheets from the page's colour with 4% white
-  in dark and 75% white in light, mixed in sRGB. An explicit floating override
+  menus, pickers, dialogs and sheets from the page's colour, stepped 72%
+  toward the control fill in dark and mixed with 75% white in light (sRGB). An explicit floating override
   wins in its mode. Controls, hover, pressed states and internal dividers
   mix in 4%, 7%, 10% and 10% strong ink respectively. Keep the choice check
   visible when another row has focus. Only the pointed-at or focused menu
   row gets a fill.
 - **Menus are frosted in a browser and opaque on desktop.** Browser menus
-  draw the popup at 90% in dark and 94% in light over a blur. Desktop menus
-  use the opaque theme float without blur, including under Glass. This also
-  covers popovers, selects, comboboxes, typeaheads, the command palette and
-  the widget gallery. Dialogs and the
+  draw the popup at 90% in dark and 94% in light over a blur. In the desktop
+  app `--octant-float-glass` is the opaque theme float, without blur, with or
+  without Glass, so every surface filled with it is solid there. Dialogs and the
   Settings page stay opaque ([Translucency](../../DESIGN.md#translucency)).
   A float takes a backdrop filter only through `--octant-float-blur`
   (`bun run ui:check`). The pop shadow draws one outer hairline and the
@@ -407,8 +399,9 @@ Source: [Motion](../../DESIGN.md#motion),
   spring included) and animations stop without removing state;
   a running indicator keeps a shape that reads as busy. Under
   `prefers-reduced-transparency` frosted panels go solid.
-- **Platform face, smoothed, at the plain weights.** The platform face with grayscale smoothing at
-  400, 500 and 600 (Smooth text off returns the system's fuller strokes at the same weights),
+- **Platform face at the plain weights.** The platform face at 400, 500 and 600, with grayscale
+  smoothing on a dense display (1.5 pixels per point or more) and the system's own fuller strokes
+  on a standard one ([Type](../../DESIGN.md#type)),
   normal tracking on everything under display size, `text-rendering: optimizeLegibility`, no
   synthetic bold.
 - Implemented, not specified: `text-wrap: pretty` on paragraphs and `balance` on

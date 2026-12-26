@@ -374,7 +374,7 @@ padding preserves the last row's position, and scroll padding keeps keyboard
 targets clear of the composer. The transcript stops above requests, queues,
 handoffs, visible progress and notices. The find bar sits below the top fade.
 The fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
-`bubble`: ink 6% over the page, no hairline, `--oct-radius-md`, no shadow) with its time beneath
+`bubble`: 75% of the control colour over the page, no hairline, `--oct-radius-md`, no shadow) with its time beneath
 it (`turn-time`: detail size, muted, right edge), and carries 12px more air
 above it than the reply before it. Unambiguous inline prompt tokens in a sent
 message (`/command`, `@file`, and `$skill`) render as soft semantic-tinted
@@ -397,8 +397,8 @@ with no band behind the text column (maintainer request, 2026-12-07), so the
 ground stays a whisper behind the transcript. The pane's header row lies on it
 too. Replies remain bare prose, including on translucent
 workspaces; a person's bubble keeps 84% of its fill over the ground, and the composer
-its tint. The veil is the painted page's colour with the window opaque and the colour
-the page is tinted with under Glass, so the ground needs no step-down there while a
+its tint. The veil is the page's colour, with the window opaque and under Glass
+alike, so the ground needs no step-down there while a
 thread is on screen. It has no blur. A split that holds a tool pane keeps the solid pane
 fill under the stage. Reduced transparency and increased contrast keep the
 reading background opaque: the veil's keep is 100% and the pane's own fill stays under

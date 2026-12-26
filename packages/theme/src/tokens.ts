@@ -30,26 +30,21 @@ export interface ThemeTokenRoleDefinition {
 }
 
 const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
-  // The default palette is a neutral graphite workspace: a near-black page
-  // with a slightly lighter reading surface in dark, a white reading surface
-  // beside a light grey sidebar in light, and one scarce accent. These are the
-  // colours as written. An opaque window paints its page, sidebar, fills and
-  // lines a step off them (`paintedRoles`), and window glass tints its two
-  // grounds with the workspace and sidebar colours (`glassGrounds`). Every step
-  // of the ladder is a deliberate, visible move: the earlier defaults sat two
-  // or three hex points apart and the sidebar, page, cards, and hairlines read
-  // as one flat plate in both modes. The renderer fallback in
-  // apps/web/src/styles.css holds the painted values, so the first paint and
-  // the applied theme are the same picture.
+  // The default palette is one cool grey, in even steps: the sidebar, the page
+  // beside it, a card, a float and a control. A window paints these colours as
+  // written, opaque or under glass, so a menu or a card is always a step of the
+  // page it stands on. (An earlier palette painted a lighter, warmer page in an
+  // opaque window than under glass, and what was mixed from it never matched
+  // the glass.) The renderer fallback in apps/web/src/styles.css holds the same
+  // values, so the first paint and the applied theme are the same picture.
   {
-    // The application background is the well every other surface sits in. It
-    // has to be a visible step below the workspace, or panels, cards, and the
-    // page all read as one flat plate.
+    // The ground of the sidebar's family: a visible step below the workspace.
+    // A window paints its standalone pages in the workspace colour instead.
     id: "app-background",
     displayName: "Application background",
     category: "foundation",
-    defaultLight: "#f8f8f7",
-    defaultDark: "#0e0e0f",
+    defaultLight: "#f0f1f4",
+    defaultDark: "#0e0f12",
   },
   {
     id: "chrome",
@@ -57,8 +52,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "foundation",
     contrastTarget: "app-background",
     contrastLevel: "ui",
-    defaultLight: "#f8f8f7",
-    defaultDark: "#0e0e0f",
+    defaultLight: "#f0f1f4",
+    defaultDark: "#0e0f12",
   },
   {
     id: "sidebar",
@@ -66,24 +61,24 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "foundation",
     contrastTarget: "app-background",
     contrastLevel: "ui",
-    defaultLight: "#f2f2f0",
-    defaultDark: "#0b0b0c",
+    defaultLight: "#f0f1f4",
+    defaultDark: "#0e0f12",
   },
   {
     id: "workspace",
     displayName: "Workspace surface",
     category: "surface",
     defaultLight: "#ffffff",
-    defaultDark: "#121214",
+    defaultDark: "#141519",
   },
   {
-    // Raised surfaces move one neutral step away from the workspace. Static
-    // content remains flat; this role is for overlays and discrete objects.
+    // The colour of what floats: a menu, a dialog, an editor's widget. In light
+    // it is the page's own white, and the edge and the shadow part them.
     id: "floating",
     displayName: "Floating surface",
     category: "surface",
-    defaultLight: "#fcfcfb",
-    defaultDark: "#1b1b1e",
+    defaultLight: "#ffffff",
+    defaultDark: "#212228",
   },
   {
     id: "scrim",
@@ -98,8 +93,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "control",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#f0f0ef",
-    defaultDark: "#222226",
+    defaultLight: "#eceef2",
+    defaultDark: "#26272e",
   },
   {
     id: "control-hover",
@@ -107,8 +102,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "control",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#e4e4e3",
-    defaultDark: "#2b2b30",
+    defaultLight: "#e2e4ea",
+    defaultDark: "#2f3038",
   },
   {
     id: "control-pressed",
@@ -116,8 +111,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "control",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#d6d6d5",
-    defaultDark: "#333338",
+    defaultLight: "#d5d8e0",
+    defaultDark: "#393b44",
   },
   {
     // Hairlines have to register on the surface they separate: the light
@@ -129,8 +124,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "border",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#e0e0de",
-    defaultDark: "#28282d",
+    defaultLight: "#dfe1e7",
+    defaultDark: "#2a2b32",
   },
   {
     id: "border-strong",
@@ -138,8 +133,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "border",
     contrastTarget: "workspace",
     contrastLevel: "ui",
-    defaultLight: "#bdbdbb",
-    defaultDark: "#43434a",
+    defaultLight: "#b9bdc7",
+    defaultDark: "#44464f",
   },
   {
     id: "divider-strong",
@@ -147,20 +142,19 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "border",
     contrastTarget: "workspace",
     contrastLevel: "ui",
-    defaultLight: "#6f6f6d",
-    defaultDark: "#8a8a92",
+    defaultLight: "#6c717d",
+    defaultDark: "#8b8e99",
   },
   {
-    // Five inks, one crisp scale: strong silver-white for titles, headings,
-    // and active rows; clear primary reading ink; distinct secondary, muted,
-    // and faint steps with full AA legibility across obsidian dark and paper light.
+    // Five inks, one scale: strong for titles, headings and active rows, then
+    // the primary reading ink, secondary, muted and faint.
     id: "text-strong",
     displayName: "Strong text",
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#0d0d0f",
-    defaultDark: "#f5f5f7",
+    defaultLight: "#16181d",
+    defaultDark: "#f3f4f6",
   },
   {
     // Reading text: replies, the composer, row labels, menu options.
@@ -169,8 +163,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#27272a",
-    defaultDark: "#e2e2e6",
+    defaultLight: "#2a2d35",
+    defaultDark: "#e3e5ea",
   },
   {
     // Secondary copy sits on the workspace, the sidebar, and the control
@@ -180,8 +174,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#52525b",
-    defaultDark: "#a6a6ae",
+    defaultLight: "#4a4f5a",
+    defaultDark: "#b9bcc5",
   },
   {
     // Muted carries the meta layer (timestamps, counts, identifiers), so it is
@@ -192,8 +186,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#6b6b74",
-    defaultDark: "#82828a",
+    defaultLight: "#646a76",
+    defaultDark: "#8d919c",
   },
   {
     // Placeholders and disabled text. Disabled text is exempt from the text
@@ -202,8 +196,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     id: "text-faint",
     displayName: "Faint text",
     category: "text",
-    defaultLight: "#9e9ea7",
-    defaultDark: "#5c5c64",
+    defaultLight: "#9a9faa",
+    defaultDark: "#5f636e",
   },
   {
     // Primary actions put this ink on the accent in each mode.
@@ -221,8 +215,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "focus",
     contrastTarget: "workspace",
     contrastLevel: "ui",
-    defaultLight: "#0169cc",
-    defaultDark: "#388bfd",
+    defaultLight: "#4656e0",
+    defaultDark: "#7d8aff",
   },
   {
     id: "selection",
@@ -230,21 +224,21 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "focus",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#ebebea",
-    defaultDark: "#242429",
+    defaultLight: "#e9ebf0",
+    defaultDark: "#2a2b32",
   },
   {
     // Interactive accent fill: checked toggles, checkboxes, active scheme rings,
-    // sliders, and unread marks. Cobalt blue is the default; Mono and Silver/White
+    // sliders, and unread marks. Indigo is the default; Mono and Silver/White
     // swatches provide pure monochrome alternatives. Primary solid buttons take
-    // `text-strong` (silver-white on dark, obsidian on light).
+    // `text-strong` (near white on dark, near black on light).
     id: "accent",
     displayName: "Accent",
     category: "accent",
     contrastTarget: "workspace",
     contrastLevel: "ui",
-    defaultLight: "#0169cc",
-    defaultDark: "#1f6feb",
+    defaultLight: "#4656e0",
+    defaultDark: "#5666ee",
   },
   {
     id: "accent-foreground",
@@ -257,14 +251,14 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
   },
   {
     // Accent as text carries the same hue family lifted for crisp 4.5:1+
-    // normal-text legibility on the obsidian dark workspace and floats.
+    // normal-text legibility on the dark workspace and floats.
     id: "accent-text",
     displayName: "Accent text",
     category: "accent",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#0169cc",
-    defaultDark: "#58a6ff",
+    defaultLight: "#3a49cc",
+    defaultDark: "#a9b2ff",
   },
   {
     id: "success-surface",
@@ -272,8 +266,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "status",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#bfd8cc",
-    defaultDark: "#16281f",
+    defaultLight: "#d3ecdf",
+    defaultDark: "#14291f",
   },
   {
     id: "success-text",
@@ -281,8 +275,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "status",
     contrastTarget: "success-surface",
     contrastLevel: "normal-text",
-    defaultLight: "#0f6144",
-    defaultDark: "#6bb299",
+    defaultLight: "#16744a",
+    defaultDark: "#46c08a",
   },
   // Warning is amber. The Mono style swaps in the neutral trio (the control
   // fill, a border that still reads at 3:1 on it, and the primary ink); a
@@ -294,8 +288,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "status",
     contrastTarget: "workspace",
     contrastLevel: "non-text",
-    defaultLight: "#fbe9bd",
-    defaultDark: "#33270b",
+    defaultLight: "#fcefd6",
+    defaultDark: "#2f2413",
   },
   {
     id: "warning-border",
@@ -303,8 +297,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "status",
     contrastTarget: "warning-surface",
     contrastLevel: "ui",
-    defaultLight: "#8a6218",
-    defaultDark: "#c99a2e",
+    defaultLight: "#96681c",
+    defaultDark: "#c08a3a",
   },
   {
     id: "warning-text",
@@ -312,22 +306,19 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "status",
     contrastTarget: "warning-surface",
     contrastLevel: "normal-text",
-    defaultLight: "#5c3d00",
-    defaultDark: "#f2c75c",
+    defaultLight: "#7a4700",
+    defaultDark: "#f2b45a",
   },
   {
-    // Targeted at `floating`, not `workspace`: status text sits inside
-    // cards, and the card is the stricter ground in both modes — lighter
-    // than the workspace in dark, darker than it in light. #a8102f
-    // measures 6.7:1 on the light workspace but 6.0:1 on the card it is
-    // actually read on.
+    // Targeted at `floating`, not `workspace`: status text also sits on
+    // menus and dialogs, which are the stricter ground in dark.
     id: "danger-text",
     displayName: "Danger text",
     category: "status",
     contrastTarget: "floating",
     contrastLevel: "normal-text",
-    defaultLight: "#a8102f",
-    defaultDark: "#e17d96",
+    defaultLight: "#b72a2a",
+    defaultDark: "#ff7a7a",
   },
   {
     id: "addition-text",
@@ -335,8 +326,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "diff",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#0f6144",
-    defaultDark: "#6bb299",
+    defaultLight: "#16744a",
+    defaultDark: "#46c08a",
   },
   {
     id: "deletion-text",
@@ -344,8 +335,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "diff",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#a8102f",
-    defaultDark: "#e17d96",
+    defaultLight: "#b72a2a",
+    defaultDark: "#ff7a7a",
   },
   // The picker palette shares its teal, green, blue and purple with the
   // chart series (chartSeries.ts), so project labels and terminal-adjacent
@@ -518,21 +509,21 @@ export const MONO_STYLE_TOKENS: Readonly<
   Record<"light" | "dark", Readonly<Record<string, string>>>
 > = {
   light: {
-    accent: "#141414",
+    accent: "#16181d",
     "accent-foreground": "#ffffff",
-    "accent-text": "#141414",
+    "accent-text": "#16181d",
     "primary-foreground": "#ffffff",
-    "warning-surface": "#f0f0ef",
-    "warning-border": "#6e6e6e",
-    "warning-text": "#141414",
+    "warning-surface": "#eceef2",
+    "warning-border": "#6c717d",
+    "warning-text": "#16181d",
   },
   dark: {
-    accent: "#f5f5f7",
-    "accent-foreground": "#171717",
-    "accent-text": "#f5f5f7",
-    "primary-foreground": "#171717",
-    "warning-surface": "#2b2b2b",
-    "warning-border": "#8a8a8a",
-    "warning-text": "#f5f5f7",
+    accent: "#f3f4f6",
+    "accent-foreground": "#141519",
+    "accent-text": "#f3f4f6",
+    "primary-foreground": "#141519",
+    "warning-surface": "#26272e",
+    "warning-border": "#8b8e99",
+    "warning-text": "#f3f4f6",
   },
 };

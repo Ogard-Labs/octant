@@ -75,28 +75,6 @@ export function hexToOklch(value: string): OklchColor {
 }
 
 /**
- * `color` moved by the step from `from` to `to`, in OKLab. A fill chosen
- * against one ground keeps the same visible step (lightness and tint alike)
- * when the ground it is painted on is another one.
- */
-export function moveWithGround(color: string, from: string, to: string): string {
-  const lab = (value: string) => {
-    const { l, c, h } = hexToOklch(value);
-    const radians = (h * Math.PI) / 180;
-    return { l, a: c * Math.cos(radians), b: c * Math.sin(radians) };
-  };
-  const [own, start, end] = [lab(color), lab(from), lab(to)];
-  const a = own.a + end.a - start.a;
-  const b = own.b + end.b - start.b;
-  const hue = (Math.atan2(b, a) * 180) / Math.PI;
-  return oklchToHex({
-    l: Math.min(1, Math.max(0, own.l + end.l - start.l)),
-    c: Math.hypot(a, b),
-    h: hue < 0 ? hue + 360 : hue,
-  });
-}
-
-/**
  * How far apart two hex colours look: their distance in OKLab, times 100.
  * About 2 is the least difference most people see side by side.
  */

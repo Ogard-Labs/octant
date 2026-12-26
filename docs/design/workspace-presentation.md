@@ -464,7 +464,10 @@ title's line instead.
 2. The title has the middle line, which the provider's mark ends when no third
    line stands under it. A selected row keeps the
    same title lines as the others, so selecting a row never changes its height
-   or moves the rows under it. An explicit title choice always wins.
+   or moves the rows under it. An explicit title choice always wins. An idle
+   thread's title is regular weight; one that is running, waiting for the person
+   or has an unread result takes the medium weight, so the threads with something
+   to say stand out before their colour is read.
 3. Another computer starts the last line: a server Project's alias or the
    remote computer's name, on a row layout the person saved that lists
    Computer too. This computer is never named on a row. Let the name shorten

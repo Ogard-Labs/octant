@@ -23,31 +23,31 @@
   /* ── ground and type ── */
   --oct-composer-tint: light-dark(
     color-mix(in srgb, var(--octant-workspace-base) 10%, white),
-    color-mix(in srgb, var(--octant-workspace-base) 93.8%, white)
+    var(--octant-card-surface)
   );
   /* The strip under the field stands a step back from it: under a white field
-     that is a little ink, under a dark one a little of the page. */
+     that is a little of the control colour, under a dark one of the page. */
   --oct-composer-strip: light-dark(
-    color-mix(in srgb, var(--octant-text-strong) 4%, transparent),
+    color-mix(in srgb, var(--octant-control) 50%, transparent),
     color-mix(in srgb, var(--octant-workspace-base) 35%, transparent)
   );
-  --oct-bg: light-dark(#ffffff, #121214);
-  --oct-surface: light-dark(#fcfcfb, #1b1b1e);
-  --oct-surface-warm: light-dark(#f0f0ef, #222226);
-  --oct-fg: light-dark(#27272a, #e2e2e6);
-  --oct-muted: light-dark(#52525b, #a6a6ae);
-  --oct-meta: light-dark(#6b6b74, #82828a);
-  --oct-border: light-dark(#e0e0de, #28282d);
+  --oct-bg: light-dark(#ffffff, #141519);
+  --oct-surface: light-dark(#f5f6f8, #1b1c21);
+  --oct-surface-warm: light-dark(#eceef2, #26272e);
+  --oct-fg: light-dark(#2a2d35, #e3e5ea);
+  --oct-muted: light-dark(#4a4f5a, #b9bcc5);
+  --oct-meta: light-dark(#646a76, #8d919c);
+  --oct-border: light-dark(#dfe1e7, #2a2b32);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
      rows in palettes and pickers scroll under sticky chrome and a
      translucent tint would shift as content passes beneath it */
-  --oct-selection: light-dark(#ebebea, #242429);
+  --oct-selection: light-dark(#e9ebf0, #2a2b32);
 
   /* Static Mono fallback for actions. The runtime theme owns the accent. */
-  --oct-accent: light-dark(#141414, #f5f5f7);
-  --oct-accent-fg: light-dark(#141414, #f5f5f7);
-  --oct-accent-on: light-dark(#ffffff, #171717);
+  --oct-accent: light-dark(#16181d, #f3f4f6);
+  --oct-accent-fg: light-dark(#16181d, #f3f4f6);
+  --oct-accent-on: light-dark(#ffffff, #141519);
   --oct-accent-hover: light-dark(
     color-mix(in oklab, var(--oct-accent), black 10%),
     color-mix(in oklab, var(--oct-accent), white 12%)
@@ -61,10 +61,10 @@
      The raw hues are the mixing source and are never used directly; each
      theme carries its own foreground, darkened for light and lifted for
      dark until it clears AA on that theme's ground. */
-  --oct-success: #1f8a65;
-  --oct-danger: #cf2d56;
-  --oct-success-fg: light-dark(#0f6144, color-mix(in oklab, var(--oct-success), white 34%));
-  --oct-danger-fg: light-dark(#a8102f, color-mix(in oklab, var(--oct-danger), white 38%));
+  --oct-success: #1a7f4e;
+  --oct-danger: #b72a2a;
+  --oct-success-fg: light-dark(#16744a, #46c08a);
+  --oct-danger-fg: light-dark(#b72a2a, #ff7a7a);
   /* Work under way: a running turn, checks still running, a busy device. One
      fixed blue, so the accent swatch never recolours a state. */
   --oct-in-progress: light-dark(#1e5fae, #74b0f3);
@@ -179,7 +179,7 @@
   --oct-leading-snug: 1.3;
   /* The role leadings of the type table in DESIGN.md: a label, a fact, a line
      of description. */
-  --oct-leading-label: 1.35;
+  --oct-leading-label: 1.4;
   --oct-leading-meta: 1.4;
   --oct-leading-detail: 1.45;
   /* The same leadings as whole pixels, for a row whose height is the sum of its
@@ -309,7 +309,7 @@
   /* A header outside the window's frame: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* A 24px drawing on a 36px face leaves 5px on each side of the rail. */
+  /* A 36px face with 5px on each side. */
   --oct-rail-w: 46px;
   --oct-rail-tab-h: 30px;
   --oct-rail-face-h: 36px;
@@ -350,18 +350,15 @@
   /* The toolbar's ink in a desktop window that is not in front. */
   --oct-window-inactive-opacity: 0.55;
 
-  /* The sizes the icon family draws each glyph at, so an icon is only ever
-     shown at its own drawing (maintainer decision, 2026-12-07): 12 a mark
-     drawn at 12, 16 every control (rows, menus, buttons, and header and
-     toolbar controls on their 28px faces), 20 a standalone mark, and 24 the
-     rail's controls alone, in their 36px faces (maintainer decision,
-     2026-12-09). The rail's 24 has no token: the drawing carries its own
+  /* Icon sizes: 12 a mark beside small text, 16 every control, the rail's
+     included. An empty page's 24 has no token: the drawing carries its own
      width, and no rule sizes it. */
   --oct-icon-xs: 12px;
   /* Not an icon step: the box of a checkbox and the ask cards' radio and
      check marks, which are drawn in CSS. */
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
+  /* A box a 16px icon is centred in, not a drawing's size. */
   --oct-icon-lg: 20px;
   /* The composer's measures. Its controls are one 28px cell in the field and in
      the strip under it; Send is 32px in a field 52px tall, and the strip is

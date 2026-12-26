@@ -312,7 +312,7 @@ describe("Monaco runtime", () => {
         inherit: true,
         colors: expect.objectContaining({
           "editor.background": "#ffffff",
-          "editor.foreground": "#27272a",
+          "editor.foreground": "#2a2d35",
         }),
       }),
     );
@@ -326,7 +326,7 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         base: "vs-dark",
-        colors: expect.objectContaining({ "editor.background": "#121214" }),
+        colors: expect.objectContaining({ "editor.background": "#141519" }),
       }),
     );
     expect(mocks.setTheme).toHaveBeenLastCalledWith("octant");
@@ -370,9 +370,9 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         colors: expect.objectContaining({
-          "scrollbarSlider.background": "#bdbdbb",
-          "scrollbarSlider.hoverBackground": "#6f6f6d",
-          "scrollbarSlider.activeBackground": "#6f6f6d",
+          "scrollbarSlider.background": "#b9bdc7",
+          "scrollbarSlider.hoverBackground": "#6c717d",
+          "scrollbarSlider.activeBackground": "#6c717d",
         }),
       }),
     );
@@ -381,9 +381,9 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         colors: expect.objectContaining({
-          "scrollbarSlider.background": "#43434a",
-          "scrollbarSlider.hoverBackground": "#8a8a92",
-          "scrollbarSlider.activeBackground": "#8a8a92",
+          "scrollbarSlider.background": "#44464f",
+          "scrollbarSlider.hoverBackground": "#8b8e99",
+          "scrollbarSlider.activeBackground": "#8b8e99",
         }),
       }),
     );

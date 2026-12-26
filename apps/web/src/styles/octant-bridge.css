@@ -327,18 +327,18 @@ html[data-octant-density="spacious"] {
 }
 
 /* ─── text smoothing ────────────────────────────────────────────────
-   Smooth is the default: grayscale smoothing draws calm, even edges. The
-   weights under it are the plain 400, 500 and 600 (maintainer decision,
-   2026-12-02). Each was lifted a little on 2026-11-15 and 16, when smoothed
-   text at a 13px default read weak beside icons stroked at 2; the default
-   size is now 14px and the stroke 1.5, and at the plain weights the text
-   matches the measured design. Smooth text off on Settings › Text returns the
-   system's own smoothing at the same weights, so the setting switches
-   smoothing and nothing else. The smoothing properties do nothing on another
-   platform. */
-html:not([data-octant-font-smoothing="off"]) {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+   Grayscale smoothing thins every stroke. A dense display has the pixels to
+   draw the thinner stroke cleanly; at one pixel per point the stems of 14px
+   text fell between pixels and the letters read grey and broken, so there the
+   system's own, fuller smoothing stands. The weights are the plain 400, 500
+   and 600 either way. Smooth text off on Settings › Text keeps the system's
+   own on every display, so the setting switches smoothing and nothing else.
+   The smoothing properties do nothing on another platform. */
+@media (min-resolution: 1.5dppx) {
+  html:not([data-octant-font-smoothing="off"]) {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
 
 /* The utility classes components carry follow the same three weights. */
