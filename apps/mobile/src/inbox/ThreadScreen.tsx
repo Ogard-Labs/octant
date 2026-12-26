@@ -2224,6 +2224,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const nextThread = useMemo(
     () =>
       nextThreadNeedingYou(focusedRows, selected, {
+        // A Side Chat stands beside or over the thread it is about, already in sight.
+        except: selected === undefined ? undefined : sideChatSourceRow(selected),
         reachable: (id) => {
           const known = health.find((entry) => entry.hostId === id);
           return known === undefined || known.kind === "ready";

@@ -92,6 +92,13 @@ function waitingRank(row: MobileInboxRow, now: Date): number | undefined {
   }
 }
 
+type ThreadPlace = Pick<MobileInboxRow, "hostId" | "mode" | "threadId">;
+
+const isPlace = (row: MobileInboxRow, place: ThreadPlace) =>
+  String(row.hostId) === String(place.hostId) &&
+  row.mode === place.mode &&
+  String(row.threadId) === String(place.threadId);
+
 /**
  * The thread after `current` among those waiting on the person, in the
  * desktop's order: approvals, then questions, then failed turns, then finished
@@ -101,26 +108,25 @@ function waitingRank(row: MobileInboxRow, now: Date): number | undefined {
  */
 export function nextThreadNeedingYou(
   rows: ReadonlyArray<MobileInboxRow>,
-  current: Pick<MobileInboxRow, "hostId" | "mode" | "threadId"> | undefined,
-  options: { readonly now?: Date; readonly reachable?: (hostId: string) => boolean } = {},
+  current: ThreadPlace | undefined,
+  options: {
+    readonly now?: Date;
+    readonly reachable?: (hostId: string) => boolean;
+    /** A thread already in sight with this one, never the next to go to. */
+    readonly except?: ThreadPlace | undefined;
+  } = {},
 ): MobileInboxRow | undefined {
   const now = options.now ?? new Date();
+  const { except } = options;
   const ranked = rows.flatMap((row) => {
+    if (except !== undefined && isPlace(row, except)) return [];
     const rank = waitingRank(row, now);
     return rank === undefined || options.reachable?.(row.hostId) === false ? [] : [{ row, rank }];
   });
   // `ranked` is already a copy; the newer non-mutating sort is missing on Hermes.
   const waiting = ranked.sort((left, right) => left.rank - right.rank).map((entry) => entry.row);
   if (waiting.length === 0) return undefined;
-  const at =
-    current === undefined
-      ? -1
-      : waiting.findIndex(
-          (row) =>
-            String(row.hostId) === String(current.hostId) &&
-            row.mode === current.mode &&
-            String(row.threadId) === String(current.threadId),
-        );
+  const at = current === undefined ? -1 : waiting.findIndex((row) => isPlace(row, current));
   const next = waiting[(at + 1) % waiting.length];
   // The open thread alone is waiting: there is no other one to go to.
   return next !== undefined && at !== -1 && waiting.length === 1 ? undefined : next;
