@@ -64,8 +64,43 @@ describe("DesktopSpendCapSettings", () => {
     rerender(pane(true));
     expect(document.body.innerHTML).not.toMatch(/1234567|999999|926/);
     rerender(pane(false));
-    expect(screen.getByRole("spinbutton", { name: label })).toHaveValue(1234567);
+    const unfinished = screen.getByRole("spinbutton", { name: label });
+    expect(unfinished).toHaveValue(1234567);
+    expect(set).toBeDisabled();
+    fireEvent.click(set);
     expect(request).toHaveBeenCalledOnce();
+    fireEvent.change(unfinished, { target: { value: "" } });
+    rerender(pane(true));
+    rerender(pane(false));
+    expect(set).toBeDisabled();
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "381" } });
+    expect(set).toBeEnabled();
+    await userEvent.setup().click(set);
+    expect(request).toHaveBeenLastCalledWith({ kind: "set-spend-cap", monthlyCapUsdCents: 38_100 });
+  });
+
+  it("keeps an unfinished edit made while Turn off is pending", async () => {
+    const off = Promise.withResolvers<DesktopPaneAnswer>();
+    const { client, request } = hostWith(73_400);
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <DesktopSpendCapSettings client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    const input = await screen.findByRole("spinbutton");
+    request.mockReturnValueOnce(off.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    fireEvent.change(input, { target: { value: "1234567" } });
+    rerender(pane(true));
+    await act(async () => {
+      off.resolve({ status: "spend", summary: { month: "2026-10", spentUsdCents: 0 } });
+    });
+    rerender(pane(false));
+    expect(screen.getByRole("status")).toHaveTextContent("Off.");
+    expect(screen.getByRole("spinbutton")).toHaveValue(1234567);
+    expect(screen.getByRole("button", { name: "Set cap" })).toBeDisabled();
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it("projects late reads and writes with the current display setting and keeps the raw cents", async () => {

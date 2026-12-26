@@ -556,12 +556,15 @@ policy, host authorization and saved data intact.
   spending, [hourly rate](../../apps/web/src/projects/ProjectDesktopRecipeSection.tsx)
   and [start estimate](../../apps/web/src/desktop/DesktopPane.tsx), including
   in an open confirmation. Preserve drafts. Require the person to see the
-  amounts before changing the cap or confirming a billed start.
+  amounts before changing the cap, saving a billed recipe, removing a key
+  that resubmits its rate or confirming a billed start. Restoring an unfinished
+  cap must never submit the previous amount.
 - Hide saved and typed item addresses in [secret stores](../../apps/web/src/settings/SecretStoresSettingsSection.tsx),
   [provider keys](../../apps/web/src/providers/ProviderLinkedKeyEditor.tsx)
   and [command bindings](../../apps/web/src/settings/CommandCredentialBindingsSettings.tsx).
-  Mask account identifiers and messages that could repeat the original
-  values. Keep pending input in memory without submitting it while hidden.
+  Hide command details, AWS key references, [Google Cloud account details](../../apps/web/src/settings/GoogleCliAccountSettings.tsx)
+  and messages that could repeat the original values. Keep pending input
+  in memory on the same host without submitting it while hidden.
 - In [Thread secrets settings](../../apps/web/src/settings/ThreadSecretsSettings.tsx),
   replace names and labels with stable numbers, hide thread titles and keep
   source and lifetime visible. Close any pending revoke or forget dialog

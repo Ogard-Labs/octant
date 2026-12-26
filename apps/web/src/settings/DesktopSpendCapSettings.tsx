@@ -1,6 +1,6 @@
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DesktopSpendSummary } from "@octant/contracts/desktop-lease";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { desktopDollars } from "../desktop/desktopPaneModel";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -48,21 +48,29 @@ export function DesktopSpendCapSettings(props: {
   const { client } = props;
   const display = useSettingsDisplay();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  const [dollars, setDollars] = useState(SUGGESTED_CAP_DOLLARS);
+  const [draft, setDraft] = useState({ dollars: SUGGESTED_CAP_DOLLARS, unfinished: false });
+  const { dollars, unfinished } = draft;
+  const markPending = useCallback((pending: boolean) => {
+    setDraft((current) =>
+      current.unfinished === pending ? current : { ...current, unfinished: pending },
+    );
+  }, []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
   function show(
     answer: Awaited<ReturnType<DesktopPaneClient["request"]>>,
-    submittedDraft?: number,
+    submittedDraft?: typeof draft,
   ): void {
     if (answer.status === "spend") {
       setLoaded({ status: "loaded", summary: answer.summary });
       const cap = answer.summary.monthlyCapUsdCents;
       const next = cap === undefined ? SUGGESTED_CAP_DOLLARS : Math.round(cap / 100);
       // A save may finish after a newer edit, including while that edit is hidden.
-      setDollars((current) =>
-        submittedDraft !== undefined && current !== submittedDraft ? current : next,
+      setDraft((current) =>
+        submittedDraft !== undefined && (current !== submittedDraft || current.unfinished)
+          ? current
+          : { dollars: next, unfinished: false },
       );
     } else if (answer.status === "refused" && answer.reason === "spend-cap-local-only") {
       setLoaded({ status: "local-only" });
@@ -85,7 +93,7 @@ export function DesktopSpendCapSettings(props: {
   }, [client]);
 
   async function save(monthlyCapUsdCents: number | undefined): Promise<void> {
-    if (display.enabled) return;
+    if (display.enabled || (monthlyCapUsdCents !== undefined && unfinished)) return;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -95,7 +103,7 @@ export function DesktopSpendCapSettings(props: {
             ? { kind: "set-spend-cap" }
             : { kind: "set-spend-cap", monthlyCapUsdCents },
         ),
-        dollars,
+        draft,
       );
     } catch {
       setProblem("This computer didn't take the cap. Try again.");
@@ -124,7 +132,8 @@ export function DesktopSpendCapSettings(props: {
             label="Monthly cap in US dollars"
             max={999_999}
             min={0}
-            onChange={setDollars}
+            onChange={(amount) => setDraft((current) => ({ ...current, dollars: amount }))}
+            onDraftPendingChange={markPending}
             readOnlyText={display.enabled ? display.text(String(dollars), "billing") : undefined}
             saved={summary.monthlyCapUsdCents === dollars * 100}
             suffix="USD"
@@ -147,7 +156,12 @@ export function DesktopSpendCapSettings(props: {
                 size="sm"
                 variant="secondary"
                 // The cap it already has is not a change to save.
-                disabled={display.enabled || busy || summary.monthlyCapUsdCents === dollars * 100}
+                disabled={
+                  display.enabled ||
+                  unfinished ||
+                  busy ||
+                  summary.monthlyCapUsdCents === dollars * 100
+                }
                 onClick={() => void save(dollars * 100)}
               >
                 Set cap
