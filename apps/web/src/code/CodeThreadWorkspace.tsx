@@ -112,6 +112,7 @@ import {
   type ReactNode,
 } from "react";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
 import { useDelayedForceStop } from "../composer/useDelayedForceStop";
@@ -3994,6 +3995,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               : { pendingHandoff: { entry: pendingSwitch, providerGroups } })}
             queue={
               <>
+                <ComposerWorkPills threadId={String(props.threadId)} working={busy} />
                 <ThreadBackgroundWork
                   threadId={props.threadId}
                   {...(unifiedWaitsClient === undefined

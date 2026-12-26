@@ -58,6 +58,13 @@ import { SplitWorkspace } from "../shell/SplitWorkspace";
 import { dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { describeUtilityTabs } from "../shell/utilityTabs";
+import { writeThreadArrangement } from "../shell/activityViewModel";
+import {
+  ALL_CODE_PROJECTS_VIEW_ID,
+  createCodeProjectView,
+  readProjectViewState,
+  writeProjectViewState,
+} from "../code/codeProjectViewModel";
 import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
@@ -167,6 +174,8 @@ interface ShellWindow {
    * headings, as the Sidebar setting does.
    */
   readonly sidebarRows?: "flat" | "headings";
+  /** The list stands as the Project tree, under two saved Project views. */
+  readonly projectTree?: boolean;
   /**
    * What the window says over itself: a lost connection and downloaded update, or
    * the centred ⌘Q hint. Both are the app's own components, drawn as `App.tsx`
@@ -388,6 +397,16 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     sidebarRows: "headings",
   },
   {
+    // The Project tree with two saved Project views beside All Projects.
+    id: "shell-project-tree",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    projectTree: true,
+  },
+  {
     // The thread, Environment's card and a Browser in the side panel: the
     // pane bars of the three share one rule, and the panel's leading line
     // runs from the window's top to its bottom. Drawn at 1600, where the
@@ -589,11 +608,43 @@ const PINNED_SHELL_THREADS = SHELL_THREADS.map((thread) =>
   thread.threadId === "sidebar-idle-1" ? { ...thread, pinned: true } : thread,
 );
 
+/** The arrangement and views the list reads as it mounts, kept on the device. */
+function useStoredList(projectTree: boolean) {
+  useState(() => {
+    writeThreadArrangement(projectTree ? "projects" : "status", undefined, globalThis, "code");
+    const views = [
+      { id: "client-work", name: "Client work", icon: "briefcase", color: "orange" },
+      { id: "launch", name: "Launch", icon: "rocket", color: "teal" },
+    ] as const;
+    const none: ReturnType<typeof readProjectViewState> = {
+      ...readProjectViewState("code"),
+      views: [],
+      activeViewId: ALL_CODE_PROJECTS_VIEW_ID,
+    };
+    writeProjectViewState(
+      "code",
+      projectTree
+        ? {
+            ...views.reduce<typeof none>(
+              (state, view) =>
+                createCodeProjectView(state, { ...view, projectIds: [String(STOREFRONT.id)] }),
+              none,
+            ),
+            activeViewId: ALL_CODE_PROJECTS_VIEW_ID,
+          }
+        : none,
+    );
+    return projectTree;
+  });
+}
+
 function ThreadList(props: {
   readonly reader: boolean;
   readonly headings?: boolean;
   readonly pinned?: boolean;
+  readonly projectTree?: boolean;
 }) {
+  useStoredList(props.projectTree === true);
   return (
     <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
       <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
@@ -815,7 +866,10 @@ function ShellWindowScene(props: {
               onOpenSettings={noop}
               projectSection={
                 props.window.sidebarRows === undefined ? (
-                  <ThreadList reader={reader || settingsOpen || projectPage} />
+                  <ThreadList
+                    projectTree={props.window.projectTree === true}
+                    reader={reader || settingsOpen || projectPage}
+                  />
                 ) : (
                   <ServerCodeProjectsContext.Provider value={SHELL_SERVER_PROJECTS}>
                     <ThreadList

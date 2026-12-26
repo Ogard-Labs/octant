@@ -172,6 +172,7 @@ import {
   useThreadDesktopDestination,
 } from "../composer/ComposerDesktopDestination";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
@@ -4477,6 +4478,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 })}
             queue={
               <>
+                <ComposerWorkPills threadId={String(props.threadId)} working={turnRunning} />
                 <ThreadBackgroundWork
                   threadId={props.threadId}
                   {...(unifiedWaitsClient === undefined

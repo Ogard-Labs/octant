@@ -25,12 +25,6 @@
     color-mix(in srgb, var(--octant-workspace-base) 10%, white),
     var(--octant-card-surface)
   );
-  /* The strip under the field stands a step back from it: under a white field
-     that is a little of the control colour, under a dark one of the page. */
-  --oct-composer-strip: light-dark(
-    color-mix(in srgb, var(--octant-control) 50%, transparent),
-    color-mix(in srgb, var(--octant-workspace-base) 35%, transparent)
-  );
   --oct-bg: light-dark(#ffffff, #141519);
   --oct-surface: light-dark(#f5f6f8, #1b1c21);
   --oct-surface-warm: light-dark(#eceef2, #26272e);
@@ -310,7 +304,7 @@
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
   /* A 36px face with 5px on each side. */
-  --oct-rail-w: 46px;
+  --oct-rail-w: 52px;
   --oct-rail-tab-h: 30px;
   --oct-rail-face-h: 36px;
   --oct-rail-button-h: 28px;
@@ -3101,10 +3095,10 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 }
 
 /* An answer to an ask, wherever it is met (a card above the composer, a
-   waiting request's row in Needs you or Inbox): at least 72px wide, so it
-   reads as a button and not a tag. The cards' own layout is in
+   waiting request's row in Needs you or Inbox). The one that proceeds is at
+   least 72px wide, so it reads as a button and not a tag. The cards' own layout is in
    ask-cards.css, which loads with the first card. */
-.ask-card__answer:not([data-ask-answer="quiet"]) {
+.ask-card__answer[data-ask-answer="proceed"] {
   min-width: 72px;
 }
 
@@ -4660,15 +4654,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   outline: 1px solid var(--oct-border);
   outline-offset: -1px;
   --oct-composer-send: 32px;
-  --oct-composer-pad: 10px;
-  --oct-composer-strip-h: 36px;
+  --oct-composer-pad: var(--oct-space-2);
 }
 @media (pointer: coarse) {
   .composer {
     --oct-composer-cell: 44px;
     --oct-composer-send: 44px;
     --oct-composer-pad: var(--oct-space-1);
-    --oct-composer-strip-h: 44px;
   }
 }
 .composer[data-drop-target="true"] .thread-composer__surface {
@@ -4776,9 +4768,8 @@ octant-composer-input.composer-input[disabled] {
   cursor: default;
   opacity: var(--oct-disabled-opacity);
 }
-/* The box's one line: the plus, the prompt, the drafts button on a start
-   screen, the microphone, Send. The controls ride the prompt's last line, so
-   they stay put as the prompt grows upward. */
+/* A box with nothing to say about where or how a thread runs (a subagent's)
+   is one line: the prompt and the controls beside it, on its last line. */
 .composer-field {
   --oct-composer-line: round(
     nearest,
@@ -4792,11 +4783,43 @@ octant-composer-input.composer-input[disabled] {
   padding: var(--oct-composer-pad) var(--oct-composer-pad) var(--oct-composer-pad)
     var(--oct-composer-inset);
 }
-/* The hairline over the strip turns up at both ends with the field's own
-   corner, so the field reads as one shape resting on the strip. */
-.composer-field:has(~ .composer-row) {
-  border-bottom: 1px solid var(--oct-hairline);
-  border-radius: 0 0 var(--oct-radius-xl) var(--oct-radius-xl);
+/* Every other box is the prompt at its full width over one row: the plus,
+   where and how the thread runs, the drafts button on a start screen, the
+   microphone and Send. One fill and no line between them. The parts keep their
+   order in the page, so Tab still goes from the prompt to Send. */
+.thread-composer__surface:has(> .composer-row) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  row-gap: var(--oct-space-1);
+  padding: var(--oct-composer-pad);
+}
+.thread-composer__surface:has(> .composer-row) > * {
+  grid-column: 1 / -1;
+}
+.thread-composer__surface:has(> .composer-row) > .composer-chips {
+  padding: var(--oct-space-1) var(--oct-space-1) 0;
+}
+.thread-composer__surface > .composer-field:has(~ .composer-row) {
+  display: contents;
+}
+.composer-field:has(~ .composer-row) > .composer-field__prompt {
+  order: 1;
+  grid-column: 1 / -1;
+  padding-inline: var(--oct-space-1);
+}
+.composer-field:has(~ .composer-row) > .composer-field__attach {
+  order: 2;
+  grid-column: 1;
+}
+.thread-composer__surface > .composer-row {
+  order: 3;
+  grid-column: 2;
+}
+.composer-field:has(~ .composer-row) > .composer-field__actions {
+  order: 4;
+  grid-column: 3;
+  margin-inline-start: var(--oct-space-1);
 }
 .composer-field__prompt {
   flex: 1 1 auto;
@@ -4830,12 +4853,12 @@ octant-composer-input.composer-input[disabled] {
 .composer-field__actions > :is(button, [role="button"], .composer-voice) {
   flex: none;
 }
-/* The field's controls are quiet marks on 28px tiles with a fill under the
-   pointer or while open; Send, and Stop in its place, is the one that is
-   filled: 32px, round, the ink as its fill and the page colour as its mark,
-   and a quiet ink-8% tile with a secondary-ink arrow when there is nothing to
-   send ("not yet", not broken). It grows a hair on hover, not under reduced
-   motion. */
+/* The box's controls are quiet marks on 28px tiles with a fill under the
+   pointer or while open; Send is the one that is filled: 32px, round, in the
+   accent, and a quiet ink-8% tile with a secondary-ink arrow when there is
+   nothing to send ("not yet", not broken). It grows a hair on hover, not under
+   reduced motion. Stop, in its place, is the ink instead: it ends the work, it
+   does not move it on. */
 .composer-field__attach :is(button, [role="button"]),
 .composer-field__actions :is(button, [role="button"]) {
   min-height: var(--oct-composer-cell);
@@ -4861,16 +4884,17 @@ octant-composer-input.composer-input[disabled] {
   background: var(--oct-fill-1);
 }
 .composer-field__actions button[data-variant="default"] {
-  background: var(--octant-text-strong);
-  color: var(--octant-workspace);
   transition:
     transform var(--oct-motion-fast) var(--oct-ease-standard),
     opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 .composer-field__actions
   button[data-variant="default"]:hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--octant-text-strong);
   transform: scale(1.06);
+}
+.composer-field__actions .composer-stop[data-variant="default"] {
+  background: var(--octant-text-strong);
+  color: var(--octant-workspace);
 }
 /* Held while a dictation runs, it looks as it does with nothing to send. */
 .composer-field__actions button[data-variant="default"][aria-disabled="true"],
@@ -4906,9 +4930,9 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 .composer-frame:not(.composer-frame--held) {
   container: composer-under / inline-size;
 }
-/* The strip under the field, in every composer: where the thread runs from
-   the left, how it runs at the right, and between them whatever is on that a
-   person would otherwise forget. It is one line; the place gives way first,
+/* The box's one row under the prompt, in every composer: where the thread runs
+   from the left, how it runs at the right, and between them whatever is on that
+   a person would otherwise forget. It is one line; the place gives way first,
    then the model's name, and the access level never. */
 .composer-row {
   position: relative;
@@ -4916,43 +4940,8 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   align-items: center;
   gap: var(--oct-space-1);
   min-width: 0;
-  min-height: var(--oct-composer-strip-h);
-  padding-inline: var(--oct-composer-inset);
-  border-radius: 0 0 var(--oct-radius-xl) var(--oct-radius-xl);
-  background: var(--oct-composer-strip);
+  min-height: var(--oct-composer-send);
   color: var(--oct-meta);
-}
-/* The strip's ground runs up behind the field's two lower corners. */
-.composer-row::before,
-.composer-row::after {
-  position: absolute;
-  bottom: 100%;
-  width: var(--oct-radius-xl);
-  height: var(--oct-radius-xl);
-  content: "";
-  pointer-events: none;
-}
-.composer-row::before {
-  inset-inline-start: 0;
-  background: radial-gradient(
-    circle at 100% 0,
-    transparent calc(var(--oct-radius-xl) - 0.5px),
-    var(--oct-composer-strip) var(--oct-radius-xl)
-  );
-}
-.composer-row::after {
-  inset-inline-end: 0;
-  background: radial-gradient(
-    circle at 0 0,
-    transparent calc(var(--oct-radius-xl) - 0.5px),
-    var(--oct-composer-strip) var(--oct-radius-xl)
-  );
-}
-@media (forced-colors: active) {
-  .composer-row::before,
-  .composer-row::after {
-    content: none;
-  }
 }
 .composer-row__where,
 .composer-row__how {
@@ -5162,7 +5151,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   }
   .composer-row[data-start] > div {
     flex: 1 1 100%;
-    min-height: var(--oct-composer-strip-h);
+    min-height: var(--oct-composer-send);
   }
   .composer-row[data-start] > .composer-row__where:empty {
     display: none;
@@ -5414,7 +5403,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   min-width: 0;
   background: var(--oct-composer-tint);
   border: 0;
-  border-radius: var(--oct-radius-xl);
+  border-radius: var(--oct-radius-lg);
   box-shadow: var(--oct-shadow-rest);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
@@ -5458,7 +5447,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
       :is(.transcript-scroll, .chat-workspace__conversation:has(> .chat-transcript)):has(
         ~ .thread-composer
           > .composer-frame:first-child
-          > .composer-handoff-said
+          > :is(.composer-handoff-said, .composer-handoff-said + .composer-pills:empty)
           + .composer-notices:empty
           + .thread-composer__surface
       ):not(:has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)) {
@@ -5533,7 +5522,7 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
 }
 /* The one shape for everything at a thread's foot that is a single line: what
    the composer has to say, and a request the person folded away. The request
-   card's fill and one hairline, flat, 36px high with round ends, centred, as
+   card's fill and one hairline, flat, 30px high with round ends, centred, as
    wide as its words and never wider than a card that asks. The words are cut
    at their end; what they say in full is one press away. */
 .thread-pill {
@@ -5542,17 +5531,17 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
   width: fit-content;
   min-width: 0;
   max-width: var(--oct-foot-width);
-  height: 36px;
+  height: 30px;
   align-items: center;
   gap: var(--oct-space-2);
   margin-inline: auto;
-  padding-inline: var(--oct-space-3);
+  padding-inline: 10px var(--oct-space-3);
   color: var(--octant-text-secondary);
   background: var(--octant-decision-surface);
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-pill);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
   line-height: var(--oct-leading-body);
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
@@ -5596,6 +5585,73 @@ html[data-octant-increased-contrast="true"] .thread-pill {
     border-color: CanvasText;
   }
 }
+/* What the thread has in hand, one pill beside the other: its agents, its
+   tasks, what an idle thread waits on and the messages in its queue. The row
+   is centred over the box, no wider than a card that asks, and wraps. The
+   sections only name their pills for assistive technology and draw no box. */
+.composer-pills {
+  display: flex;
+  box-sizing: border-box;
+  max-width: var(--oct-foot-width);
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  margin-inline: auto;
+}
+.composer-pills:has(.thread-pill) {
+  margin-bottom: var(--oct-space-1);
+}
+.composer-pills:empty {
+  display: none;
+}
+.composer-pills > :is(.thread-message-queue, .thread-background-work) {
+  display: contents;
+}
+.composer-pills .thread-pill {
+  max-width: 100%;
+  margin-inline: 0;
+}
+.composer-pills > :not(.thread-pill, .thread-message-queue, .thread-background-work),
+.composer-pills > section > :not(.thread-pill, .sr-only) {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+/* The whole pill opens: its button is the pill's room, and its wash is the
+   pill's, so nothing inside it reads as a second button. An action keeps its
+   own round fill at the pill's end. */
+.work-pill {
+  padding-inline: 0;
+}
+.work-pill > .work-pill__open {
+  display: inline-flex;
+  min-width: 0;
+  height: 100%;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-inline: 10px var(--oct-space-3);
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--oct-radius-pill);
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+.work-pill > .work-pill__open > svg {
+  flex: none;
+  color: var(--composer-notice-tone);
+}
+.work-pill > .work-pill__open > .octant-spinner {
+  color: var(--octant-accent-text);
+}
+.work-pill:has(> .work-pill__open:is(:hover, [data-popup-open])) {
+  background-image: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover));
+}
+.work-pill:has(> button + button) > .work-pill__open {
+  padding-inline-end: var(--oct-space-1);
+}
 /* The composer's one message, 8px clear of the box: this margin and the
    frame's 4px gap. Its tone is its glyph's ink and nothing else, and its
    controls sit 4px inside the pill's round end, as round as it is. */
@@ -5621,7 +5677,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   --composer-notice-tone: var(--oct-meta);
 }
 .composer-notice[data-tone="warning"] {
-  --composer-notice-tone: var(--oct-fg-strong);
+  --composer-notice-tone: var(--octant-warning-text);
 }
 .composer-notice[data-tone="danger"] {
   --composer-notice-tone: var(--oct-danger-fg);
@@ -5632,10 +5688,11 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 .composer-notice:has(> button:last-child) {
   padding-inline-end: 4px;
 }
-.composer-notice > button {
-  min-width: 26px;
-  height: 26px;
+.composer-notice > button:not(.work-pill__open) {
+  min-width: 22px;
+  height: 22px;
   border-radius: var(--oct-radius-pill);
+  font-size: var(--oct-text-xs);
 }
 .composer-notice > button + button {
   margin-inline-start: calc(-1 * var(--oct-space-1));
@@ -5651,7 +5708,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 .composer-notice__worse {
   color: var(--oct-danger-fg);
 }
-/* A finger gets 44px of each control round the 36px line. */
+/* A finger gets 44px of each control round the 30px line. */
 @media (pointer: coarse) {
   .composer-notice > button {
     position: relative;
@@ -5659,7 +5716,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   }
   .composer-notice > button::after {
     position: absolute;
-    inset: -9px -2px;
+    inset: -11px -2px;
     content: "";
   }
 }

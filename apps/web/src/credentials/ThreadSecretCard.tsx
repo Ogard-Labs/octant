@@ -17,13 +17,7 @@ import type {
 } from "@octant/contracts/thread-secrets";
 import type { ThreadSecretReply } from "@octant/client-runtime/thread-secrets-client";
 import { isHoldableSecretValue } from "@octant/domain/secret-guard-policy";
-import {
-  AskAnswer,
-  AskCardHead,
-  AskCardQuestion,
-  useAskPlace,
-  AskCardError,
-} from "../ui/base/OctantApprovalCard";
+import { AskAnswer, AskCardHead, useAskPlace, AskCardError } from "../ui/base/OctantApprovalCard";
 import { octantButtonClassName, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -263,8 +257,9 @@ function PendingCard({
       onSubmit={onSubmit}
       onClick={onClick}
     >
-      <AskCardHead kind="sign-in" place={place} />
-      <AskCardQuestion
+      <AskCardHead
+        kind="sign-in"
+        place={place}
         question={multiple ? card.label : <label htmlFor={`${id}-0`}>{card.label}</label>}
         questionId={`${id}-title`}
         reason={card.reason}

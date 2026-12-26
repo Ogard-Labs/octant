@@ -1206,7 +1206,7 @@ strong {
   margin-inline-start: auto;
   padding-inline-start: var(--oct-space-2);
   color: var(--oct-meta);
-  font-size: var(--oct-text-2xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   font-variant-numeric: tabular-nums;
 }
@@ -1679,6 +1679,7 @@ strong {
 
 /* The inspector and panel toggles end the thread header. */
 .workspace-pane__header-tools {
+  order: 3;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -1913,17 +1914,21 @@ html[data-octant-native-host="true"]
   opacity: 0.82;
 }
 
+/* The free run stands between the title and everything that acts on the
+   thread, so the controls end the row together. */
 .workspace-pane__window-drag-space {
+  order: 1;
   min-width: 12px;
   align-self: stretch;
   flex: 1 1 auto;
 }
 
-/* The Project actions, after the title and the thread's own controls. They
-   keep their width: the free run gives way first, then the More menu drops its
-   word and the actions fold into it (ProjectActionButtons), then the title
+/* The Project actions, first of the controls at the row's end. They keep
+   their width: the free run gives way first, then the actions fold into their
+   menu (ProjectActionButtons), then the title
    truncates. A place with nothing in it takes no gap. */
 .workspace-pane__actions {
+  order: 2;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -1934,8 +1939,7 @@ html[data-octant-native-host="true"]
   display: none;
 }
 
-/* Where the thread runs: a quiet tile, never a hue. The 4px corner is the
-   mark allowance — the 10px control radius turns a 20px tile into a disc. */
+/* Another computer the thread runs on: a quiet mark, never a hue. */
 .environment-mark {
   display: inline-flex;
   flex: 0 0 auto;
@@ -1944,9 +1948,6 @@ html[data-octant-native-host="true"]
   width: 20px;
   height: 20px;
   color: var(--oct-muted);
-  background: var(--oct-fg-soft);
-  border: 1px solid var(--oct-hairline);
-  border-radius: 4px;
 }
 
 /* What follows the title and does not shrink (the environment mark, the pull

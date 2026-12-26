@@ -816,12 +816,30 @@ function RailScene() {
           onOpenProjects={noop}
           onOpenSettings={noop}
           pinnedProjects={[
-            { id: String(CODE_PROJECT.id), name: "Octant", active: true, onOpen: noop },
-            { id: String(STOREFRONT.id), name: "Storefront", active: false, onOpen: noop },
+            {
+              id: String(CODE_PROJECT.id),
+              name: "Octant",
+              active: true,
+              state: "asks",
+              onOpen: noop,
+            },
+            {
+              id: String(STOREFRONT.id),
+              name: "Storefront",
+              active: false,
+              state: "working",
+              onOpen: noop,
+            },
           ]}
           placement="collapsed"
           projects={[
-            { id: String(FIELD_NOTES.id), name: "Field notes", active: false, onOpen: noop },
+            {
+              id: String(FIELD_NOTES.id),
+              name: "Field notes",
+              active: false,
+              state: "done",
+              onOpen: noop,
+            },
           ]}
         />
       </div>

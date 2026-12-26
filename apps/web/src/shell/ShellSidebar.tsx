@@ -487,11 +487,27 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     navigationId={newThreadId}
                     onNewCoordinator={props.onNewCoordinator}
                     onNewThread={newThread}
-                    presentation="toolbar"
+                    className="sidebar__new-thread"
                   />
                 );
               const primaryActions = (
                 <span className="sidebar__primary-actions">
+                  {/* The field opens in the word's own place, so the list under it stays put. */}
+                  {searchVisible && search !== undefined ? (
+                    <div className="sidebar__head-row" data-search-open="true">
+                      <SidebarSearchField
+                        autoFocus={localFocusRequest > consumedFocusRequest.current}
+                        cursor={searchCursor}
+                        focusTick={localFocusRequest}
+                        onAutoFocusConsumed={() => {
+                          consumedFocusRequest.current = localFocusRequest;
+                        }}
+                        onOpenChange={handleSearchOpenChange}
+                        onDismiss={() => searchToggle.current?.focus()}
+                        search={search}
+                      />
+                    </div>
+                  ) : null}
                   {search === undefined || search.query !== "" ? null : (
                     <OctantTooltip
                       label={searchAction}
@@ -535,7 +551,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                       </OctantIconButton>
                     </OctantTooltip>
                   )}
-                  {props.home === undefined || besideRail !== null ? null : (
+                  {props.home === undefined || besideRail !== null || searchVisible ? null : (
                     <IconButton
                       aria-current={props.home.active ? "page" : undefined}
                       data-navigation-id="home"
@@ -550,24 +566,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
               return (
                 <div className="sidebar__head">
                   {create !== null ||
-                  search?.query === "" ||
+                  search !== undefined ||
                   (props.home !== undefined && besideRail === null) ? (
                     <div className="sidebar__head-mode">{primaryActions}</div>
-                  ) : null}
-                  {searchVisible && search !== undefined ? (
-                    <div className="sidebar__head-row" data-search-open="true">
-                      <SidebarSearchField
-                        autoFocus={localFocusRequest > consumedFocusRequest.current}
-                        cursor={searchCursor}
-                        focusTick={localFocusRequest}
-                        onAutoFocusConsumed={() => {
-                          consumedFocusRequest.current = localFocusRequest;
-                        }}
-                        onOpenChange={handleSearchOpenChange}
-                        onDismiss={() => searchToggle.current?.focus()}
-                        search={search}
-                      />
-                    </div>
                   ) : null}
                   {scopeOverRows ? null : scopeRow}
                 </div>

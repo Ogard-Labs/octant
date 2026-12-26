@@ -26,22 +26,16 @@ import {
 } from "./QuestionFiles";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import { OctantBadge } from "../ui/base/OctantBadge";
-import {
-  AskAnswer,
-  AskCardError,
-  AskCardHead,
-  AskCardQuestion,
-  useAskPlace,
-} from "../ui/base/OctantApprovalCard";
+import { AskAnswer, AskCardError, AskCardHead, useAskPlace } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Rows2, Square } from "../ui/icons";
+import { Pencil, Rows2, Square } from "../ui/icons";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { chooseByNumber, chooseByNumberWithin } from "../ui/base/radioGroupKeys";
-import { OptionKey } from "./OptionKey";
+import { OptionCheck, OptionKey, OptionMark } from "./OptionKey";
 import { QuestionnaireSummary, type QuestionnaireAnswerRule } from "./QuestionnaireSummary";
 
 export { QuestionnaireSummary, type QuestionnaireAnswerRule };
@@ -377,22 +371,27 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
     questions.length > 1 &&
     headers.length === questions.length &&
     props.prompt === headers.join(" · ");
-  const title = titleListsHeaders ? `${questions.length} questions` : props.prompt;
-  // The head already names the card a question, so the line beside the title
-  // says where the set stands: the question shown when they come one at a
-  // time ("Question", so it is not read as the card's place in the stack),
-  // how many are answered when all are shown, or a lone question's short
-  // header, which its hidden legend already says aloud.
+  // One at a time, the question shown is the title, and what the set as a whole
+  // was called stands under it unless it only repeats the headers.
+  const shown = paged ? questions[step] : undefined;
+  const title =
+    shown !== undefined
+      ? shown.prompt
+      : titleListsHeaders
+        ? `${questions.length} questions`
+        : props.prompt;
+  // Beside a lone question its short header, which its hidden legend already
+  // says aloud, and under a set shown whole how many are answered.
   const loneHeader = titleIsQuestion ? questions[0]?.header : undefined;
   const reason: ReactNode =
-    questions.length === 1 ? (
-      loneHeader === undefined ? undefined : (
-        <span aria-hidden="true">{loneHeader}</span>
+    shown !== undefined ? (
+      titleListsHeaders ? undefined : (
+        props.prompt
       )
-    ) : paged ? (
-      `Question ${step + 1} of ${questions.length}`
-    ) : (
+    ) : questions.length > 1 ? (
       `${answeredCount} of ${questions.length} answered`
+    ) : loneHeader === undefined ? undefined : (
+      <span aria-hidden="true">{loneHeader}</span>
     );
   const onLastStep = !paged || step === questions.length - 1;
   const commentField =
@@ -430,11 +429,9 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       }}
       ref={form}
     >
-      <AskCardHead kind="question" meta={props.meta} place={place} />
-      <div className="ask-card__body">
-        <div className="questionnaire__heading">
-          <AskCardQuestion question={title} {...(reason === undefined ? {} : { reason })} />
-          {switchable ? (
+      <AskCardHead
+        aside={
+          switchable ? (
             <OctantToggleGroup<QuestionnaireLayout>
               aria-label="Show questions"
               className="questionnaire__layout"
@@ -455,8 +452,15 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                 </OctantToggleGroupItem>
               </OctantTooltip>
             </OctantToggleGroup>
-          ) : null}
-        </div>
+          ) : undefined
+        }
+        kind="question"
+        meta={props.meta}
+        place={place}
+        question={title}
+        reason={reason}
+      />
+      <div className="ask-card__body">
         <p className="visually-hidden" role="status">
           {announcement}
         </p>
@@ -493,7 +497,11 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                     </span>
                   )}
                 </span>
-                {paged || questions.length === 1 ? <OptionKey index={optionIndex} /> : null}
+                {single ? (
+                  <OptionCheck />
+                ) : paged || questions.length === 1 ? (
+                  <OptionKey index={optionIndex} />
+                ) : null}
               </>
             );
             return (
@@ -532,7 +540,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                 disabled={busy}
                 key={question.id}
               >
-                <legend className={titleIsQuestion ? "visually-hidden" : undefined}>
+                <legend className={titleIsQuestion || paged ? "visually-hidden" : undefined}>
                   {question.header === undefined ? null : (
                     <span className="questionnaire__header">{question.header}</span>
                   )}{" "}
@@ -568,7 +576,11 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                         value={option.id}
                         variant="bare"
                       >
-                        <span aria-hidden="true" className="questionnaire__mark" />
+                        {paged || questions.length === 1 ? (
+                          <OptionMark index={optionIndex} />
+                        ) : (
+                          <span aria-hidden="true" className="questionnaire__mark" />
+                        )}
                         {optionText(option, optionIndex)}
                       </OctantRadioGroupItem>
                     ))}
@@ -624,7 +636,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                   <OpeningField
                     busy={busy}
                     label="Your own answer"
-                    mark={single ? "radio" : "check"}
+                    mark={!single ? "check" : paged || questions.length === 1 ? "written" : "radio"}
                     marked={writing}
                     open={
                       opened.has(question.id) ||
@@ -679,11 +691,11 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
           then Back, then the one that moves on. */}
       <div className="ask-card__foot">
         {/* Where the set stands, as a count: a row of dots read as a loading
-            sign. Back and Next reach every question; a screen reader hears
-            the head's "Question 2 of 3" and each step's announcement. */}
+            sign. Back and Next reach every question. */}
         {paged ? (
-          <span aria-hidden="true" className="questionnaire__count">
-            {`${step + 1}/${questions.length}`}
+          <span className="questionnaire__count">
+            <span className="visually-hidden">Question </span>
+            {`${step + 1} of ${questions.length}`}
           </span>
         ) : null}
         <div className="ask-card__answers">
@@ -745,7 +757,8 @@ function OpeningField(props: {
   readonly label: string;
   /** The row's words when closed; the field's own name when absent. */
   readonly opener?: string;
-  readonly mark: "radio" | "check" | null;
+  /** Its place in the options' first column: their mark, or a pencil beside numbered ones. */
+  readonly mark: "radio" | "check" | "written" | null;
   readonly marked?: boolean;
   readonly open: boolean;
   readonly onOpen: (open: boolean) => void;
@@ -763,7 +776,15 @@ function OpeningField(props: {
     }
   }, [props.open]);
   const mark: ReactNode =
-    props.mark === null ? null : (
+    props.mark === null ? null : props.mark === "written" ? (
+      <span
+        aria-hidden="true"
+        className="questionnaire__number"
+        data-checked={props.marked === true ? "" : undefined}
+      >
+        <Pencil size={16} />
+      </span>
+    ) : (
       <span
         aria-hidden="true"
         className="questionnaire__mark"

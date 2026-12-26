@@ -3423,7 +3423,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               settingId="sidebar-list-headings"
             >
               <OctantSwitch
-                checked={props.settings.sidebarListHeadings !== false}
+                checked={props.settings.sidebarListHeadings === true}
                 describedBy="sidebar-list-headings-description"
                 label="Headings in the thread list"
                 onCheckedChange={(checked) =>

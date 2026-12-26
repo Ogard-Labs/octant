@@ -2361,8 +2361,6 @@ textarea.settings-view__text-input {
 .settings-appearance-preview__strip {
   gap: var(--oct-space-2) var(--oct-space-4);
   padding: var(--oct-space-2) var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
-  background: var(--oct-composer-strip);
 }
 
 .settings-appearance-preview__where,

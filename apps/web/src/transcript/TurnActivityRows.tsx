@@ -497,7 +497,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const hides = disclosures.opening.hides;
   if (!hasRows && !hasReasoning && !hasReasoningTiming && hides === "nothing") {
     return props.subagents === undefined ? null : (
-      <TurnSubagentRows rows={subagentRows} window={props.subagents} />
+      <div className="turn-activity__card">
+        <TurnSubagentRows rows={subagentRows} window={props.subagents} />
+      </div>
     );
   }
 
@@ -763,15 +765,17 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
             showAllRef={showAllRef}
           />
         ) : null}
-        {thinking}
-        {quiet.rows.map((row) => renderDisclosure(row, true))}
-        {showSubagents && props.subagents !== undefined ? (
-          <TurnSubagentRows
-            {...(quiet.subagents === "kept" ? { only: keepsSubagent } : {})}
-            rows={subagentRows}
-            window={props.subagents}
-          />
-        ) : null}
+        <div className="turn-activity__card">
+          {thinking}
+          {quiet.rows.map((row) => renderDisclosure(row, true))}
+          {showSubagents && props.subagents !== undefined ? (
+            <TurnSubagentRows
+              {...(quiet.subagents === "kept" ? { only: keepsSubagent } : {})}
+              rows={subagentRows}
+              window={props.subagents}
+            />
+          ) : null}
+        </div>
         {deliverables}
       </div>
     );
@@ -861,19 +865,21 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           showAllRef={showAllRef}
         />
       ) : null}
-      {thinkingDisclosure}
-      {runs === undefined
-        ? groupActivityRows(activity.rows).map((item) =>
-            item.kind === "group" ? renderGroup(item) : renderDisclosure(item.row, true),
-          )
-        : runs.map((item) =>
-            item.kind === "row"
-              ? renderDisclosure(item.row, true)
-              : renderFold(item.rows, `fold:${rowKey(item.first)}`),
-          )}
-      {props.subagents === undefined ? null : (
-        <TurnSubagentRows rows={subagentRows} window={props.subagents} />
-      )}
+      <div className="turn-activity__card">
+        {thinkingDisclosure}
+        {runs === undefined
+          ? groupActivityRows(activity.rows).map((item) =>
+              item.kind === "group" ? renderGroup(item) : renderDisclosure(item.row, true),
+            )
+          : runs.map((item) =>
+              item.kind === "row"
+                ? renderDisclosure(item.row, true)
+                : renderFold(item.rows, `fold:${rowKey(item.first)}`),
+            )}
+        {props.subagents === undefined ? null : (
+          <TurnSubagentRows rows={subagentRows} window={props.subagents} />
+        )}
+      </div>
       {deliverables}
     </div>
   );

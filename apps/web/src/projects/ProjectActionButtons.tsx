@@ -1,5 +1,5 @@
 import type { ProjectAction } from "@octant/contracts/projects";
-import { ChevronDown, Ellipsis, Play } from "../ui/icons";
+import { Ellipsis, Play } from "../ui/icons";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -59,17 +59,6 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
   // time when the next one fits. The Project's name drops to its mark only after
   // every action has gone, and the title truncates after that.
   const [inlineCount, setInlineCount] = useState(INLINE_ACTIONS);
-  // The first step: "More" says less than an action's own name or the thread's
-  // title, so the menu drops its word and chevron before either gives way, and
-  // stands as the header's other 28px icon controls do. Its word is the last to
-  // come back.
-  const [compact, setCompact] = useState(false);
-  const compactNow = useRef(false);
-  compactNow.current = compact;
-  // The menu's width with its word and without: the word returns only with
-  // room for the difference it makes.
-  const menuWidth = useRef(0);
-  const compactWidth = useRef(0);
   const group = useRef<HTMLDivElement>(null);
   const widths = useRef(new Map<string, number>());
   const standing = useRef(0);
@@ -89,17 +78,8 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
         const id = button.dataset["actionId"];
         if (id !== undefined) widths.current.set(id, button.getBoundingClientRect().width);
       }
-      const menu = shown?.querySelector<HTMLElement>("[data-project-actions-menu]");
-      if (menu !== null && menu !== undefined) {
-        if (compactNow.current) compactWidth.current = menu.getBoundingClientRect().width;
-        else menuWidth.current = menu.getBoundingClientRect().width;
-      }
       if (headerIsSqueezed(lead)) {
-        const worded = menu !== null && menu !== undefined && !compactNow.current;
-        setCompact(true);
-        // A menu that had its word gives that up alone; the next reading says
-        // whether an action must go too.
-        if (!worded && standing.current > 0) setInlineCount(standing.current - 1);
+        if (standing.current > 0) setInlineCount(standing.current - 1);
         return;
       }
       // The Project's name comes back before any action does: an action
@@ -107,16 +87,7 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
       if (lead.closest(".workspace-pane__header")?.getAttribute("data-name-folded") === "true")
         return;
       const next = standing.current < INLINE_ACTIONS ? actionIds[standing.current] : undefined;
-      if (next === undefined) {
-        // Every action that stands inline is back: the word is what is left.
-        if (
-          compactNow.current &&
-          headerSpareRoom(lead) >=
-            Math.max(0, menuWidth.current - compactWidth.current) + RETURN_MARGIN
-        )
-          setCompact(false);
-        return;
-      }
+      if (next === undefined) return;
       const width = widths.current.get(next);
       if (width === undefined || headerSpareRoom(lead) >= width + ACTION_GAP + RETURN_MARGIN)
         setInlineCount(standing.current + 1);
@@ -198,23 +169,14 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
       ))}
       {inMenu ? (
         <OctantMenuRoot>
-          {/* Compact, its word gone, the tooltip names it; one tree either
-              way, so the trigger is not remounted as the header resizes. */}
-          <OctantTooltip disabled={!compact} label="More Project actions">
+          <OctantTooltip label="More Project actions">
             <OctantMenuTrigger
               aria-label="More Project actions"
-              {...(compact ? { className: "window-chrome__button", "data-compact": "" } : {})}
+              className="window-chrome__button"
               data-project-actions-menu=""
-              render={<OctantButton size={compact ? "icon" : "sm"} variant="ghost" />}
+              render={<OctantButton size="icon" variant="ghost" />}
             >
-              {compact ? (
-                <Ellipsis aria-hidden="true" size={16} />
-              ) : (
-                <>
-                  <span>More</span>
-                  <ChevronDown aria-hidden="true" size={12} />
-                </>
-              )}
+              <Ellipsis aria-hidden="true" size={16} />
             </OctantMenuTrigger>
           </OctantTooltip>
           <OctantMenuPortal>

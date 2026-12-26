@@ -672,7 +672,7 @@ export interface ProjectThreadRowsProps {
 
 /** Runs of thread rows longer than this draw only the rows in view. */
 export const THREAD_VIRTUALIZATION_THRESHOLD = 40;
-const THREAD_ROW_ESTIMATE = 28;
+const THREAD_ROW_ESTIMATE = 36;
 const THREAD_ROW_OVERSCAN = 6;
 
 function nearestScrollableAncestor(element: HTMLElement | null): HTMLElement | null {

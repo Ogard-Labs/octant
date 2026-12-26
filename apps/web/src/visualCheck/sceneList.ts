@@ -424,6 +424,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "message-queue",
     narrow: true,
   },
+  {
+    // A thread at work: its agents, its task list and its queue as pills, the
+    // task list open.
+    id: "composer-pills",
+    narrow: true,
+    open: ".composer-pills > .thread-pill:nth-of-type(2) > .work-pill__open",
+  },
   // Links and references in a thread, each kind in one recipe.
   { id: "reading-references" },
   // The shared control recipes together, with the pointer on the button whose
@@ -545,11 +552,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-environment-pinned", waitFor: OPEN_IN_MENU },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
-  // The sidebar's default three-line rows, flat and with headings on, at both
+  // The sidebar's default rows, flat and with headings on, at both
   // widths. The usage ring loads after the rows at both, so it is what to
   // wait for: a capture taken on the rows alone drew the face without it.
   { id: "shell-sidebar-rows", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
+  { id: "shell-project-tree", waitFor: ".rail-usage-ring" },
   // The window's notice stack with two notices, and the centred ⌘Q hint, over
   // the thread with Environment's card open.
   { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },

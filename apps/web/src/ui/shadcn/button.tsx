@@ -25,11 +25,9 @@ const buttonVariants = cva(
         // A button is flat: a fill (or, for outline, a hairline), no bevel,
         // gradient or shadow. Pointing at it or pressing it changes its fill.
         //
-        // The primary action is the strong text colour as a fill, with the
-        // page colour on it, and `default` draws exactly as `solid`. The
-        // default once filled with the accent while the composer's send and
-        // a dialog's confirm were solid ink, so one window showed two
-        // primaries in two colours.
+        // The primary action is the accent as a fill, wherever it stands: a
+        // dialog's confirm, a card's answer and the composer's Send are one
+        // colour, and `default` draws exactly as `solid`.
         //
         // `octant-button-ink` is what the focus rule in octant.css reads to
         // draw the edge in the page colour. It is a class, not the variant
@@ -41,9 +39,9 @@ const buttonVariants = cva(
         // button. Faded alone, the ink fill stayed the darkest thing in a
         // dialog whose answer could not yet be given.
         default:
-          "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75 disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
+          "octant-button-ink bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         solid:
-          "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75 disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
+          "octant-button-ink bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         // The one danger look: the outline button's ground and edge with the
         // label and glyph in the danger ink, the colour mixed into the ground
         // only while pointed at (10%) or pressed (20%), where the label takes

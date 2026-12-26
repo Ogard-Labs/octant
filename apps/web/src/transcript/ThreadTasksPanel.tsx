@@ -78,6 +78,37 @@ function taskWording(task: ThreadTaskRow, turnRunning: boolean): string {
     : task.summary;
 }
 
+/** One row of the list: its number, its mark and its words. */
+function taskItem(task: ThreadTaskRow, index: number, running: boolean): ReactNode {
+  return (
+    <li data-task-state={drawnState(task, running)} key={task.id}>
+      <span aria-hidden="true" className="thread-tasks__index">
+        {index + 1}.
+      </span>
+      <span className="thread-tasks__mark">{taskIcon(drawnState(task, running))}</span>
+      <span className="thread-tasks__summary">{taskWording(task, running)}</span>
+      {/* The mark is drawn for the eye only, so the state is said in words. */}
+      <span className="sr-only">
+        ,{" "}
+        {task.state === "running" && !running
+          ? // A stopped turn's task in hand did not finish; the header says Incomplete.
+            "not finished"
+          : TASK_STATE_WORDS[task.state]}
+      </span>
+    </li>
+  );
+}
+
+/** The list alone, for a surface with a head of its own. */
+export function ThreadTaskSteps(props: { readonly tasks: ThreadTaskProgress }) {
+  const { tasks, running } = props.tasks;
+  return (
+    <ol aria-label="Task list" className="thread-tasks__list">
+      {tasks.map((task, index) => taskItem(task, index, running))}
+    </ol>
+  );
+}
+
 /** The disclosure id of Answers only's "N tasks hidden" line. */
 const HIDDEN_TASKS_DISCLOSURE = "quiet:hidden-tasks";
 
@@ -135,23 +166,6 @@ export function ThreadTasksPanel(props: ThreadTasksPanelProps) {
       ? tasks.find((task) => task.state === "running" && task.runningSummary !== undefined)
       : undefined;
   if (tasks.length === 0) return null;
-  const item = (task: ThreadTaskRow, index: number) => (
-    <li data-task-state={drawnState(task, running)} key={task.id}>
-      <span aria-hidden="true" className="thread-tasks__index">
-        {index + 1}.
-      </span>
-      <span className="thread-tasks__mark">{taskIcon(drawnState(task, running))}</span>
-      <span className="thread-tasks__summary">{taskWording(task, running)}</span>
-      {/* The mark is drawn for the eye only, so the state is said in words. */}
-      <span className="sr-only">
-        ,{" "}
-        {task.state === "running" && !running
-          ? // A stopped turn's task in hand did not finish; the header says Incomplete.
-            "not finished"
-          : TASK_STATE_WORDS[task.state]}
-      </span>
-    </li>
-  );
   if (answersOnly) {
     // Kept in sight: a task that failed or waits on the person, and, while the
     // turn runs, the task in hand, which the Working line cannot name (it
@@ -166,7 +180,7 @@ export function ThreadTasksPanel(props: ThreadTasksPanelProps) {
     const offersLine = !findOpen && !running && hidden > 0;
     const showsAll = findOpen || (offersLine && tasksOpened);
     const shown = tasks.flatMap((task, index) =>
-      showsAll || keeps(task) ? [item(task, index)] : [],
+      showsAll || keeps(task) ? [taskItem(task, index, running)] : [],
     );
     if (shown.length === 0 && !offersLine) return null;
     return (
@@ -229,7 +243,7 @@ export function ThreadTasksPanel(props: ThreadTasksPanelProps) {
       </OctantButton>
       {open ? (
         <ol aria-label="Task list" className="thread-tasks__list" id={listId}>
-          {tasks.map(item)}
+          {tasks.map((task, index) => taskItem(task, index, running))}
         </ol>
       ) : null}
     </section>

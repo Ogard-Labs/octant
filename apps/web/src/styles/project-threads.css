@@ -65,6 +65,8 @@
 /* Project surfaces. */
 
 .project-nav {
+  /* Where a Project's mark starts in its row: past the chevron. */
+  --project-row-mark: 30px;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -142,19 +144,19 @@
   font-size: var(--oct-text-sm);
 }
 
-/* A Project name is a section header over its thread rows, not a row among
-   them. The folder row already supplies the navigation rhythm, so collapsed
-   folders stay compact instead of floating apart. The three levels stay
-   ordered: rows, Projects, sections. */
-.project-block + .project-block {
-  margin-top: 0;
+/* A Project's name heads its thread rows, so a little room parts one Project
+   from the next, across the pinned ones and the rest alike. */
+.project-block + .project-block,
+.project-section:not(:has(> .project-section__header))
+  + .project-section
+  > .project-block:first-of-type,
+.project-section + .project-block {
+  margin-top: 6px;
 }
 
-/* Project sections use a hairline; No Project is another tree row, not a section. */
-.project-section + .project-section {
-  margin-top: var(--oct-space-2);
-  padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-hairline);
+/* A grouping's own heading stands clear of the group before it. */
+.project-section + .project-section:has(> .project-section__header) {
+  margin-top: var(--oct-space-4);
 }
 
 /* Child threads stay one compact step inside their folder row, and closer to
@@ -175,16 +177,11 @@
   padding-left: 0;
 }
 
-/* A quiet 1px guide rail aligned beneath the 16px project mark anchors child
-   threads cleanly under their owning folder without card chrome. */
-.project-block > .project-threads {
-  margin-inline-start: calc(var(--oct-nav-inset) + var(--oct-icon-md) / 2);
-  padding-inline-start: var(--oct-space-2);
-  border-inline-start: 1px solid var(--oct-hairline);
-}
-
+/* A thread's words start under its Project's mark, past the chevron's column,
+   and its fill still runs from edge to edge like every other row's. That one
+   step is what says whose thread it is; no rule is drawn beside it. */
 .project-block > .project-threads .sidebar-navigation__thread {
-  padding-inline: var(--oct-space-2);
+  padding-inline: var(--project-row-mark) var(--oct-nav-inset);
 }
 
 /* A Project whose threads run in more than one checkout nests them under a
@@ -239,9 +236,16 @@
   white-space: nowrap;
 }
 
-.project-block > .project-threads .project-checkout__threads .sidebar-navigation__thread,
 .project-checkout__threads .sidebar-navigation__thread {
   padding-inline-start: calc(var(--oct-nav-inset) + var(--oct-space-2));
+}
+
+.project-block > .project-threads .project-checkout__row {
+  padding-inline-start: var(--project-row-mark);
+}
+
+.project-block > .project-threads .project-checkout__threads .sidebar-navigation__thread {
+  padding-inline-start: calc(var(--project-row-mark) + var(--oct-icon-md) + var(--oct-space-2));
 }
 
 /* The container carries the system's .sidebar-section label treatment; the h2
@@ -324,14 +328,14 @@
 .project-row {
   display: grid;
   min-width: 0;
-  /* The name, what the row says and offers (its hidden coordinators' counts,
-     a folded Project's marks, the context-health mark, the row menu and
-     new-thread), then the count and the chevron. A control the row is not
+  /* The chevron, the name, what the row says and offers (its hidden
+     coordinators' counts, a folded Project's marks, the context-health mark,
+     the row menu and new-thread), then the count. A control the row is not
      showing leaves its `auto` track at zero width, so nothing wraps to a
      second line. */
-  grid-template-columns: minmax(0, 1fr) repeat(7, auto);
+  grid-template-columns: auto minmax(0, 1fr) repeat(6, auto);
   align-items: center;
-  min-height: 28px;
+  min-height: 32px;
   border: 0;
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
@@ -367,11 +371,6 @@
   color: var(--oct-fg-strong);
 }
 
-.project-row[data-active="true"] .project-row__copy > span {
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
-}
-
 /* The name folds the Project and is pressable across the whole row: it spans
    every track and lends them its own count and chevron, and what the row says
    and offers stands over it in the tracks between. */
@@ -383,12 +382,13 @@
   /* As tall as the row, so its count and chevron stand level with the marks
      and controls beside them when the row grows for touch. */
   height: auto;
-  min-height: 28px;
+  min-height: 32px;
+  padding-inline-start: var(--oct-space-2);
 }
 
 .project-row__name {
   display: grid;
-  grid-column: 1;
+  grid-column: 2;
   grid-template-columns: auto minmax(0, 1fr);
   min-width: 0;
   align-items: center;
@@ -396,11 +396,16 @@
 }
 
 .project-row__select > .sidebar-fold__count {
-  grid-column: -3;
+  grid-column: -2;
 }
 
+/* A tree opens at its start, where the eye runs down the marks. */
 .project-row__select > .sidebar-fold__chevron {
-  grid-column: -2;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
+  grid-column: 1;
+  grid-row: 1;
+  margin-inline: 0 6px;
 }
 
 .project-row > :not(.project-row__select) {
@@ -408,23 +413,23 @@
 }
 
 .project-row > .project-coordinator__counts {
-  grid-column: 2;
-}
-
-.project-row > .project-row__marks {
   grid-column: 3;
 }
 
-.project-row > .context-health-warning {
+.project-row > .project-row__marks {
   grid-column: 4;
 }
 
-.project-row > .project-row__action {
+.project-row > .context-health-warning {
   grid-column: 5;
 }
 
-.project-row > .project-row__new-thread {
+.project-row > .project-row__action {
   grid-column: 6;
+}
+
+.project-row > .project-row__new-thread {
+  grid-column: 7;
 }
 
 /* A colour in the menu that picks a Project's. */
@@ -457,16 +462,15 @@
   gap: 2px;
 }
 
-/* Project names belong to the navigation tree, not to a code or metadata
-   register: the text size at medium weight in the primary ink, the same
-   weight as the thread titles filed under it. In the secondary ink a Project
-   read quieter than its own threads (maintainer decision, 2026-12-02). */
+/* A Project's name heads the threads under it, so it is the strongest line in
+   the tree: the text size, semibold, in the strong ink (maintainer decision,
+   2026-12-26). */
 .project-row__copy > span {
   overflow: hidden;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
   font-size: var(--octant-ui-font-size);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -545,22 +549,35 @@
 }
 
 /* Working, Snoozed and Settled stay at the foot of the list while
-   the list above scrolls. The top hairline alone sets the foot off from the
-   list: its rows are the list's rows, plain at rest, washed when pointed at,
-   and in the one selected look when open. A card fill and rim on every foot
-   row read each one as selected. */
+   the list above scrolls. Their headings stand on the list's own ground with
+   no line over them: the room the list leaves sets the foot off, and its rows
+   are the list's rows. */
 .sidebar-live-dock {
   flex: none;
-  max-height: 40%;
+  max-height: 50%;
   padding-top: var(--oct-space-2);
   overflow-y: auto;
-  border-top: 1px solid var(--oct-hairline);
+  scrollbar-width: none;
 }
 
-/* Working, Snoozed and Settled are headings of one foot, so the later ones
-   take the heading's gap rather than a list's. */
-.sidebar-live-dock > .activity-nav__group {
-  margin-top: var(--oct-space-2);
+/* The foot's headings are rows a person presses to open a group, so they take
+   a row's height and stand together like one short list. */
+.sidebar-live-dock .activity-nav__group {
+  gap: 0;
+  margin-top: 0;
+}
+
+.sidebar-live-dock .sidebar-fold {
+  min-height: var(--oct-space-8);
+  color: var(--oct-fg-2);
+}
+
+.sidebar-live-dock .sidebar-fold[aria-expanded="true"] {
+  color: var(--oct-fg-strong);
+}
+
+.sidebar-live-dock .sidebar-fold:hover {
+  background: var(--oct-wash-hover);
 }
 
 /* When Snoozed has the foot to itself, scroll just the rows. This keeps the

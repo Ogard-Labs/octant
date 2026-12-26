@@ -294,11 +294,11 @@ export function buildSidebarFolderView(input: {
 /**
  * The list under its state headings, in the order a person would act on them
  * (maintainer decision, 2026-12-23): the pins and coordinators, what needs
- * them, what runs, what finished and nobody has looked at, and then everything
- * else as Earlier, a turn that failed or stopped at a limit under its own word.
- * Each group lists its newest threads first. With no thread
- * in any of the three states, "Earlier" would name every row there is, so the
- * rest stands without it.
+ * them, what finished and nobody has looked at, and then everything else as
+ * Earlier, a turn that failed or stopped at a limit under its own word. What
+ * runs is handed back apart, for the foot of the sidebar. Each group lists its
+ * newest threads first. With no thread in either state, "Earlier" would name
+ * every row there is, so the rest stands without it.
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
@@ -319,13 +319,10 @@ export function buildSidebarStatusView(input: {
     return isFinishedThread(thread) ? FINISHED_GROUP_ID : EARLIER_GROUP_ID;
   };
   const placed = Map.groupBy(rows, groupIdFor);
-  const inAState = [NEEDS_YOU_GROUP_ID, WORKING_GROUP_ID, FINISHED_GROUP_ID].some((id) =>
-    placed.has(id),
-  );
+  const inAState = [NEEDS_YOU_GROUP_ID, FINISHED_GROUP_ID].some((id) => placed.has(id));
   const headings: ReadonlyArray<Omit<SidebarActivityGroup, "threads">> = [
     { id: PINNED_GROUP_ID, label: "Pinned" },
     { id: NEEDS_YOU_GROUP_ID, label: "Needs you" },
-    { id: WORKING_GROUP_ID, label: "Working" },
     { id: FINISHED_GROUP_ID, label: "Finished" },
     inAState
       ? { id: EARLIER_GROUP_ID, label: "Earlier" }
@@ -336,7 +333,7 @@ export function buildSidebarStatusView(input: {
       const threads = placed.get(heading.id);
       return threads === undefined ? [] : [{ ...heading, threads }];
     }),
-    working: [],
+    working: placed.get(WORKING_GROUP_ID) ?? [],
   };
 }
 
@@ -368,7 +365,7 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
         ? []
         : [{ id: THREADS_GROUP_ID, label: "Threads", unheaded: true as const, threads }]),
     ],
-    working: [...threadsIn(WORKING_GROUP_ID), ...watches],
+    working: [...view.working, ...watches],
   };
 }
 

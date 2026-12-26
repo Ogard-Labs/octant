@@ -32,7 +32,7 @@ import {
 import type { FolderCandidateId } from "@octant/contracts/folder-browse";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
-import { AskAnswer, AskCardHead, AskCardQuestion } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, AskCardHead } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -813,20 +813,21 @@ function ExportForm(props: CanvasExportPanelProps) {
         // dialog would be a float on a float. A dialog is never in the stack,
         // so it has no place to say.
         <section aria-label="Approve export" className="canvas-export__ask" role="group">
-          <AskCardHead kind="permission" place={undefined} />
+          <AskCardHead
+            kind="permission"
+            place={undefined}
+            question={
+              card.targetId === FOLDER_TARGET
+                ? `Save a copy of ${card.title}?`
+                : `Export to ${card.destinationLabel}`
+            }
+            reason={
+              card.targetId === FOLDER_TARGET
+                ? `Version ${card.sequence} · ${reviewedFormat(card)} · ${card.byteLength < 1024 ? `${card.byteLength} bytes` : fileSize(card.byteLength)}`
+                : `Version ${card.sequence} · ${reviewedFormat(card)}`
+            }
+          />
           <div className="ask-card__body">
-            <AskCardQuestion
-              question={
-                card.targetId === FOLDER_TARGET
-                  ? `Save a copy of ${card.title}?`
-                  : `Export to ${card.destinationLabel}`
-              }
-              reason={
-                card.targetId === FOLDER_TARGET
-                  ? `Version ${card.sequence} · ${reviewedFormat(card)} · ${card.byteLength < 1024 ? `${card.byteLength} bytes` : fileSize(card.byteLength)}`
-                  : `Version ${card.sequence} · ${reviewedFormat(card)}`
-              }
-            />
             {card.destinationPath === undefined ? null : (
               <p className="canvas-export__destination" data-testid="canvas-export-destination">
                 {card.replacesExisting === true

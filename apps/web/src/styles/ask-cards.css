@@ -3,8 +3,8 @@
    a window that opens with nothing asking does not carry it; the decision
    material and its fallbacks stay in components.css beside the other floats. */
 
-/* LOCKED (maintainer decision, 2026-12-13). The same quiet head, clear
-   title, recessed well and unbanded foot for every kind of request. */
+/* LOCKED (maintainer decision, 2026-12-26). The same head with the question on
+   it, recessed well and unbanded foot for every kind of request. */
 .ask-card {
   display: grid;
   min-width: 0;
@@ -63,19 +63,13 @@
 .ask-fold > .thread-pill__words {
   color: var(--oct-fg-strong);
 }
-.ask-fold__kind,
+.ask-fold > .thread-pill__words {
+  font-weight: var(--oct-weight-medium);
+}
 .ask-fold__waiting,
 .ask-fold__count {
   flex: none;
-  font-size: var(--oct-text-xs);
-}
-/* Smaller than the question, on its baseline: an empty strut at the line's
-   size makes both as tall, so centring them lines them up. */
-.ask-fold__kind::before,
-.ask-fold__waiting > span::before,
-.ask-fold__count::before {
-  font-size: var(--oct-text-detail);
-  content: "";
+  color: var(--oct-fg-2);
 }
 .ask-fold__count {
   font-variant-numeric: tabular-nums;
@@ -96,46 +90,35 @@
   height: 100%;
   content: "";
 }
-/* In a narrow pane the glyph alone says the kind, and the question keeps the
-   room. The button's name still says it. */
-@container (width < 26rem) {
-  .ask-fold__kind {
-    display: none;
-  }
-}
-/* The kind and its glyph in the quiet ink, with the card's place in the stack
-   at the trailing edge. The words say what waits; no colour does. */
+/* The kind's glyph, the question, and the card's place in the stack, on one
+   line. The glyph is the only colour: amber where work waits for a yes, the
+   accent for everything else a person is asked. */
 .ask-card__head {
   display: flex;
-  flex-wrap: wrap;
   min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4) 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-.ask-card__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-icon-gap);
-  line-height: var(--oct-line-chrome-sm);
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 14px 0 var(--oct-space-4);
 }
 .ask-card__glyph {
   flex: none;
+  color: var(--octant-accent-text);
 }
-/* Who asks, on the head's line after the kind (a child's task, connection,
-   model and folder) in the same quiet ink at the regular weight, cut at its
-   end with the whole line in its tooltip (maintainer decision, 2026-12-18:
-   two grey lines over the card read as the thread's, not the question's). */
+.ask-card__glyph[data-kind="permission"] {
+  color: var(--octant-warning-text);
+}
+.ask-card__head > .ask-card__glyph {
+  margin-top: 4px;
+}
+/* Who asks, on a line of its own under the question (a child's task,
+   connection, model and folder), cut at its end with the whole line in its
+   tooltip. */
 .ask-card__meta {
-  display: inline-flex;
-  flex: 1 1 0;
+  display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
-  font-weight: var(--oct-weight-regular);
+  color: var(--oct-fg-2);
 }
 .ask-card__meta-text {
   min-width: 0;
@@ -145,20 +128,21 @@
 }
 .ask-card__place {
   display: inline-flex;
+  flex: none;
+  min-height: 24px;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: 2px;
   margin-inline-start: auto;
   white-space: nowrap;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-regular);
 }
-/* The way to fold ends the head, and its square takes no room of its own: a
-   card alone in the stack is as tall as its words. */
 .ask-card__fold {
-  margin-block: -6px;
-  margin-inline-end: calc(-1 * var(--oct-space-1));
+  margin-inline-start: var(--oct-space-2);
+}
+.ask-card__fold:first-child {
+  margin-inline-start: 0;
 }
 @media (pointer: coarse) {
   .ask-card__fold {
@@ -170,43 +154,39 @@
     content: "";
   }
 }
-.ask-card > .ask-card__question {
-  margin: var(--oct-space-2) var(--oct-space-4) 0;
-}
 .ask-card__body {
   display: grid;
   grid-auto-rows: max-content;
   gap: var(--oct-space-3);
   min-width: 0;
-  padding: var(--oct-space-3) var(--oct-space-4) 0;
+  padding: var(--oct-space-3) 14px 0;
 }
 .ask-card__body:empty {
   display: none;
 }
 .ask-card:has(> .ask-card__body:last-child) {
-  padding-bottom: var(--oct-space-4);
+  padding-bottom: 14px;
 }
-/* Stack the question and why it is asked cleanly so the rationale never
-   collides horizontally with the prompt title. */
 .ask-card__question {
   display: grid;
-  gap: var(--oct-space-1);
+  flex: 1 1 0;
+  gap: 2px;
   min-width: 0;
 }
 .ask-card__title {
   min-width: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-snug);
+  line-height: var(--oct-line-reading);
   overflow-wrap: anywhere;
 }
 .ask-card__reason {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-  line-height: 1.5;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-line-detail);
 }
 .ask-card__foot {
   display: flex;
@@ -215,8 +195,8 @@
   gap: var(--oct-space-2) var(--oct-space-3);
   min-width: 0;
   /* No rule and no band: a banded footer made the card two surfaces. */
-  margin-top: var(--oct-space-3);
-  padding: 0 var(--oct-space-4) var(--oct-space-4);
+  margin-top: 14px;
+  padding: 0 14px 14px;
 }
 .ask-card__where {
   display: flex;
@@ -260,7 +240,8 @@
 }
 .ask-card__answers > .ask-card__answer {
   height: auto;
-  min-height: round(2rem, 2px);
+  min-height: 32px;
+  padding-inline: var(--oct-space-3);
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -298,17 +279,17 @@
   display: grid;
   gap: var(--oct-space-2);
   min-width: 0;
-  padding: 0 var(--oct-space-4) var(--oct-space-4);
+  padding: 0 14px 14px;
 }
 .ask-card__tail > :empty,
 .ask-card__tail:not(:has(> :not(:empty))) {
   display: none;
 }
 .ask-card:has(> .ask-card__body + .ask-card__tail:last-child) {
-  padding-bottom: var(--oct-space-4);
+  padding-bottom: 14px;
 }
 .ask-card > .ask-card__body + .ask-card__tail {
-  padding: var(--oct-space-3) var(--oct-space-4) 0;
+  padding: var(--oct-space-3) 14px 0;
 }
 .ask-card__tail .thread-harness-steering {
   margin-bottom: 0;
@@ -336,7 +317,7 @@
 }
 .ask-card__error {
   margin: 0;
-  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
+  padding: var(--oct-space-2) 14px var(--oct-space-3);
   color: var(--oct-danger-fg);
   font-size: var(--oct-text-xs);
 }
@@ -363,8 +344,8 @@
   max-width: 72ch;
   border-radius: var(--oct-radius-md);
 }
-/* The call an approval gates, in a crisp recessed terminal well with a
-   hairline edge so commands stand cleanly apart from the prompt surface. */
+/* The call an approval gates, in a recessed well: its darker fill is the
+   edge, so no line is drawn round it. */
 .approval-row__well {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -372,13 +353,12 @@
   justify-items: start;
   gap: var(--oct-space-1) var(--oct-space-2);
   min-width: 0;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
+  padding: 10px var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
   background: var(--octant-well);
   color: var(--oct-fg);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-line-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
 }
 .approval-row__well > code {
   grid-column: 1;
@@ -417,13 +397,6 @@
   width: 100%;
   box-sizing: border-box;
 }
-.questionnaire__heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
 .questionnaire__layout [data-slot="toggle-group-item"] {
   inline-size: 28px;
   padding: 0;
@@ -454,39 +427,38 @@
   display: grid;
   gap: var(--oct-space-1);
 }
-/* One option: a clean, tactile selectable choice row with a subtle hairline
-   outline and soft checked accent rim so question cards feel structured and
-   distinct from bare text lists. */
+/* One option: a row with no edge of its own until it is chosen, when it takes
+   the accent as a wash and a rim. */
 .questionnaire__option {
   display: grid;
-  grid-template-columns: var(--oct-icon-sm) minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: start;
-  column-gap: var(--oct-space-2);
+  column-gap: var(--oct-space-3);
   box-sizing: border-box;
   width: 100%;
   min-height: 36px;
   margin: 0;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-faint);
-  border-radius: var(--oct-radius-sm);
+  padding: var(--oct-space-2) 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
   color: var(--oct-fg);
   font: inherit;
-  line-height: 1.45;
+  font-size: var(--oct-text-sm);
+  line-height: 20px;
   text-align: start;
   white-space: normal;
   cursor: default;
 }
 .questionnaire__option:not(.questionnaire__field):hover {
-  border-color: var(--oct-hairline);
   background: var(--oct-wash-hover);
 }
 .questionnaire__option:not(.questionnaire__field):active {
   background: var(--oct-wash-pressed);
 }
 .questionnaire__option[data-checked] {
-  border-color: color-mix(in oklab, var(--octant-accent) 42%, var(--oct-hairline));
-  background: var(--oct-fill-2);
+  border-color: color-mix(in oklab, var(--octant-accent) 60%, transparent);
+  background: color-mix(in oklab, var(--octant-accent) 14%, transparent);
 }
 .questionnaire__option[data-disabled],
 .questionnaire__option[data-disabled]:hover {
@@ -495,6 +467,34 @@
 .questionnaire__option > .octant-checkbox,
 .questionnaire__mark {
   margin-top: calc((1lh - var(--oct-icon-sm)) / 2);
+  justify-self: center;
+}
+/* The key that picks the option, on a small tile that fills with the accent
+   once it has. */
+.questionnaire__number {
+  display: grid;
+  place-content: center;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 6px;
+  background: var(--oct-fill-2);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+[data-checked] > .questionnaire__number,
+.questionnaire__number[data-checked] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.questionnaire__check {
+  margin-top: 2px;
+  color: var(--oct-fg-strong);
+  visibility: hidden;
+}
+[data-checked] > .questionnaire__check {
+  visibility: visible;
 }
 /* The radio's mark, drawn as the checkbox's is: a 14px ring in the strong
    divider, filled with the accent and a dot in its foreground when chosen. */
@@ -547,16 +547,18 @@
   min-width: 0;
 }
 .questionnaire__option .provider-question-card__option-label {
-  font-weight: var(--oct-weight-regular);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 .questionnaire__option-description {
   min-width: 0;
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
 }
-.questionnaire__recommended {
+.questionnaire__option .questionnaire__recommended {
   flex: 0 0 auto;
-  font-weight: var(--oct-weight-regular);
+  background: color-mix(in oklab, var(--octant-accent) 20%, transparent);
+  color: var(--octant-accent-text);
 }
 /* The number is a quiet key cap at the row's trailing edge. */
 .questionnaire__option > .octant-tooltip__key {

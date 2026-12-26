@@ -137,6 +137,17 @@ export interface SidebarThreadRowState {
   readonly glyph: StatusGlyphName;
 }
 
+/**
+ * The word a list row gives a state beside its title. The row has a line's end
+ * for it, so an ask and a finished turn take their shortest word: the glyph
+ * tells a permission from a question, and the tooltip and the row's name say
+ * which. A running turn draws a dot before its time and needs no word.
+ */
+export const SHORT_STATE_WORD: Partial<Readonly<Record<SidebarThreadStatus, string>>> = {
+  attention: "Asks",
+  unread: "Done",
+};
+
 /** Where a thread executes, when shown by the Computer field. */
 export interface SidebarThreadRowEnvironment {
   readonly label: string;
@@ -389,62 +400,6 @@ function fitTitleWords(title: HTMLSpanElement | null) {
   };
 }
 
-/** Measure the full inline combination even while the mark and
- * word are below, so a resize back to the wider layout cannot oscillate. */
-function fitThreadStatus(copy: HTMLSpanElement | null) {
-  if (copy === null || typeof ResizeObserver === "undefined") return;
-  const title = copy.querySelector<HTMLElement>(".sidebar-navigation__thread-title");
-  const word = copy.querySelector<HTMLElement>(".sidebar-navigation__thread-state-word");
-  const top = title?.parentElement;
-  const state = word?.parentElement;
-  if (!title || !word || !top || !state) return;
-  const wake = top.querySelector<HTMLElement>(".sidebar-navigation__thread-when[data-wake]");
-  const provider = top.querySelector<HTMLElement>(
-    "[data-wake] + .sidebar-navigation__thread-provider",
-  );
-  const observer = new ResizeObserver(() => {
-    const age = state.querySelector<HTMLElement>(".sidebar-navigation__thread-state-time");
-    const titleWidth =
-      title.children.length === 0
-        ? title.scrollWidth
-        : [...title.children].reduce((width, part) => width + part.scrollWidth, 0);
-    const wordWidth = word.offsetWidth;
-    const stateWidth =
-      wordWidth +
-      (age ? age.offsetWidth + Number.parseFloat(getComputedStyle(state).columnGap) : 0);
-    const gap = Number.parseFloat(getComputedStyle(top).columnGap);
-    const providerWidth = provider?.offsetWidth ?? 0;
-    const providerSpace =
-      provider && providerWidth > 0
-        ? providerWidth + gap + Number.parseFloat(getComputedStyle(provider).marginInlineStart)
-        : 0;
-    const required =
-      titleWidth + stateWidth + 2 * gap + (wake ? wake.offsetWidth + gap : 0) + providerSpace;
-    const crowded = required > top.clientWidth;
-    // A folded mark can return to its own line, but never over the wake time.
-    const providerBelow =
-      crowded &&
-      providerWidth > 0 &&
-      wake !== null &&
-      wordWidth + providerWidth + 2 * gap + wake.offsetWidth <= top.clientWidth;
-    copy.toggleAttribute("data-status-below", crowded);
-    copy.toggleAttribute("data-provider-below", providerBelow);
-    if (crowded) copy.style.setProperty("--thread-state-width", `${wordWidth}px`);
-  });
-  observer.observe(top);
-  observer.observe(title);
-  observer.observe(word);
-  observer.observe(state);
-  if (wake) observer.observe(wake);
-  if (provider) observer.observe(provider);
-  return () => {
-    observer.disconnect();
-    copy.removeAttribute("data-status-below");
-    copy.removeAttribute("data-provider-below");
-    copy.style.removeProperty("--thread-state-width");
-  };
-}
-
 /**
  * What a sidebar thread row shows, shared by the Project tree and the list.
  * When `layout` is supplied, items render on their configured
@@ -521,32 +476,29 @@ export function SidebarThreadRowContent(props: {
 
   // A layout's time-and-status field can name the state itself, with its mark.
   // Otherwise the state is a word at the end of the second line, and the field
-  // draws the time alone. Named, the state keeps the time the row would show in
-  // that field: how long a turn has run ("Working 4m"), how long the thread has
-  // waited on the person ("Permission 3m", "Waiting 5m"), how long ago a turn
-  // finished ("Finished 12m"), or how long until a limit resets ("Limited 2h").
-  // The caller hands that time in as `age` (`threadRowTime`), and nothing for a
-  // snooze that ended. Only Finished once carried it, and a Permission or Working
-  // row showed no time while a row with no state showed its age. A snoozed
-  // row's time counts to when it wakes, which "Finished 3h" would misread as three
-  // hours since the turn, so that time keeps its own place and "Wakes" tooltip.
+  // draws the time alone. Named, a running turn, a wait and a limit keep the
+  // time the row would show in that field (how long the turn has run, how long
+  // until the limit resets), which the caller hands in as `age`
+  // (`threadRowTime`). An ask and a finished turn say their word alone beside
+  // the title and keep the age in their tooltip and accessible name. A snoozed
+  // row's time counts to when it wakes, so it keeps its own place and tooltip.
   const renderLabelledState = (): ReactNode => {
     if (props.state === undefined) return null;
     const wakes = props.age?.wakes === true;
-    // Keep wake times separate. Requests and completed turns keep their age
-    // in the accessible name without competing with the project for space.
     const { status } = props.state;
-    const shortLabel =
-      props.layout?.activityFeed && (status === "attention" || status === "unread");
-    const time = wakes || shortLabel ? undefined : props.age?.label;
+    const running = status === "working";
+    const time =
+      wakes || SHORT_STATE_WORD[status] !== undefined
+        ? undefined
+        : (props.age?.label ?? (running ? "now" : undefined));
     return (
       <>
         <span
           className="sidebar-navigation__thread-state"
           title={
-            time === undefined
+            time === undefined || props.age === undefined
               ? props.state.text
-              : `${props.state.status === "attention" ? props.state.text : props.state.word} ${time}`
+              : `${props.state.word} ${time}`
           }
         >
           <span
@@ -555,8 +507,14 @@ export function SidebarThreadRowContent(props: {
             data-glyph={props.state.glyph}
             data-tone={props.state.tone}
           >
-            {stateGlyph}
-            <span>{props.state.word}</span>
+            {running ? (
+              <span aria-hidden="true" className="sidebar-navigation__thread-live" />
+            ) : (
+              <>
+                {stateGlyph}
+                <span>{SHORT_STATE_WORD[status] ?? props.state.word}</span>
+              </>
+            )}
           </span>
           {time === undefined ? null : (
             <>
@@ -1028,21 +986,6 @@ export function SidebarThreadRowContent(props: {
     // a line, so rested or urgent work is never silently invisible.
     const pinnedStatusOnTop = !showsTimeAndStatus && whenNode !== null;
 
-    const canMoveStatus =
-      props.state !== undefined &&
-      labelsState &&
-      !props.workerCounts &&
-      prunedTop.length === 3 &&
-      prunedTop[0]?.kind === "field" &&
-      prunedTop[0].field === "title" &&
-      prunedTop[0].display === "one-line" &&
-      prunedTop[1]?.kind === "spacer" &&
-      prunedTop[2]?.kind === "field" &&
-      prunedTop[2].field === "time-and-status" &&
-      ((prunedMiddle.length > 0 && !foldProviderOntoTop) ||
-        (props.age?.wakes === true && layout.rowHeight === "fit")) &&
-      prunedBottom.length === 0;
-
     const resolvedLines: ReadonlyArray<{
       readonly key: SidebarRowLineKey;
       readonly configured: ReadonlyArray<SidebarRowSlotItem>;
@@ -1066,9 +1009,6 @@ export function SidebarThreadRowContent(props: {
         className="sidebar-navigation__thread-copy"
         data-custom-layout="true"
         data-row-height={layout.rowHeight}
-        // Reconnect the size observer when a folded mark arrives or leaves.
-        key={canMoveStatus && foldProviderOntoTop ? "folded" : "standard"}
-        ref={canMoveStatus ? fitThreadStatus : undefined}
       >
         {resolvedLines.map(({ key, configured, items }) => {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");

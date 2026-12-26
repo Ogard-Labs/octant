@@ -6,6 +6,7 @@ import {
 } from "../composer/resultQuoteDraft";
 import { useArtifactCommandStep } from "../composer/artifactCommands";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import { ComposerNoticePill } from "../composer/ComposerNoticePill";
 import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { useDismissibleMessage } from "../composer/useDismissibleMessage";
@@ -2650,14 +2651,17 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             queueing={queueFollowUp}
             threadBusy={threadBusy}
             queue={
-              <ThreadMessageQueue
-                interrupted={stoppedAttempt?.outcome === "interrupted"}
-                connectionLost={connectionLost}
-                foldUnderCard={cardAsks}
-                queue={messageQueue}
-                onRegisterEditLast={queueKeys.registerEditLast}
-                showUnavailable={queueFollowUp}
-              />
+              <>
+                <ComposerWorkPills threadId={String(thread.id)} working />
+                <ThreadMessageQueue
+                  interrupted={stoppedAttempt?.outcome === "interrupted"}
+                  connectionLost={connectionLost}
+                  foldUnderCard={cardAsks}
+                  queue={messageQueue}
+                  onRegisterEditLast={queueKeys.registerEditLast}
+                  showUnavailable={queueFollowUp}
+                />
+              </>
             }
             model={{
               // Without picker groups there is no ownership to reason about, so a
