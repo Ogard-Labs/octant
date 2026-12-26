@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -945,7 +945,13 @@ describe("cloud documents in the Document tool", () => {
       expect(screen.queryByText("Earlier private bytes")).toBeNull();
       expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
       await user.click(button("Check result"));
-      expect(await screen.findByText("Copy saved")).toBeVisible();
+      // The notice also appears while the reader reloads. Verify it on
+      // the reopened file, after the pending action has gone away.
+      await waitFor(() => {
+        expect(screen.getByText("Current source")).toBeVisible();
+        expect(screen.getByText("Copy saved")).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+      });
       const id = state === "new" ? client.saveCopy.mock.calls[0]?.[0].operationId : next;
       expect(client.open.mock.calls[1]?.[0]).toEqual({
         opaqueRef: file.opaqueRef,
@@ -1031,8 +1037,8 @@ describe("cloud documents in the Document tool", () => {
         original,
       ]);
       if (outcome === "confirmed") {
-        expect(await screen.findByText("Copy saved")).toBeVisible();
-        expect(screen.getByDisplayValue("Changed elsewhere")).toBeVisible();
+        expect(await screen.findByDisplayValue("Changed elsewhere")).toBeVisible();
+        expect(screen.getByText("Copy saved")).toBeVisible();
         expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
         expect(client.saveCopy).toHaveBeenCalledTimes(writes);
         expect(client.save).not.toHaveBeenCalled();
