@@ -9,6 +9,7 @@ import type {
 } from "@octant/contracts/safe-networks";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -39,6 +40,8 @@ export const NETWORK_LIMITS_TIMING_NOTE =
   "A change applies to the next runtime you start. Runtimes already running keep the network they were launched with. Full access without the sandbox always has open network.";
 const NOT_ENFORCED_NOTE =
   "Runtimes on this computer do not run through these rules yet, so the places are saved but not applied.";
+const SAVE_FAILED = "Safe networks could not be saved.";
+const LIMITS_FAILED = "Network limits could not be changed.";
 
 type PlaceKind = SafeNetworkPlace["kind"];
 
@@ -116,7 +119,7 @@ interface PlaceListProps {
   readonly saveLabel: string;
   readonly places: ReadonlyArray<SafeNetworkPlace>;
   readonly saved: ReadonlyArray<SafeNetworkPlace>;
-  readonly busy: boolean;
+  readonly disabled: boolean;
   readonly problem: Problem | undefined;
   readonly onChange: (places: ReadonlyArray<SafeNetworkPlace>) => void;
   readonly onSave: () => void;
@@ -128,6 +131,7 @@ interface PlaceListProps {
  * message that this list shows beside the place it concerns.
  */
 function PlaceList(props: PlaceListProps) {
+  const display = useSettingsDisplay();
   const fieldId = useId();
   const [kind, setKind] = useState<PlaceKind>("host");
   const [tag, setTag] = useState<SafeNetworkPrivateTag>("this-mac");
@@ -153,6 +157,8 @@ function PlaceList(props: PlaceListProps) {
     .join(" ");
 
   function add() {
+    // Enter in either read-only field can still reach this handler.
+    if (display.enabled) return;
     const trimmedPort = port.trim();
     let parsedPort: number | undefined;
     if (trimmedPort !== "") {
@@ -197,7 +203,7 @@ function PlaceList(props: PlaceListProps) {
         {hint === "" ? null : <p className="setrow-hint">{hint}</p>}
         <div className="setrow-control">
           <OctantButton
-            disabled={props.busy || !dirty}
+            disabled={props.disabled || !dirty}
             onClick={props.onSave}
             size="sm"
             type="button"
@@ -222,14 +228,16 @@ function PlaceList(props: PlaceListProps) {
                 key={`${placeName(place)}:${String(index)}`}
               >
                 <span className="safe-networks__kind">{placeKindLabel(place)}</span>
-                <span className="safe-networks__value">{placeValue(place)}</span>
-                {place.port === undefined ? null : (
+                <span className="safe-networks__value">
+                  {display.text(placeValue(place), "host")}
+                </span>
+                {display.enabled || place.port === undefined ? null : (
                   <span className="safe-networks__port">port {place.port}</span>
                 )}
                 {refused ? <span className="safe-networks__refused-mark">Refused</span> : null}
                 <OctantButton
-                  aria-label={`Remove ${placeName(place)} from ${props.label}`}
-                  disabled={props.busy}
+                  aria-label={`Remove ${display.enabled ? "hidden place" : placeName(place)} from ${props.label}`}
+                  disabled={props.disabled}
                   onClick={() => props.onChange(props.places.filter((_, at) => at !== index))}
                   size="sm"
                   type="button"
@@ -247,9 +255,12 @@ function PlaceList(props: PlaceListProps) {
         <div className="setrow-control">
           <div className="setadd">
             <div className="safe-networks__add">
+              {/* Remount just the pickers to close open menus, keeping the drafts here. */}
               <OctantSelectField
                 aria-label={`Kind of place for ${props.label}`}
                 className="safe-networks__kind-field"
+                disabled={display.enabled}
+                key={display.enabled ? "hidden-kind" : "kind"}
                 onValueChange={(next) => {
                   const chosen = KIND_OPTIONS.find((option) => option.id === next);
                   if (chosen !== undefined) setKind(chosen.id);
@@ -262,12 +273,15 @@ function PlaceList(props: PlaceListProps) {
                 <OctantSelectField
                   aria-label={`Private network for ${props.label}`}
                   className="safe-networks__value-field"
+                  disabled={display.enabled}
+                  key={display.enabled ? "hidden-network" : "network"}
                   onValueChange={(next) => {
                     const chosen = TAG_OPTIONS.find((option) => option.id === next);
                     if (chosen !== undefined) setTag(chosen.id);
                   }}
-                  options={TAG_OPTIONS}
-                  value={tag}
+                  options={display.enabled ? [] : TAG_OPTIONS}
+                  placeholder="Hidden"
+                  value={display.enabled ? "" : tag}
                 />
               ) : (
                 <>
@@ -281,20 +295,23 @@ function PlaceList(props: PlaceListProps) {
                     aria-describedby={formProblem?.field === "value" ? problemId : undefined}
                     aria-invalid={formProblem?.field === "value"}
                     id={`${fieldId}-value`}
-                    onChange={(event) => {
-                      setValue(event.currentTarget.value);
-                      if (formProblem?.field === "value") setFormProblem(undefined);
-                    }}
+                    {...display.field(
+                      value,
+                      (next) => {
+                        setValue(next);
+                        if (formProblem?.field === "value") setFormProblem(undefined);
+                      },
+                      "host",
+                    )}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
                         event.preventDefault();
                         add();
                       }
                     }}
-                    placeholder={VALUE_PLACEHOLDERS[kind]}
+                    placeholder={display.enabled ? "Hidden" : VALUE_PLACEHOLDERS[kind]}
                     spellCheck={false}
                     type="text"
-                    value={value}
                   />
                 </>
               )}
@@ -307,10 +324,14 @@ function PlaceList(props: PlaceListProps) {
                 className="safe-networks__port-field"
                 id={`${fieldId}-port`}
                 inputMode="numeric"
-                onChange={(event) => {
-                  setPort(event.currentTarget.value);
-                  if (formProblem?.field === "port") setFormProblem(undefined);
-                }}
+                {...display.field(
+                  port,
+                  (next) => {
+                    setPort(next);
+                    if (formProblem?.field === "port") setFormProblem(undefined);
+                  },
+                  "host",
+                )}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
@@ -319,12 +340,11 @@ function PlaceList(props: PlaceListProps) {
                 }}
                 placeholder="Any port"
                 type="text"
-                value={port}
               />
               {/* Held until there is something to add, like Add and Block on
                 this page; a private network's choice is never empty. */}
               <OctantButton
-                disabled={props.busy || (kind !== "private-network" && value.trim() === "")}
+                disabled={props.disabled || (kind !== "private-network" && value.trim() === "")}
                 onClick={add}
                 size="sm"
                 type="button"
@@ -339,14 +359,16 @@ function PlaceList(props: PlaceListProps) {
           </div>
         </div>
       </div>
-      {kind === "private-network" ? (
+      {kind === "private-network" && !display.enabled ? (
         <p className="safe-networks__hint">
           This Mac is its own loopback address, Local network covers private home and office
           addresses, and Overlay network covers the addresses private overlay networks hand out.
         </p>
       ) : null}
       {props.problem === undefined ? null : (
-        <SettingsState kind="error">{props.problem.message}</SettingsState>
+        <SettingsState kind="error">
+          {display.enabled ? SAVE_FAILED : props.problem.message}
+        </SettingsState>
       )}
     </div>
   );
@@ -362,6 +384,7 @@ function PlaceList(props: PlaceListProps) {
  */
 export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
   const { client } = props;
+  const display = useSettingsDisplay();
   const pickerId = useId();
   const root = useRef<HTMLDivElement>(null);
   const requestNumber = useRef(0);
@@ -442,7 +465,9 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
     ],
     [props.projectNames],
   );
-  const projectName = props.projectNames.get(projectId) ?? "this Project";
+  const projectName = display.enabled
+    ? "This Project"
+    : (props.projectNames.get(projectId) ?? "this Project");
 
   async function send(command: SafeNetworksCommand, scope: "account" | "project") {
     if (client === undefined) return;
@@ -473,7 +498,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
         ...(result.placeIndex === undefined ? {} : { placeIndex: result.placeIndex }),
       });
     } catch {
-      setProblem({ scope, message: "Safe networks could not be saved." });
+      setProblem({ scope, message: SAVE_FAILED });
     } finally {
       setBusy(false);
     }
@@ -495,7 +520,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
         setLimitsProblem(result.message);
       }
     } catch {
-      setLimitsProblem("Network limits could not be changed.");
+      setLimitsProblem(LIMITS_FAILED);
     } finally {
       setBusy(false);
     }
@@ -522,7 +547,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
   };
 
   function chooseProject(next: string) {
-    if (next === selected.current) return;
+    if (display.enabled || next === selected.current) return;
     selected.current = next;
     setProblem(undefined);
     setProjectDraft(null);
@@ -575,6 +600,8 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
   }
 
   const projectView = showsChosenProject ? view.project : undefined;
+  const disabled = busy || display.enabled;
+  const limitsNote = view.limitsOn ? NETWORK_LIMITS_ON_NOTE : NETWORK_LIMITS_OFF_NOTE;
   const readingProject = loadedFor !== projectId;
   const ownList = projectDraft !== null;
   const problemFor = (scope: "account" | "project") =>
@@ -585,7 +612,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
   const places = (
     <>
       <PlaceList
-        busy={busy}
+        disabled={disabled}
         label="Every Project"
         onChange={(next) => {
           setAccountDraft(next);
@@ -607,9 +634,14 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
         <OctantSelectField
           id={pickerId}
           aria-label="Project"
+          disabled={display.enabled}
+          key={display.enabled ? "hidden-project" : "project"}
           onValueChange={chooseProject}
-          options={projectOptions}
-          value={projectId}
+          options={display.enabled ? [] : projectOptions}
+          placeholder={
+            display.enabled ? (projectId === "" ? "No Project chosen" : projectName) : undefined
+          }
+          value={display.enabled ? "" : projectId}
         />
       </SettingRow>
       {projectId !== "" && readingProject ? (
@@ -625,7 +657,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
             </p>
             {ownList ? (
               <OctantButton
-                disabled={busy}
+                disabled={disabled}
                 onClick={followEveryProject}
                 size="sm"
                 type="button"
@@ -635,7 +667,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
               </OctantButton>
             ) : (
               <OctantButton
-                disabled={busy}
+                disabled={disabled}
                 onClick={() => setProjectDraft(accountDraft)}
                 size="sm"
                 type="button"
@@ -647,7 +679,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
           </div>
           {projectDraft === null ? null : (
             <PlaceList
-              busy={busy}
+              disabled={disabled}
               label={projectName}
               onChange={(next) => {
                 setProjectDraft(next);
@@ -678,9 +710,11 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
         title="Recently refused"
       >
         <p className="oct-meta">
-          {projectView !== undefined
-            ? `Trusting a host adds it to ${projectName}'s own list.`
-            : "Trusting a host adds it to the every-Project list."}
+          {display.enabled
+            ? "Trust is unavailable while addresses are hidden."
+            : projectView !== undefined
+              ? `Trusting a host adds it to ${projectName}'s own list.`
+              : "Trusting a host adds it to the every-Project list."}
         </p>
         {readingProject ? (
           <SettingsState kind="loading">Reading recent refusals…</SettingsState>
@@ -692,15 +726,15 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
               const target = refusal.port >= 1 ? `${refusal.host}:${refusal.port}` : refusal.host;
               return (
                 <li className="safe-networks__refusal" key={`${refusal.runtime}:${target}`}>
-                  <span className="safe-networks__value">{target}</span>
+                  <span className="safe-networks__value">{display.text(target, "host")}</span>
                   <span className="safe-networks__detail">
                     {RUNTIME_LABELS[refusal.runtime]} ·{" "}
                     {refusal.requests === 1 ? "1 request" : `${refusal.requests} requests`} ·{" "}
                     {relativeTimeLabel(refusal.lastRefusedAt)}
                   </span>
                   <OctantButton
-                    aria-label={`Trust ${target}`}
-                    disabled={busy}
+                    aria-label={display.enabled ? "Trust hidden place" : `Trust ${target}`}
+                    disabled={disabled}
                     onClick={() => trust(refusal)}
                     size="sm"
                     type="button"
@@ -730,7 +764,11 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description={view.limitsOn ? NETWORK_LIMITS_ON_NOTE : NETWORK_LIMITS_OFF_NOTE}
+            description={
+              display.enabled
+                ? `${limitsNote} Network settings are read-only while addresses are hidden.`
+                : limitsNote
+            }
             label="Limit runtime network"
             more={NETWORK_LIMITS_TIMING_NOTE}
             scope="host"
@@ -738,13 +776,15 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
           >
             <OctantSwitch
               checked={view.limitsOn}
-              disabled={busy || !view.enforced}
+              disabled={disabled || !view.enforced}
               label="Limit runtime network"
               onCheckedChange={(checked) => void setLimits(checked)}
             />
           </SettingRow>
           {limitsProblem === undefined ? null : (
-            <SettingsState kind="error">{limitsProblem}</SettingsState>
+            <SettingsState kind="error">
+              {display.enabled ? LIMITS_FAILED : limitsProblem}
+            </SettingsState>
           )}
           {view.limitsOn ? (
             places
