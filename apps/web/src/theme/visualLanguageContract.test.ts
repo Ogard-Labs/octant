@@ -2293,8 +2293,8 @@ describe("the public-block visual language", () => {
       // The same one-line row was 24px in a menu, 26px in a context menu and
       // a select, 30px in a combobox and a picker, 34px in the palette and
       // 24px in a typeahead, on a 6.5, 8 or 12px inset.
-      expect(system).toMatch(/--oct-menu-row-h:\s*28px;/);
-      expect(system).toMatch(/--oct-menu-row-inset:\s*var\(--oct-space-2\);/);
+      expect(system).toMatch(/--oct-menu-row-h:\s*32px;/);
+      expect(system).toMatch(/--oct-menu-row-inset:\s*var\(--oct-space-3\);/);
       expect(system).toMatch(/--oct-menu-inset:\s*var\(--oct-space-1\);/);
 
       const row = readFileSync(join(webRoot, "ui/shadcn/menu-row.ts"), "utf8");
@@ -2331,12 +2331,12 @@ describe("the public-block visual language", () => {
       }
     });
 
-    it("draws every menu as one row: 28px, a 16px icon column, one gap, the Menu option type", () => {
+    it("draws every menu as one row: 32px, a 16px icon column, one gap, the Menu option type", () => {
       // The words stood 36px from a menu's edge in More tools, 40 in a thread's
       // context menu and 12 in the mode menu, in 12px and 13px type, behind
       // separators inset 0.8px and 4px, on rows of 28px and 40px.
-      expect(system).toMatch(/--oct-menu-row-h:\s*28px;/);
-      expect(system).toMatch(/--oct-menu-row-two-h:\s*44px;/);
+      expect(system).toMatch(/--oct-menu-row-h:\s*32px;/);
+      expect(system).toMatch(/--oct-menu-row-two-h:\s*48px;/);
       expect(system).toMatch(/--oct-menu-row-gap:\s*var\(--oct-space-2\);/);
       expect(system).toMatch(/--oct-icon-md:\s*16px;/);
 

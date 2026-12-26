@@ -703,9 +703,16 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   top: 4px;
 }
 
-/* The account menu's Plan usage rows, in the same two steps as the rings. */
+/* What is left where a plan runs out first, at the end of the account menu's
+   Usage row, in the same two steps as the ring. */
 .rail-account__left {
+  display: flex;
+  min-width: 0;
+  margin-inline-start: auto;
+  gap: var(--oct-space-1);
   color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 

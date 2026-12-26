@@ -12597,6 +12597,7 @@ function LaunchedShell(
     onNewCoordinator: startNewCoordinator,
     onNewThread: startNewThread,
     onOpenSearch: openThreadSearch,
+    onSearchMessages: searchEveryThread,
     onOpenSettings: () => void openSettings(),
     ...(desktopWindow ? { onTroubleshoot: () => setTroubleshooting(true) } : {}),
     onToggleSidebar: () =>

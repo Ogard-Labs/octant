@@ -281,7 +281,6 @@ export default function CodeDraftComputer(props: {
     several === true
       ? undefined
       : {
-          about: "draft",
           disabled: props.busy,
           icon: <Monitor size={16} />,
           label: "Pair another computer…",

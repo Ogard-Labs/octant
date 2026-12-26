@@ -626,7 +626,7 @@
 
   margin: 0;
   overflow: auto;
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
 }
 
 .project-dialog > p {

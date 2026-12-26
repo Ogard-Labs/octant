@@ -4,7 +4,12 @@ import {
   BotSparkle,
   ListChecks,
   Clock,
+  Devices,
+  FileSearch,
+  FileSpreadsheet,
+  FileText,
   Folders,
+  Gauge,
   House,
   MessageSquare,
   Palette,
@@ -13,11 +18,15 @@ import {
   Play,
   Plug,
   Box,
+  LayoutTemplate,
+  ListCollapse,
   Search,
   Settings,
   SquareCheck,
   SquarePen,
+  Terminal,
   Undo2,
+  Wrench,
   type IconComponent,
 } from "../ui/icons";
 import { dockToolIcon } from "../shell/dockToolIcons";
@@ -49,9 +58,20 @@ function frontThreadIcon(action: string): IconComponent | undefined {
   if (action === "reopen") return Undo2;
   if (action === "wake") return BellRing;
   if (action === "archive") return Archive;
+  if (action === "move-computer") return Devices;
+  // Whether it settles by itself is the same subject as Settle.
+  if (action.startsWith("auto-settle")) return ListChecks;
   if (action.startsWith("snooze")) return Clock;
   return undefined;
 }
+
+/** What each of Octant's own commands makes. */
+const ARTIFACT_COMMAND_ICONS: Readonly<Partial<Record<string, IconComponent>>> = {
+  doc: FileText,
+  sheet: FileSpreadsheet,
+  deck: LayoutTemplate,
+  design: Palette,
+};
 
 /**
  * Use the same glyph as the rail, Settings or the dock for a place or tool.
@@ -76,21 +96,31 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       return Play;
     case "needs-you":
       return BellRing;
+    case "artifact-command":
+      return ARTIFACT_COMMAND_ICONS[first];
+    case "provider-command":
+      return Terminal;
+    case "babysit-pr":
+      return Wrench;
+    case "code":
+      return FileSearch;
     case "workspace":
       if (first === "toggle-sidebar") return PanelLeft;
       if (first === "new-todo") return SquareCheck;
       if (first === "navigator") return BotSparkle;
+      if (first === "context-usage") return Gauge;
       return undefined;
     case "project":
       // A Project's own row stands behind its mark; these add one.
       return Folders;
     case "thread":
       if (first === "new") return SquarePen;
-      if (first === "search") return Search;
+      if (first === "search" || first === "search-messages") return Search;
       if (first === "next-waiting") return BellRing;
       // Review lists finished threads to settle, so it takes Settle's glyph.
       if (first === "review") return ListChecks;
       if (first === "front") return frontThreadIcon(second);
+      if (first === "reply-detail" || first === "reply-detail-cycle") return ListCollapse;
       if (first === "chat" || first === "work" || first === "code") return MessageSquare;
       return undefined;
     default:

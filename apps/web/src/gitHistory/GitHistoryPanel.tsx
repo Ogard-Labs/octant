@@ -12,6 +12,7 @@ import { CommitDetail } from "./CommitDetail";
 import { layoutCommitGraph } from "./commitGraph";
 import "./git-history.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 /**
  * The first lane's centre: its 4px dot starts on the pane's 12px inset, where
@@ -337,7 +338,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
                             dateTime={commit.authoredAt}
                             title={commit.authoredAt}
                           >
-                            {new Date(commit.authoredAt).toLocaleDateString(undefined, {
+                            {new Date(commit.authoredAt).toLocaleDateString(interfaceLocale, {
                               month: "short",
                               day: "numeric",
                             })}

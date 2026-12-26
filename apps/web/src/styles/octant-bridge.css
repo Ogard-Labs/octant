@@ -187,6 +187,11 @@
      which is what the design system does in dark mode anyway. */
   --oct-success: var(--octant-success-text);
   --oct-danger: var(--octant-danger-text);
+  /* The one danger fill: the answer in a confirmation that cannot be undone.
+     The hue is the theme's own; the lightness is fixed, so white reads on it at
+     4.5:1 or more whether the theme's danger text is a pale coral or a deep red. */
+  --oct-danger-fill: oklch(from var(--octant-danger-text) 0.54 0.19 h);
+  --oct-danger-fill-hover: oklch(from var(--octant-danger-text) 0.5 0.18 h);
 
   /* ─── depth ─────────────────────────────────────────────────────────
      A surface at rest is flat: a hairline and no shadow. What floats keeps the
@@ -335,13 +340,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ─── density ───────────────────────────────────────────────────────
    Comfortable is the default and declares nothing. Compact takes the
-   navigation row from 32px to 28px, the Settings section row from 52px to
+   navigation and menu rows from 32px to 28px, the Settings section row from 52px to
    44px (and a row's padding with it), and the thread's gutter from 40px to
    32px. Controls stay 28px: density changes room,
    never what is pressed. The values hang on properties so a feature stylesheet
    reads one name and never a density. */
 html[data-octant-density="compact"] {
   --oct-nav-row-h: 28px;
+  --oct-menu-row-h: 28px;
+  --oct-menu-row-two-h: 44px;
   --oct-thread-gutter: 32px;
   --oct-settings-section-row-h: 44px;
   --oct-settings-row-pad: 8px;

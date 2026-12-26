@@ -350,7 +350,7 @@
 }
 
 .routine-composer .octant-dialog__actions {
-  margin-top: var(--oct-space-1);
+  margin-top: calc(-1 * var(--oct-space-2));
 }
 
 /* The presets hug their labels and wrap in a row. Laid in even columns, a

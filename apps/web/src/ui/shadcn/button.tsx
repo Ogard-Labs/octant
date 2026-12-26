@@ -55,6 +55,11 @@ const buttonVariants = cva(
         // (review, 2026-12-18).
         destructive:
           "border-border bg-[var(--octant-outline-rest,transparent)] text-destructive hover:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] hover:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] active:bg-[color-mix(in_srgb,var(--destructive)_20%,var(--octant-outline-rest,transparent))] active:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] focus-visible:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] focus-visible:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] aria-expanded:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] aria-expanded:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] disabled:border-transparent disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+        // The answer in a confirmation that cannot be undone: the primary's
+        // shape in the danger fill, so the dialog has one clear button. Only a
+        // dialog's answer takes it; on a page a danger action keeps the look above.
+        danger:
+          "octant-button-ink bg-(--oct-danger-fill) text-white hover:bg-(--oct-danger-fill-hover) active:bg-(--oct-danger-fill-hover) disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         // Held back, outline and secondary take the primary's quiet wash: a
         // white outlined Add with full ink read as ready beside a dialog's
         // grey held-back Add (review, 2026-12-18).
@@ -88,7 +93,7 @@ const buttonVariants = cva(
       // which gives 20, 24, 28, and 32 at the default size.
       size: {
         default:
-          "h-[round(2rem,2px)] gap-(--oct-icon-gap) px-2 has-data-[icon=inline-end]:pr-(--oct-icon-gap) has-data-[icon=inline-start]:pl-(--oct-icon-gap)",
+          "h-(--octant-button-h,round(2rem,2px)) gap-(--oct-icon-gap) px-(--octant-button-inset,8px) has-data-[icon=inline-end]:pr-(--oct-icon-gap) has-data-[icon=inline-start]:pl-(--oct-icon-gap)",
         xs: "h-[round(1.429rem,2px)] gap-1 rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-xs)",
         sm: "h-[round(1.714rem,2px)] gap-(--oct-icon-gap) rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-(--oct-icon-gap) has-data-[icon=inline-start]:pl-(--oct-icon-gap) [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md)",
         lg: "h-[round(2.286rem,2px)] gap-(--oct-icon-gap) px-2 has-data-[icon=inline-end]:pr-(--oct-icon-gap) has-data-[icon=inline-start]:pl-(--oct-icon-gap)",

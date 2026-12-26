@@ -169,8 +169,8 @@ it("rejects a same-size deck from the same version before handing PowerPoint to 
   } as const;
   const preview = canvasEditablePptxPreview({ definition, createdAt }, request.pptx.blockId);
   if (preview.kind !== "ready") throw new Error("Expected a PowerPoint preview");
-  expect(preview.text).toContain("East");
-  expect(preview.text).not.toContain("West");
+  expect(JSON.stringify(preview.slides)).toContain("East");
+  expect(JSON.stringify(preview.slides)).not.toContain("West");
   const result = {
     kind: "ready-binary",
     canvasId,

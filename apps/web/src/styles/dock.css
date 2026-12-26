@@ -1835,13 +1835,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   }
 }
 
-/* One inset for every dialog. The recipe's own padding is a rem step, which
-   the interface size scaled down to 13px at the default and left a confirm's
-   words closer to the edge than the corner radius. `:where()` keeps this at
-   zero specificity, so a dialog that draws to its edges (the palette, a
-   player, a sheet with its own head and foot) still says so with one class. */
+/* One inset for every dialog: the corner's own radius, so words never stand
+   closer to an edge than the corner does. `:where()` keeps this at zero
+   specificity, so a dialog that draws to its edges (the palette, a player, a
+   sheet with its own head and foot) still says so with one class. */
 :where(.octant-dialog__popup) {
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
+  container-type: scroll-state;
 }
 
 /* One title, one row of answers. Each dialog family had drawn its own: titles
@@ -1886,13 +1886,63 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   gap: var(--oct-space-3);
 }
 
-/* The quiet answer first, the answer that acts last, at the trailing edge. */
+/* The quiet answer first, the answer that acts last, at the trailing edge, one
+   step taller than a control in a page's row: these are what a dialog is for. */
 .octant-dialog__actions {
+  --octant-button-h: round(2.286rem, 2px);
+  --octant-button-inset: var(--oct-space-3);
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-2);
   margin-top: var(--octant-dialog-part-margin, var(--oct-space-4));
+}
+
+/* A dialog longer than the window scrolls behind its answers, which keep the
+   foot of the dialog on its own ground and reach its edges, so Cancel and the
+   answer that acts are in view however far a person has scrolled. The popup is
+   the scroller, so its scroll state says when a hairline and a fade are due; a
+   dialog that fits draws neither. */
+.octant-dialog__actions:where(
+  .octant-dialog__popup > :last-child,
+  .octant-dialog__popup > form:last-child > :last-child
+) {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * var(--oct-dialog-inset));
+  margin: calc(var(--octant-dialog-part-margin, var(--oct-space-4)) - var(--oct-space-3))
+    calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset));
+  padding: var(--oct-space-3) var(--oct-dialog-inset) var(--oct-dialog-inset);
+}
+@container scroll-state(scrollable: y) {
+  .octant-dialog__actions:where(
+    .octant-dialog__popup > :last-child,
+    .octant-dialog__popup > form:last-child > :last-child
+  ) {
+    /* The dialog's own edge is drawn inside it, so the ground stops 1px short
+       and turns the same corner. */
+    border: 1px solid transparent;
+    border-block-start: 0;
+    border-end-start-radius: var(--oct-radius-lg);
+    border-end-end-radius: var(--oct-radius-lg);
+    background: var(--octant-float) padding-box;
+    box-shadow: 0 -1px var(--oct-hairline);
+  }
+}
+@container scroll-state(scrollable: bottom) {
+  .octant-dialog__actions:where(
+    .octant-dialog__popup > :last-child,
+    .octant-dialog__popup > form:last-child > :last-child
+  )::before {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: var(--oct-space-6);
+    background: linear-gradient(to bottom, transparent, var(--octant-float));
+    content: "";
+    pointer-events: none;
+  }
 }
 
 .octant-confirmation__description {

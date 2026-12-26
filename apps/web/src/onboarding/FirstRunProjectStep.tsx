@@ -17,6 +17,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FirstRunHandoffProject, FirstRunTaskMode } from "./firstRunHandoffModel";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export interface FirstRunProviderFolderScan {
   readonly strict: boolean;
@@ -70,7 +71,7 @@ function formatLastActivity(isoTimestamp: string): string {
   const parsed = Date.parse(isoTimestamp);
   if (!Number.isFinite(parsed)) return "";
   const date = new Date(parsed);
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(interfaceLocale, { month: "short", day: "numeric" });
 }
 
 function formatFolderMeta(folder: DiscoveredProviderFolder, requireGitRepository: boolean): string {

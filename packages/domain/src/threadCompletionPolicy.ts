@@ -624,15 +624,20 @@ function addDays(base: Date, days: number): Date {
 /**
  * The wake times a snooze menu offers, in the person's local calendar.
  * "This evening" appears only while it is more than an hour away; "Next week"
- * is dropped when it would be the same morning as "Tomorrow".
+ * is dropped when it would be the same morning as "Tomorrow". `locale` words
+ * the weekday; the system's own when absent.
  */
-export function resolveSnoozePresets(now: Date, hour12?: boolean): ReadonlyArray<SnoozePreset> {
-  const timeOfDayLabel = new Intl.DateTimeFormat(undefined, snoozeClockOptions(hour12)).format;
+export function resolveSnoozePresets(
+  now: Date,
+  hour12?: boolean,
+  locale?: string,
+): ReadonlyArray<SnoozePreset> {
+  const timeOfDayLabel = new Intl.DateTimeFormat(locale, snoozeClockOptions(hour12)).format;
   function relativeWakeLabel(wake: Date): string {
     const time = timeOfDayLabel(wake);
     return wake.toDateString() === now.toDateString()
       ? time
-      : `${wake.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+      : `${wake.toLocaleDateString(locale, { weekday: "short" })} ${time}`;
   }
   const inAnHour = new Date(now.getTime() + MS_PER_HOUR);
   const inThreeHours = new Date(now.getTime() + 3 * MS_PER_HOUR);
@@ -672,7 +677,7 @@ export function resolveSnoozePresets(now: Date, hour12?: boolean): ReadonlyArray
     presets.push({
       id: "next-week",
       label: "Next week",
-      whenLabel: `${nextWeek.toLocaleDateString(undefined, { weekday: "short" })} ${timeOfDayLabel(nextWeek)}`,
+      whenLabel: `${nextWeek.toLocaleDateString(locale, { weekday: "short" })} ${timeOfDayLabel(nextWeek)}`,
       until: nextWeek.toISOString(),
     });
   }
@@ -684,8 +689,8 @@ export function resolveSnoozePresets(now: Date, hour12?: boolean): ReadonlyArray
  * here only: a deferred request or a native menu resolving an earlier press
  * by id still needs "evening" at 15:00, even seconds into the minute.
  */
-export function threadSnoozeChoices(now: Date, hour12?: boolean) {
-  const presets = resolveSnoozePresets(now, hour12);
+export function threadSnoozeChoices(now: Date, hour12?: boolean, locale?: string) {
+  const presets = resolveSnoozePresets(now, hour12, locale);
   const minute = (preset: SnoozePreset) => Math.floor(Date.parse(preset.until) / MS_PER_MINUTE);
   return [
     ...presets.filter(

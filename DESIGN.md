@@ -89,8 +89,10 @@ same stylesheets and described in
 Sentence case everywhere, product nouns keep their capital (Project, Chat,
 Work, Code, Environment, Agents, Automations); nothing is uppercase except a
 monospace identifier that already is. One title per page; a section note or row
-description is one sentence. Numbers use English separators ("1,024", "4.1k");
-dates follow the locale. An empty state's title has no closing period. Copy
+description is one sentence. Numbers use English separators ("1,024", "4.1k").
+A date that spells a weekday or a month is in English, as the sentence it stands
+in is, with the day, month and clock in the order the computer's own region uses
+(`interfaceLocale`): a Norwegian computer once read "Wakes lør. 27. des." An empty state's title has no closing period. Copy
 about the host says "this Mac" and "Keychain" only when the host reports macOS,
 "this computer" and "credential store" otherwise. Vocabulary: `this computer`,
 `Project`, `thread`, `Agents`, `Automations`, `checkout`, `worktree`, `base
@@ -241,7 +243,7 @@ resolved values are for the default theme.
 | Composer         | `--oct-composer-tint`                                   | the card in dark, page with 90% white in light (sRGB)                                 | `#1b1c21` | `#ffffff` |
 | Float            | `--octant-float`                                        | page stepped 72% toward the control fill in dark, 75% white in light (sRGB)           | `#212228` | `#ffffff` |
 | Card that asks   | `--octant-decision-surface`                             | the float                                                                             | `#212228` | `#ffffff` |
-| Float controls   | `--octant-float-control`, `-hover`, `-pressed`, `-line` | float mixed with 4 / 7 / 10 / 10% strong ink (sRGB)                                   |           |           |
+| Float controls   | `--octant-float-control`, `-hover`, `-pressed`, `-line` | float mixed with 4 / 7 / 10 / 10% wash ink (sRGB)                                     |           |           |
 | Settings group   | `--oct-settings-card-fill`                              | ink 2% over the page                                                                  |           |           |
 | Well             | `--octant-well`                                         | black 34% (dark), the control colour at 65% (light)                                   |           |           |
 | Inset            | `--octant-surface-inset`, `--octant-instrument-well`    | page with 14% black (oklab) in dark, 55% control mixed in (sRGB) in light             | `#0e0f12` | `#f5f6f8` |
@@ -897,7 +899,7 @@ interface size.
   and reading it set the same lines. Its formatting bar is a tool's own row:
   28px ghost icon and text buttons, as every control in a header is, on the
   surface colour with a hairline, sticky over the text; the `/` and `@` menus
-  are the composer's typeahead float under the caret, at the menu row's 28px. A
+  are the composer's typeahead float under the caret, at the menu row's 32px. A
   Canvas or a thread named in text is an inline reference
   ([Canvas](docs/design/canvas.md#the-document-editor-and-inline-references)).
 - **A sheet** reads like the Canvas's tables: the header row on the Canvas
@@ -964,17 +966,18 @@ token.
 
 ### Heights
 
-| Height | Token or recipe                                                                                      | Used by                                                                                                                                                                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                      |
-| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a notice's action, a control inside a field                                                                                                                                            |
-| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, Settings control; every control in a header on the stage (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
-| 32     | button `lg`, `--oct-nav-row-h`                                                                       | A large button or a navigation row                                                                                                                                                                                                       |
-| 42     | `--oct-pane-header-h`                                                                                | Every header on the stage: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar; the bar of a Canvas and of the Design Studio                                                                             |
-| 44     | `--oct-window-row-h`                                                                                 | The window row: the 2px above the headers and one header, where the rail, the list and every pane body start                                                                                                                             |
-| 36     | `--oct-rail-face-h`                                                                                  | Rail button with a 16px drawing and the mode row beside it; the pill at a thread's foot                                                                                                                                                  |
-| 44     | `--oct-toolbar-h`                                                                                    | The one row of a window 680px wide or narrower                                                                                                                                                                                           |
-| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target                                                                                                                                                                                          |
+| Height | Token or recipe                                                                  | Used by                                                                                                                                                                                                                        |
+| ------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 20     | button `xs`, `icon-xs`                                                           | The smallest button                                                                                                                                                                                                            |
+| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`          | A chip, a tab, a tray segment, a toast's dismiss, a notice's action, a control inside a field                                                                                                                                  |
+| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, Settings control; every control in a header on the stage (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
+| 32     | button `lg`, `--oct-nav-row-h`, `--oct-menu-row-h`; a dialog's answers           | A large button, a navigation row, a menu row, what a dialog is answered with                                                                                                                                                   |
+| 42     | `--oct-pane-header-h`                                                            | Every header on the stage: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar; the bar of a Canvas and of the Design Studio                                                                   |
+| 44     | `--oct-window-row-h`                                                             | The window row: the 2px above the headers and one header, where the rail, the list and every pane body start                                                                                                                   |
+| 36     | `--oct-rail-face-h`                                                              | Rail button with a 16px drawing and the mode row beside it; the pill at a thread's foot                                                                                                                                        |
+| 44     | `--oct-toolbar-h`                                                                | The one row of a window 680px wide or narrower                                                                                                                                                                                 |
+| 44     | `--oct-nav-head-h`                                                               | The account row, a touch target                                                                                                                                                                                                |
+| 48     | `--oct-menu-row-two-h`                                                           | A menu row with a second line                                                                                                                                                                                                  |
 
 Recipe heights are rem rounded to a whole 2px (`h-[round(2rem,2px)]` is 28
 at the 14px default root) so they grow with the interface size. They were
@@ -1838,7 +1841,9 @@ float follows [Translucency](#translucency).
   20% pressed, the label then taking a quarter of the strong ink as a
   destructive menu row does; never a fill at rest: a pink fill in a confirm and on a
   Settings row beside a menu's red text read as two danger styles, so every
-  danger answer now matches the destructive menu row), `link`, `bare`, `rail`, `chip` (24px, border,
+  danger control in a page or a menu matches the destructive menu row), `danger`
+  (the one filled red, `--oct-danger-fill` with white on it: a dialog's answer
+  that cannot be undone, and nothing outside a dialog), `link`, `bare`, `rail`, `chip` (24px, border,
   muted ink). Sizes `xs` 20, `sm` 24, `default` 28, `lg` 32, `icon-xs` 20,
   `icon-sm` 24, `icon` 28. `OctantIconButton` takes a required `label` and is
   the 28px ghost icon.
@@ -2017,10 +2022,12 @@ is costly to render mounts only while open.
 - **Tokens.** Title in the dialog title role (18/600 at the 14px default,
   `--oct-text-lg`), as every dialog's; body 14px secondary at 1.5; answers in
   one row at the trailing edge, 8px apart, 16px under the body: Cancel
-  (outline) then the confirm answer (default or `destructive`), both 28px. The
-  entry once said 17/600, the size token's step, while the code drew 18. A `destructive`
-  answer is the outline button with its label in the danger ink, the one
-  danger look shared with Settings rows and destructive menu rows.
+  (outline) then the confirm answer (`default`, or `danger` when the dialog is
+  `destructive`), both 32px. The entry once said 17/600, the size token's step,
+  while the code drew 18. The button that opens the question stays the quiet
+  outline with its label in the danger ink; the answer that carries it out is
+  filled, because it is the last press before something is gone and two outline
+  buttons side by side left a person reading labels to tell them apart.
 - **States.** `pending` disables both and ignores Escape and the scrim.
 - **Accessibility.** Labelled by its title, described by its body; focus starts
   on Cancel and returns to the opener.
@@ -2044,7 +2051,7 @@ is costly to render mounts only while open.
 - **Anatomy.** `open`, `onClose`, `label`, `labelledBy`, `describedBy`,
   `className`, `initialFocus`, `restoreFocus`, `popupId`; classes
   `octant-dialog__backdrop`, `__viewport`, `__popup`, `__title`.
-- **Widths.** Three: `--oct-dialog-sm` (420px, the default) for a question, a
+- **Widths.** Three: `--oct-dialog-sm` (440px, the default) for a question, a
   short form or a menu's worth of rows; `--oct-dialog-md` (560px) for a form
   with a sentence-wide field, a list to search or a review; `--oct-dialog-lg`
   (820px) for two columns side by side, since two readable columns do not fit
@@ -2053,8 +2060,8 @@ is costly to render mounts only while open.
   words keeps its own size and is recorded there: a picture, a deck or a board
   at full size.
 - **Tokens.** At most 640px tall (`--octant-dialog-height`), each side capped at
-  the viewport less 48px; 16px content
-  inset; `--oct-radius-xl`; the float with no border, the strong hairline and
+  the viewport less 48px; 20px content
+  inset (`--oct-dialog-inset`); `--oct-radius-xl`; the float with no border, the strong hairline and
   `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 38% light);
   viewport padding 24px; at `--oct-z-floating`.
 - **Backdrop.** Every dialog dims the page with its scrim, also when it opens
@@ -2208,12 +2215,12 @@ is costly to render mounts only while open.
   own edge it left no room inside the window's margin and turned back to the
   start); group label 24px in the navigation group
   role; separator one hairline with 4px around; check 14px at the row's end.
-  A choice row is one line, 28px: the name, then its description in the menu
+  A choice row is one line, 32px: the name, then its description in the menu
   detail on the same line, then the check on the chosen one, on three columns
   the whole list shares (the widest name, the descriptions, the check), so every
   description starts on one edge; a description too long for the menu wraps
   under itself. A switch row is the label with one line under it in the menu
-  detail (44px), or the label alone in a 28px row like every other, and the
+  detail (48px), or the label alone in a 32px row like every other, and the
   switch at the row's end, drawn as `OctantSwitch` and drawn off as well as on,
   standing in the row's padding rather than adding to it; its line wraps at the width the other rows set and
   never widens the menu. An item or action marked `destructive` draws its
@@ -2647,12 +2654,12 @@ draws.
 ### Menus
 
 **One menu row.** Every in-page pick-list draws the row from
-`ui/shadcn/menu-row.ts`: 28px (`--oct-menu-row-h`), 44px with a second line
-(`--oct-menu-row-two-h`), an 8px inset (`--oct-menu-row-inset`) in a popup
-padded 4px (`--oct-menu-inset`), a 16px icon column and 8px gap
+`ui/shadcn/menu-row.ts`: 32px (`--oct-menu-row-h`), 48px with a second line
+(`--oct-menu-row-two-h`), 28 and 44 at the compact density, a 12px inset
+(`--oct-menu-row-inset`) in a popup padded 4px (`--oct-menu-inset`), a 16px icon column and 8px gap
 (`--oct-menu-row-gap`), words in the menu option role, group labels in the
-navigation group role. Words stand 36px from the popup's edge with an icon, 12px
-without; a menu where any row has an icon reserves the column for all. The
+navigation group role over the rows' icons. Words stand 40px from the popup's
+edge with an icon, 16px without; a menu where any row has an icon reserves the column for all. The
 separator is one hairline as wide as the rows. A choice is a check at the row's
 end, never a fill; a fill means only that the pointer or keyboard is on the
 row. A menu of choices (a view, a filter, a sort) carries checks and no icons;
@@ -2677,7 +2684,7 @@ the navigation group role (12px, sentence case, muted, never mono), and the row
 the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
 what it will do. A group label stands 12px under the group before it and 6px
 over its first row; a row's end holds its keys or a thread's age, and what a command does (a
-sentence, a snooze target) is its second line in the meta ink, 44px as a
+sentence, a snooze target) is its second line in the meta ink, 48px as a
 described menu row. The commands for the thread in front (Pin, Settle, the
 snooze times, Archive) name no thread: each acts on the one in front, and its
 title under ten rows read every thread twice. Before a search the palette opens
@@ -2691,7 +2698,7 @@ a row or in the footer, and each row is a control's height. A search with no mat
 New thread list "No Projects match.") with a link **Clear search** where the
 rows were, starting at the rows' words, and the footer drops the keys that
 would act on a row. The New thread Project list's rows are the palette's
-described rows, the Project's 16px mark in the icon column, each 44px: padded
+described rows, the Project's 16px mark in the icon column, each 48px: padded
 on their own they stood 51px and 52px and their words 12px right of that line. The palette's
 footer shows the keys that move (↑ ↓) and close
 (Esc): a line naming where its commands came from told a person nothing they
@@ -2703,8 +2710,12 @@ opens (`sideWithRoom`). They
 never grow the box: grown inside it, the `/` list pushed the row under a start
 screen's box from y 278 to y 506 (maintainer request, 2026-11-29). The `/`
 menu names each group once with the group label over its rows; a row is the
-command's name and its detail in meta ink, with no "/" glyph and no group tag
-repeated on every row.
+command's own icon, its name, what it does in meta ink and, where a chord runs
+it, its keys at the row's end, with no "/" glyph and no group tag repeated on
+every row. The whole list is one grid, so names, descriptions and keys each
+share an edge from the first row to the last: a name takes what it needs up to
+half the row and the description has the rest. The `@` list and the subagents'
+model list stand on the same columns.
 
 **Scroll, width and gap.** A menu or context menu is no taller than the room
 the window leaves it and scrolls its rows past that, as a select and a combobox
@@ -2730,10 +2741,12 @@ opens and does not change while it is open (`sideWithRoom`). A popover is padded
 from…, Where) takes the menu inset (`--oct-menu-inset`, 4px) so its rows stand
 on the menu rows' edges.
 
-**Groups.** A menu of several kinds of row names each group with the shared
-group label and puts one separator between groups (the Account menu, the Access
-menu's switches). A short list with one trailing action, as More destinations,
-is one plain list and one separator, no labels. A switch that is not one of the
+**Groups.** A long list of several kinds of row names each group with the
+shared group label and puts one separator between groups (the palette, the
+Access menu's switches). A menu short enough to read at a glance is one plain
+list, with a separator before what is about something else and no labels: the
+Account menu, the composer's plus menu, a message's menu and More destinations.
+Three headings over eight rows made a short menu read as a form. A switch that is not one of the
 levels above it (Strict, Keep the sandbox) stands under a separator so it does
 not read as another level.
 
@@ -2753,9 +2766,9 @@ items under them stay plain rows ([OctantMenu](#octantmenu)).
 `destructive`: label and icon in the danger ink at rest and when highlighted,
 and the same hover fill as every row, never a red fill (maintainer request,
 2026-11-16). It changes how the row looks and nothing it does. A destructive
-button outside a menu (a confirm's answer, a Settings row's Remove…) is the
-same look on the outline button: danger ink on the ordinary ground, so the app
-has one danger style.
+button on a page (a Settings row's Remove…) is the same look on the outline
+button: danger ink on the ordinary ground. Only a dialog's own answer that
+cannot be undone is filled ([OctantConfirmDialog](#octantconfirmdialog)).
 
 **Native menus.** Every menu, dropdown, select and right-click menu is
 Octant's own, in the desktop app as in a browser and on the phone, so a row
@@ -2768,7 +2781,7 @@ right-click menu stays the system's.
 checkout, Create from…, access, model) is the float at `--oct-radius-lg` with
 `--octant-shadow-pop`. Enabled search inputs use secondary ink for their empty prompt. A search field (`.octant-popover-search`) is a filled 32px
 field with a 16px leading glyph and no border; rows (`.octant-popover-option`)
-are the 28px menu row with trailing detail in meta ink; group headings
+are the 32px menu row with trailing detail in meta ink; group headings
 (`.octant-popover-group`) 12px medium meta; status lines
 `.octant-popover-empty`. A popup is capped to the room on its side and only its
 list scrolls; add actions stay pinned under the list. A popup opened from a
@@ -3391,15 +3404,16 @@ The kit is `settings/primitives.tsx`; contents are in
 
 ### Dialogs and sheets
 
-Every dialog is `OctantDialog`: 16px inset, the dialog title role, answers in
+Every dialog is `OctantDialog`: 20px inset, the dialog title role, answers in
 one row at the trailing edge (the dismissing answer outlined first, the acting
-answer filled last, both 28px), at one of [three widths](#octantdialog). Dialog families each drew their own title and
+answer filled last, both 32px with 12px of padding: one step over a control in
+a page's row, since they are what the dialog is for), at one of [three widths](#octantdialog). Dialog families each drew their own title and
 footer, so titles stood at three heights and answers at three; one title
 block and one footer now serve them all, and `ui:check` names a dialog that
 draws neither the shared header nor a recorded reason (the panel inside draws
 it, a search field leads, a picture fills it):
 
-- **Title block** (`OctantDialogHeader`). The title role 16px from the
+- **Title block** (`OctantDialogHeader`). The title role 20px from the
   popup's top and leading edge, then at most one line in the detail role
   (14px, secondary) saying what the dialog is for, 8px above the body. Every
   dialog with a title uses it; no family draws a heading of its own.
@@ -3408,8 +3422,10 @@ it, a search field leads, a picture fills it):
   A dialog with no answers has one, the 28px ghost icon button named Close at
   the end of the title's line, its glyph on the content's trailing edge.
 - **Footer** (`OctantDialogFooter`). The answers' one row, 16px under the
-  body, with no rule over it (a long form whose body scrolls keeps its answers
-  in view on a bar with a hairline). Its leading edge holds the one line that
+  body, with no rule over it. A dialog longer than the window scrolls behind
+  its answers: they keep the foot on the dialog's own ground, and a hairline
+  stands over them only while there is something behind them to scroll to
+  (`styles/dock.css`), so a dialog that fits draws no bar. Its leading edge holds the one line that
   says why the acting answer is held back, in the detail role, with the
   answer's `aria-describedby` on it; nothing else in the dialog says it. Under
   480px that edge takes a row of its own, so the answers stay side by side.
@@ -3661,7 +3677,7 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
   note field, queue line and composer were four blocks at the foot of a
   thread; now there are two). The queue with no card is
   [a pill above the composer](#the-composers-pill). In the card its line opens and folds the messages with one quiet (ghost)
-  button at the answers' 28px, **Show** or **Hide** after a chevron that
+  button at 28px, **Show** or **Hide** after a chevron that
   turns with the fold, named "Show queued messages" or "Hide queued
   messages" and saying whether it is expanded; **Pause queue** in that line
   takes the same 28px, so the line is one height. Open, the messages scroll

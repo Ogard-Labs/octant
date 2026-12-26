@@ -6057,8 +6057,12 @@ and creation time. The file name comes from its title, falling back to
 If saving fails, keep the draft and stop. Review the selected version, file
 name, size and outgoing text before **Download DOCX**. Focus the scrollable
 preview for keyboard reading. The outgoing text of every export stands in a
-[well](../../DESIGN.md#depth), so the focus edge never crosses it. Keep it on
-that version when a new head arrives.
+[well](../../DESIGN.md#depth), so the focus edge never crosses it, and is drawn
+as the file will read: a document's text and a deck's slides on white paper in
+either theme, a workbook as its sheets. What the file leaves out or changes
+follows as one line, with the full list folded under **What the file holds**,
+and a choice (Deck, Workbook, Worksheet) stands only where there is more than
+one to choose. Keep it on that version when a new head arrives.
 Cancel or Escape sends no download request. Close the review if the Canvas
 becomes unavailable.
 
@@ -6083,8 +6087,10 @@ browser handoff is uncertain.
 fails or the reader picks a different version during the save, stop before
 opening the review. Choose one active **Deck** from the selected version.
 Number the choices in document order, since titles can repeat. Show the
-file name, size, slide count and all outgoing slide text and table cells
-in a keyboard-scrollable preview. Recheck the file name for paths and secrets
+file name, size, slide count and every slide in a keyboard-scrollable preview,
+drawn from the same places, sizes and paints the writer uses
+(`canvasEditableSlideLayout.ts`), so a crowded or empty slide is seen before the
+file is saved and its text is still there to read and to a screen reader. Recheck the file name for paths and secrets
 after replacing punctuation and use `canvas.pptx` if unsafe.
 
 Pin the deck choices, preview and **Download PPTX** request to that version

@@ -45,10 +45,10 @@
   --octant-control-hover: #2f3038;
   --octant-control-pressed: #393b44;
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 28%, var(--octant-control));
-  --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--octant-text-strong));
-  --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--octant-text-strong));
-  --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
-  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
+  --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--oct-wash-ink));
+  --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--oct-wash-ink));
+  --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
+  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
   --octant-floating: #212228;
   --octant-selection: #2a2b32;
   --octant-sidebar: #0e0f12;
@@ -109,6 +109,8 @@
   /* ── Status: success, warning, danger and diff colours ── */
   --oct-danger: var(--octant-danger-text);
   --oct-danger-fg: var(--octant-danger-text);
+  --oct-danger-fill: oklch(from var(--octant-danger-text) 0.54 0.19 h);
+  --oct-danger-fill-hover: oklch(from var(--octant-danger-text) 0.5 0.18 h);
   --oct-danger-soft: color-mix(in oklab, var(--octant-danger-text) 20%, transparent);
   --oct-success: var(--octant-success-text);
   --oct-success-fg: var(--octant-success-text);
@@ -248,8 +250,8 @@
   --oct-control-height: 44px;
   --oct-control-height-sm: 34px;
   --oct-menu-inset: var(--oct-space-1);
-  --oct-menu-row-h: 28px;
-  --oct-menu-row-inset: var(--oct-space-2);
+  --oct-menu-row-h: 32px;
+  --oct-menu-row-inset: var(--oct-space-3);
   --oct-nav-inset: 12px;
   --oct-nav-row-h: 32px;
   --oct-pane-header-h: 42px;

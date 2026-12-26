@@ -85,10 +85,10 @@
   /* What sits on a floating surface steps up from that surface: the page's
      own control fills are darker than a lifted menu, so a pointed-at row
      showed as a dent or not at all. */
-  --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--octant-text-strong));
-  --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--octant-text-strong));
-  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
-  --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
+  --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--oct-wash-ink));
+  --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--oct-wash-ink));
+  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
+  --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
   --octant-float-meta: var(--octant-text-secondary);
   --octant-ask-meta: var(--octant-text-primary);
   /* Decisions keep the theme's own answer colours, independently of popup
@@ -3156,6 +3156,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
      shrink gives up height before the list scrolls, and its two lines then
      stand taller than the fill painted behind them. */
   flex: 0 0 auto;
+  position: relative;
   grid-template-columns: minmax(0, 1fr) 24px;
   min-height: var(--oct-menu-row-h);
   align-items: stretch;
@@ -3170,6 +3171,42 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
 
 .composer-model-picker__row > .composer-model-picker__star {
   align-self: center;
+}
+
+/* A row with its keys ends in them, at the list's own inset. The star, which
+   shows only on the row in hand, stands before the check and the keys; a column
+   kept for it at the end left every row 24px short. */
+.composer-model-picker__row:has(.composer-model-picker__hint) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.composer-model-picker__row:has(.composer-model-picker__hint) > .composer-model-picker__star {
+  position: absolute;
+  inset-block-start: calc((var(--oct-menu-row-h) - 24px) / 2);
+  inset-inline-end: calc(
+    var(--oct-menu-row-inset) + 24px + var(--oct-menu-row-gap) + var(--oct-icon-md) +
+      var(--oct-space-1)
+  );
+}
+
+.composer-model-picker__row:has(.composer-model-picker__hint):has(
+    .composer-model-picker__model-detail
+  )
+  > .composer-model-picker__star {
+  inset-block-start: calc((var(--oct-menu-row-two-h) - 24px) / 2);
+}
+
+/* A long name ends before the star's place, chosen row or not. */
+.composer-model-picker__model:has(.composer-model-picker__hint)
+  > .composer-model-picker__model-copy {
+  padding-inline-end: calc(24px + var(--oct-icon-md));
+}
+
+.composer-model-picker__model:has(.composer-model-picker__hint):has(
+    .composer-model-picker__model-check
+  )
+  > .composer-model-picker__model-copy {
+  padding-inline-end: 24px;
 }
 
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */

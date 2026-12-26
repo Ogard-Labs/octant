@@ -478,7 +478,7 @@ describe("CodeProjectPullRequests", () => {
     expect(query).toHaveBeenCalledWith({ version: 1, threadId });
     expect(screen.queryByRole("button", { name: "Merge octant/octant#15" })).toBeNull();
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByText(heads[1]!)).toBeVisible();
+    expect(dialog.getByText(heads[1]!.slice(0, 7))).toHaveAttribute("title", heads[1]!);
     expect(merge).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Merge #13" }));
     expect(merge).toHaveBeenCalledExactlyOnceWith({
@@ -3042,7 +3042,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(merge).not.toHaveBeenCalled();
     await user.click(ready);
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(sha)).toBeVisible();
+    expect(dialog.getByText(sha.slice(0, 7))).toHaveAttribute("title", sha);
     expect(merge).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Merge !12" }));
     expect(merge).toHaveBeenCalledExactlyOnceWith({

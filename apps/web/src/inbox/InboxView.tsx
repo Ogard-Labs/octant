@@ -89,6 +89,7 @@ import type { SettleListed } from "../threadBoard/SettleThread";
 import { StatusMark } from "../ui/StatusMark";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 /**
  * The window's pending-request reader, for the decisions finished turns asked
@@ -1100,7 +1101,7 @@ function InboxCard(props: {
  * waits: Needs you carries that one. An empty page has no such line.
  */
 export function inboxDateLine(urgent: number, now: number): string {
-  const date = new Intl.DateTimeFormat(undefined, {
+  const date = new Intl.DateTimeFormat(interfaceLocale, {
     weekday: "long",
     day: "numeric",
     month: "long",

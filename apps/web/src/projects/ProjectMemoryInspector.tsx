@@ -18,6 +18,7 @@ import { MemoryTransferDialog } from "./MemoryTransferDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 type InspectorDialog =
   | { readonly kind: "create" }
@@ -25,7 +26,7 @@ type InspectorDialog =
   | { readonly kind: "retract"; readonly entry: ActiveMemoryEntry }
   | { readonly kind: "transfer"; readonly entry: ActiveMemoryEntry };
 
-const memoryTimestampFormatter = new Intl.DateTimeFormat(undefined, {
+const memoryTimestampFormatter = new Intl.DateTimeFormat(interfaceLocale, {
   dateStyle: "medium",
   timeStyle: "short",
 });

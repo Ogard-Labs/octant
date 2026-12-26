@@ -903,10 +903,13 @@ button when the rail stands beside the sidebar) — an ellipsis opening a popup
 beside the rail with those destinations and Customize sidebar; the
 setting that turns the More row off returns them to the account menu. The
 account menu leads with Settings (its key, ⌘, in the Mac app, stands at the
-row's end; a browser has no such key and names none), Usage, Providers and,
+row's end; a browser has no such key and names none), Usage (with what is left
+where it runs out first, "Codex 30% left"), Providers and,
 while no More menu stands to offer it, Customize sidebar (one place for one
-action), then the destinations that wait in it, then Navigator,
-Archive, Zen desk and a Help group with **Take the tour**. It opens beside the
+action), then the destinations that wait in it, then Navigator where the rail
+does not hold it, Archive, Zen desk and **Take the tour**. The person's name
+heads it and separators part it; no group in it has a heading of its own, and it
+is as short as what it holds. It opens beside the
 rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
@@ -1194,7 +1197,7 @@ held, as More does, and its focus ring is the circle it is.
 in Settings › Sidebar › Plan usage (maintainer request, 2026-12-09): a ring
 round the account face (the default), a Usage button above the face, or
 neither. Some people want the standing in view; others want it one look away.
-The account menu's Usage row and Plan usage group stay in all three, and the
+The account menu's Usage row stays in all three, and the
 profile row under an open sidebar is the same in all three.
 
 The 32px ring sits around the avatar, centred in the 36px account face
@@ -1212,10 +1215,9 @@ claim a limit nobody reported. The face's accessible description names the
 account and gives each window's share left and next reset when reported. Pointing at the face or focusing it opens the card for the account the
 ring shows: every window, its share left ("limit reached" for a spent one), its
 reset, and the reading's age when it is hours old; the card scrolls inside the
-room beside the rail. Pressing the face opens the account menu, whose Plan usage
-group lists every account with a reading, beside the rail and under a sidebar
-alike: the provider's mark, the account's name and its tightest window's
-standing, each opening Settings › Usage. From 2026-11-25 to 2026-12-07 the rail
+room beside the rail. Pressing the face opens the account menu, whose Usage row
+names the account and share the ring shows and opens Settings › Usage, where
+every account stands: a row per account made the menu a second Usage page. From 2026-11-25 to 2026-12-07 the rail
 drew a ring per account, up to three; before that the avatar carried one ring
 that did not say whose window it showed, which the card now does.
 The Usage button is a rail button like the others, with the bar-chart glyph,
@@ -3317,6 +3319,9 @@ listed last, so a chord already saved on another action stays with that action
 ## Command palette and agent-page strip
 
 The command palette groups results and shows a shortcut badge when a row maps to a user-bindable chord.
+The last row under any search is **Search messages for “<words>”**, which opens
+the full search on the words typed: the palette finds a thread by its name, and
+this is the way on when the words were said inside one.
 
 While a Code thread is in view the palette lists **Find in repository** and
 **Go to file** under Workspace. Each opens the same dialog as its chord

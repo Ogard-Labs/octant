@@ -282,10 +282,10 @@ html[data-octant-increased-contrast="true"]
   --octant-float: var(--octant-float-over);
   --octant-float-glass: var(--octant-float-over);
   --octant-float-blur: none;
-  --octant-float-control: color-mix(in srgb, var(--octant-float) 95%, var(--octant-text-strong));
-  --octant-float-hover: color-mix(in srgb, var(--octant-float) 92%, var(--octant-text-strong));
-  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 89%, var(--octant-text-strong));
-  --octant-float-line: color-mix(in srgb, var(--octant-float) 88%, var(--octant-text-strong));
+  --octant-float-control: color-mix(in srgb, var(--octant-float) 95%, var(--oct-wash-ink));
+  --octant-float-hover: color-mix(in srgb, var(--octant-float) 92%, var(--oct-wash-ink));
+  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 89%, var(--oct-wash-ink));
+  --octant-float-line: color-mix(in srgb, var(--octant-float) 88%, var(--oct-wash-ink));
   border-color: var(--oct-hairline-strong);
   outline-color: var(--oct-hairline-strong);
 }

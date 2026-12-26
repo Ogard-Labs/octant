@@ -105,7 +105,10 @@ export function CodeBranchSelector(props: CodeBranchSelectorProps) {
       trigger={
         asRow ? (
           <>
-            <span className="code-where__row-name">{props.rowLabel ?? "Start from"}</span>
+            <span className="code-where__row-name">
+              <GitBranch aria-hidden="true" className="code-where__icon" size={16} />
+              {props.rowLabel ?? "Start from"}
+            </span>
             <span className="code-where__row-value">
               <span className="code-where__row-value-text">{triggerLabel}</span>
               <ChevronRight aria-hidden="true" size={12} />

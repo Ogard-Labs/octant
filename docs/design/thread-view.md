@@ -1605,7 +1605,7 @@ when the thread covers more than one turn. A single turn already shows those
 figures in full.
 
 **Plan meters.** Remaining plan usage shows in the usage ring round the rail's
-account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
+account face and the account menu's Usage row, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
 centred under the composer, as a ring round each account's logo in the
 [model picker's rail](#model-picker), in Settings › Usage, and for the thread's
 own account in its [Environment](workspace-presentation.md#environment-tool): its

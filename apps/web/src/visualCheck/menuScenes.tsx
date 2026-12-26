@@ -1,0 +1,214 @@
+import { OctantCommandProvider } from "../palette/CommandRegistry";
+import { CommandPaletteDialog } from "../palette/CommandPaletteDialog";
+import { buildOctantCommands } from "../palette/buildOctantCommands";
+import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
+import { ComposerInput } from "../composer/ComposerInput";
+import { ThreadComposer } from "../composer/ThreadComposer";
+import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
+import { RailAccount } from "../shell/SidebarProfile";
+import { SidebarRail } from "../shell/SidebarRail";
+import { TurnActionMenu } from "../transcript/TurnActionMenu";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { Archive, Bookmark, Globe, Info, Layers, ListChecks } from "../ui/icons";
+import { PlanUsageProvider } from "../usage/PlanUsageContext";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
+import {
+  CODE_PROJECT,
+  RAIL_USAGE_ACCOUNTS,
+  railUsageClient,
+  SIDEBAR_THREADS,
+  STOREFRONT,
+} from "./fixtures";
+import { drawn } from "./surfaceScenes";
+
+/**
+ * Scenes for the menus and small dialogs a person opens every day: the account
+ * menu, one message's actions, the command palette, Snooze and a deletion.
+ * Each is the real component over fixed data, with no host behind it.
+ */
+
+const noop = (): void => undefined;
+const nowhere = { current: null };
+
+function AccountMenuScene() {
+  return (
+    <PlanUsageProvider client={railUsageClient()} instances={RAIL_USAGE_ACCOUNTS}>
+      <div className="visual-check__rail">
+        <SidebarRail
+          account={
+            <RailAccount
+              onOpenNavigator={noop}
+              onOpenSettings={noop}
+              profile={{ ...defaultShellSettings().userProfile, displayName: "Ada Lovelace" }}
+            />
+          }
+          destinations={[
+            { id: "inbox", label: "Inbox", onSelect: noop, active: false, count: 3 },
+            { id: "thread-board", label: "Board", onSelect: noop, active: false },
+            { id: "todos", label: "To-dos", onSelect: noop, active: false, count: 2 },
+          ]}
+          home={{ onOpen: noop, active: true }}
+          onOpenSettings={noop}
+          placement="collapsed"
+          projects={[]}
+        />
+      </div>
+    </PlanUsageProvider>
+  );
+}
+
+function MessageMenuScene() {
+  return (
+    <section aria-label="Code thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <TurnActionMenu
+            actions={[
+              { label: "Fork from here", value: "fork" },
+              { label: "Rewind to here…", value: "rewind" },
+              { label: "Checkpoint", value: "checkpoint-mark" },
+              { label: "Review changes since this message", value: "review-since" },
+              { label: "Restore files to this point", value: "restore-files" },
+              { label: "Copy message", value: "copy-references", startsGroup: true },
+            ]}
+            onAction={noop}
+          >
+            <article aria-label="Assistant message" className="turn-agent">
+              The composer keeps focus after you send now.
+            </article>
+          </TurnActionMenu>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Everything a Code thread's + menu can hold, registered as its controls do. */
+const ADD_ACTIONS: ReadonlyArray<ComposerThreadAction> = [
+  { icon: <ListChecks size={16} />, label: "Propose plan", onSelect: noop },
+  { icon: <Layers size={16} />, label: "Preview comparison…", onSelect: noop },
+  {
+    choices: {
+      onChange: noop,
+      options: [
+        { id: "off", label: "Off" },
+        { id: "on", label: "On" },
+      ],
+      value: "off",
+    },
+    icon: <Globe size={16} />,
+    label: "Web research",
+    onSelect: noop,
+  },
+  { about: "draft", icon: <Archive size={16} />, label: "Save draft", onSelect: noop },
+  { about: "draft", icon: <Bookmark size={16} />, label: "Saved drafts", onSelect: noop },
+  { about: "thread", icon: <Info size={16} />, label: "Thread info", onSelect: noop },
+];
+
+function AddMenuScene() {
+  return (
+    <section aria-label="Code thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll" />
+      <ThreadComposer
+        className="thread-composer code-thread-workspace__composer thread-column"
+        input={
+          <ComposerInput
+            aria-label="Follow-up message"
+            className="composer-input"
+            onChange={noop}
+            placeholder="Reply…"
+            value=""
+          />
+        }
+        notices={[]}
+        row={{
+          actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+          attach: <ComposerAttachButton onFileSelected={noop} threadActions={ADD_ACTIONS} />,
+        }}
+      />
+    </section>
+  );
+}
+
+const PALETTE_THREADS = SIDEBAR_THREADS.filter((thread) => !("shelf" in thread)).map((thread) => ({
+  ...thread,
+  mode: "code" as const,
+}));
+
+const PALETTE_COMMANDS = buildOctantCommands({
+  destinations: [
+    { id: "home", label: "Home", onOpen: noop },
+    { id: "inbox", label: "Inbox", onOpen: noop },
+    { id: "thread-board", label: "Board", onOpen: noop },
+    { id: "todos", label: "To-dos", onOpen: noop },
+    { id: "pull-requests", label: "Pull requests", onOpen: noop },
+  ],
+  projectNames: new Map([[String(CODE_PROJECT.id), "Octant"]]),
+  onNewThread: noop,
+  onOpenSearch: noop,
+  onSearchMessages: noop,
+  onOpenSettings: noop,
+  onOpenReview: noop,
+  onOpenZen: noop,
+  onToggleSidebar: noop,
+  onNewTodo: noop,
+  threads: [],
+  onOpenThread: noop,
+  projects: [CODE_PROJECT, STOREFRONT].map((project) => ({
+    projectId: String(project.id),
+    name: project.name,
+    mode: "code",
+  })),
+  onOpenProject: noop,
+  skills: [],
+  pluginServers: [],
+  appleProjects: [],
+  onOpenAppleProject: noop,
+});
+
+function PaletteScene() {
+  return (
+    <OctantCommandProvider
+      commands={PALETTE_COMMANDS}
+      threads={{
+        read: () => PALETTE_THREADS,
+        projectNames: new Map([[String(CODE_PROJECT.id), "Octant"]]),
+        onOpenThread: noop,
+      }}
+    >
+      <CommandPaletteDialog onClose={noop} restoreFocus={nowhere} takeTypedAhead={() => ""} />
+    </OctantCommandProvider>
+  );
+}
+
+export const MENU_RENDERERS = [
+  { id: "menu-account", render: () => <AccountMenuScene /> },
+  { id: "menu-add", render: () => <AddMenuScene /> },
+  { id: "menu-message", render: () => <MessageMenuScene /> },
+  { id: "menu-palette", render: () => <PaletteScene />, settled: drawn(".command-palette") },
+  {
+    id: "dialog-snooze",
+    render: () => (
+      <SnoozeDialog
+        onClose={noop}
+        request={{ title: "Fix the export of wide tables", onSnooze: noop, choosePreset: true }}
+      />
+    ),
+    settled: drawn(".thread-snooze__choices"),
+  },
+  {
+    id: "dialog-delete",
+    render: () => (
+      <OctantConfirmDialog
+        confirmLabel="Delete flow"
+        destructive
+        onCancel={noop}
+        onConfirm={noop}
+        title="Delete Release review?"
+      >
+        This deletes the review flow and its schedule. Reviews it already wrote stay where they are.
+      </OctantConfirmDialog>
+    ),
+    settled: drawn(".octant-confirmation"),
+  },
+];

@@ -322,15 +322,15 @@
      The row's words stand on the row inset, and the rows stand in from the
      popup's edge by the menu inset. Before these, each recipe sized its own
      row and the same line of text was 24, 26, 30 or 34px tall. */
-  --oct-menu-row-h: 28px;
+  --oct-menu-row-h: 32px;
   /* A row with a second line (a described choice). */
-  --oct-menu-row-two-h: 44px;
+  --oct-menu-row-two-h: 48px;
   --oct-menu-row-gap: var(--oct-space-2);
   /* A row's trailing column (a select's check mark): the inset, a 16px mark and the gap. */
   --oct-menu-row-trail: calc(
     var(--oct-menu-row-inset) + var(--oct-icon-md) + var(--oct-menu-row-gap)
   );
-  --oct-menu-row-inset: var(--oct-space-2);
+  --oct-menu-row-inset: var(--oct-space-3);
   --oct-menu-inset: var(--oct-space-1);
   /* The widest a menu grows. A row's second line wraps inside it; without a
      limit one long sentence stretched a menu across the window. */
@@ -338,9 +338,11 @@
   /* The three dialog widths: a confirm or a short form, a form with a
      sentence-wide field or a list to search, and a chooser or a reader that
      sets two readable columns side by side. */
-  --oct-dialog-sm: 420px;
+  --oct-dialog-sm: 440px;
   --oct-dialog-md: 560px;
   --oct-dialog-lg: 820px;
+  /* From a dialog's edge to its words, on every side. */
+  --oct-dialog-inset: var(--oct-space-5);
   --oct-disabled-opacity: 0.75;
   /* The toolbar's ink in a desktop window that is not in front. */
   --oct-window-inactive-opacity: 0.55;
@@ -1286,6 +1288,10 @@ html {
   padding: var(--oct-space-2) var(--oct-space-3);
   color: var(--oct-fg-2);
   align-items: flex-start;
+}
+/* The icon stands on the first line's middle, however many lines follow. */
+.callout--row > svg {
+  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
 }
 .callout--row .callout__actions {
   margin-inline-start: 0;

@@ -5581,7 +5581,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
 }
 
 .canvas-block {
@@ -7223,6 +7223,121 @@
   overflow: auto;
   white-space: pre-wrap;
   font-size: var(--oct-text-xs);
+}
+
+/* What the file will hold, drawn as it will read: slides and a document on
+   white paper in either theme, a sheet as a table. */
+.canvas-export__pages {
+  max-height: min(340px, 44vh);
+  overflow: auto;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-well);
+}
+
+.canvas-export__form > .canvas-export__payload {
+  margin: 0;
+}
+
+.canvas-export__pages--sheets {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-export__pages--text {
+  padding: var(--oct-space-6) var(--oct-space-8);
+  color: black;
+  background: white;
+  font-size: var(--oct-text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.canvas-slide-preview {
+  display: grid;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: var(--oct-space-3);
+  list-style: none;
+}
+
+/* One point of the file's 960-point page, at the width the preview has. */
+.canvas-slide-preview > li {
+  --slide-point: calc(100cqi / 960);
+  container-type: inline-size;
+}
+
+.canvas-slide-preview__page {
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+  background: white;
+  line-height: 1.2;
+}
+
+/* The file centres each text in its box. */
+.canvas-slide-preview__text {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.canvas-slide-preview__text > p {
+  margin: 0;
+}
+
+.canvas-slide-preview__text > p[data-bullet="true"] {
+  display: list-item;
+  margin-inline-start: calc(var(--slide-point) * 24);
+  list-style: disc;
+}
+
+.canvas-slide-preview__table {
+  position: absolute;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.canvas-slide-preview__table :is(th, td) {
+  padding: 0 calc(var(--slide-point) * 7);
+  border: calc(var(--slide-point) * 1) solid white;
+  text-align: start;
+  vertical-align: middle;
+}
+
+/* The file's name and size, under its preview. */
+.canvas-export__file {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.canvas-export__notes {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.canvas-export__notes-summary {
+  width: fit-content;
+  color: var(--oct-muted);
+  cursor: default;
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-export__notes-summary:hover {
+  color: var(--oct-fg);
+}
+
+.canvas-export__notes-list {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: var(--oct-space-1) 0 0;
+  padding-inline-start: var(--oct-space-5);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  list-style: disc;
 }
 
 /* The folder, the file, and where it goes: the person is approving a place, so

@@ -19,7 +19,6 @@ import {
   type IconComponent,
 } from "../ui/icons";
 import { UserAvatar } from "../profile/UserAvatar";
-import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { lazy, Suspense, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -108,7 +107,7 @@ export interface SidebarProfileProps {
   readonly current?: boolean;
   readonly onOpenArchive?: () => void;
   readonly onOpenNavigator: () => void;
-  /** False in a window that has no Navigator; the row is then absent. */
+  /** False in a window with no Navigator, and where the rail holds it; the row is then absent. */
   readonly navigatorAvailable?: boolean;
   readonly onOpenSettings: (deepLink?: SettingsDeepLink) => void;
   /** Absent on a window that cannot enter Zen, which keeps the row off entirely. */
@@ -329,12 +328,11 @@ function accountMenuSpokenName(label: string, hideIdentities: boolean): string {
 
 function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | "right" }) {
   const openZen = props.onOpenZen;
-  const usage = useAccountUsage();
   const hideIdentities = useHideAccountIdentitiesPref();
-  const openUsage = () => props.onOpenSettings({ section: "usage" });
-  // The rail's one ring shows a single account, so the menu lists them all,
-  // beside the rail and under a sidebar alike.
-  const usageLines = usage;
+  // One row says how much is left where it runs out first; Usage lists every
+  // account. A row per account made this menu a second Usage page.
+  const tightest = tightestUsageLine(useAccountUsage());
+  const usageId = useId();
   const name = props.profile.displayName ?? "";
   return (
     <OctantMenuPortal>
@@ -361,7 +359,26 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
               onClick={() => props.onOpenSettings()}
               shortcut={props.settingsShortcut}
             />
-            <ProfileAction icon={ChartNoAxesColumn} label="Usage" onClick={openUsage} />
+            <OctantMenuItem
+              aria-label="Usage"
+              {...(tightest === undefined ? {} : { "aria-describedby": usageId })}
+              onClick={() => props.onOpenSettings({ section: "usage" })}
+            >
+              <ChartNoAxesColumn aria-hidden={true} className="icon" size={16} />
+              <span>Usage</span>
+              {tightest === undefined ? null : (
+                <span
+                  className="rail-account__left"
+                  data-level={tightest.lowest.level}
+                  id={usageId}
+                >
+                  <span className="truncate">{tightest.instance.displayName}</span>{" "}
+                  <span>
+                    {tightest.lowest.level === "spent" ? "limit reached" : tightest.lowest.standing}
+                  </span>
+                </span>
+              )}
+            </OctantMenuItem>
             <ProfileAction
               icon={Plug}
               label="Providers"
@@ -378,42 +395,9 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
             )}
           </OctantMenuGroup>
           <OctantMenuSeparator />
-          {usageLines.length === 0 ? null : (
-            <>
-              <OctantMenuGroup aria-label="Plan usage">
-                <OctantMenuGroupLabel>Plan usage</OctantMenuGroupLabel>
-                {usageLines.map((line) => (
-                  <OctantMenuItem
-                    aria-label={`${line.instance.displayName}, ${line.lowest.short} ${line.lowest.standing}`}
-                    key={String(line.instance.id)}
-                    onClick={openUsage}
-                  >
-                    <ProviderGlyph
-                      className="icon"
-                      displayName={line.instance.displayName}
-                      driverKind={line.instance.driverKind}
-                      size={16}
-                    />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate">{line.instance.displayName}</span>
-                      {line.lowest.reset === undefined ? null : (
-                        <span className="truncate oct-menu-detail">{line.lowest.reset}</span>
-                      )}
-                    </span>
-                    <span className="rail-account__left" data-level={line.lowest.level}>
-                      {line.lowest.short}{" "}
-                      {line.lowest.level === "spent" ? "limit" : line.lowest.standing}
-                    </span>
-                  </OctantMenuItem>
-                ))}
-              </OctantMenuGroup>
-              <OctantMenuSeparator />
-            </>
-          )}
           {props.secondaryActions === undefined || props.secondaryActions.length === 0 ? null : (
             <>
               <OctantMenuGroup aria-label="Workspace">
-                <OctantMenuGroupLabel>Workspace</OctantMenuGroupLabel>
                 {props.secondaryActions.map((action) => (
                   <ProfileAction
                     icon={secondaryIcons[action.id]}
@@ -427,7 +411,6 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
             </>
           )}
           <OctantMenuGroup aria-label="Octant">
-            <OctantMenuGroupLabel>Octant</OctantMenuGroupLabel>
             {props.navigatorAvailable === true ? (
               <ProfileAction
                 icon={BotSparkle}
@@ -441,10 +424,6 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
             {openZen === undefined ? null : (
               <ProfileAction icon={Sparkles} label="Zen desk" onClick={openZen} />
             )}
-          </OctantMenuGroup>
-          <OctantMenuSeparator />
-          <OctantMenuGroup aria-label="Help">
-            <OctantMenuGroupLabel>Help</OctantMenuGroupLabel>
             <ProfileAction icon={Route} label="Take the tour" onClick={openGuidedTour} />
           </OctantMenuGroup>
         </OctantMenuPopup>

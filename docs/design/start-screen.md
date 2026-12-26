@@ -1466,11 +1466,13 @@ as a sunken field. Code welcome keeps one stable question while the Project
 leads the composer's strip. The **Where** control joins it
 once a Project is chosen, beside the Project and drawn the same way: a
 quiet control of the strip, its icon and its words. It names the branch, such
-as `main`, or `New worktree · from main`. It opens a plain menu of 28px rows,
-"Where this thread works" (maintainer decision, 2026-11-17, after comparing a
-clickable prototype of two directions): a radio pair (arrow keys move, Escape
-closes and returns focus to the control), **This checkout** "on <branch>" with
-the folder's path as its tooltip and **New worktree** "own branch"; then
+as `main`, or `New worktree · from main`. It opens a plain menu of the shared
+menu rows, "Where this thread works" (maintainer decision, 2026-11-17, after
+comparing a clickable prototype of two directions): a radio pair (arrow keys
+move, Escape closes and returns focus to the control) drawn as two described
+rows, each with its icon, its name over its line and a check on the chosen one:
+**This checkout**, "On <branch>", with the folder's path as its tooltip, and
+**New worktree**, "Own branch, from <branch>"; then, each behind its own icon,
 **Branch** (a fact for this checkout) or **Start from ›** (the base-branch
 list, opening beside the row); **Subfolder ›** (the working-folder field in a
 pop-out beside the row, which keeps what was typed when it closes); **Remember
@@ -1565,7 +1567,8 @@ open and the draft is not opened.
 **Your first thread** shows, under the heading **Access**, the
 [access](../architecture.md#security-and-authority) new threads start with: Auto,
 Ask first, Accept edits, Plan and Full access, in that order, each a row that
-leads with a radio mark and has the Access menu's line. Auto is selected and
+leads with the level's own icon, has the Access menu's line and ends in a check
+when it is the chosen one, as that menu's rows do. Auto is selected and
 marked Recommended where the provider's reviewer or
 [Octant Shield](shield.md#octant-shield-1) is available. Otherwise Ask first
 is selected and Auto shows the reason it is unavailable. Full access reads
@@ -1697,8 +1700,11 @@ cut through a half-shown row as if the list ended there. Scrolled down, its
 first 16px fade under the card's top edge the same way, with no line. Opening a choice reveals its controls and
 reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
 immediate. Later results leave the
-scroll position alone. A recessed rail pairs the Octant
-mark with a welcome, short step names and a quiet line drawing. Step
+scroll position alone. A rail in a light wash of the
+accent pairs the Octant mark, white on the accent, with a welcome, short step
+names on 40px rows (the current one in the accent) and a quiet line drawing in
+it: this is the one screen a person sees before they know the product, and all
+in greys it looked like a settings page. Step
 descriptions stay available to assistive technology. The footer keeps
 **Skip setup** and the current action in view.
 The final actions fit in one row at 320 and 350 px with 13 or 16 px text.

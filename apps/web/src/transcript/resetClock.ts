@@ -1,9 +1,11 @@
+import { interfaceLocale } from "../theme/interfaceLocale";
+
 /**
  * When a usage limit resets, as the transcript and the strip both name it: a
  * clock time, with the weekday when the reset is a day or more away.
  */
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const dayClockFormat = new Intl.DateTimeFormat(undefined, {
+const dayClockFormat = new Intl.DateTimeFormat(interfaceLocale, {
   weekday: "short",
   hour: "numeric",
   minute: "2-digit",

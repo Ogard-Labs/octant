@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState, type FocusEvent } from "re
 import { documentIsVisible } from "../polling/documentVisibility";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { timestampFormatHour12 } from "../theme/timestampFormat";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 const MINUTE_MS = 60_000;
 
@@ -52,7 +53,7 @@ export function useSnoozeChoices(onSnooze: (until: string) => void) {
     setNow(current);
   });
 
-  return threadSnoozeChoices(now, hour12).map((preset) => ({
+  return threadSnoozeChoices(now, hour12, interfaceLocale).map((preset) => ({
     ...preset,
     onFocus: (event: FocusEvent<HTMLElement>) => {
       focused.current = { id: preset.id, element: event.currentTarget };

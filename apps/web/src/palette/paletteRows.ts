@@ -96,6 +96,29 @@ export function searchableCommands(
 }
 
 /**
+ * The last row under any search: the same words in every message, in the full
+ * search. The palette finds a thread by its name; this is the way on when the
+ * words were said inside one.
+ */
+export function messageSearchRow(
+  commands: ReadonlyArray<OctantCommand>,
+  query: string,
+): ReadonlyArray<OctantCommand> {
+  const words = query.trim();
+  const action = commands.find((command) => command.id === "thread:search")?.action;
+  const search = action?.kind === "run" ? action.search : undefined;
+  if (words === "" || search === undefined) return [];
+  return [
+    {
+      id: "thread:search-messages",
+      title: `Search messages for “${words}”`,
+      group: "Messages",
+      action: { kind: "run", run: () => search(words) },
+    },
+  ];
+}
+
+/**
  * What an empty search opens on: what needs the person, the threads they were
  * last in, what can be done to the one in front, then the places. Everything
  * else is one word away. A thread that waits is said once, under Needs you,

@@ -3,7 +3,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
 } from "@octant/contracts";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fitAttachmentImage } from "../composer/attachmentImageFit";
@@ -368,6 +368,7 @@ describe("ChatWelcome", () => {
     await user.click(
       await screen.findByRole("button", { name: "Add attachment or thread action" }),
     );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Draft" }));
     expect(await screen.findByRole("menuitem", { name: "Save draft" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -381,6 +382,7 @@ describe("ChatWelcome", () => {
       ).toHaveLength(1),
     );
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Draft" }));
     expect(await screen.findByRole("menuitem", { name: "Save draft" })).not.toHaveAttribute(
       "aria-disabled",
       "true",

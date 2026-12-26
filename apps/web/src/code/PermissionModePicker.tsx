@@ -128,8 +128,8 @@ export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
   },
 ];
 
-/** One semantic icon per mode, shared between the composer trigger and menu cards. */
-const PERMISSION_MODE_ICON: Readonly<Record<PermissionMode, IconComponent>> = {
+/** One semantic icon per mode, shared between the composer trigger, the menu and first run. */
+export const PERMISSION_MODE_ICON: Readonly<Record<PermissionMode, IconComponent>> = {
   auto: ShieldCheck,
   "ask-first": Shield,
   "accept-edits": Pencil,

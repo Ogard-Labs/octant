@@ -20,6 +20,7 @@ import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
+import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
 import { WORKFLOW_SHEET_RENDERERS } from "./workflowSheetScenes";
@@ -279,11 +280,23 @@ function Stage(props: { readonly children: ReactNode }) {
 
 /** The commands the `/` scene lists: two groups, so each shows its label. */
 const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
-  { id: "mode:plan", title: "Plan", group: "Modes", action: { kind: "run", run: noop } },
-  { id: "mode:auto", title: "Auto", group: "Modes", action: { kind: "run", run: noop } },
-  { id: "go:inbox", title: "Inbox", group: "Go to", action: { kind: "run", run: noop } },
+  { id: "thread:new", title: "New thread", group: "Actions", action: { kind: "run", run: noop } },
   {
-    id: "go:settings",
+    id: "workspace:new-todo",
+    title: "New to-do",
+    group: "Actions",
+    action: { kind: "run", run: noop },
+  },
+  {
+    id: "thread:search",
+    title: "Search threads",
+    group: "Actions",
+    detail: "Find a thread by its title or messages",
+    action: { kind: "run", run: noop },
+  },
+  { id: "destination:inbox", title: "Inbox", group: "Go to", action: { kind: "run", run: noop } },
+  {
+    id: "settings:open",
     title: "Settings",
     group: "Go to",
     detail: "General",
@@ -1632,6 +1645,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...REVIEW_FLOWS_RENDERERS,
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
+  ...MENU_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,
   ...CANVAS_DECK_RENDERERS,
   ...CANVAS_MAKING_RENDERERS,

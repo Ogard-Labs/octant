@@ -3232,10 +3232,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                     message.role === "assistant" &&
                                     !hostDelivered &&
                                     message.text.trim().length > 0,
-                                  canCopyMarkdown:
-                                    message.role === "assistant" &&
-                                    message.status === "completed" &&
-                                    message.text.trim().length > 0,
                                   canCheckpoint:
                                     !serverCheckout &&
                                     message.sourceThreadId === undefined &&
@@ -3296,8 +3292,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 messageId: message.id,
                                 anchorId: message.id,
                               });
-                            } else if (value === "copy-markdown") {
-                              void copyText(message.text);
                             } else if (value === "copy-references") {
                               void copyText(message.text);
                             }
@@ -4769,7 +4763,6 @@ function codeTurnActions(input: {
   readonly canRewind: boolean;
   readonly canMergeBack: boolean;
   readonly merging: boolean;
-  readonly canCopyMarkdown: boolean;
   readonly canTeach: boolean;
   readonly canCheckpoint: boolean;
   readonly canReviewSince: boolean;
@@ -4798,9 +4791,6 @@ function codeTurnActions(input: {
     });
   }
   if (input.canTeach) actions.push({ label: "Teach the repo", value: "teach-repo" });
-  if (input.canCopyMarkdown) {
-    actions.push({ label: "Copy as Markdown", value: "copy-markdown" });
-  }
   if (input.canCheckpoint) {
     if (input.marked) {
       actions.push({
@@ -4832,7 +4822,12 @@ function codeTurnActions(input: {
       ...(input.restoring ? { disabled: true } : {}),
     });
   }
-  actions.push({ label: "Copy message", value: "copy-references" });
+  // The message is Markdown already, so one row copies it.
+  actions.push({
+    label: "Copy message",
+    value: "copy-references",
+    ...(actions.length === 0 ? {} : { startsGroup: true }),
+  });
   return actions;
 }
 

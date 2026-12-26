@@ -19,48 +19,61 @@
   overflow-y: auto;
 }
 
+/* One grid for the whole list: a 16px icon, the name, what it does, and the
+   keys that run it. Rows and groups take these columns as their own, so every
+   name, description and chord shares an edge down the list. A name takes what
+   it needs up to half the row; the description has the rest. The first column
+   holds the row's inset too: a subgrid takes its padding out of its tracks. */
 .chat-composer__command-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns:
+    calc(var(--oct-menu-row-inset) + var(--oct-icon-md)) fit-content(50%)
+    minmax(0, 1fr) auto;
+  column-gap: var(--oct-space-2);
   padding: var(--oct-menu-inset);
+}
+
+.chat-composer__command-group,
+.chat-composer__command-option,
+.chat-composer__command-option > button,
+.chat-composer__command-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 
 /* A typeahead row is the shared menu row: the button recipe's own small size
    is a rem step, 24px at the default interface size. */
+.chat-composer__command-row,
 .chat-composer__command-option > button {
-  width: 100%;
+  align-items: center;
   height: var(--oct-menu-row-h);
-  justify-content: flex-start;
-  gap: var(--oct-space-1);
   padding-inline: var(--oct-menu-row-inset);
+  text-align: start;
 }
 
-.chat-composer__command-title {
+.chat-composer__command-icon {
+  display: inline-flex;
+  color: var(--oct-muted);
+}
+
+.chat-composer__command-title,
+.chat-composer__command-meta {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.chat-composer__command-title + .chat-composer__command-meta {
-  max-width: 48%;
-}
-
 /* Commands stand under their group's label, the navigation group role, said
    once per group (maintainer request, 2026-11-29). */
-.chat-composer__command-group {
-  display: grid;
-  /* A long description ends in an ellipsis. An auto column grew past the list
-     instead, and choosing with the arrows then scrolled every row sideways. */
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .chat-composer__command-group + .chat-composer__command-group {
   margin-top: var(--oct-space-1);
 }
 
 .chat-composer__command-group-label {
   display: flex;
+  grid-column: 1 / -1;
   align-items: center;
   min-height: var(--oct-menu-row-h);
   margin: 0;
@@ -71,20 +84,12 @@
   font-weight: var(--oct-weight-regular);
 }
 
-.chat-composer__command-row {
-  width: 100%;
-  height: var(--oct-menu-row-h);
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  padding-inline: var(--oct-menu-row-inset);
+.chat-composer__command-row > .octant-kbd {
+  justify-self: end;
 }
 
 .chat-composer__command-meta {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-left: auto;
+  padding-inline-start: var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
@@ -97,6 +102,7 @@
 }
 
 .chat-composer__command-empty {
+  grid-column: 1 / -1;
   padding: var(--oct-space-2) var(--oct-space-3);
   margin: 0;
   color: var(--oct-meta);
@@ -187,6 +193,8 @@
    groups read as groups. */
 .command-palette__group-label {
   margin: 0 0 4px;
+  /* Over the rows' icons, as a menu's own heading stands. */
+  padding-inline: var(--oct-menu-row-inset);
   color: var(--oct-muted);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);

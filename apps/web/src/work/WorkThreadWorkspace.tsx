@@ -128,7 +128,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { FileText, Folder, X } from "../ui/icons";
+import { FileText, Folder, Layers, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -3476,6 +3476,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       : thread.documentDelivery === "native-artifacts"
         ? [
             {
+              about: "thread",
+              icon: <Layers aria-hidden="true" size={16} />,
               label: "Use Canvas instead of Claude artifacts",
               disabled: deliveryChanging,
               onSelect: () => void changeDocumentDelivery("canvas"),
@@ -3484,6 +3486,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         : artifactsChoosable
           ? [
               {
+                about: "thread",
+                icon: <Layers aria-hidden="true" size={16} />,
                 label: "Use Claude artifacts instead of Canvas",
                 disabled: deliveryChanging,
                 onSelect: () => setConfirmArtifacts(true),

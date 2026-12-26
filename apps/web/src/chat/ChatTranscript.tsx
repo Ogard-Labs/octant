@@ -1004,9 +1004,6 @@ function chatTurnActions(input: {
   // The reply's menu holds only the points the conversation can be taken
   // back or forked from; copying and checkpoints stay with the message's.
   if (input.role === "assistant") return actions;
-  if (input.canCopyMarkdown) {
-    actions.push({ label: "Copy as Markdown", value: "copy-markdown" });
-  }
   if (input.checkpointsAvailable) {
     if (input.marked) {
       actions.push({
@@ -1028,7 +1025,19 @@ function chatTurnActions(input: {
       });
     }
   }
-  actions.push({ label: "Copy turn with sources", value: "copy-references" });
+  const copyStartsGroup = actions.length === 0 ? {} : { startsGroup: true };
+  if (input.canCopyMarkdown) {
+    actions.push({
+      label: "Copy as Markdown",
+      value: "copy-markdown",
+      ...copyStartsGroup,
+    });
+  }
+  actions.push({
+    label: "Copy turn with sources",
+    value: "copy-references",
+    ...(input.canCopyMarkdown ? {} : copyStartsGroup),
+  });
   return actions;
 }
 

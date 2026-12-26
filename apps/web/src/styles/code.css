@@ -782,7 +782,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* Keep errors and both actions in reach even with a long Project list. */
 .project-dialog.code-project-views__editor {
   --octant-dialog-height: 640px;
-  container-type: inline-size;
+  container-type: inline-size scroll-state;
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
@@ -851,7 +851,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-project-views__editor .callout--row {
-  align-items: center;
   flex-wrap: nowrap;
   padding-inline: 0;
 }
@@ -1298,6 +1297,35 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   cursor: default;
 }
 
+/* The two places: the shared described menu row, with the branch under the
+   name and a check at the end of the one chosen, as the Access menu beside
+   this one draws its levels. */
+.code-where__row--choice {
+  justify-content: flex-start;
+  gap: var(--oct-menu-row-gap);
+  height: var(--oct-menu-row-two-h);
+}
+
+.code-where__choice-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.code-where__choice-place {
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-where__icon {
+  flex: none;
+  color: var(--oct-muted);
+}
+
 /* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
 .code-where__row:is(button):not(:disabled):hover,
 .code-where__row:is(button)[aria-expanded="true"] {
@@ -1352,13 +1380,9 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   border-radius: 50%;
 }
 
-.code-where__row[aria-checked="true"] .code-where__dot {
-  border: 4px solid var(--octant-text-primary);
-}
-
 .code-where__tick {
   display: inline-flex;
-  width: 14px;
+  width: var(--oct-icon-md);
   flex: none;
 }
 

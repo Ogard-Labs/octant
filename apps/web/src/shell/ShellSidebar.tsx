@@ -369,8 +369,13 @@ export function ShellSidebar(props: ShellSidebarProps) {
     secondaryActions,
     customizeInMore: moreActions.length > 0,
   };
+  // The rail holds Navigator right above the face, so the face's menu leaves it out.
   const railAccount = (
-    <RailAccount {...accountProps} usagePresentation={props.settings.sidebarUsagePresentation} />
+    <RailAccount
+      {...accountProps}
+      navigatorAvailable={props.navigatorAvailable === true && props.navigatorRail === undefined}
+      usagePresentation={props.settings.sidebarUsagePresentation}
+    />
   );
   const railNavigator =
     props.navigatorAvailable === true && props.navigatorRail !== undefined
