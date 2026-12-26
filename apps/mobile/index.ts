@@ -1,4 +1,5 @@
 import "./src/runtime/installCrypto";
+import "./src/language/installLanguage";
 import { registerRootComponent } from "expo";
 import { Platform } from "react-native";
 import App from "./src/App";

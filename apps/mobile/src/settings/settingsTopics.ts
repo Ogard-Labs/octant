@@ -11,6 +11,10 @@ export const SETTINGS_TOPICS = {
   general: {
     label: "General",
     holds: [
+      [
+        "Language",
+        "translate locale norsk deutsch español français svenska polski русский 日本語 한국어 中文",
+      ],
       ["Keep the screen on", "awake sleep dim display battery"],
       ["Vibration", "haptics tap feedback buzz"],
     ],

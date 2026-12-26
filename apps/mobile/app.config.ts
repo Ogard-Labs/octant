@@ -67,6 +67,24 @@ const PHOTO_LIBRARY_PERMISSION =
 const DICTATION_MICROPHONE_PERMISSION =
   "Octant uses the microphone only while you record a message to dictate. Your paired computer turns it into text, and the recording is not kept.";
 
+// What the system itself shows (permission questions, the icon's shortcuts) in
+// each language the app speaks; its own words are in `src/language/catalogs`.
+// Naming them here is also what lists the languages under Octant in the phone's
+// own Settings.
+const SYSTEM_TEXT_LANGUAGES = [
+  "nb",
+  "sv",
+  "de",
+  "es",
+  "fr",
+  "pt-BR",
+  "pl",
+  "ru",
+  "ja",
+  "ko",
+  "zh-Hans",
+] as const;
+
 const config: ExpoConfig = {
   name: "Octant",
   slug: "octant-mobile",
@@ -83,6 +101,9 @@ const config: ExpoConfig = {
   experiments: {
     autolinkingModuleResolution: true,
   },
+  locales: Object.fromEntries(
+    SYSTEM_TEXT_LANGUAGES.map((language) => [language, `./src/language/system/${language}.json`]),
+  ),
   ios: {
     supportsTablet: true,
     bundleIdentifier: "app.octant.mobile",
@@ -120,6 +141,8 @@ const config: ExpoConfig = {
       ],
     },
     infoPlist: {
+      // System controls (Cancel, Paste, a date picker) follow the app's language.
+      CFBundleAllowMixedLocalizations: true,
       NSFaceIDUsageDescription:
         "Octant uses Face ID or your device passcode to unlock the app and confirm high-risk actions.",
       // A paired computer on a private LAN address is a local-network

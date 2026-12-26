@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Octant używa Face ID lub kodu urządzenia, aby odblokować aplikację i potwierdzać działania wysokiego ryzyka.",
+    "NSLocalNetworkUsageDescription": "Octant łączy się z komputerami sparowanymi w sieci lokalnej.",
+    "NSCameraUsageDescription": "Octant używa aparatu do skanowania kodu QR parowania wyświetlanego przez inny komputer oraz do zrobienia zdjęcia, które dołączasz do wątku.",
+    "NSPhotoLibraryUsageDescription": "Octant używa biblioteki zdjęć, aby dołączyć do wątku wybrane zdjęcie oraz ustawić lokalne tło aplikacji.",
+    "NSMicrophoneUsageDescription": "Octant używa mikrofonu tylko podczas nagrywania dyktowanej wiadomości. Sparowany komputer zamienia ją na tekst, a nagranie nie jest przechowywane.",
+    "New thread": "Nowy wątek",
+    "Inbox": "Skrzynka"
+  }
+}
