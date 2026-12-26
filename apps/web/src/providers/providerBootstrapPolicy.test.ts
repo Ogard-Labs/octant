@@ -109,7 +109,7 @@ describe("providerBootstrapPolicy", () => {
     expect(selected).toEqual([codexId]);
   });
 
-  it("never checks an outside driver's provider in the background, so its process starts only on a person's check or a turn", () => {
+  it("never checks a retired driver in the background", () => {
     const outsideId = decodeProviderInstanceId("00000000-0000-4000-8000-000000000903");
     const selected = listAutoProbeInstanceIds(
       [instance(outsideId, "outside-harness-endpoint", true), instance(codexId, "codex", true)],

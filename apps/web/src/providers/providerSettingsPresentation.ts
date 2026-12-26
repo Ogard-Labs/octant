@@ -12,7 +12,7 @@ import {
   type ProviderRefusalReason,
   type KeyProviderDriverKind,
 } from "@octant/contracts";
-import { isAcpAgentInstance, isOutsideDriverQuarantined } from "@octant/domain";
+import { isAcpAgentInstance } from "@octant/domain";
 import { thisComputerName } from "../platform";
 
 export const capabilityLabels: ReadonlyArray<
@@ -228,7 +228,6 @@ export function driverLabel(driverKind: ProviderInstance["driverKind"]): string 
   if (driverKind === "fal-video") return "fal Video";
   if (driverKind === "bfl-image") return "Black Forest Labs Image";
   if (driverKind === "ideogram-image") return "Ideogram Image";
-  // An outside driver package never borrows a bundled provider's name.
   if (driverKind === "outside-harness-endpoint") return "Outside driver";
   if (driverKind === "outside-image") return "Outside image driver";
   if (driverKind === "outside-video") return "Outside video driver";
@@ -309,35 +308,12 @@ export function providerRefusalCopy(
           nextStep: `Update ${label}, or choose another sign-in.`,
         };
   }
-  if (reason === "driver-not-admitted" && !isOutsideDriverProviderInstance(instance)) {
+  if (reason === "driver-not-admitted") {
     // A bundled driver is never missing a package; the host withholds it and
     // sends the reason in the observed message.
     return {
       reason: `${label} is not offered yet.`,
       nextStep: `Octant offers ${label} again in a later release; until then, use another provider for new turns.`,
-    };
-  }
-  if (reason === "driver-not-admitted") {
-    return {
-      reason: "This provider's driver package is not admitted, so it offers no models.",
-      nextStep:
-        "Octant runs this provider only once its driver package is installed, trusted, and enabled. After an update, trusting the new version moves this provider to it.",
-    };
-  }
-  if (reason === "driver-incompatible") {
-    return {
-      reason: "This provider's driver package does not speak a protocol Octant can use.",
-      nextStep:
-        "Octant stopped the driver. Install a version of the package built for this Octant, then check the connection again.",
-    };
-  }
-  if (reason === "runtime-unavailable" && isOutsideDriverProviderInstance(instance)) {
-    const held = outsideDriverHoldGuidance(instance);
-    if (held !== undefined) return held;
-    return {
-      reason: "Octant could not start this provider's driver, or the driver stopped.",
-      nextStep:
-        "Check the connection again. If the driver keeps stopping, Octant holds this version until you trust another version.",
     };
   }
   if (reason === "runtime-unavailable") {
@@ -352,32 +328,16 @@ export function providerRefusalCopy(
   };
 }
 
-const OUTSIDE_DRIVER_QUARANTINE_COPY = {
-  reason:
-    "This provider's driver stopped three times within a minute, so Octant holds this version of it.",
-  nextStep:
-    "Restarting Octant does not lift the hold. Install another version of the driver package and trust it; this provider moves to it.",
+const RETIRED_DRIVER_GUIDANCE = {
+  reason: "Octant no longer supports this provider driver.",
+  nextStep: "Choose another provider for new turns.",
 } as const;
-
-/**
- * Why an outside provider's driver is held and what lifts it, or nothing. The
- * hold is journaled on the provider, so it is read from the record itself and
- * shown whether or not a check has run, and while the provider is off.
- */
-export function outsideDriverHoldGuidance(
-  instance: ProviderInstance,
-): { readonly reason: string; readonly nextStep: string } | undefined {
-  return isOutsideDriverProviderInstance(instance) && isOutsideDriverQuarantined(instance)
-    ? OUTSIDE_DRIVER_QUARANTINE_COPY
-    : undefined;
-}
 
 export function providerRefusalGuidance(
   instance: ProviderInstance,
   observed: ProviderObservedState | undefined,
 ): { readonly reason: string; readonly nextStep: string } | undefined {
-  const held = outsideDriverHoldGuidance(instance);
-  if (held !== undefined) return held;
+  if (isOutsideDriverProviderInstance(instance)) return RETIRED_DRIVER_GUIDANCE;
   if (observed?.reason === undefined) return undefined;
   const copy = providerRefusalCopy(
     observed.signInNotOffered === true ? "sign-in-not-offered" : observed.reason,
@@ -387,18 +347,13 @@ export function providerRefusalGuidance(
   return withheld === undefined ? copy : { ...copy, reason: withheld };
 }
 
-/**
- * The host's reason a bundled driver is withheld, or undefined. The host sends
- * it for an Off instance too, so the card can say why before anyone turns it
- * on; the renderer keeps no copy of it.
- */
+/** The reason a provider cannot be enabled, even when the account is off. */
 export function providerWithheldReason(
   instance: ProviderInstance,
   observed: ProviderObservedState | undefined,
 ): string | undefined {
-  return observed?.reason === "driver-not-admitted" && !isOutsideDriverProviderInstance(instance)
-    ? observed.message
-    : undefined;
+  if (isOutsideDriverProviderInstance(instance)) return RETIRED_DRIVER_GUIDANCE.reason;
+  return observed?.reason === "driver-not-admitted" ? observed.message : undefined;
 }
 
 export function titleCase(value: string): string {

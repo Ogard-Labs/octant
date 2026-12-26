@@ -66,26 +66,26 @@ export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: strin
   );
 }
 
-// OCR reads the trigger's em dash as a hyphen at the 13px interface size
-// ("sharehtml.org - Ready" on the hosted runner).
-/**
- * The approval card previews the file that will be sent. Vision can break one
- * line of it into two rows at any space, so read the rows as running text.
- */
-const runningText = (rows: ReadonlyArray<{ readonly text: string }>) =>
-  rows.map(({ text }) => text.trim()).join(" ");
+// Keep row boundaries so the title check can distinguish a wrap from a gap.
+const payloadLines = (rows: ReadonlyArray<{ readonly text: string }>) =>
+  rows.map(({ text }) => text.trim()).join("\n");
+const publicShareKind = /"kind"\s*:\s*"canvas-public-share-document"/;
 
 export function showsPublicShareKind(rows: ReadonlyArray<{ readonly text: string }>): boolean {
-  return /"kind"\s*:\s*"canvas-public-share-document"/.test(runningText(rows));
+  return publicShareKind.test(payloadLines(rows));
 }
 
 export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: string }>): boolean {
+  // The sidebar repeats the title. Require the entire JSON field in consecutive rows.
+  const fields = payloadLines(rows);
   return (
-    showsPublicShareKind(rows) &&
-    /\btitle["']\s*:\s*["']Weekly signups brief["']/.test(runningText(rows))
+    publicShareKind.test(fields) &&
+    /^["']?title["'][ \t]*\n?:[ \t]*\n?["']Weekly[ \n]signups[ \n]brief["'][,.]?$/m.test(fields)
   );
 }
 
+// OCR reads the trigger's em dash as a hyphen at the 13px interface size
+// ("sharehtml.org - Ready" on the hosted runner).
 export function readyShareTrigger(
   rows: ReadonlyArray<{ readonly text: string }>,
 ): string | undefined {

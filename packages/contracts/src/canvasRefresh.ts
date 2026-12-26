@@ -15,7 +15,6 @@ import {
   CanvasScope,
   CanvasWorkspaceScope,
 } from "./canvasCards";
-import { CanvasSkillContribution } from "./canvasSkill";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { OctantMode } from "./modes";
@@ -82,8 +81,7 @@ export const CANVAS_REFRESH_MAX_SKILL_OPTIONS = 64;
  * A client cannot mint one — `qualifiedId` pins a source digest the renderer
  * has no way to know — so offering a choice at all requires the host to publish
  * the options. Selection carries no authority: the server reauthorizes the
- * chosen skill on the refresh itself and a contribution only ever adds
- * presentation metadata.
+ * chosen skill on the refresh itself.
  */
 export const CanvasRefreshSkillOption = Schema.Struct({
   skill: CanvasRefreshSkill,
@@ -218,13 +216,6 @@ export const CanvasRefreshResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("accepted"),
     receipt: CanvasRefreshReceipt,
-    /**
-     * Provenance for the trusted skill that shaped this refresh, when one did.
-     * The host already resolves the contribution to authorize the refresh;
-     * returning it lets a viewer audit where a layout came from. It is
-     * presentation metadata only and never grants authority.
-     */
-    contribution: Schema.optional(CanvasSkillContribution),
   }),
   Schema.Struct({
     kind: Schema.Literal("denied"),

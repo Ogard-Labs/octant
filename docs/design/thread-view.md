@@ -3254,8 +3254,8 @@ replaced nothing, so it reports nothing. The list stays on the harness
 session too, as the Task list below describes.
 
 Settings reports task progress supported for a Harness endpoint instance
-(OpenAI-compatible, Anthropic-compatible, Azure AI Foundry, Bedrock, Ollama,
-or an outside Harness endpoint) once one of its models has passed Verify
+(OpenAI-compatible, Anthropic-compatible, Azure AI Foundry, Bedrock or
+Ollama) once one of its models has passed Verify
 tools, because only such a model is offered `todo-write`; before that it
 reports the driver's own answer. The host adds this when it reports the
 instance (`hostedProviderCapabilities`, applied to the registry snapshot and

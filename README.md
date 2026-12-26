@@ -56,8 +56,8 @@ Board are optional sidebar destinations.
   view in the app, on the phone, and in `octant agent`.
 - Approval-gated Code threads with read-only Plan access, repository test
   discovery, Git worktrees, PR view, and a runtime-derived Code board.
-- Plugin and skill marketplace: packages are quarantined on install, disabled
-  by default, and contribute no context until enabled.
+- Bundled and folder-based skills, a curated connector catalog, and MCP
+  servers you add yourself. Discovery alone grants no access.
 - App-managed browser and computer-use runtime with server-authoritative
   policy.
 - Optional authenticated remote access (LAN or Tailscale) to a single host with
@@ -275,7 +275,7 @@ scripts (`bun run smoke:*`) and are not part of `verify`.
 | `packages/provider-sdk`   | Provider driver interface, normalized runtime events, discovery, conformance |
 | `packages/client-runtime` | Authenticated, prioritized transport, reconnect, and replay synchronization  |
 | `packages/host-runtime`   | Host identity, paths, ownership, service and artifact lifecycle              |
-| `packages/plugin-host`    | Extension and skill packages, trust, and activation policy                   |
+| `packages/plugin-host`    | Bundled manifests, skill addressing, trust, and activation policy            |
 | `packages/theme`          | Semantic theme schema and projections                                        |
 | `packages/cli`            | `octant` server and browser launcher                                         |
 | `scripts`                 | Dev loop, packaging, smokes, and repository checks                           |

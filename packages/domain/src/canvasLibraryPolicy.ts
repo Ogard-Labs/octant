@@ -11,7 +11,7 @@ import {
   type CanvasTemplateOmission,
 } from "@octant/contracts/canvas-library";
 import { isCanvasDeckSlideKind } from "./canvasDashboardLayout";
-import { CANVAS_LOOKS, checkCanvasLook, type CanvasLookFinding } from "./canvasLooks";
+import { checkCanvasLook, type CanvasLookFinding } from "./canvasLooks";
 import { designDeclaredFamilies } from "./canvasDesignFrameKit";
 
 // The person's library of looks and templates: what a template keeps of the
@@ -402,22 +402,6 @@ function clip(text: string): string {
 }
 
 const SAVED_LOOK_SOURCE_PREFIX = "octant-library:";
-const CONTRIBUTED_LOOK_SOURCE_PREFIX = "octant-skill:";
-
-/** The `source` a design system made from a look a skill offers carries. */
-export function canvasContributedLookSource(lookId: CanvasLibraryLookId | string): string {
-  return `${CONTRIBUTED_LOOK_SOURCE_PREFIX}${String(lookId)}`;
-}
-
-/** The skill-offered look a design system was made from, read from its source, or undefined. */
-export function canvasContributedLookOf(
-  designSystem: Pick<CanvasDesignSystem, "source"> | undefined,
-): string | undefined {
-  const source = designSystem?.source;
-  if (source === undefined || !source.startsWith(CONTRIBUTED_LOOK_SOURCE_PREFIX)) return undefined;
-  const id = source.slice(CONTRIBUTED_LOOK_SOURCE_PREFIX.length);
-  return id.length === 0 ? undefined : id;
-}
 
 /** The `source` a design system made from one of the person's saved looks carries. */
 export function canvasSavedLookSource(lookId: CanvasLibraryLookId | string): string {
@@ -577,81 +561,5 @@ export function readCanvasLookFile(text: string): CanvasLookFileReading {
       brand: file.brand,
       ...(file.fonts === undefined || file.fonts.length === 0 ? {} : { fonts: file.fonts }),
     },
-  };
-}
-
-export type CanvasContributedLookReading =
-  | {
-      readonly kind: "look";
-      readonly designSystem: Pick<CanvasDesignSystem, "name" | "brand" | "fonts">;
-    }
-  | { readonly kind: "refused"; readonly message: string };
-
-/**
- * A look a skill offers, held to what a look the person keeps is held to: it
- * names its scheme and every look token, in hex colours, and passes Octant's
- * checks. A Project face resolves under no Project here, so it leaves the
- * look and its stacks fall back. It may not take the name of one of Octant's
- * own looks, so it can never stand in for a preset in the person's list.
- */
-export function canvasContributedLook(
-  tokens: Pick<CanvasDesignSystem, "name" | "brand" | "fonts">,
-): CanvasContributedLookReading {
-  const name = tokens.name.trim();
-  if (CANVAS_LOOKS.some((look) => look.name.toLowerCase() === name.toLowerCase())) {
-    return {
-      kind: "refused",
-      message: `${name} is the name of one of Octant's looks, which a skill cannot replace.`,
-    };
-  }
-  if (canvasBrandScheme(tokens.brand) === undefined) {
-    return {
-      kind: "refused",
-      message: `${name} names no color-scheme of light or dark, so it is not a look.`,
-    };
-  }
-  const portable = canvasLookWithoutProjectFaces({
-    name,
-    brand: tokens.brand,
-    ...(tokens.fonts === undefined || tokens.fonts.length === 0 ? {} : { fonts: tokens.fonts }),
-  });
-  const refusal = canvasLibraryLookRefusal(canvasLibraryLookFindings(portable.designSystem));
-  return refusal === undefined
-    ? { kind: "look", designSystem: portable.designSystem }
-    : { kind: "refused", message: refusal };
-}
-
-export type CanvasContributedTemplateReading =
-  | { readonly kind: "template"; readonly contents: CanvasTemplateContents }
-  | { readonly kind: "refused"; readonly message: string };
-
-/**
- * A template a skill offers, kept as the person's own templates are: its look
- * passes the look checks, and whatever would resolve only under a Project or
- * a thread is left out and named. The caller still checks that what is kept
- * is a Canvas the host would admit.
- */
-export function canvasContributedTemplate(template: {
-  readonly blocks: ReadonlyArray<CanvasBlock>;
-  readonly presentation?: CanvasDefinition["presentation"];
-  readonly look?: Pick<CanvasDesignSystem, "name" | "brand" | "fonts">;
-}): CanvasContributedTemplateReading {
-  let designSystem: CanvasDesignSystem | undefined;
-  if (template.look !== undefined) {
-    const look = canvasContributedLook(template.look);
-    if (look.kind === "refused") return look;
-    designSystem = {
-      name: look.designSystem.name,
-      brand: look.designSystem.brand,
-      ...(look.designSystem.fonts === undefined ? {} : { fonts: look.designSystem.fonts }),
-    };
-  }
-  return {
-    kind: "template",
-    contents: canvasTemplateContents({
-      blocks: template.blocks,
-      ...(template.presentation === undefined ? {} : { presentation: template.presentation }),
-      ...(designSystem === undefined ? {} : { designSystem }),
-    }),
   };
 }

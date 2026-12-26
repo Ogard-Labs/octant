@@ -94,7 +94,6 @@ delivery progress.
 | Automatic compaction  | [Automatic compaction](automatic-compaction.md)                 | When Octant compacts a thread by itself, the compaction rules in Settings, or the handover summary a rule writes                                                                 |
 | Provider settings     | [Providers and model endpoints](model-endpoints.md)             | Provider catalog or the Octant Harness model endpoint rows, detail pages, or Add endpoint                                                                                        |
 | Native harness        | [Octant Harness and CLI](native-harness.md)                     | Harness loop, endpoint and tool admission, session control, CLI, and parity                                                                                                      |
-| Outside drivers       | [Outside provider drivers](outside-provider-drivers.md)         | How a provider-driver package from outside Octant is identified, admitted, confined, credentialed, verified, or updated                                                          |
 | Enterprise identity   | [Enterprise provider identity](enterprise-provider-identity.md) | Directory sign-in or cloud-IAM signing for a model endpoint, its broker operations, binding, or threat controls                                                                  |
 | Octant instructions   | [Octant instructions](octant-instructions.md)                   | Instructions a person writes for Octant itself, Project instructions, coordinator orchestration text, or how they reach a turn                                                   |
 
@@ -119,9 +118,9 @@ delivery progress.
 
 | Area                 | Owner                                                    | Read when changing                                                              |
 | -------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Extension activation | [Extensions and skills](extensions.md)                   | Package and skill discovery, installation, trust, activation, and execution     |
+| Extension activation | [Extensions and skills](extensions.md)                   | Skill folders, Code packages, activation, confinement and historical replay     |
 | Connectors           | [Connectors and MCP](connectors.md)                      | Library and catalog, MCP sessions and approvals, connector consent, and sign-in |
-| Plugin boundaries    | [Plugin boundaries and extraction](plugin-boundaries.md) | Public contribution seams, bundled switches, and remaining extraction           |
+| Plugin boundaries    | [Plugin boundaries and extraction](plugin-boundaries.md) | Bundled features, their switches and host-owned capabilities                    |
 
 ### Security, confinement, credentials, and threat models
 

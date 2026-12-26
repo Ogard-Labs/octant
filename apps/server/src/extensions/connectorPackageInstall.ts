@@ -1,11 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { MarketplaceFetch } from "./marketplaceHttps";
-import { extractAgentPluginEntriesFromTarball } from "./npmAgentPluginMarketplace";
+import type { PackageFetch } from "./packageHttps";
+import { extractConnectorFiles } from "./connectorPackageArchive";
 import {
   DEFAULT_NPM_REGISTRY_URL,
   downloadNpmTarball,
-  fetchNpmPackageMetadata,
+  fetchPinnedTarballUrl,
   verifyNpmTarballIntegrity,
 } from "./npmRegistry";
 
@@ -28,8 +28,8 @@ export type InstallConnectorPackage = (input: {
 }) => Promise<void>;
 
 export function createConnectorPackageInstaller(options: {
-  readonly fetch: MarketplaceFetch;
-  /** False when the person turned marketplace fetches off: no request leaves the host. */
+  readonly fetch: PackageFetch;
+  /** False when the person turned package downloads off: no request leaves the host. */
   readonly isFetchAllowed: () => boolean;
   readonly registryUrl?: string;
 }): InstallConnectorPackage {
@@ -40,24 +40,20 @@ export function createConnectorPackageInstaller(options: {
         "Downloads from the package registry are turned off, so this connector cannot be installed.",
       );
     }
-    const metadata = await fetchNpmPackageMetadata({
+    const url = await fetchPinnedTarballUrl({
       fetch: options.fetch,
       registryUrl,
       packageName: pinned.name,
       requestedVersion: pinned.version,
     });
-    if (metadata.version !== pinned.version) {
-      throw new Error("The registry did not return the pinned version.");
-    }
     const tarball = await downloadNpmTarball({
       fetch: options.fetch,
       registryUrl,
-      url: metadata.tarballUrl,
+      url,
     });
-    verifyNpmTarballIntegrity(tarball, pinned.integrity, undefined);
+    verifyNpmTarballIntegrity(tarball, pinned.integrity);
     const root = join(folder, "node_modules", ...pinned.name.split("/"));
-    for (const entry of extractAgentPluginEntriesFromTarball(tarball)) {
-      if (entry.kind !== "file" || entry.content === undefined) continue;
+    for (const entry of extractConnectorFiles(tarball)) {
       const target = join(root, entry.path);
       await mkdir(dirname(target), { recursive: true, mode: 0o700 });
       await writeFile(target, entry.content, { mode: 0o600 });

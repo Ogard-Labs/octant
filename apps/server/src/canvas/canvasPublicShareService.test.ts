@@ -290,6 +290,36 @@ async function publish(
 }
 
 describe("public links", () => {
+  it("offers the built-in destinations without consulting legacy package registrations", () => {
+    const h = harness();
+    const pluginsFor = vi.fn(() => []);
+    const registration = {
+      folderAvailability: () => ({ kind: "not-chosen" as const }),
+      files: createCanvasExportFilePort(),
+      newTempId: () => crypto.randomUUID(),
+      gist: {
+        availability: () => ({ kind: "not-connected" as const }),
+        gists: { create: vi.fn() },
+      },
+      sharehtml: { pages: { createPage: vi.fn() } },
+      publicLinks: h.links,
+      pluginsFor,
+    };
+    const targets = () =>
+      canvasExportTargetBindings(registration, canvasId).map(
+        ({ target }) => target.contribution.targetId,
+      );
+    try {
+      expect(targets()).toEqual(["folder-on-this-mac", "github-gist", "sharehtml"]);
+      h.turnOn();
+      expect(targets()).toEqual(["folder-on-this-mac", "github-gist", "sharehtml", "public-link"]);
+      expect(pluginsFor).not.toHaveBeenCalled();
+      expect(h.service.calls).toEqual([]);
+    } finally {
+      h.connection.close();
+    }
+  });
+
   it("publishes only the frozen thread text approved by the owner", async () => {
     const entries = [{ role: "user" as const, text: "Which release?" }];
     const definition = buildThreadSnapshot({

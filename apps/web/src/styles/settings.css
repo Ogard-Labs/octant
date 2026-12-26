@@ -3477,7 +3477,7 @@ html[data-octant-increased-contrast="true"]
   grid-column: 1 / -1;
 }
 
-.marketplace-fetch-settings__disclosure {
+.package-download-settings__disclosure {
   margin: 0;
   font-size: var(--oct-text-detail);
   color: var(--oct-muted);

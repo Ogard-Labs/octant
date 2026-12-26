@@ -2,8 +2,8 @@ import type { SceneMeta } from "./sceneList";
 
 /**
  * The ways a person gets a look or a template made and keeps it: the
- * generator in a Project with its references, the Look panel listing looks
- * skills offer, a choice whose chosen look can be kept, the Artifacts page
+ * generator in a Project with its references, the Look panel listing
+ * saved looks, a choice whose chosen look can be kept, the Artifacts page
  * before anything is made, its New menu open, its gallery, its templates, and
  * the reviews of what is saved as Excel, CSV or PowerPoint.
  * Kept apart from the components that draw them so the check, which runs in
@@ -15,7 +15,7 @@ export const CANVAS_MAKING_SCENES: ReadonlyArray<SceneMeta> = [
     open: ".canvas-generator__references button[aria-expanded]",
     waitFor: '[aria-label="Your generated pictures"]',
   },
-  { id: "canvas-look-skills", waitFor: '[aria-label="Looks from skills"]' },
+  { id: "canvas-saved-looks", waitFor: '[aria-label="Your looks"]' },
   { id: "canvas-choice-keep", waitFor: '[aria-label="Keep what you chose"]' },
   // The page with nothing on it: New in its header and a tile for each start.
   { id: "artifacts-header-generator", narrow: true },

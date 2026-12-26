@@ -1,9 +1,9 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import {
-  OUTSIDE_PROVIDER_DRIVER_SIGNATURE_FORMAT,
-  OUTSIDE_PROVIDER_DRIVER_SIGNATURE_PATH,
-  outsideProviderDriverSignedMessage,
-} from "@octant/plugin-api/outside-provider-driver";
+  PACKAGE_SIGNATURE_FORMAT,
+  PACKAGE_SIGNATURE_PATH,
+  packageSignedMessage,
+} from "./packageSignature";
 import type { ExtensionArchiveEntry } from "./packageInspector";
 
 /**
@@ -25,18 +25,14 @@ export function signPackageEntries(
         .update(entry.content ?? new Uint8Array())
         .digest("hex"),
     }));
-  const signature = sign(
-    null,
-    outsideProviderDriverSignedMessage({ ...facts, protocolVersions: [], files }),
-    privateKey,
-  );
+  const signature = sign(null, packageSignedMessage({ ...facts, files }), privateKey);
   return {
     entry: {
-      path: OUTSIDE_PROVIDER_DRIVER_SIGNATURE_PATH,
+      path: PACKAGE_SIGNATURE_PATH,
       kind: "file",
       content: new TextEncoder().encode(
         JSON.stringify({
-          format: OUTSIDE_PROVIDER_DRIVER_SIGNATURE_FORMAT,
+          format: PACKAGE_SIGNATURE_FORMAT,
           ...facts,
           protocolVersions: [],
           files,

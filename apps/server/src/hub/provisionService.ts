@@ -1,14 +1,12 @@
 // Provisioning from the hub's side. The person, in the hub's own window, makes
 // an offer: an update channel (with, if they like, a copy of the signed feed
-// document), a plugin from the catalog by reference, an agent profile, a model
-// endpoint row, or a routine. The hub signs it to each spoke over the pinned
-// member link; the spoke decides whether it is even a proposal, and its person
-// decides whether to apply it. An offer is data. It carries no secret (the
-// schema has nowhere to put one), installs and trusts nothing, and the hub
-// never learns what a spoke did with it. The hub serves the mirrored feed as
-// plain bytes: the feed's own signature, checked by the spoke, is what makes an
-// update trustworthy, never this host. The switch is the hub's own, off until a
-// person turns it on in a window.
+// document), an agent profile, a model endpoint row, or a routine. The hub
+// signs it to each spoke over the pinned member link. The spoke decides
+// whether to hold it as a proposal. Its person decides whether to apply it.
+// An offer carries no secret, and the hub never learns what a spoke did with
+// it. The hub serves the mirrored feed as plain bytes. The spoke checks the
+// feed's own signature before trusting an update. The hub's switch is off
+// until a person turns it on in a window.
 
 import { randomUUID } from "node:crypto";
 import {
@@ -60,7 +58,10 @@ export type ProvisionSwitchOutcome =
 export type OfferOutcome =
   | { readonly status: "offered"; readonly offerId: HubOfferId; readonly delivered: number }
   | { readonly status: "refused"; readonly kind: "hub-role-off" | "provision-service-off" }
-  | { readonly status: "refused"; readonly kind: "malformed" | "unknown-member" };
+  | {
+      readonly status: "refused";
+      readonly kind: "malformed" | "unknown-member" | "kind-unsupported";
+    };
 
 export type WithdrawOutcome =
   | { readonly status: "withdrawn" }
@@ -159,6 +160,7 @@ export class ProvisionService {
     } else if (!hub?.enabled || !hub.roster) return { status: "refused", kind: "hub-role-off" };
     const provision = peer ? state.directProvisionSent : hub?.provision;
     if (!provision?.enabled) return { status: "refused", kind: "provision-service-off" };
+    if (request.offer.kind === "plugin") return { status: "refused", kind: "kind-unsupported" };
     // A mirror belongs to an update-channel offer that says so, and only that offer.
     const wantsMirror = request.offer.kind === "update-channel" && request.offer.mirror === true;
     if (

@@ -165,7 +165,7 @@ describe("installing an added ACP agent", () => {
     expect(redirected).toMatchObject({ status: "refused", reason: "not-https" });
   });
 
-  it("downloads nothing with Marketplace fetches off, or for a release the listing no longer pins", async () => {
+  it("downloads nothing with Package downloads off, or for a release the listing no longer pins", async () => {
     const fetch = vi.fn();
     const off = await installAcpAgent(
       { configuration: registryConfiguration, listing: listing(), root: scratch() },

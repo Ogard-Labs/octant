@@ -58,7 +58,7 @@ export type InstallerRun =
 
 export interface ProviderCliInstallPorts {
   readonly platform: string;
-  /** The Marketplace fetches switch: off, nothing is sent. */
+  /** The Package downloads switch: off, nothing is sent. */
   readonly isFetchAllowed: () => boolean;
   /** HTTPS only, redirects included, at most `maxBytes`; undefined on any failure. */
   readonly fetchScript: (
@@ -90,7 +90,7 @@ export interface ProviderCliInstallPorts {
 
 const SENTENCES: Record<ProviderCliInstallFailureReason, string> = {
   "fetches-off":
-    "Marketplace fetches are off, so Octant did not download the installer. Turn them on in Settings to install.",
+    "Package downloads are off, so Octant did not download the installer. Turn them on in Settings to install.",
   "installer-missing": "This computer has no program to run the installer.",
   "download-failed": "The installer could not be downloaded. Check the connection and try again.",
   stopped: "The install was stopped.",

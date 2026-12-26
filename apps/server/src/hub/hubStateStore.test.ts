@@ -107,6 +107,31 @@ function spokeStateWithGrantItems(items: ReadonlyArray<unknown>) {
 }
 
 describe("the stored hub state", () => {
+  it("preserves sent and received plugin offers and their original preferences", () => {
+    const offer = {
+      kind: "plugin",
+      catalogId: "octant",
+      entryId: "review-helper",
+      expectedDigest: `sha256:${"a".repeat(64)}`,
+    };
+    const offerId = "6f1f1d1e-7a0b-4c9e-9a51-0d3c2b1a0f00";
+    const sent = { enabled: true, offers: [{ offerId, createdAt: 1, offer, deliveries: [] }] };
+    const received = {
+      autoApply: ["plugin", "agent-profile"],
+      proposals: [{ offerId, offer, receivedAtMs: 2, expiresAtMs: 3 }],
+    };
+    const raw = {
+      hub: { ...stateWith(feed(true)).hub, provision: sent },
+      link: { ...spokeStateWithGrantItems(["provision"]).link, provision: received },
+      directProvisionSent: sent,
+      directProvisionReceived: received,
+    };
+    const store = storeHolding(raw);
+    expect(store.load()).toMatchObject(raw);
+    store.save(store.load());
+    expect(store.load()).toMatchObject(raw);
+  });
+
   it("keeps the hub when a mirrored feed saved before releases named their app no longer reads", () => {
     const loaded = storeHolding(stateWith(feed(false))).load();
 

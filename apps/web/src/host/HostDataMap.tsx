@@ -21,7 +21,7 @@ const UNKNOWN = "unknown";
 const CATEGORY_LABELS: Readonly<Record<HostDataMapOutboundCategory["category"], string>> = {
   "provider-calls": "Provider calls",
   "update-checks": "Update checks",
-  "marketplace-fetches": "Marketplace fetches",
+  "marketplace-fetches": "Package downloads",
   "speech-model-downloads": "Speech model",
 };
 

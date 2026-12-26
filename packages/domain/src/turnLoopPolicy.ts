@@ -275,7 +275,7 @@ function accountForInterveningStarts(state: TurnLoopState, beforeIndex: number):
  *
  * - `tool-request` carries Octant's own app-managed tool calls with full JSON
  *   inputs (for Octant Harness, direct model endpoints, and bridged MCP/app
- *   tools across Claude Code, Codex, OpenCode, Pi, ACP, and outside drivers).
+ *   tools across Claude Code, Codex, OpenCode, Pi, and ACP).
  * - `tool-start` paired with an un-truncated, non-partial `tool-call-content`
  *   (`part: "input"`) checks provider-native tools that report their JSON
  *   inputs (Claude Code).

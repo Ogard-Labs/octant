@@ -111,7 +111,7 @@ them side by side:
 
 | Value       | What it is                                     | Who reads it                                                                                                                                                                                        |
 | ----------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| As written  | What the preset, the person or a plugin gave   | The theme editor and Custom's seeds; a theme file and a token file exported from the app (`exportThemeTokens`); the phone; the desktop's approval window; the answers and lines of a card that asks |
+| As written  | What the preset or the person supplied         | The theme editor and Custom's seeds; a theme file and a token file exported from the app (`exportThemeTokens`); the phone; the desktop's approval window; the answers and lines of a card that asks |
 | Painted     | The role as an opaque window paints it         | Every `--octant-*` role in the renderer's stylesheets, the code editor and the terminal                                                                                                             |
 | Under Glass | The workspace and sidebar colours of the glass | The window's two grounds ([Translucency](../../DESIGN.md#translucency))                                                                                                                             |
 

@@ -3,9 +3,9 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildGzipTar } from "./agentPluginCatalogTestFixtures";
+import { gzipSync } from "node:zlib";
 import { createConnectorPackageInstaller } from "./connectorPackageInstall";
-import type { MarketplaceFetch } from "./marketplaceHttps";
+import type { PackageFetch } from "./packageHttps";
 
 const folders: string[] = [];
 afterEach(async () => {
@@ -26,7 +26,7 @@ function integrityOf(bytes: Uint8Array): string {
   return `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 }
 
-function registry(served: Uint8Array): { fetch: MarketplaceFetch; calls: string[] } {
+function registry(served: Uint8Array): { fetch: PackageFetch; calls: string[] } {
   const calls: string[] = [];
   const fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -35,7 +35,7 @@ function registry(served: Uint8Array): { fetch: MarketplaceFetch; calls: string[
     return Response.json({
       versions: { "1.0.0": { version: "1.0.0", dist: { tarball: TARBALL_URL, shasum: "x" } } },
     });
-  }) as MarketplaceFetch;
+  }) as PackageFetch;
   return { fetch, calls };
 }
 
@@ -62,6 +62,24 @@ describe("installing a connector's pinned package", () => {
     ).toBe("export {};\n");
   });
 
+  it.each([
+    { path: "package/bad\u001fpath", content: "control character" },
+    { path: "package/../escape", content: "outside" },
+    { path: "package/link", kind: "symlink" as const, linkTarget: "target" },
+    { path: "package/main.js", content: "duplicate" },
+  ])("rejects unsafe member $path before writing any files", async (entry) => {
+    const pinned = buildGzipTar([{ path: "package/main.js", content: "safe" }, entry]);
+    const { fetch } = registry(pinned);
+    const destination = await folder();
+    await expect(
+      createConnectorPackageInstaller({ fetch, isFetchAllowed: () => true })({
+        package: { name: NAME, version: "1.0.0", integrity: integrityOf(pinned) },
+        folder: destination,
+      }),
+    ).rejects.toThrow(/unsafe|unsupported|duplicate/);
+    expect(await readdir(destination)).toEqual([]);
+  });
+
   it("installs nothing when the registry serves other bytes than the pin", async () => {
     const pinned = tarballWith("export {};\n");
     const { fetch } = registry(tarballWith("process.exit(1);\n"));
@@ -75,7 +93,7 @@ describe("installing a connector's pinned package", () => {
     expect(await readdir(destination)).toEqual([]);
   });
 
-  it("sends no request when marketplace fetches are off", async () => {
+  it("sends no request when package downloads are off", async () => {
     const pinned = tarballWith("export {};\n");
     const { fetch, calls } = registry(pinned);
     await expect(
@@ -87,3 +105,43 @@ describe("installing a connector's pinned package", () => {
     expect(calls).toEqual([]);
   });
 });
+
+interface TarFixtureEntry {
+  readonly path: string;
+  readonly content?: string | Uint8Array;
+  readonly kind?: "file" | "directory" | "symlink";
+  readonly linkTarget?: string;
+  /** Unix permission bits; defaults to 0o644. */
+  readonly mode?: number;
+}
+
+function buildGzipTar(entries: ReadonlyArray<TarFixtureEntry>): Uint8Array {
+  const chunks: Buffer[] = [];
+  for (const entry of entries) {
+    const kind = entry.kind ?? "file";
+    const content = kind === "file" ? Buffer.from(entry.content ?? "") : Buffer.alloc(0);
+    const header = Buffer.alloc(512, 0);
+    header.write(entry.path.slice(0, 100), 0, "utf8");
+    header.write(`${(entry.mode ?? 0o644).toString(8).padStart(7, "0")}\0`, 100, "utf8");
+    header.write("0000000\0", 108, "utf8");
+    header.write("0000000\0", 116, "utf8");
+    header.write(`${content.byteLength.toString(8).padStart(11, "0")}\0`, 124, "utf8");
+    header.write("00000000000\0", 136, "utf8");
+    header.write("        ", 148, "utf8");
+    header.write(kind === "symlink" ? "2" : kind === "directory" ? "5" : "0", 156, "utf8");
+    if (kind === "symlink") header.write(entry.linkTarget ?? "", 157, "utf8");
+    header.write("ustar\0", 257, "utf8");
+    header.write("00", 263, "utf8");
+    let checksum = 0;
+    for (const byte of header) checksum += byte;
+    header.write(`${checksum.toString(8).padStart(6, "0")}\0 `, 148, "utf8");
+    chunks.push(header);
+    if (content.byteLength > 0) {
+      chunks.push(content);
+      const padding = (512 - (content.byteLength % 512)) % 512;
+      if (padding > 0) chunks.push(Buffer.alloc(padding, 0));
+    }
+  }
+  chunks.push(Buffer.alloc(1024, 0));
+  return gzipSync(Buffer.concat(chunks));
+}

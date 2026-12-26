@@ -3,9 +3,7 @@ import type {
   DiscoveredAgentToolingListing,
   DiscoveredAgentToolingOrigin,
   DiscoveredMcpServer,
-  DiscoveredPlugin,
   ExtensionCommandFailure,
-  ExtensionPackagePreview,
 } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useState } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
@@ -19,8 +17,6 @@ export interface DiscoveredToolingSectionProps {
   readonly disabled: boolean;
   /** A found server was added, installed and switched on. */
   readonly onServerAdded: () => void;
-  /** A found plugin was read for review; the usual preview and Install follow. */
-  readonly onPluginInspected: (preview: ExtensionPackagePreview) => void;
   /** Bumped by the page when the installed set changes, so the list is read again. */
   readonly revision: number;
 }
@@ -42,11 +38,6 @@ const ORIGIN_LABEL: Record<DiscoveredAgentToolingOrigin, string> = {
   cline: "Cline",
   pi: "Pi",
 };
-const FORMAT_LABEL = {
-  "agent-plugins": "Agent Plugins package",
-  "codex-plugin": "Codex plugin",
-  "claude-plugin": "Claude Code plugin",
-} as const;
 
 /** Why a found server cannot be copied as it is, or undefined when it can. */
 function blockedReason(server: DiscoveredMcpServer): string | undefined {
@@ -76,7 +67,7 @@ function originDetail(
 
 /**
  * Found on the host's computer: the MCP servers other agent tools already know
- * there, and the plugins Claude Code and Codex installed, each with one button
+ * there, each with one button
  * that copies it into Octant. The list is read-only until the person clicks;
  * nothing is added by looking.
  */
@@ -141,46 +132,14 @@ export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
     [client, props],
   );
 
-  const importPlugin = useCallback(
-    async (plugin: DiscoveredPlugin) => {
-      setBusyId(plugin.id);
-      setFailure(undefined);
-      try {
-        const result = await client.applyDiscoveredTooling({
-          kind: "import-plugin",
-          id: plugin.id,
-        });
-        if (result.kind === "extension-command-failed") {
-          setFailure({ id: plugin.id, failure: result.failure });
-          return;
-        }
-        if (result.kind === "package-inspected") props.onPluginInspected(result.preview);
-      } catch (error) {
-        setFailure({
-          id: plugin.id,
-          failure: {
-            category: "unavailable",
-            message:
-              error instanceof Error
-                ? error.message
-                : "Extensions could not be reached. Restart Octant and try again.",
-          },
-        });
-      } finally {
-        setBusyId(undefined);
-      }
-    },
-    [client, props],
-  );
-
   if (listing === undefined) return null;
-  if (listing.servers.length === 0 && listing.plugins.length === 0 && listing.notes.length === 0) {
+  if (listing.servers.length === 0 && listing.notes.length === 0) {
     return null;
   }
   return (
     <SettingsSection
       className="extensions-settings__section"
-      description={`Servers and plugins other agent tools on ${computer} already use. Adding one copies it into Octant. One sign-in then reaches every agent that can carry Octant's tools, and no token is written into those agents' own files.`}
+      description={`MCP servers other agent tools on ${computer} already use. Adding one copies it into Octant. One sign-in then reaches every agent that can carry Octant's tools, and no token is written into those agents' own files.`}
       title={`Found on ${computer}`}
     >
       <div className="extensions-settings__body">
@@ -224,36 +183,6 @@ export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
                   variant="outline"
                 >
                   {busyId === server.id ? "Adding…" : "Add to Octant"}
-                </OctantButton>
-              </li>
-            ))}
-          </ul>
-        )}
-        {listing.plugins.length === 0 ? null : (
-          <ul aria-label={`Plugins found on ${computer}`} className="discovered-tooling">
-            {listing.plugins.map((plugin) => (
-              <li className="discovered-tooling__row" key={plugin.id}>
-                <span className="discovered-tooling__text">
-                  <span className="discovered-tooling__name">{plugin.name}</span>
-                  <span className="discovered-tooling__detail">
-                    {ORIGIN_LABEL[plugin.origin]} · {FORMAT_LABEL[plugin.format]}
-                    {plugin.version === undefined ? "" : ` · v${plugin.version}`}
-                    {plugin.enabledThere ? "" : " · off there"}
-                  </span>
-                  {failure?.id === plugin.id ? (
-                    <OctantAlert className="provider-settings__alert" tone="warning">
-                      {failure.failure.message}
-                    </OctantAlert>
-                  ) : null}
-                </span>
-                <OctantButton
-                  disabled={props.disabled || busyId !== undefined}
-                  onClick={() => void importPlugin(plugin)}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {busyId === plugin.id ? "Reading…" : "Review and import"}
                 </OctantButton>
               </li>
             ))}

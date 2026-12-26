@@ -128,7 +128,6 @@ export * from "./canvasSpreadsheetFormula";
 export * from "./canvasSpreadsheetIo";
 export * from "./canvasSpreadsheetSheetTools";
 export * from "./canvasRefreshPolicy";
-export * from "./canvasSkillPolicy";
 export * from "./canvasSharePolicy";
 export * from "./cacheBackoffPolicy";
 export * from "./contextCompaction";

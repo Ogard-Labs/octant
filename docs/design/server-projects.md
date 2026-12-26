@@ -23,8 +23,7 @@ run by this host's scheduler ([Routines](#routines)); person-operated
 loopback dev-server previews ([Previews](#person-operated-dev-server-previews))
 and raw TCP port forwards ([Port forwards](#person-operated-port-forwards));
 and the seam, host lifecycle, host-key pinning, suspended refusal and
-Settings screen for machines in the person's own cloud account, with no
-target plugin yet
+Settings screen for machines in the person's own Boat.dev account
 ([Machines in the person's cloud account](#machines-in-the-persons-cloud-account)).
 Remaining items are under [Not built yet](#not-built-yet).
 
@@ -1074,7 +1073,7 @@ service stays out of scope
   provisioning off leaves the plugin, credentials, Projects and existing
   machines in place. They still support binding, refresh, suspend, resume,
   wake on open and confirmed destruction, so the person can still stop charges.
-- **A target is a plugin.** A cloud machine target is a plugin contribution
+- **Bundled target.** A cloud machine target is a first-party contribution
   (component kind `cloud-machine-target`, `@octant/plugin-api/cloud-machine-target`)
   that creates a machine from a recipe (the provider's image, size and region
   names, and an optional setup script of at most 16 KiB), describes it,
@@ -1083,8 +1082,7 @@ service stays out of scope
   plugin host offers a target only once its plugin is installed, trusted and
   enabled, read again at every act, and withholds every target that shares an
   id (`@octant/plugin-host/cloud-machine-targets`). A target is never offered
-  to a thread in any mode, and no stored package may run one until a launch
-  class confines a process that needs a cloud provider's network.
+  to a thread in any mode. The host loads no external cloud machine packages.
 - **Credentials stay in the broker.** The cloud credential lives in its own
   credential broker namespace (`cloud-machine-credential`, served on
   `/v1/cloud-machine-credentials/*` under its own OS keyring service/attribute,
@@ -1209,7 +1207,7 @@ cannot stand in for the person's answer.
 
 - **Bundled Boat.dev target (`octant.boat/cloud-machine`).** Octant ships a
   switchable first-party `cloud-machine-target` plugin for Boat.dev
-  (`boat-cloud-machine` in Settings › Extensions, on by default on macOS,
+  (`boat-cloud-machine` in Settings › Skills & Extensions, on by default on macOS,
   Linux, and Windows when the credential broker is available, withheld
   immediately when switched off). It creates a Boat.dev Ubuntu cloud computer
   with `snapshots: true` (sizes `small`, `default`, `large`, `xlarge`; stock
@@ -1227,27 +1225,6 @@ cannot stand in for the person's answer.
   sandbox and re-authorizes its `octant-key` over the pinned API flow. Live
   account verification (create, run an agent turn, suspend/resume, destroy)
   stays separate from the recorded-API unit tests.
-
-- **Out-of-process confinement for third-party packages (macOS, Linux, and Windows).** A
-  stored third-party `cloud-machine-target` package (`octant-cloud-machine.json`,
-  declaring `cloudMachineTarget: { targetId, hosts }` and one non-executable
-  ESM entry module) never loads into the server process. On macOS (Seatbelt),
-  Linux (Bubblewrap + Landlock + process-deny seccomp), and Windows
-  (AppContainer + kill-on-close Job Object via `octant-windows-confine.exe`
-  with `--active-process-limit 1` and durable pre-ACL lease cleanup), each act
-  runs in one finite worker under the deny-default profile
-  (`networkEgress: "none"`, `allowProcessExec: false`,
-  `allowProcessFork: false`, read-only package folder, private scratch folder
-  with the host bootstrap staged there, clean environment with no secrets or
-  broker coordinates). Its `CloudMachineHttpsPort` travels over bounded
-  JSON-lines stdio (`cloud-machine-worker/1`) to the host's
-  `CloudMachineHttpsPort`, which enforces the manifest's declared hosts and
-  attaches the single-act credential handle on the host side. Disabling,
-  untrusting, or uninstalling the plugin kills any running worker immediately,
-  and worker crashes/timeouts throw so creation is recorded
-  `creation-uncertain`. On Windows, third-party `cloud-machine-target` packages
-  are admitted only when `octant-windows-confine.exe` is available and remain
-  `host-prohibited` fail-closed when the launcher is absent.
 
 ## Person-operated dev-server previews
 

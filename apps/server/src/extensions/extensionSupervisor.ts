@@ -58,17 +58,7 @@ export type ExtensionProcessSandbox =
   | ExtensionSeatbeltSandbox
   | ExtensionWindowsAppContainerSandbox
   | ExtensionBubblewrapSandbox
-  | OutsideDriverProcessSandbox
-  | CanvasExportProcessSandbox
-  | CloudMachineProcessSandbox
-  | MediaToolProcessSandbox
   | ScriptedWorkflowWorkerProcessSandbox;
-
-/** A host-owned protocol worker under the same deny-default isolation as outside drivers. */
-export interface CanvasExportProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
-  readonly kind: "canvas-export";
-  readonly workerEntryPoint: string;
-}
 
 export interface ExtensionWindowsAppContainerSandbox {
   readonly kind: "windows-appcontainer";
@@ -89,18 +79,6 @@ export interface ExtensionWindowsAppContainerSandbox {
   readonly allowLoopbackPorts?: ReadonlyArray<number>;
 }
 
-/** A host-owned cloud machine worker: deny-default offline Seatbelt/Bubblewrap/AppContainer, provider HTTPS via host IPC. */
-export interface CloudMachineProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
-  readonly kind: "cloud-machine";
-  readonly workerEntryPoint: string;
-}
-
-/** A host-owned media tool worker: deny-default offline Seatbelt/Bubblewrap, host media capabilities via IPC. */
-export interface MediaToolProcessSandbox extends Omit<OutsideDriverProcessSandbox, "kind"> {
-  readonly kind: "media-tool";
-  readonly workerEntryPoint: string;
-}
-
 /** What precedes the worker's entry on its command line, and nothing else. */
 export const SCRIPTED_WORKFLOW_WORKER_ARGS: ReadonlyArray<string> = ["--max-old-space-size=256"];
 
@@ -110,11 +88,11 @@ export const SCRIPTED_WORKFLOW_WORKER_ARGS: ReadonlyArray<string> = ["--max-old-
  * Node, because Bun has no `stripTypeScriptTypes`, with exactly
  * `["--max-old-space-size=256", workerEntryPoint]` as its arguments.
  */
-export interface ScriptedWorkflowWorkerProcessSandbox extends Omit<
-  OutsideDriverProcessSandbox,
-  "kind" | "runtime"
-> {
+export interface ScriptedWorkflowWorkerProcessSandbox {
   readonly kind: "scripted-workflow-worker";
+  readonly instanceId: string;
+  readonly packageRoot: string;
+  readonly temporaryDirectory: string;
   readonly runtime: "electron-node";
   readonly workerEntryPoint: string;
 }
@@ -151,39 +129,6 @@ export interface ExtensionBubblewrapSandbox {
    * proxy on loopback (`LINUX_EGRESS_FORWARDER_PORT`) and nothing else.
    */
   readonly egressProxySocketPath?: string;
-}
-
-/**
- * The runtime an outside provider driver's entry runs on: the one that runs
- * this server. `bun` is the server's own Bun (development); `electron-node` is
- * the packaged app's Electron executable, which runs as Node only with
- * `ELECTRON_RUN_AS_NODE=1` in its environment.
- */
-export type OutsideDriverRuntimeKind = "bun" | "electron-node";
-
-export interface OutsideDriverRuntime {
-  readonly kind: OutsideDriverRuntimeKind;
-  /** The runtime's absolute executable path, the launch's whole command. */
-  readonly path: string;
-}
-
-/**
- * An outside provider driver's process: the driver profile (no network, no
- * exec beyond the runtime, no fork, read-only package, one private temporary
- * folder) and a fixed environment, both chosen by the process port rather
- * than by the caller. It serves one provider instance, so two instances of
- * one driver never share a process.
- */
-export interface OutsideDriverProcessSandbox {
-  readonly kind: "outside-driver";
-  /**
-   * Which runtime the launch's command is, so the process port sets that
-   * runtime's environment; the package store authorizes only the host's own.
-   */
-  readonly runtime: OutsideDriverRuntimeKind;
-  readonly instanceId: string;
-  readonly packageRoot: string;
-  readonly temporaryDirectory: string;
 }
 
 export interface ExtensionProcessReceipt {
@@ -651,12 +596,7 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
         input.blockReason ?? "Extension component is not effective.",
       );
     }
-    const allowsWindowsPaths =
-      input.sandbox?.kind === "windows-appcontainer" ||
-      ((input.sandbox?.kind === "outside-driver" ||
-        input.sandbox?.kind === "canvas-export" ||
-        input.sandbox?.kind === "cloud-machine") &&
-        /^[A-Za-z]:[\\/]/u.test(input.sandbox.packageRoot));
+    const allowsWindowsPaths = input.sandbox?.kind === "windows-appcontainer";
     const isAbsoluteLaunchPath = (path: string) =>
       allowsWindowsPaths ? /^[A-Za-z]:[\\/]/u.test(path) : isAbsolute(path);
     if (
@@ -858,13 +798,7 @@ function sameIdentity(
 
 function sandboxScopeKey(sandbox: ExtensionProcessSandbox | undefined): string {
   if (sandbox === undefined) return "global";
-  if (
-    sandbox.kind === "outside-driver" ||
-    sandbox.kind === "canvas-export" ||
-    sandbox.kind === "cloud-machine" ||
-    sandbox.kind === "media-tool" ||
-    sandbox.kind === "scripted-workflow-worker"
-  )
+  if (sandbox.kind === "scripted-workflow-worker")
     return `${sandbox.kind}\u0000${sandbox.instanceId}`;
   const { scope } = sandbox;
   return [

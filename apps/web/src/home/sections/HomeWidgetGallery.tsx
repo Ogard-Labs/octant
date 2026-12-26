@@ -10,13 +10,11 @@ import {
   type HomeWidgetRead,
 } from "@octant/contracts/home-widgets";
 import { MAX_HOME_CARDS } from "@octant/contracts/shell";
-import type { HomeWidget } from "@octant/plugin-host/home-widgets";
-import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
+import { octantHomeWidgets, type HomeWidget } from "@octant/plugin-host/octant-home-widgets";
 import {
   useEffect,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type FocusEvent,
@@ -24,7 +22,6 @@ import {
   type RefObject,
 } from "react";
 import { IconButton } from "../../shell/IconButton";
-import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { OctantFieldError } from "../../ui/base/OctantField";
@@ -138,7 +135,7 @@ export interface HomeWidgetGalleryProps {
 
 /**
  * The widgets a person can put on Home: Yours (personal widgets and pinned
- * Canvas blocks), Octant's own, and those enabled plugins offer, found by name.
+ * Canvas blocks) and Octant's own, found by name.
  * Each says in one line what it shows, and in each list the ones not on Home
  * come first. It floats below the Customize header and stays open until it is
  * closed: adding a widget leaves it open for the next one.
@@ -150,18 +147,13 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
   const [query, setQuery] = useState("");
   const [making, setMaking] = useState(false);
   const [yoursNotice, setYoursNotice] = useState<string | undefined>(undefined);
-  const octant = useMemo(() => octantHomeWidgets(), []);
-  const plugins = usePluginHomeWidgets();
+  const octant = octantHomeWidgets();
   const customWidgets = props.customWidgets ?? [];
   useEffect(() => {
     searchRef.current?.focus({ preventScroll: true });
   }, []);
   const needle = query.trim().toLocaleLowerCase();
-  const matches = (widget: HomeWidget) =>
-    needle === "" ||
-    [widget.displayName, widget.section === "plugins" ? widget.pluginName : ""].some((text) =>
-      text.toLocaleLowerCase().includes(needle),
-    );
+  const matches = (widget: HomeWidget) => widget.displayName.toLocaleLowerCase().includes(needle);
   const matchesCustom = (widget: HomeCustomWidget) =>
     needle === "" ||
     [
@@ -172,17 +164,9 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
     ].some((text) => text.toLocaleLowerCase().includes(needle));
   const yoursShown = customWidgets.filter(matchesCustom);
   const octantShown = octant.filter(matches);
-  const pluginsShown = plugins.status === "read" ? plugins.widgets.filter(matches) : [];
   const full = props.placed.size >= MAX_HOME_CARDS;
-  const section = (title: string, widgets: ReadonlyArray<HomeWidget>, sentence?: string) => (
-    <GallerySection
-      full={full}
-      onAdd={props.onAdd}
-      placed={props.placed}
-      title={title}
-      widgets={widgets}
-      {...(sentence === undefined ? {} : { sentence })}
-    />
+  const octantSection = (
+    <GallerySection full={full} onAdd={props.onAdd} placed={props.placed} widgets={octantShown} />
   );
   const yoursSection = (
     <YoursSection
@@ -262,16 +246,9 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
         {needle === "" ? (
           <>
             {yoursSection}
-            {section("Octant", octantShown)}
-            {section(
-              "From plugins",
-              pluginsShown,
-              plugins.status === "unread"
-                ? "Looking for plugins' widgets…"
-                : "No plugin you have on offers a widget.",
-            )}
+            {octantSection}
           </>
-        ) : yoursShown.length + octantShown.length + pluginsShown.length === 0 ? (
+        ) : yoursShown.length + octantShown.length === 0 ? (
           <p className="home-gallery__note">
             No widgets match.{" "}
             <OctantButton
@@ -288,8 +265,7 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
         ) : (
           <>
             {yoursShown.length === 0 ? null : yoursSection}
-            {octantShown.length === 0 ? null : section("Octant", octantShown)}
-            {pluginsShown.length === 0 ? null : section("From plugins", pluginsShown)}
+            {octantShown.length === 0 ? null : octantSection}
           </>
         )}
       </div>
@@ -579,10 +555,7 @@ function MakeWidgetForm(props: {
 }
 
 function GallerySection(props: {
-  readonly title: string;
   readonly widgets: ReadonlyArray<HomeWidget>;
-  /** Said in place of the list when it has nothing in it. */
-  readonly sentence?: string;
   readonly placed: ReadonlySet<string>;
   readonly full: boolean;
   readonly onAdd: (widget: HomeWidget) => void;
@@ -591,13 +564,9 @@ function GallerySection(props: {
   return (
     <div className="home-gallery__section">
       <h3 className="home-gallery__section-title" id={titleId}>
-        {props.title}
+        Octant
       </h3>
-      {props.widgets.length === 0 ? (
-        props.sentence === undefined ? null : (
-          <OctantEmpty layout="line" title={props.sentence} tone="lane" />
-        )
-      ) : (
+      {props.widgets.length === 0 ? null : (
         <ul aria-labelledby={titleId} className="home-gallery__list">
           {offeredFirst(props.widgets, props.placed).map((widget) => {
             const name = widget.displayName;
@@ -605,12 +574,7 @@ function GallerySection(props: {
               <li className="home-gallery__row" key={widget.id}>
                 <WidgetMark glyph={widget.declaration.glyph} />
                 <span className="home-gallery__text">
-                  <span className="home-gallery__name">
-                    {name}
-                    {widget.section === "plugins" ? (
-                      <span className="home-gallery__plugin">{` · ${widget.pluginName}`}</span>
-                    ) : null}
-                  </span>
+                  <span className="home-gallery__name">{name}</span>
                   <span className="oct-meta home-gallery__summary">
                     {HOME_WIDGET_READ_DESCRIPTIONS[widget.declaration.read].summary}
                   </span>

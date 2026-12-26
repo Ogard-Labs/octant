@@ -1245,7 +1245,6 @@ describe("remote route policy", () => {
       "/api/extensions/tool-grants",
       "/api/extensions/connector-access",
       "/api/extensions/lifecycle",
-      "/api/extensions/npm",
       "/api/extensions/skills",
       "/api/extensions/user-servers",
       "/api/extensions/sign-in",
@@ -1255,6 +1254,10 @@ describe("remote route policy", () => {
         kind: "allow",
         surface: "authenticated-product",
       });
+      expect(inspect(path, "GET")).toMatchObject({ kind: "reject" });
+    }
+    for (const path of ["/api/extensions/npm", "/api/extensions/catalog"]) {
+      expect(inspect(path, "POST")).toMatchObject({ kind: "reject" });
       expect(inspect(path, "GET")).toMatchObject({ kind: "reject" });
     }
     // A skill folder is chosen in the host's own native folder picker, which

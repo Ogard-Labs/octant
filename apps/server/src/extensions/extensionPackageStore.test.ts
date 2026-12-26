@@ -8,7 +8,6 @@ import {
   type ExtensionArchiveEntry,
 } from "./packageInspector";
 import { ExtensionPackageStore, ExtensionPackageStoreError } from "./extensionPackageStore";
-import type { OutsideDriverRuntime } from "./extensionSupervisor";
 
 const directories: Array<string> = [];
 const extensionId = "42000000-0000-4000-8000-000000000001";
@@ -176,55 +175,7 @@ function configuredServerInspection() {
   });
 }
 
-function driverInspection() {
-  const entries: ReadonlyArray<ExtensionArchiveEntry> = [
-    {
-      path: "driver/main.mjs",
-      kind: "file",
-      content: new TextEncoder().encode("export {};\n"),
-      executable: false,
-    },
-  ];
-  const manifest = {
-    manifestVersion: 1,
-    extensionId,
-    packageId,
-    slug: "loopback-driver",
-    displayName: "Loopback driver",
-    version: "0.1.0",
-    digest: `sha256:${"0".repeat(64)}`,
-    source: { kind: "local-folder", sourceRef: "folder-1" },
-    provenance: {
-      canonicalUrl: "https://example.com/loopback-driver",
-      publisher: "Example Publisher",
-      reviewed: false,
-    },
-    license: { kind: "spdx", identifier: "MIT" },
-    compatibility: { platforms: ["macos"], modes: ["chat", "work", "code"], providerFamilies: [] },
-    declaredCapabilities: [],
-    components: [
-      {
-        id: "driver",
-        kind: "provider-driver",
-        displayName: "Loopback driver",
-        declaredCapabilities: [],
-        entryPoint: "driver/main.mjs",
-      },
-    ],
-  };
-  manifest.digest = calculateExtensionPackageDigest(manifest, entries);
-  return inspectExtensionPackage({
-    format: "zip",
-    archiveBytes: 512,
-    manifest,
-    entries,
-    expectedDigest: manifest.digest as never,
-    appVersion: "1.0.0",
-    platform: "darwin",
-  });
-}
-
-async function setup(options: { readonly outsideDriverRuntime?: OutsideDriverRuntime } = {}) {
+async function setup(options: { readonly hostRuntimePath?: string } = {}) {
   const dataDirectory = await mkdtemp(join(tmpdir(), "octant-extension-store-"));
   directories.push(dataDirectory);
   let next = 0;
@@ -375,99 +326,17 @@ describe("host-private immutable extension package store", () => {
     expect(inventory.filter((item) => item.kind === "quarantine")).toHaveLength(1);
   });
 
-  it.each([
-    { kind: "bun", path: "/opt/octant/bin/bun" },
-    { kind: "electron-node", path: "/Applications/Octant.app/Contents/MacOS/Octant" },
-  ] as const)(
-    "runs an outside driver's entry only on the host's $kind runtime, in its package root, with nothing else",
-    async (runtime) => {
-      const { store } = await setup({ outsideDriverRuntime: runtime });
-      const target = await store.promote(await store.stage(driverInspection()));
-      const contentRoot = store.contentRoot(target);
-      const entryPoint = join(contentRoot, "driver", "main.mjs");
-      const launch = {
-        ...target,
-        componentId: "driver",
-        entryPoint,
-        command: runtime.path,
-        args: [entryPoint],
-        cwd: contentRoot,
-        sandbox: {
-          kind: "outside-driver" as const,
-          runtime: runtime.kind,
-          instanceId: "instance-a",
-          packageRoot: contentRoot,
-          temporaryDirectory: join(tmpdir(), "octant-driver-instance-a"),
-        },
-      };
-      const other =
-        runtime.kind === "bun"
-          ? ({
-              kind: "electron-node",
-              path: "/Applications/Octant.app/Contents/MacOS/Octant",
-            } as const)
-          : ({ kind: "bun", path: "/opt/octant/bin/bun" } as const);
-
-      await expect(store.authorizeRuntimeLaunch(launch)).resolves.toBe(true);
-      for (const refused of [
-        { ...launch, command: entryPoint },
-        { ...launch, command: "/usr/bin/env" },
-        { ...launch, command: other.path },
-        // The process port sets the environment by the runtime the launch
-        // names, so a launch must name the host's own.
-        { ...launch, sandbox: { ...launch.sandbox, runtime: other.kind } },
-        { ...launch, args: [entryPoint, "--inspect"] },
-        { ...launch, args: ["-e", "process.exit()"] },
-        { ...launch, cwd: join(contentRoot, "driver") },
-        { ...launch, cwd: store.pluginDataRoot() },
-        { ...launch, entryPoint: "/tmp/attacker.mjs", args: ["/tmp/attacker.mjs"] },
-        // Only the driver profile confines it, bound to this package's own root.
-        { ...launch, sandbox: undefined },
-        { ...launch, sandbox: { ...launch.sandbox, packageRoot: "/" } },
-        {
-          ...launch,
-          sandbox: {
-            kind: "macos-seatbelt" as const,
-            scope: {
-              hostId: "local",
-              mode: "chat" as const,
-              projectId: null,
-              threadId: null,
-              providerFamily: "claude",
-            },
-            allowRead: [],
-            allowWrite: [],
-            allowNetwork: true,
-          },
-        },
-      ]) {
-        await expect(store.authorizeRuntimeLaunch(refused)).resolves.toBe(false);
-      }
-    },
-  );
-
-  it("authorizes no outside driver launch on a server with no driver runtime", async () => {
-    const runtime: OutsideDriverRuntime = { kind: "bun", path: "/opt/octant/bin/bun" };
-    const { store: withoutRuntime } = await setup();
-    const installed = await withoutRuntime.promote(await withoutRuntime.stage(driverInspection()));
-    const root = withoutRuntime.contentRoot(installed);
-    const entry = join(root, "driver", "main.mjs");
+  it("allows the Windows host runtime for a configured server without admitting sibling executables", async () => {
+    const hostRuntimePath = "C:\\Octant\\Octant.exe";
+    const { store } = await setup({ hostRuntimePath });
+    const target = await store.promote(await store.stage(configuredServerInspection()));
+    const cwd = store.contentRoot(target);
+    const launch = { ...target, componentId: "server", entryPoint: join(cwd, "mcp.json"), cwd };
     await expect(
-      withoutRuntime.authorizeRuntimeLaunch({
-        ...installed,
-        componentId: "driver",
-        entryPoint: entry,
-        command: runtime.path,
-        args: [entry],
-        cwd: root,
-        sandbox: {
-          kind: "outside-driver",
-          runtime: runtime.kind,
-          instanceId: "instance-a",
-          packageRoot: root,
-          temporaryDirectory: join(tmpdir(), "octant-driver-instance-a"),
-        },
-      }),
+      store.authorizeRuntimeLaunch({ ...launch, command: hostRuntimePath }),
+    ).resolves.toBe(true);
+    await expect(
+      store.authorizeRuntimeLaunch({ ...launch, command: "C:\\Octant\\other.exe" }),
     ).resolves.toBe(false);
   });
 

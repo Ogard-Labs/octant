@@ -122,7 +122,7 @@ describe("extension client", () => {
     );
     expect(calls).toHaveLength(1);
   });
-  it("routes catalog, preview, inspect, lifecycle, and snapshot requests through the typed API", async () => {
+  it("routes preview, inspect, lifecycle, and snapshot requests through the typed API", async () => {
     const urls: Array<string> = [];
     const fetch: typeof globalThis.fetch = async (input, init) => {
       urls.push(new URL(String(input)).pathname);
@@ -134,9 +134,6 @@ describe("extension client", () => {
           packages: [],
           collisions: [],
         });
-      }
-      if (urls.at(-1) === "/api/extensions/catalog") {
-        return response({ kind: "catalog-search-results", entries: [] });
       }
       if (urls.at(-1) === "/api/extensions/preview") {
         return response({
@@ -157,14 +154,8 @@ describe("extension client", () => {
     const source = { kind: "local-folder", sourceRef: "fixture" } as never;
 
     await client.snapshot();
-    await client.execute({ kind: "search-catalog", query: "fixture" });
     await client.execute({ kind: "preview-package", source });
     await client.execute({ kind: "inspect-package", source });
-    await client.execute({ kind: "resolve-npm-package", packageName: "demo-plugin" });
-    await client.execute({
-      kind: "check-npm-update",
-      extensionId: "44000000-0000-4000-8000-000000000002" as never,
-    });
     await client.execute({
       kind: "uninstall-package",
       extensionId: "44000000-0000-4000-8000-000000000002" as never,
@@ -173,11 +164,8 @@ describe("extension client", () => {
 
     expect(urls).toEqual([
       "/api/extensions/snapshot",
-      "/api/extensions/catalog",
       "/api/extensions/preview",
       "/api/extensions/inspect",
-      "/api/extensions/npm",
-      "/api/extensions/npm",
       "/api/extensions/lifecycle",
     ]);
   });
@@ -211,7 +199,7 @@ describe("extension client", () => {
     );
   });
 
-  it("submits only an opaque native-picker receipt for local plugin import", async () => {
+  it("submits only an opaque native-picker receipt for local package import", async () => {
     const receiptId = "R".repeat(43);
     const fetch: typeof globalThis.fetch = async (input, init) => {
       expect(new URL(String(input)).pathname).toBe("/api/extensions/import-local");
@@ -286,7 +274,10 @@ describe("extension client", () => {
     const controller = new AbortController();
     const fetch: typeof globalThis.fetch = async (_input, init) => {
       expect(init?.signal).toBe(controller.signal);
-      return response({ kind: "skill-search-results", entries: [] });
+      return response({
+        kind: "extension-command-failed",
+        failure: { category: "unavailable", message: "Unavailable." },
+      });
     };
     const client = createExtensionClient({
       baseUrl: "http://127.0.0.1",
@@ -294,7 +285,7 @@ describe("extension client", () => {
       windowCapability: capability,
     });
 
-    await client.execute({ kind: "search-skills", query: "review" }, controller.signal);
+    await client.execute({ kind: "reconcile-skills" }, controller.signal);
   });
 
   it("lists and decides pending extension tool approvals", async () => {

@@ -127,8 +127,7 @@ the confinement the host has now.
 
 - Computer use is a provider-neutral core capability; a host with no destination
   reports it absent and refuses as a value, never a throw or a hang.
-- New providers are plugin-shaped: they reach the host through published seams
-  and take no shortcut a third-party plugin could not. Lifecycle and security
+- New providers reach the host only through typed ports. Lifecycle and security
   stay app-managed; only the provider adapter and the pane's presentation are
   extraction candidates ([plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 - Plan refuses computer-use control. Application content is untrusted, results
@@ -419,7 +418,7 @@ lease anyway.
 
 ## Provider seam
 
-A desktop provider is a bundled or third-party plugin contribution, kind
+A desktop provider is a bundled contribution of kind
 `desktop-provider`, declared in `@octant/plugin-api` beside the replica-store
 and Computer use ports (`@octant/plugin-api/desktop-provider`). The component
 kind is executable, so a manifest must name its entry point, and it is
@@ -568,8 +567,7 @@ alternatives considered and the reason for the choice follow it.
    providers, on the person's own account, are **E2B** and **Cua Spaces**
    (named 2026-10-27): VM isolation and image templates, but an account,
    billing, and data leaving the machine. Each is its own bundled driver
-   through the same `desktop-provider` seam, so neither gets a shortcut the
-   other, or a third-party plugin, could not take. E2B is delivered first. The host-local
+   through the same `desktop-provider` seam. E2B is delivered first. The host-local
    provider exercises the whole seam, teardown, transfer, and pane in a Linux
    container with no account, so the risky host-owned parts are proven before
    money is involved. Not planned: a host-local OCI container provider

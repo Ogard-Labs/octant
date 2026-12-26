@@ -161,6 +161,27 @@ describe("the workflow worker's launch policy", () => {
     ).toEqual({ status: "refused", reason: "runtime-unavailable" });
   });
 
+  it("resolves only a host running Electron as Node for packaged Linux workers", () => {
+    const host = {
+      versions: { electron: "40.0.0", node: "24.0.0" },
+      execPath: "/opt/octant/octant",
+    };
+    expect(resolveScriptedWorkflowRuntime({ platform: "linux", host })).toEqual({
+      status: "resolved",
+      path: host.execPath,
+    });
+    for (const invalid of [
+      { ...host, type: "browser" },
+      { ...host, execPath: "octant" },
+      { ...host, versions: { node: "24.0.0" } },
+    ]) {
+      expect(resolveScriptedWorkflowRuntime({ platform: "linux", host: invalid })).toEqual({
+        status: "refused",
+        reason: "runtime-unavailable",
+      });
+    }
+  });
+
   it("refuses a scratch folder that overlaps a protected root or is a shared temporary root", async () => {
     const roots = {
       protectedRoots: ["/Users/person/Projects/app", "/Users/person"],

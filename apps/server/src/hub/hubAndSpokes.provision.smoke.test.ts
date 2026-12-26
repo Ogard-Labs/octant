@@ -1,11 +1,10 @@
 // Hosts in one process, each the real remote gateway behind a real TLS listener
 // serving a certificate it made itself. The hub's window makes an offer; a spoke
 // whose person ticked Provision holds it as a proposal and applies it only when
-// that person says so, or, for three kinds, when they turned on applying it on
-// arrival. Each host's services for applying are fakes a test can read, so the
-// tests prove what the spoke asked of them: installed but untrusted, no secret,
-// and a routine authored by the spoke's own principal. The mirrored update feed
-// is signed with a key the spoke trusts, so the signature check is the real one.
+// that person says so, or, for two kinds, when they turned on applying it on
+// arrival. Test services record what the spoke asked them to do, including
+// which principal authored a routine. The mirrored update feed is signed
+// with a key the spoke trusts, so the signature check is the real one.
 
 import { generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:crypto";
 import { createReleaseFeedVerifier } from "@octant/host-runtime";
@@ -14,6 +13,7 @@ import {
   decodeEventActor,
   HubMemberId,
   decodeHubOfferBody,
+  decodeHubOfferDelivery,
   decodeHubOfferRequest,
   decodeHubProposalDecisionRequest,
   AppUpdateFeed,
@@ -217,14 +217,32 @@ function signedRequest(input: {
 }
 
 describe("an offer from the hub's window", () => {
+  it("refuses a catalog offer signed by an older hub without holding it", async () => {
+    const { clock, hub, laptop } = await startPair();
+    const response = await signedRequest({
+      signer: hub,
+      recipient: laptop,
+      clock,
+      path: HUB_LINK_ROUTES.provisionOffer,
+      body: { offerId: randomUUID(), offer: pluginOffer },
+    });
+
+    expect(response?.status).toBe(403);
+    expect(await response?.json()).toMatchObject({ kind: "kind-unsupported" });
+    expect(proposals(laptop)).toEqual([]);
+    expect(changes(laptop, "provision-refused")).toMatchObject([
+      { provisionKind: "plugin", provisionReason: "kind-unsupported" },
+    ]);
+  });
+
   it("lands as a proposal on a spoke whose person ticked Provision, and applies nothing yet", async () => {
     const { hub, laptop } = await startPair();
 
-    const made = await offerAndGetId(hub, pluginOffer);
+    const made = await offerAndGetId(hub, profileOffer);
 
     expect(made.delivered).toBe(1);
-    expect(proposals(laptop).map((proposal) => proposal.offer.kind)).toEqual(["plugin"]);
-    expect(laptop.provisioned.plugins).toEqual([]);
+    expect(proposals(laptop).map((proposal) => proposal.offer.kind)).toEqual(["agent-profile"]);
+    expect(laptop.provisioned.profiles).toEqual([]);
     expect(hub.provision.status().offers[0]?.deliveries.map((entry) => entry.result)).toEqual([
       "proposed",
     ]);
@@ -233,30 +251,30 @@ describe("an offer from the hub's window", () => {
         record.actingPrincipal.kind,
         record.provisionKind,
       ]),
-    ).toEqual([["local-window", "plugin"]]);
+    ).toEqual([["local-window", "agent-profile"]]);
     expect(
       changes(laptop, "provision-proposed").map((record) => [
         record.actingPrincipal.kind,
         record.provisionKind,
       ]),
-    ).toEqual([["hub", "plugin"]]);
+    ).toEqual([["hub", "agent-profile"]]);
   });
 
   it("is refused while the hub's switch is off, and by a host that is no hub", async () => {
     const { hub, laptop } = await startPair({ provisionSwitch: false });
 
-    expect(await make(hub, pluginOffer)).toEqual({
+    expect(await make(hub, profileOffer)).toEqual({
       status: "refused",
       kind: "provision-service-off",
     });
-    expect(await make(laptop, pluginOffer)).toEqual({ status: "refused", kind: "hub-role-off" });
+    expect(await make(laptop, profileOffer)).toEqual({ status: "refused", kind: "hub-role-off" });
     expect(proposals(laptop)).toEqual([]);
   });
 
   it("is refused by a spoke whose person did not tick Provision, and the hub learns only that", async () => {
     const { hub, laptop } = await startPair({ grant: noProvisionGrant });
 
-    const made = await offerAndGetId(hub, pluginOffer);
+    const made = await offerAndGetId(hub, profileOffer);
 
     expect(made.delivered).toBe(0);
     expect(proposals(laptop)).toEqual([]);
@@ -274,7 +292,7 @@ describe("an offer from the hub's window", () => {
     const peer = await start(network, clock, "Desktop", 105);
     await join(hub, peer);
     const stranger = await start(network, clock, "Stranger", 106);
-    const delivery = { offerId: "55555555-5555-4555-8555-555555555555", offer: pluginOffer };
+    const delivery = { offerId: "55555555-5555-4555-8555-555555555555", offer: profileOffer };
 
     const fromPeer = await signedRequest({
       signer: peer,
@@ -385,23 +403,43 @@ describe("an offer from the hub's window", () => {
 });
 
 describe("applying a proposal in the spoke's own window", () => {
-  it("installs a plugin untrusted and disabled, journaled with the window as the principal", async () => {
-    const { hub, laptop } = await startPair();
-    const { offerId } = await offerAndGetId(hub, pluginOffer);
+  it("keeps a saved plugin proposal readable and dismissible without allowing installation", async () => {
+    const { laptop, clock } = await startPair();
+    const state = laptop.state.load();
+    if (!state.link) throw Error("Missing hub link");
+    const delivery = decodeHubOfferDelivery({ offerId: randomUUID(), offer: pluginOffer });
+    laptop.state.save({
+      ...state,
+      link: {
+        ...state.link,
+        provision: {
+          autoApply: ["plugin", "agent-profile"],
+          proposals: [
+            { ...delivery, receivedAtMs: clock.now(), expiresAtMs: clock.now() + 60_000 },
+          ],
+        },
+      },
+    });
 
-    expect(await laptop.spokeProvision.apply(offerId, window)).toEqual({ status: "applied" });
-
-    expect(laptop.provisioned.plugins).toEqual([
-      { entryId: "review-helper", trusted: false, enabled: false },
-    ]);
+    const view = laptop.spokeProvision.view();
+    expect(view.proposals).toMatchObject([delivery]);
+    expect(view.autoApply).toEqual(["agent-profile"]);
+    expect(view.supportedKinds).not.toContain("plugin");
+    expect(laptop.spokeProvision.setAutoApply("plugin", true)).toEqual({
+      status: "refused",
+      kind: "kind-unsupported",
+    });
+    expect(await laptop.spokeProvision.apply(delivery.offerId, window)).toEqual({
+      status: "refused",
+      kind: "kind-unsupported",
+    });
+    expect(changes(laptop, "provision-applied")).toEqual([]);
+    expect(proposals(laptop)).toMatchObject([delivery]);
+    expect(laptop.spokeProvision.dismiss(delivery.offerId, window)).toEqual({
+      status: "dismissed",
+    });
     expect(proposals(laptop)).toEqual([]);
-    expect(
-      changes(laptop, "provision-applied").map((record) => [
-        record.actingPrincipal.kind,
-        record.provisionMode,
-        record.provisionKind,
-      ]),
-    ).toEqual([["local-window", "manual", "plugin"]]);
+    expect(changes(laptop, "provision-dismissed")).toMatchObject([{ provisionKind: "plugin" }]);
   });
 
   it("adds a profile and an endpoint row with no secret, the row switched off", async () => {
@@ -413,13 +451,18 @@ describe("applying a proposal in the spoke's own window", () => {
     await laptop.spokeProvision.apply(endpoint.offerId, window);
 
     expect(laptop.provisioned.profiles).toEqual([{ displayName: "Reviewer" }]);
+    expect(changes(laptop, "provision-applied")[0]).toMatchObject({
+      actingPrincipal: { kind: "local-window" },
+      provisionMode: "manual",
+      provisionKind: "agent-profile",
+    });
     expect(laptop.provisioned.endpoints).toEqual([{ displayName: "Home gateway", enabled: false }]);
     expect(JSON.stringify(laptop.state.load())).not.toMatch(/api-?key|secret|authorization/i);
   });
 
   it("keeps the proposal and journals the refusal when the service it asked fails", async () => {
     const { hub, laptop } = await startPair();
-    const { offerId } = await offerAndGetId(hub, pluginOffer);
+    const { offerId } = await offerAndGetId(hub, profileOffer);
     laptop.provisioned.fail = true;
 
     expect(await laptop.spokeProvision.apply(offerId, window)).toEqual({
@@ -436,14 +479,14 @@ describe("applying a proposal in the spoke's own window", () => {
 
   it("dismisses a proposal without applying it, and journals who dismissed it", async () => {
     const { hub, laptop } = await startPair();
-    const { offerId } = await offerAndGetId(hub, pluginOffer);
+    const { offerId } = await offerAndGetId(hub, profileOffer);
 
     expect(laptop.spokeProvision.dismiss(offerId, window)).toEqual({ status: "dismissed" });
 
     expect(proposals(laptop)).toEqual([]);
-    expect(laptop.provisioned.plugins).toEqual([]);
+    expect(laptop.provisioned.profiles).toEqual([]);
     expect(changes(laptop, "provision-dismissed")).toMatchObject([
-      { actingPrincipal: { kind: "local-window" }, provisionKind: "plugin" },
+      { actingPrincipal: { kind: "local-window" }, provisionKind: "agent-profile" },
     ]);
     expect(laptop.spokeProvision.dismiss(offerId, window)).toEqual({
       status: "refused",
@@ -467,7 +510,7 @@ describe("applying a proposal in the spoke's own window", () => {
 describe("a routine offer", () => {
   it("always waits for the person even with applying on arrival on for everything else, and is authored by the spoke's own principal", async () => {
     const { hub, laptop } = await startPair();
-    for (const kind of ["update-channel", "plugin", "agent-profile"] as const) {
+    for (const kind of ["update-channel", "agent-profile"] as const) {
       expect(laptop.spokeProvision.setAutoApply(kind, true)).toEqual({ status: "changed" });
     }
     // A routine is not a kind that can be switched on to apply unasked.
@@ -500,7 +543,7 @@ describe("a routine offer", () => {
 
   it("and an endpoint row wait for the person too", async () => {
     const { hub, laptop } = await startPair();
-    for (const kind of ["update-channel", "plugin", "agent-profile"] as const) {
+    for (const kind of ["update-channel", "agent-profile"] as const) {
       laptop.spokeProvision.setAutoApply(kind, true);
     }
 
@@ -512,13 +555,11 @@ describe("a routine offer", () => {
 });
 
 describe("applying a kind on arrival", () => {
-  const cases: ReadonlyArray<
-    readonly [string, "update-channel" | "plugin" | "agent-profile", HubOfferBody]
-  > = [
-    ["an update channel", "update-channel", channelOffer("preview")],
-    ["an untrusted plugin install", "plugin", pluginOffer],
-    ["a profile without secrets", "agent-profile", profileOffer],
-  ];
+  const cases: ReadonlyArray<readonly [string, "update-channel" | "agent-profile", HubOfferBody]> =
+    [
+      ["an update channel", "update-channel", channelOffer("preview")],
+      ["a profile without secrets", "agent-profile", profileOffer],
+    ];
 
   it.each(cases)(
     "does exactly what Apply does for %s, and nothing more",
@@ -554,10 +595,10 @@ describe("applying a kind on arrival", () => {
 
   it("stays a proposal when the service it asked fails", async () => {
     const { hub, laptop } = await startPair();
-    laptop.spokeProvision.setAutoApply("plugin", true);
+    laptop.spokeProvision.setAutoApply("agent-profile", true);
     laptop.provisioned.fail = true;
 
-    await offerAndGetId(hub, pluginOffer);
+    await offerAndGetId(hub, profileOffer);
 
     expect(proposals(laptop)).toHaveLength(1);
     expect(changes(laptop, "provision-refused").at(-1)).toMatchObject({
@@ -570,9 +611,9 @@ describe("applying a kind on arrival", () => {
     const { hub, laptop } = await startPair();
 
     expect(laptop.spokeProvision.view().autoApply).toEqual([]);
-    await offerAndGetId(hub, pluginOffer);
+    await offerAndGetId(hub, profileOffer);
 
-    expect(laptop.provisioned.plugins).toEqual([]);
+    expect(laptop.provisioned.profiles).toEqual([]);
     expect(proposals(laptop)).toHaveLength(1);
   });
 });
@@ -690,7 +731,7 @@ describe("the mirrored update feed", () => {
 describe("how long and how many proposals a spoke holds", () => {
   it("lets a proposal lapse after its lifetime and journals that it did", async () => {
     const { clock, hub, laptop } = await startPair({ laptopExtra: { proposalLifetimeMs: 60_000 } });
-    const { offerId } = await offerAndGetId(hub, pluginOffer);
+    const { offerId } = await offerAndGetId(hub, profileOffer);
     expect(proposals(laptop)).toHaveLength(1);
 
     clock.state.offset += 120_000;
@@ -701,14 +742,14 @@ describe("how long and how many proposals a spoke holds", () => {
       kind: "unknown-offer",
     });
     expect(changes(laptop, "provision-dismissed")).toMatchObject([
-      { provisionReason: "expired", provisionKind: "plugin" },
+      { provisionReason: "expired", provisionKind: "agent-profile" },
     ]);
   });
 
   it("refuses an offer past the most it holds", async () => {
     const { hub, laptop } = await startPair({ laptopExtra: { maxProposals: 2 } });
 
-    await make(hub, pluginOffer);
+    await make(hub, channelOffer("preview"));
     await make(hub, profileOffer);
     await make(hub, endpointOffer);
 
@@ -720,7 +761,7 @@ describe("how long and how many proposals a spoke holds", () => {
 
   it("drops what it holds once the person unticks Provision", async () => {
     const { hub, laptop } = await startPair();
-    await make(hub, pluginOffer);
+    await make(hub, profileOffer);
     expect(proposals(laptop)).toHaveLength(1);
 
     laptop.spoke.setGrant(noProvisionGrant, window);
@@ -761,7 +802,7 @@ it("offers setup only to the chosen independent computer and forgets pending pro
             receiveMoves: false,
             projects: [],
             [grant]: true,
-            ...(auto ? { autoApplySetup: ["plugin"] as const } : {}),
+            ...(auto ? { autoApplySetup: ["plugin", "agent-profile"] as const } : {}),
           },
         },
         actor,
@@ -772,18 +813,23 @@ it("offers setup only to the chosen independent computer and forgets pending pro
 
   const target = { computerId: box.hostId };
   await link(laptop, box, "offerSetup");
-  expect(await make(laptop, pluginOffer, target)).toMatchObject({ status: "refused" });
+  expect(await make(laptop, profileOffer, target)).toMatchObject({ status: "refused" });
   expect(laptop.provision.setEnabled(true, window, true)).toMatchObject({ status: "changed" });
-  expect(await make(laptop, pluginOffer)).toMatchObject({ status: "refused" });
-  expect(await make(laptop, pluginOffer, target)).toMatchObject({ delivered: 0 });
+  expect(await make(laptop, profileOffer)).toMatchObject({ status: "refused" });
+  expect(await make(laptop, profileOffer, target)).toMatchObject({ delivered: 0 });
   expect(box.spokeProvision.view().proposals).toEqual([]);
   await link(box, laptop, "receiveSetup");
-  const offered = await offerAndGetId(laptop, pluginOffer, target);
+  expect(await make(laptop, pluginOffer, target)).toEqual({
+    status: "refused",
+    kind: "kind-unsupported",
+  });
+  expect(proposals(box)).toEqual([]);
+  const offered = await offerAndGetId(laptop, profileOffer, target);
   expect(offered.delivered).toBe(1);
   expect(proposals(box)).toMatchObject([{ from: "Laptop", offerId: offered.offerId }]);
-  expect(box.provisioned.plugins).toHaveLength(0);
+  expect(box.provisioned.profiles).toHaveLength(0);
   expect(await box.spokeProvision.apply(offered.offerId, window)).toEqual({ status: "applied" });
-  expect(box.provisioned.plugins).toHaveLength(1);
+  expect(box.provisioned.profiles).toHaveLength(1);
   const mirrorFeed = signer.signFeed(signer.release, signer.keys.privateKey);
   const mirrored = await offerAndGetId(laptop, channelOffer("preview", true), {
     ...target,
@@ -801,9 +847,10 @@ it("offers setup only to the chosen independent computer and forgets pending pro
     status: "refused",
   });
   await link(box, laptop, "receiveSetup", true);
+  expect(box.direct.setupPeer(laptop.hostId)?.access.autoApplySetup).toEqual(["agent-profile"]);
   expect(proposals(box)).toEqual([]);
-  await offerAndGetId(laptop, pluginOffer, target);
-  expect(box.provisioned.plugins).toHaveLength(2);
+  await offerAndGetId(laptop, profileOffer, target);
+  expect(box.provisioned.profiles).toHaveLength(2);
   const manual = await offerAndGetId(laptop, endpointOffer, target);
   expect(proposals(box)).toHaveLength(1);
   expect(

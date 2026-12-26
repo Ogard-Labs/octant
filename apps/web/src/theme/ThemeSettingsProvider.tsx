@@ -35,7 +35,6 @@ import {
 import { rememberThemeMode } from "./firstPaintTheme";
 import { upgradeLegacyAccent } from "./accentSwatches";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
-import { usePluginThemes } from "./pluginThemes";
 import type { TimestampFormatPreference } from "./timestampFormat";
 
 const VARIABLE_ALIASES: Readonly<Record<string, ReadonlyArray<string>>> = {
@@ -203,7 +202,6 @@ export function ThemeSettingsProvider(props: {
     };
   }, [settingIncreasedContrast, increasedContrast]);
 
-  const pluginThemes = usePluginThemes();
   const applied = useMemo(() => {
     if (props.settings === undefined) return undefined;
     // The one place stored overrides enter the renderer's painting: an accent
@@ -216,13 +214,9 @@ export function ThemeSettingsProvider(props: {
     // increased contrast gets them even while the in-app setting is off.
     return {
       accessible,
-      resolved: resolveEffectiveTokens(
-        { ...accessible, increasedContrast },
-        systemPrefersDark,
-        pluginThemes,
-      ),
+      resolved: resolveEffectiveTokens({ ...accessible, increasedContrast }, systemPrefersDark),
     };
-  }, [props.settings, systemPrefersDark, increasedContrast, pluginThemes]);
+  }, [props.settings, systemPrefersDark, increasedContrast]);
 
   useLayoutEffect(() => {
     const root = document.documentElement;

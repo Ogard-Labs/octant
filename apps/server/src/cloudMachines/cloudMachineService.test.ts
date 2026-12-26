@@ -1691,6 +1691,7 @@ describe("machines in the person's cloud account", () => {
     };
 
     let handleSeq = 0;
+    let boatEnabled = false;
     const machines = new CloudMachineService({
       journal,
       provisioningEnabled: () => true,
@@ -1703,7 +1704,7 @@ describe("machines in the person's cloud account", () => {
           {
             targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
             displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
-            facts: { installed: true, trusted: true, enabled: true },
+            facts: { installed: true, trusted: true, enabled: boatEnabled },
             target,
           },
         ]),
@@ -1726,6 +1727,11 @@ describe("machines in the person's cloud account", () => {
       projects,
     });
     machines.load();
+    expect(machines.view().targets).toEqual([]);
+    boatEnabled = true;
+    expect(machines.view().targets).toEqual([
+      { targetId: BOAT_CLOUD_MACHINE_TARGET_ID, displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME },
+    ]);
 
     const created = await machines.create({
       targetId: BOAT_CLOUD_MACHINE_TARGET_ID,

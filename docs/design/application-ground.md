@@ -146,7 +146,6 @@ contrast and reduced motion behave as before, and a row without these values dra
 A still sample beside the editable characters puts foreground text over the
 current valid set on an opaque surface. Increased contrast hides the pattern,
 just as it does on the page.
-Installed, trusted and enabled plugins can offer character grounds as data (a set and optionally density, speed and pattern; never colours, images or code). They appear in the starter menu under "From plugins" with the plugin's name; picking one copies its values into the person's ground and saves once, replacing the density, speed and pattern with the plugin's (or the defaults it omits). The copy belongs to the person: Reset still returns to the defaults, and switching the plugin off removes its grounds from the menu but leaves the copy.
 A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. The plain
 page also keeps which ground it replaced (its kind, and the picture or photo it
 named), saved with the theme so it holds across a restart. Picking its tile on

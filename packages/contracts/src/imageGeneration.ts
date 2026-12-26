@@ -281,7 +281,6 @@ export const ImageGenerationProfileView = Schema.Struct({
     "openai-compatible-image",
     "bfl-image",
     "ideogram-image",
-    "outside-image",
   ]),
   modelAllowlist: Schema.Array(ProviderModelId).check(Schema.isMinLength(1)),
   defaultModel: ProviderModelId,

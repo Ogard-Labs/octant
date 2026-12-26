@@ -20,25 +20,23 @@
   adds no outbound call, and Octant runs no part of it (maintainer decision,
   2026-11-26; partly built and run only on loopback; desktop and phone apps use
   the device relay, with no WebSocket routes inside a relay or relay through a
-  standby yet). Four host-initiated
-  HTTPS calls exist in code: desktop update checks against a signed feed (the
-  same feed serves a host the headless build it installs on a server over SSH,
-  only while the person has that sheet open and no suitable build is on the
-  host), managed
-  device-tool update checks against the npm registry, server marketplace
-  fetches when the person searches, inspects, previews, or installs from the
-  catalog (including the maker's installer script for Claude Code or Codex
-  when the person clicks Install, from claude.ai or chatgpt.com, which then
-  downloads its release from its maker), calls to the public Canvas share service when the person
-  publishes, updates, or revokes a public link (and the host retries a revoke
-  it could not complete). Each has a Settings off switch. The switches: Public links starts
-  off and off means no share-service request except finishing a revoke; marketplace off means no catalog
-  request; Updates off disables automatic update checks (manual Check for
-  updates may still contact the signed feed); device tools' automatic updates
-  start off, and off means no registry request (a manual check may still
-  contact it). An in-app
-  changelog rides that update path and bundled notes rather than adding a
-  separate call.
+  standby yet). Host-initiated HTTPS traffic includes desktop update checks
+  against a signed feed, managed device-tool checks against npm, provider
+  version checks and downloads, pinned connector installs and public Canvas
+  links. The feed also serves the headless build for SSH installation when
+  the person opens that sheet and the host lacks a suitable build.
+  Provider installs can fetch the maker's installer from claude.ai or
+  chatgpt.com, which then downloads the release. The host preference and
+  outbound disclosure both say **Package downloads**. The switch controls
+  provider version checks, CLI installer and ACP agent downloads, and
+  [pinned Connector packages](connectors.md#connectors-and-user-added-mcp-servers).
+  Octant never searches a plugin or skill marketplace. Browsing the bundled
+  connector list and discovering skills require no network.
+  Public links start off and contact the service only to publish, update
+  or revoke, including completing an outstanding revoke after switch-off.
+  Automatic update checks respect the Updates switch. Automatic device-tool
+  updates start off. Manual checks may still contact the feed or registry.
+  The changelog uses the update path and bundled notes.
   Opening Updates reads the desktop's current local update state so the installed
   version and saved preferences appear without requesting the signed feed.
   One more call exists on any host whose person turned on Phone notifications

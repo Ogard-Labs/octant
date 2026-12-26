@@ -31,7 +31,7 @@ mechanisms are:
   from the window capability and renderer identity, that Stable's main hands
   only to the registered Nightly main and to the host. With that window's
   capability and token, the Nightly main may call a closed list of brokered
-  routes in place of the secret, for that window alone: Project, plugin, skill
+  routes in place of the secret, for that window alone: Project, Code package, skill
   and runtime-binary picker receipts, the Code external editor and checkout
   open targets, preview handoff, support bundle save, Code operation approval
   prepare, confirm and cancel, provider key status, set and clear, and the
@@ -1100,8 +1100,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     for a Work merge or other change there, and `runtime-ask` with the call
     id below Full access. A refusal or crossed line names no grant. Other
     records remain `@1`.
-  - **Provider channels.** Marketplace installs follow the person's own
-    provider settings. Wherever a provider has a per-launch switch Octant can
+  - **Provider channels.** Each provider's own settings govern installs
+    from its marketplaces. Wherever a provider has a per-launch switch Octant can
     set, telemetry, error reports, `/bug` and `/feedback` stay off unless the
     person turns provider telemetry on, and self-update stays off unless the
     person lets providers update themselves, because Octant installs and
@@ -1500,11 +1500,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     as on macOS (built: the launch reaches the tool bridge on the shared host
     network, or through the egress forwarder's loopback relay for the
     bridge's port alone when Network limits proxy it;
-    [Provider runtimes](provider-runtimes.md)), and an outside
-    provider driver is admitted on Linux under the same trust steps as on
-    macOS (built: it runs without confinement and its provider row says so;
-    under the host's Strict it stays `host-prohibited` there, built;
-    [Outside provider drivers](outside-provider-drivers.md)).
+    [Provider runtimes](provider-runtimes.md)).
 
   **Plan and Chat tool parity** (maintainer decision, 2026-11-16; partly
   built). Plan and Chat keep their rules (Plan writes nothing, Chat has no
@@ -1962,8 +1958,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
   when its line and detail are everything the ask's card shows; no kind
   meets that today, so the host sets `inPlace` on none and every row opens
   its thread, whose card decides it. An MCP tool card names the installed
-  plugin that owns the tool, which only the client's package list resolves,
-  and two plugins may expose the same server and tool names while running
+  package that owns the tool, which only the client's package list resolves,
+  and two packages may expose the same server and tool names while running
   different code; a memory card names the kind of entry and that every
   later thread in the Project starts with it; a Browser card words what the
   answer authorizes (the account a profile page acts as, that uploaded

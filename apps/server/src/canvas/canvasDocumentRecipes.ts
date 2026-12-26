@@ -1,7 +1,7 @@
 import {
   decodeCanvasDocumentRecipe,
   type CanvasDocumentRecipe,
-} from "@octant/contracts/canvas-skill";
+} from "@octant/contracts/canvas-document-recipe";
 
 /**
  * Starting shapes for documents people ask for often.

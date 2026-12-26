@@ -10,7 +10,7 @@ import {
   type ExtensionArchiveEntry,
   type ResolvedExtensionPackage,
 } from "./packageInspector";
-import { readPackagePublisherSignature } from "./outsideDriverSignature";
+import { readPackagePublisherSignature } from "./packageSignature";
 
 /**
  * A folder holding a language server a person adds, as the local folder
@@ -43,8 +43,6 @@ export type LanguageServerPackageReading =
 export function readLanguageServerPackage(
   input: LanguageServerPackageInput,
 ): LanguageServerPackageReading {
-  // A folder the person picked is the only source until a marketplace
-  // package can carry a publisher signature.
   if (input.source.kind !== "local-folder") return refused("source-unsupported");
   const document = parsePackageDocumentFile(input.entries, LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH);
   if (!isRecord(document) || !isRecord(document.manifest)) return refused("document-invalid");

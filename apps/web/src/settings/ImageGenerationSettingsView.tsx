@@ -12,7 +12,6 @@ import type { ShellSettings } from "@octant/contracts/shell";
 import {
   isImageProfileDriverKind,
   listEligibleImageProfiles,
-  admitsListedOutsideImageDriver,
   listImageSourceEligibleInstances,
   resolveImageCustomSources,
 } from "@octant/domain";
@@ -74,11 +73,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
 
   const apply = (customSources: ReadonlyArray<ImageGenerationCustomSource>) =>
     props.onSettingsChange({ imageGeneration: { ...props.settings, customSources } });
-  const readyProfiles = listEligibleImageProfiles(
-    instances,
-    props.settings.customSources,
-    admitsListedOutsideImageDriver(props.providerSnapshot?.outsideDrivers),
-  );
+  const readyProfiles = listEligibleImageProfiles(instances, props.settings.customSources);
   const firstReady = readyProfiles[0]?.displayName;
 
   const imageProviderSettings =
@@ -307,11 +302,6 @@ export function MediaProviderSettings(props: {
         onChangeIdeogramImageConfiguration={controller.changeIdeogramImageConfiguration}
         onChangeOhMyPiConfiguration={controller.changeOhMyPiConfiguration}
         onChangeOllamaConfiguration={controller.changeOllamaConfiguration}
-        onChangeOutsideImageConfiguration={controller.changeOutsideImageConfiguration}
-        onChangeOutsideVideoConfiguration={controller.changeOutsideVideoConfiguration}
-        {...(controller.snapshot?.outsideDrivers === undefined
-          ? {}
-          : { outsideDrivers: controller.snapshot.outsideDrivers })}
         onChangeOpenAiCompatibleConfiguration={controller.changeOpenAiCompatibleConfiguration}
         onChangeOpenAiImageConfiguration={controller.changeOpenAiImageConfiguration}
         onChangePiConfiguration={controller.changePiConfiguration}

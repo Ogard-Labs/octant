@@ -1,6 +1,4 @@
 import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
-import { ExtensionActivationScope } from "@octant/contracts/extensions";
-import { canvasExportPluginTargets } from "../canvas/canvasExportPluginTargets";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
 import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
@@ -99,13 +97,6 @@ import {
   type CanvasDesignFontResolutionTarget,
 } from "../canvas/canvasFontCatalogService";
 import { createCanvasMapTileService } from "../canvas/canvasMapTileService";
-import { createCanvasSkillContributionResolver } from "../canvas/canvasSkillContributionResolver";
-import {
-  CanvasSkillLeftOutReporter,
-  createCanvasSkillContributionLookup,
-  offeredCanvasDocumentRecipes,
-  offeredCanvasSkillLooksAndTemplates,
-} from "../canvas/canvasSkillContributionLoader";
 import { resolveConfinedPath } from "../preview/previewTargetRegistry";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -215,12 +206,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<CodeWiring, "folderBrowseService"> &
   Pick<
     ProvidersWiring,
-    | "chatDataDirectory"
-    | "extensionApiService"
-    | "imageJobService"
-    | "videoJobService"
-    | "extensionActivationService"
-    | "canvasExportWorkerOptions"
+    "chatDataDirectory" | "extensionApiService" | "imageJobService" | "videoJobService"
   > &
   Pick<
     FoundationsWiring,
@@ -728,16 +714,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString() as never,
   });
-  // What trusted, enabled skills offer beside it, read again each time. A
-  // look or template a skill listed and the host left out is logged once,
-  // by who and why, never by what it holds.
-  const skillLeftOut = new CanvasSkillLeftOutReporter((entry) =>
-    console.warn("[canvas skills] A look or template a skill offers was left out.", entry),
-  );
-  const canvasSkillOffers = () =>
-    skillLeftOut.offers(
-      offeredCanvasSkillLooksAndTemplates(extensionApiService.snapshot().skills ?? []),
-    );
 
   const canvasService = new CanvasService(
     {
@@ -774,17 +750,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       // Reauthorize every source against authoritative server state; the
       // resolver fails closed (missing/revoked/offline/unauthorized/failed)
       // when a source is gone, deleted, offline, or not refreshable.
-      // A person starting a Canvas chooses from the same recipes describe
-      // offers an agent: in-tree, plus those admitted skills contribute.
-      documentRecipes: () =>
-        offeredCanvasDocumentRecipes(extensionApiService.snapshot().skills ?? []),
-      // The person's own template first; then one a trusted, enabled skill
-      // offers, read again from the skills so a skill turned off offers none.
-      libraryTemplate: (templateId) =>
-        canvasLibrary.template(templateId) ??
-        canvasSkillOffers().templates.find(
-          (offer) => String(offer.summary.templateId) === templateId,
-        )?.template,
+      libraryTemplate: (templateId) => canvasLibrary.template(templateId),
       refreshSource: createCanvasRefreshSourceResolver({
         clock: () => new Date().toISOString() as never,
         artifactState: (projectId, opaqueRef) => {
@@ -989,32 +955,6 @@ export function wireCanvas(deps: CanvasDependencies) {
           sameCanvasSkillScope(record, skill.scope, request)
         );
       },
-      // Resolve trusted skill layout/presentation contributions during
-      // refresh on the real production path. The authoritative skill record
-      // supplies the trust/enablement facts, and the published contribution
-      // document (carried on the reconciled record) is re-validated at this
-      // trust boundary before the pure admission policy admits or denies it.
-      // A denied contribution fails the refresh closed and a contribution
-      // never grants authority beyond the reauthorized sources. Skills that
-      // do not yet publish parsed Canvas contribution content simply carry no
-      // document, so the trusted skill contributes no layouts and the C2
-      // skill gate above still applies.
-      resolveSkillContribution: createCanvasSkillContributionResolver({
-        lookup: createCanvasSkillContributionLookup({
-          findSkillRecord: (skill, request) => {
-            const record = extensionApiService
-              .snapshot()
-              .skills?.find(
-                (candidate) => String(candidate.skill.qualifiedId) === String(skill.qualifiedId),
-              );
-            if (record === undefined || !sameCanvasSkillScope(record, skill.scope, request)) {
-              return undefined;
-            }
-            return record;
-          },
-          readContributionDocument: (record) => record.canvasContribution,
-        }),
-      }),
       parameterAuthorized: (parameter, request, currentDefinition) => {
         if (!parameter.value.startsWith("ref:")) return false;
         const reference = parameter.value.slice("ref:".length);
@@ -1158,8 +1098,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     uuid: randomUUID,
     hostId: LOCAL_HOST_ID,
     resolveWorkspace: resolveCanvasWorkspace,
-    documentRecipes: () =>
-      offeredCanvasDocumentRecipes(extensionApiService.snapshot().skills ?? []),
     keepImageFile: keepCanvasImageFile,
   };
   // A managed child writes into a Canvas through the same port, inside the
@@ -1338,21 +1276,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     planMode: (canvasId) => isCanvasInPlanMode(canvasId),
   });
   const canvasExportRegistration: CanvasExportTargetRegistration = {
-    pluginsFor: (canvasId) =>
-      canvasExportPluginTargets(deps.canvasExportWorkerOptions, () => {
-        const provenance =
-          persistence.canvasProjection.getById(canvasId)?.currentVersion.definition.provenance;
-        if (provenance === undefined) return undefined;
-        return deps.extensionActivationService.resolve(extensionApiService.snapshot(), {
-          scope: Schema.decodeUnknownSync(ExtensionActivationScope)({
-            hostId: provenance.hostId,
-            mode: provenance.mode,
-            projectId: provenance.projectId,
-            threadId: provenance.threadId,
-            providerFamily: "canvas-export",
-          }),
-        });
-      }),
     folderAvailability: (canvasId) => {
       const entry = persistence.canvasProjection.getById(canvasId);
       if (entry === undefined) return { kind: "not-chosen" };
@@ -1378,11 +1301,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     sharehtml: { pages: createSharehtmlPort() },
     publicLinks: canvasPublicShareService,
   };
-  // Destinations arrive through the export contribution and are offered
-  // through the same activation policy a plugin's contribution passes. The
-  // folder destination ships in-tree on that seam; a third-party destination
-  // reaches this list the same way, so it is granted nothing a plugin could
-  // not have.
   const canvasExportService = new CanvasExportService({
     load: (canvasId, versionId) => {
       const entry = persistence.canvasProjection.getById(canvasId);
@@ -1668,7 +1586,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasMapTileService,
     resolveDesignFonts,
     canvasLibrary,
-    canvasSkillOffers,
     canvasCarriesOutsideContent: (canvasId) =>
       canvasOutsideContentWriters(persistence.journal, canvasId).length > 0,
     canvasNetwork: { access: canvasNetworkAccess, proxy: canvasNetworkProxy },

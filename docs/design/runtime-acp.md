@@ -1267,7 +1267,7 @@ script, which runs when you trust it."`
   next launch is held as an untrusted one.
 - **Authority.** Adding, installing and trusting are steps of admitting a
   program Octant did not review, so the route refuses them from any client
-  that does not act as the host's own person, as for an outside driver.
+  that does not act as the host's own person.
 - **Remove** deletes what the install put in Octant's managed folder; a
   local command is the person's and stays.
 
@@ -1321,7 +1321,7 @@ A download that cannot be written (a full or unwritable disk) is refused and
 its partial file removed. Archives are unpacked with the system's `tar` or `unzip` after every entry
 is listed and the archive refused when one is absolute or climbs out with
 `..`; the executable must resolve inside the install folder. Downloads
-follow the Marketplace fetches switch. Each install goes into a fresh
+require **Package downloads** on the host. Each install goes into a fresh
 folder and the earlier ones are removed only once it is on disk, so a
 failed reinstall leaves the agent as it was. Rejected: verifying only what
 HTTPS gives for every binary (it would hide the registry's checksum where
@@ -1330,9 +1330,8 @@ out Cursor and Junie, whose entries carry none).
 
 Rationale, driver kind: one generic `acp-agent` kind, whose instance
 configuration holds the source, the trust and (in `enabled`) the switch,
-keeps `ProviderDriverKind` closed, as `outside-harness-endpoint` does for
-outside driver packages. Rejected: a driver kind per added agent, which
-would turn the vocabulary into `string`.
+keeps `ProviderDriverKind` closed. Giving each added agent its own driver
+kind would turn the vocabulary into `string`.
 
 Not built: the probe next agents' first-class profiles and the recheck of
 Cursor's block (below). Each may ship as an unverified profile without a live

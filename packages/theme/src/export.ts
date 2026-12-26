@@ -1,6 +1,5 @@
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { resolveEffectiveTokens, type DroppedOverride } from "./fallback";
-import type { ThemePreset } from "./presets";
 import { THEME_TOKEN_ROLES } from "./tokens";
 import { resolveTypographyProjection } from "./typography";
 
@@ -12,8 +11,6 @@ export interface ThemeExportOptions {
   readonly prefix?: string;
   readonly name?: string;
   readonly includeTypography?: boolean;
-  /** Presets effective plugins contribute, so a contributed theme exports as drawn. */
-  readonly contributedPresets?: ReadonlyArray<ThemePreset>;
 }
 
 export interface ThemeExport {
@@ -62,9 +59,8 @@ export function exportThemeTokens(
       "A token prefix must be lowercase letters, digits, and dashes, starting with a letter.",
     );
   }
-  const contributed = options.contributedPresets ?? [];
-  const light = resolveForMode(settings, "light", contributed);
-  const dark = resolveForMode(settings, "dark", contributed);
+  const light = resolveForMode(settings, "light");
+  const dark = resolveForMode(settings, "dark");
   const droppedOverrides = [...light.droppedOverrides, ...dark.droppedOverrides];
   const typography =
     options.includeTypography === true
@@ -101,12 +97,11 @@ export function exportThemeTokens(
 function resolveForMode(
   settings: ThemeSettings,
   mode: "light" | "dark",
-  contributed: ReadonlyArray<ThemePreset>,
 ): {
   readonly tokens: Readonly<Record<string, string>>;
   readonly droppedOverrides: ReadonlyArray<DroppedOverride>;
 } {
-  const resolved = resolveEffectiveTokens({ ...settings, mode }, mode === "dark", contributed);
+  const resolved = resolveEffectiveTokens({ ...settings, mode }, mode === "dark");
   return { tokens: resolved.tokens, droppedOverrides: resolved.droppedOverrides };
 }
 

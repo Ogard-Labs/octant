@@ -185,10 +185,7 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   // Installing, trusting, enabling, and removing a package; remembered tool
   // approvals; adding, pinning, signing in to, and reconnecting a server.
   "/api/extensions/lifecycle",
-  "/api/extensions/npm",
-  // Searching, previewing, installing, updating and removing skills, and
-  // reconciling the skill folders. Choosing a new folder uses the host's
-  // native picker and stays with a window there.
+  // Manage folder skills. Choosing a new folder still uses the host's native picker.
   "/api/extensions/skills",
   "/api/extensions/tool-grants",
   "/api/extensions/connector-access",
@@ -2570,7 +2567,6 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     "/api/context/",
     "/api/machine/",
     "/api/work/",
-    "/api/extensions/catalog",
     "/api/extensions/inspect",
     "/api/extensions/preview",
     "/api/extensions/snapshot",

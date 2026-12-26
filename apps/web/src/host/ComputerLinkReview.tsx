@@ -9,6 +9,7 @@ import {
 } from "@octant/contracts";
 import {
   classifyMachineConnectionPath,
+  isAutoApplyKind,
   machineConnectionPathLabel,
   type MachineConnectionNode,
 } from "@octant/domain";
@@ -267,6 +268,12 @@ function editing(
   initial: ComputerLinkAccess["incoming"],
 ): ComputerLinkAccess {
   const existing = computer.links.find((link) => link.peer.id === peer.id);
+  if (existing?.access?.autoApplySetup) {
+    return {
+      ...existing.access,
+      autoApplySetup: existing.access.autoApplySetup.filter(isAutoApplyKind),
+    };
+  }
   return (
     existing?.access ?? {
       incoming: initial,
@@ -534,7 +541,6 @@ function AccessFields({
           {(
             [
               ["update-channel", "apply update channels"],
-              ["plugin", "install untrusted plugins"],
               ["agent-profile", "add agent profiles"],
             ] as const
           ).map(([kind, action]) => (
@@ -763,6 +769,7 @@ export function SavedComputerLinks({
       {links.map((link) => {
         const { peer, access } = link;
         if (!access) return null;
+        const automatic = access.autoApplySetup?.filter(isAutoApplyKind);
         const incoming = {
           off: undefined,
           view: "Incoming · View only",
@@ -805,9 +812,7 @@ export function SavedComputerLinks({
                   access.useUsage ? "Read plan limits" : undefined,
                   access.offerSetup ? "Offer setup to " + peer.name : undefined,
                   access.receiveSetup ? "Receive setup from " + peer.name : undefined,
-                  access.autoApplySetup?.length
-                    ? "Automatically apply " + access.autoApplySetup.join(", ")
-                    : undefined,
+                  automatic?.length ? "Automatically apply " + automatic.join(", ") : undefined,
                   access.requestSignIn ? "Ask " + peer.name + " to sign in" : undefined,
                   access.receiveSignIn ? "Review sign-in requests from " + peer.name : undefined,
                   access.offerPush ? "Send phone notifications for " + peer.name : undefined,

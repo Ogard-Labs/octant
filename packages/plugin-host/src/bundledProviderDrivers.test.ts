@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
+import { ExtensionSourceReference } from "@octant/contracts/extensions";
 import { ProviderDriverKind } from "@octant/contracts/providers";
 import {
   admittedBundledImageDriverKinds,
@@ -127,6 +128,36 @@ describe("bundled provider-driver plugins", () => {
       expect(isBundledProviderDriverEffective(plugin), plugin.driverKind).toBe(true);
       expect(bundledProviderDriverPlugin(plugin.driverKind)).toBe(plugin);
     }
+  });
+
+  it.each(["outside-harness-endpoint", "outside-image", "outside-video"] as const)(
+    "never admits a historical %s kind as a bundled provider",
+    (kind) => {
+      expect(bundledProviderDriverPlugin(kind)).toBeUndefined();
+      expect(admittedBundledProviderDriverKinds().has(kind)).toBe(false);
+      expect(admittedBundledImageDriverKinds().has(kind)).toBe(false);
+      expect(admittedBundledVideoDriverKinds().has(kind)).toBe(false);
+      const plugin = bundledProviderDriverPlugin("codex");
+      if (plugin === undefined) throw new Error("Codex plugin is missing");
+      expect(isBundledProviderDriverEffective({ ...plugin, driverKind: kind })).toBe(false);
+    },
+  );
+
+  it("refuses a package claiming a bundled driver kind", () => {
+    const plugin = bundledProviderDriverPlugin("codex");
+    if (plugin === undefined) throw new Error("Codex plugin is missing");
+    expect(
+      isBundledProviderDriverEffective({
+        ...plugin,
+        manifest: {
+          ...plugin.manifest,
+          source: {
+            kind: "plugin-package",
+            sourceRef: Schema.decodeUnknownSync(ExtensionSourceReference)("npm:fake-driver"),
+          },
+        },
+      }),
+    ).toBe(false);
   });
 
   it("withholds no bundled driver, so fx can be offered and enabled", () => {

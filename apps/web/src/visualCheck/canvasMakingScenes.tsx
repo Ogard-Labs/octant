@@ -14,7 +14,7 @@ import {
   decodeUtcTimestamp,
 } from "@octant/contracts";
 import { canvasChoiceQuestionFingerprint } from "@octant/domain";
-import { canvasContributedLookSource } from "@octant/domain/canvas-library-policy";
+import { canvasSavedLookSource } from "@octant/domain/canvas-library-policy";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { Schema } from "effect";
 import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
@@ -106,7 +106,7 @@ function GeneratorScene() {
   );
 }
 
-/** One of Octant's looks under another name, as a kept or offered look carries it. */
+/** One of Octant's looks under another name, as a kept look carries it. */
 function named(
   look: Parameters<typeof canvasLookDesignSystem>[0],
   scheme: "light" | "dark",
@@ -120,8 +120,8 @@ function named(
 
 const HARBOR = named("studio", "dark", "Harbor");
 
-/** The person's own look, then two a skill offers, as the host lists them. */
-const SKILL_LOOKS_LIBRARY = decodeCanvasLibraryResult({
+/** Personal looks as the host lists them. */
+const SAVED_LOOKS_LIBRARY = decodeCanvasLibraryResult({
   kind: "canvas-library",
   library: {
     looks: [
@@ -130,32 +130,22 @@ const SKILL_LOOKS_LIBRARY = decodeCanvasLibraryResult({
         savedAt: VISUAL_NOW,
         designSystem: named("editorial", "light", "Client reports"),
       },
+      { lookId: HARBOR_ID, savedAt: VISUAL_NOW, designSystem: HARBOR },
     ],
     templates: [],
-    contributed: {
-      looks: [
-        { lookId: HARBOR_ID, skill: "Brand kit", designSystem: HARBOR },
-        {
-          lookId: "00000000-0000-4000-8000-000000000742",
-          skill: "Brand kit",
-          designSystem: named("studio", "light", "Harbor light"),
-        },
-      ],
-      templates: [],
-    },
   },
 });
 
-function LookSkillsScene() {
+function SavedLooksScene() {
   return (
     <div className="visual-check__pane visual-check__pane--padded">
       <CanvasDesignSystemPanel
         canvasId={CANVAS_ID}
         client={{
-          library: async () => SKILL_LOOKS_LIBRARY,
-          changeLibrary: async () => SKILL_LOOKS_LIBRARY,
+          library: async () => SAVED_LOOKS_LIBRARY,
+          changeLibrary: async () => SAVED_LOOKS_LIBRARY,
         }}
-        current={{ ...HARBOR, source: canvasContributedLookSource(HARBOR_ID) }}
+        current={{ ...HARBOR, source: canvasSavedLookSource(HARBOR_ID) }}
         expectedSequence={1}
         hasProject={false}
         onApplied={async () => undefined}
@@ -421,7 +411,7 @@ function SavePowerPointScene() {
 
 export const CANVAS_MAKING_RENDERERS = [
   { id: "canvas-generator-references", render: () => <GeneratorScene /> },
-  { id: "canvas-look-skills", render: () => <LookSkillsScene /> },
+  { id: "canvas-saved-looks", render: () => <SavedLooksScene /> },
   { id: "canvas-choice-keep", render: () => <ChoiceKeepScene /> },
   { id: "artifacts-header-generator", render: () => <ArtifactsScene listing={NOTHING_MADE} /> },
   { id: "artifacts-header-quick-start", render: () => <ArtifactsScene listing={GALLERY} /> },

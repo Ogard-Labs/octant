@@ -99,22 +99,51 @@ describe("the packaged export panel", () => {
 });
 
 describe("packaged Canvas approval card", () => {
+  const kind = '"kind": "canvas-public-share-document",';
   const card = (...lines: string[]) =>
     ["Weekly signups brief", "Export to Public link", "{", '"schemaVersion": 1,', ...lines].map(
       (text) => ({ text }),
     );
 
   it.each([
-    [['"kind": "canvas-public-share-document",', '"title": "Weekly signups brief",']],
+    [[kind, '"title": "Weekly signups brief",']],
     [['"kind":', '"canvas-public-share-document",', '"title": "Weekly signups brief",']],
     [['"kind" : "canvas-public-share-document",', '"title": "Weekly', 'signups brief",']],
+    [['"kind":', '"canvas-public-share-document",', '"title"', ': "Weekly', 'signups brief",']],
   ])("reads the previewed file however Vision breaks its lines: %j", (lines) => {
     expect(showsOwnedSharePayload(card(...lines))).toBe(true);
   });
 
+  it.each([
+    { rows: ['"title":', '"Weekly signups brief"'] },
+    {
+      rows: [
+        '"shareSchemaVersion": 39,',
+        '"title": "Weekly',
+        'signups brief",',
+        '"summary": "Signups grew"',
+      ],
+    },
+    { rows: ['"title": "Weekly signups', 'brief",'] },
+    { rows: ['"title":', '"Weekly', "signups", 'brief",'] },
+  ])("recognizes the exact title in adjacent rows $rows", ({ rows }) => {
+    expect(showsOwnedSharePayload(card(kind, ...rows))).toBe(true);
+  });
+
+  it.each([
+    { rows: ["Weekly signups brief"] },
+    { rows: ['"summary": "Weekly signups brief",'] },
+    { rows: ['"title": "Weekly', 'signups brief revised",'] },
+    { rows: ['"title": "Weekly', "Other content", 'signups brief",'] },
+    { rows: ['"title":', "", '"Weekly signups brief"'] },
+    { rows: ['"title": "Weekly', 'signups brief", other text'] },
+    { rows: ['"title": "Weekly sign', 'ups brief",'] },
+  ])("rejects a missing, different or interrupted title in $rows", ({ rows }) => {
+    expect(showsOwnedSharePayload(card(kind, ...rows))).toBe(false);
+  });
+
   it("refuses another kind of file and another Canvas", () => {
     const title = '"title": "Weekly signups brief",';
-    const kind = '"kind": "canvas-public-share-document",';
     expect(showsPublicShareKind(card(title))).toBe(false);
     expect(showsPublicShareKind(card('"kind": "canvas-share-document",', title))).toBe(false);
     expect(showsOwnedSharePayload(card(title))).toBe(false);

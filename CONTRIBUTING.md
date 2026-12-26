@@ -206,8 +206,8 @@ implementation. See [AGENTS.md](AGENTS.md) for authority and delivery rules.
   adapters, and authority checks happen on the server before side effects.
 - Keep local-first and privacy defaults: no telemetry, no new external calls,
   and no credential exposure unless the change explicitly requires and
-  documents it. Host-initiated update checks and marketplace fetches already
-  exist; do not widen what they send.
+  documents it. Keep host-initiated update checks and provider downloads
+  within the [traffic inventory](docs/design/host-protocol.md#local-first-traffic-inventory).
 - New identifiers, env vars, and storage use `@octant/*`, `OCTANT_*`, and
   Octant naming.
 
@@ -246,7 +246,7 @@ files. `bun run style:check` enforces the baseline in `scripts/code-style-baseli
 | `packages/client-runtime` | Authenticated transport, reconnect/replay, and query synchronization                         |
 | `packages/host-runtime`   | Host identity, paths, ownership, service and artifact lifecycle                              |
 | `packages/plugin-host`    | Manifests, normalized components, trust types, and pure effective-activation policy          |
-| `packages/plugin-api`     | Public plugin manifest, component, and contribution schemas for third parties                |
+| `packages/plugin-api`     | Manifest and component schemas and capability-scoped ports for bundled features              |
 | `packages/theme`          | Semantic theme schema, built-ins, importer, and editor/terminal projections                  |
 | `packages/cli`            | `octant` server and browser launcher                                                         |
 | `scripts`                 | Dev loop, packaging, smokes, and repository checks                                           |

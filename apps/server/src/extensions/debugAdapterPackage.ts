@@ -15,7 +15,7 @@ import {
   type ExtensionArchiveEntry,
   type ResolvedExtensionPackage,
 } from "./packageInspector";
-import { readPackagePublisherSignature } from "./outsideDriverSignature";
+import { readPackagePublisherSignature } from "./packageSignature";
 
 /**
  * A folder holding a debug adapter a person adds, as the local folder
@@ -48,8 +48,6 @@ export type DebugAdapterPackageReading =
 export function readDebugAdapterPackage(
   input: DebugAdapterPackageInput,
 ): DebugAdapterPackageReading {
-  // A folder the person picked is the only source until a marketplace
-  // package can carry a publisher signature.
   if (input.source.kind !== "local-folder") return refused("source-unsupported");
   const document = parsePackageDocumentFile(input.entries, DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH);
   if (!isRecord(document) || !isRecord(document.manifest)) return refused("document-invalid");
