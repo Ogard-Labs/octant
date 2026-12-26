@@ -5,6 +5,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { ReplyDetailLevel, ReviewDecision, ThreadToolCallRecord } from "@octant/contracts";
+import { replyDetailOpening } from "@octant/domain/reply-detail-policy";
 import { thinkingDurationLabel } from "@octant/domain/tool-kinds";
 import { reviewVerdictWords } from "@octant/domain/turn-outcome-words";
 import { Text } from "../../ui/Text";
@@ -68,7 +69,63 @@ function activitySegments(
   return segments;
 }
 
-/** Whether `TurnActivityView` draws anything for a turn. */
+/**
+ * Whether a quiet Reply detail level still shows a call. Failures only keeps a
+ * call while it runs and afterwards only when it failed or never finished;
+ * Answers only keeps no running call, since the working pill says the thread
+ * is at work.
+ */
+function quietLevelKeeps(call: ToolCall, hides: "succeeded-calls" | "steps", live: boolean) {
+  if (call.status === "failed") return true;
+  if (call.status === "done") return false;
+  return hides === "succeeded-calls" || !live;
+}
+
+/** What the person opened by hand, forgotten when the level changes. */
+function useOpenedAt(level: ReplyDetailLevel) {
+  const [opened, setOpened] = useState({ level, open: false });
+  if (opened.level !== level) setOpened({ level, open: false });
+  return [
+    opened.level === level && opened.open,
+    (open: boolean) => setOpened({ level, open }),
+  ] as const;
+}
+
+/** "3 steps hidden" at a quiet level, and the way to put them away again. */
+function HiddenLine(props: {
+  readonly label: string;
+  readonly open: boolean;
+  readonly onPress: () => void;
+  readonly testID: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: props.open }}
+      onPress={props.onPress}
+      testID={props.testID}
+      {...pressFeedback(colors.textPrimary, {
+        minHeight: transcriptTarget,
+        flexDirection: "row",
+        alignItems: "center",
+        alignSelf: "flex-start",
+        gap: space.xs,
+      })}
+    >
+      <Text style={{ color: colors.textSecondary, fontSize: typography.caption.fontSize }}>
+        {props.label}
+      </Text>
+      <Icon
+        color={colors.textTertiary}
+        name={props.open ? "chevron-down" : "chevron-forward"}
+        size={14}
+      />
+    </Pressable>
+  );
+}
+
+/** Whether a turn did anything `TurnActivityView` may draw. */
 export function turnActivityShows(input: {
   readonly activity: TurnActivity;
   readonly live: boolean;
@@ -170,6 +227,7 @@ export function TurnActivityView(props: {
       }),
     [colors],
   );
+  const [stepsOpened, setStepsOpened] = useOpenedAt(props.replyDetail);
   if (!turnActivityShows(props)) return null;
   const nothingYet = activity.calls.length === 0 && activity.reviews.length === 0;
   const thinking =
@@ -178,20 +236,58 @@ export function TurnActivityView(props: {
       : props.live && props.waiting !== true && nothingYet
         ? MOBILE_COPY.thinking
         : undefined;
-  // The first run says how long the turn took; without one, a line of its own does.
-  const leading = segments.findIndex((segment) => segment.kind === "calls");
+  // What a quiet level leaves out is counted into one line. A running turn at
+  // Answers only offers none: the working pill stands for its steps.
+  const { hides } = replyDetailOpening(props.replyDetail);
+  const kept =
+    hides === "nothing"
+      ? segments
+      : segments.flatMap((segment): ReadonlyArray<ActivitySegment> => {
+          if (segment.kind === "review") return [segment];
+          const calls = segment.calls.filter((call) => quietLevelKeeps(call, hides, props.live));
+          return calls.length === 0 ? [] : [{ ...segment, calls }];
+        });
+  const callCount = (of: ReadonlyArray<ActivitySegment>) =>
+    of.reduce((sum, segment) => sum + (segment.kind === "calls" ? segment.calls.length : 0), 0);
+  const thinkingHides = hides === "steps" && thinking !== undefined;
+  const hidden = callCount(segments) - callCount(kept) + (thinkingHides ? 1 : 0);
+  const offersLine = hidden > 0 && !(hides === "steps" && props.live);
+  const all = offersLine && stepsOpened;
+  const shown = all ? segments : kept;
+  // The first run says how long the turn took; without one, a line of its own
+  // does. Steps still hidden say it on their line.
+  const saysTime = offersLine && !stepsOpened ? undefined : props.workedFor;
+  const leading = shown.findIndex((segment) => segment.kind === "calls");
+  const showsThinking = thinking !== undefined && (all || !thinkingHides);
+  if (!showsThinking && shown.length === 0 && !offersLine && props.workedFor === undefined) {
+    return null;
+  }
   return (
     <View style={styles.stack} testID={props.testID}>
       <View style={activityLine}>
-        {thinking === undefined ? null : (
+        {offersLine ? (
+          <HiddenLine
+            label={
+              stepsOpened
+                ? MOBILE_COPY.stepsHide
+                : [props.workedFor, MOBILE_COPY.stepsHidden(hidden)]
+                    .filter((part) => part !== undefined)
+                    .join(" · ")
+            }
+            onPress={() => setStepsOpened(!stepsOpened)}
+            open={stepsOpened}
+            testID={`${props.testID}-hidden`}
+          />
+        ) : null}
+        {!showsThinking ? null : (
           <ThinkingLine label={thinking} testID={`${props.testID}-thinking`} />
         )}
-        {props.workedFor === undefined || leading >= 0 ? null : (
+        {saysTime === undefined || leading >= 0 ? null : (
           <Text style={styles.workedFor} testID={`${props.testID}-worked`}>
-            {props.workedFor}
+            {saysTime}
           </Text>
         )}
-        {segments.map((segment, index) =>
+        {shown.map((segment, index) =>
           segment.kind === "review" ? (
             // Reviews are kept in arrival order, so a place in the turn is a key.
             <ReviewLine key={`review:${index}`} review={segment.review} testID={props.testID} />
@@ -200,17 +296,19 @@ export function TurnActivityView(props: {
               apps={activity.apps}
               calls={segment.calls}
               connectorApps={connectorApps}
-              key={`calls:${segment.from}`}
+              // The level is in the key so a change of level puts every
+              // disclosure where the new level puts it.
+              key={`calls:${segment.from}:${props.replyDetail}`}
               onRequestRecords={toolRecords === undefined ? undefined : requestRecords}
               recordsLoading={recordsLoading}
               replyDetail={props.replyDetail}
               testID={props.testID}
-              workedFor={index === leading ? props.workedFor : undefined}
+              workedFor={index === leading ? saysTime : undefined}
             />
           ),
         )}
       </View>
-      {activity.callsTruncated ? (
+      {activity.callsTruncated && (hides === "nothing" || all) ? (
         <Text style={styles.quiet}>{MOBILE_COPY.toolCallsTruncated}</Text>
       ) : null}
     </View>
@@ -234,12 +332,14 @@ function CallRun(props: {
   // for each past app as it opened.
   const [open, setOpen] = useState(false);
   const presentation = mobileReplyDetailPresentation(props.replyDetail, "");
+  // At a quiet level what is kept, or was opened, is always in sight.
+  const flat = replyDetailOpening(props.replyDetail).hides !== "nothing";
   return (
     <>
       <ToolActivity
         calls={props.calls}
         defaultDetailOpen={presentation.toolDetailOpen}
-        defaultOpen={presentation.toolCallsOpen}
+        defaultOpen={flat || presentation.toolCallsOpen}
         onOpenChange={setOpen}
         onRequestRecords={props.onRequestRecords}
         recordsLoading={props.recordsLoading}
@@ -321,16 +421,20 @@ function ReviewLine(props: { readonly review: TurnReview; readonly testID: strin
 /**
  * The turn's own task list. It is open while the turn runs, so the step in hand
  * is read without a tap, and folds to its count once the turn is over; what the
- * person chose stands over both.
+ * person chose stands over both. At Answers only a finished turn's list waits
+ * behind one line, and only a task that failed, waits on the person or is in
+ * hand stays in sight.
  */
 export function TurnPlanView(props: {
   readonly plan: ReadonlyArray<PlanTask>;
   readonly live: boolean;
+  readonly replyDetail: ReplyDetailLevel;
   readonly testID: string;
 }) {
   const { plan } = props;
   const { colors } = useTheme();
   const [choice, setChoice] = useState<boolean>();
+  const [tasksOpened, setTasksOpened] = useOpenedAt(props.replyDetail);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -384,6 +488,48 @@ export function TurnPlanView(props: {
         : state === "running"
           ? colors.accent
           : colors.textTertiary;
+  const taskRows = (tasks: ReadonlyArray<PlanTask>) =>
+    tasks.map((task) => (
+      <View
+        accessibilityLabel={`${
+          task.state === "unfinished"
+            ? MOBILE_COPY.notFinished
+            : MOBILE_COPY.planTaskState[task.state]
+        }, ${shortenHomeFolder(task.text)}`}
+        accessible
+        key={task.id}
+        style={styles.task}
+      >
+        <View style={{ paddingTop: 2 }}>
+          <Icon color={taskInk(task.state)} name={TASK_ICON[task.state]} size={15} />
+        </View>
+        <Text style={[styles.taskText, task.state === "completed" ? styles.taskDone : null]}>
+          {shortenHomeFolder(task.text)}
+        </Text>
+      </View>
+    ));
+  if (replyDetailOpening(props.replyDetail).hides === "steps") {
+    const kept = plan.filter(
+      ({ state }) =>
+        state === "failed" || state === "waiting" || (props.live && state === "running"),
+    );
+    const hidden = plan.length - kept.length;
+    const offersLine = !props.live && hidden > 0;
+    if (kept.length === 0 && !offersLine) return null;
+    return (
+      <View testID={props.testID}>
+        {offersLine ? (
+          <HiddenLine
+            label={tasksOpened ? MOBILE_COPY.tasksHide : MOBILE_COPY.tasksHidden(hidden)}
+            onPress={() => setTasksOpened(!tasksOpened)}
+            open={tasksOpened}
+            testID={`${props.testID}-hidden`}
+          />
+        ) : null}
+        {taskRows(offersLine && tasksOpened ? plan : kept)}
+      </View>
+    );
+  }
   return (
     <View style={styles.plan} testID={props.testID}>
       <Pressable
@@ -401,29 +547,7 @@ export function TurnPlanView(props: {
           size={14}
         />
       </Pressable>
-      {open ? (
-        <View style={styles.tasks}>
-          {plan.map((task) => (
-            <View
-              accessibilityLabel={`${
-                task.state === "unfinished"
-                  ? MOBILE_COPY.notFinished
-                  : MOBILE_COPY.planTaskState[task.state]
-              }, ${shortenHomeFolder(task.text)}`}
-              accessible
-              key={task.id}
-              style={styles.task}
-            >
-              <View style={{ paddingTop: 2 }}>
-                <Icon color={taskInk(task.state)} name={TASK_ICON[task.state]} size={15} />
-              </View>
-              <Text style={[styles.taskText, task.state === "completed" ? styles.taskDone : null]}>
-                {shortenHomeFolder(task.text)}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {open ? <View style={styles.tasks}>{taskRows(plan)}</View> : null}
     </View>
   );
 }

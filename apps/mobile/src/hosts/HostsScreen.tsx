@@ -4,11 +4,15 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { hostConnectionStoppedAt } from "@octant/client-runtime";
 import { Text } from "../ui/Text";
 import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPanel";
+import { useAppearance } from "../appearance/AppearanceContext";
+import type { AppearancePreferences } from "../appearance/AppearanceStore";
+import { themeName } from "../appearance/lookOptions";
 import { NavigationSettings } from "../navigation/NavigationSettings";
 import { ConnectPanel } from "../connect/ConnectPanel";
 import { PHONE_OFFERS_PROVIDER } from "../connect/phoneConnect";
 import { useConnectStatus } from "../connect/useConnectStatus";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { MOBILE_THREAD_ARRANGEMENTS } from "../inbox/threadArrangement";
 import { useThreadViews } from "../inbox/useThreadViews";
 import { useTheme } from "../../design-system";
 import { ANDROID_NEW_BUTTON_TOP_OFFSET } from "../navigation/NewButton";
@@ -21,18 +25,37 @@ import { mobileNotificationPort } from "../notifications/mobileNotificationPort"
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { NotificationsOffer } from "../notifications/NotificationsOffer";
 import { PushNotificationsPanel } from "../notifications/PushNotificationsPanel";
+import { useNotifiedHosts } from "../notifications/useNotifiedHosts";
 import { createUnavailableDeviceIntegrityPort } from "../security/deviceIntegrityPort";
 import { mobileKeyStorageProtection, mobileScreenshotPrivacy } from "../security/deviceProtection";
 import { PrivacySecurityPanel } from "../security/PrivacySecurityPanel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { createMobileHostRemover } from "../session/mobileSessionLifecycle";
+import { AboutSettings, appVersion } from "../settings/AboutSettings";
+import { GeneralSettings } from "../settings/GeneralSettings";
+import { KeyboardSettings } from "../settings/KeyboardSettings";
+import { NotificationSettings } from "../settings/NotificationSettings";
+import {
+  findInPage,
+  searchWords,
+  SETTINGS_TOPICS,
+  type SettingsTopicId,
+} from "../settings/settingsTopics";
+import { ThreadSettings } from "../settings/ThreadSettings";
+import { VoiceSettings } from "../settings/VoiceSettings";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
 import { clearAllStagedShares } from "../share/shareStagingStore";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { ChoiceRow } from "../ui/ChoiceRow";
 import type { MobileIconName } from "../ui/IconButton";
 import { KeyboardScroll } from "../ui/KeyboardScroll";
 import { ListRow, ListSection } from "../ui/NativeChrome";
-import { COMPUTER_SECTIONS, ComputerPage, type ComputerSection } from "./ComputerPage";
+import {
+  COMPUTER_HOLDS,
+  COMPUTER_SECTIONS,
+  ComputerPage,
+  type ComputerSection,
+} from "./ComputerPage";
 import { connectionLabel, updateGuidance } from "./ConnectionHealth";
 import { HostFleetUpdates } from "./HostFleetUpdates";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
@@ -52,22 +75,47 @@ export type SettingsPage =
       readonly section?: ComputerSection | undefined;
     }
   | { readonly kind: "appearance" }
-  | { readonly kind: "navigation" }
-  | { readonly kind: "connect" }
-  | { readonly kind: "privacy" };
+  | {
+      readonly kind:
+        | "general"
+        | "notifications"
+        | "threads"
+        | "voice"
+        | "navigation"
+        | "keyboard"
+        | "connect"
+        | "privacy"
+        | "about";
+    };
 
-/** What a search of Settings matches besides a row's own name. */
-const SETTINGS_WORDS = {
-  computer:
-    "connection health pairing reconnect updates diagnostics synchronization delivery notifications sign in connectors access activity devices relay remove revoke desktops spend cap recipes",
-  usage: "limits plan provider account",
-  cloneRepos: "github repository clone",
-  appearance: "theme preset palette colour light dark background picture surfaces glass contrast",
-  navigation: "tabs right rail sidebar width activity to-dos inbox pull requests threads",
-  connect: "sign in away relay remote devices email code",
-  privacy:
-    "security screenshots app lock after delay grace period timeout switching apps face id touch id fingerprint key storage",
-} as const;
+interface SettingsTopicRow {
+  readonly id: SettingsTopicId;
+  readonly icon: MobileIconName;
+  readonly tone: string;
+  readonly detail?: string | undefined;
+  /** What the page is set to now, where one word says it. */
+  readonly value?: string | undefined;
+  readonly onPress: (() => void) | undefined;
+}
+
+/** "On", "Off", or how many of the computers send this phone notifications. */
+function notifiedValue(
+  hosts: ReadonlyArray<{ readonly hostId: string }>,
+  notified: ReadonlySet<string> | undefined,
+): string | undefined {
+  if (notified === undefined) return undefined;
+  const on = hosts.filter(({ hostId }) => notified.has(hostId)).length;
+  if (on === 0) return "Off";
+  return on === hosts.length ? "On" : `${on} of ${hosts.length}`;
+}
+
+/** The theme's name; none while the colours follow a computer. */
+function themeInUse(preferences: AppearancePreferences): string | undefined {
+  if (preferences.themeSource !== undefined) return undefined;
+  const own = preferences.customThemes?.find(({ id }) => id === preferences.activeCustomThemeId);
+  if (own !== undefined) return own.name;
+  return themeName(preferences.themePresetId ?? "system");
+}
 
 /**
  * Settings, and the Add computer screen pushed from it or from Home. Settings
@@ -225,6 +273,11 @@ export function HostsScreen(props: {
       }),
     [deviceIdOf, hosts, transports],
   );
+  const voiceComputers = useMemo(
+    () =>
+      hosts.map(({ hostId, label }) => ({ hostId, label, transport: transportForHost(hostId) })),
+    [hosts, transportForHost],
+  );
   const unlockKey = useMemo(() => createExpoPhoneUnlockKey(), []);
   const deviceIntegrity = useMemo(() => createUnavailableDeviceIntegrityPort(), []);
   const healthTint = {
@@ -237,6 +290,11 @@ export function HostsScreen(props: {
     [health],
   );
 
+  const { preferences } = useAppearance();
+  const notified = useNotifiedHosts({
+    enabled: environment.kind === "live",
+    refreshKey: healthRefreshKey,
+  });
   const page = props.entryMode === "manage" ? props.page : undefined;
   const onStage = useContext(OnWorkbenchStage);
   const insets = useContext(SafeAreaInsetsContext);
@@ -247,14 +305,7 @@ export function HostsScreen(props: {
       : mobileSpacing.xl;
   const pageHost =
     page?.kind === "computer" ? hosts.find((host) => host.hostId === page.hostId) : undefined;
-  // Every typed word must be in a row's name or among its topic's words.
-  const wanted = search
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((word) => word.length > 0);
-  const found = (label: string, words: string) =>
-    wanted.every((word) => `${label} ${words}`.toLowerCase().includes(word));
+  const wanted = searchWords(search);
   const searching = wanted.length > 0;
   const privacyPanel = (
     <PrivacySecurityPanel
@@ -335,90 +386,137 @@ export function HostsScreen(props: {
       ) : null}
     </>
   );
-  const computerRows = hosts.filter((host) => found(host.label, SETTINGS_WORDS.computer));
+  const computerRows = hosts.filter(
+    (host) => findInPage(host.label, COMPUTER_HOLDS, wanted) !== undefined,
+  );
   const offersAdd =
     props.onAddComputer !== undefined &&
     environment.kind === "live" &&
-    found(MOBILE_COPY.addWorkspace, "pair");
-  const topics: ReadonlyArray<{
-    readonly id: string;
-    readonly label: string;
-    readonly words: string;
-    readonly icon: MobileIconName;
-    readonly tone: string;
-    readonly detail?: string | undefined;
-    readonly onPress: (() => void) | undefined;
-  }> = [
+    findInPage(MOBILE_COPY.addWorkspace, [["Pair", "code scan"]], wanted) !== undefined;
+  const placement = hosts.find(({ hostId }) => hostId === placementHostId)?.hostId ?? "";
+  const placementFound = findInPage(
+    MOBILE_COPY.placementSection,
+    [["Computer", "default start"]],
+    wanted,
+  );
+  const open = (page: SettingsPage) =>
+    props.onOpenPage === undefined ? undefined : () => props.onOpenPage?.(page);
+  const waitsForConnect =
+    connectStanding === "waiting" || connectStanding === "confirm" || connectStanding === "stopped";
+  const thisPhone: ReadonlyArray<SettingsTopicRow> = [
+    {
+      id: "general",
+      icon: "options-outline",
+      tone: colors.paletteTeal,
+      onPress: open({ kind: "general" }),
+    },
+    {
+      id: "notifications",
+      icon: "notifications-outline",
+      tone: colors.paletteOrange,
+      value: notifiedValue(hosts, notified),
+      onPress:
+        environment.kind === "live" && hosts.length > 0
+          ? open({ kind: "notifications" })
+          : undefined,
+    },
+    {
+      id: "appearance",
+      icon: "color-palette-outline",
+      tone: colors.palettePurple,
+      value: themeInUse(preferences),
+      onPress: open({ kind: "appearance" }),
+    },
+    {
+      id: "threads",
+      icon: "chatbubbles-outline",
+      tone: colors.paletteBlue,
+      value: MOBILE_THREAD_ARRANGEMENTS.find(({ id }) => id === preferences.threadArrangement)
+        ?.label,
+      onPress: open({ kind: "threads" }),
+    },
+    {
+      id: "voice",
+      icon: "mic-outline",
+      tone: colors.paletteTeal,
+      onPress:
+        environment.kind === "live" && hosts.length > 0 ? open({ kind: "voice" }) : undefined,
+    },
+    {
+      id: "navigation",
+      icon: "grid-outline",
+      tone: colors.paletteBlue,
+      onPress: open({ kind: "navigation" }),
+    },
+    {
+      id: "keyboard",
+      icon: "keypad-outline",
+      tone: colors.paletteGreen,
+      onPress: open({ kind: "keyboard" }),
+    },
+    {
+      id: "privacy",
+      icon: "lock-closed-outline",
+      tone: colors.paletteOrange,
+      onPress: offlineDemo ? undefined : open({ kind: "privacy" }),
+    },
+  ];
+  const across: ReadonlyArray<SettingsTopicRow> = [
     {
       id: "usage",
-      label: MOBILE_SCREEN_TITLES.usage,
-      words: SETTINGS_WORDS.usage,
       icon: "speedometer-outline",
       tone: colors.paletteBlue,
       onPress: hosts.length === 0 ? undefined : props.onOpenUsage,
     },
     {
       id: "clone-repos",
-      label: MOBILE_SCREEN_TITLES.cloneRepos,
-      words: SETTINGS_WORDS.cloneRepos,
       icon: "git-branch-outline",
       tone: colors.paletteTeal,
       onPress: hosts.length === 0 ? undefined : props.onOpenCloneRepos,
     },
     {
-      id: "appearance",
-      label: MOBILE_COPY.settingsAppearance,
-      words: SETTINGS_WORDS.appearance,
-      icon: "color-palette-outline",
-      tone: colors.palettePurple,
-      onPress:
-        offlineDemo || props.onOpenPage === undefined
-          ? undefined
-          : () => props.onOpenPage?.({ kind: "appearance" }),
-    },
-    {
-      id: "navigation",
-      label: "Navigation",
-      words: SETTINGS_WORDS.navigation,
-      icon: "grid-outline",
-      tone: colors.paletteBlue,
-      onPress:
-        props.onOpenPage === undefined
-          ? undefined
-          : () => props.onOpenPage?.({ kind: "navigation" }),
-    },
-    {
       id: "connect",
-      label: MOBILE_COPY.settingsConnect,
-      words: SETTINGS_WORDS.connect,
       icon: "cloud-outline",
       tone: colors.paletteTeal,
-      detail:
-        connectStanding === "waiting" ||
-        connectStanding === "confirm" ||
-        connectStanding === "stopped"
-          ? MOBILE_COPY.connectNotAccepted
-          : undefined,
-      onPress:
-        connect === undefined || props.onOpenPage === undefined
-          ? undefined
-          : () => props.onOpenPage?.({ kind: "connect" }),
-    },
-    {
-      id: "privacy",
-      label: MOBILE_COPY.settingsPrivacy,
-      words: SETTINGS_WORDS.privacy,
-      icon: "lock-closed-outline",
-      tone: colors.paletteOrange,
-      onPress:
-        offlineDemo || props.onOpenPage === undefined
-          ? undefined
-          : () => props.onOpenPage?.({ kind: "privacy" }),
+      detail: waitsForConnect ? MOBILE_COPY.connectNotAccepted : undefined,
+      onPress: connect === undefined ? undefined : open({ kind: "connect" }),
     },
   ];
-  const topicRows = topics.filter(
-    (topic) => topic.onPress !== undefined && found(topic.label, topic.words),
-  );
+  const about: ReadonlyArray<SettingsTopicRow> = [
+    {
+      id: "about",
+      icon: "information-circle-outline",
+      tone: colors.paletteGreen,
+      value: appVersion(),
+      onPress: open({ kind: "about" }),
+    },
+  ];
+  // While searching, a row says which of its settings was found.
+  const topicGroups = [
+    { title: MOBILE_COPY.settingsTopics, rows: thisPhone },
+    { title: MOBILE_COPY.settingsAcross, rows: across },
+    { title: undefined, rows: about },
+  ].flatMap(({ title, rows }) => {
+    const shown = rows.flatMap((row) => {
+      const topic = SETTINGS_TOPICS[row.id];
+      const settings = findInPage(topic.label, topic.holds, wanted);
+      if (row.onPress === undefined || settings === undefined) return [];
+      return [
+        {
+          ...row,
+          label: topic.label,
+          detail: settings.length === 0 ? row.detail : settings.join(", "),
+        },
+      ];
+    });
+    return shown.length === 0 ? [] : [{ title: searching ? undefined : title, rows: shown }];
+  });
+
+  const nothingFound =
+    computerRows.length === 0 &&
+    !offersAdd &&
+    (hosts.length < 2 || placementFound === undefined) &&
+    topicGroups.length === 0;
 
   return (
     <ScreenBody
@@ -445,13 +543,7 @@ export function HostsScreen(props: {
                 ? page.section === undefined
                   ? (pageHost?.label ?? MOBILE_SCREEN_TITLES.settings)
                   : COMPUTER_SECTIONS[page.section]
-                : page.kind === "appearance"
-                  ? MOBILE_COPY.settingsAppearance
-                  : page.kind === "navigation"
-                    ? "Navigation"
-                    : page.kind === "connect"
-                      ? MOBILE_COPY.settingsConnect
-                      : MOBILE_COPY.settingsPrivacy
+                : SETTINGS_TOPICS[page.kind].label
         }
         {...(page?.kind === "computer" && page.section !== undefined
           ? { subtitle: pageHost?.label }
@@ -524,9 +616,28 @@ export function HostsScreen(props: {
             </>
           )
         ) : page?.kind === "appearance" ? (
-          <AppearanceBackgroundPanel />
+          <AppearanceBackgroundPanel sample={offlineDemo} />
+        ) : page?.kind === "general" ? (
+          <GeneralSettings />
+        ) : page?.kind === "notifications" ? (
+          <NotificationSettings
+            hosts={hosts}
+            onOpenComputer={(hostId) =>
+              props.onOpenPage?.({ kind: "computer", hostId, section: "notifications" })
+            }
+            permission={notificationPermission}
+            refreshKey={healthRefreshKey}
+          />
+        ) : page?.kind === "threads" ? (
+          <ThreadSettings />
+        ) : page?.kind === "voice" ? (
+          <VoiceSettings computers={voiceComputers} refreshKey={healthRefreshKey} />
         ) : page?.kind === "navigation" ? (
           <NavigationSettings />
+        ) : page?.kind === "keyboard" ? (
+          <KeyboardSettings />
+        ) : page?.kind === "about" ? (
+          <AboutSettings />
         ) : page?.kind === "connect" ? (
           connect === undefined || computers === undefined ? null : (
             <ConnectPanel
@@ -687,26 +798,26 @@ export function HostsScreen(props: {
                 }))}
               />
             ) : null}
-            {hosts.length === 0 || searching ? null : (
-              <ListSection footer={MOBILE_COPY.placementHint} title={MOBILE_COPY.placementSection}>
-                {hosts.map((host, index) => (
-                  <ListRow
-                    accessory={placementHostId === host.hostId ? "check" : "none"}
-                    accessibilityLabel={`${host.label}${
-                      placementHostId === host.hostId ? `, ${MOBILE_COPY.placementHere}` : ""
-                    }`}
-                    key={host.hostId}
-                    label={host.label}
-                    last={index === hosts.length - 1}
-                    onPress={() => setPlacementHostId(host.hostId)}
-                    testID={`mobile-placement-${host.hostId}`}
-                  />
-                ))}
+            {hosts.length < 2 || placementFound === undefined ? null : (
+              <ListSection footer={MOBILE_COPY.placementHint}>
+                <ChoiceRow
+                  label={MOBILE_COPY.placementSection}
+                  onSelect={(id) => {
+                    if (id !== "") setPlacementHostId(id);
+                  }}
+                  options={[
+                    ...(placement === "" ? [{ id: "", label: MOBILE_COPY.placementChoose }] : []),
+                    ...hosts.map((host) => ({ id: host.hostId, label: host.label })),
+                  ]}
+                  selected={placement}
+                  testID="mobile-placement"
+                  title={MOBILE_COPY.placementSection}
+                />
               </ListSection>
             )}
-            {topicRows.length === 0 ? null : (
-              <ListSection title={searching ? undefined : MOBILE_COPY.settingsTopics}>
-                {topicRows.map((topic, index) => (
+            {topicGroups.map(({ title, rows }) => (
+              <ListSection key={rows[0]?.id} title={title}>
+                {rows.map((topic, index) => (
                   <ListRow
                     accessory="chevron"
                     detail={topic.detail}
@@ -714,16 +825,17 @@ export function HostsScreen(props: {
                     iconTone={topic.tone}
                     key={topic.id}
                     label={topic.label}
-                    last={index === topicRows.length - 1}
+                    last={index === rows.length - 1}
                     onPress={topic.onPress}
                     testID={`mobile-settings-${topic.id}`}
+                    value={topic.value}
                   />
                 ))}
               </ListSection>
-            )}
-            {searching && computerRows.length === 0 && topicRows.length === 0 ? (
+            ))}
+            {searching && nothingFound ? (
               <Text style={styles.sectionBody} testID="mobile-settings-search-none">
-                {MOBILE_COPY.searchNone}
+                {MOBILE_COPY.settingsSearchNone}
               </Text>
             ) : null}
           </>

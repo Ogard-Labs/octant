@@ -38,11 +38,11 @@ import { useActivityRows } from "./useActivityRows";
 import { FocusProfiles } from "./FocusProfiles";
 import { OutboxEntry } from "../outbox/OutboxEntry";
 import { useAppearance } from "../appearance/AppearanceContext";
-import { activitySections } from "../appearance/AppearanceStore";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
 import { useThreadViews } from "./useThreadViews";
 import { ActivityBriefing, ActivityPullRow } from "./ActivityBriefing";
+import { ActivityChoices } from "./ActivityChoices";
 import { ProjectOverview } from "./ProjectOverview";
 import { memberView, projectActivityId } from "./threadCollections";
 
@@ -71,7 +71,7 @@ export function ActivityScreen(props: {
   const { hosts, hostsLoaded, health } = useMobileSession();
   const { loading, refresh, refreshIfStale, hostLabel, briefing } = useMobileThreads();
   const { byHost, focus } = useThreadViews();
-  const { preferences, setHiddenActivity } = useAppearance();
+  const { preferences } = useAppearance();
   const omitted = preferences.hiddenActivity;
   const [customizing, setCustomizing] = useState(false);
   const [showPulls, togglePulls] = useState(false);
@@ -413,27 +413,11 @@ export function ActivityScreen(props: {
         onClose={() => setCustomizing(false)}
       >
         <ScrollView>
-          {activitySections.map((section) => {
-            const label = section === "pullRequests" ? "Pull requests" : activityLabels[section];
-            const shown = !omitted?.includes(section);
-            return (
-              <ListRow
-                key={section}
-                label={label}
-                testID={"mobile-activity-show-" + section}
-                accessibilityLabel={label + (shown ? ", shown" : ", hidden")}
-                accessory={shown ? "check" : "none"}
-                onPress={() => {
-                  if (status === section) selectStatus(undefined);
-                  setHiddenActivity(
-                    shown
-                      ? [...(omitted ?? []), section]
-                      : (omitted ?? []).filter((key) => key !== section),
-                  );
-                }}
-              />
-            );
-          })}
+          <ActivityChoices
+            onHide={(section) => {
+              if (status === section) selectStatus(undefined);
+            }}
+          />
           <ListRow label="Decisions always appear first" last />
         </ScrollView>
       </BottomSheet>

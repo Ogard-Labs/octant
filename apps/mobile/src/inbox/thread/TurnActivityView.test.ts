@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CONNECTOR_APP_BRIDGE_CHANNEL } from "@octant/contracts/connector-apps";
 import { markCarriedByRelay, type MobileRemoteTransport } from "@octant/client-runtime";
+import type { ReplyDetailLevel } from "@octant/contracts";
 import { ThemeProvider } from "../../../design-system/theme";
 import { ConnectorAppStage } from "./ConnectorAppStage";
 import type { ConnectorAppTurn } from "./connectorApp";
@@ -589,6 +590,7 @@ it("tells a call, a denied one, a task and a file with a full path from the next
     createElement(TurnPlanView, {
       live: true,
       plan: [{ id: "1", state: "running", text: "Reset the password form" }],
+      replyDetail: "low",
       testID: "plan",
     }),
   );
@@ -649,7 +651,7 @@ it("opens a running turn's plan, folds it when the turn ends, and keeps the pers
     { id: "2", state: "running" as const, text: "Running the tests" },
   ];
   const show = (live: boolean, key: string) =>
-    draw(createElement(TurnPlanView, { key, live, plan, testID: "plan" }));
+    draw(createElement(TurnPlanView, { key, live, plan, replyDetail: "low", testID: "plan" }));
   show(true, "a");
   expect(host.textContent).toContain("Running the tests");
   show(false, "a");
@@ -689,4 +691,91 @@ it("counts only the lines a file gained or lost, and folds a long list of files"
   const rest = [...host.querySelectorAll<HTMLElement>('[role="button"]')].at(-1);
   await act(async () => rest?.click());
   expect(host.textContent).toContain("f5.ts");
+});
+
+it("leaves only failed and unfinished calls at Failures only, and opens the rest from one line", async () => {
+  const activity: TurnActivity = {
+    ...settled,
+    reasoningMs: 12_400,
+    calls: [
+      { name: "Bash", status: "done", summary: "Listed the folder" },
+      { name: "Read", status: "failed", summary: "File unavailable" },
+      { name: "Read", status: "unfinished", summary: "" },
+    ],
+  };
+  const show = (replyDetail: ReplyDetailLevel, live = false) =>
+    draw(
+      createElement(TurnActivityView, {
+        activity,
+        live,
+        replyDetail,
+        testID: "activity",
+        workedFor: live ? undefined : "Worked for 5s",
+      }),
+    );
+  show("failures");
+  expect(seen("activity-thinking")).toBeDefined();
+  expect(seen("activity-hidden")?.textContent).toBe("Worked for 5s · 1 step hidden");
+  expect(host.textContent).toContain("File unavailable");
+  expect(host.textContent).not.toContain("Listed the folder");
+  // Never behind the "3 tool calls" fold, or a failure would be out of sight.
+  expect(seen("mobile-tool-activity-toggle")).toBeUndefined();
+
+  await act(async () => seen("activity-hidden")?.click());
+  expect(host.textContent).toContain("Listed the folder");
+  expect(seen("activity-hidden")?.textContent).toBe("Hide steps");
+
+  // Steps opened by hand go away again when the level changes.
+  show("answers");
+  expect(seen("activity-thinking")).toBeUndefined();
+  expect(seen("activity-hidden")?.textContent).toBe("Worked for 5s · 2 steps hidden");
+  expect(host.textContent).toContain("File unavailable");
+});
+
+it("shows no step of a running turn at Answers only, but every decision and failure", () => {
+  const review: TurnReview = {
+    callsBefore: 1,
+    summary: "rm -rf dist",
+    decision: { reviewer: "provider", verdict: "deny" } as TurnReview["decision"],
+  };
+  const show = (activity: TurnActivity) =>
+    draw(
+      createElement(TurnActivityView, {
+        activity,
+        live: true,
+        replyDetail: "answers",
+        testID: "activity",
+      }),
+    );
+  const calls = [
+    { name: "Bash", status: "done" as const, summary: "Listed the folder" },
+    { name: "Read", status: "running" as const, summary: "Reading notes" },
+  ];
+  show({ ...settled, calls, reviews: [] });
+  expect(host.textContent).toBe("");
+  show({
+    ...settled,
+    calls: [...calls, { name: "Read", status: "failed", summary: "File unavailable" }],
+    reviews: [review],
+  });
+  expect(seen("activity-review")?.textContent).toContain("rm -rf dist");
+  expect(host.textContent).toContain("File unavailable");
+  expect(host.textContent).not.toMatch(/Listed the folder|Reading notes|hidden/);
+});
+
+it("keeps the task in hand at Answers only, and puts a finished list behind one line", async () => {
+  const plan = [
+    { id: "1", state: "completed" as const, text: "Read the code" },
+    { id: "2", state: "running" as const, text: "Running the tests" },
+    { id: "3", state: "failed" as const, text: "Publish the page" },
+  ];
+  const show = (live: boolean) =>
+    draw(createElement(TurnPlanView, { live, plan, replyDetail: "answers", testID: "plan" }));
+  show(true);
+  expect(host.textContent).toBe("Running the testsPublish the page");
+  show(false);
+  expect(host.textContent).toBe("2 tasks hiddenPublish the page");
+  await act(async () => seen("plan-hidden")?.click());
+  expect(host.textContent).toContain("Hide tasks");
+  expect(host.textContent).toContain("Read the code");
 });

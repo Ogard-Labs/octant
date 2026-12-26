@@ -207,7 +207,7 @@ function settledAs(source: string): {
 
 /** A Code operation's journaled frames, as far as the queue reads them. */
 function codeOperationFrames(
-  deps: ThreadMessageQueuePortDependencies,
+  deps: Pick<ThreadMessageQueuePortDependencies, "journal">,
   operationId: string,
 ): ReadonlyArray<CodeOperationEventFrame> {
   return deps.journal
@@ -234,6 +234,22 @@ function resumeRefused(frames: ReadonlyArray<CodeOperationEventFrame>): boolean 
     state?.kind === "operation-state" &&
     state.state === "waiting" &&
     (state.failure?.category === "stale" || state.failure?.category === "tools-changed")
+  );
+}
+
+/**
+ * Whether a Code turn stopped halfway and still keeps its thread's queue
+ * waiting behind it, as `readFacts` reads the same turn.
+ */
+export function codeTurnParked(
+  deps: Pick<ThreadMessageQueuePortDependencies, "journal">,
+  thread: Parameters<typeof parkedStopReleased>[0],
+  turn: { readonly id: string; readonly state: string },
+): boolean {
+  return (
+    turn.state === "waiting" &&
+    !parkedStopReleased(thread, turn.id) &&
+    !resumeRefused(codeOperationFrames(deps, turn.id))
   );
 }
 

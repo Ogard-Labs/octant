@@ -101,6 +101,7 @@ import {
 } from "../todos/todosPresentation";
 import {
   BESIDE_MIN_WIDTH,
+  controlsColumn,
   inspectorColumnWidth,
   showsColumns,
   showsInspectorColumn,
@@ -117,7 +118,6 @@ import {
   type CarriedPage,
   type PhoneStack,
 } from "./layoutCrossing";
-import { PAD_CONTROLS_WIDTH } from "./PadControls";
 import { useSidebarWidth, type SidebarWidth } from "./SidebarWidth";
 import { OpenBesideContext } from "../inbox/openBeside";
 import { computersLinkOpening, deepLinkRefusal, threadRowForScreen } from "./deepLinkNavigation";
@@ -955,7 +955,7 @@ function PadShell(props: {
   const { environment, hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const controlsWidth = PAD_CONTROLS_WIDTH + insets.right;
+  const controlsWidth = controlsColumn(insets).width;
   const newDisabled = accessReason !== undefined || hosts.length === 0;
   // Over the stage the sidebar starts closed: open, it covered the overview
   // the app opens on with a drawer nobody had asked for.

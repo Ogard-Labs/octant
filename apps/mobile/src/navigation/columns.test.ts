@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   columnsChange,
+  controlsColumn,
   inspectorColumnWidth,
   listColumnWidth,
   sidebarLayout,
@@ -41,6 +42,30 @@ describe("list, thread, and inspector columns", () => {
     expect(workbenchTopInset({ insetsTop: 24, height: 669, isMock: true, isIos: true })).toBe(0);
     // Android keeps its own safe area.
     expect(workbenchTopInset({ insetsTop: 0, height: 669, isMock: false, isIos: false })).toBe(0);
+  });
+
+  it("puts the controls in iPhone Duo's side strip, on the clock's own centre line", () => {
+    const duo = controlsColumn({ top: 0, left: 0, right: 84 });
+    // The strip is theirs, so the stage keeps the 72 points a second column took.
+    expect(duo).toEqual({ inStrip: true, width: 84, paddingRight: 12 });
+    // The system's own bars stand 48 points in from the edge.
+    expect(duo.paddingRight + (duo.width - duo.paddingRight) / 2).toBe(48);
+  });
+
+  it("keeps a column for the controls wherever the system has no strip for them", () => {
+    // An iPad, iPhone Duo's inner screen upright, a phone on its side, an Android phone on its side.
+    for (const insets of [
+      { top: 24, left: 0, right: 0 },
+      { top: 82, left: 0, right: 0 },
+      { top: 0, left: 62, right: 62 },
+      { top: 24, left: 0, right: 48 },
+    ]) {
+      expect(controlsColumn(insets)).toEqual({
+        inStrip: false,
+        width: 72 + insets.right,
+        paddingRight: insets.right,
+      });
+    }
   });
 
   it("fits a remembered width around the rail, cutout and inspector without taking room from a reply", () => {

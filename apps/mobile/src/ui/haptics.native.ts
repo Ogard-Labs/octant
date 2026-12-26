@@ -1,17 +1,27 @@
 import * as Haptics from "expo-haptics";
 
+let allowed = true;
+
+/** Settings, General, Vibration. */
+export function allowVibration(next: boolean): void {
+  allowed = next;
+}
+
 // A phone without a haptic motor refuses; nothing the person did depends on it.
 const ignore = () => undefined;
+const feel = (play: () => Promise<void>) => {
+  if (allowed) play().catch(ignore);
+};
 
 export function hapticSend(): void {
-  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(ignore);
+  feel(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
 }
 export function hapticSuccess(): void {
-  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(ignore);
+  feel(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
 }
 export function hapticFailure(): void {
-  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(ignore);
+  feel(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error));
 }
 export function hapticSelect(): void {
-  Haptics.selectionAsync().catch(ignore);
+  feel(() => Haptics.selectionAsync());
 }

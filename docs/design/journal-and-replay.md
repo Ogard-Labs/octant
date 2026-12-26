@@ -1216,6 +1216,13 @@ ls-remote` against the thread's remote and the GitHub reads they already
   later start begins a fresh count. The restart notice names each continued or
   held run under its parent thread.
 
+  A worker's unanswered request to its coordinator or its person is journaled
+  on the worker's `coordinator-escalation` aggregate and read back when the host
+  starts. The coordinator service then reviews each open one as it does on every
+  sweep: it closes one whose worker or coordinator is gone, and passes one the
+  coordinator is not working on to the person
+  ([Worker escalation](coordinator-threads.md#worker-escalation)).
+
   Coordinator wake restart recovery starts the wakes the previous host decided
   but never started a turn for. Each wake is journaled on the woken thread's
   `coordinator-wake` aggregate when it is decided (its id, cause, sender, hop,

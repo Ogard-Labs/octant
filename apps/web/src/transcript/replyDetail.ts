@@ -9,6 +9,8 @@ import {
 import { createContext, useContext, useState } from "react";
 
 export {
+  REPLY_DETAIL_DESCRIPTIONS,
+  REPLY_DETAIL_LABELS,
   REPLY_DETAIL_LEVELS,
   replyDetailOpening,
   thinkingPreviewLine,
@@ -63,23 +65,6 @@ export function useThreadReplyDetail(thread: ReplyDetailThread): ThreadReplyDeta
       : { setLevel: (level: ReplyDetailLevel | undefined) => setThreadLevel(thread, level) }),
   };
 }
-
-/** The words Settings, the thread menu, and the command palette use for each level. */
-export const REPLY_DETAIL_LABELS: Readonly<Record<ReplyDetailLevel, string>> = {
-  answers: "Answers only",
-  failures: "Failures only",
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-};
-
-export const REPLY_DETAIL_DESCRIPTIONS: Readonly<Record<ReplyDetailLevel, string>> = {
-  answers: "Only the message and the final reply; a finished turn's steps wait behind one line.",
-  failures: "Tool calls show while they run; only failed and unfinished ones stay.",
-  low: "Thinking stays folded, and a finished turn's tool calls fold behind one line.",
-  medium: "Thinking stays folded with its first line showing, and tool calls stay listed.",
-  high: "Thinking, tool calls, and each call's recorded result stay open.",
-};
 
 const NO_CHOICES: ReadonlyMap<string, boolean> = new Map();
 

@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { ciTestSequence } from "../../scripts/ci-test-shards";
 
 const processFileGlobs = [
   "src/**/*Process*.test.ts",
@@ -16,6 +17,7 @@ const evidenceFileGlobs = ["src/**/*Smoke.integration.test.ts", "src/**/*.benchm
 
 export default defineConfig({
   test: {
+    ...ciTestSequence,
     projects: [
       {
         test: {

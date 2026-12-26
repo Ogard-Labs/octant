@@ -531,7 +531,12 @@ const WorkTurnRow = memo(function WorkTurnRow(
         steered={turn.steeredMessages}
         testID={`mobile-work-steered-${id}`}
       />
-      <TurnPlanView live={live} plan={activity.plan} testID={`mobile-work-plan-${id}`} />
+      <TurnPlanView
+        live={live}
+        plan={activity.plan}
+        replyDetail={replyDetail}
+        testID={`mobile-work-plan-${id}`}
+      />
       {activity.files === undefined ? null : (
         <TurnFilesView files={activity.files} testID={`mobile-work-files-${id}`} />
       )}
@@ -801,7 +806,12 @@ const ChatAttemptRow = memo(function ChatAttemptRow(props: {
         workedFor={chatWorkedFor(attempt)}
       />
       <SentMessages sent={activity.sent} testID={`mobile-chat-sent-${id}`} />
-      <TurnPlanView live={live} plan={activity.plan} testID={`mobile-chat-plan-${id}`} />
+      <TurnPlanView
+        live={live}
+        plan={activity.plan}
+        replyDetail={shared.replyDetail}
+        testID={`mobile-chat-plan-${id}`}
+      />
       {props.ends ? (
         <ChatAttemptEnd
           attempt={attempt}

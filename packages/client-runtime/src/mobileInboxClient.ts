@@ -68,6 +68,8 @@ export interface MobileThreadRuntimeFacts {
   readonly limited?: { readonly resetsAt?: string | undefined } | undefined;
   /** Between turns the thread waits on a task, wake-up or child, since this time. */
   readonly waitingSince?: string | undefined;
+  /** That wait is for its coordinator, which it asked something, so it has not finished. */
+  readonly waitingForCoordinator?: true | undefined;
 }
 
 export interface MobileThreadRuntimeReport extends MobileThreadRuntimeFacts {
@@ -142,6 +144,7 @@ export interface MobileInboxRow {
   readonly latestTurnFailed?: true;
   readonly limited?: { readonly resetsAt?: string };
   readonly waitingSince?: string;
+  readonly waitingForCoordinator?: true;
   /** How far the thread's own activity has come, as its computer's journal position. */
   readonly lastSequence?: number;
   /**
@@ -252,6 +255,7 @@ function runtimeFacts(
   | "latestTurnFailed"
   | "limited"
   | "waitingSince"
+  | "waitingForCoordinator"
   | "awaitingKind"
   | "turnStartedAt"
   | "turnProgress"
@@ -266,6 +270,7 @@ function runtimeFacts(
             report.limited.resetsAt === undefined ? {} : { resetsAt: report.limited.resetsAt },
         }),
     ...(report.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
+    ...(report.waitingForCoordinator === true ? { waitingForCoordinator: true as const } : {}),
     ...(report.awaitingKind === undefined ? {} : { awaitingKind: report.awaitingKind }),
     ...(report.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
     ...(report.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),

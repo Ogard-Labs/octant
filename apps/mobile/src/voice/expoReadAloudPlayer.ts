@@ -46,7 +46,7 @@ export function useExpoReadAloudPlayer(): ReadAloudPlayerPort {
     let stops = 0;
     return {
       available: true,
-      async play(audio, _mediaType, onStarted) {
+      async play(audio, _mediaType, onStarted, speed) {
         const file = new File(
           Paths.cache,
           `${READ_ALOUD_FILE_PREFIX}${globalThis.crypto.randomUUID()}.mp3`,
@@ -75,6 +75,10 @@ export function useExpoReadAloudPlayer(): ReadAloudPlayerPort {
               }
               if (status.didJustFinish) resolve("ended");
             });
+            if (speed !== 1) {
+              created.shouldCorrectPitch = true;
+              created.setPlaybackRate(speed, "high");
+            }
             created.play();
           });
         } catch {

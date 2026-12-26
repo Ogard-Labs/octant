@@ -12,6 +12,8 @@ export interface ReadAloudPlayerPort {
     audio: Uint8Array,
     mediaType: string,
     onStarted: () => void,
+    /** 1 is the voice's own pace; the pitch stays as it is at any speed. */
+    speed: number,
   ) => Promise<ReadAloudPlayback>;
   readonly stop: () => Promise<void>;
 }

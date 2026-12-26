@@ -28,6 +28,10 @@ const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted((
         | import("../appearance/AppearanceStore").NavigationPreferences
         | undefined,
       registrations: [] as ReadonlyArray<{ readonly hostId: string }>,
+      preferences: {} as Partial<import("../appearance/AppearanceStore").AppearancePreferences>,
+      setGeneral: vi.fn(),
+      permission: "granted" as "granted" | "denied",
+      sampleAppearance: undefined as boolean | undefined,
     },
     none: () => null,
     ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
@@ -87,11 +91,23 @@ vi.mock("../session/mobileSessionLifecycle", () => ({
 vi.mock("../share/mobileShareStaging", () => ({ mobileShareStagingFs: {} }));
 vi.mock("../share/shareStagingStore", () => ({ clearAllStagedShares: async () => undefined }));
 vi.mock("../appearance/AppearanceBackgroundPanel", () => ({
-  AppearanceBackgroundPanel: () => createElement("section", { "data-testid": "appearance" }),
+  AppearanceBackgroundPanel: (props: { readonly sample?: boolean }) => {
+    context.sampleAppearance = props.sample;
+    return createElement("section", { "data-testid": "appearance" });
+  },
 }));
 vi.mock("../appearance/AppearanceContext", () => ({
   useAppearance: () => ({
-    preferences: { navigation: context.navigation },
+    preferences: {
+      threadArrangement: "status",
+      threadDensity: "comfortable",
+      ...context.preferences,
+      navigation: context.navigation,
+    },
+    setGeneral: context.setGeneral,
+    setThreadArrangement: () => undefined,
+    setThreadDensity: () => undefined,
+    setHiddenActivity: () => undefined,
     setNavigation: (next: typeof context.navigation) => {
       context.navigation = next;
     },
@@ -105,7 +121,7 @@ vi.mock("../notifications/liveStatusPreferences", () => ({
   mobileLiveStatusPreferences: () => ({}),
 }));
 vi.mock("../notifications/mobileNotificationPort", () => ({
-  mobileNotificationPort: { available: true },
+  mobileNotificationPort: { available: true, getStatus: async () => context.permission },
 }));
 const listRegistrations = vi.hoisted(() => vi.fn(async () => context.registrations));
 vi.mock("../notifications/mobilePushRegistrationBook", () => ({
@@ -114,6 +130,7 @@ vi.mock("../notifications/mobilePushRegistrationBook", () => ({
 vi.mock("../notifications/PushNotificationsPanel", () => ({
   PushNotificationsPanel: (props: { readonly hostLabel: string }) =>
     createElement("section", { "data-testid": "notifications" }, props.hostLabel),
+  unavailableCopy: () => "Notifications are unavailable in this build.",
 }));
 vi.mock("../security/deviceIntegrityPort", () => ({
   createUnavailableDeviceIntegrityPort: () => ({}),
@@ -162,6 +179,10 @@ const system = Platform.OS;
 beforeEach(() => {
   context.navigation = undefined;
   context.registrations = [];
+  context.preferences = {};
+  context.permission = "granted";
+  context.sampleAppearance = undefined;
+  context.setGeneral.mockClear();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -769,16 +790,23 @@ it("finds a setting by a word for what it holds, and says when nothing matches",
     });
   };
 
-  // Notifications are each computer's own, so the word finds the computers.
+  // Notifications are each computer's own and have a page across them.
   await type("notifications");
   expect(seen(`mobile-host-${studio.hostId}`)).toBeDefined();
+  expect(seen("mobile-settings-notifications")).toBeDefined();
   expect(seen("mobile-settings-appearance")).toBeUndefined();
 
   await type("connection health sync");
   expect(seen(`mobile-host-${laptop.hostId}`)).toBeDefined();
 
+  // The row says which of the page's settings was found.
   await type("dark");
-  expect(seen("mobile-settings-appearance")).toBeDefined();
+  expect(seen("mobile-settings-appearance")?.textContent).toContain("Light or dark");
+  await type("wallpaper");
+  expect(seen("mobile-settings-appearance")?.textContent).toContain("Background");
+  expect(seen("mobile-settings-appearance")?.textContent).not.toContain("Light or dark");
+  await type("vibration");
+  expect(seen("mobile-settings-general")).toBeDefined();
   expect(seen(`mobile-host-${studio.hostId}`)).toBeUndefined();
 
   await type("app lock delay");
@@ -787,7 +815,71 @@ it("finds a setting by a word for what it holds, and says when nothing matches",
   expect(seen("mobile-settings-privacy")).toBeDefined();
 
   await type("zzz");
-  expect(seen("mobile-settings-search-none")).toBeDefined();
+  expect(seen("mobile-settings-search-none")?.textContent).toBe("No settings match.");
+});
+
+it("says on the first page what each topic is set to", async () => {
+  context.session = pairedSession();
+  context.registrations = [{ hostId: studio.hostId }];
+  context.preferences = { themePresetId: "horizon", threadArrangement: "projects" };
+  await show("manage", { onOpenPage: () => undefined });
+  expect(seen("mobile-settings-appearance")?.textContent).toContain("Horizon");
+  expect(seen("mobile-settings-threads")?.textContent).toContain("Projects");
+  expect(seen("mobile-settings-notifications")?.textContent).toContain("1 of 2");
+  expect(seen("mobile-settings-about")?.textContent).toContain("0.9.4");
+
+  context.preferences = {};
+  await show("manage", { onOpenPage: () => undefined });
+  expect(seen("mobile-settings-appearance")?.textContent).toContain("Default");
+
+  // A colour source is a computer's palette, not the theme set aside for it.
+  context.preferences = { themePresetId: "horizon", themeSource: "studio" };
+  await show("manage", { onOpenPage: () => undefined });
+  expect(seen("mobile-settings-appearance")?.textContent).not.toContain("Horizon");
+});
+
+it("opens each computer's notifications from one page, and says when the phone refuses them", async () => {
+  context.session = pairedSession();
+  context.registrations = [{ hostId: laptop.hostId }];
+  const onOpenPage = vi.fn();
+  await show("manage", { page: { kind: "notifications" }, onOpenPage });
+  expect(seen("title")?.textContent).toBe("Notifications");
+  expect(seen(`mobile-notifications-${studio.hostId}`)?.textContent).toContain("Off");
+  expect(seen(`mobile-notifications-${laptop.hostId}`)?.textContent).toContain("On");
+  expect(seen("mobile-notifications-allow")).toBeUndefined();
+  await act(async () => seen(`mobile-notifications-${laptop.hostId}`)?.click());
+  expect(onOpenPage).toHaveBeenCalledWith({
+    kind: "computer",
+    hostId: laptop.hostId,
+    section: "notifications",
+  });
+
+  context.permission = "denied";
+  await show("manage", { page: { kind: "notifications" }, onOpenPage, focusRefreshKey: 1 });
+  expect(seen("mobile-notifications-allow")).toBeDefined();
+});
+
+it("offers the demo a look of its own, and nothing a sample cannot do", async () => {
+  context.session = demoSession(createOfflineMobileDemo());
+  await show("manage", { onOpenPage: () => undefined });
+  for (const id of ["general", "appearance", "threads", "navigation", "keyboard", "about"])
+    expect(seen(`mobile-settings-${id}`)).toBeDefined();
+  expect(seen("mobile-settings-notifications")).toBeUndefined();
+  expect(seen("mobile-settings-privacy")).toBeUndefined();
+
+  await show("manage", { page: { kind: "appearance" } });
+  expect(context.sampleAppearance).toBe(true);
+});
+
+it("keeps the screen on and stops vibrating as the person chooses", async () => {
+  context.session = pairedSession();
+  await show("manage", { page: { kind: "general" } });
+  const press = async (id: string) =>
+    act(async () => (seen(id)?.querySelector("input") ?? (seen(id) as HTMLInputElement)).click());
+  await press("mobile-general-screen");
+  expect(context.setGeneral).toHaveBeenLastCalledWith({ keepScreenOn: true });
+  await press("mobile-general-vibration");
+  expect(context.setGeneral).toHaveBeenLastCalledWith({ vibrationOff: true });
 });
 
 it("refreshes OwnerAlertsPanel when Settings regains focus or hosts update", async () => {
@@ -814,4 +906,20 @@ it("offers direct pairing without enrolling the phone through another computer",
   await show("add");
   expect(seen("pair-direct")).toBeTruthy();
   expect(seen("mobile-existing-invitation")).toBeFalsy();
+});
+
+it("names the computer new threads go to in one row, and only where there is a choice", async () => {
+  const session = pairedSession();
+  const setPlacementHostId = vi.fn();
+  context.session = { ...session, placementHostId: laptop.hostId, setPlacementHostId };
+  await show("manage", { onOpenPage: () => undefined });
+  expect(seen("mobile-placement")?.textContent).toContain("Travel MacBook");
+
+  context.session = { ...session, placementHostId: "a computer since removed", setPlacementHostId };
+  await show("manage", { onOpenPage: () => undefined });
+  expect(seen("mobile-placement")?.textContent).toContain("Choose");
+
+  context.session = { ...session, hosts: session.hosts.slice(0, 1) };
+  await show("manage", { onOpenPage: () => undefined });
+  expect(seen("mobile-placement")).toBeUndefined();
 });

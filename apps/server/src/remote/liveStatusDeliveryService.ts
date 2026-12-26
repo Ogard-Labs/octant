@@ -29,6 +29,7 @@
 // On revoke, sign-out, or loss of standing, `endDeviceBestEffort` sends an
 // `end` update before the token store drops every token for that device.
 
+import { COORDINATOR_ESCALATION_EVENT_NAMES } from "../coordinator/coordinatorEscalationJournal";
 import {
   HOST_PUSH_SENDER_EVENT_NAMES,
   type LiveStatusCountsV1,
@@ -169,6 +170,7 @@ const LIVE_STATUS_TRIGGER_EVENTS: ReadonlySet<string> = new Set([
   "native-harness-approval-settled@1",
   "native-harness-question-asked@1",
   "native-harness-question-settled@1",
+  ...Object.values(COORDINATOR_ESCALATION_EVENT_NAMES),
   // Phone notifications switched off or on: cards are taken back, or started, at once.
   HOST_PUSH_SENDER_EVENT_NAMES.changed,
 ]);

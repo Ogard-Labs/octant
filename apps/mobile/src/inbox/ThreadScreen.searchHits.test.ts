@@ -266,7 +266,12 @@ vi.mock("../voice/useVoiceDictation", () => ({
 }));
 
 vi.mock("./thread/useThreadReplyDetail", () => ({
-  useThreadReplyDetail: () => "low",
+  useThreadReplyDetail: () => ({
+    level: "low",
+    own: undefined,
+    defaultLevel: undefined,
+    choose: async () => false,
+  }),
 }));
 
 // The hook keeps its lists between renders, and the inspector follows them.

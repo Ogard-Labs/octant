@@ -74,6 +74,7 @@ import {
   RUNTIME_STARTED_TURN_PROMPT,
   decodeCodeRelativePath,
   decodeCodeThreadId,
+  decodeThreadMessageQueueScope,
   type CodeThreadId,
   decodeContextSubjectRef,
   decodeImageGenerationScopeId,
@@ -232,6 +233,19 @@ import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/threadWakeupService";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
 import { createCoordinatorStagedStartJournal } from "../coordinator/coordinatorStagedJournal";
+import {
+  createCoordinatorEscalationJournal,
+  escalationWait,
+} from "../coordinator/coordinatorEscalationJournal";
+import {
+  queuedMessageReached,
+  readQueuedMessages,
+} from "../messageQueue/threadMessageQueuePersistence";
+import { codeTurnParked } from "../messageQueue/threadMessageQueuePorts";
+import {
+  answerEscalation,
+  listEscalationsForWindow,
+} from "../coordinator/coordinatorEscalationRequests";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
@@ -2622,6 +2636,28 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         onSideTaskReportAdmitted: (threadId) => {
           if (codeService instanceof CodeService) codeService.noteReportAdmitted(threadId);
         },
+        onTurnResent: (operationId) => coordinatorService.noteTurnResent(String(operationId)),
+        workerRequests: {
+          names: (threadId, requestId) =>
+            coordinatorEscalations.raisedBy(String(threadId), requestId),
+          answer: async ({ windowId, threadId, requestId, answer }) => {
+            const queue = deps.threadQueueSlot?.current;
+            if (queue === undefined)
+              return { status: "refused", message: "Messages are unavailable on this host." };
+            return await answerEscalation(
+              {
+                open: (id) => coordinatorEscalations.openFor(id),
+                answerWaits: (id, escalationId) => coordinatorService.answerWaits(id, escalationId),
+                workerParked: (id) => coordinatorService.workerParked(id),
+                answerSent: (id, sent) => coordinatorEscalations.answerSent(id, sent),
+                answering: escalationsBeingAnswered,
+                queue,
+                uuid: randomUUID,
+              },
+              { windowId, workerThreadId: String(threadId), escalationId: requestId, answer },
+            );
+          },
+        },
         onUsageLimitStop: async (threadId, stopped) => {
           if (codeService instanceof CodeService) {
             const handedOff = await codeService.handOffAfterUsageLimit(threadId);
@@ -3701,9 +3737,19 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // The switch service is built later from what the Code service exposes, so
     // a row reads it through this late binding; until then no row waits.
     let threadsWaitingSince: (() => ReadonlyMap<string, string>) | undefined;
+    // What a coordinator's workers asked and nobody has answered yet: how a
+    // worker reads, Needs you and the coordinator below all read it from here.
+    const escalationsBeingAnswered = new Set<string>();
+    const coordinatorEscalations = createCoordinatorEscalationJournal({
+      journal: persistence.journal,
+      connection: persistence.connection,
+      clock: () => new Date().toISOString(),
+      redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
+    });
     const { codeCompletedThreadSource, codeInactiveThreadSource, codeService } = buildCodeService(
       codeOperationRuntime,
       (threadIds) => deps.threadsWaitingSince?.(threadIds) ?? threadsWaitingSince?.() ?? new Map(),
+      (threadId) => escalationWait(coordinatorEscalations.openFor(threadId)),
     );
     builtCodeService = codeService instanceof CodeService ? codeService : undefined;
     yield* Effect.promise(() => codeOperationRuntime?.reconcile?.() ?? Promise.resolve());
@@ -3787,6 +3833,24 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       readEvidence: (reference) => codeEvidence.read(reference),
     });
+    /** Whether a thread between turns waits for the person: a turn's decision, or a request it raised. */
+    const codeAwaitsPersonsAnswer = (
+      thread: CodeThread,
+      works?: Parameters<typeof codeTurnDecisions.forThread>[1],
+    ): boolean =>
+      escalationWait(coordinatorEscalations.openFor(String(thread.id)))?.on === "person" ||
+      codeTurnDecisions.forThread(thread, works) !== undefined;
+    /** The rows of the workers' requests this window may answer. */
+    const listCodeWorkerRequests = (windowId: WindowId) =>
+      listEscalationsForWindow(
+        {
+          waiting: () => coordinatorService.escalationsForPerson(),
+          threads: async (id) => (await baseRouteCodeService.navigation(id)).threads,
+          admitsTurn: async (id, thread) =>
+            (await codeOperationRuntime?.admitsTurn?.(id, thread)) === true,
+        },
+        windowId,
+      );
     // Reuse journaled Git and PR observations and the checkout identity.
     // Listing threads must not scan worktrees or contact a forge. The runtime
     // supplies activity separately, even when no observations exist.
@@ -4092,8 +4156,16 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     const coordinatorService = new CoordinatorService({
       stagedStarts: coordinatorStagedStarts,
+      escalations: coordinatorEscalations,
       autoReviewWindowId: ROUTINE_HOST_SCOPE_ID,
       hostDispatchWindowId: ROUTINE_HOST_SCOPE_ID,
+      queuedMessages: (threadId) =>
+        readQueuedMessages(
+          persistence.connection,
+          decodeThreadMessageQueueScope({ mode: "code", threadId }),
+        ),
+      queuedMessageReached: (messageId) => queuedMessageReached(persistence.connection, messageId),
+      onAnswerMoved: () => machineChangeFeed.publish(["code-navigation"]),
       sendEscalationMessage: async ({ fromThreadId, toThreadId, text }) => {
         const outcomes = await agentMessageService.send({
           senderThreadId: fromThreadId as never,
@@ -4206,7 +4278,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       threadActivity: (threadId) => {
         const id = decodeCodeThreadId(threadId);
         const works = persistence.readCodeRuntimeWorks(id);
-        const latest = latestProviderTurn(works)?.work;
+        const latestTurn = latestProviderTurn(works);
+        const latest = latestTurn?.work;
         const thread = persistence.readCodeThread(id);
         const state =
           thread === undefined || thread.completedAt !== undefined
@@ -4222,7 +4295,20 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         return {
           state,
           latestTurn:
-            latest === undefined ? undefined : { id: latest.id, failed: latest.state === "failed" },
+            latestTurn === undefined
+              ? undefined
+              : {
+                  id: latestTurn.work.id,
+                  failed: latestTurn.work.state === "failed",
+                  sequence: latestTurn.firstSequence,
+                  running: latestTurn.work.state === "running",
+                  parked:
+                    thread !== undefined &&
+                    codeTurnParked(persistence, thread, {
+                      id: String(latestTurn.work.id),
+                      state: latestTurn.work.state,
+                    }),
+                },
           latestVisibleTurn: () => {
             if (!latest) return undefined;
             const removed = codeBoardEventStore.rewoundTurnIds(id);
@@ -4481,7 +4567,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         turnAwaitsPerson: (threadId) =>
           codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
           threadAwaitsHarnessApproval(String(threadId)),
-        decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
+        decisionPending: codeAwaitsPersonsAnswer,
         mentions: {
           readTranscript: async (readerWindowId, threadId, options) =>
             await codeThreadMentionDirectory().readTranscript(readerWindowId, threadId, options),
@@ -4808,9 +4894,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
                   threadAwaitsHarnessApproval(String(threadId)),
               }),
-              decisionPending:
-                thread !== undefined && codeTurnDecisions.forThread(thread, works) !== undefined,
-              ...(latestCodeTurnEnded(works, () => codeBoardEventStore.rewoundTurnIds(threadId))
+              decisionPending: thread !== undefined && codeAwaitsPersonsAnswer(thread, works),
+              // A worker that asked its coordinator has not finished, though its turn ended.
+              ...(escalationWait(coordinatorEscalations.openFor(String(threadId))) === undefined &&
+              latestCodeTurnEnded(works, () => codeBoardEventStore.rewoundTurnIds(threadId))
                 ? { latestTurnEnded: true as const }
                 : {}),
             };
@@ -5770,19 +5857,21 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         turnAwaitsPerson: (threadId) =>
           codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
           threadAwaitsHarnessApproval(String(threadId)),
-        decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
+        decisionPending: codeAwaitsPersonsAnswer,
         mentions: {
           readTranscript: async (readerWindowId, threadId, options) =>
             await codeThreadMentionDirectory().readTranscript(readerWindowId, threadId, options),
         },
       } satisfies CodeSiblingThreadEvidence,
       codeTurnDecisions,
+      listCodeWorkerRequests,
       mergedThreadPutAway,
       linkedIssueWriteBack,
       contributeCodeTools,
       registerCodeEditDiagnostics,
       contributeServerCodeTools,
       coordinatorService,
+      coordinatorEscalations,
       coordinatorWakes,
       codeThreadWakeupPort,
       pullRequestMergeObserver,

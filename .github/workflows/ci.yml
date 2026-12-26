@@ -88,12 +88,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache/restore@v4
-        if: runner.os == 'macOS'
-        with:
-          path: ~/.bun/install/cache
-          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-cache-${{ runner.os }}-
+      # On macOS restoring the 527 MB Bun cache alone took longer than
+      # installing directly. Keep the separate pinned Electron cache.
       - run: bun install --frozen-lockfile
       - if: runner.os == 'Linux'
         run: |
@@ -221,7 +217,7 @@ jobs:
             bun run lint
           '
           launch "CI scope, path collisions, and module wiring" bash -ec '
-            bun run --cwd scripts test ci-scope.test.ts ci-native-scope.test.ts ci-visual-scope.test.ts share-image-context.test.ts run-verification.test.ts
+            bun run --cwd scripts test ci-scope.test.ts ci-scheduling.test.ts ci-native-scope.test.ts ci-visual-scope.test.ts share-image-context.test.ts run-verification.test.ts
             bun run paths:check
             bun run wiring:check
           '
@@ -437,6 +433,11 @@ jobs:
           fi
       - if: steps.preflight.outputs.active == 'true'
         uses: actions/checkout@v4
+        # Let checkout retry a stalled HTTP fetch before it holds the whole
+        # queue for five minutes. Never pass these limits to Git in the tests.
+        env: &checkout-limits
+          GIT_HTTP_LOW_SPEED_LIMIT: "1024"
+          GIT_HTTP_LOW_SPEED_TIME: "30"
         with:
           persist-credentials: false
       - if: steps.preflight.outputs.active == 'true'
@@ -711,18 +712,21 @@ jobs:
   # Vitest runs web-app after the other projects. Reserve the last web
   # machine on each Node for it so it never waits behind a full shard.
   web:
-    name: Web tests (${{ matrix.shard }}/9)
+    name: Web tests (${{ matrix.shard }}/12)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'web')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      OCTANT_CI_BALANCE: "1"
     strategy:
       # A failing shard must not hide what the other shards would report.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
+        env: *checkout-limits
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -732,10 +736,10 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile --ignore-scripts
-      - if: matrix.shard == 9
+      - if: matrix.shard == 12
         run: bun run --cwd apps/web test -- --project web-app
-      - if: matrix.shard != 9
-        run: bun run --cwd apps/web test -- --project '!web-app' --shard=${{ matrix.shard }}/8
+      - if: matrix.shard != 12
+        run: bun run --cwd apps/web test -- --project '!web-app' --shard=${{ matrix.shard }}/11
 
   server:
     name: Server unit tests (${{ matrix.shard }}/10)
@@ -743,12 +747,15 @@ jobs:
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      OCTANT_CI_BALANCE: "1"
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v4
+        env: *checkout-limits
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -769,18 +776,21 @@ jobs:
   # The merge queue, a manual run and an unreadable diff repeat both suites on
   # the second supported Node. A pull request leaves these machines to the queue.
   node-compatibility:
-    name: ${{ matrix.suite }} tests (Node 26, ${{ matrix.shard }}/8)
+    name: ${{ matrix.suite }} tests (Node 26, ${{ matrix.shard }}/12)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'node-compatibility')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
+    env:
+      OCTANT_CI_BALANCE: "1"
     strategy:
       fail-fast: false
       matrix:
         suite: [web, server]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
+        env: *checkout-limits
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -789,19 +799,22 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
+      - if: matrix.suite == 'web'
+        run: bun install --frozen-lockfile --ignore-scripts
+      - if: matrix.suite == 'server'
+        run: bun install --frozen-lockfile
       - name: Web app tests
-        if: matrix.suite == 'web' && matrix.shard == 8
+        if: matrix.suite == 'web' && matrix.shard == 12
         run: bun run --cwd apps/web test -- --project web-app
       - name: Other web tests
-        if: matrix.suite == 'web' && matrix.shard != 8
-        run: bun run --cwd apps/web test -- --project '!web-app' --shard=${{ matrix.shard }}/7
+        if: matrix.suite == 'web' && matrix.shard != 12
+        run: bun run --cwd apps/web test -- --project '!web-app' --shard=${{ matrix.shard }}/11
       - name: Server unit tests
         if: matrix.suite == 'server'
         env:
           OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
           OCTANT_REQUIRE_KOTLINC: "1"
-        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/8
+        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/12
 
   # Process and smoke suites run serially (`maxWorkers: 1`), so keeping them on
   # dedicated shards prevents a slow serial smoke from skewing parallel unit shards.
@@ -811,12 +824,15 @@ jobs:
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server-process')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    env:
+      OCTANT_CI_BALANCE: "1"
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
+        env: *checkout-limits
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -905,7 +921,7 @@ jobs:
   # chain finishes in ~3-4 minutes while keeping peak macOS runner usage within
   # hosted concurrency limits and skipping unneeded runners on renderer PRs.
   desktop-app:
-    name: Desktop app and Browser checks (macOS)
+    name: Desktop app and tab recording (macOS)
     needs: scope
     if: >-
       github.event.pull_request.draft != true &&
@@ -924,18 +940,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache/restore@v4
-        id: bun_cache
-        with:
-          path: ~/.bun/install/cache
-          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - uses: actions/cache/save@v4
-        if: github.event_name != 'merge_group' && steps.bun_cache.outputs.cache-hit != 'true'
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ steps.bun_cache.outputs.cache-primary-key }}
       - name: Read the pinned Electron version
         id: electron
         if: fromJSON(needs.scope.outputs.macos).desktop
@@ -945,30 +950,16 @@ jobs:
         with:
           path: ${{ runner.temp }}/octant-electron-cache
           key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
-      - name: Install pinned Electron for native process checks
+      - name: Install pinned Electron for desktop tests
         if: fromJSON(needs.scope.outputs.macos).desktop
         env:
           GH_TOKEN: ${{ github.token }}
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
-      - name: Native download redirect source receipt
-        if: fromJSON(needs.scope.outputs.macos).desktop
-        timeout-minutes: 2
-        run: bun run smoke:browser-download-source
-      - name: Native page-started local-navigation guard
-        if: fromJSON(needs.scope.outputs.macos).desktop
-        timeout-minutes: 3
-        run: bun run smoke:browser-local-navigation
-      - name: Native find on page and page zoom
-        if: fromJSON(needs.scope.outputs.macos).desktop
-        timeout-minutes: 3
-        run: bun run smoke:browser-find-zoom
       - name: Recording a player through tab capture
         if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server || fromJSON(needs.scope.outputs.macos).recording
         timeout-minutes: 3
         run: bun run smoke:tab-recording
-      - if: fromJSON(needs.scope.outputs.macos).desktop
-        run: bun run --cwd apps/desktop typecheck
       - if: fromJSON(needs.scope.outputs.macos).desktop
         run: bun run --cwd apps/desktop test
 
@@ -991,24 +982,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - if: fromJSON(needs.scope.outputs.macos).server
         run: bun run --cwd apps/server browser:uploads:smoke
-      - name: Thread file access with the native helper
-        if: fromJSON(needs.scope.outputs.macos).server
-        timeout-minutes: 5
-        run: |
-          export OCTANT_CODE_FILE_HELPER_PATH="$RUNNER_TEMP/octant-code-file-helper"
-          bun scripts/build-code-file-helper.ts --destination "$OCTANT_CODE_FILE_HELPER_PATH"
-          test -x "$OCTANT_CODE_FILE_HELPER_PATH"
-          bun run --cwd apps/server test:unit -- \
-            src/code/codeService.test.ts src/canvas/noProjectCanvas.integration.test.ts \
-            -t "private thread folders and repository selections|No project Markdown itinerary"
       - name: Read the pinned Electron version
         id: electron
         run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
@@ -1021,13 +997,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
-      - run: bun run --cwd scripts test
-      - name: Nightly client smoke
+      - name: Nightly client and native file helper
         timeout-minutes: 10
-        run: bun scripts/smoke-nightly-client.ts
+        run: bun scripts/ci-macos-checks.ts client "${{ fromJSON(needs.scope.outputs.macos).server }}"
+      - run: bun run --cwd scripts test
 
   desktop-confinement:
-    name: Canvas containment, exports and Seatbelt probes (macOS)
+    name: Browser, Canvas containment, exports and Seatbelt probes (macOS)
     needs: scope
     if: >-
       github.event.pull_request.draft != true &&
@@ -1038,17 +1014,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Read the pinned Electron version
         id: electron
@@ -1062,19 +1035,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
+      - name: Native download redirect source receipt
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        timeout-minutes: 2
+        run: bun run smoke:browser-download-source
+      - name: Native page-started local-navigation guard
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        timeout-minutes: 3
+        run: bun run smoke:browser-local-navigation
+      - name: Native find on page and page zoom
+        if: fromJSON(needs.scope.outputs.macos).desktop
+        timeout-minutes: 3
+        run: bun run smoke:browser-find-zoom
+      - if: fromJSON(needs.scope.outputs.macos).desktop
+        run: bun run --cwd apps/desktop typecheck
       - name: Exported frames in a real browser
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3
         run: bun run --cwd apps/server canvas:export:frame:browser:smoke
-      - name: Canvas prototype containment
-        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server
-        timeout-minutes: 8
-        run: bun run smoke:canvas-prototype-containment
-      - name: macOS server, language-service and Seatbelt escape probes
-        if: fromJSON(needs.scope.outputs.macos).server
+      - name: Canvas containment and macOS server probes
         timeout-minutes: 12
         run: >-
-          bun run --cwd apps/server test --
+          bun scripts/ci-macos-checks.ts confinement "${{ fromJSON(needs.scope.outputs.macos).server }}"
           src/automation/automationFileSources.test.ts
           src/canvas/artifactMirrorFilePort.test.ts
           src/persistence/threadArtifactPurge.test.ts

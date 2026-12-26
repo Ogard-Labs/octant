@@ -216,6 +216,22 @@ describe("wireWorkRequests service offers", () => {
 
           const emptyList = () => [];
           const emptyAsync = async () => [];
+          const workerThreadId = randomUUID();
+          const workerRequest = {
+            mode: "code",
+            kind: "question",
+            projectId: otherProjectId,
+            threadId: workerThreadId,
+            threadTitle: "Drop the old table",
+            requestedAt: now,
+            text: "Drop the staging table?",
+            options: [{ label: "Drop it" }, { label: "Keep it" }],
+            answer: {
+              threadId: workerThreadId,
+              checkoutId: randomUUID(),
+              requestId: randomUUID(),
+            },
+          };
           const wired = wireWorkRequests({
             hubActScopeSlot: createHubActScopeSlot(),
             persistence,
@@ -260,6 +276,8 @@ describe("wireWorkRequests service offers", () => {
             },
             codeOperationRuntime: { pendingRequests: emptyAsync },
             codeTurnDecisions: { listForWindow: emptyAsync },
+            listCodeWorkerRequests: async (windowId: WindowId) =>
+              String(windowId) === String(deviceScope) ? [workerRequest] : [],
             routeCodeService: {},
             nativeHarnessApprovals: { listAll: emptyList, waiting: emptyList },
             nativeHarnessQuestions: { listAll: emptyList, waiting: emptyList },
@@ -307,6 +325,7 @@ describe("wireWorkRequests service offers", () => {
             const pairedPendingBody = yield* Effect.promise(
               async () =>
                 (await pairedPendingResponse?.json()) as {
+                  requests: ReadonlyArray<unknown>;
                   asks?: ReadonlyArray<{
                     kind: string;
                     mode: string;
@@ -315,6 +334,7 @@ describe("wireWorkRequests service offers", () => {
                   }>;
                 },
             );
+            expect(pairedPendingBody.requests).toEqual([workerRequest]);
             expect(pairedPendingBody.asks).toEqual([
               expect.objectContaining({
                 kind: "service-offer",
@@ -344,14 +364,23 @@ describe("wireWorkRequests service offers", () => {
                   }>;
                 },
             );
-            expect(pairedFleetBody.threads).toEqual([
+            expect(pairedFleetBody.threads).toHaveLength(2);
+            expect(pairedFleetBody.threads).toContainEqual(
               expect.objectContaining({
                 mode: "chat",
                 threadId: pairedThreadId,
                 title: "Phone chat",
                 state: "needs-you",
               }),
-            ]);
+            );
+            // A coordinator's worker that asked for a decision counts the same.
+            expect(pairedFleetBody.threads).toContainEqual(
+              expect.objectContaining({
+                mode: "code",
+                threadId: workerThreadId,
+                state: "needs-you",
+              }),
+            );
 
             // 2. Menu bar (a separate local window with no offers of its own) sees the
             // local desktop window's waiting offer in /api/fleet-activity, not the paired

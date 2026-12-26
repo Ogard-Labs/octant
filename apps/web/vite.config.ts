@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { ciTestSequence } from "../../scripts/ci-test-shards";
 import { keepFontsAsFiles } from "./vite.fonts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,9 @@ const domSetupFiles =
   process.env.OCTANT_TEST_ASYNC_STRESS === "1"
     ? ["./src/testSetup.ts", "./src/asyncStress.test-support.ts"]
     : ["./src/testSetup.ts"];
+
+// The two full-shell suites share mocks but need independent jsdom instances.
+const appTestFiles = ["src/App.test.tsx", "src/App.workspace.test.tsx"];
 
 const domTestFilesWithoutJsx = [
   "src/apple/useAppleSimulatorPaneOffer.test.ts",
@@ -78,6 +82,7 @@ export default defineConfig({
     },
   },
   test: {
+    ...ciTestSequence,
     projects: [
       {
         extends: true,
@@ -98,7 +103,7 @@ export default defineConfig({
           name: "web-dom",
           environment: "jsdom",
           include: ["src/**/*.test.tsx", ...domTestFilesWithoutJsx],
-          exclude: ["src/App.test.tsx"],
+          exclude: appTestFiles,
           maxWorkers: 2,
           sequence: { groupOrder: 1 },
           setupFiles: domSetupFiles,
@@ -109,8 +114,8 @@ export default defineConfig({
         test: {
           name: "web-app",
           environment: "jsdom",
-          include: ["src/App.test.tsx"],
-          maxWorkers: 1,
+          include: appTestFiles,
+          maxWorkers: 2,
           sequence: { groupOrder: 2 },
           setupFiles: domSetupFiles,
         },

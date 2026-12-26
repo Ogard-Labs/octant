@@ -1,7 +1,15 @@
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { getDefaultToken } from "@octant/theme/tokens";
-import { decodeUtcTimestamp } from "@octant/contracts";
+import {
+  decodeAggregateVersion,
+  decodeShellSettingsReplacement,
+  decodeUtcTimestamp,
+  SHELL_SETTINGS_PATH,
+  type ShellSettingsReading,
+} from "@octant/contracts";
 import { parseUnifiedDiff } from "@octant/domain";
+import { REPLY_DETAIL_LEVELS } from "@octant/domain/reply-detail-policy";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { decodeTodoCommand, decodeTodoListView } from "@octant/contracts/todos";
 import {
   applyTodoEvent,
@@ -1473,6 +1481,11 @@ function createMockTransport(input: {
     clock,
   );
 
+  let shellSettings: ShellSettingsReading = {
+    settings: { ...defaultShellSettings(), ...mockReplyDetail() },
+    version: decodeAggregateVersion(1),
+  };
+
   return {
     hostId: input.hostId,
     async authenticatedFetch(request) {
@@ -2504,7 +2517,21 @@ function createMockTransport(input: {
         return mockJsonResponse({ kind: "not-planned", subject: body.subject });
       }
       if (request.method === "GET" && request.path === "/api/reply-detail") {
-        return mockJsonResponse(mockReplyDetailReading());
+        return mockJsonResponse({
+          defaultLevel: shellSettings.settings.replyDetail,
+          threads: shellSettings.settings.threadReplyDetail,
+        });
+      }
+      if (request.path === SHELL_SETTINGS_PATH) {
+        if (request.method === "GET") return mockJsonResponse(shellSettings);
+        const asked = decodeShellSettingsReplacement(JSON.parse(String(request.body ?? "{}")));
+        if (asked.expectedVersion !== shellSettings.version)
+          return new Response(null, { status: 409 });
+        shellSettings = {
+          settings: asked.settings,
+          version: decodeAggregateVersion(shellSettings.version + 1),
+        };
+        return mockJsonResponse({ kind: "settings-replaced", ...shellSettings });
       }
       if (request.method === "GET" && request.path === "/api/plans") {
         return mockJsonResponse({ plan: null, history: [] });
@@ -2521,19 +2548,18 @@ function createMockTransport(input: {
 }
 
 /**
- * The mock host's Reply detail. A web preview may name the default and the
+ * The mock host's first Reply detail. A web preview may name the default and the
  * review thread's own level in its address (`?replyDetail=medium`,
  * `&threadReplyDetail=high`) so each level can be looked at; otherwise every
  * thread follows Low, as on a host where no one has chosen.
  */
-function mockReplyDetailReading() {
+function mockReplyDetail() {
   const search = new URLSearchParams(globalThis.location?.search ?? "");
-  const level = (value: string | null) =>
-    value === "low" || value === "medium" || value === "high" ? value : undefined;
+  const level = (value: string | null) => REPLY_DETAIL_LEVELS.find((known) => known === value);
   const threadLevel = level(search.get("threadReplyDetail"));
   return {
-    defaultLevel: level(search.get("replyDetail")) ?? "low",
-    threads:
+    replyDetail: level(search.get("replyDetail")) ?? "low",
+    threadReplyDetail:
       threadLevel === undefined
         ? []
         : [{ mode: "chat" as const, threadId: CHAT_THREAD_ID, level: threadLevel }],
