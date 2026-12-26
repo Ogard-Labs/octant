@@ -2158,8 +2158,9 @@ The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts wi
 Office namespaces, reject DTDs and use only internal package relationships.
 In previews, Word structure, worksheet edit identities, formula details, frozen panes, merged cells,
 slide table ranges and speaker notes travel only in authorized local file
-chunks, including on a cache hit. The [local Work and Code editor](#powerpoint-text-boxes)
-can also read [speaker notes](#powerpoint-speaker-notes) with the complete slide text. The chunks use the
+chunks, including on a cache hit. The [local Work and Code editor](#editing-local-office-files)
+can also read [table cells](#powerpoint-table-cells) and [speaker notes](#powerpoint-speaker-notes)
+with the complete slide text. The chunks use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the
 ranges would displace slide text or notes.
@@ -2582,7 +2583,8 @@ file. Save remains the explicit disk write.
 In **Document** beside the active local Work or Code thread, choose **Edit** for the
 selected Word paragraph, a nonempty unmerged input on any supported visible Excel worksheet or the
 current PowerPoint slide. For a slide, choose a title, a body line, a
-[text box line](#powerpoint-text-boxes) or **Speaker notes**.
+[text box line](#powerpoint-text-boxes), a [table cell](#powerpoint-table-cells)
+or **Speaker notes**.
 A slide without editable text still offers notes. Review
 the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
 the change. **Cancel** discards it. Escape keeps a changed proposal open.
@@ -2677,7 +2679,7 @@ or recovery store. A structural check cannot guarantee native layout.
 #### PowerPoint text boxes
 
 In the local editor, keep the title first, then list subtitle, body and
-text box paragraphs in shape order. Label each nonempty box paragraph
+text box paragraphs and eligible table cells in shape order. Label each nonempty box paragraph
 **Text box N, line M**. Count standalone text boxes on that slide, including
 read-only boxes, and count paragraphs within the box, including empty ones.
 Keep these numbers separate from the placeholder line numbers. On a conflict,
@@ -2698,6 +2700,31 @@ as for placeholders. Only the affected text runs may change. Preserve
 geometry, other shapes, masters, notes and unrelated parts. Reopen the
 result and compare the complete editor text before writing.
 
+#### PowerPoint table cells
+
+In **Edit slide N**, choose **Table N, row R, column C** under **Slide text**.
+Number grids as they appear in the preview, including read-only grids. Count
+rows and columns from one, including headers and blanks. Keep flattened
+tables out of the numbering. Match each grid to the same table element in
+the slide part and check the cell text against its preview range. Bind the
+choice to presentation position, slide ID, frame ID, grid number, row and
+column. On a conflict only show a current value if all still match.
+
+Allow one nonblank, single-line value per save in a visible, top-level
+native table with a rectangular grid and no merged cells. Require one
+paragraph and one ordinary text run in the selected cell. Keep other cells
+independent. Leave grouped, hidden, locked, linked or character-animated
+frames read-only. Skip cells with fields, links, breaks, multiple runs or
+unsupported formatting. Never infer an edit from repeated text or from
+a grid that did not fit in the preview.
+
+Change only that run's text. Keep run and cell formatting, table style,
+geometry, other slides, notes and all unrelated parts intact. Reopen the
+package and require the complete proposed text and the edited grid to
+remain available before writing. Other slide or notes edits may change
+which optional grids fit. Compare those changes against the original field
+selection. Keep table choices out of the legacy Markdown view.
+
 #### PowerPoint speaker notes
 
 Edit one slide’s notes at a time. The local editor marks each notes paragraph
@@ -2707,7 +2734,7 @@ Markdown exports. Compare the complete notes to the current slide in the
 preview. Refuse clipped input or output. Slide text and notes together must
 fit the 256 KiB slide limit and the host’s cumulative render limit. Optional
 table ranges can be dropped to keep the text. When the slide has more than
-128 projected title, body and text box lines, allow only **Speaker notes**
+128 projected title, body, text box and table cell lines, allow only **Speaker notes**
 in the editor.
 
 Follow presentation order and the selected slide’s internal notes relationship.

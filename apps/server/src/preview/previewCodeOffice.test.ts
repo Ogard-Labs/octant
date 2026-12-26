@@ -57,6 +57,7 @@ import type { WorkArtifactEntry } from "../work/workArtifactProjection";
 import {
   packageBytes,
   sharedWorkbookParts,
+  slideTableParts,
   speakerNotesParts,
   textBoxParts,
   substitute,
@@ -711,6 +712,13 @@ it.each([
     ",19,",
     ",25,",
     ["xl/worksheets/sheet1.xml", "xl/worksheets/totals.xml", "xl/workbook.xml"],
+  ],
+  [
+    "Table.pptx",
+    slideTableParts,
+    "|2.2.2/257.7 Revenue",
+    "|2.2.2/257.7 Final",
+    ["ppt/slides/slide2.xml"],
   ],
   ["Boxes.pptx", textBoxParts, "@2.3/257.7 Revenue", "@2.3/257.7 Final", ["ppt/slides/slide2.xml"]],
   ["Deck.pptx", speakerNotesParts, "# Last", "# Final", ["ppt/slides/slide1.xml"]],
