@@ -8208,10 +8208,53 @@ function LaunchedShell(
   useMenuBarThread({
     bridge: props.hostBridge,
     ready: controller.status === "ready",
-    open: openThreadId === undefined ? undefined : { mode: activeMode, threadId: openThreadId },
+    open: readsWait ? undefined : replyDetailThread,
+    recents: {
+      focused: hostWindowActive,
+      threads: workingNowThreads,
+      projectNames: workingNowProjectNames,
+    },
+    loading: {
+      chat:
+        chatSearchEnabled &&
+        (chatController.status === "loading" || chatController.status === "disconnected"),
+      code: codeController.status === "loading" || codeController.status === "disconnected",
+      work: workSearchEnabled && workNavigation.status === "loading",
+    },
     onSelect: (target) => {
-      if (controller.status !== "ready") return;
-      if (target.mode === "chat") selectChatThread(target.threadId);
+      // A native menu pick counts as a launch choice even though no pointer
+      // or key event reached this window. A later list must not open Home over it.
+      launchDecided.current = true;
+      if ("destination" in target) {
+        // As with the app's Settings shortcut, a dialog keeps the keyboard.
+        if (document.documentElement.dataset["octantDialogOpen"] !== undefined) return;
+        if (target.destination === "providers") {
+          void openSettings({ section: "providers" });
+          return;
+        }
+        closeOpenMenus();
+        setSidebarDrawerOpen(false);
+        if (target.destination === "search-threads") {
+          openThreadSearch();
+          return;
+        }
+      }
+      if ("threadId" in target) {
+        const listed =
+          target.mode === "chat"
+            ? chatController.status === "ready" &&
+              chatController.navigation.some((thread) => thread.threadId === target.threadId)
+            : windowListsThread(target.mode, target.threadId);
+        if (!listed) {
+          setWindowNotice(couldNot("open the thread", "This window no longer lists that thread."));
+          return;
+        }
+      }
+      // Zen and Usage cover both a thread and the Inbox.
+      if (zen.active) zen.exitZen();
+      setUsageOpen(false);
+      if ("destination" in target) openInbox();
+      else if (target.mode === "chat") selectChatThread(target.threadId);
       else if (target.mode === "work") selectWorkThread(target.threadId);
       else selectCodeThread(target.threadId);
     },

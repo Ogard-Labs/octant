@@ -45,7 +45,7 @@ import { type ChatThread } from "@octant/contracts/chat";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/zen";
-import type { OctantHostBridge } from "./shell/hostBridge";
+import type { MenuBarTask, OctantHostBridge } from "./shell/hostBridge";
 import { openNextWaitingThread } from "./shell/nextWaitingNavigation";
 import { App } from "./App";
 import { createLazyCanvasClient } from "./app/lazyCanvasClient";
@@ -1567,6 +1567,54 @@ describe("App", () => {
         opacity: "0.8",
       }),
     );
+  });
+
+  it("routes menu-bar search, provider setup and Inbox through the window's own controls", async () => {
+    const user = userEvent.setup();
+    let select: (target: MenuBarTask) => void = () => undefined;
+    const hostBridge: OctantHostBridge = {
+      ...credentialHostOperations(),
+      close: vi.fn(),
+      maximizeOrRestore: vi.fn(),
+      minimize: vi.fn(),
+      projectWindowCapability,
+      resetBounds: vi.fn(),
+      selectProjectRoot: vi.fn(),
+      setSidebarMaterialPreference: vi.fn(),
+      subscribeResolvedMaterial: vi.fn(() => () => undefined),
+      subscribeMenuBarTask: (listener) => {
+        select = listener;
+        return () => undefined;
+      },
+    };
+    render(
+      <App
+        hostBridge={hostBridge}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        providerClient={providers()}
+        shellClient={client(bootstrap())}
+      />,
+    );
+    await screen.findByRole("complementary", { name: "Octant sidebar" });
+
+    act(() => select({ destination: "search-threads" }));
+    const dialog = await screen.findByRole("dialog", { name: "Search threads" });
+    const query = within(dialog).getByRole("combobox", { name: "Search threads" });
+    await waitFor(() => expect(query).toHaveFocus());
+    act(() => select({ destination: "providers" }));
+    expect(query).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+
+    act(() => select({ destination: "providers" }));
+    expect(await screen.findByRole("tab", { name: "Providers & Models" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    act(() => select({ destination: "inbox" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
   });
 
   it("routes menu-bar Start new agent through the ordinary workspace composer", async () => {

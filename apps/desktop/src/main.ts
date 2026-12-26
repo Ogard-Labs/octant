@@ -380,13 +380,13 @@ import { createDesktopBackendSupervisor } from "./desktopBackendSupervision";
 import {
   buildMenuBarItems,
   formatRedactedHostDiagnostics,
-  hostStateLabel,
+  menuBarIndicator,
   decodeMenuBarOpenThread,
   MenuBarFleet,
-  menuBarTitle,
   openMenuBarOffer,
   type MenuBarOpenThread,
 } from "./menuBar";
+import { decodeMenuBarRecents, type MenuBarTask } from "./menuBarOpenThread";
 import { createMenuBarFleetReader } from "./menuBarFleetRead";
 import { protectWindowTitle, remotePageWindowTitle } from "./desktopDisplayMask";
 import { createHostTrayImage, hostTrayIconFileName, shouldPresentHostTray } from "./menuBarIcon";
@@ -3898,16 +3898,13 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
   }
 }
 
-function hostStatusLabel(): string {
-  return hostStateLabel(hostLifecycle.snapshot());
-}
-
 /** The thread each trusted window last reported showing; `undefined` when none. */
 const menuBarOpenThreads = new Map<number, MenuBarOpenThread | undefined>();
 const menuBarFleet = new MenuBarFleet();
 let menuBarFleetInstanceId: string | undefined;
 /** A row picked while no window could open it yet; the next ready main window takes it. */
-let pendingMenuBarOpen: MenuBarOpenThread | undefined;
+type MenuBarSelection = MenuBarTask | "start-new-agent";
+let pendingMenuBarOpen: MenuBarSelection | undefined;
 const menuBarFleetReader = createMenuBarFleetReader({
   register: (host) =>
     createProjectWindowAuthority({
@@ -3931,7 +3928,7 @@ function watchedMenuBarThreads(): ReadonlyArray<MenuBarOpenThread> {
 
 async function refreshMenuBarFleet(host: { readonly url: string; readonly instanceId: string }) {
   if (menuBarFleetInstanceId !== host.instanceId) {
-    menuBarFleet.clear();
+    if (menuBarFleetInstanceId !== undefined) menuBarFleet.clear();
     menuBarFleetInstanceId = host.instanceId;
   }
   const activity = await menuBarFleetReader.read(host);
@@ -3940,15 +3937,16 @@ async function refreshMenuBarFleet(host: { readonly url: string; readonly instan
   menuBarFleet.observe(activity, watchedMenuBarThreads());
 }
 
-function sendMenuBarOpen(window: BrowserWindow, thread: MenuBarOpenThread): void {
+function sendMenuBarOpen(window: BrowserWindow, task: MenuBarSelection): void {
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
-  window.webContents.send(IPC_CHANNELS.menuBarTask, thread);
+  if (task === "start-new-agent") window.webContents.send(IPC_CHANNELS.startNewAgent);
+  else window.webContents.send(IPC_CHANNELS.menuBarTask, task);
 }
 
-async function openMenuBarThread(
-  thread: MenuBarOpenThread,
+async function openMenuBarTask(
+  task: MenuBarSelection,
   offerWindowId?: string,
 ): Promise<"opened" | "queued" | "offer-window-unavailable"> {
   if (offerWindowId !== undefined) {
@@ -3956,23 +3954,30 @@ async function openMenuBarThread(
       offerWindowId,
       desktopWindows.active(),
       (window) => menuBarOpenThreads.has(window.id),
-      (window) => sendMenuBarOpen(window, thread),
+      (window) => sendMenuBarOpen(window, task),
     );
   }
-  menuBarFleet.looked(thread);
-  updateHostTray();
+  if (task !== "start-new-agent" && "threadId" in task) {
+    menuBarFleet.looked(task);
+    updateHostTray();
+  }
   const ready =
     mainWindow !== undefined && !mainWindow.isDestroyed() && menuBarOpenThreads.has(mainWindow.id)
       ? mainWindow
       : undefined;
   if (ready !== undefined) {
-    sendMenuBarOpen(ready, thread);
+    sendMenuBarOpen(ready, task);
     return "opened";
   }
   // No window can take it yet: open one, and hand it the thread once its
   // renderer reports it is ready to open threads.
-  pendingMenuBarOpen = thread;
-  await ensureMenuWindow();
+  pendingMenuBarOpen = task;
+  try {
+    await ensureMenuWindow();
+  } catch (error) {
+    if (pendingMenuBarOpen === task) pendingMenuBarOpen = undefined;
+    throw error;
+  }
   mainWindow?.show();
   mainWindow?.focus();
   return "queued";
@@ -3982,9 +3987,12 @@ function updateHostTray(): void {
   if (hostTray === undefined) return;
   const snapshot = hostLifecycle.snapshot();
   const fleet = snapshot.state === "stopped" ? [] : menuBarFleet.threads();
-  const items = buildMenuBarItems(snapshot, fleet);
+  const items = buildMenuBarItems(snapshot, fleet, undefined, menuBarFleet.recents());
   const toTemplate = (item: (typeof items)[number]): MenuItemConstructorOptions => {
     if (item.id === "separator") return { type: "separator" };
+    if (process.platform === "darwin" && (item.id === "activity" || item.id === "status")) {
+      return { type: "header", label: item.label };
+    }
     const thread = item.thread;
     if (thread !== undefined)
       return {
@@ -3992,9 +4000,9 @@ function updateHostTray(): void {
         enabled: item.enabled,
         ...(item.toolTip === undefined ? {} : { toolTip: item.toolTip }),
         click: () => {
-          void openMenuBarThread(
+          void openMenuBarTask(
             { mode: thread.mode, threadId: thread.threadId },
-            thread.offerWindowId,
+            thread.state === "needs-you" ? thread.offerWindowId : undefined,
           )
             .then((result) => {
               if (result === "offer-window-unavailable")
@@ -4019,15 +4027,14 @@ function updateHostTray(): void {
         : { submenu: item.submenu.map(toTemplate) }),
     };
   };
-  const toolTip = `Octant — ${hostStatusLabel()}`;
-  const title = process.platform === "darwin" ? menuBarTitle(snapshot, fleet) : undefined;
+  const { toolTip, title } = menuBarIndicator(snapshot, fleet);
   const signature = JSON.stringify({ items, toolTip, title });
   if (signature === lastHostTraySignature) return;
   lastHostTraySignature = signature;
   const template = items.map(toTemplate);
   hostTray.setContextMenu(Menu.buildFromTemplate(template));
   hostTray.setToolTip(toolTip);
-  if (title !== undefined) hostTray.setTitle(title);
+  if (process.platform === "darwin") hostTray.setTitle(title);
 }
 
 function ensureHostTray(): void {
@@ -4077,6 +4084,8 @@ function destroyHostTray(): void {
   hostTray = undefined;
   lastHostTraySignature = undefined;
   menuBarFleet.clear();
+  menuBarFleetInstanceId = undefined;
+  pendingMenuBarOpen = undefined;
   void menuBarFleetReader.revoke();
 }
 
@@ -4203,15 +4212,12 @@ async function runMenuBarAction(
       await ensureMenuWindow();
       mainWindow?.show();
       mainWindow?.focus();
+    } else if (action === "inbox" || action === "search-threads" || action === "providers") {
+      await openMenuBarTask({ destination: action });
     } else if (action === "open-web") {
       await openLocalWebApp();
     } else if (action === "start-new-agent") {
-      await ensureMenuWindow();
-      mainWindow?.show();
-      mainWindow?.focus();
-      if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(IPC_CHANNELS.startNewAgent);
-      }
+      await openMenuBarTask(action);
     } else if (action === "start-host") {
       await startHostFromMenu();
     } else if (action === "stop-host") {
@@ -4219,16 +4225,17 @@ async function runMenuBarAction(
     } else if (action === "restart-host") {
       await restartHostFromMenu();
     } else if (action === "diagnostics") {
-      // Attached to a window so it is a sheet: an alert with no parent blocks
-      // the main loop, and a quit requested meanwhile would wait for it.
-      await ensureMenuWindow();
+      // Opening a new Project window would itself require the host to answer.
       const diagnosticsOptions = {
         type: "info" as const,
         title: "Octant host diagnostics",
         message: formatRedactedHostDiagnostics(hostLifecycle.snapshot()),
       };
-      if (mainWindow !== undefined && !mainWindow.isDestroyed())
+      if (mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
         await dialog.showMessageBox(mainWindow, diagnosticsOptions);
+      } else {
+        showNoticeWithoutBlocking(undefined, diagnosticsOptions.title, diagnosticsOptions.message);
+      }
     } else if (action === "fully-quit") {
       requestInteractiveQuit();
     }
@@ -4618,9 +4625,12 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.windowAskReply, (event, payload: unknown) =>
     windowAsk.reply(ownedTopLevelWindowContext(event).window, payload),
   );
-  ipcMain.handle(IPC_CHANNELS.menuBarOpenThread, (event, value: unknown) => {
+  ipcMain.handle(IPC_CHANNELS.menuBarOpenThread, (event, value: unknown, recent?: unknown) => {
     const { window } = ownedTopLevelWindowContext(event);
     const thread = decodeMenuBarOpenThread(value);
+    if (recent !== undefined) {
+      menuBarFleet.reportRecents(window.id, window.isFocused(), decodeMenuBarRecents(recent));
+    }
     menuBarOpenThreads.set(window.id, thread);
     if (thread !== undefined) menuBarFleet.looked(thread);
     // The first report from the main window means its renderer can open a

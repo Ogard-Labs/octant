@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeWindowId } from "@octant/contracts/shell";
+import { decodeUtcTimestamp } from "@octant/contracts";
 import type { FleetActivity, FleetActivityThread } from "@octant/contracts/fleet-activity";
 import {
   buildMenuBarItems,
@@ -7,7 +8,7 @@ import {
   decodeMenuBarOpenThread,
   formatRedactedHostDiagnostics,
   MenuBarFleet,
-  menuBarTitle,
+  menuBarIndicator,
 } from "./menuBar";
 
 it("opens an offer in its own Project window, never the main window as a fallback", () => {
@@ -112,6 +113,7 @@ describe("macOS menu-bar host controls", () => {
     expect(items.map((item) => item.label).filter(Boolean)).toEqual([
       "Open Octant",
       "New thread…",
+      "Search threads…",
       "Local host",
       "Quit Octant",
     ]);
@@ -156,10 +158,12 @@ describe("macOS menu-bar host controls", () => {
     fleet.observe(activity([needsYou("b", "Review plan"), working("c", "Draft notes", "work")]));
     const items = buildMenuBarItems(snapshot, fleet.threads());
     expect(items.map((item) => item.label).filter(Boolean)).toEqual([
-      "Open Octant",
-      "New thread…",
       "Needs you · 1",
       "Review plan — Work · Reports",
+      "Open Inbox",
+      "Open Octant",
+      "New thread…",
+      "Search threads…",
       "Working · 1",
       "Draft notes — Work · Reports",
       "Finished since you looked · 1",
@@ -226,7 +230,7 @@ describe("macOS menu-bar host controls", () => {
       label: "claude in a pane — Code · Reports · seen in terminal",
       toolTip: "Looks busy in a terminal pane · Octant does not notify for it",
     });
-    expect(menuBarTitle(snapshot, fleet.threads())).toBe("1");
+    expect(menuBarIndicator(snapshot, fleet.threads()).title).toBe("1");
     fleet.observe(activity([]));
     expect(fleet.threads().map((thread) => thread.threadId)).toEqual(["b"]);
   });
@@ -248,10 +252,134 @@ describe("macOS menu-bar host controls", () => {
       attentionRequired: false,
     };
     const fleet = new MenuBarFleet();
-    expect(menuBarTitle(snapshot, fleet.threads())).toBe("");
+    expect(menuBarIndicator(snapshot, fleet.threads()).title).toBe("");
     fleet.observe(activity([needsYou("a", "One"), needsYou("b", "Two"), working("c", "Three")]));
-    expect(menuBarTitle(snapshot, fleet.threads())).toBe("2");
-    expect(menuBarTitle({ ...snapshot, attentionRequired: true }, fleet.threads())).toBe("!");
+    expect(menuBarIndicator(snapshot, fleet.threads()).title).toBe("2");
+    expect(menuBarIndicator({ ...snapshot, attentionRequired: true }, fleet.threads()).title).toBe(
+      "!",
+    );
+  });
+
+  const running = {
+    state: "running",
+    ownership: "desktop-owned",
+    activeAgentCount: 0,
+    attentionRequired: false,
+  } as const;
+
+  it("uses a steady dot only for confirmed work and describes every group on hover", () => {
+    const fleet = new MenuBarFleet();
+    fleet.observe(activity([{ ...working("t", "Pane"), activitySource: "screen" }]));
+    expect(menuBarIndicator(running, fleet.threads())).toEqual({
+      title: "",
+      toolTip: "Octant — Running",
+    });
+    fleet.observe(activity([working("a", "Private"), working("b", "Other")]));
+    expect(menuBarIndicator(running, fleet.threads())).toEqual({
+      title: "•",
+      toolTip: "Octant — 2 working",
+    });
+    fleet.observe(activity([working("b", "Other"), needsYou("c", "Plan")]));
+    expect(menuBarIndicator(running, fleet.threads())).toEqual({
+      title: "1",
+      toolTip: "Octant — 1 needs you · 1 working · 1 finished since you looked",
+    });
+    expect(menuBarIndicator({ ...running, state: "stopped" }, fleet.threads())).toEqual({
+      title: "",
+      toolTip: "Octant — Stopped",
+    });
+  });
+
+  it("shows the reason and age of a live wait, without carrying either into finished rows", () => {
+    const since = decodeUtcTimestamp("2026-12-27T12:00:00.000Z");
+    const fleet = new MenuBarFleet();
+    fleet.observe(
+      activity([
+        { ...needsYou("a", "Publish"), waitKind: "permission", since },
+        { ...needsYou("b", "Question"), waitKind: "input" },
+        { ...working("c", "Draft"), since },
+      ]),
+    );
+    const labels = () =>
+      buildMenuBarItems(running, fleet.threads(), undefined, [], Date.parse(since) + 8 * 60000)
+        .filter((row) => row.thread)
+        .map((row) => row.label);
+    expect(labels()).toEqual([
+      "Publish — Work · Reports · Permission · 8m",
+      "Question — Work · Reports · Input",
+      "Draft — Code · Reports · 8m",
+    ]);
+    fleet.observe(activity([]));
+    expect(labels()).toEqual([
+      "Publish — Work · Reports",
+      "Question — Work · Reports",
+      "Draft — Code · Reports",
+    ]);
+  });
+
+  it("keeps Inbox within reach even when waiting rows overflow the menu", () => {
+    const fleet = new MenuBarFleet();
+    fleet.observe(activity(Array.from({ length: 8 }, (_, i) => needsYou(String(i), "Plan"))));
+    const items = buildMenuBarItems(running, fleet.threads());
+    expect(items.filter((item) => item.thread)).toHaveLength(6);
+    expect(items[0]?.label).toBe("Needs you · 8");
+    expect(items[7]).toMatchObject({ id: "inbox", enabled: true });
+  });
+
+  it("keeps shortcuts current in the background without letting another window take over", () => {
+    const fleet = new MenuBarFleet();
+    const recent = { mode: "chat", threadId: "a", title: "Draft" } as const;
+    fleet.reportRecents(1, true, [recent]);
+    fleet.reportRecents(2, false, []);
+    expect(fleet.recents()).toEqual([recent]);
+    fleet.reportRecents(1, false, []);
+    expect(fleet.recents()).toEqual([]);
+    fleet.reportRecents(2, true, [recent]);
+    fleet.reportRecents(1, false, []);
+    expect(fleet.recents()).toEqual([recent]);
+    fleet.clear();
+    fleet.reportRecents(2, false, [recent]);
+    expect(fleet.recents()).toEqual([]);
+  });
+
+  it("offers two masked, routable recents only when idle", () => {
+    const recent = ["a", "b", "c"].map((threadId) => ({
+      mode: "work" as const,
+      threadId,
+      title: "Draft for Sam",
+      projectName: "Sam",
+    }));
+    const items = buildMenuBarItems(running, [], { enabled: true, identities: ["Sam"] }, recent);
+    expect(items.filter((item) => item.thread).map((item) => item.thread?.threadId)).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(JSON.stringify(items)).not.toContain("Sam");
+    expect(items.find((item) => item.id === "search-threads")?.enabled).toBe(true);
+    const stopped = buildMenuBarItems({ ...running, state: "stopped" }, [], undefined, recent);
+    expect(stopped.some((row) => row.thread)).toBe(false);
+    expect(stopped.find((row) => row.id === "search-threads")?.enabled).toBe(false);
+    const fleet = new MenuBarFleet();
+    fleet.observe(activity([working("a", "Draft")]));
+    const showsRecents = () =>
+      buildMenuBarItems(running, fleet.threads(), undefined, recent).some(
+        (item) => item.label === "Recent threads",
+      );
+    expect(showsRecents()).toBe(false);
+    fleet.observe(activity([]));
+    expect(showsRecents()).toBe(false);
+  });
+
+  it("puts the reason and the matching recovery action above the usual controls", () => {
+    const host = { ...running, state: "attention-required", attentionRequired: true } as const;
+    for (const attentionReason of ["provider-not-ready", "provider-stopped"] as const) {
+      const items = buildMenuBarItems({ ...host, attentionReason });
+      expect(items[0]?.label).toContain("provider");
+      expect(items[1]).toMatchObject({ id: "providers", enabled: true });
+    }
+    const lost = buildMenuBarItems({ ...host, activityUnconfirmed: true });
+    expect(lost[0]?.label).toBe("The host did not answer");
+    expect(lost[1]).toMatchObject({ id: "diagnostics", enabled: true });
   });
 
   it("accepts only a well-formed open-thread report from a window", () => {

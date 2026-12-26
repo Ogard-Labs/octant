@@ -38,6 +38,18 @@ describe("fleet activity contract", () => {
     expect(() => decodeFleetActivityThread({ ...working, state: "done" })).toThrow();
   });
 
+  it("allows only the two wait kinds, only while waiting, and still reads older hosts", () => {
+    const waiting = { ...working, state: "needs-you" };
+    expect(decodeFleetActivityThread(waiting)).toEqual(waiting);
+    for (const waitKind of ["permission", "input"]) {
+      const thread = { ...waiting, waitKind };
+      expect(decodeFleetActivityThread(thread)).toEqual(thread);
+      expect(() => decodeFleetActivityThread({ ...working, waitKind })).toThrow();
+    }
+    expect(() => decodeFleetActivityThread({ ...waiting, waitKind: "unknown" })).toThrow();
+    expect(() => decodeFleetActivityThread({ ...waiting, text: "Allow this?" })).toThrow();
+  });
+
   it("bounds the list and says when it was cut", () => {
     expect(decodeFleetActivity({ threads: [working], truncated: false }).threads).toHaveLength(1);
     expect(() =>

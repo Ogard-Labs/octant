@@ -7,7 +7,14 @@ import {
   decodeHumanBrowserIpcResult,
 } from "./browserPresentationIpc";
 import type { NativeMenuRequest, NativeMenuOutcome } from "@octant/contracts/shell";
-import { decodeMenuBarOpenThread, type MenuBarOpenThread } from "./menuBarOpenThread";
+import {
+  decodeMenuBarOpenThread,
+  decodeMenuBarRecents,
+  decodeMenuBarTask,
+  type MenuBarOpenThread,
+  type MenuBarRecentThread,
+  type MenuBarTask,
+} from "./menuBarOpenThread";
 import {
   decodeBackgroundHostChange,
   decodeBackgroundHostState,
@@ -283,8 +290,11 @@ export interface ContextBridgePort {
 export interface OctantHostBridge {
   readonly getDroppedFilePath?: (file: File) => string | undefined;
   readonly popupNativeMenu: (request: NativeMenuRequest) => Promise<NativeMenuOutcome>;
-  readonly setMenuBarOpenThread: (thread: MenuBarOpenThread | null) => Promise<void>;
-  readonly subscribeMenuBarTask: (listener: (target: MenuBarOpenThread) => void) => () => void;
+  readonly setMenuBarOpenThread: (
+    thread: MenuBarOpenThread | null,
+    recent?: ReadonlyArray<MenuBarRecentThread>,
+  ) => Promise<void>;
+  readonly subscribeMenuBarTask: (listener: (target: MenuBarTask) => void) => () => void;
   readonly getComputerUseStatus: () => Promise<unknown>;
   readonly requestComputerUsePermissions: () => Promise<unknown>;
   readonly openComputerUsePermissionSettings: (
@@ -1033,21 +1043,20 @@ export function createHostBridge(
       }
       return { kind: "refused" };
     },
-    setMenuBarOpenThread: async (thread: MenuBarOpenThread | null) => {
-      await invoke(IPC_CHANNELS.menuBarOpenThread, decodeMenuBarOpenThread(thread) ?? null);
+    setMenuBarOpenThread: async (
+      thread: MenuBarOpenThread | null,
+      recent?: ReadonlyArray<MenuBarRecentThread>,
+    ) => {
+      await invoke(
+        IPC_CHANNELS.menuBarOpenThread,
+        decodeMenuBarOpenThread(thread) ?? null,
+        ...(recent === undefined ? [] : [decodeMenuBarRecents(recent)]),
+      );
     },
-    subscribeMenuBarTask: (listener: (target: MenuBarOpenThread) => void) => {
+    subscribeMenuBarTask: (listener: (target: MenuBarTask) => void) => {
       const receive: DeepLinkListener = (_event, target) => {
-        if (
-          typeof target !== "object" ||
-          target === null ||
-          !("mode" in target) ||
-          !("threadId" in target) ||
-          (target.mode !== "chat" && target.mode !== "work" && target.mode !== "code") ||
-          typeof target.threadId !== "string"
-        )
-          return;
-        listener({ mode: target.mode, threadId: target.threadId });
+        const task = decodeMenuBarTask(target);
+        if (task !== undefined) listener(task);
       };
       ipc.on(IPC_CHANNELS.menuBarTask, receive);
       return () => ipc.removeListener(IPC_CHANNELS.menuBarTask, receive);
