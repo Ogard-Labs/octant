@@ -78,6 +78,7 @@ export interface PadWorkbenchProps {
   readonly onOpenSettings: () => void;
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenAutomations: () => void;
   /** Opens the computers' archived threads on the stage, from the foot of the threads list. */
   readonly onOpenArchived: () => void;
   readonly onQuickOpen: (initial?: string) => void;
@@ -245,6 +246,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     if (id === "settings") props.onOpenSettings();
     else if (id === "activity") props.onOpenActivity();
     else if (id === "todos") props.onOpenTodos();
+    else if (id === "automations") props.onOpenAutomations();
     else {
       props.onSelectPlace(id);
       return;
@@ -252,7 +254,10 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     if (props.sidebar.overlays) props.onDismissSidebar();
   };
   const selected =
-    props.page === "settings" || props.page === "activity" || props.page === "todos"
+    props.page === "settings" ||
+    props.page === "activity" ||
+    props.page === "todos" ||
+    props.page === "automations"
       ? props.page
       : props.activePlace;
   const moreSections = (): ReadonlyArray<MoreMenuSection> => {

@@ -91,6 +91,7 @@ interface GoToAnythingProps {
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenAutomations: () => void;
   readonly sidebar?: { readonly open: boolean; readonly toggle: () => void };
 }
 
@@ -138,6 +139,12 @@ function goToActions(props: GoToAnythingProps): ReadonlyArray<GoToAction> {
       label: MOBILE_SCREEN_TITLES.todos,
       icon: "checkbox-outline",
       onPress: props.onOpenTodos,
+    },
+    {
+      id: "automations",
+      label: MOBILE_SCREEN_TITLES.automations,
+      icon: "calendar-outline",
+      onPress: props.onOpenAutomations,
     },
   );
   if (props.sidebar) {

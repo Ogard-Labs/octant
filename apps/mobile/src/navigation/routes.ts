@@ -1,3 +1,4 @@
+import type { AutomationTarget } from "../automations/automationsPresentation";
 import type { ContinuationMessage, ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import type { DecisionReview } from "../inbox/computerActivity";
 import type { MobileInboxRow, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
@@ -32,6 +33,11 @@ export interface MobilePullRequestRouteParams {
   readonly siblingRows?: ReadonlyArray<CodeProjectPullRequestRow> | undefined;
 }
 
+export interface AutomationsRouteParams {
+  /** The automation open beside the list, where there is room for both. */
+  readonly open?: AutomationTarget | undefined;
+}
+
 export interface MobileDiffFocus {
   readonly line?: ContinuationLine | undefined;
   readonly checkoutId: string;
@@ -57,6 +63,7 @@ export type MobileStackParams = {
   readonly prsRoot: undefined;
   readonly activityRoot: { readonly viewId: string | undefined } | undefined;
   readonly todosRoot: undefined;
+  readonly automationsRoot: AutomationsRouteParams | undefined;
   readonly activity: { readonly viewId: string | undefined } | undefined;
   readonly archived: undefined;
   readonly counted: { readonly view: CountedThreads };
@@ -83,6 +90,13 @@ export type MobileStackParams = {
   /** The New thread page; its draft lives above the pages, so the route carries nothing. */
   readonly newThread: undefined;
   readonly todos: undefined;
+  readonly automations: AutomationsRouteParams | undefined;
+  readonly automation: AutomationTarget;
+  /** Without an automation, the form for a new one. */
+  readonly automationEditor: {
+    readonly hostId?: string | undefined;
+    readonly automationId?: string | undefined;
+  };
   readonly usage: undefined;
   readonly cloneRepos: { readonly hostId?: string | undefined };
 };

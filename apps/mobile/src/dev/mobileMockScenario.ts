@@ -25,6 +25,7 @@ import {
   decodeChatThreadView,
   decodeCodeBootstrap,
   decodeCodeBoardView,
+  decodeCodeCheckoutIdentity,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
   decodeProjectBootstrap,
@@ -48,6 +49,7 @@ import {
   mockUsageQuery,
 } from "./mobileMockThreadPanes";
 import { createMockIssues } from "./mobileMockIssues";
+import { createMockAutomations } from "./mobileMockAutomations";
 import { createMockPullRequests } from "./mobileMockPullRequests";
 import { createMockMessageQueue } from "./mobileMockSteering";
 import { sampleClock, type SampleClock } from "./sampleClock";
@@ -1497,6 +1499,20 @@ function createMockTransport(input: {
     },
   });
   const issues = createMockIssues(clock);
+  const automations = createMockAutomations(
+    input.hostId,
+    {
+      studioHostId: STUDIO_HOST_ID,
+      travelHostId: MACBOOK_HOST_ID,
+      providerInstanceId: PROVIDER_ID,
+      modelId: MODEL_ID,
+      projects: projectBootstrap(clock).active,
+      codeCheckout: decodeCodeCheckoutIdentity(codeCheckout),
+      workThreadId: WORK_THREAD_ID,
+      codeThreadId: CODE_THREAD_ID,
+    },
+    clock,
+  );
 
   let shellSettings: ShellSettingsReading = {
     settings: { ...defaultShellSettings(), ...mockReplyDetail() },
@@ -1554,6 +1570,8 @@ function createMockTransport(input: {
       if (pullRequestAnswer !== undefined) return pullRequestAnswer;
       const issueAnswer = issues(request);
       if (issueAnswer !== undefined) return issueAnswer;
+      const automationAnswer = automations(request);
+      if (automationAnswer !== undefined) return automationAnswer;
       if (request.method === "GET" && request.path === "/api/agent-runs/parent-summary") {
         return mockJsonResponse(
           subagentSummary(new URLSearchParams(request.query ?? "").get("parentThreadId") ?? ""),

@@ -13,6 +13,7 @@ export const MOBILE_SCREEN_TITLES = {
   thread: "Thread",
   settings: "Settings",
   todos: "To-dos",
+  automations: "Automations",
   usage: "Usage",
   cloneRepos: "Clone repositories",
 } as const;
@@ -539,7 +540,6 @@ export const MOBILE_COPY = {
   threadRoutineLabel: "Scheduled",
   threadRoutineFollowUp: "Scheduled follow-up",
   threadRoutinePaused: "paused",
-  threadRoutineResumeAtWindow: "Resume it at a window on this computer.",
   approvalAllow: "Allow once",
   approvalAllowSession: "Allow this session",
   /** The agent's runtime keeps this answer for the rest of its session. */

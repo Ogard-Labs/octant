@@ -225,6 +225,7 @@ import { mobileNotificationPort } from "../notifications/mobileNotificationPort"
 import { TaskFollowSheet } from "./TaskFollowSheet";
 import { useForegroundThread } from "../notifications/useForegroundThread";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
+import type { AutomationTarget } from "../automations/automationsPresentation";
 import { combineComposerWithSharedText } from "../share/shareDestinations";
 import {
   INITIAL_LIVE_REFRESH_PACE,
@@ -261,6 +262,8 @@ export interface ThreadScreenProps {
   readonly onOpenThread: (row: MobileInboxRow) => void;
   /** Opens the thread's linked pull request on the same PR page as the PRs tab. */
   readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
+  /** Opens the page of an automation this thread set up. */
+  readonly onOpenAutomation?: ((target: AutomationTarget) => void) | undefined;
   /** A turn a message search matched; the thread opens scrolled to it. */
   readonly focusTurnId?: string | undefined;
   readonly focusVisualId?: string | undefined;
@@ -4562,6 +4565,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 routinesProjectId !== undefined)) ? (
               <ThreadRoutinesPanel
                 mode={selected.mode}
+                onOpen={
+                  props.onOpenAutomation === undefined
+                    ? undefined
+                    : (target) => {
+                        setDetailsOpen(false);
+                        props.onOpenAutomation?.(target);
+                      }
+                }
                 projectId={routinesProjectId}
                 threadId={selected.threadId}
                 transport={transport}

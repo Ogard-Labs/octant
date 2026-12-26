@@ -33,6 +33,7 @@ export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
   readonly onOpenThreads: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenAutomations: () => void;
   readonly onOpenSettings: () => void;
   readonly onOpenWorkspace: (hostId: string) => void;
   readonly onAddWorkspace: () => void;
@@ -185,6 +186,12 @@ export function HomeScreen(props: HomeScreenProps) {
               icon: "checkbox-outline",
               onPress: props.onOpenTodos,
               testID: "mobile-home-open-todos",
+            },
+            {
+              label: MOBILE_SCREEN_TITLES.automations,
+              icon: "calendar-outline",
+              onPress: props.onOpenAutomations,
+              testID: "mobile-home-open-automations",
             },
             {
               label: "Settings",

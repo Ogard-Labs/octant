@@ -67,6 +67,17 @@ describe("crossing the column width", () => {
     ).toEqual({ place: "prs", pullRequest, pages: [{ name: "settings", params: {} }] });
   });
 
+  it("keeps the open automation under its place across a fold and back", () => {
+    const target = { hostId: "studio", automationId: "a" };
+    const page = { name: "automation", params: target };
+    const wide = padFromPhone({ place: "automations", pages: [page] });
+    expect(wide).toEqual({ place: "threads", pages: [{ name: "automations" }, page] });
+    expect(phoneFromPad(wide, ["automations", "threads"])).toEqual({
+      place: "automations",
+      routes: [{ name: "automationsRoot", params: undefined }, page],
+    });
+  });
+
   it("opens Home's pages over the overview", () => {
     expect(padFromPhone({ place: "home", pages: [{ name: "todos" }] })).toEqual({
       place: "threads",

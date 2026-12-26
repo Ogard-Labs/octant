@@ -25,6 +25,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "briefcase-outline": "briefcase",
   "browsers-outline": "sidebar.left",
   "bulb-outline": "lightbulb",
+  calendar: "calendar",
   "calendar-outline": "calendar",
   "camera-outline": "camera",
   "chatbubble-ellipses-outline": "ellipsis.bubble",

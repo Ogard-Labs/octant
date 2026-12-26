@@ -6,7 +6,14 @@ type SFSymbol = Extract<TabsScreenIconIOS, { type: "sfSymbol" }>["name"];
 /**
  * Home is the empty stage. Bots is reserved until it ships.
  */
-export type Destination = "threads" | "prs" | "inbox" | "settings" | "activity" | "todos";
+export type Destination =
+  | "threads"
+  | "prs"
+  | "inbox"
+  | "settings"
+  | "activity"
+  | "todos"
+  | "automations";
 export type MobilePlaceId = "home" | "bots" | Destination;
 
 export interface MobilePlace<Id extends string = MobilePlaceId> {
@@ -101,6 +108,15 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
     shipped: true,
     page: true,
   },
+  {
+    id: "automations",
+    label: "Automations",
+    symbol: "calendar",
+    icon: "calendar-outline",
+    selectedIcon: "calendar",
+    shipped: true,
+    page: true,
+  },
 ];
 
 export const DEFAULT_DESTINATIONS: ReadonlyArray<Destination> = [
@@ -135,7 +151,7 @@ export const MORE_TAB: MobilePlace<"more"> = {
 };
 
 export function hasMoreTab(ids: ReadonlyArray<Destination>) {
-  // With all four original places present, Activity and To-dos already have
+  // With all four original places present, Activity, To-dos and Automations have
   // buttons in Threads. Keep the familiar bar in that case.
   return DEFAULT_DESTINATIONS.some((id) => !ids.includes(id));
 }

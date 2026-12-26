@@ -87,6 +87,12 @@ import { mobileNotificationPort } from "../notifications/mobileNotificationPort"
 import { useLiveStatusSync } from "../notifications/useLiveStatusSync";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ShareProvider, useMobileShare } from "../share/ShareContext";
+import {
+  AutomationEditorRoute,
+  AutomationRoute,
+  AutomationsRoute,
+} from "../automations/automationRoutes";
+import type { AutomationTarget } from "../automations/automationsPresentation";
 import { TodosScreen } from "../todos/TodosScreen";
 import { UsageScreen } from "../usage/UsageScreen";
 import { mobileUsageWidget } from "../usage/mobileUsageWidget";
@@ -229,6 +235,7 @@ function PadOpenThreadView(props: {
   readonly stageBar: StageBarControls;
   readonly onOpenThread: (row: MobileInboxRow) => void;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
+  readonly onOpenAutomation: (automation: AutomationTarget) => void;
   /**
    * The thread being read. The list knows one at a time, so a thread opened
    * beside it is not marked read while it stays open.
@@ -258,6 +265,7 @@ function PadOpenThreadView(props: {
       focusVisualId={focusVisualId}
       inspectorHost={props.inspectorHost}
       key={threadKey(row)}
+      onOpenAutomation={props.onOpenAutomation}
       onOpenPullRequest={props.onOpenPullRequest}
       onOpenThread={props.onOpenThread}
       onScreen={onScreen}
@@ -339,6 +347,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
     const main = (
       <PadOpenThreadView
         inspectorHost={stage.inspectorHost}
+        onOpenAutomation={(automation) => navigation.push("automation", automation)}
         onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
         onOpenThread={(row) => stage.onOpenThread(row)}
         open={stage.openThread}
@@ -358,6 +367,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
                 inspectorHost={undefined}
                 key={threadKey(stage.besideThread.row)}
                 marksRead={false}
+                onOpenAutomation={(automation) => navigation.push("automation", automation)}
                 onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
                 onOpenThread={(row) => stage.onOpenThread(row)}
                 open={stage.besideThread}
@@ -394,6 +404,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
           stage.onSelectPlace("threads");
         }}
         onOpenTodos={() => navigation.push("todos")}
+        onOpenAutomations={() => navigation.push("automations")}
         onOpenWorkspace={(hostId) => {
           setInboxHostFilter(hostId);
           stage.onSelectPlace("threads");
@@ -455,6 +466,7 @@ function FirstRunRoute({ navigation }: ScreenProps<"threadsRoot">) {
         openPlace("threads");
       }}
       onOpenTodos={() => navigation.push("todos")}
+      onOpenAutomations={() => navigation.push("automations")}
       onOpenWorkspace={(hostId) => {
         setInboxHostFilter(hostId);
         openPlace("threads");
@@ -481,6 +493,7 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
           onOpenArchived={() => navigation.push("archived")}
           onOpenThread={openThread}
           onOpenTodos={() => navigation.push("todos")}
+          onOpenAutomations={() => navigation.push("automations")}
           onQuickOpen={openGoTo}
           onSelectArrangement={shell.setArrangement}
           onSelectRole={shell.setRole}
@@ -653,6 +666,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
             }
           : undefined
       }
+      onOpenAutomation={(automation) => navigation.push("automation", automation)}
       onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
       onOpenThread={(row) => navigation.replace("thread", { row })}
       onScreen={onScreen}
@@ -791,6 +805,12 @@ function PlaceStack(props: { readonly place: Destination }) {
             <Stack.Screen component={ActivityRoute} name="activityRoot" options={PLACE_OPTIONS} />
           ) : props.place === "todos" ? (
             <Stack.Screen component={TodosRoute} name="todosRoot" options={PLACE_OPTIONS} />
+          ) : props.place === "automations" ? (
+            <Stack.Screen
+              component={AutomationsRoute}
+              name="automationsRoot"
+              options={PLACE_OPTIONS}
+            />
           ) : (
             <Stack.Screen component={InboxRoute} name="inboxRoot" options={PLACE_OPTIONS} />
           )}
@@ -808,6 +828,11 @@ function PlaceStack(props: { readonly place: Destination }) {
           <Stack.Screen component={SettingsRoute} name="settingsTopic" options={ROOT_OPTIONS} />
           <Stack.Screen component={PairRoute} name="pair" />
           {props.place === "todos" ? null : <Stack.Screen component={TodosRoute} name="todos" />}
+          {props.place === "automations" ? null : (
+            <Stack.Screen component={AutomationsRoute} name="automations" />
+          )}
+          <Stack.Screen component={AutomationRoute} name="automation" />
+          <Stack.Screen component={AutomationEditorRoute} name="automationEditor" />
           <Stack.Screen component={NewThreadRoute} name="newThread" />
           <Stack.Screen component={UsageRoute} name="usage" options={ROOT_OPTIONS} />
           <Stack.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
@@ -834,9 +859,11 @@ const PullRequestsStack = () => <PlaceStack place="prs" />;
 const InboxStack = () => <PlaceStack place="inbox" />;
 const ActivityStack = () => <PlaceStack place="activity" />;
 const TodosStack = () => <PlaceStack place="todos" />;
+const AutomationsStack = () => <PlaceStack place="automations" />;
 const STACKS: Readonly<Partial<Record<MobilePlaceId, () => JSX.Element>>> = {
   activity: ActivityStack,
   todos: TodosStack,
+  automations: AutomationsStack,
   threads: ThreadsStack,
   settings: SettingsStack,
   prs: PullRequestsStack,
@@ -944,6 +971,9 @@ function PadStageStack() {
       <PadStage.Screen component={SettingsRoute} name="settingsTopic" />
       <PadStage.Screen component={PairRoute} name="pair" />
       <PadStage.Screen component={TodosRoute} name="todos" />
+      <PadStage.Screen component={AutomationsRoute} name="automations" />
+      <PadStage.Screen component={AutomationRoute} name="automation" />
+      <PadStage.Screen component={AutomationEditorRoute} name="automationEditor" />
       <PadStage.Screen
         component={NewThreadRoute}
         name="newThread"
@@ -968,6 +998,7 @@ function PadShell(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenAutomations: () => void;
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
   readonly page: string | undefined;
@@ -1180,6 +1211,7 @@ function PadShell(props: {
           onOpenSettings={props.onOpenSettings}
           onOpenThread={onOpenThread}
           onOpenTodos={props.onOpenTodos}
+          onOpenAutomations={props.onOpenAutomations}
           onOpenActivity={openActivity}
           onOpenArchived={props.onOpenArchived}
           onQuickOpen={openGoTo}
@@ -1217,6 +1249,7 @@ function PadShell(props: {
         onOpenPullRequest={onOpenPullRequest}
         onOpenThread={onOpenThread}
         onOpenTodos={props.onOpenTodos}
+        onOpenAutomations={props.onOpenAutomations}
         onSelectPlace={selectPlace}
         sidebar={{ open: stageBar.sidebarOpen, toggle: stageBar.onToggleSidebar }}
       />
@@ -1242,6 +1275,7 @@ function PadShellInner(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenAutomations: () => void;
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
   readonly onQuickOpen: (initial?: string) => void;
@@ -1275,6 +1309,7 @@ function PadShellInner(props: {
               onOpenSettings={props.onOpenSettings}
               onOpenThread={props.onOpenThread}
               onOpenTodos={props.onOpenTodos}
+              onOpenAutomations={props.onOpenAutomations}
               onOpenActivity={props.onOpenActivity}
               onOpenArchived={props.onOpenArchived}
               onSelectArrangement={props.onSelectArrangement}
@@ -1356,6 +1391,9 @@ function PlacesShell({
           })
         }
         onOpenTodos={() => navigation.navigate("threads", { screen: "todos", initial: false })}
+        onOpenAutomations={() =>
+          navigation.navigate("threads", { screen: "automations", initial: false })
+        }
         onSelectPlace={selectRoot}
       />
     </KeyboardShortcutsProvider>
@@ -1565,6 +1603,7 @@ function MobileNavigator(
         | "settings"
         | "settingsTopic"
         | "todos"
+        | "automations"
         | "activity"
         | "archived"
         | "pair"
@@ -2119,6 +2158,7 @@ function MobileNavigator(
                           onOpenSettings={() => openPadSubpage("settings", {})}
                           onOpenThread={openPadThread}
                           onOpenTodos={() => openPadSubpage("todos")}
+                          onOpenAutomations={() => openPadSubpage("automations")}
                           onOpenActivity={(viewId) => openPadSubpage("activity", { viewId })}
                           onOpenArchived={() => openPadSubpage("archived")}
                           onSelectPlace={selectPadPlace}

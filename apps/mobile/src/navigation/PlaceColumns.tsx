@@ -20,6 +20,7 @@ import {
 } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
+import type { AutomationTarget } from "../automations/automationsPresentation";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
@@ -209,6 +210,7 @@ export function PlaceColumns(props: {
               <SafeAreaView edges={[...THREAD_EDGES]} style={styles.fill}>
                 <OpenThreadColumn
                   inspectorHost={inspectorHost}
+                  onOpenAutomation={(automation) => navigation.push("automation", automation)}
                   onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
                   onOpenThread={(row) => selectThread(row)}
                   open={open}
@@ -250,6 +252,7 @@ function OpenThreadColumn(props: {
   readonly open: Open;
   readonly onOpenThread: (row: MobileInboxRow) => void;
   readonly onOpenPullRequest: (pullRequest: MobilePullRequestRouteParams) => void;
+  readonly onOpenAutomation: (automation: AutomationTarget) => void;
   /** Whether the place is on screen; the column's own tree is always focused. */
   readonly placeFocused: boolean;
   readonly inspectorHost?: ThreadInspectorHost | undefined;
@@ -271,6 +274,7 @@ function OpenThreadColumn(props: {
       focusVisualId={focusVisualId}
       inspectorHost={props.inspectorHost}
       key={rowKey(row)}
+      onOpenAutomation={props.onOpenAutomation}
       onOpenPullRequest={props.onOpenPullRequest}
       onOpenThread={props.onOpenThread}
       onScreen={placeFocused}

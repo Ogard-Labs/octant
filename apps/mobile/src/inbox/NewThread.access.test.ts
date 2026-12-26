@@ -196,6 +196,7 @@ it("keeps existing threads openable while the placement host refuses new threads
             onOpenThread: opened,
             onOpenThreads: noop,
             onOpenTodos: noop,
+            onOpenAutomations: noop,
             onOpenWorkspace: noop,
             onOpenConnect: noop,
             onScanToPair: noop,

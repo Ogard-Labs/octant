@@ -70,6 +70,7 @@ export function ThreadsScreen(props: {
   readonly onSelectRole: (role: ThreadRoleFilter) => void;
   /** Opens To-dos from the place's bar; absent where the list has no bar of its own. */
   readonly onOpenTodos?: (() => void) | undefined;
+  readonly onOpenAutomations?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
   readonly onOpenThread: OpenThread;
   /** Opens the Archived page: on the phone's stack, or the iPad's stage from its sidebar. */
@@ -400,6 +401,16 @@ export function ThreadsScreen(props: {
                     icon: "checkbox-outline" as const,
                     onPress: props.onOpenTodos,
                     testID: "mobile-threads-open-todos",
+                  },
+                ]
+              : []),
+            ...(props.onOpenAutomations
+              ? [
+                  {
+                    label: MOBILE_SCREEN_TITLES.automations,
+                    icon: "calendar-outline" as const,
+                    onPress: props.onOpenAutomations,
+                    testID: "mobile-threads-open-automations",
                   },
                 ]
               : []),

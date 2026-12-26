@@ -69,9 +69,14 @@ function padPlaceFor(place: string): PadLayout["place"] {
  * issue opened from the Pull requests place takes the stage the same way.
  */
 export function padFromPhone(stack: PhoneStack): PadLayout {
-  // These three places are pages on the workbench. Keep their entire path,
+  // These places are pages on the workbench. Keep their entire path,
   // including the selected Activity view and the decision queue above it.
-  if (stack.place === "activity" || stack.place === "todos" || stack.place === "settings") {
+  if (
+    stack.place === "activity" ||
+    stack.place === "todos" ||
+    stack.place === "automations" ||
+    stack.place === "settings"
+  ) {
     const params = stack.rootParams ?? (stack.place === "settings" ? {} : undefined);
     const root = params === undefined ? { name: stack.place } : { name: stack.place, params };
     return { place: "threads", pages: [root, ...stack.pages] };
@@ -150,7 +155,10 @@ export function phoneFromPad(
   if (
     layout.place === "threads" &&
     stage.length === 0 &&
-    (place === "activity" || place === "todos" || place === "settings") &&
+    (place === "activity" ||
+      place === "todos" ||
+      place === "automations" ||
+      place === "settings") &&
     (tabs.includes(place) || hasMoreTab(tabs))
   ) {
     return { place, routes: [{ name: `${place}Root`, params: first?.params }, ...above] };
