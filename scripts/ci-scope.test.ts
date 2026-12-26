@@ -348,21 +348,33 @@ describe("suites split across machines", () => {
       ?.split(",")
       .map(Number) ?? [];
 
-  it.each([
-    ["web", 1],
-    ["server", 1],
-    ["server-process", 1],
-    ["node-compatibility", 2],
-  ])("gives every share of %s to one machine", (name, suites) => {
+  it.each(["web", "server", "server-process", "node-compatibility"])(
+    "gives every share of %s to one machine",
+    (name) => {
+      const count = shards(name).length;
+      expect(count).toBeGreaterThan(1);
+      expect(shards(name)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+      expect(job(name)).toContain(`\${{ matrix.shard }}/${count})\n`);
+      const divisors = job(name).match(/--shard=\$\{\{ matrix\.shard \}\}\/\d+/g) ?? [];
+      const expected = [];
+      if (name === "web" || name === "node-compatibility") expected.push(count - 1);
+      if (name !== "web") expected.push(count);
+      expect(divisors).toEqual(expected.map((n) => `--shard=\${{ matrix.shard }}/${n}`));
+    },
+  );
+
+  it.each(["web", "node-compatibility"])("runs web-app exactly once in %s", (name) => {
     const count = shards(name).length;
-    expect(count).toBeGreaterThan(1);
-    expect(shards(name)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
-    // The command divides by as many shares as there are machines.
-    const divisors = job(name).match(/--shard=\$\{\{ matrix\.shard \}\}\/\d+/g) ?? [];
-    expect(divisors).toEqual(
-      Array.from({ length: suites }, () => `--shard=\${{ matrix.shard }}/${count}`),
-    );
-    expect(job(name)).toContain(`\${{ matrix.shard }}/${count})\n`);
+    const suite = name === "web" ? "" : "matrix.suite == 'web' && ";
+    expect(job(name).match(/bun run --cwd apps\/web test /g)).toHaveLength(2);
+    const steps = [...job(name).matchAll(/if: (.+)\n +run: bun run --cwd apps\/web test -- (.+)/g)];
+    expect(steps.map(([, condition, args]) => [condition, args])).toEqual([
+      [`${suite}matrix.shard == ${count}`, "--project web-app"],
+      [
+        `${suite}matrix.shard != ${count}`,
+        `--project '!web-app' --shard=\${{ matrix.shard }}/${count - 1}`,
+      ],
+    ]);
   });
 
   it("deals the packages out to as many machines as it starts", () => {
@@ -383,7 +395,6 @@ describe("suites split across machines", () => {
   it("repeats both suites on the second Node", () => {
     const body = job("node-compatibility");
     expect(body).toContain("suite: [web, server]\n");
-    expect(body).toMatch(/if: matrix\.suite == 'web'\n +run: bun run --cwd apps\/web test /);
     expect(body).toMatch(
       /if: matrix\.suite == 'server'\n[^]*?run: bun run --cwd apps\/server test:unit /,
     );
