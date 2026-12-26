@@ -10,6 +10,7 @@ import type {
   SecretStoreToolState,
 } from "@octant/contracts/secret-stores";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -66,6 +67,7 @@ export interface SecretStoresSettingsSectionProps {
  */
 export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionProps) {
   const { client } = props;
+  const display = useSettingsDisplay();
   const threadSecretsHost = client?.threadSecretsHost;
   const threadSecrets = useMemo(
     () =>
@@ -118,8 +120,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
       .catch(() => undefined);
   }, [client]);
 
+  const disabled = busy || display.enabled;
   const run = async (command: SecretStoresCommand): Promise<SecretStoresResult | undefined> => {
-    if (client === undefined) return undefined;
+    if (client === undefined || disabled) return undefined;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -149,7 +152,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
 
   const check = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (linkedStore === undefined || reference.trim() === "") return;
+    if (disabled || linkedStore === undefined || reference.trim() === "") return;
     setChecked(undefined);
     void run({
       kind: "check-reference",
@@ -176,7 +179,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
 
   const pointAws = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (linkedStore === undefined) return;
+    if (disabled || linkedStore === undefined) return;
     if (awsKeyIdReference.trim() === "" || awsSecretReference.trim() === "") return;
     runAws({
       kind: "point-aws-cli-key",
@@ -187,13 +190,16 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
   };
 
   const linked = linkedStore !== undefined;
+  const storeLabel = (store: SecretStoreSummary) => (display.enabled ? "1Password" : store.label);
   const unlinkedStore = linked
     ? undefined
     : (view?.stores.find((store) => store.tool === "ready" || store.tool === "locked") ??
       view?.stores[0]);
   const problemLine =
     problem === undefined || view === undefined ? null : (
-      <SettingsState kind="error">{problem}</SettingsState>
+      <SettingsState kind="error">
+        {display.enabled ? "The secret store request failed." : problem}
+      </SettingsState>
     );
 
   return (
@@ -202,7 +208,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
         <SettingsSection title="Linked secret stores">
           <SettingsState kind={loadFailed ? "error" : "loading"}>
             {loadFailed
-              ? (problem ?? "Secret stores could not be read from this computer.")
+              ? !display.enabled && problem !== undefined
+                ? problem
+                : "Secret stores could not be read from this computer."
               : "Reading secret stores…"}
           </SettingsState>
         </SettingsSection>
@@ -217,13 +225,13 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 description={`${store.linked ? "Linked" : "Not linked"} · ${SECRET_STORE_TOOL_STATE_TEXT[store.tool]}`}
                 focused={props.focusedSetting === "secret-store-link"}
                 key={store.kind}
-                label={store.label}
+                label={storeLabel(store)}
                 scope="host"
                 settingId="secret-store-link"
               >
                 {store.linked ? (
                   <OctantButton
-                    disabled={busy}
+                    disabled={disabled}
                     onClick={() => setUnlinking(store)}
                     size="sm"
                     type="button"
@@ -233,13 +241,13 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                   </OctantButton>
                 ) : (
                   <OctantButton
-                    disabled={busy}
+                    disabled={disabled}
                     onClick={() => void run({ kind: "link-store", store: store.kind })}
                     size="sm"
                     type="button"
                     variant="secondary"
                   >
-                    Link {store.label}
+                    Link {storeLabel(store)}
                   </OctantButton>
                 )}
               </SettingRow>
@@ -260,16 +268,19 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 className="settings-view__text-input"
                 disabled={busy}
                 maxLength={512}
-                onChange={(event) => {
-                  setReference(event.target.value);
-                  setChecked(undefined);
-                }}
-                placeholder={REFERENCE_PLACEHOLDER}
+                {...display.field(
+                  reference,
+                  (value) => {
+                    setReference(value);
+                    setChecked(undefined);
+                  },
+                  "secret",
+                )}
+                placeholder={display.enabled ? undefined : REFERENCE_PLACEHOLDER}
                 spellCheck={false}
-                value={reference}
               />
               <OctantButton
-                disabled={busy || reference.trim() === ""}
+                disabled={disabled || reference.trim() === ""}
                 size="sm"
                 type="submit"
                 variant="secondary"
@@ -304,13 +315,13 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 : {
                     action: (
                       <OctantButton
-                        disabled={busy}
+                        disabled={disabled}
                         onClick={() => void run({ kind: "link-store", store: unlinkedStore.kind })}
                         size="sm"
                         type="button"
                         variant="default"
                       >
-                        Link {unlinkedStore.label}
+                        Link {storeLabel(unlinkedStore)}
                       </OctantButton>
                     ),
                   })}
@@ -319,7 +330,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 ? `Octant asks it for a key each time one is needed, and never stores, logs or shows the key.${
                     unlinkedStore === undefined || unlinkedStore.tool === "ready"
                       ? ""
-                      : ` ${unlinkedStore.label}: ${SECRET_STORE_TOOL_STATE_TEXT[unlinkedStore.tool]}`
+                      : ` ${storeLabel(unlinkedStore)}: ${SECRET_STORE_TOOL_STATE_TEXT[unlinkedStore.tool]}`
                   }`
                 : "It has no keychain Octant can use. The Octant app on macOS and a Linux computer with a keyring provide one."}
             </SettingsEmptyPage>
@@ -359,10 +370,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 disabled={busy || linkedStore === undefined}
                 id="secret-store-aws-key-id"
                 maxLength={512}
-                onChange={(event) => setAwsKeyIdReference(event.target.value)}
-                placeholder="op://Vault/AWS/key id"
+                {...display.field(awsKeyIdReference, setAwsKeyIdReference, "secret")}
+                placeholder={display.enabled ? undefined : "op://Vault/AWS/key id"}
                 spellCheck={false}
-                value={awsKeyIdReference}
               />
             </SettingRow>
             <SettingRow
@@ -382,10 +392,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 disabled={busy || linkedStore === undefined}
                 id="secret-store-aws-secret"
                 maxLength={512}
-                onChange={(event) => setAwsSecretReference(event.target.value)}
-                placeholder="op://Vault/AWS/secret"
+                {...display.field(awsSecretReference, setAwsSecretReference, "secret")}
+                placeholder={display.enabled ? undefined : "op://Vault/AWS/secret"}
                 spellCheck={false}
-                value={awsSecretReference}
               />
             </SettingRow>
             <SettingRow
@@ -394,7 +403,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                   ? "Reading…"
                   : awsKey === null
                     ? "Not set, so commands get no AWS credentials from Octant."
-                    : `Set: the key ID comes from ${awsKey.accessKeyIdReference} and the secret key from ${awsKey.secretAccessKeyReference}.`
+                    : display.enabled
+                      ? "Key pair set. Item references are hidden."
+                      : `Set: the key ID comes from ${awsKey.accessKeyIdReference} and the secret key from ${awsKey.secretAccessKeyReference}.`
               }
               focused={props.focusedSetting === "secret-store-aws-cli"}
               label="Key pair"
@@ -403,7 +414,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             >
               <OctantButton
                 disabled={
-                  busy ||
+                  disabled ||
                   linkedStore === undefined ||
                   awsKeyIdReference.trim() === "" ||
                   awsSecretReference.trim() === ""
@@ -416,7 +427,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
               </OctantButton>
               {awsKey === null || awsKey === undefined ? null : (
                 <OctantButton
-                  disabled={busy}
+                  disabled={disabled}
                   onClick={() => runAws({ kind: "clear-aws-cli-key" })}
                   size="sm"
                   type="button"
@@ -429,7 +440,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
           </form>
           <div aria-live="polite">
             {awsProblem === undefined ? null : (
-              <SettingsState kind="error">{awsProblem}</SettingsState>
+              <SettingsState kind="error">
+                {display.enabled ? "The AWS key pair could not be changed." : awsProblem}
+              </SettingsState>
             )}
           </div>
         </SettingsSection>
@@ -444,10 +457,11 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
         />
       ) : null}
 
-      <OctantDialogPresence>
+      <OctantDialogPresence key={String(display.enabled)}>
         {unlinking === undefined ? null : (
           <OctantConfirmDialog
-            confirmLabel={`Unlink ${unlinking.label}`}
+            confirmLabel={`Unlink ${storeLabel(unlinking)}`}
+            confirmDisabled={display.enabled}
             destructive
             onCancel={() => setUnlinking(undefined)}
             onConfirm={() => {
@@ -457,10 +471,10 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
               void run({ kind: "unlink-store", store: store.kind });
             }}
             pending={busy}
-            title={`Unlink ${unlinking.label}?`}
+            title={`Unlink ${storeLabel(unlinking)}?`}
           >
-            Providers whose key points at an item in {unlinking.label} stop getting their key until
-            you link it again. Nothing in {unlinking.label} is changed or deleted.
+            Providers whose key points at an item in {storeLabel(unlinking)} stop getting their key
+            until you link it again. Nothing in {storeLabel(unlinking)} is changed or deleted.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>

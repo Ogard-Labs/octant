@@ -5,9 +5,10 @@ import {
   type SecretStoresCommand,
   type SecretStoresResult,
 } from "@octant/contracts/secret-stores";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ProviderLinkedKeyEditor } from "../providers/ProviderLinkedKeyEditor";
 import { SecretStoresClientContext } from "./SecretStoresClientContext";
 import { SecretStoresSettingsSection } from "./SecretStoresSettingsSection";
@@ -15,7 +16,12 @@ import { SecretStoresSettingsSection } from "./SecretStoresSettingsSection";
 const REFERENCE = "op://Private/Gateway key/credential";
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000501");
 
-function viewOf(linked: boolean, tool: "ready" | "locked" = "ready", brokerAvailable = true) {
+function viewOf(
+  linked: boolean,
+  tool: "ready" | "locked" = "ready",
+  brokerAvailable = true,
+  label = "1Password",
+) {
   return decodeSecretStoresResult({
     kind: "secret-stores-view",
     brokerAvailable,
@@ -23,7 +29,7 @@ function viewOf(linked: boolean, tool: "ready" | "locked" = "ready", brokerAvail
       ? [
           {
             kind: "onepassword",
-            label: "1Password",
+            label,
             linked,
             ...(linked ? { linkedAt: "2026-10-31T10:00:00.000Z" } : {}),
             tool,
@@ -35,7 +41,8 @@ function viewOf(linked: boolean, tool: "ready" | "locked" = "ready", brokerAvail
 
 function fakeClient(
   initial: SecretStoresResult,
-  answer: (command: SecretStoresCommand) => SecretStoresResult = () => initial,
+  answer: (command: SecretStoresCommand) => SecretStoresResult | Promise<SecretStoresResult> = () =>
+    initial,
 ) {
   const commands: SecretStoresCommand[] = [];
   const client: SecretStoresClient = {
@@ -50,6 +57,99 @@ function fakeClient(
 }
 
 describe("SecretStoresSettingsSection", () => {
+  it("holds item and AWS drafts while masked, including late reads and refusals", async () => {
+    const read = Promise.withResolvers<SecretStoresResult>();
+    const replace = Promise.withResolvers<SecretStoresResult>();
+    const { client, commands } = fakeClient(viewOf(true), (command) => {
+      if (command.kind === "read-aws-cli-key") return read.promise;
+      if (command.kind === "point-aws-cli-key") return replace.promise;
+      return { kind: "secret-stores-google-cli-account", reference: null };
+    });
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <SecretStoresSettingsSection client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    const item = await screen.findByLabelText("Item reference");
+    const access = screen.getByLabelText("Access key ID item");
+    const secret = screen.getByLabelText("Secret access key item");
+    fireEvent.change(item, { target: { value: "PartialItem" } });
+    fireEvent.change(access, { target: { value: "op://DraftVault/Cloud/id" } });
+    fireEvent.change(secret, { target: { value: "op://DraftVault/Cloud/key" } });
+
+    mounted.rerender(preview(true));
+    await act(async () =>
+      read.resolve({
+        kind: "secret-stores-aws-cli-key",
+        reference: {
+          store: "onepassword",
+          accessKeyIdReference: "op://SavedVault/Cloud/id",
+          secretAccessKeyReference: "op://SavedVault/Cloud/key",
+        },
+      }),
+    );
+    expect(screen.getByText("Key pair set. Item references are hidden.")).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/op:\/\/|PartialItem|DraftVault|SavedVault/);
+    for (const field of [item, access, secret]) {
+      expect(field).toHaveValue("••••");
+      expect(field).toHaveAttribute("readonly");
+    }
+    for (const name of ["Check", "Replace", "Remove"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    fireEvent.submit(screen.getByRole("form", { name: "Check an item" }));
+    fireEvent.submit(screen.getByRole("form", { name: "AWS command line" }));
+    expect(commands).toEqual([]);
+
+    mounted.rerender(preview(false));
+    expect(item).toHaveValue("PartialItem");
+    expect(access).toHaveValue("op://DraftVault/Cloud/id");
+    expect(secret).toHaveValue("op://DraftVault/Cloud/key");
+    expect(document.body).toHaveTextContent("op://SavedVault/Cloud/key");
+    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+    expect(commands).toEqual([
+      {
+        kind: "point-aws-cli-key",
+        store: "onepassword",
+        accessKeyIdReference: "op://DraftVault/Cloud/id",
+        secretAccessKeyReference: "op://DraftVault/Cloud/key",
+      },
+    ]);
+    mounted.rerender(preview(true));
+    await act(async () =>
+      replace.resolve({
+        kind: "secret-stores-refused",
+        reason: "item-missing",
+        message: "UnknownAccount could not find DraftVault",
+      }),
+    );
+    expect(screen.getByText("The AWS key pair could not be changed.")).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/UnknownAccount|DraftVault|SavedVault/);
+    mounted.rerender(preview(false));
+    expect(screen.getByText("UnknownAccount could not find DraftVault")).toBeVisible();
+    expect(client.read).toHaveBeenCalledOnce();
+  });
+
+  it("withholds the store label in an open unlink confirmation until it can be reviewed", async () => {
+    const { client, commands } = fakeClient(viewOf(true, "ready", true, "FixtureStore"));
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <SecretStoresSettingsSection client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    fireEvent.click(await screen.findByRole("button", { name: "Unlink" }));
+    await screen.findByRole("dialog", { name: "Unlink FixtureStore?" });
+    mounted.rerender(preview(true));
+    expect(document.body.innerHTML).not.toContain("FixtureStore");
+    expect(await screen.findByRole("button", { name: "Unlink 1Password" })).toBeDisabled();
+    expect(commands).toEqual([]);
+    mounted.rerender(preview(false));
+    fireEvent.click(await screen.findByRole("button", { name: "Unlink FixtureStore" }));
+    await waitFor(() => expect(commands).toEqual([{ kind: "unlink-store", store: "onepassword" }]));
+  });
+
   it("requires explicit Google account/scope consent before configuring the command channel", async () => {
     const selection = {
       store: "onepassword" as const,
@@ -269,6 +369,67 @@ describe("ProviderLinkedKeyEditor", () => {
       instanceId,
       reference: value,
     });
+
+  it("masks the saved provider item, button names, a late error and an in-progress edit", async () => {
+    const checked = Promise.withResolvers<SecretStoresResult>();
+    const { client, commands } = fakeClient(
+      viewOf(true, "ready", true, "FixtureStore"),
+      (command) => {
+        if (command.kind === "check-reference") return checked.promise;
+        return reference({
+          store: "onepassword",
+          reference: command.kind === "point-provider-key" ? command.reference : REFERENCE,
+        });
+      },
+    );
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <SecretStoresClientContext value={client}>
+          <ProviderLinkedKeyEditor displayName="FixtureProvider" instanceId={instanceId} />
+        </SecretStoresClientContext>
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    expect(await screen.findByText(REFERENCE)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Check the item for FixtureProvider" }));
+    mounted.rerender(preview(true));
+    await act(async () =>
+      checked.reject(new Error("FixtureStore refused the item for FixtureProvider")),
+    );
+    expect(screen.getByText("The provider key request failed.")).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/FixtureStore|FixtureProvider|op:\/\/|Gateway key/);
+    expect(screen.getByText("••••")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Remove the item for this provider" }),
+    ).toBeDisabled();
+
+    mounted.rerender(preview(false));
+    fireEvent.click(screen.getByRole("button", { name: "Change the item for FixtureProvider" }));
+    const item = screen.getByLabelText("Item reference in FixtureStore");
+    expect(item).toHaveValue(REFERENCE);
+    const draft = "op://DraftVault/New item/key";
+    fireEvent.change(item, { target: { value: draft } });
+    mounted.rerender(preview(true));
+    expect(document.body.innerHTML).not.toMatch(/FixtureStore|FixtureProvider|op:\/\/|DraftVault/);
+    expect(item).toHaveValue("••••");
+    expect(item).toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: "Use this item" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("form"));
+    expect(commands).toEqual([
+      { kind: "check-reference", store: "onepassword", reference: REFERENCE },
+    ]);
+    mounted.rerender(preview(false));
+    expect(item).toHaveValue(draft);
+    fireEvent.click(screen.getByRole("button", { name: "Use this item" }));
+    expect(await screen.findByText(draft)).toBeVisible();
+    expect(commands.at(-1)).toEqual({
+      kind: "point-provider-key",
+      instanceId,
+      store: "onepassword",
+      reference: draft,
+    });
+    expect(client.read).toHaveBeenCalledOnce();
+  });
 
   it("shows nothing when no store is linked and no item is set", async () => {
     const { client } = fakeClient(viewOf(false), () => reference(null));
