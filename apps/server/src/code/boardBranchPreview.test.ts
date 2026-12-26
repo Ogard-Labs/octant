@@ -319,6 +319,13 @@ function expectRecovery(
     );
   }
   const late = { ...resolved, attempt: 1, check: { ...resolved.check, attempt: 1 } };
+  const prefix = [first, resolved, api, docs];
+  for (const result of ["interrupted", "passed"] as const) {
+    const stale = { ...style, check: { ...docs.check, result } };
+    const refused = { kind: "refused", reason: "evidence", step: 5 };
+    expect(assess([...prefix, stale], docs.commit)).toEqual(refused);
+    expect(assess([...prefix, stale, last], last.commit)).toEqual(refused);
+  }
   for (const stale of [
     late,
     { ...resolved, check: late.check },
@@ -752,6 +759,30 @@ describe("Board branch preview", () => {
         ),
       ).toMatchObject({ kind: "refused" });
     }
+  });
+
+  it("refuses a stale result tree on an included ancestor even when the review digest would match", async () => {
+    const { steps } = await fixture().previewBranchOrder();
+    const [first, second, third] = steps;
+    if (!first || !second || !third) throw new Error("Missing fixture step");
+    const ancestor = { state: "included" as const, commit: second.commit, dependsOn: [] };
+    const restart = (included: typeof ancestor) => {
+      const { access } = fixture();
+      const previewBranchOrder = async () => ({
+        kind: "checked" as const,
+        steps: [{ ...first, dependsOn: [2] }, included, third],
+      });
+      return { ...access, git: { ...access.git, previewBranchOrder } };
+    };
+    const preview = await previewBoardBranches(query, restart(ancestor));
+    if (preview.kind !== "preview") throw new Error(preview.message);
+    const recheck = { ...query, expectedRevision: preview.revision };
+    const stale = { ...ancestor, tree: second.tree };
+    expect(await reviewBoardBranches(recheck, restart(stale))).toMatchObject({
+      kind: "refused",
+      step: 2,
+    });
+    expect(await previewBoardBranches(recheck, restart(ancestor))).toEqual(preview);
   });
 
   it("never returns a partial, misordered or contradictory simulation as a clean preview", async () => {

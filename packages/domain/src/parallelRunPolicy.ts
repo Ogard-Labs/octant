@@ -473,7 +473,7 @@ export function reviewBranchIntegrationOrder(
       !Array.isArray(step.dependsOn) ||
       (step.state === "clean"
         ? !step.tree || !validObject(step.tree, selection.base.commit.length)
-        : step.state !== "included")
+        : step.state !== "included" || "tree" in step)
     )
       return refuse("invalid-order", index + 1);
     sources.push({ ...source, state: step.state, dependsOn: step.dependsOn });
@@ -557,6 +557,8 @@ function validTreeChain({
   preview,
   trees,
 }: Extract<BranchIntegrationRecheck, { kind: "checked" }>) {
+  if (trees?.size !== preview.sources.filter((source) => source.state === "clean").length)
+    return false;
   let previousTree: string | undefined;
   let seenResolution = false;
   for (const source of preview.sources) {
@@ -647,7 +649,16 @@ export function assessBranchIntegrationProgress(
     const source = sources[index];
     if (!source || source.threadId !== observation?.threadId) return invalid;
     if (source.state === "included") {
-      if (observation.kind !== "included") return invalid;
+      // Skipping a separate merge here could also skip its interrupted check.
+      if (
+        observation.kind !== "included" ||
+        "commit" in observation ||
+        "parents" in observation ||
+        "tree" in observation ||
+        "attempt" in observation ||
+        "check" in observation
+      )
+        return invalid;
       continue;
     }
     if (observation.kind !== "merged") {
