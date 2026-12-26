@@ -1,4 +1,9 @@
 import type { MobileInboxMode } from "@octant/client-runtime";
+import {
+  SideChatDraftReturnReferences,
+  type SideChatDraftReturnReference,
+} from "@octant/contracts";
+import { Schema } from "effect";
 
 /**
  * Messages written to a thread while its computer could not be reached. Words
@@ -33,6 +38,8 @@ export interface WaitingMessage {
   readonly typedByPerson?: boolean;
   /** Relative `@file` paths picked in the composer for Work/Code turns. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  /** The Side Chat replies in its words; the computer checks each as it takes the message. */
+  readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
 }
 
 export interface Outbox {
@@ -152,6 +159,8 @@ export function dueMessages(
   return { send, held };
 }
 
+const areReturns = Schema.is(SideChatDraftReturnReferences);
+
 function isMessage(value: unknown): value is WaitingMessage {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Readonly<Record<string, unknown>>;
@@ -170,7 +179,8 @@ function isMessage(value: unknown): value is WaitingMessage {
     (entry.typedByPerson === undefined || typeof entry.typedByPerson === "boolean") &&
     (entry.fileMentionPaths === undefined ||
       (Array.isArray(entry.fileMentionPaths) &&
-        entry.fileMentionPaths.every((path) => typeof path === "string")))
+        entry.fileMentionPaths.every((path) => typeof path === "string"))) &&
+    (entry.sideChatReturns === undefined || areReturns(entry.sideChatReturns))
   );
 }
 

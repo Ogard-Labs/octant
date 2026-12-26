@@ -1,3 +1,4 @@
+import { decodeSideChatDraftReturnReference } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   addWaiting,
@@ -98,6 +99,21 @@ describe("messages waiting for a computer", () => {
       "too-long",
     );
     expect(addWaiting(EMPTY_OUTBOX, message("blank", { text: "  " })).status).toBe("empty");
+  });
+
+  it("keeps where a Side Chat reply came from, and reads no message with a broken reference", () => {
+    const id = (last: number) => `00000000-0000-4000-8000-00000000000${last}`;
+    const reference = decodeSideChatDraftReturnReference({
+      sidecarThreadId: id(1),
+      sourceThreadId: id(2),
+      sourceMode: "code",
+      turnId: id(3),
+      attemptId: id(4),
+      answerDigest: "a".repeat(64),
+    });
+    const kept = JSON.stringify(added(message("1", { sideChatReturns: [reference] })));
+    expect(parseOutbox(kept).messages[0]?.sideChatReturns).toEqual([reference]);
+    expect(parseOutbox(kept.replace("a".repeat(64), "no digest"))).toEqual(EMPTY_OUTBOX);
   });
 
   it("survives a restart, and starts over from what it cannot read", () => {

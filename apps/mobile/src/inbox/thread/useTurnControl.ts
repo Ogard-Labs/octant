@@ -14,10 +14,10 @@ import {
   type MobileSendResult,
   type MobileStopResult,
 } from "@octant/client-runtime";
-import type { ThreadMessageQueueSnapshot } from "@octant/contracts";
+import type { SideChatDraftReturnReference, ThreadMessageQueueSnapshot } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { hapticFailure, hapticSuccess } from "../../ui/haptics";
-import type { UnansweredMessage } from "../threadDrafts";
+import { messageIdentity, type UnansweredMessage } from "../threadDrafts";
 import { runMutation } from "./runMutation";
 import { STEERING_COPY } from "./steeringCopy";
 import type { ThreadHookInput } from "./threadTypes";
@@ -89,6 +89,7 @@ export function useTurnControl(
       readonly text: string;
       readonly typedByPerson: boolean;
       readonly fileMentionPaths?: ReadonlyArray<string>;
+      readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
     }) => boolean;
     readonly onStopped: () => void;
   },
@@ -230,10 +231,13 @@ export function useTurnControl(
         input.fileMentionPaths.length > 0
           ? input.fileMentionPaths
           : undefined;
-      const words =
-        mentionPaths === undefined
-          ? JSON.stringify([prompt, input.attachmentIds])
-          : JSON.stringify([prompt, input.attachmentIds, mentionPaths]);
+      const { sideChatReturns } = input;
+      const words = messageIdentity({
+        prompt,
+        attachmentIds: input.attachmentIds,
+        mentionPaths,
+        sideChatReturns,
+      });
       if (changing.current || shown.current !== identity) return;
       const messageId =
         input.unanswered?.words === words ? input.unanswered.id : globalThis.crypto.randomUUID();
@@ -250,6 +254,7 @@ export function useTurnControl(
             attachmentIds: input.attachmentIds,
             ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
             ...(timing === undefined ? {} : { timing }),
+            ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
             typedByPerson,
           }),
         "The message could not be queued.",
@@ -267,6 +272,7 @@ export function useTurnControl(
                 text: prompt,
                 typedByPerson,
                 ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
+                ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
               });
             if (!held) {
               ui.setError("No answer came. Your draft stays here; send it again.");

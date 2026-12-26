@@ -92,6 +92,8 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "keypad-outline": "keyboard",
   "layers-outline": "square.3.layers.3d",
   "link-outline": "link",
+  // A thread's Goal: a target, as on the desktop.
+  "locate-outline": "target",
   "lock-closed": "lock.fill",
   "log-out-outline": "rectangle.portrait.and.arrow.right",
   "mic-outline": "mic",

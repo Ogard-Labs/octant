@@ -59,6 +59,7 @@ export const sendWaitingMessage: OutboxPorts["send"] = ({ message, stillWanted, 
       ? {}
       : { fileMentionPaths: message.fileMentionPaths }),
     timing: "next-turn",
+    ...(message.sideChatReturns === undefined ? {} : { sideChatReturns: message.sideChatReturns }),
     typedByPerson: message.typedByPerson === true,
     stillWanted,
   });

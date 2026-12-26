@@ -1,4 +1,5 @@
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
+import type { SideChatDraftReturnReference } from "@octant/contracts";
 import type { KeptPairing } from "../keptThreads";
 import type { RecentThreadViews } from "./recentThreadViews";
 import type { SelectedThreadGuard } from "./selectedThreadGuard";
@@ -46,6 +47,8 @@ export interface ThreadHookInput {
   readonly prompt: string;
   /** Relative `@file` paths picked in the composer for Work/Code turns. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  /** The Side Chat replies in the draft, sent with its words. */
+  readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
   /** The draft the prompt belongs to, which says whose typing a send may claim. */
   readonly typedScope: string;
   readonly setPrompt: (prompt: string) => void;

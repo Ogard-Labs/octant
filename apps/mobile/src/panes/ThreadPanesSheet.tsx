@@ -34,6 +34,7 @@ import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { subagentsPillLabel } from "../agents/subagentsPresentation";
 import type { ThreadSubagents } from "../agents/useThreadSubagents";
 import { MOBILE_COPY } from "../copy";
+import { GOAL_COPY } from "../goal/goalCopy";
 import type { MobileThreadSurfaceOption } from "../surfaces/threadSurfacePresentation";
 import { isPreviewImage } from "../surfaces/filePreviewCache";
 import {
@@ -115,6 +116,8 @@ export interface ThreadPanesContentProps {
   readonly onOpenAgents: () => void;
   /** Opens the thread's Canvases and the host's Artifact library. */
   readonly onOpenCanvases?: (() => void) | undefined;
+  /** The thread's Goal in one line, opened in a sheet of its own; absent where there is none to show. */
+  readonly goal?: { readonly detail: string; readonly onOpen: () => void } | undefined;
   /** Opens a Code thread's linked pull request on the phone's shared PR page. */
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
   /** True when this thread's Project lives on a registered remote Linux server. */
@@ -205,6 +208,21 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
                 testID={`mobile-thread-view-${view.id}`}
               />
             ))}
+          </ListSection>
+        </View>
+      )}
+      {props.goal === undefined ? null : (
+        <View style={styles.views}>
+          <ListSection>
+            <ListRow
+              accessory="chevron"
+              detail={props.goal.detail}
+              icon="locate-outline"
+              label={GOAL_COPY.title}
+              last
+              onPress={props.goal.onOpen}
+              testID="mobile-thread-open-goal"
+            />
           </ListSection>
         </View>
       )}

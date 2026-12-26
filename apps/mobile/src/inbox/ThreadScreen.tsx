@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -48,7 +49,11 @@ import {
   createMobileArchivedWorktreesClient,
   createMobileCodeOperationApprovalClient,
 } from "@octant/client-runtime";
-import { CanvasWorkspaceScope, type ProjectSummary } from "@octant/contracts";
+import {
+  CanvasWorkspaceScope,
+  type ProjectSummary,
+  type SideChatDraftReturnReference,
+} from "@octant/contracts";
 import { Option, Schema } from "effect";
 import type { CleanedUpWorktree } from "@octant/contracts/cleaned-up-worktrees";
 import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
@@ -123,6 +128,16 @@ import { CoordinatorWorkerAsksBar } from "../review/CoordinatorWorkerAsksBar";
 import { CoordinatorPlaybooksSheet, PlaybookAskCards } from "../review/CoordinatorPlaybooksSheet";
 import { useCoordinatorPlaybooks } from "../review/useCoordinatorPlaybooks";
 import { ThreadRoutinesPanel } from "../review/ThreadRoutinesPanel";
+import { GOAL_COPY } from "../goal/goalCopy";
+import { goalRowDetail } from "../goal/goalReading";
+import { ThreadGoalLine } from "../goal/ThreadGoalLine";
+import { ThreadGoalSheet } from "../goal/ThreadGoalSheet";
+import { useThreadGoal } from "../goal/useThreadGoal";
+import { SIDE_CHAT_COPY } from "../sideChat/sideChatCopy";
+import { sideChatSourceRow } from "../sideChat/sideChatRow";
+import { useSideChatEntry, useSideChatReturn } from "../sideChat/useSideChat";
+import { OpenBesideContext } from "./openBeside";
+import { messageIdentity } from "./threadDrafts";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
@@ -260,6 +275,8 @@ export interface ThreadScreenProps {
   readonly selected: MobileInboxRow | undefined;
   /** Opens the thread a fork made. */
   readonly onOpenThread: (row: MobileInboxRow) => void;
+  /** Opens the thread's Side Chat where a second thread has no room beside it; `onOpenThread` otherwise. */
+  readonly onOpenSideChat?: ((row: MobileInboxRow) => void) | undefined;
   /** Opens the thread's linked pull request on the same PR page as the PRs tab. */
   readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
   /** Opens the page of an automation this thread set up. */
@@ -418,6 +435,22 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }),
     [draftKey, drafts],
   );
+  // A Side Chat beside this thread, or over it, puts a reply into its draft.
+  useEffect(
+    () =>
+      drafts.onPutIn((thread, text) => {
+        if (thread !== draftKey) return;
+        promptNow.current = text;
+        setPrompt(text);
+      }),
+    [draftKey, drafts],
+  );
+  const heldSideChatReturns = useSyncExternalStore(
+    drafts.onChange,
+    () => drafts.readSideChatReturns(draftKey),
+    () => drafts.readSideChatReturns(draftKey),
+  );
+  const sideChatReturns = heldSideChatReturns.length === 0 ? undefined : heldSideChatReturns;
   useEffect(() => drafts.keep(draftKey, prompt), [draftKey, drafts, prompt]);
   useEffect(
     () => drafts.keepFileMentions(draftKey, fileMentionPaths),
@@ -628,6 +661,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         : undefined,
     prompt,
     ...(fileMentionPaths.length === 0 ? {} : { fileMentionPaths }),
+    ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
     typedScope,
     setPrompt: sentPrompt,
     shown: props.onScreen !== false,
@@ -939,6 +973,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
     confirmCodeOperation,
   });
 
+  const sideChatReturn = useSideChatReturn({
+    transport,
+    row: selected,
+    hostKeyFingerprint: selectedHost?.hostKeyFingerprint,
+    enabled: !historyOnly && standing.actsAsHostPerson && staleGate.allowProductMutations,
+    drafts,
+  });
+  const forkOrRewind = turnActions.actionsFor;
+  const useReply = sideChatReturn.actionsFor;
+  const turnActionsFor = useCallback<typeof forkOrRewind>(
+    (targets) => {
+      const reply = useReply(targets);
+      return reply.length === 0 ? forkOrRewind(targets) : [...reply, ...forkOrRewind(targets)];
+    },
+    [forkOrRewind, useReply],
+  );
+
   const selectedModel = useMemo(
     () => models.options.find((option) => option.id === chat.modelOptionId),
     [chat.modelOptionId, models.options],
@@ -1126,6 +1177,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     typedByPerson: boolean,
     unansweredId?: string,
     mentionPaths?: ReadonlyArray<string>,
+    returns?: ReadonlyArray<SideChatDraftReturnReference>,
   ): boolean => {
     if (historyOnly || selected === undefined) return false;
     const keptMentions =
@@ -1144,6 +1196,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ...(unansweredId === undefined ? {} : { attempted: true }),
       ...(typedByPerson ? { typedByPerson: true } : {}),
       ...(keptMentions === undefined ? {} : { fileMentionPaths: keptMentions }),
+      ...(returns === undefined ? {} : { sideChatReturns: returns }),
     });
     if (refused !== undefined && refused !== "") ui.setError(refused);
     return refused === undefined;
@@ -1158,6 +1211,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           typed,
           isUnanswered ? unanswered?.id : undefined,
           fileMentionPaths,
+          sideChatReturns,
         )
       ) {
         drafts.noteUnanswered(draftKey, undefined);
@@ -1200,13 +1254,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : undefined;
   const isUnanswered =
     unanswered?.words ===
-    (unansweredMentions === undefined
-      ? JSON.stringify([prompt.trim(), pendingAttachments.map((attachment) => attachment.id)])
-      : JSON.stringify([
-          prompt.trim(),
-          pendingAttachments.map((attachment) => attachment.id),
-          unansweredMentions,
-        ]));
+    messageIdentity({
+      prompt: prompt.trim(),
+      attachmentIds: pendingAttachments.map((attachment) => attachment.id),
+      mentionPaths: unansweredMentions,
+      sideChatReturns,
+    });
   const queueNow = (timing: "next-turn" | undefined) => {
     // A queued Chat message runs on the thread's model as it is then; a model
     // or setting chosen since goes only with a message sent once the turn ends.
@@ -1268,8 +1321,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       drafts.noteUnanswered(draftKey, message);
       drafts.noteMayBeSent(draftKey, message === undefined ? undefined : prompt);
     },
-    onUnanswered: ({ id, text, typedByPerson, fileMentionPaths: mentionPaths }) =>
-      keepForLater(text, typedByPerson, id, mentionPaths),
+    onUnanswered: ({ id, text, typedByPerson, fileMentionPaths: mentionPaths, sideChatReturns }) =>
+      keepForLater(text, typedByPerson, id, mentionPaths, sideChatReturns),
   });
   // Where the queue cannot be used, a running turn still closes the composer.
   // Until the computer has said so, only Send waits.
@@ -1711,6 +1764,50 @@ export function ThreadScreen(props: ThreadScreenProps) {
     standing.actsAsHostPerson &&
     (standing.accessLevel === undefined || standing.accessLevel === "full") &&
     staleGate.allowProductMutations;
+  const mayUseGoals =
+    !historyOnly &&
+    !offlineDemo &&
+    !watchingOnly &&
+    standing.actsAsHostPerson &&
+    (standing.accessLevel === undefined || standing.accessLevel === "full");
+  const threadGoal = useThreadGoal({
+    transport,
+    threadId,
+    mode,
+    enabled: mayUseGoals && props.onScreen !== false,
+  });
+  const [goalOpen, setGoalOpen] = useState(false);
+  const goalDetail =
+    threadGoal.state === "off" || threadGoal.state === "loading"
+      ? undefined
+      : threadGoal.state === "ready"
+        ? goalRowDetail(threadGoal.goal)
+        : threadGoal.state === "unsupported"
+          ? GOAL_COPY.needsUpdate(formatScreenshotSafeLabel(hostLabel ?? GOAL_COPY.thisComputer))
+          : GOAL_COPY.unread;
+  const goalPane = useMemo(
+    () =>
+      goalDetail === undefined
+        ? undefined
+        : {
+            detail: goalDetail,
+            onOpen: () => {
+              if (!usesInspectorColumn) setPanesOpen(false);
+              setGoalOpen(true);
+            },
+          },
+    [goalDetail, setPanesOpen, usesInspectorColumn],
+  );
+  const sideChatEntry = useSideChatEntry({
+    transport,
+    row: selected,
+    enabled: canActAsHostPerson,
+    hostLabel,
+    onOpen: props.onOpenSideChat ?? props.onOpenThread,
+    setError,
+  });
+  const beside = useContext(OpenBesideContext);
+  const sideChatSource = selected === undefined ? undefined : sideChatSourceRow(selected);
   const workspaceView =
     hasGitCheckout && panesOpen && activePane === "review" ? "review" : "conversation";
   const liveWorkspace =
@@ -1896,8 +1993,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : {}),
     replyDetail: replyDetail.level,
     stopInPill: pillHidden ? undefined : usageLimitStop?.id,
-    turnActionsFor:
-      !historyOnly && saved.shown === undefined ? turnActions.actionsFor : NO_TURN_ACTIONS,
+    turnActionsFor: !historyOnly && saved.shown === undefined ? turnActionsFor : NO_TURN_ACTIONS,
     workTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
   });
   // Set below, once it is known what floats over the transcript.
@@ -2684,6 +2780,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           hostLabel={hostLabel}
           hasGitCheckout={hasGitCheckout}
           focusDiff={reviewFocus}
+          goal={goalPane}
           onContinueOnDesktop={continueOnDesktop}
           activePane={activePane}
           codeThread={selected.mode === "code" ? code.thread : undefined}
@@ -2741,6 +2838,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     colors,
     continueOnDesktop,
     reviewFocus,
+    goalPane,
     initialPane,
     inspectorHost,
     offlineDemo,
@@ -2773,7 +2871,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   const title = unavailable
     ? MOBILE_SCREEN_TITLES.thread
-    : formatScreenshotSafeLabel(selected.title);
+    : selected.sideChat === undefined
+      ? formatScreenshotSafeLabel(selected.title)
+      : SIDE_CHAT_COPY.about(formatScreenshotSafeLabel(selected.sideChat.title));
   const projectLabel = projectName(selected);
   const project = projectLabel === undefined ? undefined : formatScreenshotSafeLabel(projectLabel);
   const effortLabel = chosenReasoningLabel(selectedModel?.settings, chat.modelOptionValues);
@@ -2928,102 +3028,126 @@ export function ThreadScreen(props: ThreadScreenProps) {
     testID: "mobile-thread-details-open",
   };
   const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
-    historyOnly || transport === undefined
-      ? []
-      : offlineDemo
-        ? [...moveAndShare.actions, detailsAction]
+    sideChatSource !== undefined
+      ? // The thread it is about has the panes and the rest; beside it, nothing leads back.
+        beside?.mainKey ===
+        `${sideChatSource.hostId}:${sideChatSource.mode}:${sideChatSource.threadId}`
+        ? []
         : [
-            // What a thread is opened for leads, and stands in the bar itself.
-            ...(hasGitCheckout
-              ? [
-                  {
-                    label: MOBILE_COPY.threadChanges,
-                    icon: "git-branch-outline" as const,
-                    onPress: () => openPanes("review"),
-                    testID: "mobile-thread-changes-open",
-                    bar: true,
-                    // Where the panes have no column of their own, Changes is a
-                    // Code thread's everyday one.
-                    prominent: !usesInspectorColumn,
-                  },
-                ]
-              : []),
-            ...(selected.mode === "chat"
-              ? []
-              : [
-                  {
-                    label: MOBILE_COPY.threadFiles,
-                    icon: "folder-outline" as const,
-                    onPress: () => openPanes("files"),
-                    testID: "mobile-thread-files-open",
-                    bar: true,
-                  },
-                ]),
-            ...(reopenMarkedThread === undefined ? [] : [reopenMarkedThread]),
-            ...(continueOnDesktop === undefined
-              ? []
-              : [
-                  {
-                    label: "Continue on desktop",
-                    icon: "desktop-outline" as const,
-                    testID: "mobile-continue-on-desktop",
-                    onPress: () => void continueOnDesktop(),
-                  },
-                ]),
-            ...moveAndShare.actions,
-            ...(canActAsHostPerson
-              ? [
-                  {
-                    label: "Follow a task",
-                    icon: "notifications-outline" as const,
-                    testID: "mobile-thread-follow-open",
-                    onPress: () => setFollowOpen(true),
-                  },
-                ]
-              : []),
-            ...(threadTools.includes("terminal")
-              ? [
-                  {
-                    label: MOBILE_COPY.projectTerminalTitle,
-                    icon: "terminal-outline" as const,
-                    onPress: () => setOpenTool("terminal"),
-                    testID: "mobile-thread-terminal-open",
-                  },
-                ]
-              : []),
-            ...(selected.mode === "code" && linkedPull !== undefined
-              ? [
-                  {
-                    label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(linkedPull)}`,
-                    icon: "git-pull-request-outline" as const,
-                    onPress: openLinkedPull,
-                    testID: "mobile-thread-pull-request-open",
-                  },
-                ]
-              : []),
-            ...(selected.mode === "code" && isCoordinator
-              ? [
-                  {
-                    label: playbooks.summaryLabel ?? "Playbooks",
-                    icon: "play-outline" as const,
-                    onPress: () => setPlaybooksOpen(true),
-                    testID: "mobile-thread-playbooks-open",
-                  },
-                ]
-              : []),
-            ...(usesInspectorColumn
-              ? [
-                  {
-                    label: MOBILE_COPY.threadViewsAndPanes,
-                    icon: "grid-outline" as const,
-                    onPress: () => setPanesOpen(!panesOpen),
-                    testID: "mobile-thread-inspector-toggle",
-                    prominent: true,
-                  },
-                ]
-              : []),
-            detailsAction,
-          ];
+            {
+              label: SIDE_CHAT_COPY.back,
+              icon: "return-up-back-outline",
+              onPress: () => props.onOpenThread(sideChatSource),
+              testID: "mobile-side-chat-source",
+            },
+          ]
+      : historyOnly || transport === undefined
+        ? []
+        : offlineDemo
+          ? [...moveAndShare.actions, detailsAction]
+          : [
+              // What a thread is opened for leads, and stands in the bar itself.
+              ...(hasGitCheckout
+                ? [
+                    {
+                      label: MOBILE_COPY.threadChanges,
+                      icon: "git-branch-outline" as const,
+                      onPress: () => openPanes("review"),
+                      testID: "mobile-thread-changes-open",
+                      bar: true,
+                      // Where the panes have no column of their own, Changes is a
+                      // Code thread's everyday one.
+                      prominent: !usesInspectorColumn,
+                    },
+                  ]
+                : []),
+              ...(selected.mode === "chat"
+                ? []
+                : [
+                    {
+                      label: MOBILE_COPY.threadFiles,
+                      icon: "folder-outline" as const,
+                      onPress: () => openPanes("files"),
+                      testID: "mobile-thread-files-open",
+                      bar: true,
+                    },
+                  ]),
+              ...(reopenMarkedThread === undefined ? [] : [reopenMarkedThread]),
+              ...(continueOnDesktop === undefined
+                ? []
+                : [
+                    {
+                      label: "Continue on desktop",
+                      icon: "desktop-outline" as const,
+                      testID: "mobile-continue-on-desktop",
+                      onPress: () => void continueOnDesktop(),
+                    },
+                  ]),
+              ...moveAndShare.actions,
+              ...(sideChatEntry === undefined
+                ? []
+                : [
+                    {
+                      label: sideChatEntry.label,
+                      icon: "chatbubbles-outline" as const,
+                      testID: "mobile-side-chat-open",
+                      disabled: sideChatEntry.opening,
+                      onPress: sideChatEntry.open,
+                    },
+                  ]),
+              ...(canActAsHostPerson
+                ? [
+                    {
+                      label: "Follow a task",
+                      icon: "notifications-outline" as const,
+                      testID: "mobile-thread-follow-open",
+                      onPress: () => setFollowOpen(true),
+                    },
+                  ]
+                : []),
+              ...(threadTools.includes("terminal")
+                ? [
+                    {
+                      label: MOBILE_COPY.projectTerminalTitle,
+                      icon: "terminal-outline" as const,
+                      onPress: () => setOpenTool("terminal"),
+                      testID: "mobile-thread-terminal-open",
+                    },
+                  ]
+                : []),
+              ...(selected.mode === "code" && linkedPull !== undefined
+                ? [
+                    {
+                      label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(linkedPull)}`,
+                      icon: "git-pull-request-outline" as const,
+                      onPress: openLinkedPull,
+                      testID: "mobile-thread-pull-request-open",
+                    },
+                  ]
+                : []),
+              ...(selected.mode === "code" && isCoordinator
+                ? [
+                    {
+                      label: playbooks.summaryLabel ?? "Playbooks",
+                      icon: "play-outline" as const,
+                      onPress: () => setPlaybooksOpen(true),
+                      testID: "mobile-thread-playbooks-open",
+                    },
+                  ]
+                : []),
+              ...(usesInspectorColumn
+                ? [
+                    {
+                      label: MOBILE_COPY.threadViewsAndPanes,
+                      icon: "grid-outline" as const,
+                      onPress: () => setPanesOpen(!panesOpen),
+                      testID: "mobile-thread-inspector-toggle",
+                      prominent: true,
+                    },
+                  ]
+                : []),
+              detailsAction,
+            ];
   // A saved page offers no view that needs its computer. The linked pull
   // request has a saved page of its own, where the link names it whole.
   const headerActions = everyHeaderAction.filter(
@@ -3213,7 +3337,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
       onInsertsChange={setInserting}
       footerHint={fromMemory ? heldAccess?.reason : accessReason}
       inputLabel={MOBILE_COPY.composerField}
-      placeholder={MOBILE_COPY.composerFollowUp}
+      placeholder={
+        selected.sideChat !== undefined && shownChat?.turns.length === 0
+          ? SIDE_CHAT_COPY.placeholder
+          : MOBILE_COPY.composerFollowUp
+      }
       onChangeText={setPrompt}
       queues={queues}
       sendChoice={
@@ -3468,6 +3596,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     onEdit={
                       draftOpen
                         ? (message) => {
+                            if (
+                              !drafts.bringBackSideChatReturns(
+                                draftKey,
+                                message.sideChatReturns ?? [],
+                              )
+                            ) {
+                              ui.setError(SIDE_CHAT_COPY.full);
+                              return;
+                            }
                             outbox.remove(message.id);
                             setPrompt((draft) =>
                               draft.trim().length === 0
@@ -3517,6 +3654,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       threadId={selected.threadId}
                       transport={transport}
                     />
+                  )}
+                  {threadGoal.state === "ready" ? (
+                    <ThreadGoalLine goal={threadGoal.goal} onOpen={() => setGoalOpen(true)} />
+                  ) : null}
+                  {selected.sideChat === undefined || shownChat?.turns.length !== 0 ? null : (
+                    <Text style={styles.connectionStatus} testID="mobile-side-chat-notice">
+                      {SIDE_CHAT_COPY.notice[selected.sideChat.mode]}
+                    </Text>
                   )}
                   {/* A Chat opens at its newest message, so what it still has to
                       do stands under that message. */}
@@ -3769,6 +3914,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       {turnActions.notice}
                     </Text>
                   ) : null}
+                  {sideChatReturn.notice === undefined ? null : (
+                    <Text style={styles.connectionStatus} testID="mobile-side-chat-returned">
+                      {sideChatReturn.notice}
+                    </Text>
+                  )}
                   {readAloud.notice !== undefined ? (
                     <Text style={styles.connectionStatus} testID="mobile-read-aloud-notice">
                       {readAloud.notice}
@@ -4586,6 +4736,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ) : null}
           </ScrollView>
         </BottomSheet>
+        {threadGoal.state === "off" ? null : (
+          <ThreadGoalSheet
+            canChange={selected.mode === "work" && canActAsHostPerson}
+            hostLabel={hostLabel}
+            onClose={() => setGoalOpen(false)}
+            state={threadGoal}
+            transport={transport}
+            visible={goalOpen}
+          />
+        )}
         {offlineDemo || transport === undefined || usesInspectorColumn ? null : (
           <ThreadPanesSheet
             agents={threadAgents}
@@ -4596,6 +4756,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             hostLabel={hostLabel}
             hasGitCheckout={hasGitCheckout}
             focusDiff={reviewFocus}
+            goal={goalPane}
             onContinueOnDesktop={continueOnDesktop}
             activePane={activePane}
             codeThread={selected.mode === "code" ? code.thread : undefined}

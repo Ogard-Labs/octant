@@ -57,6 +57,8 @@ import { createMockMessageQueue } from "./mobileMockSteering";
 import { createMockUsageHistory } from "./mobileMockUsageHistory";
 import { createMockThreadMoves } from "./mobileMockMove";
 import { createMockThreadSharing } from "./mobileMockThreadSharing";
+import { createMockGoals } from "./mobileMockGoals";
+import { createMockSideChats } from "./mobileMockSideChats";
 import { sampleClock, type SampleClock } from "./sampleClock";
 import {
   resolveMobileMockScenario,
@@ -1550,6 +1552,35 @@ function createMockTransport(input: {
     clock,
     provider: { id: PROVIDER_ID, model: MODEL_ID },
   });
+  const goals = createMockGoals(
+    { workThreadId: WORK_THREAD_ID, codeThreadId: CODE_THREAD_ID },
+    clock,
+  );
+  const sideChats = createMockSideChats({
+    source(threadId) {
+      const held = (
+        mode: "chat" | "work" | "code",
+        threads: ReadonlyArray<ChatThread | WorkThread | CodeThread>,
+      ) => {
+        const thread = threads.find((entry) => String(entry.id) === threadId);
+        return thread === undefined
+          ? undefined
+          : { mode, title: thread.title, version: thread.version };
+      };
+      return held("chat", chatThreads) ?? held("work", workThreads) ?? held("code", codeThreads);
+    },
+    createConversation(id, title) {
+      const thread = createChatThread({
+        id,
+        title,
+        updatedAt: clock.stamp(),
+        earlier: clock.earlier,
+      });
+      chatViews.set(id, createChatView(thread, false, clock));
+    },
+    conversation: (threadId) => chatViews.get(threadId),
+    stamp: clock.stamp,
+  });
 
   let shellSettings: ShellSettingsReading = {
     settings: { ...defaultShellSettings(), ...mockReplyDetail() },
@@ -2619,6 +2650,11 @@ function createMockTransport(input: {
           version: decodeAggregateVersion(shellSettings.version + 1),
         };
         return mockJsonResponse({ kind: "settings-replaced", ...shellSettings });
+      }
+      const goalAnswer = goals.answer(request);
+      if (goalAnswer !== undefined) return goalAnswer;
+      if (request.method === "POST" && request.path === "/api/side-chats/commands") {
+        return sideChats.command(request.body);
       }
       if (request.method === "GET" && request.path === "/api/plans") {
         return mockJsonResponse({ plan: null, history: [] });

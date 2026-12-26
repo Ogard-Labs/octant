@@ -668,7 +668,19 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       }
       onOpenAutomation={(automation) => navigation.push("automation", automation)}
       onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
-      onOpenThread={(row) => navigation.replace("thread", { row })}
+      onOpenSideChat={(next) => navigation.push("thread", { row: next })}
+      onOpenThread={(next) => {
+        // From a Side Chat, the thread it is about is the screen under it.
+        const { routes, index } = navigation.getState();
+        const under = routes[index - 1];
+        if (
+          row.sideChat !== undefined &&
+          under?.name === "thread" &&
+          threadKey((under.params as MobileStackParams["thread"]).row) === threadKey(next)
+        )
+          navigation.goBack();
+        else navigation.replace("thread", { row: next });
+      }}
       onScreen={onScreen}
       selected={threadRowForScreen(row, listedRows)}
     />

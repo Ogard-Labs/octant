@@ -441,6 +441,9 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
             ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
               ? {}
               : { fileMentionPaths: input.fileMentionPaths }),
+            ...(input.sideChatReturns === undefined
+              ? {}
+              : { sideChatReturns: input.sideChatReturns }),
             ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
             ...(options?.computerUseDestination === undefined
               ? {}

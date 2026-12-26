@@ -1,3 +1,5 @@
+import { Option, Schema } from "effect";
+import { SideChatDraftReturnReferences } from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import type { KeptPairing } from "./keptThreads";
 import type { DraftMode, KeptDraft } from "./threadDrafts";
@@ -32,6 +34,14 @@ const holdsSecret = (entry: KeptDraft) =>
   [entry.text, entry.unanswered?.words, entry.mayBeSent].some(
     (words) => words !== undefined && redactSecretsInValue(words) !== words,
   );
+
+/** Whether these words outlast the app: secret-shaped or very long ones stay in memory. */
+export function draftIsKept(entry: Omit<KeptDraft, "at">): boolean {
+  // The pairing written beside a draft takes some of its room.
+  return !holdsSecret({ ...entry, at: 0 }) && byteLength(JSON.stringify(entry)) < 31 * 1024;
+}
+
+const readReturns = Schema.decodeUnknownOption(SideChatDraftReturnReferences);
 
 /**
  * The text to keep for these drafts, or none when nothing is left. A draft is
@@ -79,8 +89,9 @@ function asDraft(value: unknown): StoredDraft | undefined {
     !isText(keyId)
   )
     return undefined;
-  const { fileMentions, mode, projectId, unanswered, mayBeSent } = entry;
+  const { fileMentions, sideChatReturns, mode, projectId, unanswered, mayBeSent } = entry;
   const files = Array.isArray(fileMentions) ? fileMentions.filter(isText) : undefined;
+  const returns = Option.getOrUndefined(readReturns(sideChatReturns));
   const pending =
     typeof unanswered === "object" && unanswered !== null
       ? (unanswered as Record<string, unknown>)
@@ -93,6 +104,7 @@ function asDraft(value: unknown): StoredDraft | undefined {
     fingerprint,
     keyId,
     ...(files === undefined || files.length === 0 ? {} : { fileMentions: files }),
+    ...(returns === undefined || returns.length === 0 ? {} : { sideChatReturns: returns }),
     ...(MODES.has(mode) ? { mode: mode as DraftMode } : {}),
     ...(isText(projectId) && (mode === "work" || mode === "code") ? { projectId } : {}),
     ...(pending !== undefined && isText(pending.words) && isText(pending.id)

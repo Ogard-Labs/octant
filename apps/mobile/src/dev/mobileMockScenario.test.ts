@@ -28,6 +28,8 @@ import {
   createMobileCodeFromPrompt,
   createMobileProductFetch,
   createMobileWorkFromPrompt,
+  executeMobileGoalLoopCommand,
+  executeMobileThreadGoalCommand,
   dismissMobileWorkQuestion,
   fetchMobileCodeProjects,
   fetchMobileWorkProjects,
@@ -41,8 +43,12 @@ import {
   mobileChatMessages,
   MOBILE_PRODUCT_BASE_URL,
   mobileUsageAccounts,
+  openMobileSideChat,
+  prepareMobileSideChatReply,
+  readMobileGoalLoop,
   readMobileProviderUsageLimits,
   readUsageHistoryToEnd,
+  readMobileThreadGoal,
   resolveMobileWorkApproval,
   restoreArchivedMobileThread,
   setMobileThreadRest,
@@ -50,6 +56,7 @@ import {
   sendMobileChatTurn,
   sendMobileCodeTurn,
 } from "@octant/client-runtime";
+import { WORK_GOAL_LOOP_CEILING } from "@octant/domain";
 import {
   createMobileMockScenario,
   resolveMobileMockScenario,
@@ -71,6 +78,70 @@ describe("mobile mock scenarios", () => {
       hits: expect.arrayContaining([
         expect.objectContaining({ mode: "code", turnId: "82000000-0000-4000-8000-000000000001" }),
       ]),
+    });
+  });
+
+  it("lets a goal be paused, refuses a change it missed, and runs a loop over it", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const threadId = "50000000-0000-4000-8000-000000000001";
+    const read = await readMobileThreadGoal(transport, threadId);
+    const goal = read.status === "ready" ? read.projection.goal : null;
+    if (goal === null) throw new Error("The sample Work thread has no goal.");
+    const pause = {
+      kind: "pause-thread-goal",
+      threadId: goal.threadId,
+      expectedVersion: goal.version,
+      goalId: goal.id,
+    } as const;
+    expect(await executeMobileThreadGoalCommand(transport, pause)).toMatchObject({
+      status: "updated",
+      projection: { goal: { status: "paused" } },
+    });
+    expect(await executeMobileThreadGoalCommand(transport, pause)).toMatchObject({
+      status: "refused",
+      stale: true,
+    });
+    const started = await executeMobileGoalLoopCommand(transport, {
+      kind: "start-goal-loop",
+      threadId: goal.threadId,
+      expectedVersion: 0 as never,
+      loopId: "00000000-0000-4000-8000-000000000009" as never,
+      goalId: goal.id,
+      ceiling: WORK_GOAL_LOOP_CEILING,
+      trigger: { kind: "continuous" },
+    });
+    expect(started).toMatchObject({ status: "updated", loop: { status: "running" } });
+    expect(await readMobileGoalLoop(transport, threadId)).toMatchObject({
+      projection: { loop: { status: "running", version: 1 } },
+    });
+  });
+
+  it("opens one Side Chat for a thread, lists it nowhere, and prepares its reply", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const sourceThreadId = "50000000-0000-4000-8000-000000000001";
+    const opened = await openMobileSideChat(transport, sourceThreadId);
+    if (opened.status !== "opened") throw new Error("The sample opened no Side Chat.");
+    expect(await openMobileSideChat(transport, sourceThreadId)).toEqual(opened);
+    const sidecarThreadId = String(opened.sidecar.sidecarThreadId);
+    const inbox = await listAllHostsMobileInbox([transport]);
+    expect(JSON.stringify(inbox)).not.toContain(sidecarThreadId);
+
+    const view = await loadMobileChatThread(transport, sidecarThreadId);
+    await sendMobileChatTurn({
+      transport,
+      threadId: sidecarThreadId,
+      expectedVersion: view.thread.version,
+      prompt: "Which hotel is missing?",
+    });
+    const reply = mobileChatMessages(await loadMobileChatThread(transport, sidecarThreadId)).find(
+      (message) => message.targets?.reply !== undefined,
+    )?.targets?.reply;
+    if (reply === undefined) throw new Error("The sample gave no reply to use.");
+    expect(
+      await prepareMobileSideChatReply(transport, { sidecarThreadId, sourceThreadId, ...reply }),
+    ).toMatchObject({
+      status: "prepared",
+      prepared: { text: expect.stringContaining("Which hotel is missing?") },
     });
   });
 

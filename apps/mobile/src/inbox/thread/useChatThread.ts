@@ -52,7 +52,7 @@ export function useChatThread(
   },
 ) {
   const { transport, target, guard, ui, gate, prompt, setPrompt, modelOptions, typedScope } = input;
-  const focusTurnId = input.focusTurnId;
+  const { focusTurnId, sideChatReturns } = input;
   const identity = target?.identity;
   const threadId = target?.threadId;
   const enabled = target?.mode === "chat";
@@ -367,6 +367,7 @@ export function useChatThread(
                 ...(pendingAttachments.length > 0
                   ? { attachmentIds: pendingAttachments.map((item) => item.id) }
                   : {}),
+                ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
                 ...((needsChange || valuesChanged) && decoded !== undefined
                   ? { providerInstanceId: decoded.providerInstanceId, modelId: decoded.modelId }
                   : {}),
