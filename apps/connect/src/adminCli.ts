@@ -21,8 +21,7 @@ const USAGE = `Octant Connect, on the server that runs it:
   octant-connect most-people <n>           how many addresses there may be before sign-up stops
   octant-connect waiting                   who waits to be let in; add lets one in, and mails it
 
-  octant-connect panel-code                print a one-use code that adds a passkey to the panel
-  octant-connect panel-reset               take every passkey off the panel
+  octant-connect panel-reset               take the passkeys and the authenticator app off the panel
 
   octant-connect backup <file>             write a backup
   octant-connect restore <file>            put a backup back; everyone signs in again
@@ -74,16 +73,12 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
         : waiting.map(({ askedAt, email }) => `${day(askedAt)}  ${email}`).join("\n"),
     );
   }
-  if (command === "panel-code" && argument === undefined) {
-    const code = mintServerCode();
-    store.operators.setCode(code.replaceAll("-", ""));
-    return done(
-      `${code}\nIt works once, for ten minutes. Type it on the panel to add a passkey. Whoever has it can run this service.`,
-    );
-  }
   if (command === "panel-reset" && argument === undefined) {
-    const removed = count(store.operators.removePasskeys(), "passkey");
-    return done(`Took ${removed} off the panel. Whoever has it open is signed out.`);
+    const { authenticator, passkeys } = store.operators.reset();
+    const removed = `${count(passkeys, "passkey")}${authenticator ? " and the authenticator app" : ""}`;
+    return done(
+      `Took ${removed} off the panel. Whoever had it open is signed out, and a code alone opens it again.`,
+    );
   }
   if (command === "sign-up") {
     if (argument === undefined) return done(signUpNow(store));

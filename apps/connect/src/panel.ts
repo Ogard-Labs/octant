@@ -1,14 +1,21 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readConnectTypedCode } from "@octant/domain/octant-connect-policy";
+import { CONNECT_CODE_LIFETIME_MS } from "@octant/contracts/octant-connect";
+import {
+  type ConnectPendingCode,
+  readConnectTypedCode,
+  tryConnectCode,
+} from "@octant/domain/octant-connect-policy";
 import { Schema } from "effect";
 import { addressKey, readAddress } from "./address.ts";
 import { SIGN_UP_MODES, SIGN_UP_NUMBERS } from "./admissions.ts";
 import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
+import { authenticatorSetup, authenticatorStep, mintAuthenticatorSecret } from "./authenticator.ts";
 import type { PanelConfig } from "./config.ts";
-import { mintToken, sha256Hex } from "./keys.ts";
+import { hmacBase64Url, mintDigits, mintToken, sameText, sha256Hex } from "./keys.ts";
 import { type Clock, WindowCounter } from "./limits.ts";
+import { panelCodeMail, panelWaysMail, type PanelWayChange, time } from "./mail.ts";
 import {
   Assertion,
   Creation,
@@ -27,6 +34,7 @@ import { checkAssertion, readNewPasskey } from "./webauthn.ts";
 const MAX_BODY_BYTES = 16 * 1024;
 const ASKED_LIFETIME_MS = 2 * 60 * 1000;
 const ASKED_MOST = 100;
+const HOUR_MS = 60 * 60 * 1000;
 /** Left alone this long, or after this long whatever happens, the passkey is asked for again. */
 const IDLE_MS = 15 * 60 * 1000;
 const SESSION_MS = 8 * 60 * 60 * 1000;
@@ -45,9 +53,18 @@ const People = Schema.Int.check(
   Schema.isBetween({ minimum: SIGN_UP_NUMBERS.least, maximum: SIGN_UP_NUMBERS.most }),
 );
 
-const decodeCode = Schema.decodeUnknownSync(Schema.Struct({ code: text(64), name: Name }), strict);
-const decodeAdd = Schema.decodeUnknownSync(
-  Schema.Struct({ code: text(64), name: Name, askedId: text(64), credential: Creation }),
+const decodeCode = Schema.decodeUnknownSync(
+  Schema.Struct({
+    askedId: text(64),
+    code: text(64),
+    authenticator: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
+  }),
+  strict,
+);
+const decodeAppCode = Schema.decodeUnknownSync(Schema.Struct({ code: text(64) }), strict);
+const decodeName = Schema.decodeUnknownSync(Schema.Struct({ name: Name }), strict);
+const decodePasskey = Schema.decodeUnknownSync(
+  Schema.Struct({ name: Name, askedId: text(64), credential: Creation }),
   strict,
 );
 const decodeSignIn = Schema.decodeUnknownSync(
@@ -74,10 +91,19 @@ const decodeAct = Schema.decodeUnknownSync(
       mostPeople: People,
     }),
     Schema.Struct({ act: Schema.Literal("remove-passkey"), name: Name }),
+    Schema.Struct({ act: Schema.Literal("remove-authenticator") }),
   ]),
   strict,
 );
 type Act = ReturnType<typeof decodeAct>;
+
+/** What answers somebody who has not opened it yet. */
+const OPENS: ReadonlySet<string> = new Set([
+  "/panel/code/send",
+  "/panel/code/use",
+  "/panel/passkey/ask",
+  "/panel/passkey/use",
+]);
 
 const asset = (name: string) => readFileSync(join(import.meta.dirname, "page", name), "utf8");
 const HTML = "text/html; charset=utf-8";
@@ -100,11 +126,28 @@ const POLICY = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+type OpenedBy =
+  | { readonly kind: "passkey"; readonly credentialId: string }
+  | { readonly kind: "app"; readonly addedAt: number }
+  /** A code alone, from before anything was added. */
+  | { readonly kind: "code" };
+
 interface Session {
-  readonly credentialId: string;
+  readonly by: OpenedBy;
+  /** What the log calls whoever did something with it. */
   readonly name: string;
+  readonly resets: number;
   readonly until: number;
   idleAt: number;
+  /** What an authenticator app is being given, until a code from it shows that it has it. */
+  adding: string | undefined;
+}
+
+interface SentCode extends ConnectPendingCode {
+  /** Keyed with this process's own key. */
+  readonly digest: string;
+  /** One from before everybody was put out on the server works no more. */
+  readonly resets: number;
 }
 
 export interface PanelDependencies {
@@ -114,16 +157,20 @@ export interface PanelDependencies {
   readonly dataDir: string;
   readonly store: ConnectStore;
   readonly signIn: SignIn;
+  /** Whether there is a mail server. Without one, codes go to the service's own output. */
+  readonly mails: boolean;
   readonly relay: ConnectRelay;
   readonly tally: Tally;
   readonly clock: Clock;
+  readonly say: (line: string) => void;
 }
 
 /**
  * The page for whoever runs the service: who may sign in, how much is used and
  * what went wrong. It has a listener of its own, so the service's address never
- * answers for it, and it takes nothing but an operator's passkey. It shows
- * nothing of what the relay carries, which the service cannot read.
+ * answers for it. A code sent to the operator's address opens it the first time;
+ * a passkey or an authenticator app can be added then. It shows nothing of what
+ * the relay carries, which the service cannot read.
  */
 export class Panel {
   readonly #on: PanelDependencies;
@@ -134,6 +181,11 @@ export class Panel {
   readonly #startedAt: number;
   readonly #certificate: CertificateWatch;
   readonly #tries: WindowCounter;
+  readonly #codesSent: WindowCounter;
+  /** Wrong codes from the app beside a right one that was sent: somebody reads the operator's mail. */
+  readonly #appMissed: WindowCounter;
+  readonly #codeKey = randomBytes(32);
+  readonly #codes = new Map<string, SentCode>();
   /** What a browser was asked to sign, once each. */
   readonly #asked = new Map<string, { readonly challenge: string; readonly until: number }>();
   /** By the digest of what the browser holds. In memory alone, so a restart signs everyone out. */
@@ -151,12 +203,10 @@ export class Panel {
     this.#startedAt = dependencies.clock();
     this.#certificate = new CertificateWatch(dependencies.address());
     // For everyone together: it is a private address, and a few people use it.
-    this.#tries = new WindowCounter({
-      clock: dependencies.clock,
-      windowMs: 60_000,
-      limit: 30,
-      capacity: 1,
-    });
+    const { clock } = dependencies;
+    this.#tries = new WindowCounter({ clock, windowMs: 60_000, limit: 30, capacity: 1 });
+    this.#codesSent = new WindowCounter({ clock, windowMs: HOUR_MS, limit: 5, capacity: 1 });
+    this.#appMissed = new WindowCounter({ clock, windowMs: 24 * HOUR_MS, limit: 10, capacity: 1 });
   }
 
   async handle(request: Request): Promise<Response> {
@@ -174,6 +224,7 @@ export class Panel {
           },
         });
       }
+      if (url.pathname === "/panel/ways") return answer(this.#ways());
       const session = this.#session(request);
       if (session === undefined) return refusal("not-signed-in");
       if (url.pathname === "/panel/state") return answer(await this.#state(session));
@@ -197,77 +248,214 @@ export class Panel {
       }
       return this.#withCookie(answer({ status: "ok" }), "", 0);
     }
+    const added = this.#add(url.pathname, body, session);
+    if (added !== undefined) return added;
     if (url.pathname !== "/panel/act") return refusal("not-found");
     const act = read(decodeAct, body);
     return act === undefined ? refusal("invalid") : this.#do(act, session);
   }
 
-  // Opening it: a passkey, or the code from the server that adds one.
+  // Opening it: a passkey, or a code that was sent and, once there is an app for it, one from there.
+
+  /** Before anything is added a code alone opens it. Afterwards that takes the app's code too. */
+  #takesCodes(): boolean {
+    const { operators } = this.#on.store;
+    return operators.authenticator() !== undefined || operators.passkeys().length === 0;
+  }
+
+  #ways(): object {
+    const { mails, store } = this.#on;
+    return {
+      status: "ok",
+      passkey: store.operators.passkeys().length > 0,
+      code: this.#takesCodes(),
+      authenticator: store.operators.authenticator() !== undefined,
+      mails,
+    };
+  }
 
   async #open(path: string, body: string): Promise<Response | undefined> {
-    const { store } = this.#on;
-    if (!path.startsWith("/panel/passkey/")) return undefined;
+    if (!OPENS.has(path)) return undefined;
     const wait = this.#tries.take("all");
     if (wait > 0) return refusal("too-many", wait);
-    const site = { origin: this.#on.config.address, rpId: this.#rpId };
     switch (path) {
+      case "/panel/code/send":
+        return await this.#sendCode();
+      case "/panel/code/use":
+        return this.#useCode(read(decodeCode, body));
       case "/panel/passkey/ask": {
         const { askedId, challenge } = this.#ask();
         return answer({ status: "ok", askedId, options: usePasskeyOptions(challenge, this.#rpId) });
       }
-      case "/panel/passkey/use": {
-        const said = read(decodeSignIn, body);
-        const challenge = said === undefined ? undefined : this.#spend(said.askedId);
-        const held = said === undefined ? undefined : store.operators.passkey(said.credential.id);
-        if (said === undefined || challenge === undefined || held === undefined) {
-          return refusal("code-refused");
-        }
-        const { credential } = said;
-        const used = checkAssertion({ ...site, challenge, credential, held, accountId: OPERATOR });
-        if (used === undefined) return refusal("code-refused");
-        store.operators.usedPasskey(held.credentialId);
-        return this.#start(held);
-      }
+      default:
+        return this.#usePasskey(read(decodeSignIn, body));
+    }
+  }
+
+  /** To the operator's address and no other, so the page asks for none. */
+  async #sendCode(): Promise<Response> {
+    const { clock, config, say, signIn, store } = this.#on;
+    if (!this.#takesCodes()) return refusal("not-offered");
+    // Counted anew after a reset, so nobody who kept asking holds the operator up.
+    const resets = store.operators.resets();
+    const wait = this.#codesSent.take(String(resets));
+    if (wait > 0) return refusal("too-many", wait);
+    const now = clock();
+    for (const [id, { expiresAt }] of this.#codes) if (expiresAt <= now) this.#codes.delete(id);
+    const askedId = randomUUID();
+    const code = mintDigits();
+    const expiresAt = now + CONNECT_CODE_LIFETIME_MS;
+    const digest = this.#digest(askedId, code);
+    this.#codes.set(askedId, { digest, resets, expiresAt, triesUsed: 0, used: false });
+    const about = { to: config.email, code, address: config.address, at: now };
+    const mailed = await signIn.mail("a code for the panel", panelCodeMail(about));
+    // Whoever reads this output runs the service already.
+    if (!mailed) {
+      say(
+        `octant-connect: code for the panel: ${code.slice(0, 4)} ${code.slice(4)}. It works once, until ${time(expiresAt)}.`,
+      );
+    }
+    return answer({ status: "ok", askedId, sentTo: mailed ? "mail" : "log" });
+  }
+
+  #digest(askedId: string, code: string): string {
+    return hmacBase64Url(this.#codeKey, `${askedId}|${code}`);
+  }
+
+  #useCode(said: ReturnType<typeof decodeCode> | undefined): Response {
+    const { clock, store, tally } = this.#on;
+    const held = said === undefined ? undefined : this.#codes.get(said.askedId);
+    if (
+      said === undefined ||
+      held === undefined ||
+      held.resets !== store.operators.resets() ||
+      !this.#takesCodes()
+    ) {
+      return refusal("code-refused");
+    }
+    const now = clock();
+    const typed = readConnectTypedCode(said.code);
+    const isCode =
+      typed.kind === "digits" && sameText(this.#digest(said.askedId, typed.code), held.digest);
+    const app = store.operators.authenticator();
+    const step =
+      app === undefined ? undefined : authenticatorStep(app.secret, said.authenticator ?? "", now);
+    const isApp = app === undefined || (step !== undefined && step > app.lastStep);
+    if (isCode && app !== undefined) {
+      const wait = this.#appMissed.take("all");
+      if (wait > 0) return refusal("too-many", wait);
+      if (isApp) this.#appMissed.giveBack("all");
+      else
+        tally.problem(
+          "A right code for the panel came with a wrong one from the authenticator app.",
+        );
+    }
+    // One answer for both, so nobody learns which of the two was right.
+    const { accepted, next } = tryConnectCode(held, isCode && isApp, now);
+    this.#codes.set(said.askedId, next);
+    if (!accepted) return refusal("code-refused");
+    if (step !== undefined && !store.operators.usedAuthenticator(step)) {
+      return refusal("code-refused");
+    }
+    return this.#start(
+      app === undefined ? "Code" : "Code and authenticator app",
+      app === undefined ? { kind: "code" } : { kind: "app", addedAt: app.addedAt },
+    );
+  }
+
+  #usePasskey(said: ReturnType<typeof decodeSignIn> | undefined): Response {
+    const { operators } = this.#on.store;
+    const challenge = said === undefined ? undefined : this.#spend(said.askedId);
+    const held = said === undefined ? undefined : operators.passkey(said.credential.id);
+    if (said === undefined || challenge === undefined || held === undefined) {
+      return refusal("code-refused");
+    }
+    const { credential } = said;
+    const asked = { ...this.#site(), challenge };
+    if (checkAssertion({ ...asked, credential, held, accountId: OPERATOR }) === undefined) {
+      return refusal("code-refused");
+    }
+    operators.usedPasskey(held.credentialId);
+    return this.#start(held.name, { kind: "passkey", credentialId: held.credentialId });
+  }
+
+  // Adding what opens it from then on, once it is open.
+
+  #add(path: string, body: string, session: Session): Response | undefined {
+    const { clock, config, store } = this.#on;
+    const { operators } = store;
+    switch (path) {
       case "/panel/passkey/new": {
-        const said = read(decodeCode, body);
+        const said = read(decodeName, body);
         if (said === undefined) return refusal("invalid");
-        const code = this.#code(said.code);
-        if (code === undefined || !store.operators.codeStands(code)) return refusal("code-refused");
         // Said before the browser makes one that could not be kept.
-        const kind = store.operators.refuses(said.name.trim());
+        const kind = operators.refuses(said.name.trim());
         if (kind !== undefined) return answer({ status: "refused", kind }, 409);
         const { askedId, challenge } = this.#ask();
         const options = makePasskeyOptions({
           challenge,
           rpId: this.#rpId,
           user: { id: OPERATOR, name: "Octant Connect panel" },
-          held: store.operators.passkeys().map(({ credentialId }) => credentialId),
+          held: operators.passkeys().map(({ credentialId }) => credentialId),
         });
         return answer({ status: "ok", askedId, options });
       }
       case "/panel/passkey/add": {
-        const said = read(decodeAdd, body);
-        const code = this.#code(said?.code);
+        const said = read(decodePasskey, body);
         const challenge = said === undefined ? undefined : this.#spend(said.askedId);
-        if (said === undefined || code === undefined || challenge === undefined) {
-          return refusal("code-refused");
-        }
-        const passkey = readNewPasskey({ ...site, challenge, credential: said.credential });
+        if (said === undefined || challenge === undefined) return refusal("code-refused");
+        const { credential } = said;
+        const passkey = readNewPasskey({ ...this.#site(), challenge, credential });
         const name = said.name.trim();
-        if (passkey === undefined || !store.operators.addPasskey(code, { ...passkey, name })) {
+        if (passkey === undefined || !operators.addPasskey({ ...passkey, name })) {
           return refusal("code-refused");
         }
-        store.operators.log({ by: "The server", what: "add-passkey", about: name });
-        return this.#start({ ...passkey, name });
+        return this.#added(session, "add-passkey", name);
+      }
+      case "/panel/authenticator/new": {
+        if (operators.authenticator() !== undefined) return refusal("not-allowed");
+        const secret = mintAuthenticatorSecret();
+        session.adding = secret;
+        return answer({
+          status: "ok",
+          secret,
+          ...authenticatorSetup(secret, new URL(config.address).host),
+        });
+      }
+      case "/panel/authenticator/add": {
+        const said = read(decodeAppCode, body);
+        const secret = session.adding;
+        if (said === undefined || secret === undefined) return refusal("code-refused");
+        const step = authenticatorStep(secret, said.code, clock());
+        if (step === undefined || !operators.addAuthenticator(secret, step)) {
+          return refusal("code-refused");
+        }
+        session.adding = undefined;
+        return this.#added(session, "add-authenticator", "");
       }
       default:
         return undefined;
     }
   }
 
-  #code(typed: string | undefined): string | undefined {
-    const code = readConnectTypedCode(typed ?? "");
-    return code.kind === "server" ? code.code : undefined;
+  #added(session: Session, what: PanelWayChange, about: string): Response {
+    // A code alone opens it no more, so whoever came in by one elsewhere is out.
+    for (const [digest, each] of this.#sessions) {
+      if (each !== session && each.by.kind === "code") this.#sessions.delete(digest);
+    }
+    this.#on.store.operators.log({ by: session.name, what, about });
+    this.#tellWays(what);
+    return answer({ status: "ok" });
+  }
+
+  #tellWays(what: PanelWayChange): void {
+    const { clock, config, signIn } = this.#on;
+    const about = { to: config.email, what, address: config.address, at: clock() };
+    void signIn.mail("a notice", panelWaysMail(about));
+  }
+
+  #site(): { readonly origin: string; readonly rpId: string } {
+    return { origin: this.#on.config.address, rpId: this.#rpId };
   }
 
   #ask(): { readonly askedId: string; readonly challenge: string } {
@@ -289,14 +477,16 @@ export class Panel {
     return asked !== undefined && asked.until > this.#on.clock() ? asked.challenge : undefined;
   }
 
-  #start({ credentialId, name }: Pick<Session, "credentialId" | "name">): Response {
+  #start(name: string, by: OpenedBy): Response {
     const token = mintToken();
     const now = this.#on.clock();
     this.#sessions.set(sha256Hex(token), {
-      credentialId,
+      by,
       name,
+      resets: this.#on.store.operators.resets(),
       until: now + SESSION_MS,
       idleAt: now + IDLE_MS,
+      adding: undefined,
     });
     return this.#withCookie(answer({ status: "ok" }), token, SESSION_MS / 1000);
   }
@@ -309,7 +499,20 @@ export class Panel {
     return response;
   }
 
-  /** Only while its passkey is still one of the panel's. */
+  /** Whether what opened it still would, and nobody put everybody out on the server. */
+  #stands({ by, resets }: Session): boolean {
+    const { operators } = this.#on.store;
+    if (resets !== operators.resets()) return false;
+    switch (by.kind) {
+      case "passkey":
+        return operators.passkey(by.credentialId) !== undefined;
+      case "app":
+        return operators.authenticator()?.addedAt === by.addedAt;
+      case "code":
+        return true;
+    }
+  }
+
   #session(request: Request): Session | undefined {
     const now = this.#on.clock();
     for (const [digest, { idleAt, until }] of this.#sessions) {
@@ -322,8 +525,7 @@ export class Panel {
       .find(([name]) => name === this.#cookie)?.[1];
     if (token === undefined || token === "") return undefined;
     const session = this.#sessions.get(sha256Hex(token));
-    if (session === undefined) return undefined;
-    if (this.#on.store.operators.passkey(session.credentialId) === undefined) return undefined;
+    if (session === undefined || !this.#stands(session)) return undefined;
     // The page asks for news by itself, and that is nobody being there.
     if (request.headers.get("octant-panel-news") !== "1") session.idleAt = now + IDLE_MS;
     return session;
@@ -377,6 +579,7 @@ export class Panel {
       .slice(0, BUSIEST_SHOWN);
     const emails = store.emailsOf(busiest.map(({ accountId }) => accountId));
     const { admissions, operators } = store;
+    const app = operators.authenticator();
     return {
       status: "ok",
       at: clock(),
@@ -404,8 +607,11 @@ export class Panel {
         name,
         addedAt,
         lastUsedAt,
-        current: name === session.name,
+        current: session.by.kind === "passkey" && name === session.name,
       })),
+      authenticator:
+        app === undefined ? undefined : { addedAt: app.addedAt, lastUsedAt: app.lastUsedAt },
+      mails: this.#on.mails,
       log: operators.logged(LOG_SHOWN),
     };
   }
@@ -445,10 +651,14 @@ export class Panel {
       const about = `${mode}, ${String(perDay)} a day, ${String(mostPeople)} in all`;
       return done("sign-up", about, true);
     }
-    if (act.act === "remove-passkey") {
-      // The last one is taken off on the server, so nobody locks the panel by a slip.
-      if (operators.passkeys().length < 2) return refusal("not-allowed");
-      return done(act.act, act.name, operators.removePasskey(act.name));
+    if (act.act === "remove-passkey" || act.act === "remove-authenticator") {
+      const about = act.act === "remove-passkey" ? act.name : "";
+      const did =
+        act.act === "remove-passkey"
+          ? operators.removePasskey(act.name)
+          : operators.removeAuthenticator();
+      if (did) this.#tellWays(act.act);
+      return done(act.act, about, did);
     }
     // One that is here already can be taken off, however it is written.
     const email = act.act === "add" ? readAddress(act.email) : addressKey(act.email);

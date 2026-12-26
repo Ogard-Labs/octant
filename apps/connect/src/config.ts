@@ -33,6 +33,8 @@ export interface PanelConfig {
   readonly port: number;
   /** Where the browser finds it, which its passkeys belong to. Never the service's own address. */
   readonly address: string;
+  /** Whose it is: the one address its codes are mailed to. */
+  readonly email: string;
 }
 
 export interface ConnectConfig {
@@ -242,7 +244,11 @@ function share(
   return { origin, passKey };
 }
 
-function panel(env: Environment, serviceAddress: string | undefined): PanelConfig | undefined {
+function panel(
+  env: Environment,
+  serviceAddress: string | undefined,
+  firstEmail: string | undefined,
+): PanelConfig | undefined {
   const address = value(env, "OCTANT_CONNECT_PANEL_ADDRESS");
   if (address === undefined) return undefined;
   if (!isConnectAddress(address) || passkeyHost(address) === undefined) {
@@ -259,7 +265,13 @@ function panel(env: Environment, serviceAddress: string | undefined): PanelConfi
       "OCTANT_CONNECT_PANEL_ADDRESS needs a name of its own, which the internet cannot reach.",
     );
   }
-  return { address, port: port(env, "OCTANT_CONNECT_PANEL_PORT", 4120, 1) };
+  const operator = email(env, "OCTANT_CONNECT_PANEL_EMAIL") ?? firstEmail;
+  if (operator === undefined) {
+    throw new Refused(
+      "OCTANT_CONNECT_PANEL_EMAIL or OCTANT_CONNECT_FIRST_EMAIL is needed for the panel, to mail its codes to.",
+    );
+  }
+  return { address, email: operator, port: port(env, "OCTANT_CONNECT_PANEL_PORT", 4120, 1) };
 }
 
 /**
@@ -289,6 +301,7 @@ export function readConnectConfig(
     }
     const sender = mail(env, readFile);
     const oidc = provider(env, readFile);
+    const firstEmail = email(env, "OCTANT_CONNECT_FIRST_EMAIL");
     if (sender === undefined && oidc === undefined && env["OCTANT_CONNECT_SERVER_CODES"] !== "1") {
       throw new Refused(
         "Set up mail (OCTANT_CONNECT_SMTP_HOST or OCTANT_CONNECT_RESEND_API_KEY) or a sign-in provider (OCTANT_CONNECT_OIDC_ISSUER). To sign in only with codes printed on this server, set OCTANT_CONNECT_SERVER_CODES=1.",
@@ -301,14 +314,14 @@ export function readConnectConfig(
         port: boundPort,
         address,
         dataDir,
-        firstEmail: email(env, "OCTANT_CONNECT_FIRST_EMAIL"),
+        firstEmail,
         smtp: sender,
         provider: oidc,
         share: share(env, readFile),
         trustProxy: env["OCTANT_CONNECT_TRUST_PROXY"] === "1",
         accountMegabits: megabits(env, "OCTANT_CONNECT_ACCOUNT_MEGABITS"),
         maxSockets: sockets(env, "OCTANT_CONNECT_MAX_SOCKETS"),
-        panel: panel(env, address),
+        panel: panel(env, address, firstEmail),
       },
     };
   } catch (error) {
