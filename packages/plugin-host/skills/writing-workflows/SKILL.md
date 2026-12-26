@@ -236,8 +236,7 @@ type WorkflowCommand = {
   timeout?: WorkflowDuration;
   where?: "project" | "agent-checkout";
 } & (
-  | { run: string; folder?: string; action?: never }
-  | { action: string; run?: never; folder?: never }
+  { run: string; folder?: string; action?: never } | { action: string; run?: never; folder?: never }
 );
 
 interface WorkflowCommandOptions {
@@ -255,8 +254,7 @@ interface WorkflowCommandResult {
 }
 
 type WorkflowChoice =
-  | string
-  | { value: string; label?: string; description?: string; requireReason?: boolean };
+  string | { value: string; label?: string; description?: string; requireReason?: boolean };
 
 interface WorkflowAskOptions {
   title: string;
