@@ -138,6 +138,8 @@ export interface ListRowProps {
   readonly label: string;
   readonly detail?: string | undefined;
   readonly detailTone?: string | undefined;
+  /** How far the detail may wrap at ordinary text sizes; one line unless told. */
+  readonly detailLines?: number | undefined;
   readonly icon?: MobileIconName;
   /** The icon's badge hue; without one the glyph sits bare in the secondary ink. */
   readonly iconTone?: string | undefined;
@@ -255,7 +257,7 @@ export function ListRow(props: ListRowProps) {
           </Text>
           {props.detail === undefined ? null : (
             <Text
-              numberOfLines={lines}
+              numberOfLines={Math.max(lines, props.detailLines ?? 1)}
               style={[
                 styles.detail,
                 props.detailTone === undefined ? null : { color: props.detailTone },

@@ -14,6 +14,9 @@ import type {
 } from "@octant/contracts";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { hasKnownContextWindow } from "@octant/domain/context-policy";
+import { compactTokenCount } from "@octant/domain/usage-history-presentation";
+
+export { compactTokenCount };
 
 export type ContextFocus =
   | { readonly kind: "thread" }
@@ -129,12 +132,12 @@ export function contextStatusModel(
       focus.kind === "thread"
         ? `${snapshot.displayLabel} · ${snapshot.modelLimits.modelId}`
         : focus.label,
-    usageLabel: `Context ${compact(plan.plannedInputTokens)}${
+    usageLabel: `Context ${compactTokenCount(plan.plannedInputTokens)}${
       hasKnownContextWindow(snapshot.modelLimits)
-        ? `/${compact(snapshot.modelLimits.contextWindow)}`
+        ? `/${compactTokenCount(snapshot.modelLimits.contextWindow)}`
         : ""
     }${qualifier}`,
-    headroomLabel: `Headroom ${compact(Math.max(0, plan.safeInputBudget - plan.plannedInputTokens))}`,
+    headroomLabel: `Headroom ${compactTokenCount(Math.max(0, plan.safeInputBudget - plan.plannedInputTokens))}`,
     toolsLabel: `Tools ${snapshot.capabilities.loadedTools}/${snapshot.capabilities.availableTools}`,
     health: plan.health,
     healthLabel,
@@ -277,8 +280,8 @@ export function contextWindowModel(snapshot: ContextInspectorSnapshot): ContextW
       : { totalTokens, percent: percentOf(usedTokens, totalTokens) }),
     usageLabel:
       totalTokens === undefined
-        ? compact(usedTokens)
-        : `${compact(usedTokens)} / ${compact(totalTokens)}`,
+        ? compactTokenCount(usedTokens)
+        : `${compactTokenCount(usedTokens)} / ${compactTokenCount(totalTokens)}`,
     usedSource,
     hasUnknown,
     segments,
@@ -318,13 +321,13 @@ export function contextCategoryLabel(category: ContextEntryCategory): string {
 
 export function tokenMeasurementLabel(measurement: TokenMeasurement): string {
   if (measurement.kind === "unknown") return "Unknown";
-  return `${compact(measurement.tokens)} · ${contextAccuracyLabel(measurement.accuracy)}`;
+  return `${compactTokenCount(measurement.tokens)} · ${contextAccuracyLabel(measurement.accuracy)}`;
 }
 
 export function serviceLimitLabel(bucket: ServiceLimitBucket): string {
   return bucket.status === "unavailable"
     ? "Unavailable"
-    : `${compact(bucket.remaining)} of ${compact(bucket.limit)} remaining`;
+    : `${compactTokenCount(bucket.remaining)} of ${compactTokenCount(bucket.limit)} remaining`;
 }
 
 export function contextEntryControls(
@@ -370,18 +373,6 @@ export function contextCompositionEntries(
       planReason: planned.reason,
     };
   });
-}
-
-/** A token count as the window figure writes it (41.2K), in every locale. */
-export function compactTokenCount(value: number): string {
-  return compact(value);
-}
-
-function compact(value: number): string {
-  if (value < 1_000) return String(value);
-  if (value < 1_000_000) return `${Number((value / 1_000).toFixed(value >= 100_000 ? 0 : 1))}K`;
-  if (value < 1_000_000_000) return `${Number((value / 1_000_000).toFixed(1))}M`;
-  return `${Number((value / 1_000_000_000).toFixed(value >= 100_000_000_000 ? 0 : 1))}B`;
 }
 
 function percentOf(value: number, total: number): number {

@@ -6,10 +6,13 @@ import {
   decodeProviderRegistrySnapshot,
   decodeWorkThreadBootstrap,
 } from "@octant/contracts";
+import { usageHistoryReadState } from "@octant/domain/usage-history-presentation";
 import {
   changeMobileChatProvider,
+  createLocalUsageHistoryClient,
   createMobileChatWithFirstTurn,
   createMobileCodeFromPrompt,
+  createMobileProductFetch,
   createMobileWorkFromPrompt,
   dismissMobileWorkQuestion,
   fetchMobileCodeProjects,
@@ -20,8 +23,10 @@ import {
   loadMobileChatThread,
   loadMobileCodeConversation,
   mobileChatMessages,
+  MOBILE_PRODUCT_BASE_URL,
   mobileUsageAccounts,
   readMobileProviderUsageLimits,
+  readUsageHistoryToEnd,
   resolveMobileWorkApproval,
   restoreArchivedMobileThread,
   setMobileThreadRest,
@@ -464,6 +469,33 @@ describe("the sample workspace a store reviewer browses", () => {
         ]);
       }
     }
+  });
+
+  it("reads a sample usage history as a computer does: the last reading, an import, then the period", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const states: string[] = [];
+    let tokens = 0;
+    await readUsageHistoryToEnd({
+      client: createLocalUsageHistoryClient({
+        baseUrl: MOBILE_PRODUCT_BASE_URL,
+        fetch: createMobileProductFetch(transport),
+        windowCapability: "",
+      }),
+      range: "30d",
+      timeZone: "Europe/Oslo",
+      signal: new AbortController().signal,
+      onReading: (reading) => {
+        states.push(usageHistoryReadState(reading));
+        tokens = reading.data?.totals.totalTokens ?? 0;
+        if (reading.data === undefined) return;
+        expect(reading.data.days.length).toBeGreaterThan(10);
+      },
+      pause: async () => undefined,
+    });
+    expect(states[0]).toBe("reading");
+    expect(states[1]).toBe("reading-over-last");
+    expect(states.at(-1)).toBe("incomplete");
+    expect(tokens).toBeGreaterThan(0);
   });
 
   it("lists a thread waiting on the person in the Inbox, and only the sample changes when it is answered", async () => {

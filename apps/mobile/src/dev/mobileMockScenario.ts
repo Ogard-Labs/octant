@@ -52,6 +52,7 @@ import { createMockIssues } from "./mobileMockIssues";
 import { createMockAutomations } from "./mobileMockAutomations";
 import { createMockPullRequests } from "./mobileMockPullRequests";
 import { createMockMessageQueue } from "./mobileMockSteering";
+import { createMockUsageHistory } from "./mobileMockUsageHistory";
 import { sampleClock, type SampleClock } from "./sampleClock";
 import {
   resolveMobileMockScenario,
@@ -1022,6 +1023,7 @@ function createMockTransport(input: {
 }): MobileRemoteTransport {
   const { clock } = input;
   const chatThreads = [...input.chatThreads];
+  const usageHistory = createMockUsageHistory(clock.stamp);
   // A sample to-do list, decided by the list host's own rules, so the phone's
   // To-dos screen shows and changes something without a computer.
   const todos = new Map<string, TodoRecord>(
@@ -1660,6 +1662,9 @@ function createMockTransport(input: {
         (request.method === "POST" && request.path === "/api/provider-usage-limits/refresh")
       ) {
         return mockJsonResponse(sampleUsageLimits(clock));
+      }
+      if (request.method === "POST" && request.path === "/api/usage/local-history") {
+        return mockJsonResponse(usageHistory(String(request.body)));
       }
       if (request.method === "GET" && request.path === "/api/work/requests") {
         const threadId = new URLSearchParams(request.query ?? "").get("threadId");

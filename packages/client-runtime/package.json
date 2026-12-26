@@ -132,6 +132,7 @@
     "./provider-usage-limits-client": "./src/providerUsageLimitsClient.ts",
     "./paired-provider-usage-limits": "./src/pairedProviderUsageLimits.ts",
     "./provider-usage-history-client": "./src/providerUsageHistoryClient.ts",
+    "./provider-usage-history-reading": "./src/providerUsageHistoryReading.ts",
     "./terminal-session-client": "./src/terminalSessionClient.ts",
     "./spend-ceiling-client": "./src/spendCeilingClient.ts",
     "./pull-request-review-client": "./src/pullRequestReviewClient.ts",

@@ -138,6 +138,7 @@
     "./agent-thread-message": "./src/agentThreadMessage.ts",
     "./subagent-words": "./src/subagentWords.ts",
     "./readable-model-id": "./src/readableModelId.ts",
+    "./usage-history-presentation": "./src/usageHistoryPresentation.ts",
     "./short-age": "./src/shortAge.ts",
     "./thread-background-summary": "./src/threadBackgroundSummary.ts",
     "./keyring-advice": "./src/keyringAdvice.ts",

@@ -168,6 +168,7 @@ export * from "./mobileConnectorSignInClient";
 export * from "./zenClient";
 export * from "./workspacePresetClient";
 export * from "./providerUsageHistoryClient";
+export * from "./providerUsageHistoryReading";
 
 export { createGitHistoryClient, type GitHistoryClient } from "./gitHistoryClient";
 
