@@ -42,6 +42,76 @@ export function readMobileReplyDetail(input: {
   );
 }
 
+/** A thread's own level (`undefined` follows the default again), or the default itself. */
+export type ReplyDetailChange =
+  | { readonly thread: ReplyDetailThread; readonly level: ReplyDetailLevel | undefined }
+  | { readonly defaultLevel: ReplyDetailLevel };
+
+/**
+ * Replaces the host's shell settings with one Reply detail choice changed. The
+ * host opens that route only to a device its own person paired. The host gets
+ * its own document back, with any setting a newer host added, since an app can
+ * be older than the computer it talks to.
+ */
+async function changeReplyDetail(
+  send: (body?: string) => Promise<Response>,
+  change: ReplyDetailChange,
+): Promise<ReplyDetailReadingType | undefined> {
+  try {
+    const current = await send();
+    if (!current.ok) return undefined;
+    const body: unknown = await current.json();
+    const { settings, version } = decodeHostAnswer(ShellSettingsReading)(body);
+    const replaced = await send(
+      JSON.stringify({
+        expectedVersion: version,
+        settings: {
+          ...(body as { readonly settings: object }).settings,
+          ...("thread" in change
+            ? {
+                threadReplyDetail: withThreadReplyDetail(
+                  settings.threadReplyDetail,
+                  change.thread,
+                  change.level,
+                ),
+              }
+            : { replyDetail: change.defaultLevel }),
+        },
+      }),
+    );
+    if (!replaced.ok) return undefined;
+    const answer: unknown = await replaced.json();
+    const saved = decodeHostAnswer(ShellSettingsReading)({
+      settings: (answer as { readonly settings?: unknown }).settings,
+      version: (answer as { readonly version?: unknown }).version,
+    }).settings;
+    return { defaultLevel: saved.replyDetail, threads: saved.threadReplyDetail };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Saves a Reply detail choice made on the phone. Answers the reading after the
+ * change, or `undefined` when the host refused it or its settings changed
+ * underneath.
+ */
+export function saveMobileReplyDetail(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly change: ReplyDetailChange;
+}): Promise<ReplyDetailReadingType | undefined> {
+  return changeReplyDetail(
+    (body) =>
+      input.transport.authenticatedFetch({
+        path: SHELL_SETTINGS_PATH,
+        ...(body === undefined
+          ? { method: "GET" }
+          : { method: "POST", contentType: "application/json", body }),
+      }),
+    input.change,
+  );
+}
+
 export interface ReplyDetailClient {
   readonly read: (signal?: AbortSignal) => Promise<ReplyDetailReadingType | undefined>;
   /**
@@ -70,36 +140,17 @@ export function createReplyDetailClient(port: {
           ...(signal === undefined ? {} : { signal }),
         }),
       ),
-    setThreadLevel: async (thread, level) => {
-      try {
-        const url = new URL(SHELL_SETTINGS_PATH, port.baseUrl);
-        const current = await port.fetch(url, {
-          method: "GET",
-          headers: { accept: "application/json" },
-        });
-        if (!current.ok) return undefined;
-        const { settings, version } = decodeHostAnswer(ShellSettingsReading)(await current.json());
-        const replaced = await port.fetch(url, {
-          method: "POST",
-          headers: { accept: "application/json", "content-type": "application/json" },
-          body: JSON.stringify({
-            expectedVersion: version,
-            settings: {
-              ...settings,
-              threadReplyDetail: withThreadReplyDetail(settings.threadReplyDetail, thread, level),
+    setThreadLevel: (thread, level) =>
+      changeReplyDetail(
+        (body) =>
+          port.fetch(new URL(SHELL_SETTINGS_PATH, port.baseUrl), {
+            ...(body === undefined ? { method: "GET" } : { method: "POST", body }),
+            headers: {
+              accept: "application/json",
+              ...(body === undefined ? {} : { "content-type": "application/json" }),
             },
           }),
-        });
-        if (!replaced.ok) return undefined;
-        const answer: unknown = await replaced.json();
-        const saved = decodeHostAnswer(ShellSettingsReading)({
-          settings: (answer as { readonly settings?: unknown }).settings,
-          version: (answer as { readonly version?: unknown }).version,
-        }).settings;
-        return { defaultLevel: saved.replyDetail, threads: saved.threadReplyDetail };
-      } catch {
-        return undefined;
-      }
-    },
+        { thread, level },
+      ),
   };
 }

@@ -11,6 +11,8 @@ export type ReadAloudView =
 export interface ReadAloudOptions {
   readonly player: ReadAloudPlayerPort;
   readonly synthesize: (text: string, signal: AbortSignal) => Promise<MobileSynthesisResult>;
+  /** How fast to read, asked as each piece starts so a change is heard at the next one. */
+  readonly speed: () => number;
   readonly onChange: (view: ReadAloudView, notice: string | undefined) => void;
 }
 
@@ -92,12 +94,17 @@ export class ReadAloud {
         }
         const following = pieces[index + 1];
         let next: ReturnType<typeof ask> | undefined;
-        const outcome = await this.#options.player.play(result.audio, result.mediaType, () => {
-          if (run !== this.#run) return;
-          if (this.#active !== undefined) this.#active.phase = "speaking";
-          this.#emit();
-          if (following !== undefined) next = ask(following);
-        });
+        const outcome = await this.#options.player.play(
+          result.audio,
+          result.mediaType,
+          () => {
+            if (run !== this.#run) return;
+            if (this.#active !== undefined) this.#active.phase = "speaking";
+            this.#emit();
+            if (following !== undefined) next = ask(following);
+          },
+          this.#options.speed(),
+        );
         if (run !== this.#run) return;
         if (outcome === "failed") {
           this.#finish(run, "The audio could not be played.");

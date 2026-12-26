@@ -1,6 +1,6 @@
 import { effectiveReplyDetail } from "@octant/domain/reply-detail-policy";
 import { describe, expect, it } from "vitest";
-import { mobileReplyDetailPresentation, phoneReplyDetail } from "./replyDetailPresentation";
+import { mobileReplyDetailPresentation } from "./replyDetailPresentation";
 
 const reasoning = "**Compare** the fixtures.\nThe second is stale.";
 
@@ -41,12 +41,9 @@ describe("a reply on the phone at each Reply detail level", () => {
     expect(effectiveReplyDetail(reading, { mode: "code", threadId: "thread-2" })).toBe("medium");
   });
 
-  it("draws the quiet levels it has no view for yet as Low", () => {
-    expect(phoneReplyDetail("answers")).toBe("low");
-    expect(phoneReplyDetail("failures")).toBe("low");
-    expect(phoneReplyDetail("medium")).toBe("medium");
-    expect(mobileReplyDetailPresentation(phoneReplyDetail("answers"), reasoning)).toEqual(
-      mobileReplyDetailPresentation("low", reasoning),
-    );
+  it("draws a step inside an older reply's own body as at Low at the quiet levels", () => {
+    const low = mobileReplyDetailPresentation("low", reasoning);
+    expect(mobileReplyDetailPresentation("answers", reasoning)).toEqual(low);
+    expect(mobileReplyDetailPresentation("failures", reasoning)).toEqual(low);
   });
 });

@@ -267,11 +267,17 @@ describe("NativeHarnessSessionCard", () => {
     };
     const card = (enabled: boolean) => (
       <SettingsDisplayMaskContext value={{ enabled }}>
-        <NativeHarnessSessionCard client={client as never} threadId={threadId} />
+        <NativeHarnessSessionCard
+          client={client as never}
+          refreshIntervalMs={60_000}
+          threadId={threadId}
+        />
       </SettingsDisplayMaskContext>
     );
     const { rerender } = render(card(false));
     expect(await screen.findAllByText(/Plan \$42\.50.*Model \$54\.32/)).toHaveLength(2);
+    // The question and approval start a quicker refresh, which reads once more at once.
+    await waitFor(() => expect(client.session).toHaveBeenCalledTimes(2));
     const reads = client.session.mock.calls.length;
     rerender(card(true));
     expect(document.body.innerHTML).not.toMatch(/42\.50|54\.32/);

@@ -18,16 +18,8 @@ import type { MobileThreadFilter, ThreadRoleFilter } from "./threadFilters";
 import type { SavedThreadFilter, useThreadViews } from "./useThreadViews";
 import { CollectionSection, ThreadCollectionEditor } from "./ThreadCollectionEditor";
 import type { CollectionMember, ThreadCollection } from "./threadCollections";
+import { sayViewsNotSaved, ThreadDetailChoices } from "./ThreadDetailChoices";
 import { NotificationProfileEditor } from "./NotificationProfileEditor";
-
-const DETAILS: ReadonlyArray<readonly [MobileThreadDetail, string]> = [
-  ["project", "Project icon"],
-  ["computer", "Computer"],
-  ["provider", "Provider"],
-  ["age", "Last updated"],
-  ["branch", "Branch"],
-  ["pullRequest", "Pull request"],
-];
 
 function toggle<T>(items: ReadonlyArray<T>, item: T) {
   return items.includes(item) ? items.filter((entry) => entry !== item) : [...items, item];
@@ -136,14 +128,7 @@ export function ThreadViewsSheet(props: {
     } catch (error) {
       const category = error instanceof Error && "category" in error ? error.category : undefined;
       if (category === "stale") setEdit(undefined);
-      Alert.alert(
-        "Couldn’t save thread view",
-        category === "stale"
-          ? "Another device changed these settings. Review the latest choices and try again."
-          : category === "incompatible"
-            ? "Update Octant on the computer to sync thread views."
-            : "Check your connection and access to this computer, then try again.",
-      );
+      sayViewsNotSaved(error);
     } finally {
       setPending(false);
     }
@@ -411,18 +396,7 @@ export function ThreadViewsSheet(props: {
                 title={layout === "projects" ? "Projects" : "List"}
                 footer="The title and thread status stay visible. Widget privacy is set separately."
               >
-                {DETAILS.map(([field, title], i) => (
-                  <ListRow
-                    key={field}
-                    label={title}
-                    testID={`mobile-thread-detail-${field}`}
-                    last={i === DETAILS.length - 1}
-                    accessibilityLabel={`${title}, ${hidden.includes(field) ? "hidden" : "shown"}`}
-                    accessory={hidden.includes(field) ? "none" : "check"}
-                    disabled={pending}
-                    onPress={() => setHidden(toggle(hidden, field))}
-                  />
-                ))}
+                <ThreadDetailChoices disabled={pending} hidden={hidden} onChange={setHidden} />
               </ListSection>
             ) : (
               <>

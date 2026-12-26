@@ -5,6 +5,7 @@ import {
   synthesizeMobileReply,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import { useOptionalAppearance } from "../appearance/AppearanceContext";
 import { useExpoReadAloudPlayer } from "./expoReadAloudPlayer";
 import { ReadAloud, type ReadAloudView } from "./readAloud";
 import type { ReadAloudContextValue } from "./ReadAloudContext";
@@ -30,11 +31,14 @@ export function useMobileReadAloud(input: {
   const [notice, setNotice] = useState<string | undefined>();
   const transportRef = useRef(input.transport);
   transportRef.current = input.transport;
+  const speed = useRef(1);
+  speed.current = useOptionalAppearance()?.preferences.readingSpeed ?? 1;
 
   const readAloud = useMemo(
     () =>
       new ReadAloud({
         player,
+        speed: () => speed.current,
         synthesize: async (text, signal) => {
           const transport = transportRef.current;
           if (transport === undefined) {
