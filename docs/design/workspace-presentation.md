@@ -1988,6 +1988,21 @@ Environment read and the thread's binding both show the branch the checkout
 actually holds; a managed worktree is never re-observed through its
 Project's root.
 
+**A new branch for uncommitted changes.** `create-git-branch` makes a local
+branch at the checkout's current commit and moves the checkout onto it, with
+every uncommitted change left as it is, staged or not; it never resets,
+stashes or commits (maintainer request, 2026-12-26). It follows a switch's
+rules: the person's act only, from a window or a device they paired at Full,
+with no agent path; refused while a turn runs or starts, on a server Project
+and on Plan; and approved below Full access as a switch is. Git's own rules
+decide the name, a name already taken is refused and never reused, and a
+checkout with no commit yet has nothing to start a branch from. The state token
+is the one the stage and commit form reads, since what that form lists is what
+the branch carries. The new head is journaled as a switch's is. The phone sends
+it as the first step of [a commit on a new branch](mobile-maturity.md); if the
+commit after it fails, the branch stays, the changes stay uncommitted on it,
+and the phone says both. The desktop has no control for it yet.
+
 **The Git pane.** Commit or push opens one pane for the checkout's changes. Its
 header names the branch and keeps **Pull** and **Refresh changes** as named
 icon buttons. Each changed file is a row marked as Files and Review mark it: a

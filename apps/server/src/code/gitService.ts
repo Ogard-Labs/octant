@@ -123,6 +123,11 @@ interface MutationPort {
     input: Parameters<GitMutationPort["switchBranch"]>[0],
     signal?: AbortSignal,
   ): Promise<GitMutationResult>;
+  /** Optional: a mutation fake without it makes no branch. */
+  createBranch?(
+    input: Parameters<GitMutationPort["createBranch"]>[0],
+    signal?: AbortSignal,
+  ): Promise<GitMutationResult>;
   snapshotWorkingTree(
     input: Parameters<GitMutationPort["snapshotWorkingTree"]>[0],
     signal?: AbortSignal,
@@ -167,6 +172,7 @@ export type GitServiceResult =
         | "dirty-checkout"
         | "invalid-branch"
         | "branch-in-use"
+        | "branch-exists"
         | "unsupported-git";
     }
   | { readonly status: "unavailable" };
@@ -975,6 +981,42 @@ export class GitService {
           checkoutRoot: current.checkoutRoot,
           branch: input.branch,
           dirty: input.dirty,
+          ...(input.current === undefined ? {} : { current: input.current }),
+          ...mutationPolicy(input.executionPolicy),
+        },
+        signal,
+      );
+    });
+  }
+
+  /**
+   * Make a branch at the current commit and put the checkout on it. The token
+   * is the ordinary one the stage and commit form reads: the new branch keeps
+   * every change where it is, so none can be moved aside unseen. A repository
+   * without a commit has nothing to branch from.
+   */
+  createBranch(
+    input: {
+      readonly checkoutId: string;
+      readonly checkoutRoot: string;
+      readonly branch: string;
+      readonly expectedStateToken: string;
+      readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The live admission, asked again inside the queue, as for a switch. */
+      readonly current?: () => boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<GitServiceResult> {
+    return this.#serialized(input, async () => {
+      const current = await this.#ready(input.checkoutRoot, signal);
+      if (!current || this.#mutation.createBranch === undefined) return { status: "unavailable" };
+      if (current.stateToken !== input.expectedStateToken || input.current?.() === false)
+        return { status: "rejected", reason: "stale-state" };
+      if (current.head.kind === "unborn") return { status: "rejected", reason: "invalid-commit" };
+      return this.#mutation.createBranch(
+        {
+          checkoutRoot: current.checkoutRoot,
+          branch: input.branch,
           ...(input.current === undefined ? {} : { current: input.current }),
           ...mutationPolicy(input.executionPolicy),
         },

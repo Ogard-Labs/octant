@@ -481,6 +481,8 @@ describe("threadReachesCheckout and codeOperationReachScope", () => {
       "stage-git",
       "unstage-git",
       "commit-git",
+      "switch-git-branch",
+      "create-git-branch",
       "push-git",
       "create-pull-request",
       "observe-pull-request",

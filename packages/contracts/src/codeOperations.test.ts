@@ -434,6 +434,13 @@ describe("Code operation contracts", () => {
         dirty: "refuse",
       },
       {
+        kind: "create-git-branch",
+        ...scope,
+        gitOperationId: ids.git,
+        branch: "feature/new-branch",
+        expectedStateToken: "a".repeat(64),
+      },
+      {
         kind: "pull-git",
         ...scope,
         gitOperationId: ids.git,

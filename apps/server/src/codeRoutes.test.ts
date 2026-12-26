@@ -1191,6 +1191,80 @@ describe("Code routes", () => {
     );
   });
 
+  it("sends a new branch and a switch on as the person's only from a window or a device paired at Full", async () => {
+    const executeOperation = vi.fn(
+      async (
+        _window: unknown,
+        operation: { readonly operationId: string },
+        _options?: unknown,
+      ) => ({
+        kind: "operation-accepted" as const,
+        operationId: operation.operationId as never,
+      }),
+    );
+    const route = routeFixture({ executeOperation });
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000951";
+    const git = {
+      operationId: "00000000-0000-4000-8000-000000000952",
+      gitOperationId: "00000000-0000-4000-8000-000000000953",
+      threadId,
+      checkoutId,
+      branch: "feature/new",
+      expectedStateToken: "f".repeat(64),
+    };
+    const commands = [
+      { kind: "create-git-branch", ...git },
+      { kind: "switch-git-branch", ...git, dirty: "refuse" },
+    ];
+    const askedAs = async (
+      command: Record<string, unknown>,
+      device?: Pick<
+        Parameters<typeof createRemoteDevicePrincipal>[0],
+        "admittedBy" | "accessLevel"
+      > & { readonly origin?: string },
+    ) => {
+      const sent = request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      if (device !== undefined)
+        bindPrincipalRouteContext(sent, {
+          principal: createRemoteDevicePrincipal({
+            hostId: "local" as never,
+            deviceId: remoteDeviceId as never,
+            credentialGeneration: 1,
+            origin: "https://octant.invalid",
+            protocolVersion: 1,
+            capabilityDigest: "b".repeat(64),
+            sessionId: "00000000-0000-4000-8000-000000000954" as never,
+            ...device,
+          }),
+          scopeId: remoteDeviceId as never,
+        });
+      executeOperation.mockClear();
+      expect((await route(sent))?.status).toBe(200);
+      return executeOperation.mock.lastCall?.[2];
+    };
+
+    for (const command of commands) {
+      for (const device of [undefined, { admittedBy: "host-person" as const }])
+        expect(await askedAs(command, device)).toMatchObject({
+          initiator: "user",
+          // Asked again when the queued Git work starts.
+          admissionCurrent: expect.any(Function),
+        });
+      for (const device of [
+        {},
+        { admittedBy: "hub-roster" as const },
+        { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+        { admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+        { admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+      ])
+        expect(await askedAs(command, device)).toMatchObject({ initiator: "agent" });
+    }
+  });
+
   it("takes the model a thread's agents run on only from the person, at a change and at a start", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated" }));
     const route = routeFixture({ execute });

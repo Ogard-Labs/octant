@@ -129,6 +129,7 @@ export type GitMutationResult =
         | "read-only"
         | "invalid-branch"
         | "branch-in-use"
+        | "branch-exists"
         | "dirty-checkout"
         | "status-oversized"
         | "unsupported-git"
@@ -1094,6 +1095,51 @@ export class GitMutationPort {
             `The switch was refused and your changes stayed in the stash. Look for "Octant: saved before switching" in \`git stash list\`.`,
           )
         : failedMutation(switched.stderr);
+    return this.#switchAnswer(input.checkoutRoot, signal, input.executionPolicy);
+  }
+
+  /**
+   * Make a local branch at the current commit and put the checkout on it.
+   *
+   * `git switch --create` moves only HEAD, so the index and the working tree
+   * stay as they are and nothing uncommitted is lost. The name goes through
+   * Git's own `check-ref-format`, a taken name is refused before Git is asked
+   * to create it, and Git refuses it again if another process took it since.
+   * `--no-track` keeps a configured tracking rule from pointing the branch at
+   * another one's remote.
+   */
+  async createBranch(
+    input: {
+      readonly checkoutRoot: string;
+      readonly branch: string;
+      /** Admission rechecked immediately before the write, as for a switch. */
+      readonly current?: () => boolean;
+    } & GitMutationPolicy,
+    signal?: AbortSignal,
+  ): Promise<GitMutationResult> {
+    if (!validBranchName(input.branch)) return { status: "rejected", reason: "invalid-branch" };
+    const lock = await this.#lockState(input.checkoutRoot, signal, input.executionPolicy);
+    if (lock === "failed") return { status: "failed" };
+    if (lock === "locked") return { status: "rejected", reason: "index-locked" };
+    if (!(await this.#switchFlagsSupported(input.checkoutRoot, signal, input.executionPolicy)))
+      return { status: "rejected", reason: "unsupported-git" };
+    const ref = `refs/heads/${input.branch}`;
+    const run = (...args: ReadonlyArray<string>) =>
+      this.#run(["-C", input.checkoutRoot, ...args], signal, undefined, input.executionPolicy);
+    const named = await run("check-ref-format", "--branch", input.branch);
+    // `--branch` also expands `@{-1}`: only a name that stands for itself counts.
+    if (named.exitCode !== 0 || named.stdout.trim() !== input.branch)
+      return { status: "rejected", reason: "invalid-branch" };
+    if ((await run("show-ref", "--verify", "--quiet", ref)).exitCode === 0)
+      return { status: "rejected", reason: "branch-exists" };
+    if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
+    const created = await run("switch", "--no-track", "--create", input.branch);
+    if (created.exitCode !== 0) {
+      // Taken between the look and the write.
+      return /already exists/i.test(created.stderr)
+        ? { status: "rejected", reason: "branch-exists" }
+        : failedMutation(created.stderr);
+    }
     return this.#switchAnswer(input.checkoutRoot, signal, input.executionPolicy);
   }
 

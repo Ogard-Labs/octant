@@ -791,7 +791,8 @@ const CommitGit = Schema.Struct({
 /**
  * Point this thread's checkout at another local branch.
  *
- * Only the person at a window may send it; no agent tool or route reaches it.
+ * Only the host's own person sends it, from a window or from a device they
+ * paired at Full; no agent tool, no other device and no agent grant does.
  * The branch must name an exact local ref the host can verify — never a
  * revision, a remote name or a guessed upstream — and the checkout must be
  * idle, so the state token binds the switch to the observation the person
@@ -807,6 +808,22 @@ const SwitchGitBranch = Schema.Struct({
   branch: GitBranchName,
   expectedStateToken: GitStateToken,
   dirty: Schema.Literals(["refuse", "stash"]),
+});
+/**
+ * Make a local branch at this checkout's current commit and move the checkout
+ * onto it, with every uncommitted change left as it is, staged or not. The
+ * person sends it to commit on a new branch, under the same rules as
+ * `switch-git-branch`. The host refuses a name Git does not accept or that is
+ * already taken, and it never resets, stashes or commits anything. The token
+ * is the one the stage and commit form reads, because the changes on that form
+ * are what the new branch carries.
+ */
+const CreateGitBranch = Schema.Struct({
+  kind: Schema.Literal("create-git-branch"),
+  ...OperationScope,
+  gitOperationId: CodeGitOperationId,
+  branch: GitBranchName,
+  expectedStateToken: GitStateToken,
 });
 /**
  * Fast-forward this thread's checkout to the delivery remote's branch of the
@@ -1515,6 +1532,7 @@ export const CODE_OPERATION_COMMAND_KINDS = [
   "stage-git",
   "commit-git",
   "switch-git-branch",
+  "create-git-branch",
   "pull-git",
   "push-git",
   "create-pull-request",
@@ -1561,6 +1579,7 @@ export const CodeOperationCommand = Schema.Union([
   DiscardGitChanges,
   CommitGit,
   SwitchGitBranch,
+  CreateGitBranch,
   PullGit,
   PushGit,
   UnstageGit,
@@ -1742,6 +1761,7 @@ const GitMutationResult = Schema.Struct({
     "discard",
     "commit",
     "switch-branch",
+    "create-branch",
     "pull",
     "push",
     "revert",
@@ -1774,6 +1794,7 @@ const GitMutationResult = Schema.Struct({
       "read-only",
       "invalid-branch",
       "branch-in-use",
+      "branch-exists",
       "dirty-checkout",
       "unsupported-git",
       "no-remote-branch",
@@ -1796,7 +1817,8 @@ const GitMutationResult = Schema.Struct({
   headOid: Schema.optional(GitObjectId),
   /**
    * The branch the checkout reports after the mutation, read back rather
-   * than echoed from the request. Present on a completed branch switch.
+   * than echoed from the request. Present on a completed branch switch and on
+   * a branch the host made.
    */
   headBranch: Schema.optional(GitBranchName),
   /**
@@ -3259,6 +3281,7 @@ const APPROVAL_GATED_OPERATION_KINDS = new Set([
   "rewind-code-thread",
   "commit-git",
   "switch-git-branch",
+  "create-git-branch",
   "pull-git",
   "push-git",
   "create-pull-request",

@@ -889,6 +889,18 @@ export interface CodeRouteDependencies {
   readonly now?: () => number;
 }
 
+/**
+ * Operations the host runs only, or on easier terms, for the person. An agent
+ * grant's session never speaks as them, whatever else it carries.
+ */
+const PERSONS_OWN_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new Set([
+  "answer-provider-input",
+  "switch-git-branch",
+  "create-git-branch",
+  "pull-git",
+  "push-git",
+]);
+
 export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
   const now = dependencies.now ?? Date.now;
   const heldStreams = new HeldStreamReaders();
@@ -1667,7 +1679,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const operationResult = decodeCodeOperationResult(
             await dependencies.service.executeOperation(authenticatedWindowId, operation, {
               initiator:
-                operation.kind === "answer-provider-input" && agentGrantSession
+                agentGrantSession && PERSONS_OWN_OPERATIONS.has(operation.kind)
                   ? "agent"
                   : operationInitiator,
               actor: callerActor,
@@ -1703,6 +1715,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               // A queued Git operation must still belong to the initiating
               // request when it reaches the checkout.
               operation.kind === "switch-git-branch" ||
+              operation.kind === "create-git-branch" ||
               operation.kind === "pull-git" ||
               operation.kind === "rewind-code-thread" ||
               operation.kind === "restore-git-checkpoint" ||

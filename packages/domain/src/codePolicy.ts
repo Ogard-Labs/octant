@@ -114,6 +114,7 @@ export function codeOperationReachScope(commandKind: string): CodeCheckoutReachS
     case "push-git":
     case "draft-git-text":
     case "switch-git-branch":
+    case "create-git-branch":
     case "create-pull-request":
     case "update-pull-request":
     case "comment-pull-request":
