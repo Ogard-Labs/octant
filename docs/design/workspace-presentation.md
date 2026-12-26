@@ -2540,8 +2540,9 @@ rate-limited, empty, unavailable, and error states. GitHub refresh is user
 triggered and asks `gh` only for open/draft rows. Connected repositories refresh
 with at most four concurrent reads, then reconcile in stable Project order under
 the global preview bound. Known closed or merged identities are recovered
-separately. A signed-out host has one notice with its sign-in command,
-**Copy command** and **Retry**, with the host named beside the actions.
+separately. A signed-out host has one notice: a line that names the host with
+**Retry** at its end, a sentence that says what to do, and the sign-in command
+in a well with **Copy command** as the button at its end.
 In the pull request list and repository settings, show a host only where
 the same owner and repository name occur on different hosts.
 Copying never executes the command. Retry

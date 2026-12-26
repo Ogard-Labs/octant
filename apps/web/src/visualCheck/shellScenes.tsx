@@ -22,7 +22,9 @@ import {
 import EnvironmentModule from "../dockModules/EnvironmentModule";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { InboxView } from "../inbox/InboxView";
+import { ActiveWorkDigest } from "../activeWork/ActiveWorkDigest";
 import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
+import { ACTIVE_WORK_COMPUTERS } from "./finishedThreadScenes";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
@@ -85,6 +87,7 @@ import {
   SHELL_LONG_INBOX_ITEMS,
   SHELL_NAVIGATOR,
   SHELL_NAVIGATOR_CONVERSATION,
+  SHELL_NAVIGATOR_UNSET,
   SHELL_PROJECT_ACTIONS,
   SHELL_PROJECTS,
   SHELL_SEARCH_HITS,
@@ -147,7 +150,8 @@ interface ShellWindow {
   /** Settings is open in the thread's place, beside the sidebar. */
   readonly settings?: boolean;
   /** Navigator is open in its own panel beside the stage. */
-  readonly navigator?: boolean;
+  /** Navigator on the stage: its conversation, or its start before a model is chosen. */
+  readonly navigator?: "conversation" | "start";
   /** The Mac window has its Glass on, at the level it has by default. */
   readonly glass?: boolean;
   /** The sidebar's search holds text, and its results stand in for the list. */
@@ -264,7 +268,19 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     desktop: true,
     dock: "environment",
     projectAction: false,
-    navigator: true,
+    navigator: "conversation",
+  },
+  {
+    // Navigator's start: the work that needs the person, is working and has
+    // finished as the page's parts, and the model chooser at the foot, where
+    // its composer stands afterwards.
+    id: "shell-navigator-start",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    navigator: "start",
   },
   {
     // The sidebar's search with results: the open thread with two lines and
@@ -732,7 +748,7 @@ function ShellWindowScene(props: {
   const settingsOpen = props.window.settings === true;
   const projectPage = props.window.projectPage === true;
   const inboxItems = props.window.longInbox === true ? SHELL_LONG_INBOX_ITEMS : SHELL_INBOX_ITEMS;
-  const navigator = props.window.navigator === true;
+  const navigator = props.window.navigator !== undefined;
   const material = props.window.glass === true ? "translucent" : "opaque";
   const settings = { ...STORED_SETTINGS, sidebarCollapsedPresentation: iconRail };
   const sidebarRail = sidebarHidden && iconRail !== "hidden";
@@ -935,14 +951,26 @@ function ShellWindowScene(props: {
               <div className="primary-workspace-layer" hidden={settingsOpen}>
                 {navigator ? (
                   <NavigatorSidePanel
-                    controller={SHELL_NAVIGATOR}
+                    controller={
+                      props.window.navigator === "start" ? SHELL_NAVIGATOR_UNSET : SHELL_NAVIGATOR
+                    }
                     conversation={SHELL_NAVIGATOR_CONVERSATION}
                     onChooseModel={noop}
                     onClose={noop}
                     onOpenSettings={noop}
                     open
                     presentation="workspace"
-                  />
+                  >
+                    {props.window.navigator === "start" ? (
+                      <ActiveWorkDigest
+                        canOpen={() => true}
+                        hosts={ACTIVE_WORK_COMPUTERS}
+                        onOpen={noop}
+                        onShowAll={noop}
+                        whole
+                      />
+                    ) : null}
+                  </NavigatorSidePanel>
                 ) : null}
                 {reader ? (
                   <div className="inbox-layer">
@@ -1128,7 +1156,9 @@ export function shellRenderers(
         await drawn(".project-overview__mode-rows .project-overview-inspector__label")();
         return;
       }
-      if (window.navigator === true)
+      if (window.navigator === "start")
+        await drawn(".active-work-digest--whole .page-section:nth-of-type(3) .page-row")();
+      if (window.navigator === "conversation")
         await drawn(".navigator-panel__conversation [role='textbox']")();
       // The search results come in a chunk of their own, which can arrive
       // after the rest of the window: the scene then found no row to hover
@@ -1144,7 +1174,7 @@ export function shellRenderers(
       if (
         window.reader === true ||
         window.settings === true ||
-        window.navigator === true ||
+        window.navigator !== undefined ||
         window.panelHidden === true
       )
         return;

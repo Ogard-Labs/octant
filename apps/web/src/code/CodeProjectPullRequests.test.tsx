@@ -2389,11 +2389,12 @@ describe("CodeProjectPullRequests", () => {
   });
 
   it("ends the page's header on the edge the column under it ends on", () => {
-    // Both take the column's own end inset, and both keep the scroll bar's room,
-    // so Refresh stands over the search field's end with a bar drawn or without.
+    // Both take the column's own insets, and both keep the scroll bar's room, so
+    // the page's name stands over the search field's start and Refresh over its
+    // end, with a bar drawn or without.
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
     expect(ruleBody(page, ".pr-page__frame > .surface__head > .surface__inner")).toMatch(
-      /width:\s*calc\(100% - var\(--oct-surface-gutter\) - var\(--oct-space-4\)\)/,
+      /margin:\s*0 var\(--oct-space-4\) 0 var\(--oct-surface-gutter\)/,
     );
     const list = ruleBody(page, ".pr-page__list");
     expect(list).toMatch(/scrollbar-gutter:\s*stable/);

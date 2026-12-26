@@ -171,43 +171,64 @@
   background: var(--octant-control);
 }
 
-/* Active waiting/running work sits in a calm grouped hairline card above the
-   conversation rather than floating raw rows across an inset divider. */
+/* Active waiting/running work is one quiet card above the conversation. */
 .navigator-panel > .active-work-digest {
-  margin: var(--oct-space-2) var(--navigator-inset) var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-2);
+  margin: var(--oct-space-3) var(--navigator-inset) var(--oct-space-1);
+  padding: var(--oct-space-2);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-surface);
 }
 
-/* With no model chosen yet, one line says so and holds the chooser, on the
-   text edge of the card above it. */
+/* Before the first message the work is the page: its groups from the top, in
+   the parts every list page has, and what a person writes in, or chooses a
+   model with, at the foot where a thread's composer stands. */
+.navigator-panel--start > .active-work-digest--whole {
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  margin-block: 0;
+  padding: var(--oct-space-6) 0;
+  overflow-y: auto;
+  border-radius: 0;
+  background: none;
+}
+
+.navigator-panel--start .navigator-panel__conversation {
+  flex: 0 0 auto;
+}
+
+.navigator-panel--start > :is(.navigator-panel__setup, .navigator-panel__conversation) {
+  margin-top: auto;
+}
+
+/* With no model chosen yet, one card says so and holds the chooser. */
 .navigator-panel__setup {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--oct-space-2) var(--oct-space-4);
-  margin: var(--oct-space-2) var(--navigator-inset);
-  padding-inline: calc(var(--oct-space-3) + var(--oct-space-2));
+  gap: var(--oct-space-3) var(--oct-space-4);
+  margin: var(--oct-space-3) var(--navigator-inset) var(--oct-space-4);
+  padding: var(--oct-space-4);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-surface);
 }
 
 .navigator-panel__setup > p {
-  display: flex;
+  display: grid;
   flex: 1 1 32ch;
-  flex-wrap: wrap;
   min-width: 0;
   margin: 0;
-  column-gap: var(--oct-space-2);
+  gap: 2px;
   color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
 }
 
 .navigator-panel__setup > p > strong {
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
 }
 
 .navigator-panel__notice {
@@ -253,7 +274,7 @@
    dark where a control fill matches the panel. The provider's 7px mark is
    left out: the model's name already says whose it is. */
 .navigator-panel__setup .composer-model-picker__trigger {
-  min-height: 28px;
+  min-height: 32px;
   padding-inline: var(--oct-space-3);
   border: 1px solid var(--border);
   border-radius: var(--oct-radius-sm);

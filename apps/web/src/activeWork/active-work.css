@@ -9,12 +9,7 @@
    stand in one column. */
 @media (hover: hover) {
   .active-work
-    .settle-thread-row:not(
-      :hover,
-      :focus-within,
-      [aria-expanded="true"],
-      :has([aria-busy="true"])
-    )
+    .settle-thread-row:not(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
     .settle-thread {
     position: absolute;
   }

@@ -671,7 +671,7 @@ function IssueDetail(props: {
             </p>
           ) : null}
           <section aria-label="Comments" className="github-issue-browser__comments-section">
-            <h2 className="oct-nav-group">
+            <h2>
               Comments <span className="oct-meta">{detail.comments.length}</span>
             </h2>
             {detail.comments.length === 0 ? (

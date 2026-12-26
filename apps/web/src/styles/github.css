@@ -211,6 +211,9 @@
   align-items: baseline;
   gap: var(--oct-space-2);
   margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
 }
 
 /* The issue being read wears the selected wash the pull request list uses,

@@ -489,6 +489,15 @@ export const SHELL_NAVIGATOR: NavigatorAssistantController = {
   refresh: async () => undefined,
 };
 
+/** Navigator before a model is chosen, which is where a new window finds it. */
+export const SHELL_NAVIGATOR_UNSET: NavigatorAssistantController = {
+  ...SHELL_NAVIGATOR,
+  state: {
+    kind: "unconfigured",
+    settingsTarget: { section: "navigator", setting: "default-model" },
+  } as NavigatorAssistantController["state"],
+};
+
 /** What the window lends Navigator: a Chat host that holds its one conversation. */
 export const SHELL_NAVIGATOR_CONVERSATION: NavigatorConversationClients = {
   chatClient: {

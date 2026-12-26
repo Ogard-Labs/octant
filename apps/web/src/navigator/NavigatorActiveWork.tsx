@@ -1,7 +1,7 @@
 import { decodeZenThreadCatalogRef, type ZenThreadCatalogRef } from "@octant/contracts/zen";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { useSyncExternalStore } from "react";
+import { useContext, useSyncExternalStore } from "react";
 import { ActiveWorkDigest } from "../activeWork/ActiveWorkDigest";
 import {
   canOpenActiveWork,
@@ -9,6 +9,8 @@ import {
   type ActiveWorkOpeners,
 } from "../activeWork/openActiveWork";
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
+
+import { NavigatorStartContext } from "./navigatorStart";
 
 export interface NavigatorActiveWorkProps {
   /** The computers the window reaches, as the Agents page reads them. */
@@ -64,9 +66,11 @@ export function NavigatorActiveWork(props: NavigatorActiveWorkProps) {
     props.pairedRefreshTicks.read,
   );
   const hosts = useActiveWorkHosts({ ...props.hosts, pairedRevision });
+  const start = useContext(NavigatorStartContext);
   const desk = props.desk;
   return (
     <ActiveWorkDigest
+      whole={start}
       canOpen={canOpenActiveWork}
       hosts={hosts}
       onOpen={(host, row) => {
