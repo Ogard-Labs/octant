@@ -201,8 +201,9 @@
     the grant, and the socket. The listener's transport (Node or Bun) switches
     a connection only when the route's answer carries an accepted upgrade, so
     an answer that does not is written as plain HTTP and the connection closed.
-  - **Forwarder and signer on the device.** Only the desktop app opens a
-    page live. Its main process starts a forwarder on the first Open that
+  - **Forwarder and signer on the device.** Two clients open a page live: the
+    desktop app, and the phone app by the rules under **On the phone** below.
+    The desktop's main process starts a forwarder on the first Open that
     binds `127.0.0.1` and `::1` only, on the port it recorded, else the next
     free one in 47610–47619 (said once; all taken refuses Open with that
     range), and serves each granted server at
@@ -244,6 +245,67 @@
     session's end closes it from the host, and closing the host's pages or
     stopping the forwarder closes it here. Any other answer reaches the page as
     the request's failure status, and no frame is sent.
+  - **On the phone.** The phone app opens a server of a Code thread's Local
+    servers from Environment in the thread's panes, in its own web view, under
+    the same `local-servers` grant (maintainer request, 2026-12-26). The host
+    decides exactly as for a paired desktop and nothing on it changed: the
+    phone offers **Open** on a listening server Octant started, and shows the
+    host's own words when it refuses, as it does for a server in the Project
+    folder. The web view can neither check the host's pinned key nor sign, so
+    the app answers it on the phone's own `127.0.0.1`
+    (`packages/client-runtime/src/mobileSiteForwarder.ts`), on a port the
+    system picks. The native module (`octant-pinned-tls`) only passes bytes;
+    every rule below is the shared TypeScript's.
+    - **Who is answered.** Any app on the phone can connect to that port, so
+      the page needs a value only the web view is given. Its first address
+      holds a random token that works once within a minute and is answered by
+      a redirect that sets an `HttpOnly`, `SameSite=Strict` cookie; every
+      other request must name `127.0.0.1:<port>` exactly, carry that cookie,
+      and, where the web view sends them, `Sec-Fetch-Site` `same-origin` or
+      `none` and the page's own `Origin`. Anything else is refused before the
+      host is asked. The cookie never leaves the phone.
+    - **What is carried.** Each request is signed on the phone and sent over
+      the pinned connection, with the page's and the listener's origins,
+      `Location` and `Set-Cookie` rewritten by the desktop forwarder's own
+      rules. Answers are streamed, no faster than the web view reads. A
+      WebSocket is switched and carried both ways, so live reload works. A
+      proof the host turns away (401) is signed once more; a second refusal
+      ends the page.
+    - **Bounds.** At most 32 connections, 12 of them without the cookie yet;
+      8 MiB for one body and 16 MiB for all held at once; 10 seconds for a
+      request's head and 30 for its body.
+    - **When it stops.** The port and every connection close, and the phone
+      drops its proxy session, when the page is closed, the thread, its panes
+      or its computer goes away, the app vault locks, Octant leaves the front
+      of the phone, or the host ends the grant or the session. The person then
+      reads why, with **Open again** where the panes are still there.
+    - **The page is untrusted.** It has no bridge to the app, no file access
+      and a store that keeps nothing between openings (on Android, where web
+      views share one store, it is cleared when the page closes). The view
+      denies camera, microphone and place, and because Android would lend a
+      page the app's own permission, the forwarder also replaces the page's
+      `Permissions-Policy` with one that denies them. A service worker is
+      refused, since it would answer in the forwarder's place. A document the
+      web view would save rather than show, a PDF among them, is refused with
+      a sentence to open it on the computer.
+    - **Going elsewhere.** The view shows that one site. A link to the
+      server's own `localhost` address stays on the page; one to another local
+      port says it is another server; another `http`, `https`, `mailto` or
+      `tel` address is asked about in a strip above the page and opens outside
+      Octant only when the person says so; any other scheme is dropped. The
+      page itself is never offered to the phone's browser: Octant would leave
+      the front and stop answering, and the browser holds no cookie for it.
+    - **Direct only.** The phone reaches the host on its own addresses. Over a
+      hub's relay or Octant Connect the host refuses the proxy as before, and
+      the phone says to use the same network or Tailscale. A pairing without
+      a pinned key is asked to pair again, and an app build without the native
+      port says it needs a newer app.
+    - **What is left open.** A cookie is not bound to a port, so a page that
+      itself calls another port on the phone's `127.0.0.1` hands that app the
+      cookie, which opens the page for as long as it is shown. On Android a
+      link the page marks as a download may still save a file to Downloads.
+      Requests a page makes to `localhost` by name do not reach the computer,
+      and the page cannot open a second server of the thread.
   - **Port forwards.** A paired device may forward one port on the host's
     loopback to its own computer as raw TCP, for tools that are not a browser
     (a database client, a debugger), under the same proxy session.

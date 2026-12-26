@@ -1251,8 +1251,9 @@
       2026-11-19; [Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
       Anything else, including the relay under
       `/api/server-proxy/<grant>/` and a forward's connections at
-      `/api/server-proxy/<forward>`, which the desktop's forwarder and forward
-      listener drive with their own signing, is refused. A request carries only the headers a signed
+      `/api/server-proxy/<forward>`, which the desktop's and the phone's
+      forwarder and the desktop's forward listener drive with their own
+      signing, is refused. A request carries only the headers a signed
       request has (`accept`, `content-type`, `cookie` naming only the
       computer's Octant session cookies, `origin` equal to the computer's
       origin, `sec-fetch-site: same-origin`, `x-octant-device-proof`,

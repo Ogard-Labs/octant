@@ -102,6 +102,13 @@ Treat the states independently:
   real host listener wherever `kotlinc` is installed. CI's server job requires
   it (`OCTANT_REQUIRE_KOTLINC=1`), so a runner without `kotlinc` and `java`
   fails rather than skipping the test.
+- **Plain HTTP to the phone itself only.** A release build refuses plain HTTP
+  except to `127.0.0.1`, where the app shows a paired computer's site through
+  its [own forwarder](design/remote-server-access.md#local-servers-proxy-sessions-and-port-forwards).
+  The `withOctantSiteLoopback` config plugin writes that network security
+  configuration; development builds keep plain HTTP for Metro. The forwarder's
+  port is Kotlin in the same module, run on a JVM by a server smoke test under
+  the same `kotlinc` rule.
 - **Nothing backed up, no location.** Android backup is off, and the overlay
   and location permissions, the media-location one included, are removed from
   the manifest.
