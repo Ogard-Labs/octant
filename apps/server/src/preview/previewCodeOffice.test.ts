@@ -348,7 +348,9 @@ async function fixture(
         return source ? { ok: true, ...source } : { ok: false, code: "not-found" };
       },
     },
-    projectRootResolver: { resolve: async () => ({ ok: true, canonicalRoot: root }) },
+    projectRootResolver: {
+      resolve: async (id) => ({ ok: true, canonicalRoot: id === work.id ? root : folder }),
+    },
     officeScope: createOfficeScope({
       persistence: {
         readProject: (id) => (id === work.id ? work : owner),
