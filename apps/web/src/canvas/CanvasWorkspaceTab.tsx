@@ -504,7 +504,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // Studio opens Export on the frames the person chose; any other way in, and
   // closing the dialog, exports the whole Canvas again.
   const [exportFrames, setExportFrames] = useState<CanvasExportPanelFrames | undefined>(undefined);
+  // A delayed Studio save or offers read cannot replace a newer choice.
+  const frameExportRequest = useRef(0);
   useEffect(() => {
+    frameExportRequest.current++;
     if (dialog !== "export") setExportFrames(undefined);
   }, [dialog]);
   const [publicLinksRevision, setPublicLinksRevision] = useState(0);
@@ -844,6 +847,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       loadToken.current += 1;
       historyToken.current += 1;
       exportOffersToken.current += 1;
+      frameExportRequest.current++;
     };
   }, [
     props.client,
@@ -1642,6 +1646,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const handleSelectVersion = useCallback(
     (versionId: string) => {
       versionPick.current += 1;
+      frameExportRequest.current++;
       void loadCanvas(versionId);
     },
     [loadCanvas],
@@ -2507,9 +2512,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             }) => {
               const chosen = studioExportFrames(shownDefinition, request);
               if (chosen === undefined) return;
+              const current = ++frameExportRequest.current;
               void (async () => {
-                if (!(await flushStudio())) return;
+                if (!(await flushStudio()) || current !== frameExportRequest.current) return;
                 await loadExportOffers();
+                if (current !== frameExportRequest.current) return;
                 setExportFrames(chosen);
                 setExportTargetId(undefined);
                 setDialog("export");

@@ -1,6 +1,9 @@
 import { decodeCanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
-import { CANVAS_PPTX_MIME_TYPE } from "@octant/contracts/canvas-export";
+import {
+  CANVAS_PPTX_MIME_TYPE,
+  decodeCanvasExportOfferList,
+} from "@octant/contracts/canvas-export";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -3273,8 +3276,8 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     }
   });
 
-  it("offers Copy as PNG only where the client draws frame pictures, and says the host's reason for a refusal", async () => {
-    const studioVersion = {
+  function makeStudioVersion() {
+    return {
       ...readyVersion,
       version: {
         ...readyVersion.version,
@@ -3300,6 +3303,48 @@ describe("CanvasWorkspaceTab choice blocks", () => {
         },
       },
     };
+  }
+
+  it("keeps Studio frame export closed when a version is picked before the offers arrive", async () => {
+    const user = userEvent.setup();
+    const studio = makeStudioVersion();
+    const offers = decodeCanvasExportOfferList({
+      schemaVersion: 1,
+      kind: "canvas-export-offers",
+      canvasId: quarterlyCanvasId,
+      versionId: studio.version.versionId,
+      sequence: studio.version.sequence,
+      targets: [{ targetId: "pictures", label: "Pictures", formats: ["png"], status: "ready" }],
+    });
+    const pendingOffers = Promise.withResolvers<typeof offers>();
+    const earlier = Promise.withResolvers<ReturnType<typeof versionOf>>();
+    const client = createCanvasClient(studio, twoVersionHistory(earlierVersionId), {
+      get: vi.fn<CanvasClient["get"]>(async (_id, version) =>
+        version === earlierVersionId ? earlier.promise : studio,
+      ),
+      exportOffers: vi.fn().mockResolvedValueOnce(offers).mockReturnValue(pendingOffers.promise),
+      prepareExport: vi.fn(),
+      decideExport: vi.fn(),
+    });
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Hand off" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export this frame…" }));
+    await waitFor(() => expect(client.exportOffers).toHaveBeenCalledTimes(2));
+
+    await openVersionHistory();
+    fireEvent.click(await screen.findByTestId("canvas-version-1"));
+    expect(client.get).toHaveBeenLastCalledWith(quarterlyCanvasId, earlierVersionId);
+    await act(async () => pendingOffers.resolve(offers));
+    expect(screen.queryByRole("dialog", { name: /^Export/ })).toBeNull();
+    await act(async () =>
+      earlier.resolve(versionOf(earlierVersionId, 1, studio.version.definition)),
+    );
+    expect(await screen.findByText("older")).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: /^Export/ })).toBeNull();
+  });
+
+  it("offers Copy as PNG only where the client draws frame pictures, and says the host's reason for a refusal", async () => {
+    const studioVersion = makeStudioVersion();
     const user = userEvent.setup();
     // A paired browser's client carries the HTML file but no frame pictures,
     // which the host draws for this computer's own windows alone.
