@@ -171,6 +171,43 @@ export async function verifyCloudDocumentReading(page: Page, artifacts: string) 
         await item.waitFor();
         expect({ externalRequests, popups }).toEqual({ externalRequests: 0, popups: 0 });
       }
+      // Binary workbooks cannot be previewed. A collision must still be distinguishable
+      // from a stale source, including in the narrow Document pane.
+      for (const conflict of ["source", "name"] as const) {
+        const title = conflict + ".xlsx";
+        await page.evaluate(
+          ({ mode, title, conflict }) =>
+            window.showCloudDocument(
+              mode,
+              title,
+              { kind: "bytes", base64: "UEsDBBQAAAAAAA==" },
+              conflict,
+            ),
+          { mode, title, conflict },
+        );
+        await probe.getByRole("button", { name: /^OneDrive/ }).click();
+        await probe.getByRole("button", { name: title, exact: true }).click();
+        const useCurrent = probe.getByRole("button", { name: "Use current version" });
+        const copy = probe.getByRole("button", { name: "Save a copy" });
+        if (conflict === "source") {
+          await useCurrent.waitFor();
+          expect(await copy.count()).toBe(0);
+          await probe.getByText("Earlier version", { exact: true }).waitFor();
+          await probe.getByText("Current version", { exact: true }).waitFor();
+        } else {
+          await probe.getByText(/different name or destination/).waitFor();
+          expect(await useCurrent.count()).toBe(0);
+        }
+        expect(await probe.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
+        await page.screenshot({
+          path: resolve(artifacts, `cloud-conflict-${conflict}-${width}-${scheme}.png`),
+        });
+        if (conflict === "source") await useCurrent.click();
+        await copy.click();
+        await probe.getByRole("textbox", { name: "Name", exact: true }).waitFor();
+        expect(await probe.getByRole("button", { name: "Create copy" }).isDisabled()).toBe(true);
+        expect({ externalRequests, popups }).toEqual({ externalRequests: 0, popups: 0 });
+      }
     }
   }
 }

@@ -169,6 +169,7 @@ export function makensisArguments(input: {
   readonly uninstallFiles: string;
   readonly estimatedSizeKb: number;
   readonly build: InstallerBuild;
+  readonly fastCompression?: boolean;
   readonly script?: string;
 }): ReadonlyArray<string> {
   const defines: Record<string, string> = {
@@ -180,6 +181,7 @@ export function makensisArguments(input: {
     NUMERIC_VERSION: numericWindowsVersion(input.version),
     OUT_FILE: input.outFile,
     UNINSTALL_FILES: input.uninstallFiles,
+    ...(input.fastCompression === true ? { FAST_COMPRESSION: "1" } : {}),
     ...(input.build.kind === "uninstaller"
       ? { WRITE_UNINSTALLER_TO: input.build.writeTo }
       : {
@@ -253,6 +255,7 @@ async function compile(
   packageDirectory: string,
   outFile: string,
   build: InstallerBuild,
+  fastCompression = false,
 ): Promise<void> {
   const { identity, version } = await readPackageIdentity(packageDirectory);
   const files = await collectPackageFiles(packageDirectory);
@@ -277,6 +280,7 @@ async function compile(
         uninstallFiles,
         estimatedSizeKb: lists.estimatedSizeKb,
         build,
+        fastCompression,
       }),
     );
   } finally {
@@ -295,6 +299,7 @@ function option(argv: ReadonlyArray<string>, name: string): string {
 
 async function main(argv: ReadonlyArray<string>): Promise<void> {
   const [command] = argv;
+  const fastCompression = argv.includes("--fast-compression");
   const packageDirectory = option(argv, "package");
   if (command === "uninstaller") {
     // The uninstaller is written by running the first build, which only
@@ -308,7 +313,12 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     const work = await mkdtemp(join(tmpdir(), "octant-uninstaller-"));
     try {
       const writer = join(work, "write-uninstaller.exe");
-      await compile(packageDirectory, writer, { kind: "uninstaller", writeTo: out });
+      await compile(
+        packageDirectory,
+        writer,
+        { kind: "uninstaller", writeTo: out },
+        fastCompression,
+      );
       // An installer runs in the foreground; only an uninstaller re-launches
       // itself from a copy. `/S` keeps the writer from showing a window.
       await run(writer, ["/S"]);
@@ -328,7 +338,12 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
       windowsInstallerFileName(identity.productName, version),
     );
     await rm(out, { force: true });
-    await compile(packageDirectory, out, { kind: "installer", signedUninstaller: uninstaller });
+    await compile(
+      packageDirectory,
+      out,
+      { kind: "installer", signedUninstaller: uninstaller },
+      fastCompression,
+    );
     console.log(out);
     return;
   }

@@ -85,6 +85,49 @@ describe("TurnSubagentRows", () => {
     expect(screen.queryByText("Later batch")).toBeNull();
   });
 
+  it("says which step a working run is on, and why a stopped one stopped", async () => {
+    const step = { toolName: "Bash", summary: "bun run test" };
+    const { client: agents } = client([
+      run("90000000-0000-4000-8000-000000000001", { lifecycleStatus: "running", latestStep: step }),
+      run("90000000-0000-4000-8000-000000000002", {
+        lifecycleStatus: "running",
+        latestStep: { toolName: "mcp__linear__list_issues" },
+      }),
+      run("90000000-0000-4000-8000-000000000003", { lifecycleStatus: "running" }),
+      // One that waits says so: its last step is not what holds it.
+      run("90000000-0000-4000-8000-000000000004", { lifecycleStatus: "waiting", latestStep: step }),
+      run("90000000-0000-4000-8000-000000000005", {
+        lifecycleStatus: "failed",
+        recoveryReason: "The model refused the request.\nDetails follow.",
+      }),
+      run("90000000-0000-4000-8000-000000000006", {
+        lifecycleStatus: "interrupted",
+        recoveryReason: "restart-without-resumable-execution",
+      }),
+      run("90000000-0000-4000-8000-000000000007", { lifecycleStatus: "failed" }),
+    ]);
+    render(
+      <ThreadSubagentsProvider client={agents} onOpenSubagent={vi.fn()} threadId={threadId}>
+        <TurnSubagentRows window={{ from: "2026-11-17T09:59:00.000Z" }} />
+      </ThreadSubagentsProvider>,
+    );
+    const list = await screen.findByRole("list", { name: "Agents" });
+    expect(
+      [...list.querySelectorAll(".turn-subagents__latest")].map((line) => line.textContent),
+    ).toEqual([
+      "Bash · bun run test",
+      "list issues (linear)",
+      "Working",
+      "Waiting",
+      "The model refused the request.",
+      "Stopped when Octant restarted. Retry to run it again.",
+      "Failed",
+    ]);
+    // The name stays the task and its state, so a step never renames the button.
+    expect(within(list).getAllByRole("button")[0]).toHaveAccessibleName(/Working/);
+    expect(within(list).getAllByRole("button")[0]).not.toHaveAccessibleName(/bun run test/);
+  });
+
   it("at Answers only keeps failed and waiting subagents and counts the rest as hidden", async () => {
     const { client: agents } = client([
       run("90000000-0000-4000-8000-000000000001", { task: "Done batch" }),

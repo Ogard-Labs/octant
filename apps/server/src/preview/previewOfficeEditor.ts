@@ -48,7 +48,15 @@ export async function editPreviewOffice(input: OfficeEditInput): Promise<Preview
       const current = () =>
         input.scope() === scope && physicalDirectoryIdentity(root) === directory;
       if (!current()) return { kind: "unauthorized" };
-      const binding = JSON.stringify([scope, root, directory, relativePath, input.request.target]);
+      const { target, workbookCell } = input.request;
+      const binding = JSON.stringify([
+        scope,
+        root,
+        directory,
+        relativePath,
+        target,
+        ...(workbookCell ? [workbookCell] : []),
+      ]);
       const code = input.code;
       if (input.request.change && code) {
         // Wait for the file queue and any managed receipt before taking
@@ -133,7 +141,7 @@ async function editCurrent(
     file.byteLength === stat.size &&
     file.digest === baseline.fileKey;
   if (inspected && !matches(inspected)) return { kind: "conflict" };
-  const { change } = request;
+  const { change, workbookCell } = request;
   if (change && change.revision !== baseline.revision) return { kind: "conflict" };
   if (change && Buffer.byteLength(change.text) > MAX_PREVIEW_EDITOR_BYTES)
     return { kind: "too-large" };
@@ -144,7 +152,7 @@ async function editCurrent(
     edited =
       format === "pptx"
         ? revisePreviewSlides(source, input.maxRenderBytes, change?.text)
-        : reviseOfficeStructure(adapter, source, change?.text);
+        : reviseOfficeStructure(adapter, source, change?.text, workbookCell);
   } catch {
     return { kind: "unsupported" };
   }
@@ -154,6 +162,11 @@ async function editCurrent(
     return { kind: "unsupported" };
   if (bytes.length > MAX_PREVIEW_EDITOR_BYTES || Buffer.byteLength(text) > MAX_PREVIEW_EDITOR_BYTES)
     return { kind: "too-large" };
+  const before =
+    format === "xlsx" && (workbookCell || change)
+      ? visibleWorkbookRows(source, maxRenderBytes, workbookCell)
+      : undefined;
+  if (workbookCell && !before) return { kind: "unsupported" };
   if (!change) return { kind: "ready", ...baseline, text };
   // The patch must still be viewable when the editor reopens the saved file.
   if (format === "docx" && !matchesWordPreview(bytes, text, maxRenderBytes))
@@ -161,7 +174,6 @@ async function editCurrent(
   if (format === "xlsx") {
     // Workbook revisions preserve grid positions. Allow partial previews and
     // different chunk boundaries as long as every visible row still fits.
-    const before = visibleWorkbookRows(source, maxRenderBytes);
     const after = visibleWorkbookRows(bytes, maxRenderBytes);
     if (!before || !after || before.some((rows, index) => rows > (after[index] ?? 0)))
       return { kind: "unsupported" };

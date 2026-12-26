@@ -94,8 +94,12 @@ export function DocumentViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
-  const title = useFileDisplay().text(props.manifest.target.displayName);
-  const model = useMemo(() => buildDocumentViewModel(props.chunks), [props.chunks]);
+  const display = useFileDisplay();
+  const title = display.text(props.manifest.target.displayName);
+  const model = useMemo(
+    () => buildDocumentViewModel(props.chunks, display),
+    [props.chunks, display],
+  );
 
   const enabled = useDocumentQuoteAvailable();
   const [chosen, choose] = useState(0);

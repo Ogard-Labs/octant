@@ -1,8 +1,9 @@
+import type { PreviewWorkbookCell } from "@octant/contracts/previews";
 import { validateWorkInputBudget } from "./workBudget";
 import { WorkAdapterUnsupportedInputError, type WorkFormatAdapter } from "./workFormatAdapter";
 import { OfficePackage } from "./workOfficePackage";
 import { reviseWord, reviseSlides } from "./workOfficeTextRevision";
-import { reviseWorkbook } from "./workOfficeWorkbookRevision";
+import { readWorkbookCellSheet, reviseWorkbook } from "./workOfficeWorkbookRevision";
 import { isOfficeXmlText, requireOffice } from "./workOfficeXml";
 
 /** Match the complete text to the original structure, even when only opening
@@ -12,10 +13,14 @@ export function reviseOfficeStructure(
   adapter: WorkFormatAdapter,
   source: Uint8Array,
   content?: string,
+  workbookCell?: PreviewWorkbookCell,
 ): { readonly bytes: Uint8Array; readonly text: string; readonly previous: string } {
   try {
     const file = new OfficePackage(source);
-    const previous = adapter.decode(source);
+    requireOffice(!workbookCell || adapter.format === "xlsx");
+    const previous = workbookCell
+      ? readWorkbookCellSheet(file, workbookCell)
+      : adapter.decode(source);
     requireOffice(
       previous !== undefined && isOfficeXmlText(previous) && !validateWorkInputBudget(previous),
     );
@@ -30,7 +35,7 @@ export function reviseOfficeStructure(
         reviseSlides(file, text);
         break;
       case "xlsx":
-        expected = reviseWorkbook(file, previous, text);
+        expected = reviseWorkbook(file, previous, text, workbookCell);
         break;
       default:
         throw new WorkAdapterUnsupportedInputError("Unknown Office format");
@@ -38,7 +43,10 @@ export function reviseOfficeStructure(
     if (content === undefined) return { bytes: source, text: previous, previous };
     requireOffice(text !== previous);
     const bytes = file.save();
-    requireOffice(adapter.decode(bytes) === expected);
+    const reopened = workbookCell
+      ? readWorkbookCellSheet(new OfficePackage(bytes), workbookCell)
+      : adapter.decode(bytes);
+    requireOffice(reopened === expected);
     return { bytes, text: expected, previous };
   } catch {
     throw new WorkAdapterUnsupportedInputError("Cannot preserve Office structure");

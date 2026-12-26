@@ -1987,6 +1987,17 @@ consent and refresh authority independent.
   **Open from link** accepts only a recognized provider or verified tenant
   link as a candidate. Resolve through the authorized service and verify
   drive, item and account without redeeming access or fetching the pasted URL.
+  For an Office copy, compare the opened source version with the authorized
+  baseline before claiming the operation. Check the same drive, item and
+  strong ETag again through the source grant before the exclusive upload.
+  A changed ETag stops the copy even when the bytes match. An unverifiable
+  source also prevents upload. These checks cannot lock the source during
+  the upload. Use the destination grant and fail on a name collision at
+  creation. Never apply the source ETag to the destination, overwrite,
+  rename automatically or retry. On a conflict, keep the proposed bytes
+  and [compare the versions](workspace.md#panes-and-content-navigation)
+  on an authorized reopen. Return only whether the source version changed
+  alongside the draft. Keep provider versions on the host.
 - **Mail.** Request `Mail.Read` for folder navigation, paged search, message
   and attachment reads in the selected primary Outlook.com or Exchange
   Online mailbox. Restrict requests to `/me/mailFolders`, `/me/messages`
@@ -2106,8 +2117,9 @@ Do not expose unrestricted MCP calls under a document grant.
    definitive refusal for that operation and verifying the original scope and
    live grants.
    For a copy, verify both the original and the destination, including
-   after restart. Require an authorized read and provider evidence to
-   confirm success. Block further writes until the outcome is known.
+   for journaled conflicts after restart. Require an authorized read and
+   provider evidence to confirm success. Block further writes until the
+   outcome is known.
    Never replay a write.
    After **Back**, reopening **New document…** at the same authorized
    destination restores **Check result**. Return only a pending creation ID
@@ -2158,6 +2170,12 @@ Both edits survive. With a session-start condition alone, the model
 offers a copy and sends no upload. A lost reply or mismatched read-back
 leaves the edit unconfirmed without a retry. Final condition support is an
 input to the model. These checks establish no live provider capability.
+
+The [Office copy tests](../../apps/server/src/documents/oneDriveCopy.test.ts)
+change the source before the baseline and between the baseline and upload.
+Neither case sends bytes. A destination collision sends one exclusive
+request. Checking either endpoint after restart requires both grants and
+never repeats an upload.
 
 The [Mail tests](../../apps/server/src/extensions/outlookMail.test.ts)
 use the same two-page search in synthetic primary Outlook.com and Exchange

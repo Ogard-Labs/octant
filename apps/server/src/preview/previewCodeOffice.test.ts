@@ -724,6 +724,32 @@ it.each([
   },
 );
 
+it("saves a later worksheet only in the active managed checkout at its reviewed revision", async () => {
+  const { service, request, target, state, path, bytes, open } = await fixture(
+    "Costs.xlsx",
+    packageBytes(workbookParts()),
+    { managed: true },
+  );
+  const workbookCell = { worksheet: 2, worksheetName: "Totals", sheetId: 2, row: 3, column: 2 };
+  const send = (change?: PreviewTextRequest["change"]) =>
+    service.text({ ...request, request: { target, workbookCell, ...(change && { change }) } });
+  const source = await send();
+  if (source.kind !== "ready") throw new Error(source.kind);
+  expect(source.text).toBe("42\nYear,Sales\n2025,19");
+  const change = { revision: source.revision, text: source.text.replace(",19", ",28") };
+  state.branch = "switched";
+  expect(await send(change)).toEqual({ kind: "unavailable" });
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+  state.branch = "feature";
+  const result = await send(change);
+  expect(result).toMatchObject({ kind: "saved", text: "\nYear,Sales\n2025,28" });
+  expect(result).toEqual({ ...(await send()), kind: "saved" });
+  expect((await open()).text).toBe("Label,19,TRUE,45000,");
+  const saved = readFileSync(path);
+  expect(await send(change)).toEqual({ kind: "conflict" });
+  expect(readFileSync(path)).toEqual(saved);
+});
+
 it("protects the other visible Excel row in a partial Code preview", async () => {
   const { path, open, send, bytes } = await fixture(
     "Sheet.xlsx",

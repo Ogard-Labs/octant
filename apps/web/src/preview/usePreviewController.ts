@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { validatePreviewSelection } from "@octant/domain/preview-policy";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { PreviewClientFailure } from "@octant/client-runtime/preview-client";
@@ -84,18 +84,25 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
   }>();
   // Effects run after render. Never pair a new tab, client or target with the
   // previous view (including its source editor), even for the first frame.
-  const inScope =
+  const bound =
     options.enabled &&
     view !== undefined &&
-    allowPdf === view.allowPdf &&
     options.client === view.client &&
     options.scope === view.scope &&
     options.target !== undefined &&
     view.model.target !== undefined &&
     sameSource(options.target, view.model.target) &&
     options.target.boundCodeThreadId === view.model.target.boundCodeThreadId;
+  const reloadPdf = bound && view.model.manifestKind === "pdf" && allowPdf !== view.allowPdf;
+  const inScope = bound && !reloadPdf;
   const model = inScope ? view.model : INITIAL_MODEL;
   const [retryToken, setRetryToken] = useState(0);
+  // Only a PDF changes the requested bytes. Keep other readers mounted,
+  // including their selection or an access refusal, through display changes.
+  const canReadPdf = useEffectEvent(() => allowPdf);
+  useLayoutEffect(() => {
+    if (reloadPdf) setRetryToken((token) => token + 1);
+  }, [reloadPdf]);
   const [handoffPending, setHandoffPending] = useState(false);
   const [handoffMessage, setHandoffMessage] = useState<string | undefined>();
   const cancelRef = useRef<AbortController | undefined>(undefined);
@@ -272,9 +279,9 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
       (previous.status === "ready" ||
         previous.status === "limited-fidelity" ||
         previous.status === "refreshing");
-    const publish = (next: PreviewControllerModel) => {
+    const publish = (next: PreviewControllerModel, pdfAllowed = canReadPdf()) => {
       if (!controller.signal.aborted)
-        setView({ client, scope: options.scope, allowPdf, model: next });
+        setView({ client, scope: options.scope, allowPdf: pdfAllowed, model: next });
     };
     publish(
       refreshing
@@ -289,7 +296,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         : { ...INITIAL_MODEL, status: "opening", target },
     );
 
-    void runPreview(client, target, controller.signal, refreshing, allowPdf, publish).finally(
+    void runPreview(client, target, controller.signal, refreshing, canReadPdf, publish).finally(
       () => {
         if (cancelRef.current === controller) cancelRef.current = undefined;
       },
@@ -306,7 +313,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         /* cancellation is best-effort; the next target owns the active state */
       });
     };
-  }, [options.client, options.enabled, options.scope, options.target, retryToken, allowPdf]);
+  }, [options.client, options.enabled, options.scope, options.target, retryToken]);
 
   return {
     model,
@@ -354,8 +361,8 @@ async function runPreview(
   target: PreviewTarget,
   signal: AbortSignal,
   refreshing: boolean,
-  allowPdf: boolean,
-  publish: (model: PreviewControllerModel) => void,
+  canReadPdf: () => boolean,
+  publish: (model: PreviewControllerModel, pdfAllowed?: boolean) => void,
 ): Promise<void> {
   const stale = () => publish({ ...INITIAL_MODEL, target, status: "stale", canRetry: true });
   try {
@@ -376,11 +383,15 @@ async function runPreview(
     }
 
     const opened = modelFromOutcome(outcome, target);
+    // Masking can change while the host identifies the file. Pin permission
+    // at the first chunk request and keep it with that read's later batches.
+    const allowPdf = canReadPdf();
     // First opens stream progressively. On refresh a partial grid, page list
     // or slide deck would clamp the reader's position before it exists again.
     const chunks: PreviewChunk[] = [];
     for (;;) {
-      if (!refreshing) publish({ ...opened, status: "streaming", chunks: chunks.slice() });
+      if (!refreshing)
+        publish({ ...opened, status: "streaming", chunks: chunks.slice() }, allowPdf);
       const requestSource =
         allowPdf &&
         manifest.kind === "pdf" &&
@@ -414,7 +425,7 @@ async function runPreview(
         chunks.push(chunk);
       }
       if (reply.chunks.length === 0 || chunks.at(-1)?.isFinal) {
-        publish({ ...opened, chunks });
+        publish({ ...opened, chunks }, allowPdf);
         return;
       }
     }

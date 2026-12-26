@@ -19,9 +19,9 @@ KERNEL = "6.18"
 DIGEST = "9106a4605da9e31ff17659d958782b815f9591ab308d03b0ee21aad6c7dced4b"
 
 
-def run(*arguments, cwd=None, timeout=900, output=None):
+def run(*arguments, cwd=None, timeout=900, output=None, env=None):
     bounded = ("timeout", "--kill-after=3s", f"{timeout}s", *arguments)
-    process = subprocess.Popen(bounded, cwd=cwd, stdout=output,
+    process = subprocess.Popen(bounded, cwd=cwd, env=env, stdout=output,
                                stderr=subprocess.STDOUT if output else None, start_new_session=True)
     print(f"OCTANT_KERNEL_COMMAND pid={process.pid} group={process.pid} command={arguments[0]} maximum={timeout}s", flush=True)
     try:
@@ -104,8 +104,23 @@ def main():
     repository = Path(__file__).resolve().parents[2]
     root = Path(os.environ["RUNNER_TEMP"]) / "octant-kernel-guest"
     root.mkdir(mode=0o700)
-    with urllib.request.urlopen(f"https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-{KERNEL}.tar.xz", timeout=60) as response:
-        archive = response.read(160 * 1024 * 1024 + 1)
+    cache_file = os.environ.get("OCTANT_KERNEL_ARCHIVE_CACHE", "")
+    cache_path = Path(cache_file) if cache_file else None
+    archive = None
+    if cache_path and cache_path.is_file() and cache_path.stat().st_size <= 160 * 1024 * 1024:
+        candidate = cache_path.read_bytes()
+        if hashlib.sha256(candidate).hexdigest() == DIGEST:
+            archive = candidate
+    if archive is None:
+        with urllib.request.urlopen(f"https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-{KERNEL}.tar.xz", timeout=60) as response:
+            archive = response.read(160 * 1024 * 1024 + 1)
+        if len(archive) > 160 * 1024 * 1024 or hashlib.sha256(archive).hexdigest() != DIGEST:
+            raise SystemExit("Pinned upstream kernel archive size or digest differs.")
+        if cache_path:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_cache = cache_path.with_suffix(".tmp")
+            tmp_cache.write_bytes(archive)
+            tmp_cache.replace(cache_path)
     if len(archive) > 160 * 1024 * 1024 or hashlib.sha256(archive).hexdigest() != DIGEST:
         raise SystemExit("Pinned upstream kernel archive size or digest differs.")
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as source:
@@ -150,7 +165,18 @@ def main():
         raise SystemExit("The guest requires exactly two configured CPUs for parallel native proof.")
     if "CONFIG_STATIC_USERMODEHELPER=y" in configured:
         raise SystemExit("The owned core collector requires its actual helper executable.")
-    run("make", "-j2", "bzImage", cwd=kernel)
+    build_jobs = max(2, os.cpu_count() or 2)
+    make_env = dict(os.environ)
+    make_args = [f"-j{build_jobs}", "KBUILD_BUILD_TIMESTAMP=1970-01-01T00:00:00Z",
+                 "KBUILD_BUILD_USER=octant", "KBUILD_BUILD_HOST=octant"]
+    if shutil.which("ccache"):
+        make_env.setdefault("CCACHE_BASEDIR", str(root))
+        make_env.setdefault("CCACHE_COMPILERCHECK", "content")
+        make_env.setdefault("CCACHE_NOHASHDIR", "true")
+        make_args.extend(["CC=ccache gcc", "HOSTCC=ccache gcc"])
+    run("make", *make_args, "bzImage", cwd=kernel, env=make_env)
+    if shutil.which("ccache"):
+        run("ccache", "-s", timeout=15, env=make_env)
     init_binary = root / "init"
     run("gcc", "-static", "-pthread", "-std=c11", "-Wall", "-Wextra", "-Werror",
         str(repository / "scripts/linux-file-view/kernel_guest.c"), "-o", str(init_binary), timeout=30)
@@ -270,7 +296,7 @@ def main():
     (tree / "core-notes").chmod(0o755)
     image = root / "root.ext4"
     with image.open("wb") as output:
-        output.truncate(512 * 1024 * 1024)
+        output.truncate(768 * 1024 * 1024)
     # SETVERSION is natively unsupported with metadata checksums. Reuse this
     # same owned image without that optional feature to prove real mutations.
     run("mke2fs", "-q", "-F", "-t", "ext4", "-O", "^metadata_csum", "-d", str(tree), str(image), timeout=30)

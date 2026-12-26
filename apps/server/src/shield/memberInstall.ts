@@ -148,6 +148,15 @@ service_proof() {
 // is not the service we started. Require the manager, service mode and both IDs.
 const VERIFY_SERVICE = `${ADOPTION_TARGET}
 refuse() { echo "${UNPROVEN_SERVICE_MESSAGE}" >&2; exit 1; }
+# Another installation can change current between SSH calls while the original service stays ready.
+verify_selection() {
+  root="\${1%/current/bin/octant}"
+  [ ! -L "$root" ] && physical=$(cd -- "$root" && pwd -P) &&
+    [ "$(readlink "$root/current")" = "$physical/versions/$version" ] &&
+    [ ! -L "$root/versions" ] && [ ! -L "$root/versions/$version" ] &&
+    [ "$(file_digest "$root/current/octant-artifact.json")" = "$2" ] &&
+    [ "$(file_digest "$root/current/octant-artifact.sig")" = "$3" ] || refuse
+}
 verify_service() {
   default_location || refuse
   proof=$(service_proof) || refuse
@@ -244,6 +253,7 @@ exit $code`;
 const START_SCRIPT = `${VERIFY_SERVICE}
 if [ "$2" = ssh-adoption ]; then
   version=$3
+  verify_selection "$1" "$5" "$6"
   if [ -n "$4" ]; then
     # Only the original service instance may resume. Never start or enable it again.
     [ "$(service_proof)" = "$4" ] || refuse
@@ -263,9 +273,11 @@ const LISTEN_SCRIPT = `${VERIFY_SERVICE}
 if [ "$4" = ssh-adoption ]; then
   version=$5
   [ -n "$6" ] && [ "$(service_proof)" = "$6" ] || refuse
+  verify_selection "$1" "$7" "$8"
   status=$("$1" server status) || refuse
   verify_service
   [ "$proof" = "$6" ] || refuse
+  verify_selection "$1" "$7" "$8"
 fi
 "$1" listener enable --hostname "$2" --port "$3"`;
 
@@ -604,6 +616,8 @@ export class MemberInstallService {
     let installed = false;
     let serviceProof: string | undefined;
     const mode = adoptionBinding === undefined ? "install" : "ssh-adoption";
+    const selection =
+      adoptionBinding === undefined ? [] : [build.manifestSha256, build.signatureSha256];
     const steps: Readonly<
       Record<(typeof MEMBER_INSTALL_STEPS)[number], () => Promise<StepOutcome>>
     > = {
@@ -656,7 +670,7 @@ export class MemberInstallService {
       start: async () => {
         const call = await this.#call(prepared, {
           script: START_SCRIPT,
-          args: [cli, mode, plan.artifactVersion, prepared.retry?.proof ?? ""],
+          args: [cli, mode, plan.artifactVersion, prepared.retry?.proof ?? "", ...selection],
           timeoutMs: SHORT_STEP_TIMEOUT_MS,
         });
         if (!call.ok) return call;
@@ -680,6 +694,7 @@ export class MemberInstallService {
             mode,
             plan.artifactVersion,
             serviceProof ?? "",
+            ...selection,
           ],
           timeoutMs: SHORT_STEP_TIMEOUT_MS,
         });

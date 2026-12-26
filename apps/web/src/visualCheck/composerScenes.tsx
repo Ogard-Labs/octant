@@ -114,7 +114,7 @@ export function pdfFixture(): Uint8Array<ArrayBuffer> {
 
 const PDF_NAME = "editor-spec.pdf";
 
-/** Resolves once `ready` holds, or rejects after twenty seconds: the PDF renderer loads on demand. */
+/** Resolves once `ready` holds, or rejects after twenty seconds: what it waits for loads on demand. */
 function until(ready: () => boolean, what: string): () => Promise<void> {
   return async () => {
     const deadline = performance.now() + 20_000;
@@ -125,9 +125,25 @@ function until(ready: () => boolean, what: string): () => Promise<void> {
   };
 }
 
+/**
+ * Every chip in `strips` strips drawn in full: the icon for a file's type loads
+ * on demand behind a plain page, and a photo's thumbnail loads on its own.
+ * Each strip here holds one PDF, whose icon differs from the plain page.
+ */
+function chipsDrawn(strips: number): boolean {
+  const photos = document.querySelectorAll<HTMLImageElement>(".attachment-strip img");
+  return (
+    document.querySelectorAll(".attachment-strip .octant-icon-file-text").length === strips &&
+    [...photos].every((photo) => photo.complete && photo.naturalWidth > 0)
+  );
+}
+
+const ATTACHMENTS_DRAWN = until(() => chipsDrawn(2), "Drawing every attachment chip");
+
 /** The first two pages, the ones the viewer draws as it opens, both drawn. */
 const PDF_PAGES_DRAWN = until(
   () =>
+    chipsDrawn(1) &&
     document.querySelectorAll(
       ".pdf-attachment > .pdf-attachment__page:nth-child(-n + 2)[data-state='drawn']",
     ).length === 2,
@@ -136,6 +152,7 @@ const PDF_PAGES_DRAWN = until(
 
 const PDF_DAMAGED = until(
   () =>
+    chipsDrawn(1) &&
     document.querySelector(".attachment-file-dialog")?.textContent?.includes("damaged") === true,
   "Refusing the damaged PDF",
 );
@@ -269,6 +286,7 @@ export function composerRenderers(
           ),
           sent: <AttachmentStrip attachments={FILES} label="Attached files" placement="message" />,
         }),
+      settled: ATTACHMENTS_DRAWN,
     },
     {
       id: "attachment-pdf",

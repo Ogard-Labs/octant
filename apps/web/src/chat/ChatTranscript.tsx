@@ -1389,6 +1389,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
             threadId: String(props.attempt.threadId),
             turnId: String(props.attempt.id),
           }}
+          keepWorkingSubagents
           subagents={{
             from: props.subagentsFrom,
             ...(props.subagentsUntil === undefined ? {} : { until: props.subagentsUntil }),

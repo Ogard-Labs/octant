@@ -1562,6 +1562,8 @@ export async function buildPackagedApps(
   await run([process.execPath, "run", "build", ...STREAMED_BUILD_OUTPUT], { cwd: repositoryRoot });
 }
 
+export const PACKAGE_SKIP_BUILD_ENVIRONMENT_VARIABLE = "OCTANT_PACKAGE_SKIP_BUILD";
+
 async function packageDesktop(repositoryRoot: string): Promise<{
   readonly target: DesktopPackageTarget;
   readonly artifactPath: string;
@@ -1569,7 +1571,9 @@ async function packageDesktop(repositoryRoot: string): Promise<{
   /** The passkey signing the staged manifest was written for. */
   readonly passkeys?: PasskeySigning;
 }> {
-  await buildPackagedApps(repositoryRoot);
+  if (process.env[PACKAGE_SKIP_BUILD_ENVIRONMENT_VARIABLE] !== "1") {
+    await buildPackagedApps(repositoryRoot);
+  }
   const target = resolveDesktopPackageTarget(process.env);
   if (target.platform === "darwin") {
     const { artifactPath, passkeys } = await packageDarwinDesktop(repositoryRoot, target);
@@ -1691,50 +1695,73 @@ async function packageDarwinDesktop(
 
   const nativeResources = join(finalApp, "Contents/Resources/native");
   await mkdir(nativeResources, { recursive: true });
-  await buildDesktopPeerStatus(join(nativeResources, DESKTOP_PEER_STATUS_FILENAME));
-  await buildBrowserTextInput(join(nativeResources, BROWSER_TEXT_INPUT_FILENAME));
-  await buildWindowGlass(join(nativeResources, WINDOW_GLASS_FILENAME));
-  await prepareComputerUseDriver(repositoryRoot, join(nativeResources, "cua-driver"));
-  await prepareManagedTools(
-    repositoryRoot,
-    join(finalApp, "Contents/Resources/managed-tools"),
-    "darwin",
-  );
-  await installTerminalLauncher(
-    repositoryRoot,
-    join(finalApp, "Contents/Resources", TERMINAL_LAUNCHER_DIRECTORY_NAME),
-    identity,
-  );
-  if (identity.flavor === "nightly") {
-    const commandDirectory = join(finalApp, "Contents/Resources", NIGHTLY_COMMAND_DIRECTORY_NAME);
-    await installNightlyCommand(repositoryRoot, commandDirectory, identity, version);
-    await access(join(commandDirectory, identity.commandName), 1);
-  }
   const keychainHelper = join(nativeResources, "octant-keychain-helper");
-  await buildKeychainHelper(
-    resolve(repositoryRoot, "apps/desktop/native/keychain-helper/OctantKeychainHelper.swift"),
-    keychainHelper,
-  );
-  await buildSandboxScope(undefined, join(nativeResources, "octant-sandbox-scope"));
   const codeFileHelper = join(nativeResources, "octant-code-file-helper");
-  await buildCodeFileHelper(
-    resolve(repositoryRoot, "apps/desktop/native/code-file-helper/OctantCodeFileHelper.swift"),
-    codeFileHelper,
+  // Keep `@electron/rebuild` addons serialized on one track so shared
+  // `~/.electron-gyp` header setup and SDK env probes never collide, while all
+  // standalone `swiftc`/`clang` helpers and resource staging run concurrently.
+  const nativeBuildResults = await Promise.allSettled([
+    (async () => {
+      await buildDesktopPeerStatus(join(nativeResources, DESKTOP_PEER_STATUS_FILENAME));
+      await buildBrowserTextInput(join(nativeResources, BROWSER_TEXT_INPUT_FILENAME));
+      await buildWindowGlass(join(nativeResources, WINDOW_GLASS_FILENAME));
+    })(),
+    prepareComputerUseDriver(repositoryRoot, join(nativeResources, "cua-driver")),
+    prepareManagedTools(
+      repositoryRoot,
+      join(finalApp, "Contents/Resources/managed-tools"),
+      "darwin",
+    ),
+    installTerminalLauncher(
+      repositoryRoot,
+      join(finalApp, "Contents/Resources", TERMINAL_LAUNCHER_DIRECTORY_NAME),
+      identity,
+    ),
+    (async () => {
+      if (identity.flavor === "nightly") {
+        const commandDirectory = join(
+          finalApp,
+          "Contents/Resources",
+          NIGHTLY_COMMAND_DIRECTORY_NAME,
+        );
+        await installNightlyCommand(repositoryRoot, commandDirectory, identity, version);
+        await access(join(commandDirectory, identity.commandName), 1);
+      }
+    })(),
+    buildKeychainHelper(
+      resolve(repositoryRoot, "apps/desktop/native/keychain-helper/OctantKeychainHelper.swift"),
+      keychainHelper,
+    ),
+    buildSandboxScope(undefined, join(nativeResources, "octant-sandbox-scope")),
+    buildCodeFileHelper(
+      resolve(repositoryRoot, "apps/desktop/native/code-file-helper/OctantCodeFileHelper.swift"),
+      codeFileHelper,
+    ),
+    buildDeviceHelper(
+      resolve(repositoryRoot, "apps/desktop/native/device-helper"),
+      join(nativeResources, "octant-device-helper"),
+    ),
+    (async () => {
+      // A package never quietly ships without it: a build that skipped the helper
+      // would look like a Mac that cannot dictate on its own.
+      if (
+        (await buildSpeechHelper(undefined, join(nativeResources, "octant-speech-helper"))) !==
+        "built"
+      ) {
+        throw new Error(
+          "Packaging Octant for macOS needs an Xcode with the macOS 26 SDK installed.",
+        );
+      }
+    })(),
+    buildFidoHelper(
+      resolve(repositoryRoot, "apps/desktop/native/fido-helper/OctantFidoHelper.swift"),
+      join(nativeResources, "octant-fido-helper"),
+    ),
+  ]);
+  const failedNativeBuild = nativeBuildResults.find(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
   );
-  await buildDeviceHelper(
-    resolve(repositoryRoot, "apps/desktop/native/device-helper"),
-    join(nativeResources, "octant-device-helper"),
-  );
-  // A package never quietly ships without it: a build that skipped the helper
-  // would look like a Mac that cannot dictate on its own.
-  if (
-    (await buildSpeechHelper(undefined, join(nativeResources, "octant-speech-helper"))) !== "built"
-  )
-    throw new Error("Packaging Octant for macOS needs an Xcode with the macOS 26 SDK installed.");
-  await buildFidoHelper(
-    resolve(repositoryRoot, "apps/desktop/native/fido-helper/OctantFidoHelper.swift"),
-    join(nativeResources, "octant-fido-helper"),
-  );
+  if (failedNativeBuild !== undefined) throw failedNativeBuild.reason;
   for (const relativePath of PACKAGED_EXECUTABLE_FILES) {
     await access(join(finalApp, packagedNativePath(`Contents/Resources/${relativePath}`)), 1);
   }

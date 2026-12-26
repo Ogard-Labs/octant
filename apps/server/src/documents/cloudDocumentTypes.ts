@@ -92,6 +92,8 @@ export type CloudDocumentMutation = {
   readonly edit: CloudDocumentEdit;
   /** Recheck after any provider wait and immediately before the actual commit. */
   readonly authorized: () => boolean;
+  /** Register a live dispatch check only if abort prevents any later send. */
+  readonly observeDispatch?: (hasDispatched: () => boolean) => void;
 } & (
   | {
       readonly kind: "replace";
@@ -172,7 +174,10 @@ type RecordedOutcome =
 type RecordedOperation =
   | { readonly kind: "create"; readonly outcome: "conflict" }
   | ({ readonly kind: "create" | "replace" } & RecordedOutcome)
-  | ({ readonly kind: "copy"; readonly peerBindingDigest: string } & RecordedOutcome);
+  | ({ readonly kind: "copy"; readonly peerBindingDigest: string } & (
+      | RecordedOutcome
+      | { readonly outcome: "conflict" }
+    ));
 
 /** Atomic claim rejects duplicate operation IDs and outstanding dispatches for the source. */
 export interface CloudDocumentJournal {
@@ -232,6 +237,7 @@ export interface CloudDocumentOptions {
 
 export interface CloudDocumentDraft extends Omit<CloudDocumentSave, "opaqueRef"> {
   readonly outcome: "unconfirmed" | "conflict" | "refused" | "copy-only";
+  readonly sourceChanged?: boolean;
 }
 export type CloudDocumentOpenResult =
   | { readonly outcome: "refused" }
