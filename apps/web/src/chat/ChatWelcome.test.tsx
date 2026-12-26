@@ -373,7 +373,13 @@ describe("ChatWelcome", () => {
       "aria-disabled",
       "true",
     );
+    // One Escape leaves the inner list, the next the menu it opened from.
     await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("menuitem", { name: "Save draft" })).not.toBeInTheDocument(),
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
 
     finishScaling(picture("screen.png", 2));
     await waitFor(() =>
