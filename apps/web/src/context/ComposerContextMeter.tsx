@@ -134,7 +134,26 @@ export function ComposerContextMeter() {
       : fallback === undefined
         ? undefined
         : limitAlertState(fallback);
-  const compaction = scope.compaction;
+  const rawCompaction = scope.compaction;
+  // Project only the names used for status, announcements and confirmation.
+  // The actual executor and controller must keep their original identities.
+  const compaction: ComposerCompaction | undefined =
+    !display.enabled || rawCompaction === undefined
+      ? rawCompaction
+      : {
+          ...rawCompaction,
+          names: {
+            provider: (id) => {
+              const name = rawCompaction.names.provider(id);
+              return name === undefined ? undefined : display.label(name);
+            },
+            model: (id, model) =>
+              displayModelName(
+                rawCompaction.names.model(id, model) ?? String(model),
+                display.label,
+              ),
+          },
+        };
   const offer = compactionOffer(compaction?.controller.state);
   // A ring with nothing in it read as a control waiting to be chosen, so it
   // stands in the row only once there is something to read or do in it, or

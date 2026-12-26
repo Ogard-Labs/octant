@@ -1352,6 +1352,7 @@ describe("Compact session", () => {
 
   function CompactionHarness(props: {
     readonly controller: SessionCompactionController;
+    readonly names?: typeof names;
     readonly fallback?: ComposerContextUsageFallback;
     readonly children?: ReactNode;
     /** A thread composer brings its own meter. */
@@ -1361,7 +1362,7 @@ describe("Compact session", () => {
   }) {
     return (
       <ComposerContextMeterProvider
-        compaction={{ controller: props.controller, names }}
+        compaction={{ controller: props.controller, names: props.names ?? names }}
         {...(props.onOpenUsage === undefined ? {} : { onOpenUsage: props.onOpenUsage })}
         {...(props.fallback === undefined
           ? { snapshot: props.snapshot ?? contextFixture() }
@@ -1527,6 +1528,51 @@ describe("Compact session", () => {
       "aria-disabled",
       "true",
     );
+  });
+
+  it("hides prices in compaction status, announcements and the confirmation destination", async () => {
+    const user = userEvent.setup();
+    const executor = { kind: "host", providerInstanceId, modelId: "gpt-test" };
+    const controller = controllerFor(
+      {
+        compaction: { status: "available" },
+        executor,
+        latestCompaction: {
+          status: "completed",
+          receipt: {
+            ...receipt(41_200),
+            executor,
+            summary: {
+              visibility: "stored",
+              summaryId: "70000000-0000-4000-8000-000000000001",
+              summaryTokens: { kind: "known", tokens: 80, accuracy: "provider-reported" },
+              throughTurnId: "turn-3",
+            },
+          },
+        },
+      },
+      { settledId: compactionId },
+    );
+    const priced = { provider: () => "Plan $54.32", model: () => "Model $42.50" };
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <CompactionHarness controller={controller} names={priced} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(view(false));
+    await openPopover(user);
+    expect(screen.getByRole("dialog", { name: "Context window" })).toHaveTextContent("Plan $54.32");
+    rerender(view(true));
+    expect(document.body.innerHTML).not.toContain("54.32");
+    expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
+      "41.2K freed",
+    );
+    await user.click(screen.getByRole("button", { name: "Compact session" }));
+    const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
+    expect(confirm).not.toHaveTextContent("42.50");
+    rerender(view(false));
+    expect(confirm).toHaveTextContent("42.50");
+    expect(controller.compact).not.toHaveBeenCalled();
   });
 
   it("says how much a completed compaction freed and who wrote the summary", async () => {

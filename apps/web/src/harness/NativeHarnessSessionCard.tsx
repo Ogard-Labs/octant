@@ -7,6 +7,7 @@ import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   HarnessQuestionFile,
+  NativeHarnessInteractionSource,
   NativeHarnessSessionStatus,
   NativeHarnessSessionView,
 } from "@octant/contracts";
@@ -75,6 +76,12 @@ function statusTone(status: NativeHarnessSessionStatus): StatusTone {
  */
 export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   const display = useSettingsDisplay();
+  const childAttribution = (source: NativeHarnessInteractionSource) => (
+    <span title={String(source.runId)}>
+      Child {String(source.runId).slice(0, 8)} · {display.label(source.providerName ?? "Provider")}{" "}
+      · {display.label(source.modelId)}
+    </span>
+  );
   const [view, setView] = useState<NativeHarnessSessionView | null>();
   const requestGeneration = useRef(0);
   const [error, setError] = useState<string>();
@@ -268,6 +275,11 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
       ) : (
         <HarnessApprovalPanel
           approval={pendingApproval}
+          where={
+            pendingApproval.source === undefined
+              ? undefined
+              : childAttribution(pendingApproval.source)
+          }
           busy={busy}
           onDecide={(decision, commandHosts) => void decideApproval(decision, commandHosts)}
         />
@@ -342,9 +354,8 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           }}
         >
           {pendingQuestion.source === undefined ? null : (
-            <p className="native-harness-card__detail" title={String(pendingQuestion.source.runId)}>
-              Child {String(pendingQuestion.source.runId).slice(0, 8)} ·{" "}
-              {pendingQuestion.source.providerName ?? "Provider"} · {pendingQuestion.source.modelId}
+            <p className="native-harness-card__detail">
+              {childAttribution(pendingQuestion.source)}
             </p>
           )}
           <p className="native-harness-question__prompt">{pendingQuestion.prompt}</p>
