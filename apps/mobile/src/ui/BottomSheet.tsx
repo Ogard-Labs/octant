@@ -77,11 +77,6 @@ export function BottomSheet(props: BottomSheetProps) {
   onCloseRef.current = props.onClose;
   const onGoneRef = useRef(props.onGone);
   onGoneRef.current = props.onGone;
-  const othersLeaving = useSyncExternalStore(
-    sheetsClosing.subscribe,
-    () => sheetsClosing.othersLeaving(sheet),
-    () => false,
-  );
   const selfLeaving = useSyncExternalStore(
     sheetsClosing.subscribe,
     () => sheetsClosing.isLeaving(sheet),
@@ -100,9 +95,16 @@ export function BottomSheet(props: BottomSheetProps) {
     setPhase("leaving");
     sheetsClosing.leaves(sheet);
   }, [phase, props.visible, sheet]);
+  // It listens from the moment it finds one leaving: a value read while drawing
+  // can miss an exit that begins and ends between two drawings.
   useEffect(() => {
-    if (props.visible && phase === "off" && !sheetsClosing.othersLeaving(sheet)) setPhase("on");
-  }, [othersLeaving, phase, props.visible, sheet]);
+    if (!props.visible || phase !== "off") return;
+    const show = () => {
+      if (!sheetsClosing.othersLeaving(sheet)) setPhase("on");
+    };
+    show();
+    return sheetsClosing.subscribe(show);
+  }, [phase, props.visible, sheet]);
   // A sheet the system never reported gone is taken as gone once its time is
   // up, and completes the user-initiated close instead of bouncing back open.
   useEffect(() => {
