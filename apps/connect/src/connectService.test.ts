@@ -109,6 +109,7 @@ function start(
       trustProxy: true,
       accountMegabits: 200,
       maxSockets: 6_000,
+      panel: undefined,
       ...overrides,
     },
     {
@@ -455,7 +456,7 @@ describe("an email code", () => {
     await settled();
     const code = codeFrom(mails[0]);
     const other = testKey();
-    expect((await complete(other, started.body.requestId, code)).body.kind).toBe("bad-proof");
+    expect((await complete(other, started.body.requestId, code)).body.kind).toBe("code-refused");
     expect((await complete(key, started.body.requestId, code)).body).toMatchObject({
       status: "signed-in",
       email: ME,
@@ -1339,7 +1340,7 @@ describe("a sign-in provider", () => {
     const key = testKey();
     const started = await begin(key);
     const code = shown(await visit(started.openUrl));
-    expect((await complete(testKey(), started.requestId, code)).body.kind).toBe("bad-proof");
+    expect((await complete(testKey(), started.requestId, code)).body.kind).toBe("code-refused");
     expect((await complete(key, started.requestId, code)).body).toMatchObject({
       status: "signed-in",
       email: ME,
@@ -1383,7 +1384,7 @@ describe("a sign-in provider", () => {
     const { code = "", requestId = "" } = carried(page) ?? {};
     expect(requestId).toBe(started.requestId);
     expect(code).toHaveLength(32);
-    expect((await complete(testKey(), requestId, code)).body.kind).toBe("bad-proof");
+    expect((await complete(testKey(), requestId, code)).body.kind).toBe("code-refused");
     expect((await complete(key, requestId, code)).body).toMatchObject({
       status: "signed-in",
       email: ME,

@@ -7,12 +7,14 @@ import { carrierLimits, type CarrierLimits } from "./carrier.ts";
 import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.ts";
 import { sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
+import { Panel } from "./panel.ts";
 import { handlePasskeys, PASSKEY_BUCKETS } from "./passkeys.ts";
 import { Proofs } from "./proofs.ts";
 import { SignInProvider } from "./provider.ts";
 import { ConnectRelay, isRelayPath, type RelayLimits, type SocketState } from "./relay.ts";
 import { SignIn } from "./signIn.ts";
 import { ConnectStore } from "./store.ts";
+import { Tally } from "./tally.ts";
 
 /** An avatar is at most 96 KiB of text. Nothing else sent here comes near. */
 const MAX_BODY_BYTES = 256 * 1024;
@@ -64,12 +66,14 @@ export function startConnectService(
   let address = config.address;
   const theAddress = () => address ?? "";
   const proofs = new Proofs(clock, theAddress);
+  const tally = new Tally(clock);
   const relay = new ConnectRelay({
     store,
     proofs,
     clock,
     carrier: { ...carrierLimits(config.accountMegabits), ...dependencies.relayLimits },
     limits: { known: config.maxSockets, ...dependencies.relayLimits },
+    tally,
     ...(dependencies.beatMs === undefined ? {} : { beatMs: dependencies.beatMs }),
   });
   const circles = new Circles({
@@ -88,8 +92,9 @@ export function startConnectService(
       config.provider === undefined
         ? undefined
         : new SignInProvider(config.provider, clock, dependencies.fetch),
+    tally,
   });
-  const network = new NetworkLimits(clock);
+  const network = new NetworkLimits(clock, () => tally.count("network-waits"));
   const context = (): ApiContext => ({
     address: theAddress(),
     mails: sendMail !== undefined,
@@ -122,7 +127,10 @@ export function startConnectService(
           const wait = network.take("socket", client);
           if (wait > 0) return refusal("too-many", wait);
           const from = networkKey(client);
-          if (!relay.hasRoomFor(from)) return refusal("too-many", 1_000);
+          if (!relay.hasRoomFor(from)) {
+            tally.count("network-waits");
+            return refusal("too-many", 1_000);
+          }
           const data: SocketState = {
             path: url.pathname,
             network: from,
@@ -149,11 +157,39 @@ export function startConnectService(
   const listening = `http://127.0.0.1:${String(server.port)}`;
   address ??= listening;
 
+  const { panel: panelConfig } = config;
+  const panel =
+    panelConfig === undefined
+      ? undefined
+      : new Panel({
+          config: panelConfig,
+          address: theAddress,
+          dataDir: config.dataDir,
+          store,
+          signIn,
+          relay,
+          tally,
+          clock,
+        });
+  const panelServer =
+    panelConfig === undefined || panel === undefined
+      ? undefined
+      : Bun.serve({
+          hostname: config.host,
+          port: panelConfig.port,
+          maxRequestBodySize: MAX_BODY_BYTES,
+          fetch: (request) => panel.handle(request).catch(() => refusal("unavailable")),
+          error: () => new Response(null, { status: 503, headers: PRIVATE_HEADERS }),
+        });
+
+  signIn.tellLetIn();
   let outside = store.outsideVersion();
   const notice = setInterval(() => {
     const now = store.outsideVersion();
     if (now === outside) return;
     outside = now;
+    store.admissions.sweep();
+    signIn.tellLetIn();
     relay.sweep();
   }, NOTICE_MS);
   const sweep = setInterval(() => {
@@ -161,6 +197,7 @@ export function startConnectService(
     proofs.sweep();
     circles.sweep();
     store.forgetIdle();
+    store.admissions.sweep();
     relay.touch();
     relay.sweep();
   }, SWEEP_MS);
@@ -171,8 +208,10 @@ export function startConnectService(
     stop: () => {
       clearInterval(notice);
       clearInterval(sweep);
+      signIn.stop();
       relay.stop();
       void server.stop(true);
+      void panelServer?.stop(true);
       store.close();
     },
   };

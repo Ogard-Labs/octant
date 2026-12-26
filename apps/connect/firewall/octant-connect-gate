@@ -1,0 +1,70 @@
+#!/bin/sh
+# Holds each network address to its share of connections to the proxy, before
+# they reach it: the proxy keeps memory for every connection and has no such
+# limit of its own. Install it with the unit in this folder; see "One address
+# with too many connections" in ../README.md.
+set -eu
+
+PORTS=${PORTS:-80 443}
+# At once, from one IPv4 address or one IPv6 /64.
+MOST=${MOST:-512}
+# New ones in a second, once BURST of them came together.
+EACH_SECOND=${EACH_SECOND:-100}
+BURST=${BURST:-500}
+CHAIN=OCTANT-CONNECT
+
+for number in $PORTS "$MOST" "$EACH_SECOND" "$BURST"; do
+  case $number in
+    '' | 0 | *[!0-9]*) echo "PORTS, MOST, EACH_SECOND and BURST are whole numbers." >&2; exit 2 ;;
+  esac
+done
+
+# What Docker forwards to a container passes DOCKER-USER, and what its own
+# helper takes on the server, as it does for IPv6, passes INPUT. The port is the
+# one the caller asked for, whichever the container has.
+PLACES="DOCKER-USER INPUT"
+has() { "$1" -w -nL "$2" >/dev/null 2>&1; }
+
+# Whatever the ports were when it was turned on.
+remove() {
+  has "$1" "$CHAIN" || return 0
+  for from in $PLACES; do
+    has "$1" "$from" || continue
+    "$1" -w -nL "$from" --line-numbers | awk -v chain="$CHAIN" '$2 == chain { print $1 }' |
+      sort -rn | while read -r line; do "$1" -w -D "$from" "$line"; done
+  done
+  "$1" -w -F "$CHAIN"
+  "$1" -w -X "$CHAIN"
+}
+
+add() {
+  "$1" -w -N "$CHAIN"
+  "$1" -w -A "$CHAIN" -m connlimit --connlimit-above "$MOST" --connlimit-mask "$2" \
+    -p tcp -j REJECT --reject-with tcp-reset
+  "$1" -w -A "$CHAIN" -m hashlimit --hashlimit-name octant-connect --hashlimit-mode srcip \
+    --hashlimit-srcmask "$2" --hashlimit-above "$EACH_SECOND/second" --hashlimit-burst "$BURST" \
+    -p tcp -j REJECT --reject-with tcp-reset
+  for from in $PLACES; do
+    has "$1" "$from" || continue
+    # What containers ask of others passes DOCKER-USER too. Only what Docker
+    # itself hands on to a container has another destination than it asked for.
+    [ "$from" = INPUT ] && state= || state="--ctstate DNAT"
+    for port in $PORTS; do
+      # shellcheck disable=SC2086 # Two words, or none.
+      "$1" -w -I "$from" -p tcp --syn -m conntrack $state --ctorigdstport "$port" -j "$CHAIN"
+    done
+  done
+}
+
+case ${1:-} in
+  on)
+    for command in iptables ip6tables; do remove "$command"; done
+    add iptables 32
+    add ip6tables 64
+    echo "Each address may have $MOST connections, and $EACH_SECOND new ones a second."
+    ;;
+  off) for command in iptables ip6tables; do remove "$command"; done ;;
+  # How many were turned away, by rule, since it was turned on.
+  show) for command in iptables ip6tables; do "$command" -w -nvL "$CHAIN"; done ;;
+  *) echo "Usage: octant-connect-gate on|off|show" >&2; exit 2 ;;
+esac
