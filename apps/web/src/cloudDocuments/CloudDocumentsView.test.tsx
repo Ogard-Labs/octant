@@ -865,9 +865,62 @@ describe("cloud documents in the Document tool", () => {
     },
   );
 
-  it.each(["confirmed", "write-refused"] as const)(
-    "keeps a Sheet copy and its edit pending across a refused check until %s",
-    async (outcome) => {
+  it.each(["new", "reopened", "journal"] as const)(
+    "checks a %s OneDrive copy again without showing old bytes or allowing a duplicate",
+    async (state) => {
+      const { user, client, documents, dock, copy } = setup();
+      const earlier = { kind: "bytes", base64: btoa("Earlier private bytes") };
+      const current = {
+        outcome: "opened",
+        revision,
+        canSave: false,
+        canCopy: true,
+        copyFormat: "docx",
+        content: { kind: "bytes", base64: btoa("Current source") },
+      };
+      client.open
+        .mockResolvedValueOnce(
+          state === "new"
+            ? { ...current, content: earlier }
+            : {
+                ...current,
+                canCopy: false,
+                pendingOperationId: next,
+                ...(state === "reopened" && {
+                  draft: { operationId: next, outcome: "unconfirmed", edit: earlier, revision },
+                }),
+              },
+        )
+        .mockResolvedValue(current);
+      client.saveCopy.mockResolvedValueOnce({ outcome: "unconfirmed" });
+      client.reconcile
+        .mockResolvedValueOnce({ outcome: "refused" })
+        .mockResolvedValueOnce({ outcome: "confirmed", operation: "copy" });
+      render(dock(documents, "code"));
+      await user.click(button(/^OneDrive/));
+      await user.click(await screen.findByRole("button", { name: file.title }));
+      if (state === "new") await copy("Report.docx");
+      await user.click(await screen.findByRole("button", { name: "Check result" }));
+      expect(await screen.findByText("Current source")).toBeVisible();
+      expect(screen.queryByText("Earlier private bytes")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
+      await user.click(button("Check result"));
+      expect(await screen.findByText("Copy saved")).toBeVisible();
+      const id = state === "new" ? client.saveCopy.mock.calls[0]?.[0].operationId : next;
+      expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual([id, id]);
+      expect(client.saveCopy).toHaveBeenCalledTimes(state === "new" ? 1 : 0);
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["new", "confirmed"],
+    ["new", "write-refused"],
+    ["reopened", "confirmed"],
+    ["reopened", "write-refused"],
+  ] as const)(
+    "keeps a %s Sheet copy and its edit pending across a refused check until %s",
+    async (state, outcome) => {
       const { user, client, documents, dock, copy } = setup();
       const sheet = {
         ...opened,
@@ -876,14 +929,25 @@ describe("cloud documents in the Document tool", () => {
         copyFormat: "sheets",
         copyDestinationRef: "folder-1",
       };
-      client.open.mockResolvedValueOnce(sheet).mockResolvedValue({
+      const operationId = "50000000-0000-4000-8000-000000000005";
+      const pending = {
+        ...sheet,
+        canCopy: false,
+        pendingOperationId: operationId,
+        draft: {
+          operationId,
+          revision,
+          edit: { ...sheet.content, text: "=B1+B2" },
+          outcome: "unconfirmed",
+        },
+      };
+      client.open.mockResolvedValueOnce(state === "new" ? sheet : pending).mockResolvedValue({
         ...sheet,
         revision: next,
         content: { ...sheet.content, text: "Changed elsewhere" },
       });
-      client.saveCopy
-        .mockRejectedValueOnce(new Error("Request lost"))
-        .mockResolvedValueOnce({ outcome: "conflict" });
+      if (state === "new") client.saveCopy.mockRejectedValueOnce(new Error("Request lost"));
+      client.saveCopy.mockResolvedValueOnce({ outcome: "conflict" });
       client.reconcile
         .mockResolvedValueOnce({ outcome: "refused" })
         .mockResolvedValueOnce({ outcome, operation: "copy" });
@@ -898,31 +962,35 @@ describe("cloud documents in the Document tool", () => {
       );
       await user.click(button(/^Drive/));
       await user.click(await screen.findByRole("button", { name: file.title }));
-      fireEvent.change(await screen.findByDisplayValue("Draft"), { target: { value: "=B1+B2" } });
+      if (state === "new")
+        fireEvent.change(await screen.findByDisplayValue("Draft"), { target: { value: "=B1+B2" } });
+      expect(await screen.findByDisplayValue("=B1+B2")).toBeVisible();
       view.rerender(dock(documents, "code"));
       expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
       expect(client.open).toHaveBeenCalledOnce();
-      await copy("Budget");
+      if (state === "new") await copy("Budget");
+      const writes = state === "new" ? 1 : 0;
+      const original =
+        state === "new" ? client.saveCopy.mock.calls[0]?.[0].operationId : operationId;
       await user.click(await screen.findByRole("button", { name: "Check result" }));
       expect(await screen.findByDisplayValue("=B1+B2")).toBeVisible();
       expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
       expect(client.open).toHaveBeenCalledTimes(2);
       expect(client.reconcile).toHaveBeenCalledOnce();
-      expect(client.saveCopy).toHaveBeenCalledOnce();
+      expect(client.saveCopy).toHaveBeenCalledTimes(writes);
       expect(client.save).not.toHaveBeenCalled();
 
       await user.click(button("Check result"));
-      const original = client.saveCopy.mock.calls[0]?.[0];
       expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual([
-        original.operationId,
-        original.operationId,
+        original,
+        original,
       ]);
       if (outcome === "confirmed") {
         expect(await screen.findByText("Copy saved")).toBeVisible();
         expect(screen.getByDisplayValue("Changed elsewhere")).toBeVisible();
         expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
-        expect(client.saveCopy).toHaveBeenCalledOnce();
+        expect(client.saveCopy).toHaveBeenCalledTimes(writes);
         expect(client.save).not.toHaveBeenCalled();
         return;
       }
@@ -934,13 +1002,13 @@ describe("cloud documents in the Document tool", () => {
       await copy("Budget retry");
       expect(await screen.findByText("Changed elsewhere")).toBeVisible();
       expect(screen.getByDisplayValue("=B1+B2")).toBeVisible();
-      expect(client.saveCopy).toHaveBeenCalledTimes(2);
-      const retry = client.saveCopy.mock.calls[1]?.[0];
+      expect(client.saveCopy).toHaveBeenCalledTimes(writes + 1);
+      const retry = client.saveCopy.mock.calls[writes]?.[0];
       expect(retry).toMatchObject({
         revision,
         edit: { ...sheet.content, text: "=B1+B2" },
       });
-      expect(retry.operationId).not.toBe(original.operationId);
+      expect(retry.operationId).not.toBe(original);
       expect(client.save).not.toHaveBeenCalled();
     },
   );

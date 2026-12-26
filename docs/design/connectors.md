@@ -2126,12 +2126,15 @@ Do not expose unrestricted MCP calls under a document grant.
    destination. In that case, losing any Office destination present when
    the read began hides the preview until the person chooses **Try again**.
    A grant refresh alone must never fetch the document or repeat a write.
-   If a native Google copy loses its reply and a check is refused, keep
-   the edit, original revision and operation ID on the same authorized
-   selection. A successful copy can also leave no draft. Keep **Check
-   result** available and block another copy until the host establishes
-   the outcome. A refused check cannot accept a newer version or turn a
-   copy into a replacement.
+
+   If a copy loses its reply and a check is refused, a missing draft
+   cannot rule out success. While both grants remain available, keep
+   **Check result** on the same operation and block another copy until
+   the host establishes the outcome. For Office, keep the check separate
+   from the old file contents. Only the host may restore those bytes.
+   For a native Google edit, keep the text and original revision on the
+   same authorized selection. A refused check cannot accept a newer version
+   or turn a copy into a replacement.
 
 Journal the actor, operation ID, opaque source binding, expected revision
 reference and decision before dispatch, then the outcome and verified version

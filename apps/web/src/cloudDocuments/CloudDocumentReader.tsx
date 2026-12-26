@@ -50,6 +50,10 @@ interface ReadRequest {
   readonly anchor?: string;
   readonly draft?: Draft;
   readonly checked?: CheckedSave;
+  readonly refusedCheck?: { readonly operationId: string; readonly destinationRef?: string };
+}
+interface ActiveRead extends ReadRequest {
+  readonly destinations: readonly string[];
 }
 
 function officeDestinations(documents: CloudDocuments) {
@@ -116,7 +120,7 @@ function restoredDraft(opened: Opened, draft: Draft | undefined): Draft | undefi
   if (!draft) return opened.draft;
   const pending = pendingOperation(opened);
   if (pending && pending !== draft.operationId) return opened.draft;
-  if (draft.outcome === "unconfirmed" && draft.onCopyRefusal) {
+  if (draft.outcome === "unconfirmed") {
     // A successful copy also leaves no draft. After a refused check, keep
     // checking the same operation until the host reports its outcome.
     return opened.draft?.operationId === draft.operationId && opened.draft.outcome !== "unconfirmed"
@@ -132,6 +136,19 @@ function restoredDraft(opened: Opened, draft: Draft | undefined): Draft | undefi
   )
     return opened.draft;
   return draft;
+}
+
+function unresolvedCheck(opened: Opened, request: ActiveRead) {
+  const check = request.refusedCheck;
+  if (!check) return;
+  const pending = pendingOperation(opened);
+  if (pending) return pending === check.operationId ? check : undefined;
+  if (opened.draft?.operationId === check.operationId) return;
+  // A hidden Office operation still blocks copies at the host. Only keep
+  // the check when the source allows copying and the destinations survive.
+  // Never bring back cached bytes to do so.
+  if (opened.content.kind === "bytes" && (!opened.canCopy || !request.destinations.length)) return;
+  return check;
 }
 
 /** What a checked save came to: a quiet line when it was saved, an alert when it was not. */
@@ -167,9 +184,7 @@ export function CloudDocumentReader(props: ReaderProps) {
     documents: { client },
   } = props;
   const destinations = officeDestinations(props.documents);
-  const [request, setRequest] = useState<
-    (ReadRequest & { readonly destinations: readonly string[] }) | undefined
-  >({ destinations });
+  const [request, setRequest] = useState<ActiveRead | undefined>({ destinations });
   const [read, setRead] = useState<CloudDocumentOpenResult>();
   const [copyTarget, setCopyTarget] = useState<string>();
   const opaqueRef = entry.opaqueRef;
@@ -205,16 +220,18 @@ export function CloudDocumentReader(props: ReaderProps) {
   function reload(next: ReadRequest) {
     setRead(undefined);
     setCopyTarget(undefined);
-    setRequest({ ...next, destinations });
+    setRequest({ destinations, ...next });
   }
   if (request && read?.outcome === "opened" && read.content.kind !== "message") {
+    const check = unresolvedCheck(read, request);
+    const destination = copyTarget ?? check?.destinationRef;
     // Only a locally submitted copy names its destination. A reopened byte
     // draft could depend on any Office grant present when the read began.
     // Retire the view without starting a provider read on a grant refresh.
     if (read.content.kind === "bytes") {
-      const required = copyTarget
-        ? [copyTarget]
-        : pendingOperation(read)
+      const required = destination
+        ? [destination]
+        : pendingOperation(read) || check
           ? request.destinations
           : [];
       if (required.some((ref) => !destinations.includes(ref))) {
@@ -226,10 +243,10 @@ export function CloudDocumentReader(props: ReaderProps) {
     return (
       <Selection
         {...props}
-        opened={read}
+        opened={check ? { ...read, pendingOperationId: check.operationId } : read}
         content={read.content}
         checked={request.checked}
-        copyTarget={copyTarget}
+        copyTarget={destination}
         onCopyTarget={setCopyTarget}
         onReload={reload}
       />
@@ -472,13 +489,17 @@ function Selection(
                       const proposal = draft?.operationId === pendingId ? draft : undefined;
                       // Native copies use the source grant. Only the host
                       // can restore bytes from an independent copy.
-                      const localSave =
-                        edit.kind !== "bytes" && (!opened.pendingOperationId || checkingCopy);
                       props.onReload({
                         ...checkedResult(result, opaqueRef, pendingId, edit.kind),
                         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
-                        ...(proposal && result.outcome === "refused" && localSave
-                          ? { draft: proposal }
+                        ...(result.outcome === "refused"
+                          ? {
+                              refusedCheck: {
+                                operationId: pendingId,
+                                ...(copyTarget && { destinationRef: copyTarget }),
+                              },
+                              ...(proposal && edit.kind !== "bytes" && { draft: proposal }),
+                            }
                           : {}),
                         ...(proposal && result.outcome === "write-refused"
                           ? {
