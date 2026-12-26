@@ -482,6 +482,80 @@ describe.runIf(process.platform === "win32")("Windows MCP session manager superv
     await cmdManager.reconcile(snapshot("thread-win-cmd"));
     expect(launches).toHaveLength(proxyRefusedLaunches);
     await cmdManager.drainAll();
+
+    // Hand-added Windows server outside Strict without allowNetwork stays in
+    // offline windows-appcontainer (`reach: "confined-stdio"`); opting into
+    // allowNetwork uses trusted-host-stdio (`reach: "network"`) without
+    // overwriting host PATH with the confined baseEnv PATH.
+    const handAddedSnapshot = (threadId: string) => {
+      const base = snapshot(threadId) as {
+        readonly packages: ReadonlyArray<Record<string, unknown>>;
+      };
+      return {
+        ...base,
+        packages: [
+          {
+            ...base.packages[0],
+            source: { kind: "user-added", sourceRef: "local-win-hand-added" },
+          },
+        ],
+      } as never;
+    };
+    const beforeOffline = launches.length;
+    const offlineHandAdded = new AgentPluginMcpSessionManager({
+      platform: "win32",
+      store: {
+        contentRoot: () => pluginRoot,
+        pluginDataRoot: () => pluginDataRoot,
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { win: { type: "stdio", command: "./server.exe" } },
+          }),
+      },
+      isUserAddedSource: (ref) => ref === "local-win-hand-added",
+      addedByHandSource: (ref) => ref === "local-win-hand-added",
+      allowNetworkForSource: () => false,
+      strictForScope: () => false,
+      stdioSupervisor: supervisedSupervisor,
+    });
+    await offlineHandAdded.reconcile(handAddedSnapshot("thread-win-hand-offline"));
+    expect(launches).toHaveLength(beforeOffline + 1);
+    expect(launches[beforeOffline]?.sandbox).toMatchObject({
+      kind: "windows-appcontainer",
+      allowNetwork: false,
+    });
+    expect(offlineHandAdded.sessions()[0]?.reach).toBe("confined-stdio");
+    await offlineHandAdded.drainAll();
+
+    const beforeOnline = launches.length;
+    const onlineHandAdded = new AgentPluginMcpSessionManager({
+      platform: "win32",
+      hostPath: `${pluginRoot};C:\\Program Files\\nodejs`,
+      store: {
+        contentRoot: () => pluginRoot,
+        pluginDataRoot: () => pluginDataRoot,
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { win: { type: "stdio", command: "./server.exe" } },
+          }),
+      },
+      isUserAddedSource: (ref) => ref === "local-win-hand-added",
+      addedByHandSource: (ref) => ref === "local-win-hand-added",
+      allowNetworkForSource: (ref) => ref === "local-win-hand-added",
+      strictForScope: () => false,
+      stdioSupervisor: supervisedSupervisor,
+    });
+    await onlineHandAdded.reconcile(handAddedSnapshot("thread-win-hand-online"));
+    expect(launches).toHaveLength(beforeOnline + 1);
+    expect(launches[beforeOnline]?.env.PATH).toBeUndefined();
+    expect(launches[beforeOnline]?.sandbox).toMatchObject({
+      kind: "trusted-host-stdio",
+      allowNetwork: true,
+    });
+    expect(onlineHandAdded.sessions()[0]?.reach).toBe("network");
+    await onlineHandAdded.drainAll();
   });
 });
 

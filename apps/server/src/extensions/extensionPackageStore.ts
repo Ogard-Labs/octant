@@ -10,8 +10,12 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, win32 } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, win32 } from "node:path";
 import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
+import {
+  AGENT_PLUGINS_PLUGIN_SCHEMA,
+  validateAgentPluginsMcpDocument,
+} from "@octant/plugin-host/agent-plugins";
 import { approvedWindowsMcpHostDirectories } from "./agentPluginMcpRuntime";
 import type { HostJsRuntime } from "../process/hostJsRuntime";
 import type { ExtensionProcessSandbox } from "./extensionSupervisor";
@@ -417,11 +421,29 @@ export class ExtensionPackageStore {
       }
       const configurationReference = receipt.configurationReferences?.[input.componentId];
       if (configurationReference === undefined) return false;
+      const expectedConfigPath = safeContentPath(contentRoot, configurationReference);
       if (
-        input.entryPoint === safeContentPath(contentRoot, configurationReference) &&
+        input.entryPoint === expectedConfigPath &&
         isApprovedHostExecutable(input.command, this.#hostJsRuntime)
       ) {
         return cwdAllowed;
+      }
+      if (
+        input.sandbox?.kind === "trusted-host-stdio" &&
+        component?.kind === "mcp-server" &&
+        input.entryPoint === expectedConfigPath &&
+        cwdAllowed
+      ) {
+        const rawConfig = new TextDecoder("utf-8", { fatal: true }).decode(
+          await readFile(expectedConfigPath),
+        );
+        return isAuthorizedTrustedHostStdioCommand(
+          JSON.parse(rawConfig),
+          component.displayName,
+          component.id,
+          input.command,
+          input.sandbox.hostPath,
+        );
       }
       const commandRelativePath = relative(contentRoot, input.command);
       if (
@@ -435,9 +457,7 @@ export class ExtensionPackageStore {
         (file) => file.path === commandRelativePath.replaceAll("\\", "/"),
       );
       return (
-        commandEntry?.executable === true &&
-        input.entryPoint === safeContentPath(contentRoot, configurationReference) &&
-        cwdAllowed
+        commandEntry?.executable === true && input.entryPoint === expectedConfigPath && cwdAllowed
       );
     } catch {
       return false;
@@ -846,4 +866,77 @@ function isApprovedHostExecutable(
   const directory = win32.dirname(windowsCommand).toLowerCase();
   const approved = new Set(approvedWindowsMcpHostDirectories().map((entry) => entry.toLowerCase()));
   return approved.has(directory);
+}
+
+function isAuthorizedTrustedHostStdioCommand(
+  mcpJson: unknown,
+  displayName: string,
+  componentId: string,
+  resolvedCommand: string,
+  hostPath: string,
+): boolean {
+  const document = validateAgentPluginsMcpDocument(mcpJson, {
+    pluginSchema: AGENT_PLUGINS_PLUGIN_SCHEMA,
+    supportedTransports: new Set(["stdio", "streamable-http"]),
+    allowAbsoluteStdioCommand: true,
+  });
+  if (document.topLevelInvalid) return false;
+  const server =
+    document.servers.find((candidate) => candidate.name === displayName) ??
+    document.servers.find(
+      (candidate) =>
+        `mcp-${candidate.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")}` === componentId,
+    );
+  if (server?.type !== "stdio") return false;
+  const declared = server.command;
+  if (declared.length === 0) return false;
+
+  const declaredWindows = windowsNativePath(declared);
+  if (declaredWindows !== undefined) {
+    const resolvedWindows = windowsNativePath(resolvedCommand);
+    return (
+      resolvedWindows !== undefined &&
+      resolvedWindows.toLowerCase() === declaredWindows.toLowerCase()
+    );
+  }
+  if (isAbsolute(declared)) {
+    return resolvedCommand === declared;
+  }
+  // Bare command name declared in verified mcp.json (e.g. `npx`, `uvx`, `node`):
+  // admit only when resolved inside the sandbox's declared host PATH or
+  // approved host directories and matching the declared command basename.
+  if (declared.includes("/") || declared.includes("\\") || declared.includes("\0")) {
+    return false;
+  }
+  const resolvedWindows = windowsNativePath(resolvedCommand);
+  if (resolvedWindows !== undefined) {
+    const hasExtension = /\.(exe|cmd|bat|com)$/iu.test(declared);
+    const allowedNames = new Set(
+      (hasExtension
+        ? [declared]
+        : [`${declared}.exe`, `${declared}.cmd`, `${declared}.bat`, `${declared}.com`]
+      ).map((name) => name.toLowerCase()),
+    );
+    if (!allowedNames.has(win32.basename(resolvedWindows).toLowerCase())) return false;
+    const allowedDirs = new Set(
+      [...hostPath.split(";"), ...approvedWindowsMcpHostDirectories()]
+        .map((entry) => windowsNativePath(entry.trim())?.toLowerCase())
+        .filter((entry): entry is string => entry !== undefined),
+    );
+    return allowedDirs.has(win32.dirname(resolvedWindows).toLowerCase());
+  }
+  if (!isAbsolute(resolvedCommand) || basename(resolvedCommand) !== declared) {
+    return false;
+  }
+  const allowedDirs = new Set([
+    ...APPROVED_HOST_EXECUTABLE_DIRECTORIES,
+    ...hostPath
+      .split(delimiter)
+      .map((entry) => entry.trim())
+      .filter((entry) => isAbsolute(entry)),
+  ]);
+  return allowedDirs.has(dirname(resolvedCommand));
 }

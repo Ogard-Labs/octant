@@ -1026,6 +1026,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       ...(hostJsRuntime === undefined ? {} : { hostJsRuntime }),
     });
     let recordExtensionRuntimeEvidence: ((event: ExtensionRuntimeEvidence) => void) | undefined;
+    let allowTrustedHostStdio:
+      | ((input: Parameters<ExtensionPackageStore["authorizeRuntimeLaunch"]>[0]) => boolean)
+      | undefined;
     const extensionSupervisor =
       options.extensionSupervisor ??
       new ExtensionSupervisor({
@@ -1041,7 +1044,15 @@ export function wireProviders(deps: ProvidersDependencies) {
               }),
         }),
         clock: () => new Date().toISOString(),
-        authorizeLaunch: (input) => extensionPackageStore.authorizeRuntimeLaunch(input),
+        authorizeLaunch: (input) => {
+          if (
+            input.sandbox?.kind === "trusted-host-stdio" &&
+            allowTrustedHostStdio?.(input) !== true
+          ) {
+            return Promise.resolve(false);
+          }
+          return extensionPackageStore.authorizeRuntimeLaunch(input);
+        },
         evidence: (event) => recordExtensionRuntimeEvidence?.(event),
       });
     const extensionLifecycleService = new ExtensionLifecycleService({
@@ -1207,6 +1218,28 @@ export function wireProviders(deps: ProvidersDependencies) {
             }),
           }),
     });
+    allowTrustedHostStdio = (input) => {
+      if (input.sandbox?.kind !== "trusted-host-stdio") return false;
+      const strict =
+        input.sandbox.scope.threadId === null
+          ? deps.resolveHostStrict()
+          : deps.resolveThreadStrict(String(input.sandbox.scope.threadId));
+      if (strict) return false;
+      const pkg = extensionLifecycleService
+        .snapshot()
+        .packages.find(
+          (candidate) =>
+            candidate.extensionId === input.extensionId &&
+            candidate.packageId === input.packageId &&
+            candidate.version === input.version &&
+            candidate.digest === input.digest,
+        );
+      if (pkg?.source.kind !== "user-added") return false;
+      const sourceRef = String(pkg.source.sourceRef);
+      if (!userAddedMcpServers.addedByHand(sourceRef)) return false;
+      if (input.sandbox.allowNetwork && !userAddedMcpServers.allowNetwork(sourceRef)) return false;
+      return true;
+    };
     // The address a user-added server's package names, read from the
     // installed package itself so a sign-in can only ever target the server
     // the person added.

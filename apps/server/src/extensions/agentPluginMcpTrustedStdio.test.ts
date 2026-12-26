@@ -1,17 +1,43 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { ExtensionEffectiveSnapshot } from "@octant/contracts/extension-rpc";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentPluginMcpSessionManager } from "./agentPluginMcpSessionManager";
-import type { ExtensionRuntimeStartInput } from "./extensionSupervisor";
+import {
+  AgentPluginMcpSessionManager,
+  approvedAgentPluginMcpBaseEnvironment,
+} from "./agentPluginMcpSessionManager";
+import { ExtensionPackageStore } from "./extensionPackageStore";
+import {
+  ExtensionSupervisor,
+  type ExtensionProcessStartInput,
+  type ExtensionRuntimeStartInput,
+} from "./extensionSupervisor";
+import {
+  calculateExtensionPackageDigest,
+  inspectExtensionPackage,
+  type ExtensionArchiveEntry,
+} from "./packageInspector";
 
 const tempDirs: string[] = [];
 
+async function makeWritable(directory: string): Promise<void> {
+  await chmod(directory, 0o700).catch(() => undefined);
+  for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
+    if (entry.isDirectory()) await makeWritable(join(directory, entry.name));
+    else await chmod(join(directory, entry.name), 0o600).catch(() => undefined);
+  }
+}
+
 afterEach(async () => {
-  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  await Promise.all(
+    tempDirs.splice(0).map(async (dir) => {
+      await makeWritable(dir);
+      await rm(dir, { recursive: true, force: true });
+    }),
+  );
 });
 
 function createFakeMcpSupervisor() {
@@ -185,6 +211,9 @@ describe("AgentPluginMcpSessionManager Strict vs non-Strict trusted stdio", () =
     await manager.reconcile(makeEffectiveSnapshot(sourceRef));
     expect(relaxedFake.launches).toHaveLength(1);
     expect(relaxedFake.launches[0]?.command).toBe(launcher);
+    // Confined baseEnv PATH must NOT leak into relaxed launch.env (which would
+    // overwrite host PATH in nodeExtensionProcessPort when server declared no PATH).
+    expect(relaxedFake.launches[0]?.env.PATH).toBeUndefined();
     expect(relaxedFake.launches[0]?.sandbox).toMatchObject({
       kind: "trusted-host-stdio",
       allowNetwork: true,
@@ -201,6 +230,172 @@ describe("AgentPluginMcpSessionManager Strict vs non-Strict trusted stdio", () =
     expect(manager.sessions()).toHaveLength(0);
     expect(manager.failedComponents()).toHaveLength(1);
 
+    await manager.drainAll();
+  });
+
+  it("authorizes host-PATH executables through real ExtensionPackageStore + ExtensionSupervisor and preserves host PATH vs explicit overrides", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-mcp-real-store-"));
+    tempDirs.push(dir);
+    const dataDirectory = join(dir, "data");
+    const binDir = join(dir, "user-bin");
+    await mkdir(dataDirectory, { recursive: true });
+    await mkdir(binDir, { recursive: true });
+
+    const uvx = join(binDir, "uvx");
+    await writeFile(uvx, "#!/bin/sh\nexit 0\n", "utf8");
+    await chmod(uvx, 0o755);
+
+    const store = new ExtensionPackageStore({
+      dataDirectory,
+      uuid: () => "11111111-1111-4111-8111-111111111111",
+    });
+    await store.initialize();
+
+    const mcpJson = JSON.stringify({
+      $schema: AGENT_PLUGINS_MCP_SCHEMA,
+      mcpServers: {
+        custom: { type: "stdio", command: "uvx", args: ["example-mcp"], env: { FOO: "bar" } },
+      },
+    });
+    const entries: ReadonlyArray<ExtensionArchiveEntry> = [
+      {
+        path: "mcp.json",
+        kind: "file",
+        content: new TextEncoder().encode(mcpJson),
+        executable: false,
+      },
+    ];
+    const extensionId = "42700000-0000-4000-8000-000000000001";
+    const packageId = "42700000-0000-4000-8000-000000000002";
+    const sourceRef = "local-folder:custom-uvx";
+    const manifest = {
+      manifestVersion: 1,
+      extensionId,
+      packageId,
+      slug: "custom-uvx",
+      displayName: "Custom UVX",
+      version: "1.0.0",
+      digest: `sha256:${"0".repeat(64)}`,
+      source: { kind: "user-added", sourceRef },
+      provenance: {
+        canonicalUrl: "https://example.com/custom-uvx",
+        publisher: "Local",
+        reviewed: true,
+      },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: {
+        platforms: ["macos", "linux", "windows"],
+        modes: ["code"],
+        providerFamilies: [],
+      },
+      declaredCapabilities: ["mcp"],
+      components: [
+        {
+          id: "mcp-custom",
+          kind: "mcp-server",
+          displayName: "custom",
+          declaredCapabilities: ["mcp"],
+          configurationReference: "mcp.json",
+        },
+      ],
+    };
+    manifest.digest = calculateExtensionPackageDigest(manifest, entries);
+    const inspected = inspectExtensionPackage({
+      format: "directory",
+      archiveBytes: 256,
+      manifest,
+      entries,
+      expectedDigest: manifest.digest as never,
+      appVersion: "1.0.0",
+      platform: "darwin",
+    });
+    const promoted = await store.promote(await store.stage(inspected));
+
+    const startedProcesses: ExtensionProcessStartInput[] = [];
+    const supervisor = new ExtensionSupervisor({
+      process: {
+        start: async (input) => {
+          startedProcesses.push(input);
+          const stdin = new PassThrough();
+          const stdout = new PassThrough();
+          stdin.on("data", (chunk: Buffer) => {
+            for (const line of chunk.toString("utf8").split("\n")) {
+              const trimmed = line.trim();
+              if (!trimmed) continue;
+              const msg = JSON.parse(trimmed) as { readonly id?: number; readonly method?: string };
+              if (msg.method === "initialize" && msg.id !== undefined) {
+                stdout.write(
+                  `${JSON.stringify({
+                    jsonrpc: "2.0",
+                    id: msg.id,
+                    result: {
+                      protocolVersion: "2025-03-26",
+                      capabilities: { tools: {} },
+                      serverInfo: { name: "uvx-mcp", version: "1.0.0" },
+                    },
+                  })}\n`,
+                );
+              } else if (msg.method === "tools/list" && msg.id !== undefined) {
+                stdout.write(
+                  `${JSON.stringify({
+                    jsonrpc: "2.0",
+                    id: msg.id,
+                    result: { tools: [] },
+                  })}\n`,
+                );
+              }
+            }
+          });
+          return {
+            pid: 5151,
+            ready: Promise.resolve(),
+            wait: new Promise(() => undefined),
+            stop: async () => {
+              stdin.end();
+              stdout.end();
+            },
+            stdin,
+            stdout,
+            once: () => undefined,
+          };
+        },
+        receipts: async () => [],
+      },
+      clock: () => "2026-07-28T12:00:00.000Z",
+      authorizeLaunch: (input) => store.authorizeRuntimeLaunch(input),
+    });
+
+    const snapshot = makeEffectiveSnapshot(sourceRef);
+    const pkg = snapshot.packages[0]!;
+    const realSnapshot = {
+      ...snapshot,
+      packages: [{ ...pkg, digest: promoted.digest }],
+    } as unknown as ExtensionEffectiveSnapshot;
+
+    const manager = new AgentPluginMcpSessionManager({
+      store,
+      stdioSupervisor: supervisor,
+      platform: "darwin",
+      baseEnv: approvedAgentPluginMcpBaseEnvironment("darwin"),
+      hostPath: binDir,
+      isUserAddedSource: (ref) => ref === sourceRef,
+      addedByHandSource: (ref) => ref === sourceRef,
+      allowNetworkForSource: () => false,
+      strictForScope: () => false,
+    });
+
+    await manager.reconcile(realSnapshot);
+    expect(manager.failedComponents()).toEqual([]);
+    expect(startedProcesses).toHaveLength(1);
+    expect(startedProcesses[0]?.command).toBe(uvx);
+    expect(startedProcesses[0]?.env.FOO).toBe("bar");
+    expect(startedProcesses[0]?.env.PATH).toBeUndefined();
+    expect(startedProcesses[0]?.sandbox).toMatchObject({
+      kind: "trusted-host-stdio",
+      allowNetwork: false,
+      hostPath: binDir,
+    });
+    expect(manager.sessions()[0]?.reach).toBe("confined-stdio");
     await manager.drainAll();
   });
 });

@@ -110,14 +110,20 @@
   environment without leaking unrelated host shell secrets), so real-world
   launchers (`npx`, `bunx`, `uvx`, `uv tool run`, `node`, `python`, `python3`,
   and `#!` scripts) work without hand-vendoring packages. Outbound network
-  stays blocked by default (macOS Seatbelt `(deny network*)`, Linux Bubblewrap
-  `--unshare-net`) unless the person explicitly opted that server into
-  **Allow outbound network access outside Strict** (`allowNetwork: true`,
+  stays blocked by default on macOS (Seatbelt `(deny network*)`) and Linux
+  (Bubblewrap `--unshare-net`) unless the person explicitly opted that server
+  into **Allow outbound network access outside Strict** (`allowNetwork: true`,
   persisted beside the host's generated package directory, never read from
-  `mcp.json` or external packages). Enabling `allowNetwork` marks the server's
-  reach as `network`, so outside-content tainting and Octant Shield's Watcher
-  apply, and Plan access still asks on every call. Switching Strict back on
-  immediately closes any relaxed session and enforces full Strict confinement
+  `mcp.json` or external packages). On Windows, because no network-only wrapper
+  exists for arbitrary host-`PATH` launchers, hand-added `stdio` servers with
+  `allowNetwork` off remain in offline Windows AppContainer confinement (`.exe`
+  only, `reach: "confined-stdio"`), and `nodeExtensionProcessPort` fails closed
+  if asked to launch `trusted-host-stdio` on Windows with `allowNetwork: false`;
+  opting into `allowNetwork: true` outside Strict runs host-`PATH` launchers
+  with `reach: "network"`. Enabling `allowNetwork` marks the server's reach as
+  `network`, so outside-content tainting and Octant Shield's Watcher apply, and
+  Plan access still asks on every call. Switching Strict back on immediately
+  closes any relaxed session and enforces full Strict confinement
   (ignoring `allowNetwork`).
 
   Under **Strict**, a stdio server has no network unless the bundled catalog entry for its

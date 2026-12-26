@@ -616,9 +616,12 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
         input.blockReason ?? "Extension component is not effective.",
       );
     }
-    const allowsWindowsPaths = input.sandbox?.kind === "windows-appcontainer";
     const isAbsoluteLaunchPath = (path: string) =>
-      allowsWindowsPaths ? /^[A-Za-z]:[\\/]/u.test(path) : isAbsolute(path);
+      input.sandbox?.kind === "windows-appcontainer"
+        ? /^[A-Za-z]:[\\/]/u.test(path)
+        : input.sandbox?.kind === "trusted-host-stdio"
+          ? isAbsolute(path) || /^[A-Za-z]:[\\/]/u.test(path)
+          : isAbsolute(path);
     if (
       !isAbsoluteLaunchPath(input.entryPoint) ||
       !isAbsoluteLaunchPath(input.command) ||

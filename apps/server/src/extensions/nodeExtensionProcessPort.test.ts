@@ -1385,9 +1385,9 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
         scriptPath,
         [
           "#!/bin/sh",
-          'printf "ENV_SECRET=%s DECLARED=%s\\n" "${UNRELATED_HOST_SECRET:-none}" "${DECLARED_TOKEN:-none}"',
+          'printf "ENV_SECRET=%s DECLARED=%s PATH=%s\\n" "${UNRELATED_HOST_SECRET:-none}" "${DECLARED_TOKEN:-none}" "${PATH:-none}"',
           'printf "OCTANT_EXTENSION_READY\\n"',
-          "sleep 30",
+          "exec sleep 30",
         ].join("\n") + "\n",
         { mode: 0o755 },
       );
@@ -1437,6 +1437,7 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
           });
         });
         expect(line).toContain("ENV_SECRET=none DECLARED=expected-token");
+        expect(line).toContain(`PATH=${binDir}:`);
         expect(await readdir(receiptDirectory)).toHaveLength(1);
       } finally {
         await handle.stop();
@@ -1444,4 +1445,37 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       expect(await readdir(receiptDirectory)).toEqual([]);
     },
   );
+
+  it("refuses trusted-host-stdio on Windows when allowNetwork is false instead of launching unconfined", async () => {
+    const receiptDirectory = await mkdtemp(join(tmpdir(), "octant-trusted-win32-failclosed-"));
+    receiptDirectories.push(receiptDirectory);
+    const port = createNodeExtensionProcessPort({
+      receiptDirectory,
+      platform: "win32",
+      shutdownTimeoutMs: 250,
+    });
+    await expect(
+      port.start({
+        ...startInput,
+        command: "C:\\Program Files\\nodejs\\node.exe",
+        args: ["C:\\Users\\person\\server.js"],
+        cwd: "C:\\Users\\person",
+        env: {},
+        readiness: "spawn",
+        sandbox: {
+          kind: "trusted-host-stdio",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: null,
+            providerFamily: "codex",
+          },
+          allowNetwork: false,
+          hostPath: "C:\\Program Files\\nodejs",
+        },
+      }),
+    ).rejects.toThrow("Extension process could not be started.");
+    expect(await readdir(receiptDirectory)).toEqual([]);
+  });
 });

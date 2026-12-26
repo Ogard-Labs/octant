@@ -3,6 +3,7 @@ import {
   publicLinkMenuLabel,
   readyShareTrigger,
   showsFixtureCanvasTab,
+  showsOwnedStaticPayload,
   showsServiceAddress,
 } from "./smoke-packaged-canvas-native";
 
@@ -93,5 +94,33 @@ describe("the packaged export panel", () => {
 
   it("finds no trigger for a destination that is not ready", () => {
     expect(readyShareTrigger([{ text: "sharehtml.org - Not connected" }])).toBeUndefined();
+  });
+});
+
+describe("the packaged export approval payload preview", () => {
+  const kind = { text: '"kind": "canvas-public-share-document",' };
+
+  it("recognizes the exact fixture title on one line or wrapped across adjacent rows", () => {
+    expect(showsOwnedStaticPayload([kind, { text: '"title": "Weekly signups brief",' }])).toBe(
+      true,
+    );
+    expect(
+      showsOwnedStaticPayload([kind, { text: '"title": "Weekly' }, { text: 'signups brief",' }]),
+    ).toBe(true);
+    expect(
+      showsOwnedStaticPayload([
+        kind,
+        { text: '"title":' },
+        { text: '"Weekly' },
+        { text: 'signups brief",' },
+      ]),
+    ).toBe(true);
+  });
+
+  it("rejects a missing document kind or altered title", () => {
+    expect(showsOwnedStaticPayload([{ text: '"title": "Weekly signups brief",' }])).toBe(false);
+    expect(
+      showsOwnedStaticPayload([kind, { text: '"title": "Weekly' }, { text: 'signups summary",' }]),
+    ).toBe(false);
   });
 });

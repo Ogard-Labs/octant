@@ -557,6 +557,11 @@ async function prepareTrustedHostStdioLaunch(
     hostEnvironment,
   );
   if (platform === "win32") {
+    if (!sandbox.allowNetwork) {
+      throw new Error(
+        "Windows cannot enforce offline network isolation for a trusted-host stdio MCP server. Enable outbound network access outside Strict, or run a confined .exe server.",
+      );
+    }
     return {
       command: input.command,
       args: [...input.args],
@@ -625,6 +630,9 @@ async function prepareTrustedHostStdioLaunch(
       };
     }
   }
+  if (!sandbox.allowNetwork) {
+    throw new Error("Extension process network isolation is unavailable on this platform.");
+  }
   return {
     command: input.command,
     args: [...input.args],
@@ -660,7 +668,8 @@ function trustedHostStdioEnvironment(
       );
       if (match?.[1] !== undefined) base[key] = match[1];
     }
-    if (hostPath.length > 0) base.PATH = hostPath;
+    const hasExplicitPath = Object.keys(declaredEnv).some((key) => key.toUpperCase() === "PATH");
+    if (!hasExplicitPath && hostPath.length > 0) base.PATH = hostPath;
     if (base.USERPROFILE === undefined) base.USERPROFILE = effectiveHome;
     return { ...base, ...declaredEnv };
   }

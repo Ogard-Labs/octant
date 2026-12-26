@@ -1692,11 +1692,23 @@ export class AgentPluginMcpSessionManager {
       await this.#store.readVerifiedConfiguration(versionRef, target.componentId),
     );
     const pluginRoot = this.#store.contentRoot(versionRef);
+    // On Windows there is no network-off-only wrapper for unconfined host-PATH
+    // launchers. Keep offline hand-added stdio servers in Windows AppContainer
+    // (`.exe` only, `reach: "confined-stdio"`) unless the person explicitly
+    // opted into outbound network access outside Strict (`reach: "network"`).
+    const relaxedStdio =
+      !target.strict &&
+      target.addedByHand === true &&
+      (this.#platform !== "win32" || target.allowNetwork === true);
     const plan = await prepareAgentPluginMcpRuntime(mcpJson, {
       pluginRoot,
       pluginDataRoot: this.#store.pluginDataRoot(),
       pluginIdentity: `${target.extensionId}-${target.packageId}`,
-      baseEnv: this.#baseEnv,
+      // Relaxed stdio launches receive the clean host toolchain environment
+      // (including host PATH) from `nodeExtensionProcessPort`; passing the
+      // confined fixed base environment here would overwrite host PATH even
+      // when the server declared no PATH override.
+      baseEnv: relaxedStdio ? {} : this.#baseEnv,
       supportedTransports: new Set(["stdio", "streamable-http"]),
       ...(target.userAdded ? { allowAbsoluteStdioCommand: true } : {}),
     });
@@ -1732,7 +1744,6 @@ export class AgentPluginMcpSessionManager {
       authenticationGeneration !== this.#authenticationGeneration(target)
     )
       return;
-    const relaxedStdio = !target.strict && target.addedByHand === true;
     const launch =
       withSecrets.transport === "stdio" &&
       !isAbsoluteForPlatform(withSecrets.command, this.#platform)
