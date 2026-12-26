@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ContextEntryId } from "@octant/contracts/context";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
+import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { ComposerContextMeter } from "./ComposerContextMeter";
 import { ComposerContextMeterShortcut } from "./composerContextMeterReading";
 import {
@@ -835,6 +837,72 @@ describe("ComposerContextMeter", () => {
     expect(within(popover).queryByRole("region", { name: "Provider account limits" })).toBeNull();
     expect(popover).not.toHaveTextContent("Usage windows");
   });
+
+  it.each([undefined, 200_000])(
+    "masks only the provider cost in the open popover with context window %s",
+    async (contextWindow) => {
+      const user = userEvent.setup();
+      const client = {
+        load: vi.fn().mockResolvedValue({
+          summary: {
+            totals: { totalInputTokens: 55_200, totalOutputTokens: 1_900, totalRequests: 12 },
+            requestsWithUnavailableUsage: 0,
+          },
+        }),
+      };
+      const fallback: ComposerContextUsageFallback = {
+        inputTokens: 25_500,
+        outputTokens: 38,
+        contextTokens: 50_000,
+        ...(contextWindow === undefined ? {} : { contextWindow }),
+        costUsd: 12.3456,
+        limits: [{ window: "five_hour", status: "warning", utilization: 0.91 }],
+      };
+      const meter = (enabled: boolean) => (
+        <SettingsDisplayMaskContext value={{ enabled }}>
+          <ThreadUsageClientProvider value={client}>
+            <ComposerContextMeterProvider
+              fallback={fallback}
+              status="not-planned"
+              subjectKey="code-thread:a"
+            >
+              <ComposerContextMeterGate enabled>
+                <ComposerContextMeter />
+              </ComposerContextMeterGate>
+            </ComposerContextMeterProvider>
+          </ThreadUsageClientProvider>
+        </SettingsDisplayMaskContext>
+      );
+      const { rerender } = render(meter(false));
+      const trigger = screen.getByRole("button", { name: /Show context usage/ });
+      await user.click(trigger);
+      const popover = screen.getByRole("dialog");
+      if (contextWindow !== undefined) {
+        await user.click(within(popover).getByRole("button", { name: "Context breakdown" }));
+      }
+      await within(popover).findByText("Used by this thread");
+      expect(popover).toHaveTextContent("Cost$12.3456");
+
+      rerender(meter(true));
+      // Include the portaled popover, the ring's accessible name and the live region.
+      expect(document.body.innerHTML).not.toMatch(/\$|12\.3456/);
+      expect(popover).toHaveTextContent("Cost••••");
+      expect(popover).toHaveTextContent("Used by this thread57.1K tokens55.2K in · 1.9K out");
+      expect(popover).toHaveTextContent("5-hour limit9%");
+      expect(popover).toHaveTextContent(
+        contextWindow === undefined ? "In context now50K" : "50K / 200K (25%)",
+      );
+      const reading = contextWindow === undefined ? /Provider reported usage/ : /50K of 200K/;
+      expect(trigger).toHaveAccessibleName(reading);
+      expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
+        reading,
+      );
+
+      rerender(meter(false));
+      expect(popover).toHaveTextContent("Cost$12.3456");
+      expect(client.load).toHaveBeenCalledOnce();
+    },
+  );
 
   it("keeps provider usage and account limits useful when no context plan exists", async () => {
     const user = userEvent.setup();

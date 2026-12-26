@@ -34,6 +34,7 @@ import {
   type ComposerContextUsageFallback,
 } from "./composerContextMeterScope";
 import { resetCountdownLabel } from "../lib/relativeTime";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
 import { useComposerPopupOffset } from "../composer/composerPopupOffset";
 import { readableModelId } from "../providers/providerModelLabel";
@@ -634,6 +635,7 @@ function ThreadTotals(props: {
   readonly subjectKey?: string;
 }) {
   const { fallback } = props;
+  const display = useSettingsDisplay();
   const separator = props.subjectKey?.indexOf(":") ?? -1;
   const used = useThreadUsed({
     subjectType: separator <= 0 ? undefined : props.subjectKey?.slice(0, separator),
@@ -658,11 +660,14 @@ function ThreadTotals(props: {
       {fallback.costUsd === undefined ? null : (
         <Fact
           label="Cost"
-          value={new Intl.NumberFormat("en", {
-            style: "currency",
-            currency: "USD",
-            maximumFractionDigits: 4,
-          }).format(fallback.costUsd)}
+          value={display.text(
+            new Intl.NumberFormat("en", {
+              style: "currency",
+              currency: "USD",
+              maximumFractionDigits: 4,
+            }).format(fallback.costUsd),
+            "billing",
+          )}
         />
       )}
     </dl>
