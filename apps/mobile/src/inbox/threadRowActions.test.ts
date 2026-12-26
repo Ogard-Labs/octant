@@ -202,11 +202,22 @@ describe("selecting threads across computers", () => {
 
   it("offers only what every selected thread allows", () => {
     expect(actions([])).toEqual([]);
-    expect(actions([a, b, c])).toEqual(["snooze", "put-away", "mark-unread", "archive"]);
-    expect(actions([a, { ...b, live: "working", unread: true }])).toEqual(["snooze", "archive"]);
+    expect(actions([a, b, c])).toEqual([
+      "snooze",
+      "ask-wake-time",
+      "put-away",
+      "mark-unread",
+      "archive",
+    ]);
+    expect(actions([a, { ...b, live: "working", unread: true }])).toEqual([
+      "snooze",
+      "ask-wake-time",
+      "archive",
+    ]);
     expect(actions([a, { ...b, live: "needs-input" }])).toEqual(["mark-unread", "archive"]);
     expect(actions([a, { ...b, completedAt: now.toISOString() }])).toEqual([
       "snooze",
+      "ask-wake-time",
       "mark-unread",
       "archive",
     ]);

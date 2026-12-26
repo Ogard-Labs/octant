@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typography, useTheme } from "../../design-system";
@@ -5,19 +6,24 @@ import { MOBILE_COPY } from "../copy";
 import { ActionMenu } from "../ui/ActionMenu";
 import { ToolbarButton } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
+import { CustomSnoozeSheet } from "./CustomSnoozeTime";
 import type { SelectionAction } from "./threadRowActions";
 import type { ThreadSelection } from "./useThreadSelection";
 
 function Actions({ selection }: { readonly selection: ThreadSelection }) {
+  const [askingTime, setAskingTime] = useState(false);
   const item = (action: SelectionAction) => ({
     id: action.id,
     label: action.value === undefined ? action.label : `${action.label} · ${action.value}`,
     icon: action.icon,
-    onPress: () => selection.perform(action.id),
+    onPress: () =>
+      action.run.kind === "ask-wake-time" ? setAskingTime(true) : selection.perform(action.id),
   });
-  const times = selection.actions.filter((action) => action.run.kind === "snooze");
+  const isTime = (action: SelectionAction) =>
+    action.run.kind === "snooze" || action.run.kind === "ask-wake-time";
+  const times = selection.actions.filter(isTime);
   const direct = selection.actions.filter(
-    (action) => action.run.kind !== "snooze" && action.run.kind !== "archive",
+    (action) => !isTime(action) && action.run.kind !== "archive",
   );
   const archive = selection.actions.filter((action) => action.run.kind === "archive");
   const android = Platform.OS === "android";
@@ -58,6 +64,13 @@ function Actions({ selection }: { readonly selection: ThreadSelection }) {
           testID="mobile-selection-more"
         />
       )}
+      {askingTime && times.length > 0 ? (
+        <CustomSnoozeSheet
+          onClose={() => setAskingTime(false)}
+          onSnooze={selection.snoozeUntil}
+          subject={MOBILE_COPY.threadsSelected(selection.count)}
+        />
+      ) : null}
     </>
   );
 }

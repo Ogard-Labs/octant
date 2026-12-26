@@ -2,12 +2,14 @@ import type { MobileInboxRow, MobileThreadRestAction } from "@octant/client-runt
 import {
   decideCompleteThread,
   decideSnoozeThread,
+  INDEFINITE_SNOOZE_UNTIL,
   resolveSnoozePresets,
   type RestingThreadLifecycle,
 } from "@octant/domain/thread-completion-policy";
 import { hasTurnStop } from "@octant/domain/sidebar-thread-status-policy";
 import type { MobileIconName } from "../ui/symbols";
 import { activeThreadState, lifecycleNeedsPerson } from "./threadRowState";
+import { SNOOZE_COPY } from "./snoozeCopy";
 import { mobileThreadShelf } from "./threadShelf";
 
 const REFUSAL: Readonly<Record<string, string>> = {
@@ -17,11 +19,15 @@ const REFUSAL: Readonly<Record<string, string>> = {
   "wake-time-not-in-future": "Pick a later time.",
 };
 
-/** What the phone does itself: read marks are its own, and a rename asks for the new title first. */
+/**
+ * What the phone does itself: read marks are its own, a rename asks for the new
+ * title first, and a custom snooze for its time.
+ */
 export type ThreadRowLocalRun =
   | { readonly kind: "mark-read" }
   | { readonly kind: "mark-unread" }
-  | { readonly kind: "ask-title" };
+  | { readonly kind: "ask-title" }
+  | { readonly kind: "ask-wake-time" };
 
 export interface ThreadRowAction {
   readonly id: string;
@@ -35,7 +41,10 @@ export interface ThreadRowAction {
 /** The part of an action a computer is asked to do; absent for the phone's own. */
 export function hostRun(action: ThreadRowAction): MobileThreadRestAction | undefined {
   const { run } = action;
-  return run.kind === "mark-read" || run.kind === "mark-unread" || run.kind === "ask-title"
+  return run.kind === "mark-read" ||
+    run.kind === "mark-unread" ||
+    run.kind === "ask-title" ||
+    run.kind === "ask-wake-time"
     ? undefined
     : run;
 }
@@ -157,10 +166,14 @@ export function threadRowActions(
 
 export type SelectionRun = Extract<
   ThreadRowAction["run"],
-  { kind: "put-away" | "reopen" | "snooze" | "wake" | "mark-read" | "mark-unread" | "archive" }
+  {
+    kind: "put-away" | "reopen" | "snooze" | "wake" | "mark-read" | "mark-unread" | "archive";
+  }
 >;
 
-export type SelectionAction = ThreadRowAction & { readonly run: SelectionRun };
+export type SelectionAction = ThreadRowAction & {
+  readonly run: SelectionRun | { readonly kind: "ask-wake-time" };
+};
 
 function forSelection(action: ThreadRowAction): action is SelectionAction {
   const { kind } = action.run;
@@ -168,6 +181,7 @@ function forSelection(action: ThreadRowAction): action is SelectionAction {
     kind === "put-away" ||
     kind === "reopen" ||
     kind === "snooze" ||
+    kind === "ask-wake-time" ||
     kind === "wake" ||
     kind === "mark-read" ||
     kind === "mark-unread" ||
@@ -240,13 +254,29 @@ export function settleableRows(
 }
 
 function snoozeTimes(now: Date): ReadonlyArray<ThreadRowAction> {
-  return resolveSnoozePresets(now).map((preset) => ({
-    id: `snooze-${preset.id}`,
-    label: preset.label,
-    icon: "time-outline",
-    value: preset.whenLabel,
-    run: { kind: "snooze", until: preset.until },
-  }));
+  return [
+    ...resolveSnoozePresets(now).map(
+      (preset): ThreadRowAction => ({
+        id: `snooze-${preset.id}`,
+        label: preset.label,
+        icon: "time-outline",
+        value: preset.whenLabel,
+        run: { kind: "snooze", until: preset.until },
+      }),
+    ),
+    {
+      id: "snooze-indefinite",
+      label: SNOOZE_COPY.indefinitely,
+      icon: "moon-outline",
+      run: { kind: "snooze", until: INDEFINITE_SNOOZE_UNTIL },
+    },
+    {
+      id: "snooze-custom",
+      label: SNOOZE_COPY.custom,
+      icon: "calendar-outline",
+      run: { kind: "ask-wake-time" },
+    },
+  ];
 }
 
 function snoozeOffer(

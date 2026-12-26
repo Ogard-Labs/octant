@@ -24,6 +24,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const { scheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [customSnooze, setCustomSnooze] = useState(false);
   const watchOnly = useRowWatchOnly(props.row);
   const openBeside = openBesideFor(useContext(OpenBesideContext), props.row);
   const offers = threadRowActions(props.row, new Date(), { watchOnly });
@@ -34,6 +35,10 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
     onFailed: (message) => Alert.alert(formatScreenshotSafeLabel(props.row.title), message),
     onAskTitle: () => {
       setRenaming(true);
+      setOpen(true);
+    },
+    onAskWakeTime: () => {
+      setCustomSnooze(true);
       setOpen(true);
     },
   });
@@ -110,11 +115,13 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
       </MenuView>
       {open ? (
         <ThreadRowActionsSheet
+          customSnooze={customSnooze}
           onChanged={props.onChanged}
           onSelect={props.onSelect}
           onClose={() => {
             setOpen(false);
             setRenaming(false);
+            setCustomSnooze(false);
           }}
           onPromoteScratch={props.onPromoteScratch}
           renaming={renaming}

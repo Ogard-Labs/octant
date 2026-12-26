@@ -95,6 +95,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "lock-closed": "lock.fill",
   "log-out-outline": "rectangle.portrait.and.arrow.right",
   "mic-outline": "mic",
+  "moon-outline": "moon",
   "notifications-outline": "bell",
   "open-outline": "arrow.up.right.square",
   "options-outline": "line.3.horizontal.decrease",

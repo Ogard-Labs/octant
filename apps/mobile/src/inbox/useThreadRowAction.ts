@@ -22,6 +22,8 @@ export function useThreadRowAction(input: {
   readonly onFailed: (message: string) => void;
   /** Where a rename asks for the new title; absent where no one asks. */
   readonly onAskTitle?: (() => void) | undefined;
+  /** Where a custom snooze asks for its time; absent where no one asks. */
+  readonly onAskWakeTime?: (() => void) | undefined;
 }): {
   readonly busy: boolean;
   readonly run: (action: MobileThreadRestAction | ThreadRowLocalRun) => void;
@@ -38,6 +40,10 @@ export function useThreadRowAction(input: {
       }
       if (action.kind === "ask-title") {
         input.onAskTitle?.();
+        return;
+      }
+      if (action.kind === "ask-wake-time") {
+        input.onAskWakeTime?.();
         return;
       }
       if (transport === undefined || busy) return;

@@ -122,7 +122,12 @@ These rules hold for every phase and are not reopened by any slice:
   [version returned by the command](workspace.md#thread-visibility-and-completion).
   A refusal or a lost reply refreshes the list. A full swipe past the
   open buttons invokes the outermost action on that side. Snooze opens the
-  preset picker and Settle retains Undo. The row menu also offers the actions.
+  preset picker, which ends with **Indefinitely** and **Custom…** under the
+  [computer's own rules for a chosen time](workspace.md#thread-visibility-and-completion)
+  (maintainer request, 2026-12-26): it starts at 09:00 tomorrow, names the
+  local moment the thread wakes, and refuses a time that has passed or that a
+  clock change skips. The same choices serve a row, a selection and a
+  notification. Settle retains Undo. The row menu also offers the actions.
   **Select** in the list header's More menu starts a selection in Threads,
   Inbox, a counted list or Activity. It also comes first in a row's long-press
   menu and starts with that row checked. A tap toggles the check, swipes and

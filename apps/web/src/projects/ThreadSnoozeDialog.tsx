@@ -1,6 +1,11 @@
+import {
+  customSnoozeTime,
+  defaultCustomSnooze,
+  type CustomSnoozeDraft,
+} from "@octant/domain/custom-snooze-time";
+import { localInputFromUtcInstant } from "@octant/domain/local-date-time";
 import { snoozeClockOptions } from "@octant/domain/thread-completion-policy";
 import { useId, useRef, useState, type RefObject } from "react";
-import { localInputFromUtcInstant, utcInstantFromLocalInput } from "@octant/domain/local-date-time";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { useSnoozeChoices, useSnoozeMinute } from "./useSnoozeChoices";
@@ -67,11 +72,7 @@ export function SnoozeDialog({
     request.choosePreset ? "choices" : "custom",
   );
   const choosing = step !== "custom";
-  const [draft, setDraft] = useState(() => {
-    const date = new Date();
-    date.setDate(date.getDate() + 1);
-    return { date: localInputFromUtcInstant(date.toISOString()).slice(0, 10), time: "09:00" };
-  });
+  const [draft, setDraft] = useState(() => defaultCustomSnooze(new Date()));
   const firstChoice = useRef<HTMLButtonElement>(null);
   const label = choosing ? "Snooze" : "Snooze until";
   const heading = useId();
@@ -136,21 +137,21 @@ export function SnoozeDialog({
   );
 }
 
-function customTime(local: string, now: number) {
-  const until = utcInstantFromLocalInput(local);
-  // A local time in the spring clock gap parses as a different hour. Never
-  // silently send that adjusted time or an extended year the host rejects.
-  if (until === undefined || until.length !== 24 || localInputFromUtcInstant(until) !== local)
-    return { error: "Choose a valid local date and time." };
-  if (Date.parse(until) <= now) return { error: "Choose a time in the future." };
-  return { until };
+function customTime(draft: CustomSnoozeDraft, now: number) {
+  const time = customSnoozeTime(draft, now);
+  return time.status === "ok"
+    ? { until: time.until }
+    : {
+        error:
+          time.reason === "not-in-future"
+            ? "Choose a time in the future."
+            : "Choose a valid local date and time.",
+      };
 }
 
-type SnoozeDraft = { readonly date: string; readonly time: string };
-
 function CustomSnoozeTime(props: {
-  readonly draft: SnoozeDraft;
-  readonly onChange: (draft: SnoozeDraft) => void;
+  readonly draft: CustomSnoozeDraft;
+  readonly onChange: (draft: CustomSnoozeDraft) => void;
   readonly onClose: () => void;
   readonly onSubmit: (until: string) => void;
 }) {
@@ -160,9 +161,8 @@ function CustomSnoozeTime(props: {
   const submitRef = useRef<HTMLButtonElement>(null);
   const timeRef = useRef<HTMLInputElement>(null);
   const hint = useId();
-  const local = date + "T" + time;
   function refreshPreview(current: number) {
-    const checked = customTime(local, current);
+    const checked = customTime(props.draft, current);
     // Move focus before Chromium drops it when the submit button becomes disabled.
     if (checked.until === undefined && document.activeElement === submitRef.current) {
       timeRef.current?.focus();
@@ -171,7 +171,7 @@ function CustomSnoozeTime(props: {
     return checked;
   }
   useSnoozeMinute((current) => refreshPreview(current.getTime()));
-  const value = customTime(local, now);
+  const value = customTime(props.draft, now);
   const summary =
     value.until === undefined
       ? value.error
