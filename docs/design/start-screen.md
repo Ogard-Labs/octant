@@ -632,7 +632,9 @@ stand in the side column instead of under the box.
   at: that Project's own, else the default from Settings for Work or Code, and
   never that of the Project the window has open. A level the person picks stays
   with the draft when they choose another Project; an untouched one follows the
-  Project. The pick goes where its draft goes: to Saved drafts and back, with a
+  Project. Where the pick is above the Project's
+  [highest level](approvals.md#a-projects-highest-level) the composer shows Ask
+  first, and the pick is back in a Project that allows it. The pick goes where its draft goes: to Saved drafts and back, with a
   thread that starts in the background, and back to the composer with a message
   that never started. The next draft starts without it. The thread starts at the
   level the composer shows. Until the settings

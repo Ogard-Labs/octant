@@ -372,14 +372,14 @@ rather than a host singleton. A source that throws, or has no answer for a fact
 that must exist, makes the fact unreadable, and an unreadable fact counts as
 changed.
 
-| Fact                  | Live source                                                                                                                                           | Fails closed when                                                                  |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Host id               | the host's identity                                                                                                                                   | it cannot be read                                                                  |
-| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                                                   | it is missing, archived or has another version, mode or binding                    |
-| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full, or an owner device the host honors) | the device is revoked, expired, narrowed or no longer the person; no device reader |
-| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                                             | it differs from the snapshot's level                                               |
-| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                                        | it is disabled, gone or no longer lists the model; the catalog is unreadable       |
-| Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings                        | any of them differs                                                                |
+| Fact                  | Live source                                                                                                                                           | Fails closed when                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Host id               | the host's identity                                                                                                                                   | it cannot be read                                                                                                      |
+| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                                                   | it is missing, archived or has another version, mode or binding                                                        |
+| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full, or an owner device the host honors) | the device is revoked, expired, narrowed or no longer the person; no device reader                                     |
+| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                                             | it differs from the snapshot's level, or is above the Project's [highest level](approvals.md#a-projects-highest-level) |
+| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                                        | it is disabled, gone or no longer lists the model; the catalog is unreadable                                           |
+| Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings                        | any of them differs                                                                                                    |
 
 A Work thread takes no agent profile, so the snapshot holds no profile fact for
 Work: a profile's version and default execution policy are not read. The
@@ -1084,6 +1084,7 @@ same ellipsis: they ask first because the work may repeat.
   reads the authority facts again in the synchronous section that journals and
   refuses `facts-changed` (with the facts now) when their digest differs. It
   refuses only a fact that cannot hold for any approval: `project-inactive`,
+  `above-project-limit` (the run's level is above the Project's highest),
   `provider-disabled`, `model-unavailable`, `provider-refuses-unattended` or
   `unsupported-platform`, and it checks these first, so a stale digest does not
   hide them. A fact that changed but holds, such as a new Project version, is
@@ -1381,8 +1382,9 @@ workflow's name is its file's name (`<name>.ts`).
   `file-invalid-text`, the folder's), `invalid` (the describe failed),
   `changed-since-review` (the source digest differs), `source-contains-secret`
   (the narrow rule changed the source; nothing is described), `changed-since-review`
-  (the declaration digest differs), `invalid-choices` (a choice for each declared model key and
-  no other), `provider-refuses-unattended`, and then decided in one
+  (the declaration digest differs), `invalid-choices` (a level the Project's
+  [highest level](approvals.md#a-projects-highest-level) allows, a choice for each
+  declared model key and no other), `provider-refuses-unattended`, and then decided in one
   synchronous section with the append: `workflows-off` again (the switch can
   move during the awaits), `facts-changed`, `unauthorized`, and
   `too-large` or `secret-in-control-value` (the assembled payload, which holds the

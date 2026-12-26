@@ -418,6 +418,7 @@ export type ShellActions = {
   readonly setProjectCrossProjectThreadReads: ProjectController["setCrossProjectThreadReads"];
   readonly setProjectNativeProviders: ProjectController["setNativeProviders"];
   readonly setProjectPermissionMode: ProjectController["setCodePermissionMode"];
+  readonly setProjectAccessLimit: ProjectController["setAccessLimit"];
   readonly setProjectAutoReviewer: ProjectController["setCodeAutoReviewer"];
   readonly setProjectAgentMemoryWrites: ProjectController["setAgentMemoryWrites"];
   readonly askAgainForProjectGeneration: ProjectController["askAgainForGeneration"];

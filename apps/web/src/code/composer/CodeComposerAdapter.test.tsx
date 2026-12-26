@@ -12,6 +12,7 @@ import { writeComposerSendKey } from "../../composer/composerSendKey";
 import { noticePill, openNotices, shownNotice } from "../../composer/composerNotices.test-support";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./CodeComposerAdapter";
+import { GuardrailDefaultsContext } from "../GuardrailLevelIndicator";
 import { decodeProjectSummary, type ProjectId } from "@octant/contracts/projects";
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
@@ -2292,6 +2293,44 @@ describe("CodeComposerAdapter interactions", () => {
     reopened.unmount();
     render(composer({ defaultPermissionMode: "full-access" }));
     expect(access()).toHaveAccessibleName("Access: Plan");
+  });
+
+  it("keeps a picked level to the Project's highest, and gives it back in a Project without one", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    const drafts = createNewTaskDrafts();
+    const limitedProject = "00000000-0000-0000-0000-000000000002" as ProjectId;
+    const composer = (props: Partial<ComponentProps<typeof CodeComposerAdapter>>) => (
+      <GuardrailDefaultsContext.Provider
+        value={{
+          code: "ask-first",
+          work: undefined,
+          projectModes: new Map(),
+          projectLimits: new Map([[limitedProject, "ask-first"]]),
+        }}
+      >
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value="code:new-thread">
+            <CodeComposerAdapter {...defaultProps} onCreateThread={onCreateThread} {...props} />
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>
+      </GuardrailDefaultsContext.Provider>
+    );
+    const access = () => screen.getByRole("button", { name: /^Access:/ });
+    const rendered = render(composer({ defaultPermissionMode: "ask-first" }));
+    await user.click(access());
+    await user.click(await screen.findByRole("menuitemradio", { name: /Accept edits/ }));
+    expect(access()).toHaveAccessibleName("Access: Accept edits");
+
+    rendered.rerender(composer({ projectId: limitedProject, defaultPermissionMode: "ask-first" }));
+    expect(access()).toHaveAccessibleName("Access: Ask first");
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Map the parser");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
+    expect(onCreateThread.mock.calls[0]?.[0]).toMatchObject({ executionPolicy: "approval-gated" });
+
+    rendered.rerender(composer({ defaultPermissionMode: "ask-first" }));
+    expect(access()).toHaveAccessibleName("Access: Accept edits");
   });
 
   it("names no access and sends none while the default has not been read", async () => {

@@ -48,6 +48,7 @@ import { reviewScriptedWorkflowCommands } from "./scriptedWorkflowCommandDeclara
 import {
   readScriptedWorkflowAuthorityFacts,
   scriptedWorkflowFactsDigest,
+  scriptedWorkflowProjectLimitRefusal,
   type ScriptedWorkflowAuthorityFactSources,
 } from "./scriptedWorkflowAuthorityFacts";
 import {
@@ -529,7 +530,11 @@ export class ScriptedWorkflowDefinitions {
         ? { status: "refused", reason: "invalid", message: prepared.declaration.message }
         : { status: "refused", reason: prepared.declaration.reason };
     }
-    const choices = this.#checkChoices(prepared.declaration.declaration, request.choices);
+    const choices = this.#checkChoices(
+      request.projectId,
+      prepared.declaration.declaration,
+      request.choices,
+    );
     if (choices !== undefined) {
       return { status: "refused", reason: "invalid-choices", message: choices };
     }
@@ -636,7 +641,11 @@ export class ScriptedWorkflowDefinitions {
       return refused("invalid-choices", {
         message: "Review the commands in a client that can show their execution details.",
       });
-    const choicesProblem = this.#checkChoices(described.declaration, request.choices);
+    const choicesProblem = this.#checkChoices(
+      request.projectId,
+      described.declaration,
+      request.choices,
+    );
     if (choicesProblem !== undefined)
       return refused("invalid-choices", { message: choicesProblem });
     if (this.#refusesUnattended(request.choices)) return refused("provider-refuses-unattended");
@@ -1292,9 +1301,19 @@ export class ScriptedWorkflowDefinitions {
       : { status: "read", facts: read.facts, factsDigest };
   }
 
-  /** A choice for each declared model key and no other, at a level that exists. */
-  #checkChoices(declaration: unknown, choices: ScriptedWorkflowEnableChoices): string | undefined {
+  /** A choice for each declared model key and no other, at a level that exists and the Project allows. */
+  #checkChoices(
+    projectId: string,
+    declaration: unknown,
+    choices: ScriptedWorkflowEnableChoices,
+  ): string | undefined {
     if (!SCRIPTED_WORKFLOW_LEVELS.includes(choices.level)) return "That level does not exist.";
+    const aboveLimit = scriptedWorkflowProjectLimitRefusal(
+      this.#options.facts,
+      projectId,
+      choices.level,
+    );
+    if (aboveLimit !== undefined) return aboveLimit;
     if (hasCommands(declaration) && choices.level !== "auto" && choices.level !== "full-access") {
       return "Reviewed commands require Auto or Full access.";
     }

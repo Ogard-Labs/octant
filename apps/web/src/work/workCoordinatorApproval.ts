@@ -4,6 +4,7 @@ import {
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   type CreateWorkThreadCommand,
+  type ProjectAccessLimit,
   type WorkCoordinatorWorkerLevel,
   type WorkThread,
   type WorkThreadId,
@@ -12,6 +13,10 @@ import type { HostId } from "@octant/contracts/host";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import { accessLevelName } from "@octant/domain/access-level-names";
+import {
+  levelWithinProjectLimit,
+  permissionModeOfWorkAccess,
+} from "@octant/domain/guardrail-policy";
 import {
   finishWorkCoordinatorAttempt,
   reserveWorkCoordinatorAttempt,
@@ -34,15 +39,37 @@ const LEVELS: ReadonlyArray<WorkCoordinatorWorkerLevel> = [
   "full-access",
 ];
 
-/** Levels a person may approve for a proposal: never above what was proposed. */
+/**
+ * Levels a person may approve for a proposal: never above what was proposed,
+ * nor above the Project's highest.
+ */
 export function allowedApprovalLevels(
   proposed: WorkCoordinatorWorkerLevel,
+  accessLimit?: ProjectAccessLimit,
 ): ReadonlyArray<{ readonly id: WorkCoordinatorWorkerLevel; readonly label: string }> {
   const maxRank = LEVEL_RANK[proposed];
-  return LEVELS.filter((id) => LEVEL_RANK[id] <= maxRank).map((id) => ({
+  return LEVELS.filter(
+    (id) =>
+      LEVEL_RANK[id] <= maxRank &&
+      levelWithinProjectLimit(permissionModeOfWorkAccess(id), accessLimit),
+  ).map((id) => ({
     id,
     label: accessLevelName(id),
   }));
+}
+
+/**
+ * The level an approval starts the worker at: the person's pick, else the one
+ * proposed, else Ask first where the Project no longer allows that one.
+ */
+export function chosenApprovalLevel(
+  entry: WorkCoordinatorProposalEntry,
+  picked: WorkCoordinatorWorkerLevel | undefined,
+  accessLimit: ProjectAccessLimit | undefined,
+): WorkCoordinatorWorkerLevel {
+  const proposed = entry.proposal.workerOptions?.access ?? "ask-first";
+  const allowed = allowedApprovalLevels(proposed, accessLimit);
+  return [picked, proposed].find((level) => allowed.some(({ id }) => id === level)) ?? "ask-first";
 }
 
 export type ApproveWorkCoordinatorProposalOutcome =

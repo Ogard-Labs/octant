@@ -1820,7 +1820,9 @@ Project, each with Revoke, under **What you have allowed**, beside Remembered
 websites. Taking a remembered answer back narrows what an agent may do, so
 **Forget** and **Revoke** there run at once and are not red. Settings › Threads shows the
 global guardrail level with one-click change, which governs Work and Code alike; a Work or Code Project overrides it from
-its overview (Default access), and each thread's header shows the level in force
+its overview (Default access, and
+[Highest access](approvals.md#a-projects-highest-level) for the most its threads
+may do), and each thread's header shows the level in force
 and the scope it came from, in one quiet line ("Auto · set by this Project").
 The levels, top to bottom, are Ask first,
 Accept edits, Auto, and Full access; Full access is the lowest, and there is

@@ -133,6 +133,7 @@ import {
   type MessageSender,
   type PendingApprovalSubject,
   type PendingRequest,
+  type ProjectAccessLimit,
   type ProjectId,
   type ScaffoldEntry,
   type ScaffoldRun,
@@ -169,6 +170,7 @@ import {
 import {
   hostProviderTurnRefusal,
   providerHoldsLevelWithoutSandbox,
+  accessWithinProjectLimit,
 } from "@octant/domain/guardrail-policy";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type {
@@ -1788,6 +1790,12 @@ export interface CodeOperationServiceOptions {
   }) => void;
   /** Refuses a new provider turn when the Project policy changed since thread creation. */
   readonly isProviderModelAllowed?: (thread: CodeThread) => boolean;
+  /**
+   * The highest level the thread's Project allows, read as each turn starts:
+   * it holds a routine's own level and a recovered start as it holds the
+   * thread's. Absent is no limit.
+   */
+  readonly projectAccessLimit?: (thread: CodeThread) => ProjectAccessLimit | undefined;
   readonly approvals?: CodeApprovalValidationPort;
   readonly terminals: CodeOperationTerminalPort;
   /**
@@ -2805,17 +2813,20 @@ export class CodeOperationService {
               options.continuesHeldTurn?.autoApprove === false;
             const turnThread =
               command.kind === "start-provider-turn"
-                ? threadForTurn(
-                    scope.thread,
-                    turnAccessPosture(
+                ? accessWithinProjectLimit(
+                    threadForTurn(
                       scope.thread,
-                      command,
-                      recordedStart?.event.executionPolicy,
-                      this.#options.isCoordinatorThread?.(String(scope.thread.id)) === true,
-                      () => this.#options.threadStrict?.(scope.thread) ?? true,
-                      options.routineRun,
+                      turnAccessPosture(
+                        scope.thread,
+                        command,
+                        recordedStart?.event.executionPolicy,
+                        this.#options.isCoordinatorThread?.(String(scope.thread.id)) === true,
+                        () => this.#options.threadStrict?.(scope.thread) ?? true,
+                        options.routineRun,
+                      ),
+                      turnAutoApprove(scope.thread, command, options.routineRun, startWithoutAuto),
                     ),
-                    turnAutoApprove(scope.thread, command, options.routineRun, startWithoutAuto),
+                    this.#options.projectAccessLimit?.(scope.thread),
                   )
                 : scope.thread;
             // A writing turn holds its checkout against an in-place restore
@@ -3328,17 +3339,20 @@ export class CodeOperationService {
     let startingTurn: StartingTurn | undefined;
     try {
       const frames = this.#replay(command.threadId, command.operationId, 0, 256).frames;
-      const turnThread = threadForTurn(
-        thread,
-        turnAccessPosture(
+      const turnThread = accessWithinProjectLimit(
+        threadForTurn(
           thread,
-          command,
-          recordedTurnAccessPosture(frames),
-          this.#options.isCoordinatorThread?.(String(thread.id)) === true,
-          () => this.#options.threadStrict?.(thread) ?? true,
-          routineRun,
+          turnAccessPosture(
+            thread,
+            command,
+            recordedTurnAccessPosture(frames),
+            this.#options.isCoordinatorThread?.(String(thread.id)) === true,
+            () => this.#options.threadStrict?.(thread) ?? true,
+            routineRun,
+          ),
+          turnAutoApprove(thread, command, routineRun, recordedTurnAutoApprove(frames) === false),
         ),
-        turnAutoApprove(thread, command, routineRun, recordedTurnAutoApprove(frames) === false),
+        this.#options.projectAccessLimit?.(thread),
       );
       const held = this.#holdStartingTurn(turnThread, command.operationId, root, stopped);
       startingTurn = held;

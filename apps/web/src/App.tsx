@@ -8488,6 +8488,7 @@ function LaunchedShell(
       setProjectCrossProjectThreadReads: projectController.setCrossProjectThreadReads,
       setProjectNativeProviders: projectController.setNativeProviders,
       setProjectPermissionMode: projectController.setCodePermissionMode,
+      setProjectAccessLimit: projectController.setAccessLimit,
       setProjectAutoReviewer: projectController.setCodeAutoReviewer,
       setProjectAgentMemoryWrites: projectController.setAgentMemoryWrites,
       askAgainForProjectGeneration: projectController.askAgainForGeneration,

@@ -55,7 +55,7 @@ const codeSettings = {
   updatedAt: at,
 };
 
-function host(hostId: string) {
+function host(hostId: string, project: object = codeProject) {
   const sent: Array<{ readonly path: string; readonly body: unknown }> = [];
   const read: string[] = [];
   const transport: MobileRemoteTransport = {
@@ -66,7 +66,7 @@ function host(hostId: string) {
         return new Response(
           JSON.stringify(
             input.path === "/api/projects/bootstrap"
-              ? { active: [codeProject], archived: [], availability: [], memory: [] }
+              ? { active: [project], archived: [], availability: [], memory: [] }
               : input.path === "/api/code/settings"
                 ? codeSettings
                 : { settings: codeSettings, threads: [], checkouts: [] },
@@ -158,6 +158,16 @@ describe("Project and default access on a phone the host's own person paired", (
         }),
       },
     ]);
+  });
+
+  it("offers no start level above the Project's highest, and still every host default", async () => {
+    const { transport } = host("levels-limited", { ...codeProject, accessLimit: "no-full-access" });
+    mount({ actsAsHostPerson: true, mode: "code", projectId, transport });
+    await open();
+
+    expect(within("mobile-project-level", "Full access")).toHaveLength(0);
+    expect(within("mobile-project-level", "Auto")).toHaveLength(1);
+    expect(within("mobile-default-level", "Full access")).toHaveLength(1);
   });
 
   it("sets the host default to Full access with the Code settings command", async () => {

@@ -58,6 +58,16 @@ describe("a thread's level on the phone", () => {
     expect(mobileDefaultLevelChoices()).toEqual(mobileThreadLevelChoices());
   });
 
+  it("offers a Project no start level above its highest", () => {
+    expect(mobileDefaultLevelChoices("no-full-access")).toEqual([
+      "auto",
+      "ask-first",
+      "accept-edits",
+      "plan",
+    ]);
+    expect(mobileDefaultLevelChoices("ask-first")).toEqual(["ask-first", "plan"]);
+  });
+
   it("sends a Code thread's Full access as the command a window sends, with nothing unlocked first", async () => {
     const { transport, sent } = host(200, { kind: "thread-updated" });
     const result = await changeMobileThreadLevel({
@@ -112,6 +122,15 @@ describe("a thread's level on the phone", () => {
         level: "full-access",
       }),
     ).toEqual({ status: "refused", message: "The host did not change this thread's access." });
+    // A host that says why is quoted, so a Project's highest level is named.
+    const message = "Full access is above this Project's highest level, Ask first.";
+    expect(
+      await changeMobileThreadLevel({
+        transport: host(403, { category: "unauthorized", message }).transport,
+        subject: { mode: "code", thread: codeThread as never },
+        level: "full-access",
+      }),
+    ).toEqual({ status: "refused", message });
   });
 
   it("sends a Work thread's Plan as the level change a window sends", async () => {

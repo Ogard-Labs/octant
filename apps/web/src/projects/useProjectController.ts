@@ -33,7 +33,9 @@ import {
   type ProjectCommandResult,
   type ProjectProviderPolicy,
   type WorkProjectStatusFile,
+  type ProjectAccessLimit,
 } from "@octant/contracts/projects";
+import { projectAccessLimitName } from "@octant/domain/guardrail-policy";
 import type { CanvasDesignBrand } from "@octant/contracts/canvas";
 import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/desktop-lease";
 import type { AggregateVersion } from "@octant/contracts/events";
@@ -368,6 +370,27 @@ export function useProjectController(options: ProjectControllerOptions) {
         ...sandboxField,
       },
       "Code Project default access updated.",
+    );
+  }
+
+  /** Sets the highest level a Work or Code Project's threads may run at; undefined lifts it. */
+  async function setAccessLimit(
+    projectId: ProjectId,
+    accessLimit: ProjectAccessLimit | undefined,
+  ): Promise<boolean> {
+    const project = projectById.get(projectId);
+    if (project === undefined || project.type === "chat") return false;
+    if (project.accessLimit === accessLimit) return true;
+    return execute(
+      {
+        kind: "change-project-access-limit",
+        projectId,
+        expectedVersion: project.version,
+        accessLimit: accessLimit ?? null,
+      },
+      accessLimit === undefined
+        ? "Threads in this Project may now run at any level."
+        : `The highest level in this Project is now ${projectAccessLimitName(accessLimit)}.`,
     );
   }
 
@@ -1507,6 +1530,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     setGithubProfile,
     setCodeNewThreadWorkspace,
     setCodePermissionMode,
+    setAccessLimit,
     setCodeAutoReviewer,
     setCodePullRequestBackgroundRefresh,
     setCodeAgentMerge,

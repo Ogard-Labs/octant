@@ -1,8 +1,9 @@
 import type { PermissionMode } from "@octant/contracts/providers";
-import type { ProjectSummary } from "@octant/contracts/projects";
+import type { ProjectAccessLimit, ProjectSummary } from "@octant/contracts/projects";
 import type { WorkAccess } from "@octant/contracts";
 import { createContext, useContext } from "react";
 import {
+  clampToProjectLimit,
   defaultPermissionModeFor,
   defaultWorkPermissionModeFor,
   guardrailScopeOf,
@@ -21,6 +22,8 @@ export interface GuardrailDefaults {
   readonly code: PermissionMode;
   readonly work: PermissionMode | undefined;
   readonly projectModes: ReadonlyMap<string, PermissionMode | undefined>;
+  /** The highest level a Project allows, for the Projects that set one. */
+  readonly projectLimits?: ReadonlyMap<string, ProjectAccessLimit>;
 }
 
 /** The defaults a thread's level can come from, read from Settings and the Projects. */
@@ -29,30 +32,50 @@ export function guardrailDefaultsOf(input: {
   readonly workSettings: { readonly defaultAccess: WorkAccess } | undefined;
   readonly projects: ReadonlyArray<ProjectSummary>;
 }): GuardrailDefaults {
+  const code = defaultPermissionModeFor({ settings: input.codeSettings });
+  const work =
+    input.workSettings === undefined
+      ? undefined
+      : defaultWorkPermissionModeFor({ settings: input.workSettings });
   const overrides: Array<[string, PermissionMode | undefined]> = [];
+  const limits: Array<[string, ProjectAccessLimit]> = [];
   for (const project of input.projects) {
     if (project.type === "chat") continue;
+    if (project.accessLimit !== undefined) limits.push([String(project.id), project.accessLimit]);
     // A Code Project that remembered Full access before Project modes existed
     // starts threads in Full access, as it always did.
-    overrides.push([
-      String(project.id),
+    const own =
       project.defaultPermissionMode ??
-        (project.type === "code" && project.codeAccessPersistence === "project-default"
-          ? "full-access"
-          : undefined),
-    ]);
+      (project.type === "code" && project.codeAccessPersistence === "project-default"
+        ? "full-access"
+        : undefined);
+    // Where the person's default is above the Project's highest level, the
+    // Project is what gives its threads their level.
+    const start = own ?? (project.type === "code" ? code : work);
+    const held = start === undefined ? undefined : clampToProjectLimit(start, project.accessLimit);
+    overrides.push([String(project.id), held === start ? own : held]);
   }
   return {
-    code: defaultPermissionModeFor({ settings: input.codeSettings }),
-    work:
-      input.workSettings === undefined
-        ? undefined
-        : defaultWorkPermissionModeFor({ settings: input.workSettings }),
+    code,
+    work,
     projectModes: new Map(overrides),
+    projectLimits: new Map(limits),
   };
 }
 
 export const GuardrailDefaultsContext = createContext<GuardrailDefaults | undefined>(undefined);
+
+/**
+ * The highest level a Project allows, so no picker offers one above it.
+ * Undefined without a limit, and where the Projects have not been read: the
+ * host refuses a level above the limit either way.
+ */
+export function useProjectAccessLimit(
+  projectId: string | undefined,
+): ProjectAccessLimit | undefined {
+  const defaults = useContext(GuardrailDefaultsContext);
+  return projectId === undefined ? undefined : defaults?.projectLimits?.get(projectId);
+}
 
 const SCOPE_WORDS: Readonly<Record<GuardrailLevelScope, string>> = {
   global: "your default",

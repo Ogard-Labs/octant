@@ -9,7 +9,11 @@ import type { TerminalSessionClient } from "@octant/client-runtime/terminal-sess
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { PermissionMode } from "@octant/contracts/providers";
-import { workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
+import {
+  clampToProjectLimit,
+  levelWithinProjectLimit,
+  workAccessOfPermissionMode,
+} from "@octant/domain/guardrail-policy";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
 import type { CodeThread } from "@octant/contracts/code";
@@ -317,7 +321,9 @@ async function startInWorkProject(
     hostId: LOCAL_HOST_ID,
     bindingRevisionId: project.bindingRevisionId,
     workingDirectory: decodeThreadWorkingDirectory("."),
-    ...(access === undefined ? {} : { access: workAccessOfPermissionMode(access) }),
+    ...(access === undefined
+      ? {}
+      : { access: workAccessOfPermissionMode(clampToProjectLimit(access, project.accessLimit)) }),
     ...(selectedSession === undefined ? {} : { terminalSession: selectedSession.request }),
   });
   if (!("kind" in created) || created.kind !== "thread-created")
@@ -452,7 +458,9 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     selectedModel !== undefined &&
     resolveDraftProviderSelection(groups, selectedModel) === undefined;
   const accessOptions = PERMISSION_MODE_OPTIONS.filter(
-    (option) => option.id !== "full-access" || props.actsAsHostPerson === true,
+    (option) =>
+      (option.id !== "full-access" || props.actsAsHostPerson === true) &&
+      levelWithinProjectLimit(option.id, destination?.accessLimit),
   );
   // The paired start has its own stash and checkout. Share only the words
   // when the person explicitly moved this window's unsent Code draft.
@@ -846,7 +854,10 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
       project: currentProject,
       settings: currentSettings,
     });
-    const requestedAccess = selectedAccess ?? defaultMode;
+    const requestedAccess = clampToProjectLimit(
+      selectedAccess ?? defaultMode,
+      currentProject.accessLimit,
+    );
     const access = threadAccessOf(
       requestedAccess === "full-access" && props.actsAsHostPerson === false
         ? "ask-first"
@@ -1124,7 +1135,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
               aria-label="Access for the new thread"
               disabled={busy}
               options={[{ id: "", label: "Default access" }, ...accessOptions]}
-              value={selectedAccess ?? ""}
+              value={accessOptions.find(({ id }) => id === selectedAccess)?.id ?? ""}
               onValueChange={(id) => {
                 const access = accessOptions.find((option) => option.id === id)?.id;
                 warning.guard(access, () => setSelectedAccess(access));

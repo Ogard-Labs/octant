@@ -75,6 +75,7 @@ import {
   changeCodeProjectPullRequestBackgroundRefresh,
   changeCodeProjectDelegatedCode,
   changeProjectAgentMemoryWrites,
+  changeProjectAccessLimit,
   changeProjectCrossProjectThreadReads,
   changeProjectImageGenerationChoice,
   changeProjectColor,
@@ -294,6 +295,9 @@ export class ProjectService implements ProjectServiceApi {
   readonly #archiveListeners = new Set<
     (project: Extract<Project, { readonly type: "work" }>) => void
   >();
+  readonly #accessLimitListeners = new Set<
+    (project: BoundProject, actor: EventActor | undefined) => void
+  >();
   readonly #githubProfileListeners = new Set<
     (projectId: ProjectId, profile: GithubProfileRef | undefined) => void
   >();
@@ -351,6 +355,19 @@ export class ProjectService implements ProjectServiceApi {
   ): () => void {
     this.#archiveListeners.add(listener);
     return () => this.#archiveListeners.delete(listener);
+  }
+
+  /**
+   * Registers a server-internal observer for a Project's highest access level.
+   * The limit has already committed when it runs, and every turn reads the
+   * limit again as it starts, so an observer only brings the threads' own
+   * levels in line with it.
+   */
+  onAccessLimitChanged(
+    listener: (project: BoundProject, actor: EventActor | undefined) => void,
+  ): () => void {
+    this.#accessLimitListeners.add(listener);
+    return () => this.#accessLimitListeners.delete(listener);
   }
 
   /** Invalidate observations made as the previous viewer as soon as the change commits. */
@@ -1455,6 +1472,10 @@ export class ProjectService implements ProjectServiceApi {
           );
           kind = "project-cross-project-thread-reads-changed";
           eventName = "project.cross-project-thread-reads-changed@1";
+        } else if (command.kind === "change-project-access-limit") {
+          project = changeProjectAccessLimit(current, command.accessLimit ?? undefined, timestamp);
+          kind = "project-access-limit-changed";
+          eventName = "project.access-limit-changed@1";
         } else if (command.kind === "change-project-image-generation-choice") {
           project = changeProjectImageGenerationChoice(
             current,
@@ -1587,6 +1608,16 @@ export class ProjectService implements ProjectServiceApi {
             listener(authoritative.id, authoritative.githubProfile);
           } catch {
             // The journal is authoritative. Readers reconcile the login again on bootstrap.
+          }
+        }
+      }
+      if (eventName === "project.access-limit-changed@1" && authoritative.type !== "chat") {
+        for (const listener of this.#accessLimitListeners) {
+          try {
+            listener(authoritative, eventActor);
+          } catch {
+            // The limit is authoritative and held as each turn starts, so a
+            // thread whose own level could not be moved is still held to it.
           }
         }
       }
